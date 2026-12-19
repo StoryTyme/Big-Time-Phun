@@ -1,0 +1,368 @@
+#Requires -PSEdition Desktop
+
+<#
+.SYNOPSIS
+    Sorts any folder of games into one folder per system, so the other scripts
+    can use it as a source. Your files are never moved or changed.
+
+.DESCRIPTION
+    Point it at a folder holding games of any systems, loose or in archives, in
+    any layout. For every file and archive it works out the system:
+
+      1. by checksum, against the No-Intro databases (cartridges, headers and
+         byte orders allowed for) and the Redump databases (disc tracks);
+      2. else by file type (.sfc is SNES, .gdi is Dreamcast, .z64 is N64...);
+      3. else, for .bin files, by the Mega Drive "SEGA" header.
+
+    It then builds a sorted view of the folder, the workspace:
+
+      <folder>\_rom-workspace\<system>\...     e.g. ...\_rom-workspace\Nintendo 64\
+
+    made of hard links to your files, so it takes no extra space and your files
+    stay where they are. (On a drive without hard links, such as exFAT, files
+    are copied instead, and it says so.) A .cue or .gdi is linked with its
+    track files. An archive holding one system's games is linked whole; an
+    archive mixing systems is unpacked into the workspace and its files sorted.
+    Files it cannot place are listed, and left out. Bad dumps, overdumps,
+    trainers, sound rips and emulators (GoodTools folders or archives with those
+    names) are skipped.
+
+    Each system folder of the workspace is recorded in your sources file
+    (tools\roms\sources.txt), which Clean-Roms.ps1 and Clean-Discs.ps1 read as
+    extra sources on every run. So after sorting, build or rescan as usual,
+    or let Update-Collection.ps1 -Scan do both.
+
+    Running it again on the same folder brings the workspace up to date: new
+    files are linked, links to files you deleted are removed.
+
+.PARAMETER Path
+    The folder (or folders) to sort. Required. Several: -Path "E:\A","F:\B", or one
+    string separated by ; when calling through powershell.exe -File.
+
+.PARAMETER Workspace
+    Where to build the sorted view. Default: _rom-workspace inside the (first)
+    folder given. Keep it on the same drive as the files, so hard links work.
+
+.PARAMETER Only
+    Sort only these systems (NES, SNES, GB, GBC, GBA, MD, N64, PCE, PS1, PS2,
+    DC). Files of other systems are skipped.
+
+.PARAMETER Plan
+    Show which system each file belongs to, and change nothing.
+
+.PARAMETER Forget
+    Remove this folder's workspace entries from your sources file (the
+    workspace itself is left; delete it yourself, or use Remove-Collection.ps1).
+
+.PARAMETER DatPath
+    Where the game databases are kept (remembered for every script).
+
+.PARAMETER MaxAgeDays
+    Download the databases again once they are older than this. Default: 30.
+
+.PARAMETER RefreshDats
+    Download all the databases again now.
+
+.PARAMETER ExtraDat
+    Another database to identify games with, as "SYS=link-or-path" (remembered).
+
+.PARAMETER ExtraDatFile
+    Your list of extra databases (default tools\roms\extra-dats.txt).
+
+.EXAMPLE
+    .\Sort-Sources.ps1 -Path "E:\Old ROM dump" -Plan
+    See which system every file belongs to.
+
+.EXAMPLE
+    .\Sort-Sources.ps1 -Path "E:\Old ROM dump"
+    Build E:\Old ROM dump\_rom-workspace\<system>\ and record it as a source.
+    Then: .\Update-Collection.ps1 -DropAll
+
+.EXAMPLE
+    .\Sort-Sources.ps1 -Path "E:\Old ROM dump" -Forget
+    Stop using that folder as a source.
+
+.NOTES
+    Needs 7-Zip (C:\Program Files\7-Zip) for archives. Run in Windows
+    PowerShell (powershell.exe). The sources file is personal (in .gitignore);
+    its location can be changed with the ROM_SOURCES environment variable.
+#>
+param(
+    [Parameter(Mandatory)][string[]]$Path,
+    [string]$Workspace,
+    [string[]]$Only = @(),
+    [switch]$Plan, [switch]$Forget,
+    [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\RomDats.ps1"
+Set-DatOptions $PSBoundParameters
+$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+
+# Several folders may come as one "a;b" or "a,b" string (powershell.exe -File); a path that exists as given is kept whole
+$Path = @(foreach ($p in $Path) { if (Test-Path -LiteralPath $p) { $p } else { $p -split '[;,]' | ForEach-Object { $_.Trim() } | Where-Object { $_ } } })
+$roots = @(foreach ($p in $Path) { if (-not (Test-Path -LiteralPath $p)) { throw "Not found: $p" }; (Resolve-Path -LiteralPath $p).Path.TrimEnd('\') })
+if (-not $Workspace) { $Workspace = Join-Path $roots[0] '_rom-workspace' }
+$Workspace = [IO.Path]::GetFullPath($Workspace).TrimEnd('\')
+
+# The systems: folder names as the other scripts use them
+$Sys = [ordered]@{
+    NES  = @{ Folder = 'NES';              Dats = @('Nintendo Entertainment System (Headerless)'); Ext = '^\.(nes|fds|unf|unif)$' }
+    SNES = @{ Folder = 'SNES';             Dats = @('Super Nintendo Entertainment System (Parent'); Ext = '^\.(sfc|smc|fig|swc)$' }
+    GB   = @{ Folder = 'Game Boy';         Dats = @('Game Boy (Parent');            Ext = '^\.gb$' }
+    GBC  = @{ Folder = 'Game Boy Color';   Dats = @('Game Boy Color (Parent');      Ext = '^\.gbc$' }
+    GBA  = @{ Folder = 'Game Boy Advance'; Dats = @('Game Boy Advance (Parent');    Ext = '^\.(gba|agb)$' }
+    MD   = @{ Folder = 'Mega Drive';       Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Ext = '^\.(md|gen|smd|32x)$' }
+    N64  = @{ Folder = 'Nintendo 64';      Dats = @('Nintendo 64 (BigEndian) (Parent'); Ext = '^\.(z64|v64|n64)$' }
+    PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
+    PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
+    PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
+    DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.gdi$' }
+}
+$Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
+foreach ($o in $Only) { if (-not $Sys.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Sys.Keys -join ', ')" } }
+$TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$'
+$DiscExt = '^\.(cue|gdi|iso|chd)$'
+# Folders and archives of non-games in GoodTools sets: skipped
+$SkipNames = '(?i)^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$'
+
+# ------------------------------------------------------------------ -Forget
+if ($Forget) {
+    $kept = @(Get-SourceList | Where-Object { -not $_.Where.StartsWith($Workspace + '\', [StringComparison]::OrdinalIgnoreCase) })
+    $removed = @(Get-SourceList).Count - $kept.Count
+    Set-SourceList $kept
+    Write-Host "Removed $removed workspace entries from $SourcesFile. The workspace $Workspace was left as it is."
+    return
+}
+
+if (-not ('SortCrc' -as [type])) {
+    Add-Type -TypeDefinition @'
+public static class SortCrc {
+    static uint[] t;
+    static void Init() { if (t != null) return; t = new uint[256]; for (uint i = 0; i < 256; i++) { uint c = i; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1; t[i] = c; } }
+    public static string Of(byte[] d, int off, int len) { Init(); uint r = 0xFFFFFFFFu; for (int i = off; i < off + len; i++) r = t[(r ^ d[i]) & 0xFF] ^ (r >> 8); return (r ^ 0xFFFFFFFFu).ToString("x8"); }
+    public static string OfFile(string path) {
+        Init(); uint r = 0xFFFFFFFFu; byte[] buf = new byte[1 << 20]; int n;
+        using (var f = System.IO.File.OpenRead(path)) { while ((n = f.Read(buf, 0, buf.Length)) > 0) for (int i = 0; i < n; i++) r = t[(r ^ buf[i]) & 0xFF] ^ (r >> 8); }
+        return (r ^ 0xFFFFFFFFu).ToString("x8");
+    }
+    // .v64 (byte-swapped) and .n64 (little-endian) to the .z64 order the database uses
+    public static byte[] ToZ64(byte[] d) {
+        byte[] o = (byte[])d.Clone();
+        if (d.Length >= 4 && d[0] == 0x37) { for (int i = 0; i + 1 < o.Length; i += 2) { byte b = o[i]; o[i] = o[i + 1]; o[i + 1] = b; } }
+        else if (d.Length >= 4 && d[0] == 0x40) { for (int i = 0; i + 3 < o.Length; i += 4) { byte a = o[i], b = o[i + 1]; o[i] = o[i + 3]; o[i + 1] = o[i + 2]; o[i + 2] = b; o[i + 3] = a; } }
+        return o;
+    }
+}
+'@
+}
+
+# ------------------------------------------------------------------ databases
+Write-Host 'Loading the game databases...' -ForegroundColor Gray
+Update-Dats
+$crcIdx = @{}; $nameIdx = @{}
+foreach ($name in $Sys.Keys) {
+    $s = $Sys[$name]
+    $files = @(foreach ($d in @($s.Dats) + @($s.Redump)) { if ($d) { Get-ChildItem -LiteralPath $DatDir -Filter "pc - *$d*" | Select-Object -First 1 } }) + @(Get-ExtraDatFiles $name)
+    foreach ($f in $files) {
+        try { [xml]$x = [IO.File]::ReadAllText($f.FullName) -replace '<!DOCTYPE[^>]*>', '' } catch { continue }
+        foreach ($g in $x.datafile.game) {
+            if ($s.Redump) { $k = ConvertTo-Key ("$($g.name)" -replace '\s*\(.*$', ''); if (-not $nameIdx.ContainsKey($k)) { $nameIdx[$k] = New-Object System.Collections.Generic.HashSet[string] }; [void]$nameIdx[$k].Add($name) }
+            foreach ($rom in @($g.rom)) { if ($rom.crc -and "$($rom.name)" -notmatch '\.(cue|gdi)$') { $crcIdx["$($rom.crc.ToLower()):$($rom.size)"] = $name } }
+        }
+    }
+}
+
+# ------------------------------------------------------------------ identifying
+function Get-ByExt ([string]$Ext) { foreach ($n in $Sys.Keys) { if ($Sys[$n].Ext -and $Ext -match $Sys[$n].Ext) { return $n } }; return $null }
+
+# A loose cartridge file: @(system, how)
+function Get-FileSystem ([string]$File) {
+    $ext = [IO.Path]::GetExtension($File).ToLower()
+    $len = (Get-Item -LiteralPath $File).Length
+    if ($len -le 128MB) {
+        $b = [IO.File]::ReadAllBytes($File)
+        $sums = @("$([SortCrc]::Of($b, 0, $b.Length)):$($b.Length)")
+        if ($b.Length -gt 16 -and $b[0] -eq 0x4E -and $b[1] -eq 0x45 -and $b[2] -eq 0x53 -and $b[3] -eq 0x1A) { $sums += "$([SortCrc]::Of($b, 16, $b.Length - 16)):$($b.Length - 16)" }
+        if ($b.Length % 1024 -eq 512) { $sums += "$([SortCrc]::Of($b, 512, $b.Length - 512)):$($b.Length - 512)" }
+        if ($b.Length -ge 4 -and ($b[0] -eq 0x37 -or $b[0] -eq 0x40)) { $z = [SortCrc]::ToZ64($b); $sums += "$([SortCrc]::Of($z, 0, $z.Length)):$($z.Length)" }
+        foreach ($c in $sums) { if ($crcIdx.ContainsKey($c)) { return @($crcIdx[$c], 'checksum') } }
+        $e = Get-ByExt $ext; if ($e) { return @($e, "file type $ext") }
+        if ($ext -eq '.bin' -and $b.Length -gt 0x104 -and ([Text.Encoding]::ASCII.GetString($b, 0x100, 4) -eq 'SEGA' -or [Text.Encoding]::ASCII.GetString($b, 0x101, 4) -eq 'SEGA')) { return @('MD', 'Sega header') }
+        return @($null, 'unknown')
+    }
+    $e = Get-ByExt $ext; if ($e) { return @($e, "file type $ext") }
+    return @($null, 'unknown')
+}
+
+# A disc image (.cue/.gdi with its tracks, .iso, .chd): @(system, how)
+function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
+    $ext = [IO.Path]::GetExtension($File).ToLower()
+    $sums = @()
+    if ($ext -in '.cue', '.gdi') { $sums = @($Tracks | ForEach-Object { "$([SortCrc]::OfFile($_)):$((Get-Item -LiteralPath $_).Length)" }) }
+    elseif ($ext -eq '.iso') { $sums = @("$([SortCrc]::OfFile($File)):$((Get-Item -LiteralPath $File).Length)") }
+    foreach ($c in $sums) { if ($crcIdx.ContainsKey($c)) { return @($crcIdx[$c], 'checksum') } }
+    if ($ext -eq '.gdi') { return @('DC', 'file type .gdi') }
+    $k = ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($File) -replace '\s*[\(\[].*$', '')
+    if ($nameIdx.ContainsKey($k) -and $nameIdx[$k].Count -eq 1) { return @(@($nameIdx[$k])[0], 'name') }
+    return @($null, 'unknown disc')
+}
+
+# What is in an archive, from 7-Zip's listing: name, size, crc
+function Get-ArchiveList ([string]$File) {
+    $list = New-Object System.Collections.Generic.List[object]; $name = $null; $size = 0
+    foreach ($l in (& $SevenZip l -slt -ba $File)) {
+        if ($l -match '^Path = (.+)$') { $name = $Matches[1]; $size = 0 }
+        elseif ($l -match '^Size = (\d+)$') { $size = [long]$Matches[1] }
+        elseif ($l -match '^CRC = (\w+)$' -and $name) { $list.Add([pscustomobject]@{ Name = $name; Size = $size; Crc = $Matches[1].ToLower() }) }
+    }
+    return $list
+}
+
+# An archive: the systems of its games by entry (checksum, else type); disc archives by their tracks
+function Get-ArchiveSystems ([string]$File) {
+    $found = @{}
+    $entries = @(Get-ArchiveList $File | Where-Object { [IO.Path]::GetExtension($_.Name).ToLower() -notmatch $TextExt -and $_.Size -gt 0 })
+    $disc = @($entries | Where-Object { [IO.Path]::GetExtension($_.Name).ToLower() -match $DiscExt }).Count -gt 0
+    foreach ($e in $entries) {
+        $ext = [IO.Path]::GetExtension($e.Name).ToLower()
+        if ($ext -match '^\.(zip|7z|rar)$') { $found['archive'] = 1 + [int]$found['archive']; continue }
+        $s = $crcIdx["$($e.Crc):$($e.Size)"]
+        if (-not $s -and -not $disc) { $s = Get-ByExt $ext }
+        if (-not $s -and $disc -and $ext -eq '.gdi') { $s = 'DC' }
+        if ($s) { $found[$s] = 1 + [int]$found[$s] } elseif (-not $disc) { $found['?'] = 1 + [int]$found['?'] }
+    }
+    if ($disc -and -not @($found.Keys | Where-Object { $_ -notin '?', 'archive' }).Count) {
+        $k = ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($File) -replace '\s*[\(\[].*$', '')
+        if ($nameIdx.ContainsKey($k) -and $nameIdx[$k].Count -eq 1) { $found[@($nameIdx[$k])[0]] = 1 }
+    }
+    return $found
+}
+
+function Get-CueTracks ([string]$File) {
+    $dir = Split-Path $File -Parent
+    @(foreach ($l in [IO.File]::ReadAllLines($File)) {
+        if ($File -match '\.cue$') { if ($l -match '^\s*FILE\s+"([^"]+)"' -or $l -match '^\s*FILE\s+(\S+)') { Join-Path $dir $Matches[1] } }
+        elseif ($l -match '^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))') { Join-Path $dir $(if ($Matches[1]) { $Matches[1] } else { $Matches[2] }) }
+    })
+}
+
+# ------------------------------------------------------------------ sorting
+$placements = New-Object System.Collections.Generic.List[object]    # system, source file, path inside the system folder
+$unknown = New-Object System.Collections.Generic.List[string]
+$skippedNames = New-Object System.Collections.Generic.List[string]
+$unpackRoot = Join-Path $Workspace '_unpacked'
+
+function Add-Place ([string]$System, [string]$File, [string]$Rel, [string]$How) {
+    if ($Only.Count -and $Only -notcontains $System) { return }
+    $placements.Add([pscustomobject]@{ System = $System; File = $File; Rel = $Rel; How = $How })
+}
+
+function Join-Rel ([string]$A, [string]$B) { if ($A) { Join-Path $A $B } else { $B } }
+
+function Invoke-Folder ([string]$Root, [string]$RelBase) {
+    $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object { -not $_.FullName.StartsWith($Workspace + '\', [StringComparison]::OrdinalIgnoreCase) })
+    $skipped = @($files | Where-Object { $_.BaseName -match $SkipNames -or @($_.FullName.Substring($Root.Length).Split('\') | Select-Object -SkipLast 1 | Where-Object { $_ -match $SkipNames }).Count })
+    foreach ($f in $skipped) { $skippedNames.Add($f.FullName) }
+    $files = @($files | Where-Object { $skipped -notcontains $_ })
+    $used = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    $n = 0
+    # disc sets first, so their track files are not sorted on their own
+    foreach ($f in @($files | Where-Object { $_.Extension -match '^\.(cue|gdi)$' })) {
+        $tracks = @(Get-CueTracks $f.FullName)
+        if (@($tracks | Where-Object { -not (Test-Path -LiteralPath $_) }).Count) { $unknown.Add("$($f.FullName) (track files missing)"); continue }
+        $s, $how = Get-DiscFileSystem $f.FullName $tracks
+        [void]$used.Add($f.FullName); foreach ($t in $tracks) { [void]$used.Add($t) }
+        if (-not $s) { $unknown.Add($f.FullName); continue }
+        $setDir = Join-Rel $RelBase ([IO.Path]::GetFileNameWithoutExtension($f.Name))
+        foreach ($x in @($f.FullName) + $tracks) { Add-Place $s $x (Join-Path $setDir (Split-Path $x -Leaf)) $how }
+    }
+    foreach ($f in $files) {
+        if ($used.Contains($f.FullName)) { continue }
+        $n++; if ($n % 200 -eq 0) { Write-Host "  looked at $n files..." -ForegroundColor Gray }
+        $ext = $f.Extension.ToLower()
+        if ($ext -match $TextExt) { continue }
+        $rel = Join-Rel $RelBase $f.FullName.Substring($Root.Length).TrimStart('\')
+        if ($ext -match '^\.(zip|7z|rar)$') {
+            if ($f.Name -match '\.part0*(\d+)\.rar$' -and [int]$Matches[1] -ne 1) { continue }
+            $found = Get-ArchiveSystems $f.FullName
+            $systems = @($found.Keys | Where-Object { $_ -notin '?', 'archive' })
+            # a zip holding many cartridge games is unpacked: the other scripts read a zip as one game
+            $setZip = $ext -eq '.zip' -and $systems.Count -eq 1 -and -not $Sys[$systems[0]].Redump -and $found[$systems[0]] -gt 1
+            if ($systems.Count -eq 1 -and -not $found.ContainsKey('archive') -and -not $setZip) {
+                Add-Place $systems[0] $f.FullName $rel 'archive contents'
+                if ($f.Name -match '\.part0*1\.rar$') {   # the other parts of a split RAR go with it
+                    $stem = $f.Name -replace '\.part0*1\.rar$', ''
+                    foreach ($part in @($files | Where-Object { $_.DirectoryName -eq $f.DirectoryName -and $_.Name -match ('^' + [regex]::Escape($stem) + '\.part0*\d+\.rar$') -and $_.FullName -ne $f.FullName })) {
+                        Add-Place $systems[0] $part.FullName (Join-Rel (Split-Path $rel -Parent) $part.Name) 'archive part'
+                    }
+                }
+            } elseif ($systems.Count -gt 1 -or $found.ContainsKey('archive') -or $setZip) {
+                if ($Plan) { Write-Host "  $($f.Name): holds $(($systems + @(if ($found.ContainsKey('archive')) { 'archives' })) -join ', '); would be unpacked and sorted" -ForegroundColor Gray; continue }
+                $dest = Join-Path $unpackRoot ([guid]::NewGuid().ToString('n').Substring(0, 8))
+                Write-Host "  unpacking $($f.Name) (it holds several games or systems)" -ForegroundColor Gray
+                & $SevenZip x $f.FullName "-o$dest" -y -bso0 -bsp0
+                if ($LASTEXITCODE) { $unknown.Add("$($f.FullName) (could not unpack)"); continue }
+                Invoke-Folder $dest (Join-Rel $RelBase ([IO.Path]::GetFileNameWithoutExtension($f.Name)))
+            } else { $unknown.Add($f.FullName) }
+            continue
+        }
+        if ($ext -in '.iso', '.chd') { $s, $how = Get-DiscFileSystem $f.FullName @() }
+        else { $s, $how = Get-FileSystem $f.FullName }
+        if ($s) { Add-Place $s $f.FullName $rel $how } else { $unknown.Add($f.FullName) }
+    }
+}
+
+foreach ($root in $roots) {
+    Write-Host "Sorting $root" -ForegroundColor Cyan
+    Invoke-Folder $root ''
+}
+
+# ------------------------------------------------------------------ report
+Write-Host ''
+foreach ($g in @($placements | Group-Object System | Sort-Object Name)) {
+    $hows = ($g.Group | Group-Object How | ForEach-Object { "$($_.Count) by $($_.Name)" }) -join ', '
+    Write-Host ("  {0,-5} {1,6} files -> {2}   ({3})" -f $g.Name, $g.Count, (Join-Path $Workspace $Sys[$g.Name].Folder), $hows)
+}
+if ($skippedNames.Count) { Write-Host "  skipped $($skippedNames.Count) files of bad dumps, overdumps, trainers, sound rips or emulators: $((@($skippedNames | ForEach-Object { Split-Path $_ -Leaf }) | Select-Object -First 6) -join ', ')" -ForegroundColor Gray }
+if ($unknown.Count) {
+    Write-Host "  $($unknown.Count) files of unknown system, left out:" -ForegroundColor Yellow
+    $unknown | Select-Object -First 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
+    if ($unknown.Count -gt 15) { Write-Host "    ... and $($unknown.Count - 15) more (see $(Join-Path $Workspace '_unknown files.txt'))" -ForegroundColor Yellow }
+}
+if ($Plan) { Write-Host "`n-Plan: nothing was linked or recorded." -ForegroundColor Gray; return }
+
+# ------------------------------------------------------------------ linking
+$null = [IO.Directory]::CreateDirectory($Workspace)
+[IO.File]::WriteAllLines((Join-Path $Workspace '_unknown files.txt'), [string[]]@($unknown))
+$copied = 0; $linked = 0; $already = 0
+$wanted = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+foreach ($p in $placements) {
+    $dest = Join-Path (Join-Path $Workspace $Sys[$p.System].Folder) $p.Rel
+    [void]$wanted.Add($dest)
+    if (Test-Path -LiteralPath $dest) { $already++; continue }
+    $null = [IO.Directory]::CreateDirectory((Split-Path $dest -Parent))
+    if ($p.File.StartsWith($unpackRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { Move-Item -LiteralPath $p.File -Destination $dest; $copied++; continue }
+    try { $null = New-Item -ItemType HardLink -Path $dest -Target $p.File -ErrorAction Stop; $linked++ }
+    catch { Copy-Item -LiteralPath $p.File -Destination $dest; $copied++ }
+}
+# links to files that are gone, in the system folders this run looked at
+$removedLinks = 0
+foreach ($name in @($placements | ForEach-Object { $_.System } | Sort-Object -Unique)) {
+    $dir = Join-Path $Workspace $Sys[$name].Folder
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -Recurse -File)) { if (-not $wanted.Contains($f.FullName)) { Remove-Item -LiteralPath $f.FullName; $removedLinks++ } }
+}
+if (Test-Path -LiteralPath $unpackRoot) { Remove-Item -LiteralPath $unpackRoot -Recurse -Force }
+Write-Host "`nWorkspace: $Workspace" -ForegroundColor Green
+Write-Host "  $linked linked, $copied copied (no hard links on this drive, or unpacked from a mixed archive), $already already there, $removedLinks old links removed"
+
+# record the system folders as sources
+$list = New-Object System.Collections.Generic.List[object]
+foreach ($e in @(Get-SourceList)) { $list.Add($e) }
+foreach ($name in @($placements | ForEach-Object { $_.System } | Sort-Object -Unique)) {
+    $dir = Join-Path $Workspace $Sys[$name].Folder
+    if (-not @($list | Where-Object { $_.System -eq $name -and $_.Where -eq $dir }).Count) { $list.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  recorded as a $name source: $dir" }
+}
+Set-SourceList @($list)
+Write-Host "Next: .\Update-Collection.ps1 (with your usual switches) builds or updates those systems."

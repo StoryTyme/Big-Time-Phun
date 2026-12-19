@@ -1,0 +1,648 @@
+# Shared by the ROM scripts: keeps a local copy of the No-Intro parent/clone
+# databases, which say which ROM is which game and where it was released.
+# Dot-source it:  . "$PSScriptRoot\RomDats.ps1"
+
+# Where the downloaded databases are kept: -DatPath, else the folder remembered
+# from an earlier -DatPath (user environment variable ROM_DAT_PATH), else tools\roms\dat
+$DefaultDatDir = Join-Path $PSScriptRoot 'dat'
+$SavedDatDir = [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User')
+$DatDir = $(if ($SavedDatDir) { $SavedDatDir } else { $DefaultDatDir })
+$MaxAgeDays = 30          # No-Intro and genre databases are downloaded again when older (-MaxAgeDays)
+$HubMaxAgeDays = 7        # the Homebrew Hub index changes more often
+$RefreshDats = $false     # -RefreshDats: download everything again now
+$Refreshed = @{}          # files already downloaded in this run
+
+# Reads a script's -DatPath / -MaxAgeDays / -RefreshDats
+function Set-DatOptions ($Bound) {
+    if ($Bound.ContainsKey('MaxAgeDays')) { $script:MaxAgeDays = [int]$Bound['MaxAgeDays'] }
+    $script:RefreshDats = [bool]$Bound['RefreshDats']
+    if ($Bound['DatPath']) {
+        $new = [IO.Path]::GetFullPath($Bound['DatPath']).TrimEnd('\')
+        $null = [IO.Directory]::CreateDirectory($new)
+        # moving to an empty folder: bring the databases already downloaded
+        if ($new -ne $script:DatDir -and (Test-Path -LiteralPath $script:DatDir) -and -not (Get-ChildItem -LiteralPath $new -Filter 'pc - *.dat')) {
+            Write-Host "Copying the databases from $($script:DatDir) to $new" -ForegroundColor Gray
+            Copy-Item -Path (Join-Path $script:DatDir '*') -Destination $new -Recurse -Force
+        }
+        if ($new -ne $script:DatDir.TrimEnd('\')) {
+            [Environment]::SetEnvironmentVariable('ROM_DAT_PATH', $new, 'User')
+            Write-Host "Databases are kept in $new from now on (saved as ROM_DAT_PATH)" -ForegroundColor Gray
+        }
+        $script:DatDir = $new
+    }
+    $script:GenreDir = Join-Path $script:DatDir 'genre'
+    Set-ExtraDats $Bound
+}
+
+# Databases shipped with the tools (tools\roms\dat-seed), so a first run works without internet.
+# A shipped database is copied in only when that database is missing, dated as when it was packed
+# (seed-info.txt), so a download replaces it as soon as it is out of date and the internet works.
+# Update-DatSeed.ps1 refreshes the shipped copy from the downloaded one.
+$SeedDir = Join-Path $PSScriptRoot 'dat-seed'
+$SeedRestored = $false
+$DownHosts = @{}          # sites that failed in this run: not asked again
+function Get-DatKey ([string]$RelPath) { $RelPath -replace ' \(\d{8}-\d{6}\)\.dat$', '' }   # No-Intro names carry their date
+function Get-SeedInfo {
+    $info = @{}; $file = Join-Path $script:SeedDir 'seed-info.txt'
+    if (Test-Path -LiteralPath $file) {
+        foreach ($line in [IO.File]::ReadAllLines($file)) {
+            if ($line -match '^(\d{4}-\d\d-\d\dT\S+)\t(.+)$') { $info[$Matches[2]] = [DateTime]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() }
+        }
+    }
+    return $info
+}
+function Restore-SeedDats {
+    if ($script:SeedRestored -or -not (Test-Path -LiteralPath $script:SeedDir)) { return }
+    $script:SeedRestored = $true
+    $root = $script:DatDir.TrimEnd('\')
+    $have = @{}
+    if (Test-Path -LiteralPath $root) { foreach ($f in Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.dat') { $have[(Get-DatKey $f.FullName.Substring($root.Length + 1))] = $true } }
+    $info = Get-SeedInfo; $n = 0
+    foreach ($f in Get-ChildItem -LiteralPath $script:SeedDir -Recurse -File -Filter '*.dat') {
+        $rel = $f.FullName.Substring($script:SeedDir.Length + 1)
+        if ($have[(Get-DatKey $rel)]) { continue }
+        $to = Join-Path $root $rel; $null = [IO.Directory]::CreateDirectory((Split-Path $to))
+        Copy-Item -LiteralPath $f.FullName -Destination $to
+        if ($info[$rel]) { (Get-Item -LiteralPath $to).LastWriteTimeUtc = $info[$rel] }
+        $n++
+    }
+    if ($n) {
+        $when = @($info.Values | Sort-Object)[-1]
+        $when = if ($when) { " (packed $($when.ToLocalTime().ToString('yyyy-MM-dd')))" } else { '' }
+        Write-Host "Using $n database(s) shipped with the tools$when; newer ones are downloaded when the internet works." -ForegroundColor Gray
+    }
+}
+# A download failed: remember the site so the rest of this run doesn't wait on it again
+function Set-HostDown ([string]$Url, $Err) { try { $script:DownHosts[([Uri]$Url).Host] = $true } catch { } }
+function Test-HostDown ([string]$Url) { try { return [bool]$script:DownHosts[([Uri]$Url).Host] } catch { return $false } }
+function Get-FileDate ([string]$Path) { if (Test-Path -LiteralPath $Path) { (Get-Item -LiteralPath $Path).LastWriteTime.ToString('yyyy-MM-dd') } }
+
+# True when a downloaded file should be fetched again
+function Test-Stale ([string]$Path, [int]$Days) {
+    if ($script:Refreshed[$Path]) { return $false }
+    if ($script:RefreshDats) { return $true }
+    return (-not (Test-Path -LiteralPath $Path)) -or (Get-Item -LiteralPath $Path).LastWriteTime -lt (Get-Date).AddDays(-$Days)
+}
+
+# The same options as arguments, for another script run in the same run (no -RefreshDats: already done)
+function Get-DatArgs {
+    return @('-DatPath', $script:DatDir, '-MaxAgeDays', $script:MaxAgeDays, '-ExtraDatFile', $script:ExtraDatFile)
+}
+
+# ------------------------------------------------------------------ your extra databases
+# Game databases besides No-Intro: Redump, TOSEC, translation or homebrew DATs,
+# your own. Logiqx XML (.dat/.xml, or a .zip of them), used to identify and name
+# games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
+# also read: any .dat/.xml put in <DatPath>\extra\<system>\.
+$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'PS1', 'PS2', 'DC')
+$SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
+$ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $PSScriptRoot 'extra-dats.txt' })
+$ExtraDatHeader = @'
+# Your extra game databases, used besides No-Intro to identify and name games.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE PS2 DC.
+# Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
+# Redump, TOSEC or a translation group. Links are downloaded to
+# <DatPath>\extra\<system> and refreshed like the other databases (-MaxAgeDays).
+#   N64 https://example.com/my-n64-homebrew.dat
+#   SNES D:\DATs\SNES translations.xml
+# Add lines here, or run a script with -ExtraDat "N64=https://...".
+# This file is yours: it is listed in .gitignore and never committed.
+
+'@
+
+function Set-ExtraDats ($Bound) {
+    if ($Bound['ExtraDatFile']) {
+        $new = [IO.Path]::GetFullPath($Bound['ExtraDatFile'])
+        $changed = $new -ne $script:ExtraDatFile
+        $script:ExtraDatFile = $new
+        if ($changed) {
+            [Environment]::SetEnvironmentVariable('ROM_EXTRA_DATS', $new, 'User')
+            Write-Host "Extra databases are listed in $new from now on (saved as ROM_EXTRA_DATS)" -ForegroundColor Gray
+        }
+    }
+    if (-not (Test-Path -LiteralPath $script:ExtraDatFile)) {
+        $null = [IO.Directory]::CreateDirectory((Split-Path $script:ExtraDatFile -Parent))
+        [IO.File]::WriteAllText($script:ExtraDatFile, ($ExtraDatHeader -replace '\r?\n', "`r`n"))
+    }
+    $have = @(Get-ExtraDatList)
+    foreach ($e in @($Bound['ExtraDat'] | Where-Object { $_ })) {
+        if ($e -notmatch '^\s*(\w+)\s*[=\s]\s*(.+?)\s*$' -or $Matches[1].ToUpper() -notin $ExtraSystems) {
+            throw "-ExtraDat: use <system>=<link or path>, e.g. N64=https://example.com/n64.dat. Systems: $($ExtraSystems -join ' ')"
+        }
+        $sys = $Matches[1].ToUpper(); $where = $Matches[2]
+        if (@($have | Where-Object { $_.System -eq $sys -and $_.Where -eq $where }).Count) { continue }
+        [IO.File]::AppendAllText($script:ExtraDatFile, "$sys $where`r`n")
+        Write-Host "Added to your extra databases: $sys $where" -ForegroundColor Gray
+    }
+}
+
+# The lines of extra-dats.txt: System, Where
+function Get-ExtraDatList {
+    if (-not (Test-Path -LiteralPath $script:ExtraDatFile)) { return @() }
+    foreach ($l in [IO.File]::ReadAllLines($script:ExtraDatFile)) {
+        $t = $l.Trim()
+        if (-not $t -or $t.StartsWith('#')) { continue }
+        if ($t -match '^(\w+)\s+(.+)$' -and $Matches[1].ToUpper() -in $ExtraSystems) { [pscustomobject]@{ System = $Matches[1].ToUpper(); Where = $Matches[2].Trim() } }
+        else { Write-Warning "extra-dats.txt: not understood: $t" }
+    }
+}
+
+# The extra database files for one system, downloading or refreshing linked ones
+function Get-ExtraDatFiles ([string]$System) {
+    $dir = Join-Path (Join-Path $script:DatDir 'extra') $System
+    foreach ($e in @(Get-ExtraDatList | Where-Object { $_.System -eq $System })) {
+        if ($e.Where -match '^https?://') {
+            $leaf = [Uri]::UnescapeDataString((([Uri]$e.Where).AbsolutePath -split '/')[-1]) -replace '[\\/:*?"<>|]', '_'
+            if (-not $leaf) { $leaf = 'database.dat' }
+            $null = [IO.Directory]::CreateDirectory($dir)
+            $marker = Join-Path $dir ('.from-' + $leaf + '.txt')
+            if (Test-Stale $marker $script:MaxAgeDays) {
+                try {
+                    $tmp = Join-Path $dir ($leaf + '.part')
+                    Invoke-WebRequest -UseBasicParsing $e.Where -OutFile $tmp
+                    if ([IO.Path]::GetExtension($leaf) -eq '.zip') {
+                        Add-Type -AssemblyName System.IO.Compression.FileSystem
+                        $z = [IO.Compression.ZipFile]::OpenRead($tmp)
+                        try { foreach ($en in $z.Entries) { if ($en.Name -match '\.(dat|xml)$') { [IO.Compression.ZipFileExtensions]::ExtractToFile($en, (Join-Path $dir $en.Name), $true) } } }
+                        finally { $z.Dispose() }
+                        Remove-Item -LiteralPath $tmp
+                    } else { Move-Item -LiteralPath $tmp -Destination (Join-Path $dir $leaf) -Force }
+                    [IO.File]::WriteAllText($marker, $e.Where)
+                    $script:Refreshed[$marker] = $true
+                    Write-Host "Downloaded extra database for ${System}: $leaf" -ForegroundColor Gray
+                } catch { Write-Warning "Could not download extra database $($e.Where): $($_.Exception.Message)" }
+            }
+        } elseif (Test-Path -LiteralPath $e.Where -PathType Container) {
+            Get-ChildItem -LiteralPath $e.Where -File | Where-Object { $_.Extension -match '^\.(dat|xml)$' }
+        } elseif (Test-Path -LiteralPath $e.Where) {
+            Get-Item -LiteralPath $e.Where
+        } else { Write-Warning "Extra database not found: $($e.Where)" }
+    }
+    if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Extension -match '^\.(dat|xml)$' } }
+}
+$DatSource = 'https://github.com/dantob/auto-datfile-generator/releases/download/Daily_Rebuild/no-intro_parent-clone.zip'
+
+# The databases each system needs, by the start of their file names
+$DatNames = @(
+    'Nintendo - Nintendo Entertainment System (Headerless) (Parent'
+    'Nintendo - Super Nintendo Entertainment System (Parent'
+    'Nintendo - Game Boy (Parent'
+    'Nintendo - Game Boy Color (Parent'
+    'Nintendo - Game Boy Advance (Parent'
+    'Sega - Mega Drive - Genesis (Parent'
+    'Sega - 32X (Parent'
+    'Nintendo - Nintendo 64 (BigEndian) (Parent'
+    'NEC - PC Engine - TurboGrafx-16 (Parent'
+    'NEC - PC Engine SuperGrafx (Parent'
+)
+
+# Downloads the databases when they are missing, older than $MaxAgeDays, or -RefreshDats was given
+function Update-Dats {
+    $null = [IO.Directory]::CreateDirectory($DatDir)
+    Restore-SeedDats
+    Update-RedumpDats
+    if ($script:Refreshed['nointro']) { return }
+    $have = @(Get-ChildItem $DatDir -Filter 'pc - *.dat' | Where-Object { $_.Name -notmatch '\(Redump\)\.dat$' })
+    $fresh = -not $script:RefreshDats -and $have.Count -ge $DatNames.Count -and
+             @($have | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$script:MaxAgeDays) }).Count -eq 0
+    if ($fresh) { return }
+    if ($have.Count -and (Test-HostDown $DatSource)) { return }
+
+    Write-Host 'Downloading the No-Intro databases (about 100 MB)...' -ForegroundColor Gray
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $zipPath = Join-Path $DatDir 'download.zip'
+    $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+    try { Invoke-WebRequest -UseBasicParsing $DatSource -OutFile $zipPath }
+    catch {
+        Set-HostDown $DatSource $_
+        if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath }
+        if (-not $have.Count) { throw "Could not download the No-Intro databases and there is no copy to fall back on (connect to the internet once): $($_.Exception.Message)" }
+        $when = @($have | Sort-Object LastWriteTime)[0].LastWriteTime.ToString('yyyy-MM-dd')
+        Write-Warning "Could not download the No-Intro databases ($($_.Exception.Message)). Carrying on with the copies you have (oldest from $when)."
+        $script:Refreshed['nointro'] = $true
+        return
+    } finally { $ProgressPreference = $old }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($name in $DatNames) {
+            $entry = $zip.Entries | Where-Object { $_.Name.StartsWith($name) } | Select-Object -First 1
+            if (-not $entry) { Write-Warning "Not in the download: $name"; continue }
+            Get-ChildItem $DatDir -Filter "pc - $name*" | Remove-Item
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $DatDir "pc - $($entry.Name)"), $true)
+        }
+    } finally { $zip.Dispose() }
+    Remove-Item $zipPath
+    $script:Refreshed['nointro'] = $true
+}
+
+# Disc systems: Redump databases (no parent/clone links; versions are grouped by title)
+$RedumpDats = [ordered]@{
+    'Sony - PlayStation'   = 'http://redump.org/datfile/psx/'
+    'Sony - PlayStation 2' = 'http://redump.org/datfile/ps2/'
+    'Sega - Dreamcast'     = 'http://redump.org/datfile/dc/'
+}
+
+# Downloads the Redump databases when missing or older than $MaxAgeDays, saved as
+# "pc - <system> (Redump).dat" without the DTD line, so any XML reader takes them
+function Update-RedumpDats {
+    foreach ($name in $RedumpDats.Keys) {
+        $path = Join-Path $DatDir "pc - $name (Redump).dat"
+        if (-not (Test-Stale $path $script:MaxAgeDays)) { continue }
+        if ((Test-HostDown $RedumpDats[$name]) -and (Test-Path -LiteralPath $path)) { continue }
+        Write-Host "Downloading the Redump database for $name..." -ForegroundColor Gray
+        $tmp = Join-Path $DatDir 'redump-download.zip'
+        try {
+            $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+            try { Invoke-WebRequest -UseBasicParsing $RedumpDats[$name] -OutFile $tmp -UserAgent 'rom-tools/1.0' } finally { $ProgressPreference = $old }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $z = [IO.Compression.ZipFile]::OpenRead($tmp)
+            try {
+                $e = @($z.Entries | Where-Object { $_.Name -match '\.dat$' })[0]
+                $sr = New-Object IO.StreamReader($e.Open()); $text = $sr.ReadToEnd(); $sr.Close()
+            } finally { $z.Dispose() }
+            [IO.File]::WriteAllText($path, ($text -replace '<!DOCTYPE[^>]*>', ''))
+            $script:Refreshed[$path] = $true
+        } catch {
+            Set-HostDown $RedumpDats[$name] $_
+            $kept = if (Test-Path -LiteralPath $path) { " Carrying on with the copy from $(Get-FileDate $path)." } else { '' }
+            Write-Warning "Could not download the Redump database for ${name}: $($_.Exception.Message).$kept"
+        }
+        finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp } }
+    }
+}
+
+# Loads one database. Returns its games: Name, Parent, Title, Regions, Roms, Category
+function Read-DatGames ([string]$NameStart) {
+    $file = Get-ChildItem $DatDir -Filter "pc - *$NameStart*" | Select-Object -First 1
+    if (-not $file) { throw "No database for '$NameStart' in $DatDir" }
+    [xml]$x = [IO.File]::ReadAllText($file.FullName)
+    $clones = [bool]$x.SelectSingleNode('/datafile/game[@cloneof]')
+    foreach ($g in $x.datafile.game) {
+        $name = $g.name
+        $regions = @()
+        if ($name -match '^[^(]*\(([^)]+)\)') { $regions = @($Matches[1] -split ',\s*') }
+        $title = ($name -replace '\s*\(.*$', '').Trim()
+        [pscustomobject]@{
+            Name = $name
+            # without parent/clone links (Redump), every version of a title is one game
+            Parent = $(if ($g.GetAttribute('cloneof')) { $g.GetAttribute('cloneof') } elseif ($clones) { $name } else { $title })
+            Title = $title
+            Regions = $regions
+            Roms = @($g.rom)
+            Category = "$($g.category)"
+        }
+    }
+}
+
+# Puts a moved article back in front, for matching titles written either way:
+#   "Legend of Zelda, The - Link's Awakening"  (No-Intro)
+#   "Legend of Zelda - Link's Awakening, The"  (our names)
+#   -> "The Legend of Zelda - Link's Awakening"
+function Move-Article ([string]$Title) {
+    $t = ($Title -replace '\s+', ' ').Trim()
+    $parts = $t -split ' - ', 2
+    if ($parts[0] -match '^(.*?)\s*,\s*(The|A|An|Le|La|Les|Die|Der|Das|El|Los|Las|Il|De)$') {
+        $parts[0] = "$($Matches[2]) $($Matches[1])"
+        return ($parts -join ' - ')
+    }
+    if ($parts.Count -gt 1 -and $t -match '^(.*?)\s*,\s*(The)$') { return "$($Matches[2]) $($Matches[1])" }
+    return $t
+}
+
+# Our names: a leading "The" goes to the very end of the name, after any subtitle:
+#   "The Legend of Zelda - A Link to the Past" / "Legend of Zelda, The - A Link to the Past"
+#   -> "Legend of Zelda - A Link to the Past, The"
+# Any capitalisation; other articles stay in front; a "The" inside the name stays.
+function Format-Title ([string]$Title) {
+    $t = Move-Article $Title
+    if ($t -match '^(?i:the)\s+(\S.*)$') { $t = "$($Matches[1].Trim()), The" }
+    return $t
+}
+
+# ------------------------------------------------------------------ regions
+# Which release of a game to prefer. "USA" covers World and Canada releases,
+# "Europe" (or "PAL") every PAL country; any other No-Intro region means itself.
+$PalCountries = 'Europe|Australia|Germany|France|Spain|Italy|UK|United Kingdom|Sweden|Netherlands|Scandinavia|Denmark|Finland|Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand|Russia'
+$KnownRegions = @(@('USA', 'World', 'Canada', 'Japan', 'Asia', 'Korea', 'China', 'Taiwan', 'Hong Kong', 'Brazil', 'Mexico', 'Latin America', 'Argentina', 'India', 'South Africa', 'Israel', 'Turkey') + ($PalCountries -split '\|')) | Select-Object -Unique
+$DefaultRegionOrder = @('USA', 'Japan', 'Europe')
+$RegionOrder = $DefaultRegionOrder
+
+# Reads a script's -Region / -RegionOrder into $RegionOrder, and returns it
+function Resolve-RegionOrder ($Bound) {
+    $fix = {
+        param($r)
+        $r = "$r".Trim() -replace '^(PAL|EU|EUR)$', 'Europe' -replace '^(US|U\.S\.|U\.S\.A\.|America)$', 'USA' -replace '^(JP|JPN)$', 'Japan'
+        $known = @($KnownRegions | Where-Object { $_ -eq $r })
+        if (-not $known) { throw "Unknown region '$r'. Use any of: $($KnownRegions -join ', ') (PAL = Europe)." }
+        return $known[0]
+    }
+    $order = if ($Bound['RegionOrder']) { @($Bound['RegionOrder'] -split ',' | Where-Object { $_.Trim() } | ForEach-Object { & $fix $_ }) } else { $DefaultRegionOrder }
+    if ($Bound['Region']) {
+        $first = & $fix $Bound['Region']
+        $rest = if ($Bound['RegionOrder']) { $order } elseif ($first -ne 'Europe' -and $first -match "^($PalCountries)$") { @('Europe', 'USA', 'Japan') } else { $DefaultRegionOrder }
+        $order = @($first) + @($rest | Where-Object { $_ -ne $first })
+    }
+    $script:RegionOrder = @($order | Select-Object -Unique)
+    return $script:RegionOrder
+}
+
+# True when a release's regions count as this -RegionOrder entry
+function Test-RegionToken ([string[]]$Regions, [string]$Token) {
+    switch ($Token) {
+        'USA'    { return [bool]($Regions -match '^(USA|World|Canada)$') }
+        'Europe' { return [bool]($Regions -match "^($PalCountries)$") }
+        default  { return $Regions -contains $Token }
+    }
+}
+
+# Lower is better, following $RegionOrder; regions not in it come after, unknown last
+function Get-RegionIndex ([string[]]$Regions) {
+    for ($i = 0; $i -lt $RegionOrder.Count; $i++) {
+        if (Test-RegionToken $Regions $RegionOrder[$i]) {
+            if ($RegionOrder[$i] -eq 'USA' -and -not ($Regions -match '^(USA|World)$')) { return $i + 0.5 }   # Canada only
+            return $i
+        }
+    }
+    return $RegionOrder.Count + $(if (@($Regions).Count) { 0 } else { 1 })
+}
+
+# A title reduced to letters and digits, for comparing names
+function ConvertTo-Key ([string]$Title) {
+    $t = Move-Article $Title
+    return (($t -replace '&', 'and' -replace '[^\p{L}\p{N}]', '').ToLowerInvariant())
+}
+
+# Kinds of game a script leaves out only when given -Drop<Name> (or -DropAll).
+# Keep: titles kept even then (more exceptions, for every kind, in $NotBoardWords).
+# Genres are libretro-database names. Title words are only used for games that
+# database doesn't list. Tags are Homebrew Hub tags.
+$Categories = [ordered]@{
+    Board       = @{ Genres = @('Board', 'Card', 'Gambling')
+                     Tags   = @('board', 'board game', 'card game', 'cards', 'chess', 'casino', 'gambling', 'mahjong', 'solitaire')
+                     Words  = 'mah-?jongg?|shogi|chess|igo|othello|reversi|backgammon|checkers|draughts|solitaire|poker|blackjack|casino|bingo|monopoly|scrabble|boggle|yahtzee|battleship|cluedo|hanafuda|koi-?koi|pachinko|pachi-?slot|pachislot|slots?|dominoe?s|uno|parcheesi|ludo|connect four|sugoroku|renju|gomoku' }
+    Puzzle      = @{ Genres = @('Puzzle', 'Thinking')
+                     Tags   = @('puzzle', 'sudoku', 'word game')
+                     Words  = 'sudoku|crosswords?|cross words?|picross|nonograms?|illust ?logic|word search|puzzles?|tangram|jigsaw|hangman|tower of hanoi' }
+    Quiz        = @{ Genres = @('Quiz')
+                     Tags   = @('quiz', 'trivia')
+                     Words  = 'trivial|trivia|quiz|jeopardy!?|wheel of fortune' }
+    Racing      = @{ Genres = @('Racing')
+                     Tags   = @('racing')
+                     Words  = 'racing|racer|rally|grand prix|nascar|motocross|drag race' }
+    Educational = @{ Genres = @('Educational')
+                     Tags   = @('educational', 'education')
+                     Words  = 'learn|learning|alphabet|ABCs?|math|spelling|typing|phonics|preschool|educational|lessons?|tutor|flash ?cards?|vocabulary|geography' }
+    Sports      = @{ Genres = @('Sports', 'Hunting and Fishing', 'Sports with Animals')
+                     Tags   = @('sports', 'sport', 'fishing')
+                     Words  = 'baseball|football|soccer|basketball|hoops|tennis|golf|hockey|bowling|boxing|wrestling|wrestle|volleyball|fishing|skateboard(ing)?|snowboard(ing)?|skiing|cricket|rugby|NBA|NFL|NHL|MLB|NCAA|FIFA|billiards|snooker|darts|olympics?|decathlon|track & field|surfing|BMX|yakyuu|oozumou|keiba|jockey'
+                     Keep   = '\b(' + (@(
+                         # arcade, fantasy and character sports
+                         'Mario (Golf|Tennis|Power Tennis|Strikers|Hoops|Superstar Baseball|Sports Mix)', 'NFL Blitz', 'NBA Jam', 'Hang Time', 'NBA Hoopz', 'NBA Show ?Time', 'NHL Hitz', 'MLB SlugFest',
+                         'Arch Rivals', 'Barkley Shut Up', 'Bill Laimbeer', 'Pigskin Footbrawl', 'Mutant League', 'Speedball',
+                         'Cyberball', 'Base Wars', 'Super Baseball 2020', 'KlashBall', 'Space Football', 'Powerball',
+                         'Super High Impact', 'Hit the Ice', 'Punch-Out', 'Ready 2 Rumble', 'Punch King', 'Slam ?Masters',
+                         'WrestleMania - The Arcade Game', 'Kinnikuman', 'M\.U\.S\.C\.L\.E', 'Captain Tsubasa', 'Kunio', 'Nekketsu',
+                         "Crash 'n' the Boys", 'Nintendo World Cup', 'Dodge ?Ball', 'Dodge League', 'Dodge Danpei', 'Battle Soccer', 'Ultra League',
+                         'Kyuukai Douchuuki', 'Baseball Simulator 1\.000', 'Ultra Baseball', 'Mega Man Soccer', 'Looney Tunes B-Ball',
+                         'Tiny Toon', 'Snoopy', 'Disney Sports', 'Backyard', 'Sesame Street Sports', 'Rocket Power', 'Berenstain Bears',
+                         'Sanrio Cup', 'Heisei Inu Monogatari', 'Zany Golf', 'Itchy & Scratchy', "Kirby's Dream Course", 'Penguin',
+                         'Shufflepuck', 'Elf Bowling', 'Caveman Games', 'Alien Olympics', 'Aquatic Games', 'Quidditch',
+                         'American Gladiators', 'GUTS', 'SSX', "Skitchin'", 'Barbie',
+                         # filed under Sports, but not sports games
+                         'Paperboy', "Toobin'", 'Pirates!', 'Jet Grind Radio', 'Over the Hedge', 'Metro-Cross', 'Rollergames'
+                     ) -join '|') + ')' }
+}
+$DropCategories = @()      # set by Set-KeepOptions from the -Drop switches
+$DropMultiPacks = $false
+
+# Your own exceptions: games never left out for their kind. One title per line in
+# keep-titles.txt (personal, not in git), added to with -KeepTitle. -KeepTitleFile
+# moves it; that choice is remembered (user environment variable ROM_KEEP_TITLES).
+$SavedKeepTitleFile = [Environment]::GetEnvironmentVariable('ROM_KEEP_TITLES', 'User')
+$KeepTitleFile = $(if ($SavedKeepTitleFile) { $SavedKeepTitleFile } else { Join-Path $PSScriptRoot 'keep-titles.txt' })
+$KeepTitles = @()
+$KeepTitleHeader = @'
+# Your exceptions: games the ROM scripts never leave out for their kind (board,
+# card, puzzle, quiz, racing, educational, sports, multi-pack).
+#
+# One title per line, case ignored, matched as whole words anywhere in a game's
+# name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. Lines starting with # are
+# notes. Add to it here, or run any script with -KeepTitle "Name","Other name".
+#
+# This file is yours: it is listed in .gitignore and never committed.
+
+'@
+
+function Set-KeepTitles ($Bound) {
+    if ($Bound['KeepTitleFile']) {
+        $new = [IO.Path]::GetFullPath($Bound['KeepTitleFile'])
+        $changed = $new -ne $script:KeepTitleFile
+        $script:KeepTitleFile = $new
+        if ($changed) {
+            [Environment]::SetEnvironmentVariable('ROM_KEEP_TITLES', $script:KeepTitleFile, 'User')
+            Write-Host "Exceptions are kept in $($script:KeepTitleFile) from now on (saved as ROM_KEEP_TITLES)" -ForegroundColor Gray
+        }
+    }
+    if (-not (Test-Path -LiteralPath $script:KeepTitleFile)) {
+        $null = [IO.Directory]::CreateDirectory((Split-Path $script:KeepTitleFile -Parent))
+        [IO.File]::WriteAllText($script:KeepTitleFile, ($KeepTitleHeader -replace '\r?\n', "`r`n"))
+        Write-Host "Created your exceptions file: $($script:KeepTitleFile)" -ForegroundColor Gray
+    }
+    $titles = New-Object System.Collections.Generic.List[string]
+    foreach ($l in [IO.File]::ReadAllLines($script:KeepTitleFile)) { $t = $l.Trim(); if ($t -and -not $t.StartsWith('#')) { $titles.Add($t) } }
+    foreach ($t in @($Bound['KeepTitle'] | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        if (@($titles | Where-Object { $_ -eq $t }).Count) { continue }
+        [IO.File]::AppendAllText($script:KeepTitleFile, "$t`r`n")
+        $titles.Add($t)
+        Write-Host "Added to your exceptions: $t" -ForegroundColor Gray
+    }
+    $script:KeepTitles = @($titles)
+    if ($titles.Count) {
+        $script:NotBoardWords = $script:NotBoardWords + '|(?<![\p{L}\p{N}])(' + (@($titles | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![\p{L}\p{N}])'
+    }
+}
+
+# True when a title is on your exceptions list
+function Test-KeepTitle ([string]$Title) {
+    foreach ($t in $script:KeepTitles) { if ($Title -match ('(?<![\p{L}\p{N}])' + [regex]::Escape($t) + '(?![\p{L}\p{N}])')) { return $true } }
+    return $false
+}
+
+# Reads a script's -Drop<Category> / -DropMultiPacks / -DropAll switches, and
+# -KeepTitle / -KeepTitleFile
+function Set-KeepOptions ($Bound) {
+    Set-KeepTitles $Bound
+    $all = [bool]$Bound['DropAll']
+    $script:DropCategories = @($Categories.Keys | Where-Object { $all -or [bool]$Bound["Drop$_"] })
+    $script:DropMultiPacks = $all -or [bool]$Bound['DropMultiPacks']
+}
+
+# The same switches as arguments, to pass to another script
+function Get-KeepArgs ($Bound) {
+    $names = @('DropAll', 'DropMultiPacks') + @($Categories.Keys | ForEach-Object { "Drop$_" })
+    # -KeepTitle is not passed on: those titles are already in the file
+    return @($names | Where-Object { [bool]$Bound[$_] } | ForEach-Object { "-$_" }) + @('-KeepTitleFile', $script:KeepTitleFile)
+}
+# Kept anyway: action games filed under Puzzle, and kart and combat racers
+$NotBoardWords = '\b(' + (@(
+    # filed under Puzzle or Racing, but action, shooter or RPG games
+    'Bomberman', 'Pac-Man 2', 'Mario vs\. Donkey Kong', 'Altered Space', 'Rally-X', 'Jackal', 'City Connection',
+    'Oratorio Tangram', 'Happy Lesson', 'Typing of the Dead', 'Immortal Grand Prix',
+    'Blast Corps', 'Duck Dodgers', 'Rampage', 'Shadowgate', 'S\.C\.A\.R\.S', 'South Park Rally',
+    'New Ghostbusters', 'Vice - Project Doom', 'The Terminator', 'Terminator, The', 'Vortex', 'Grand Theft Auto', 'Driver', 'Driv3r',
+    'Jungle Book', 'Defender', 'Frogger', 'Namco Museum', 'Bonkers', 'Combat Aces', 'Gunship', 'Madou Monogatari', 'Busytown',
+    # art and creative tools, kept though filed under Educational
+    'Paint', 'Art Alive', 'Art Tool', 'Animation Factory', 'Creativity Studio', 'Color a Dinosaur', 'Videomation', 'Kid Pix', 'Doodle', 'Drawing',
+    # educational games kept on request
+    'Rex Ronan', 'Bronkie',
+    # kart, combat and item racers
+    'F-Zero', 'Kart', 'Krazy Racers', 'Sonic Drift', 'Biker Mice', "Rock ?'?N'? ?Roll Racing", 'Road Rash', 'Street Racer',
+    'Death Race', 'Death Rally', 'Mad Max', 'R\.? ?C\.? Pro-Am', 'Championship Pro-Am', 'Wacky Races', 'Battle ?Cars',
+    'Combat Cars', 'Battle Racers', 'Battle Cross', 'Battle Mobile', 'Spy Hunter', 'Outlander', 'Cyber-?Cross',
+    'Chocobo Racing', 'Mashed', 'Knight Rider', 'Cobra Triangle', "Bump 'n' Jump", 'RoadBlasters', 'Mach Rider',
+    'Super Cars', 'Galaxy ?5000', 'Hashire Hebereke', 'Top Gear 3000', 'Chase H\.?Q', 'Carmageddon', 'Vigilante 8',
+    'Toy Story Racer', 'Nicktoons Racing', 'Looney Tunes Racing', 'Magical Racing Tour', 'Woody Woodpecker Racing',
+    "Mickey's Speedway", "Mickey's Racing Adventure", 'LEGO Racers', 'Antz', 'Armada', 'Car Battler', 'Banjo-Pilot',
+    'Cartoon Network Speedway', 'Digimon Racing', 'Gadget Racers', 'Demon Driver', 'Monster Jam', 'Starsky',
+    'Racing Gears', 'Karnaaj', 'Velocity X', 'BC Racers', 'Metal Fangs', 'Bimini Run', 'Uchuu Race', 'Turbo Toons'
+) -join '|') + ')\b'
+$GenreUrl = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/genre/'
+$GenreDir = Join-Path $DatDir 'genre'
+
+function Read-Genres ([string[]]$Files) {
+    # Returns @{ ByName = name -> genre; ByKey = title key -> genre }
+    $byName = @{}; $byKey = @{}
+    Restore-SeedDats
+    foreach ($f in $Files) {
+        $path = Join-Path $GenreDir "$f.dat"
+        if ((Test-Stale $path $script:MaxAgeDays) -and -not ((Test-HostDown $GenreUrl) -and (Test-Path -LiteralPath $path))) {
+            $null = [IO.Directory]::CreateDirectory($GenreDir)
+            $tmp = "$path.download"
+            try { Invoke-WebRequest ($GenreUrl + [Uri]::EscapeDataString($f) + '.dat') -OutFile $tmp -UseBasicParsing; Move-Item -LiteralPath $tmp -Destination $path -Force; $script:Refreshed[$path] = $true }
+            catch {
+                Set-HostDown $GenreUrl $_
+                if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp }
+                $kept = if (Test-Path -LiteralPath $path) { " Carrying on with the copy from $(Get-FileDate $path)." } else { '' }
+                Write-Warning "Could not download genres for ${f}: $($_.Exception.Message).$kept"
+            }
+        }
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $text = [IO.File]::ReadAllText($path)
+        foreach ($m in [regex]::Matches($text, 'comment "((?:[^"\\]|\\.)*)"\s*\r?\n\s*genre "([^"]*)"')) {
+            $name = $m.Groups[1].Value; $genre = $m.Groups[2].Value
+            $byName[$name] = $genre
+            $key = ConvertTo-Key ($name -replace '\s*[\(\[].*$', '')
+            if (-not $byKey.ContainsKey($key)) { $byKey[$key] = $genre }
+        }
+    }
+    return @{ ByName = $byName; ByKey = $byKey }
+}
+
+# "2 Games in 1 - Sonic Advance + ChuChu Rocket!" -> the games in it; none if it doesn't say
+function Get-PackContents ([string]$Title) {
+    # Lock-on carts (Sonic & Knuckles + ...) play differently from either game alone
+    if ($Title -notmatch ' \+ ' -or $Title -match '^Sonic (&|and) Knuckles \+') { return @() }
+    $t = $Title -replace '^.*?\b(\d+|Two|Double|Twin|Combo|Dual|Mega|Super)\b[^-]*?\b(in ?1|in One!?|Pack|Games?)\b[^-]*? - ', ''
+    $parts = @($t -split ' \+ ' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    # the pack itself on your exceptions list (not just one of its games): kept as a game of its own
+    if ((Test-KeepTitle $Title) -and -not @($parts | Where-Object { Test-KeepTitle $_ }).Count) { return @() }
+    return $parts
+}
+
+# Why a game is left out, e.g. "racing (genre: Racing)", or $null to keep it.
+# $Names: its No-Intro names. Only the categories being dropped count.
+function Get-BoardReason ($Genres, [string[]]$Names, [string]$Title) {
+    if ($Title -match $NotBoardWords) { return $null }
+    $genre = @($Names | Where-Object { $_ } | ForEach-Object { $Genres.ByName[$_] } | Where-Object { $_ })[0]
+    if (-not $genre) { $genre = $Genres.ByKey[(ConvertTo-Key $Title)] }
+    foreach ($cat in $DropCategories) {
+        if ($Categories[$cat].Keep -and $Title -match $Categories[$cat].Keep) { continue }
+        if ($genre) { if ($Categories[$cat].Genres -contains $genre) { return "$($cat.ToLower()) (genre: $genre)" } }
+        elseif ($Title -match ('\b(' + $Categories[$cat].Words + ')\b')) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
+    }
+    return $null
+}
+
+# The same for a Homebrew Hub game, by its tags
+function Get-TagReason ([string[]]$Tags, [string]$Title) {
+    if ($Title -match $NotBoardWords) { return $null }
+    foreach ($cat in $DropCategories) {
+        if ($Categories[$cat].Keep -and $Title -match $Categories[$cat].Keep) { continue }
+        $t = @($Tags | Where-Object { $Categories[$cat].Tags -contains $_.ToLower() })
+        if ($t) { return "$($cat.ToLower()) (tag: $($t[0]))" }
+    }
+    return $null
+}
+# The column of "_missing games.csv" where you mark games you have acquired with an X
+$AcquiredColumn = 'Manually Acquired'
+# Where the finished collection is written: one folder per system. Set ROM_TARGET
+# (Update-Collection.ps1 -Target, or the GUI) to write somewhere else.
+$CuratedRoot = if ($env:ROM_TARGET) { $env:ROM_TARGET.TrimEnd('\') } else { 'D:\Curated ROMs' }
+# Temporary folder for unpacking archives (ROM_WORKSPACE, or Update-Collection.ps1 -Workspace)
+$WorkRoot = if ($env:ROM_WORKSPACE) { $env:ROM_WORKSPACE.TrimEnd('\') } else { 'D:\_rom-cleanup-staging' }
+# Your extra source folders, one "SYS path" per line (Sort-Sources.ps1 records its
+# workspaces here). Clean-Roms.ps1 and Clean-Discs.ps1 read them on every run.
+$SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Join-Path $PSScriptRoot 'sources.txt' }
+function Get-SourceList {
+    if (-not (Test-Path -LiteralPath $SourcesFile)) { return @() }
+    @(foreach ($l in [IO.File]::ReadAllLines($SourcesFile)) {
+        $t = $l.Trim()
+        if ($t -and -not $t.StartsWith('#') -and $t -match '^(\S+)\s+(.+)$') { [pscustomobject]@{ System = $Matches[1].ToUpper(); Where = $Matches[2].Trim() } }
+    })
+}
+function Set-SourceList ($Entries) {
+    $lines = @('# Extra source folders for the ROM scripts, one per line: <system> <folder>',
+               '# Systems: NES SNES GB GBC GBA MD N64 PCE PS1 PS2 DC. Sort-Sources.ps1 adds its workspaces here.') +
+             @($Entries | ForEach-Object { "$($_.System) $($_.Where)" })
+    [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
+}
+# The extra sources of one system that exist
+function Get-ExtraSources ([string]$System) { @(Get-SourceList | Where-Object { $_.System -eq $System -and (Test-Path -LiteralPath $_.Where) } | ForEach-Object { $_.Where }) }
+# Where you put games you acquire from the missing lists: in a folder named after the system
+# ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. -AcquiredPath sets it
+# and is remembered (user environment variable ROM_ACQUIRED). Default: D:\Acquired ROMs
+$DefaultAcquiredRoot = 'D:\Acquired ROMs'
+$SavedAcquiredRoot = [Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User')
+$AcquiredRoot = if ($env:ROM_ACQUIRED) { $env:ROM_ACQUIRED.TrimEnd('\') } elseif ($SavedAcquiredRoot) { $SavedAcquiredRoot.TrimEnd('\') } else { $DefaultAcquiredRoot }
+function Set-AcquiredOption ($Bound) {
+    if (-not $Bound['AcquiredPath']) { return }
+    $new = [IO.Path]::GetFullPath($Bound['AcquiredPath']).TrimEnd('\')
+    $null = [IO.Directory]::CreateDirectory($new)
+    if ($new -ne [string][Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User')) {
+        [Environment]::SetEnvironmentVariable('ROM_ACQUIRED', $new, 'User')
+        Write-Host "Acquired games are read from $new from now on (saved as ROM_ACQUIRED)" -ForegroundColor Gray
+    }
+    $script:AcquiredRoot = $new; $env:ROM_ACQUIRED = $new   # scripts run from this one use it too
+}
+# One system's acquired folder
+function Get-AcquiredFolder ([string]$FolderName) { Join-Path $script:AcquiredRoot $FolderName }
+# Loose files at the top of the acquired folder: cartridge games (64 MB at most, the biggest cartridge)
+function Get-LooseAcquired {
+    if (-not (Test-Path -LiteralPath $script:AcquiredRoot)) { return @() }
+    @(Get-ChildItem -LiteralPath $script:AcquiredRoot -File | Where-Object { $_.Length -le 64MB -and $_.Extension -notmatch '^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$' })
+}
+# True when a system's acquired folder (or, for cartridge systems, the top of it) holds any file
+function Test-AcquiredFiles ([string]$FolderName, [switch]$Disc) {
+    $own = Get-AcquiredFolder $FolderName
+    if ((Test-Path -LiteralPath $own) -and @(Get-ChildItem -LiteralPath $own -Recurse -File | Select-Object -First 1).Count) { return $true }
+    return (-not $Disc -and @(Get-LooseAcquired).Count -gt 0)
+}
+# Where Get-FreeHomebrew.ps1 saves what it downloads
+$HomebrewRoot = 'D:\Homebrew Downloads'
+
+# Reads a CSV that a spreadsheet may have re-saved with ; or tabs between fields.
+# Returns @{ Rows; Delimiter }.
+function Import-AnyCsv ([string]$Path) {
+    $first = [string](Get-Content -LiteralPath $Path -TotalCount 1 -Encoding UTF8)
+    $delim = ','
+    foreach ($d in @(';', "`t")) { if ($first.Split($d).Count -gt $first.Split($delim).Count) { $delim = $d } }
+    return @{ Rows = @(Import-Csv -LiteralPath $Path -Delimiter $delim -Encoding UTF8); Delimiter = $delim }
+}
+
+# No-Intro names of the rows marked acquired in a "_missing games.csv"
+function Get-AcquiredNames ([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
+    return @((Import-AnyCsv $Path).Rows | Where-Object { "$($_.$AcquiredColumn)" -match '^\s*x\s*$' } | ForEach-Object { $_.'No-Intro name' })
+}

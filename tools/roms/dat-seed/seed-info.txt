@@ -1,0 +1,25 @@
+# Databases shipped with the tools, for use without internet; refreshed by Update-DatSeed.ps1.
+# <date of the file, UTC><TAB><path>
+2026-12-19T17:28:07Z	genre\NEC - PC Engine - TurboGrafx 16.dat
+2026-12-19T17:28:07Z	genre\NEC - PC Engine SuperGrafx.dat
+2026-12-19T14:11:56Z	genre\Nintendo - Game Boy Advance.dat
+2026-12-19T14:11:56Z	genre\Nintendo - Game Boy Color.dat
+2026-12-19T14:11:56Z	genre\Nintendo - Game Boy.dat
+2026-12-19T17:28:05Z	genre\Nintendo - Nintendo 64.dat
+2026-12-19T14:11:55Z	genre\Nintendo - Nintendo Entertainment System.dat
+2026-12-19T14:11:56Z	genre\Nintendo - Super Nintendo Entertainment System.dat
+2026-12-19T14:11:56Z	genre\Sega - 32X.dat
+2026-12-19T14:11:56Z	genre\Sega - Mega Drive - Genesis.dat
+2026-12-17T22:51:50Z	pc - NEC - PC Engine - TurboGrafx-16 (Parent-Clone) (20261121-040955).dat
+2026-12-17T22:51:50Z	pc - NEC - PC Engine SuperGrafx (Parent-Clone) (20250913-112105).dat
+2026-12-17T22:51:50Z	pc - Nintendo - Game Boy (Parent-Clone) (20261212-061341).dat
+2026-12-17T22:51:50Z	pc - Nintendo - Game Boy Advance (Parent-Clone) (20261217-035024).dat
+2026-12-17T22:51:50Z	pc - Nintendo - Game Boy Color (Parent-Clone) (20261209-142358).dat
+2026-12-17T22:51:50Z	pc - Nintendo - Nintendo 64 (BigEndian) (Parent-Clone) (20261112-143258).dat
+2026-12-17T22:51:50Z	pc - Nintendo - Nintendo Entertainment System (Headerless) (Parent-Clone) (20261211-231210).dat
+2026-12-17T22:51:50Z	pc - Nintendo - Super Nintendo Entertainment System (Parent-Clone) (20261214-030347).dat
+2026-12-17T22:51:50Z	pc - Sega - 32X (Parent-Clone) (20261010-152927).dat
+2026-12-19T18:33:47Z	pc - Sega - Dreamcast (Redump).dat
+2026-12-17T22:51:50Z	pc - Sega - Mega Drive - Genesis (Parent-Clone) (20261211-235427).dat
+2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
+2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat

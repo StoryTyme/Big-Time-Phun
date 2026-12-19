@@ -1,0 +1,10 @@
+# downloaded and generated
+dat/
+reports/
+# your personal exceptions list (see -KeepTitle)
+keep-titles.txt
+# your personal list of extra databases (see -ExtraDat)
+extra-dats.txt
+sources.txt
+# your GUI choices
+gui-settings.json

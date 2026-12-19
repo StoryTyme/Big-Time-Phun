@@ -1,0 +1,380 @@
+# ROM tools
+
+Scripts for tidying emulator ROM collections and copying them to handheld
+devices. They run in Windows PowerShell (`powershell.exe`, not `pwsh`). Each one
+lists its folders in a `$Systems` table near the top; edit that for your own
+drives.
+
+| Script | What it does |
+|---|---|
+| `Start-RomGui.ps1` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
+| `Update-Collection.ps1` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
+| `Clean-Roms.ps1` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/32X, Nintendo 64, TurboGrafx-16/SuperGrafx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Discs.ps1` | The same for disc systems (PlayStation, PlayStation 2, Dreamcast) into `D:\Curated ROMs\PlayStation`, `PlayStation 2` and `Dreamcast`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-2-dreamcast). |
+| `Sort-Sources.ps1` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
+| `Remove-Collection.ps1` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
+| `Import-Links.ps1` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
+| `Get-CoverArt.ps1` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
+| `Find-MissingGames.ps1` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
+| `Get-FreeHomebrew.ps1` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `D:\Homebrew Downloads\<system>`, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
+| `Export-Roms.ps1` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket). |
+| `Update-DatSeed.ps1` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
+| `RomDats.ps1` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
+
+Full help for any script: `Get-Help .\Clean-Roms.ps1 -Full` (in `powershell.exe`).
+
+## Quick start
+
+The whole workflow in one command:
+
+```powershell
+cd tools\roms
+powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -Plan   # dry run: changes nothing
+powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll         # build / update everything
+powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -ExportTo E:\ -Device Onion
+```
+
+Options: `-Only` (any systems), `-Url`/`-UrlFile` (import links first),
+`-ExportTo` with `-Device Onion|Pocket`, `-NoBuild`, `-NoHomebrew`, `-NoArt`,
+`-NoMissing`, `-NoHacks` (export), plus every rule and database switch below.
+A failed step is reported at the end and the others still run.
+`Get-Help .\Update-Collection.ps1 -Full` explains each step.
+
+Each run of `Update-Collection.ps1` first asks whether to check for updates
+(`git pull` in the folder you opened the tools from). If that can't be done
+(git not installed, not signed in to GitHub, no network, local changes in the
+way) it says why and carries on. `-CheckUpdates` / `-NoUpdateCheck` answer
+the question in advance.
+
+`-Target <folder>` writes the collection somewhere other than
+`D:\Curated ROMs` (a folder already holding one is added to), and
+`-Scan <folders>` sorts folders of mixed games in first (Sort-Sources). The
+individual scripts use the same target when the `ROM_TARGET` environment
+variable is set, and `ROM_WORKSPACE` for the temporary unpacking folder.
+
+Or step by step, each script on its own:
+
+```powershell
+cd tools\roms
+powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes reports\*.csv
+powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1 -Mode Copy   # builds D:\Curated ROMs
+powershell -ExecutionPolicy Bypass -File .\Get-FreeHomebrew.ps1
+powershell -ExecutionPolicy Bypass -File .\Get-CoverArt.ps1
+powershell -ExecutionPolicy Bypass -File .\Find-MissingGames.ps1
+powershell -ExecutionPolicy Bypass -File .\Export-Roms.ps1 -Destination E:\ -Device Onion -Plan
+```
+
+Use the same `-Drop`, `-KeepTitle` and `-RegionOrder` switches on every run and
+every script, or the scripts will disagree about what belongs in the collection.
+The collection on `D:\` is built with `-DropAll`, so add it to every run:
+`Find-MissingGames.ps1 -DropAll`, `Clean-Roms.ps1 -DropAll` and so on.
+
+## Options
+
+### Shared by Clean-Roms, Find-MissingGames, Get-FreeHomebrew and Get-CoverArt
+
+| Option | What it does |
+|---|---|
+| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD, N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), PS1, PS2 and DC (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
+| `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
+| `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
+| `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
+| `-ExtraDatFile <path>` | That file: one `SYS link-or-path` per line. Default: `tools\roms\extra-dats.txt` (personal, in `.gitignore`). A path you give is remembered (`ROM_EXTRA_DATS`). |
+| `-DatPath <folder>` | Where the downloaded game databases are kept (No-Intro, genres, Homebrew Hub index). Remembered for later runs of every script, as the user environment variable `ROM_DAT_PATH`. The first time, databases already downloaded are copied there. Default: the remembered folder, else `tools\roms\dat`. |
+| `-MaxAgeDays <n>` | Download the No-Intro and genre databases again once they are older than this. Default: 30. The Homebrew Hub index is always refreshed after 7 days. |
+| `-RefreshDats` | Download all the databases again now, whatever their age. |
+
+### What counts as part of the collection
+
+Nothing is left out for its kind unless you ask. Build the collection your way,
+one kind at a time, with the `-Drop` switches below. They work in Clean-Roms,
+Find-MissingGames and Get-FreeHomebrew (`-DropMultiPacks`: not Get-FreeHomebrew).
+
+| Option | Leaves out |
+|---|---|
+| `-DropBoard` | Board, card and casino games: chess, mahjong, shogi, poker, pachinko, solitaire... |
+| `-DropPuzzle` | Puzzle games: Tetris-style, sudoku, picross, crosswords... |
+| `-DropQuiz` | Quiz and trivia games: Jeopardy!, Wheel of Fortune... |
+| `-DropRacing` | Racing games. Kart and combat racers (Mario Kart, F-Zero, Biker Mice from Mars, Rock n' Roll Racing, Road Rash...) stay even then. |
+| `-DropEducational` | Learning games. Art tools (Mario Paint, Art Alive...), Rex Ronan and Bronkie stay even then. |
+| `-DropSports` | Sports games, fishing and hunting included. Arcade, fantasy and character sports stay even then: Mario Tennis and Golf, NFL Blitz, NBA Jam, Mutant League, Speedball 2, Punch-Out!!, the Kunio-kun games, Captain Tsubasa, Backyard Sports... (`Sports.Keep` in `RomDats.ps1`). |
+| `-DropMultiPacks` | Multi-game carts ("2 Games in 1 - A + B") when you have A and B on their own. |
+| `-DropAll` | All of the above. |
+
+And to keep particular games whatever the switches:
+
+| Option | What it does |
+|---|---|
+| `-KeepTitle "A","B"` | Your own exceptions: these games are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your exceptions file, so it applies to every later run of every script. |
+| `-KeepTitleFile <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `-KeepTitle`. Default: `tools\roms\keep-titles.txt`. A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). The file is personal: it is in `.gitignore` and never committed. |
+
+The genres come from the [libretro database](https://github.com/libretro/libretro-database).
+The genre lists, title words and exceptions are in `RomDats.ps1` (`$Categories`
+and `$NotBoardWords`). Add a name to `$NotBoardWords` to keep a game the rules
+would drop, or better, use `-KeepTitle` (above), which keeps your list out of
+the scripts.
+
+### Clean-Roms.ps1
+
+| Option | What it does |
+|---|---|
+| `-Mode Plan` | Default. Dry run: writes `reports\<system>.csv` saying what would be kept, renamed or dropped, and why. Copies nothing. |
+| `-Mode Copy` | Builds `D:\Curated ROMs\<system>`. Refuses to write into a system folder that already exists: rename or delete it first. |
+| `-Source <path>` | Read ROMs from this folder or archive too, this run only, for the one system given with `-Only`: `-Only N64 -Source "E:\My N64 set"`. To read it every time, add it to that system's `Sources` in `$Systems`. |
+| `-Mode Add` | Adds the games marked X in **Manually Acquired** to the existing folders. Normally run for you by Find-MissingGames. |
+| `-AddSource <path>` | With `-Mode Add` and one system: add every game in this folder that the collection doesn't have yet (hacks included), and remember the folder as a source. Import-Links uses it. |
+| `-DropHacks` | Leave out fan hacks. (Kept by default, in a `Hacks` subfolder.) |
+| `-DropTranslations` | Leave out English fan translations and keep the original Japanese game instead. |
+| `-DropPrototypes` | Leave out prototypes, betas and demos, even when no released version exists. |
+| `-DropUnlicensed` | Leave out unlicensed games. |
+| `-DropHomebrew` | Leave out homebrew, including the Homebrew Hub downloads. |
+| `-NoZip` | Copy unzipped ROMs as they are instead of zipping them. Messy zips (several files, chip dumps) are still rewritten as clean zips. |
+| plus | `-Only`, `-Region`, `-RegionOrder`, the `-Drop` category switches, `-KeepTitle`, `-KeepTitleFile`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`, `-ExtraDat`, `-ExtraDatFile`. |
+
+### Find-MissingGames.ps1
+
+| Option | What it does |
+|---|---|
+| `-Region`, `-RegionOrder` | Which release each missing-games row names. Passed on when adding games. |
+| `-DropUnlicensed` | Leave unlicensed games off the lists. |
+| `-DropHomebrew` | Leave homebrew off the lists. |
+| `-NoAdd` | Only write the lists. Don't add games marked X. |
+| `-NoZip` | When adding games, copy unzipped ROMs as they are. |
+| plus | `-Only`, the `-Drop` category switches, `-KeepTitle`, `-KeepTitleFile`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`. |
+
+### Get-FreeHomebrew.ps1
+
+| Option | What it does |
+|---|---|
+| `-Plan` | List what would be downloaded. Download nothing. |
+| plus | `-Only`, the `-Drop` category switches (no `-DropMultiPacks`), `-KeepTitle`, `-KeepTitleFile`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`. |
+
+### Get-CoverArt.ps1
+
+| Option | What it does |
+|---|---|
+| `-Parallel <n>` | How many pictures to download at once. Default: 8. |
+| plus | `-Only`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`. |
+
+### Export-Roms.ps1
+
+| Option | What it does |
+|---|---|
+| `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
+| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16) and `PS`. Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games become `.chd` if `chdman.exe` is on PATH or in `tools\roms\bin`, otherwise `.cue`/`.bin` folders. Needs 7-Zip to unpack the PlayStation zips (Onion cannot read zipped PlayStation games). |
+| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis` and `pce` (agg23's PC Engine core), each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, PlayStation and cover art are skipped. Install the cores, and the GBA core's `gba_bios.bin` (in `Assets\gba\common`), yourself. |
+| `-Source <path>` | The collection to copy. Default: `D:\Curated ROMs`. |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD, 32X, N64, PCE, SGX (SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are skipped, and so are PS2 and Dreamcast: neither device runs them. |
+| `-NoHacks` | Leave out the `Hacks` folders. |
+| `-NoArt` | Don't copy cover art (Onion). |
+| `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
+| `-Plan` | Show what would be copied, the space it needs and the space free. Copy nothing. |
+
+Export-Roms never deletes anything on the card, and checks for free space first.
+
+## Loading a new collection (Nintendo 64, TurboGrafx-16)
+
+Both systems are ready: databases, genres, cover art, missing lists and export
+folders. Their curated folders are `D:\Curated ROMs\Nintendo 64` and
+`D:\Curated ROMs\TurboGrafx-16` (SuperGrafx games go there too, tagged
+"(SuperGrafx)").
+
+1. The sources are set to your sets: `D:\ALL N64 ROMS and EMUs\n64\ROMS.7z` and,
+   from `D:\PCERen`, the USA, Japan, Hacks, translation and PD archives (not
+   BadDumps, OverDumps, Trained or SoundRips). Change them in `Clean-Roms.ps1`'s
+   `$Systems`, or add another with `-Source`. Loose ROMs, zips, or
+   one big zip/7z/rar archive all work. N64 ROMs in any byte order (`.z64`,
+   `.v64`, `.n64`) and PC Engine ROMs with copier headers are recognised.
+2. Check the plan, then build:
+   ```powershell
+   .\Clean-Roms.ps1 -Only N64 -DropAll                 # dry run: reports\N64.csv
+   .\Clean-Roms.ps1 -Only N64 -DropAll -Mode Copy
+   .\Get-CoverArt.ps1 -Only N64
+   .\Find-MissingGames.ps1 -Only N64 -DropAll
+   ```
+   The same with `PCE`.
+
+ROMs are copied as they are (byte order included); every emulator here reads
+all three N64 formats.
+
+## The window
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Start-RomGui.ps1
+```
+
+The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name and the window takes its shape) with the menu beside it. Tabs:
+
+- **Collection**: *Sources to scan* (folders of games of any systems; sorted
+  into `<first folder>\_rom-workspace` and remembered), *Target* (it tells you
+  whether it found a collection there to add to, or will build a new one), and
+  the *Systems* to do.
+- **Rules**: every `-Drop` switch, `-NoZip` and your `-KeepTitle` exceptions.
+- **Regions**: tick and order the regions you want; the first is preferred.
+- **Steps**: build, homebrew, cover art, missing lists, export to a device
+  (Onion or Pocket), database refresh, temporary folder.
+- **Missing**: your acquired-games folder, **Add acquired games now** (a quick
+  run that only adds them), and progress per system since your first list.
+- **Log**: the output of the run, with the exact command at the top.
+
+While something runs, a bar and the line under the buttons show the elapsed
+time, the step and what it is doing (for example `GBA: identified 400 of 946
+files`); it says "still working" if a step has been quiet for a while, as
+unpacking a big archive can be. Short waits (the wipe preview, the update check)
+show a small Working window.
+
+**Plan** is a dry run, **Run** does it (asking first about updates), **Stop**
+stops it, **Wipe target...** removes only what these scripts made in the target
+after showing you what would go. **Check for updates** (top right) gets the
+newest version of the tools from GitHub with `git pull`. If you aren't signed in
+to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
+or skip; other problems (no network, local changes) are explained and nothing
+stops. Saying yes to the update question before **Run** goes through the same
+steps. Your choices are saved in `gui-settings.json` (personal, not committed).
+
+## Sorting any folder of games
+
+```powershell
+.\Sort-Sources.ps1 -Path "E:\Old ROM dump" -Plan     # which system is each file?
+.\Sort-Sources.ps1 -Path "E:\Old ROM dump"           # build the workspace, record it as a source
+.\Update-Collection.ps1 -DropAll                     # build / update the collection from it
+```
+
+Files are identified by checksum (No-Intro and Redump), else by file type.
+The workspace holds hard links, so it takes no space and your files stay put
+(on a drive without hard links, such as exFAT, they are copied). Archives
+mixing systems, and zips holding many games, are unpacked into it. Bad dumps,
+overdumps, trainers, sound rips and emulators in GoodTools sets are skipped.
+The recorded folders are in `sources.txt` (personal); `-Forget` removes them.
+
+## Without internet
+
+The scripts download their game databases (No-Intro, Redump, genres) and
+refresh them every 30 days. A copy ships with the tools in `dat-seed`, so a
+first run works offline: a database that is missing and can't be downloaded is
+copied from there, with a note saying how old it is. When a refresh fails (no
+internet, a site down), the scripts warn once and carry on with the copy they
+have. Only cover art, homebrew and links need the internet.
+
+To keep the shipped copy current (whoever pushes updates):
+
+```powershell
+.\Update-DatSeed.ps1                # copy the newest downloaded databases into dat-seed
+.\Update-DatSeed.ps1 -InstallHook   # once: every git push checks dat-seed first
+```
+
+With the hook, a push stops and says so when `dat-seed` is out of date or not
+committed (`git add tools/roms/dat-seed`, commit, push again). It never
+downloads anything, so a push never waits on a website.
+
+## Starting fresh
+
+```powershell
+.\Remove-Collection.ps1 -Plan              # what a wipe of D:\Curated ROMs would delete
+.\Remove-Collection.ps1 -Only N64,PCE      # wipe two systems (asks first)
+```
+
+Only folders with a `_cleanup report.csv` are touched, and in them only the
+games listed there, their cover art, `.m3u` playlists and our CSV files.
+Anything else stays (and is listed). `-Workspaces` also removes the
+Sort-Sources workspaces.
+
+## Disc systems (PlayStation, PlayStation 2, Dreamcast)
+
+`Clean-Discs.ps1` does for disc games what `Clean-Roms.ps1` does for cartridges,
+with the same switches (`-Mode Plan|Copy|Add`, `-Only PS2,DC`, `-Source`,
+`-Region`, `-RegionOrder`, the `-Drop` switches, `-KeepTitle`, the database
+options). Systems: `PS1`, `PS2`, `DC`.
+
+1. Put the games in `D:\Playstation`, `D:\PS2 ROMs` and `D:\Dreamcast ROMs` (or `-Source`). A game
+   can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, or a
+   `.chd`; loose or in folders.
+2. Check the plan, then build:
+   ```powershell
+   .\Clean-Discs.ps1 -Only PS2 -DropAll                 # dry run: reports\PS2.csv
+   .\Clean-Discs.ps1 -Only PS2 -DropAll -Mode Copy
+   .\Get-CoverArt.ps1 -Only PS2
+   .\Find-MissingGames.ps1 -Only PS2 -DropAll
+   ```
+
+- Games are identified by the checksums of their tracks against the
+  [Redump](http://redump.org) databases (downloaded and refreshed like the
+  others), `.chd` files by name.
+- Every curated game is one `.zip` holding all its files: the `.cue`/`.gdi`
+  and tracks (renamed after the game, the `.cue`/`.gdi` rewritten to match) or
+  the `.iso`. A multi-disc game has all its discs in its one zip, with an `.m3u`
+  playlist. Zips are tested before they are kept. A game you only have as
+  `.chd` stays `.chd`; when you have both, the zip-able copy is used.
+- One version per game by region, released over preproduction, latest
+  revision. Demos, coverdiscs, applications, videos and add-ons are left out.
+  Preproduction discs are kept only when nothing else exists (`-DropPrototypes`
+  leaves them out).
+- Redump has no genres, so the `-Drop` category switches go by title words
+  (plus Redump's Educational category). Check `_missing games (skipped).csv`
+  and use `-KeepTitle` for anything wrongly left out.
+
+## Importing from links
+
+```powershell
+.\Import-Links.ps1 -Url "https://example.com/game.zip" -Plan      # see where it would go
+.\Import-Links.ps1 -UrlFile .\my-links.txt -DropAll
+```
+
+For files you have the right to download (your own backups, free homebrew). For
+each link it downloads the file, unpacks it, identifies each ROM by checksum
+(else by file type) and puts it in `D:\Acquired ROMs\<system>\Links <date>`.
+Then it adds the new games to the curated folder with Clean-Roms (or
+Clean-Discs), fetches their art and updates the missing list. Disc games stay
+whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
+can't be told needs `-Only PS2` or `-Only DC`. Files it can't place go to
+`D:\Acquired ROMs\_unsorted`. Links already imported are skipped (log:
+`reports\link-imports.csv`) unless you add `-Force`. It takes the same rule
+switches as Clean-Roms.
+
+## Adding games you acquire
+
+1. Put the game in your **acquired folder** (default `D:\Acquired ROMs`; choose
+   another with `-AcquiredPath` or on the window's **Missing** tab, and it is
+   remembered). Put it in a folder named after the system, e.g.
+   `D:\Acquired ROMs\SNES` or `D:\Acquired ROMs\PlayStation 2`. Cartridge games
+   can also go loose at the top. Loose files are used only when their checksum
+   says which system they belong to.
+2. Run `Find-MissingGames.ps1`, `Update-Collection.ps1 -AddAcquired` (only
+   this, nothing else), or press **Add acquired games now** in the window. Only
+   the acquired folder is read, not your full sets, so this takes seconds. Each
+   game you have no version of is identified by checksum and named and copied
+   with the same rules (`Clean-Roms.ps1` / `Clean-Discs.ps1 -Mode Add
+   -QuickAdd`). Its cover art is fetched and it comes off the list. Games you
+   already have stay in the folder untouched.
+3. Optionally, put an `X` in a game's **Manually Acquired** column in
+   `_missing games.csv` to say you're after it. **Marked on** records when. A
+   marked game that isn't in the folder keeps its X and gets a warning;
+   `-SearchAllSources` (or the tick box on the Missing tab) also looks for it in
+   your full sets, which is slow.
+
+### Progress
+
+Every missing-games run adds a line to `_missing games history.csv` in each
+system folder: games you have, missing (licensed, unlicensed, homebrew),
+skipped, marked, and acquired since the last run. Games that leave the list
+because you now have them go into `_acquired games.csv` with the date. The run
+then says how far you've come, e.g. *+13 games since your first list on
+2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
+2026-12-12*. The **Missing** tab shows the same for every system, so you can
+pick up where you left off.
+## Notes
+
+- Games are identified by checksum, not by name, against the No-Intro
+  parent/clone databases.
+- Archive sources (zip, rar, 7z holding ROMs) are unpacked to a temporary
+  folder with 7-Zip, which must be installed, and removed afterwards.
+- Box art comes from [libretro-thumbnails](https://github.com/libretro-thumbnails),
+  the collection RetroArch uses.
+- Emulators and zips: Onion OS reads zipped ROMs for every cartridge system,
+  but not PlayStation. Analogue Pocket cores need unzipped ROMs, which
+  Export-Roms takes care of.
+- Names: plain titles, with "The" moved to the end of the main title as in
+  No-Intro (`Legend of Zelda, The - A Link to the Past.zip`); other articles
+  stay in front. The region is added when it is not your first choice (`-Region`).
+- Every curated game is a `.zip`, PlayStation included: few emulators read
+  `.7z`. Export-Roms unpacks what a device needs unpacked.

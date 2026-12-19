@@ -1,0 +1,147 @@
+#Requires -PSEdition Desktop
+
+<#
+.SYNOPSIS
+    Wipes a collection made by these scripts, to start fresh, removing only
+    what the scripts made and nothing else.
+
+.DESCRIPTION
+    For each system folder in the target that has a "_cleanup report.csv"
+    (the mark of a folder these scripts built), it deletes:
+
+      - the games listed in that report (the zips, .chd files and the like),
+        and the .m3u playlists of disc games;
+      - the pictures in "Cover Art" named after those games, and its
+        "_cover art report.csv";
+      - "_cleanup report.csv", "_missing games.csv",
+        "_missing games (skipped).csv" and the progress files
+        "_missing games history.csv" and "_acquired games.csv";
+
+    then removes folders left empty ("Hacks", "Cover Art", the system folder).
+    Anything else (files you added yourself, folders of other tools) is left
+    where it is and listed, so you can see why a folder was not removed.
+    Folders without a "_cleanup report.csv" are never touched.
+
+    Before deleting it shows what it would remove and asks you to type YES,
+    unless you give -Force. -Plan only shows it.
+
+    Your original ROM sets, D:\Acquired ROMs, the databases, your exceptions
+    and settings files are never touched. With -Workspaces it also removes the
+    sorted views Sort-Sources.ps1 made (the _rom-workspace folders recorded in
+    your sources file, which hold links to your files, not the files) and
+    forgets them as sources.
+
+.PARAMETER Target
+    The collection to wipe. Default: D:\Curated ROMs (or ROM_TARGET).
+
+.PARAMETER Only
+    Wipe only these systems' folders: NES, SNES, GB, GBC, GBA, MD, N64, PCE,
+    PS1, PS2, DC. Default: every system folder made by these scripts.
+
+.PARAMETER Plan
+    Only show what would be deleted.
+
+.PARAMETER Force
+    Delete without asking (the GUI asks first, then uses this).
+
+.PARAMETER Workspaces
+    Also remove the Sort-Sources.ps1 workspaces and forget them as sources.
+
+.EXAMPLE
+    .\Remove-Collection.ps1 -Plan
+    See what a wipe of D:\Curated ROMs would delete.
+
+.EXAMPLE
+    .\Remove-Collection.ps1 -Only N64,PCE
+    Wipe the Nintendo 64 and TurboGrafx-16 folders (asks first), e.g. to build
+    them again with other rules.
+
+.EXAMPLE
+    .\Remove-Collection.ps1 -Target "E:\Test collection" -Force
+    Wipe a test collection without asking.
+#>
+param(
+    [string]$Target,
+    [string[]]$Only = @(),
+    [switch]$Plan, [switch]$Force, [switch]$Workspaces
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\RomDats.ps1"
+if (-not $Target) { $Target = $CuratedRoot }
+$Target = [IO.Path]::GetFullPath($Target).TrimEnd('\')
+$Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
+$Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
+foreach ($o in $Only) { if (-not $Folders.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Folders.Keys -join ', ')" } }
+if (-not (Test-Path -LiteralPath $Target)) { Write-Host "Nothing to wipe: $Target does not exist."; return }
+
+function Join-Rel ([string]$A, [string]$B) { if ($A) { Join-Path $A $B } else { $B } }
+
+$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv'
+$delete = New-Object System.Collections.Generic.List[string]
+$systems = @()
+foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
+    $report = Join-Path $dir.FullName '_cleanup report.csv'
+    if (-not (Test-Path -LiteralPath $report)) { continue }
+    $sys = @($Folders.Keys | Where-Object { $Folders[$_] -eq $dir.Name })[0]
+    if ($Only.Count -and $Only -notcontains $sys) { continue }
+    $systems += $dir
+    $root = $dir.FullName + '\'
+    $games = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($r in (Import-Csv -LiteralPath $report)) {
+        if ($r.Action -notlike 'kept*' -or -not $r.Output) { continue }
+        # the report may hold paths from before the folder was moved: use the part inside the system folder
+        $rel = if ($r.Output.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { $r.Output.Substring($root.Length) } else {
+            $leaf = Split-Path $r.Output -Leaf; $sub = Split-Path (Split-Path $r.Output -Parent) -Leaf
+            if ($sub -eq 'Hacks') { "Hacks\$leaf" } else { $leaf } }
+        $path = Join-Path $dir.FullName $rel
+        if ((Test-Path -LiteralPath $path -PathType Leaf) -and $games.Add($path)) { $delete.Add($path) }
+        $base = [IO.Path]::GetFileNameWithoutExtension($rel)
+        $folder = Split-Path $rel -Parent
+        foreach ($name in @($base, ($base -replace '\s*\(Disc \d+\)', ''))) {
+            $pic = Join-Path $dir.FullName (Join-Path 'Cover Art' (Join-Rel $folder "$name.png"))
+            if ((Test-Path -LiteralPath $pic) -and $games.Add($pic)) { $delete.Add($pic) }
+            $m3u = Join-Path $dir.FullName "$name.m3u"
+            if ((Test-Path -LiteralPath $m3u) -and $games.Add($m3u)) { $delete.Add($m3u) }
+        }
+    }
+    foreach ($f in @($ourFiles | ForEach-Object { Join-Path $dir.FullName $_ }) + (Join-Path $dir.FullName 'Cover Art\_cover art report.csv')) {
+        if ((Test-Path -LiteralPath $f) -and $games.Add($f)) { $delete.Add($f) }
+    }
+}
+
+$wsDirs = @()
+if ($Workspaces) {
+    $wsDirs = @(Get-SourceList | ForEach-Object { if ($_.Where -match '^(.*\\_rom-workspace)\\') { $Matches[1] } } | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
+}
+
+if (-not $systems.Count -and -not $wsDirs.Count) { Write-Host "Nothing to wipe in $Target (no system folders made by these scripts$(if ($Only.Count) { " among $($Only -join ', ')" }))."; return }
+$bytes = 0; foreach ($f in $delete) { $bytes += (Get-Item -LiteralPath $f).Length }
+Write-Host "Wipe of $Target" -ForegroundColor Cyan
+foreach ($d in $systems) {
+    $n = @($delete | Where-Object { $_.StartsWith($d.FullName + '\', [StringComparison]::OrdinalIgnoreCase) }).Count
+    $other = @(Get-ChildItem -LiteralPath $d.FullName -Recurse -File | Where-Object { -not $delete.Contains($_.FullName) })
+    Write-Host ("  {0,-18} {1,6} files to delete{2}" -f $d.Name, $n, $(if ($other.Count) { "; $($other.Count) other files will be left" } else { '' }))
+}
+Write-Host ("  {0:N1} MB in all" -f ($bytes / 1MB))
+foreach ($w in $wsDirs) { Write-Host "  workspace (links to your files): $w" }
+if ($Plan) { Write-Host "`n-Plan: nothing was deleted." -ForegroundColor Gray; return }
+if (-not $Force) {
+    $answer = Read-Host "Type YES to delete these files"
+    if ($answer -cne 'YES') { Write-Host 'Nothing was deleted.'; return }
+}
+
+foreach ($f in $delete) { Remove-Item -LiteralPath $f -Force }
+foreach ($d in $systems) {
+    # empty folders, deepest first
+    foreach ($sub in @(Get-ChildItem -LiteralPath $d.FullName -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending)) {
+        if (-not @(Get-ChildItem -LiteralPath $sub.FullName -Force).Count) { Remove-Item -LiteralPath $sub.FullName }
+    }
+    if (-not @(Get-ChildItem -LiteralPath $d.FullName -Force).Count) { Remove-Item -LiteralPath $d.FullName }
+    else {
+        Write-Host "  $($d.Name) kept: it holds files these scripts did not make:" -ForegroundColor Yellow
+        Get-ChildItem -LiteralPath $d.FullName -Recurse -File | Select-Object -First 10 | ForEach-Object { Write-Host "    $($_.FullName)" -ForegroundColor Yellow }
+    }
+}
+foreach ($w in $wsDirs) { Remove-Item -LiteralPath $w -Recurse -Force; Write-Host "  removed workspace $w" }
+if ($wsDirs.Count) { Set-SourceList @(Get-SourceList | Where-Object { $e = $_; -not @($wsDirs | Where-Object { $e.Where.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }).Count }) }
+Write-Host "Deleted $($delete.Count) files." -ForegroundColor Green

@@ -1,0 +1,975 @@
+#Requires -PSEdition Desktop
+
+<#
+.SYNOPSIS
+    Makes clean copies of ROM sets: one version of each game, plain names,
+    sorted into D:\Curated ROMs\<system>. The original sets are only read.
+
+.DESCRIPTION
+    Every ROM is identified by checksum against the No-Intro databases. For each
+    game one version is kept, picked by region (see -RegionOrder), then quality
+    (verified dumps, latest revision, no pirate or patched copies). It gets a
+    plain name, with its region added when it is not from the USA, e.g.
+    "Mother 2 (Japan).zip". Unzipped ROMs are stored zipped (see -NoZip).
+
+    By default it also:
+    - replaces a Japan-only game with an English fan translation, when there is one;
+    - keeps prototypes, unlicensed games and homebrew when nothing else exists;
+    - puts fan hacks in a "Hacks" folder;
+    - drops bad dumps, overdumps and translations to other languages;
+    - joins SNES cartridges stored as separate chip files into one ROM;
+
+    Nothing is left out for its kind unless you ask: build the collection your
+    way with -DropBoard, -DropPuzzle, -DropQuiz, -DropRacing, -DropEducational,
+    -DropSports and -DropMultiPacks, or -DropAll for all of them. Exceptions such
+    as F-Zero, Mario Kart and Mario Paint (bottom of RomDats.ps1), and your own
+    list (-KeepTitle), stay even then.
+
+    Each system folder gets "_cleanup report.csv", saying what happened to
+    every source file and why.
+
+    Edit $Systems below for your own folders. A source can be a folder, or an
+    archive (zip, rar, 7z) of ROMs, which is unpacked with 7-Zip (must be
+    installed) into D:\_rom-cleanup-staging. Every system also reads
+    D:\Acquired ROMs\<system folder name>, for games you acquire later.
+
+.PARAMETER Mode
+    Plan  (default) Decide everything and write the reports to tools\roms\reports;
+          copy nothing.
+    Copy  Copy the kept games. The system folders must not exist yet.
+    Add   Copy only the games marked with an X in the "Manually Acquired" column
+          of a system's "_missing games.csv", once found in a source folder.
+          Find-MissingGames.ps1 runs this for you when it sees an X.
+
+.PARAMETER Only
+    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD, N64, PCE (TurboGrafx-16 /
+    PC Engine, SuperGrafx included). Default: all.
+    Example: -Only NES,SNES
+    Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
+    step for every system at once, use Update-Collection.ps1.
+
+.PARAMETER Source
+    Another folder or archive to read ROMs from, this run only, for the one
+    system given with -Only. Example: -Only N64 -Source "E:\My N64 set".
+    To read it every time, add it to that system's Sources in $Systems.
+
+.PARAMETER AddSource
+    With -Mode Add: files or folders whose games are added to the curated
+    folder whether or not they are marked in the missing list (hacks too),
+    with the usual rules and names. Needs -Only with one system.
+    Import-Links.ps1 uses this for what it downloads.
+
+.PARAMETER AcquiredPath
+    The folder where you put games you acquire from the missing lists: in a
+    folder named after the system (e.g. "Game Boy"), or loose at the top.
+    With -Mode Add, every game in it that the collection doesn't have is added,
+    marked X or not. Remembered for later runs of every script (user
+    environment variable ROM_ACQUIRED). Default: D:\Acquired ROMs.
+
+.PARAMETER QuickAdd
+    With -Mode Add: look only in the acquired folder (see -AcquiredPath), not
+    in the full sets, so adding takes seconds instead of a full rescan. Loose
+    files at the top of it count only when their checksum identifies them as
+    this system's games. Find-MissingGames.ps1 uses this unless given
+    -SearchAllSources.
+
+.PARAMETER Region
+    The region whose releases you want most, e.g. -Region Germany. Default:
+    USA. Any No-Intro region works (USA, Japan, Europe/PAL, Germany, France,
+    Spain, Italy, UK, Australia, Korea, Brazil, China, Asia...). The others
+    follow in the default order (USA, Japan, Europe); for a PAL country,
+    Europe comes second. Games from your region get no region in their name.
+.PARAMETER RegionOrder
+    The full order of preference, best first, when -Region is not enough.
+    Default: USA,Japan,Europe. USA includes World and Canada releases; Europe
+    (or PAL) includes every PAL country. Example: -RegionOrder France,Europe,USA
+
+.PARAMETER DropHacks
+    Leave out fan hacks (by default they are kept, in a "Hacks" folder).
+
+.PARAMETER DropTranslations
+    Leave out English fan translations; keep the original Japanese game instead.
+
+.PARAMETER DropPrototypes
+    Leave out prototypes, betas and demos, even when no released version exists.
+
+.PARAMETER DropUnlicensed
+    Leave out unlicensed games (released without the console maker's licence).
+
+.PARAMETER DropHomebrew
+    Leave out homebrew (new games made by fans or small studios).
+
+.PARAMETER DropBoard
+    Leave out board, card and casino games (mahjong, chess, poker, pachinko...).
+
+.PARAMETER DropPuzzle
+    Leave out puzzle games (Tetris, Dr. Mario, Puyo Puyo, sudoku, crosswords...).
+
+.PARAMETER DropQuiz
+    Leave out quiz and trivia games (Jeopardy!, Wheel of Fortune...).
+
+.PARAMETER DropRacing
+    Leave out racing games. Kart and combat racers (Mario Kart, Biker Mice from
+    Mars, Rock n' Roll Racing...) and F-Zero stay even then.
+
+.PARAMETER DropEducational
+    Leave out educational games. Art tools (Mario Paint, Art Alive...), Rex
+    Ronan and Bronkie stay even then.
+
+.PARAMETER DropSports
+    Leave out sports games, fishing and hunting included. Arcade, fantasy and
+    character sports stay even then (Mario Tennis, NFL Blitz, NBA Jam, Mutant
+    League, Speedball 2, Kunio-kun, Captain Tsubasa...); the list is Sports.Keep
+    in RomDats.ps1.
+
+.PARAMETER DropMultiPacks
+    Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on
+    their own.
+
+.PARAMETER DropAll
+    All of the category switches above together.
+
+.PARAMETER KeepTitle
+    Your own exceptions: games never left out for their kind (board, puzzle,
+    quiz, racing, educational, sports, multi-pack), e.g.
+    -KeepTitle "Tecmo Bowl","Tetris". Matched as whole words, case ignored, so
+    "Tetris" also keeps Tetris 2. Each title is added to your exceptions file
+    (see -KeepTitleFile) and applies to every later run of every script.
+
+.PARAMETER KeepTitleFile
+    Your exceptions file: one title per line, # for notes. Created on the first
+    run; edit it by hand or with -KeepTitle. Personal, never committed (it is in
+    .gitignore). Giving a path moves it there and is remembered (user
+    environment variable ROM_KEEP_TITLES). Default: tools\roms\keep-titles.txt.
+
+.PARAMETER NoZip
+    Copy unzipped ROMs as they are instead of zipping them. (Messy zips are
+    still rewritten as clean zips.)
+
+.PARAMETER DatPath
+    Folder for the downloaded game databases (No-Intro, genres, Homebrew Hub).
+    Remembered for later runs of every script (user environment variable
+    ROM_DAT_PATH). Databases already downloaded are copied over the first time.
+    Default: the remembered folder, else tools\roms\dat.
+
+.PARAMETER MaxAgeDays
+    Download the No-Intro and genre databases again once they are older than
+    this many days. Default: 30. (The Homebrew Hub index: 7 days.)
+
+.PARAMETER ExtraDat
+    Add a game database besides No-Intro, as <system>=<link or path>, e.g.
+    -ExtraDat "N64=https://example.com/n64-homebrew.dat". Logiqx XML DATs
+    (.dat/.xml, or a .zip of them) from DAT-o-matic, Redump, TOSEC, a
+    translation group or your own. Used to identify and name games No-Intro
+    does not list. Added to your extra-databases file, so it applies to every
+    later run. Links are downloaded and refreshed like the other databases.
+
+.PARAMETER ExtraDatFile
+    Your extra-databases file: one "<system> <link or path>" per line, # for
+    notes. Created on the first run. Personal, never committed (in .gitignore).
+    Giving a path moves it there and is remembered (user environment variable
+    ROM_EXTRA_DATS). Default: tools\roms\extra-dats.txt. Any .dat/.xml put in
+    <DatPath>\extra\<system>\ is read too.
+
+.PARAMETER RefreshDats
+    Download all the databases again now, whatever their age.
+
+.EXAMPLE
+    .\Clean-Roms.ps1
+    Dry run for every system; read tools\roms\reports\*.csv before copying.
+
+.EXAMPLE
+    .\Clean-Roms.ps1 -Mode Copy -Only GBA -DropBoard -DropPuzzle -DropHacks
+    Build the Game Boy Advance folder without board games, puzzle games or hacks.
+
+.NOTES
+    Find-MissingGames.ps1 and Get-FreeHomebrew.ps1 take the same -Drop and -KeepTitle switches.
+    Use the same ones each time, or the lists and folders will disagree.
+#>
+param(
+    [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string]$AcquiredPath, [switch]$QuickAdd,
+    [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
+    [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
+    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
+    [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
+    [switch]$DropMultiPacks, [switch]$DropAll,
+    [switch]$NoZip,
+    [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\RomDats.ps1"
+Set-AcquiredOption $PSBoundParameters
+Set-KeepOptions $PSBoundParameters
+Set-DatOptions $PSBoundParameters
+$RegionOrder = Resolve-RegionOrder $PSBoundParameters
+
+$Staging = $WorkRoot
+# a quick add unpacks into a folder of its own, so it never touches another run's files
+if ($QuickAdd) { $Staging = Join-Path $WorkRoot "quick-add-$PID" }
+$ReportDir = Join-Path $PSScriptRoot 'reports'
+$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+
+$Systems = @(
+    @{ Name = 'GBA'; Kind = 'plain'; Dats = @('Game Boy Advance (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy Advance'); Genres = @('Nintendo - Game Boy Advance')
+       Sources = @('D:\GAMEBOY ADVANCE COMPLETE (U) [!] ROMSET', 'D:\Homebrew Downloads\GBA') }
+    @{ Name = 'GBC'; Kind = 'plain'; Dats = @('Game Boy Color (Parent', 'Game Boy (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy Color'); Genres = @('Nintendo - Game Boy Color', 'Nintendo - Game Boy')
+       Sources = @('D:\GAMEBOY COLOR COMPLETE (U) [!] ROMSET', 'D:\Homebrew Downloads\GBC') }
+    @{ Name = 'GB'; Kind = 'plain'; Dats = @('Game Boy (Parent', 'Game Boy Color (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy'); Genres = @('Nintendo - Game Boy', 'Nintendo - Game Boy Color')
+       Sources = @('D:\GAMEBOY COMPLETE (U) [!] ROMSET', 'D:\Homebrew Downloads\GB') }
+    @{ Name = 'NES'; Kind = 'nes'; Dats = @('Nintendo Entertainment System (Headerless)'); Out = (Join-Path $CuratedRoot 'NES'); Genres = @('Nintendo - Nintendo Entertainment System')
+       Sources = @('D:\NES COMPLETE (U) [!] ROMSET', 'D:\NES ROMs', 'D:\Homebrew Downloads\NES') }
+    @{ Name = 'SNES'; Kind = 'snes'; Dats = @('Super Nintendo Entertainment System (Parent'); Out = (Join-Path $CuratedRoot 'SNES'); Genres = @('Nintendo - Super Nintendo Entertainment System')
+       Sources = @('D:\snes9x_SNes_Complete.zip') }
+    @{ Name = 'MD'; Kind = 'md'; Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Out = (Join-Path $CuratedRoot 'Mega Drive'); Genres = @('Sega - Mega Drive - Genesis', 'Sega - 32X')
+       Sources = @('D:\MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar') }
+    # .z64, .v64 and .n64 byte orders are all recognised; copied as they are
+    @{ Name = 'N64'; Kind = 'n64'; Dats = @('Nintendo 64 (BigEndian) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo 64'); Genres = @('Nintendo - Nintendo 64')
+       Sources = @('D:\ALL N64 ROMS and EMUs\n64\ROMS.7z') }
+    # HuCards, SuperGrafx included (tagged "(SuperGrafx)"); copier headers recognised
+    @{ Name = 'PCE'; Kind = 'pce'; Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Out = (Join-Path $CuratedRoot 'TurboGrafx-16'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx')
+       # PCERen set: the good dumps, hacks, translations and public domain (not BadDumps, OverDumps, Trained or SoundRips)
+       Sources = @('D:\PCERen\USA.rar', 'D:\PCERen\Japan.rar', 'D:\PCERen\Hacks.rar', 'D:\PCERen\NewestTranslations.rar', 'D:\PCERen\OlderTranslations.rar', 'D:\PCERen\PD.rar') }
+)
+# Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
+foreach ($s in $Systems) { $s.Sources = @($s.Sources) + (Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf)) }
+# ...and the extra sources in your sources file (tools\roms\sources.txt; Sort-Sources.ps1 adds to it)
+foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
+$Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($Only) { $Systems = @($Systems | Where-Object { $Only -contains $_.Name }) }
+if ($Source) {
+    if ($Systems.Count -ne 1) { throw '-Source needs -Only with one system, e.g. -Only N64 -Source "E:\My N64 set"' }
+    foreach ($src in $Source) { if (-not (Test-Path -LiteralPath $src)) { throw "-Source not found: $src" } }
+    $Systems[0].Sources = @($Systems[0].Sources) + @($Source)
+}
+# -AddSource (with -Mode Add): files or folders whose games are added whether marked or not
+$AddRoots = @($AddSource | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') })
+if ($AddRoots.Count) {
+    if ($Mode -ne 'Add' -or $Systems.Count -ne 1) { throw '-AddSource needs -Mode Add and -Only with one system' }
+    foreach ($a in $AddRoots) {
+        if (-not (Test-Path -LiteralPath $a)) { throw "-AddSource not found: $a" }
+        # read it too, unless a source folder already covers it
+        $covered = @($Systems[0].Sources | Where-Object { $a -eq $_ -or $a.StartsWith($_.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }).Count
+        if (-not $covered) { $Systems[0].Sources = @($Systems[0].Sources) + $a }
+    }
+}
+# -QuickAdd (with -Mode Add): read only the acquired folder, not the full sets: the system's own
+# folder in it, and loose files at its top ("<folder>\*": top level only)
+if ($QuickAdd) {
+    if ($Mode -ne 'Add') { throw '-QuickAdd needs -Mode Add' }
+    foreach ($s in $Systems) { $s.Sources = @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) + @("$AcquiredRoot\*") + @($AddRoots) }
+}
+
+if (-not ('RomTool' -as [type])) {
+    Add-Type -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+public static class RomTool {
+    static uint[] table;
+    public static uint Crc(byte[] d, int off, int len) {
+        if (table == null) {
+            table = new uint[256];
+            for (uint i = 0; i < 256; i++) {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+                table[i] = c;
+            }
+        }
+        uint r = 0xFFFFFFFF;
+        for (int i = off; i < off + len; i++) r = table[(r ^ d[i]) & 0xFF] ^ (r >> 8);
+        return r ^ 0xFFFFFFFF;
+    }
+    // Entries of a zip from its central directory: name, size, crc. No unpacking.
+    public static List<string[]> ZipEntries(string path) {
+        var list = new List<string[]>();
+        byte[] b = File.ReadAllBytes(path);
+        int e = -1;
+        for (int i = b.Length - 22; i >= Math.Max(0, b.Length - 65557); i--)
+            if (b[i] == 0x50 && b[i + 1] == 0x4B && b[i + 2] == 5 && b[i + 3] == 6) { e = i; break; }
+        if (e < 0) return list;
+        int count = BitConverter.ToUInt16(b, e + 10);
+        int p = (int)BitConverter.ToUInt32(b, e + 16);
+        Encoding cp = Encoding.GetEncoding(437);
+        for (int n = 0; n < count && p + 46 <= b.Length; n++) {
+            if (BitConverter.ToUInt32(b, p) != 0x02014B50) break;
+            uint crc = BitConverter.ToUInt32(b, p + 16);
+            uint size = BitConverter.ToUInt32(b, p + 24);
+            int nl = BitConverter.ToUInt16(b, p + 28), xl = BitConverter.ToUInt16(b, p + 30), cl = BitConverter.ToUInt16(b, p + 32);
+            int flags = BitConverter.ToUInt16(b, p + 8);
+            string name = ((flags & 0x800) != 0 ? Encoding.UTF8 : cp).GetString(b, p + 46, nl);
+            list.Add(new string[] { name, size.ToString(), crc.ToString("x8") });
+            p += 46 + nl + xl + cl;
+        }
+        return list;
+    }
+    // Joins the chip files of a split cartridge, in the order given
+    public static byte[] JoinEntries(string zip, int[] order) {
+        using (var a = ZipFile.OpenRead(zip)) using (var m = new MemoryStream()) {
+            foreach (int i in order) using (var s = a.Entries[i].Open()) s.CopyTo(m);
+            return m.ToArray();
+        }
+    }
+    public static void WriteZip(string path, string entryName, byte[] data) {
+        using (var f = new FileStream(path, FileMode.CreateNew)) using (var a = new ZipArchive(f, ZipArchiveMode.Create)) {
+            var e = a.CreateEntry(entryName, CompressionLevel.Optimal);
+            using (var s = e.Open()) s.Write(data, 0, data.Length);
+        }
+    }
+    public static string EntryName(string zip, int index) {
+        using (var a = ZipFile.OpenRead(zip)) { return a.Entries[index].Name; }
+    }
+    public static byte[] ReadEntry(string zip, int index) {
+        using (var a = ZipFile.OpenRead(zip)) {
+            var en = a.Entries[index];
+            using (var s = en.Open()) using (var m = new MemoryStream()) { s.CopyTo(m); return m.ToArray(); }
+        }
+    }
+    // N64 ROMs: .v64 (byte-swapped) and .n64 (little-endian) to the .z64 byte order No-Intro lists
+    public static byte[] ToZ64(byte[] d) {
+        byte[] o = new byte[d.Length - d.Length % 4];
+        bool v64 = d[0] == 0x37;
+        for (int i = 0; i + 3 < o.Length; i += 4) {
+            if (v64) { o[i] = d[i + 1]; o[i + 1] = d[i]; o[i + 2] = d[i + 3]; o[i + 3] = d[i + 2]; }
+            else { o[i] = d[i + 3]; o[i + 1] = d[i + 2]; o[i + 2] = d[i + 1]; o[i + 3] = d[i]; }
+        }
+        return o;
+    }
+    // Genesis .smd files are split into odd/even halves per 16 KB block
+    public static byte[] FromSmd(byte[] d) {
+        int n = (d.Length - 512) / 16384;
+        byte[] o = new byte[n * 16384];
+        for (int b = 0; b < n; b++) {
+            int src = 512 + b * 16384, dst = b * 16384;
+            for (int i = 0; i < 8192; i++) { o[dst + i * 2] = d[src + 8192 + i]; o[dst + i * 2 + 1] = d[src + i]; }
+        }
+        return o;
+    }
+}
+'@
+}
+
+# ------------------------------------------------------------------ names
+
+# USA (with World and Canada), Japan, Europe (any PAL country), Other or None
+function Get-RegionClass ([string[]]$Regions) {
+    if ($Regions -match '^(USA|World|Canada)$') { return 'USA' }
+    if ($Regions -contains 'Japan') { return 'Japan' }
+    if ($Regions -match "^($PalCountries)$") { return 'Europe' }
+    if ($Regions.Count) { return 'Other' }
+    return 'None'
+}
+
+# Lower is better, following -RegionOrder; regions not in it come after
+function Get-RegionRank ([string[]]$Regions) { return Get-RegionIndex $Regions }
+
+$GoodRegions = [ordered]@{ 'Unl' = $null; 'PD' = $null; 'Sw' = 'Sweden'; 'Ch' = 'China'; 'Nl' = 'Netherlands'; 'HK' = 'Hong Kong'
+    'U' = 'USA'; 'J' = 'Japan'; 'E' = 'Europe'; 'W' = 'World'; 'A' = 'Australia'; 'F' = 'France'; 'G' = 'Germany'
+    'S' = 'Spain'; 'I' = 'Italy'; 'K' = 'Korea'; 'B' = 'Brazil'; 'C' = 'China'; 'R' = 'Russia'; 'Unk' = $null
+    '1' = 'Japan'; '4' = 'USA'; '5' = 'USA'; '8' = 'Europe' }
+
+# Region codes in a GoodTools group such as (JUE) or (U)
+function Get-GoodRegions ([string]$Code) {
+    $out = @(); $rest = $Code
+    while ($rest) {
+        $hit = $false
+        foreach ($k in $GoodRegions.Keys) {
+            if ($rest.StartsWith($k, 'Ordinal')) {
+                if ($GoodRegions[$k]) { $out += $GoodRegions[$k] }
+                $rest = $rest.Substring($k.Length); $hit = $true; break
+            }
+        }
+        if (-not $hit) { return $null }
+    }
+    return , $out
+}
+
+function Get-Revision ([string]$Name) {
+    if ($Name -match '\((?:Rev|REV|PRG|V|v)\s?0*([0-9]+(?:\.[0-9]+)?|[A-Z])\)') {
+        $v = $Matches[1]
+        if ($v -match '^[A-Z]$') { return [double]([int][char]$v - 64) }
+        return [double]$v
+    }
+    return 0.0
+}
+
+function Get-SafeName ([string]$Name) {
+    $n = $Name -replace ':', ' -' -replace '[?*"<>|]', '' -replace '/', '-' -replace '\\', '-' -replace '\s+', ' '
+    $n = $n.Trim().TrimEnd('.')
+    if ($n -match '^(CON|PRN|AUX|NUL|COM\d|LPT\d)$') { $n = "_$n" }
+    return $n
+}
+
+# Reads what a GoodTools-style file name says about a ROM
+function Read-GoodName ([string]$Base, [string]$Folder) {
+    $i = $Base.IndexOfAny([char[]]'([')
+    $title = if ($i -gt 0) { $Base.Substring(0, $i).Trim() } else { $Base.Trim() }
+    # Loose files such as "GhengisKhan.nes": put the spaces back (not for Homebrew Hub
+    # downloads, which are already named by their real title, e.g. "GbBBS95")
+    $fromHub = $Folder -and ($Folder + '\').StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase)
+    if (-not $fromHub -and $title -notmatch '\s' -and $title -cmatch '\p{Ll}\p{Lu}') { $title = $title -creplace '(?<=\p{Ll})(?=\p{Lu})', ' ' }
+    $info = @{ Title = $title; Regions = @(); Bad = $false; Overdump = $false; Hack = $false; Translation = $null
+               Proto = $false; Pirate = $false; Trained = $false; Alt = $false; Verified = $false; Unl = $false; HackName = ''; Patched = $false; PD = $false }
+    foreach ($m in [regex]::Matches($Base, '\[([^\]]+)\]')) {
+        $f = $m.Groups[1].Value
+        switch -Regex ($f) {
+            '^!'                 { $info.Verified = $true; break }
+            '^b\d*'              { $info.Bad = $true; break }
+            '^o\d*'              { $info.Overdump = $true; break }
+            '^x$'                { $info.Bad = $true; break }
+            '^T([+-])\s?([A-Za-z]{2,4})' {
+                $info.Translation = @{ Lang = $Matches[2]; Complete = $Matches[1] -eq '+'; Text = $f }; break }
+            '^tr\s'              { $info.Translation = @{ Lang = ($f -split '\s')[1]; Complete = $false; Text = $f }; break }
+            '^h'                 { $info.Patched = $true; break }
+            '^p\d*$'             { $info.Pirate = $true; break }
+            '^t\d*$'             { $info.Trained = $true; break }
+            '^(a|f)\d*'          { $info.Alt = $true; break }
+        }
+    }
+    foreach ($m in [regex]::Matches($Base, '\(([^)]+)\)')) {
+        $g = $m.Groups[1].Value
+        if ($g -match '^(Hack|.*\bHack\b.*)$') { $info.Hack = $true; if ($g -ne 'Hack') { $info.HackName = $g }; continue }
+        if ($g -match '^(beta|Beta|Prototype|Proto|Sample|Demo|Unreleased|Pre-Release)') { $info.Proto = $true; continue }
+        if ($g -eq 'Unl' -or $g -eq 'PD') { $info.Unl = $true; if ($g -eq 'PD') { $info.PD = $true }; continue }
+        $r = Get-GoodRegions $g
+        if ($null -ne $r -and -not $info.Regions.Count) { $info.Regions = $r }
+    }
+    switch -Regex ($Folder) {
+        '\\Hacks(\\|$)'                     { $info.Hack = $true }
+        '\\Translations(\\|$)'              { if (-not $info.Translation) { $info.Translation = @{ Lang = 'Eng'; Complete = $true; Text = 'T+Eng' } } }
+        '\\Unreleased(\\|$)'                { $info.Proto = $true }
+        '\\(Homebrew & Unlicensed|Unlicensed)(\\|$)' { $info.Unl = $true }
+    }
+    return $info
+}
+
+# ------------------------------------------------------------------ No-Intro data
+# No-Intro first; then your extra databases (extra-dats.txt), which only add games No-Intro lacks
+function Read-Dats ([string[]]$Patterns, $Extra = @()) {
+    $byCrc = @{}; $byKey = @{}; $sizes = @{}; $byName = @{}
+    $list = @(foreach ($pat in $Patterns) {
+        $file = Get-ChildItem $DatDir -Filter "pc - *$pat*" | Select-Object -First 1
+        if (-not $file) { throw "No database for $pat" }
+        [pscustomobject]@{ Pat = $pat; Path = $file.FullName; Extra = $false }
+    }) + @(foreach ($f in $Extra) { [pscustomobject]@{ Pat = "extra:$($f.BaseName)"; Path = $f.FullName; Extra = $true } })
+    foreach ($src in $list) {
+        $pat = $src.Pat
+        try { [xml]$x = [IO.File]::ReadAllText($src.Path) } catch { Write-Warning "Could not read database $($src.Path): $($_.Exception.Message)"; continue }
+        if (-not $x.datafile) { Write-Warning "Not a Logiqx XML database, skipped: $($src.Path)"; continue }
+        if ($src.Extra) { Write-Host "  extra database: $(Split-Path $src.Path -Leaf)" -ForegroundColor Gray }
+        foreach ($g in $x.datafile.game) {
+            $name = $g.name
+            if ($src.Extra -and $byName.ContainsKey($name)) { continue }
+            $parent = if ($g.GetAttribute('cloneof')) { $g.GetAttribute('cloneof') } else { $name }
+            $regions = @()
+            if ($name -match '^[^(]*\(([^)]+)\)') { $regions = @($Matches[1] -split ',\s*') }
+            $entry = @{ Name = $name; Parent = "$pat|$parent"; Regions = $regions; ParentKey = (ConvertTo-Key ($parent -replace '\s*\(.*$', ''))
+                        Title = ($name -replace '\s*\(.*$', '').Trim()
+                        Proto = $name -match '\((Proto|Beta|Demo|Sample|Possible Proto)[^)]*\)'
+                        Pirate = $name -match '\(Pirate\)'
+                        Rerelease = $name -match '\((Virtual Console|Switch Online|Classic Mini|GameCube|Wii|3DS|Evercade|Retro-Bit|Collection|Genesis Mini|Mega Drive Mini|Steam|Arcade|LodgeNet|e-Reader)[^)]*\)'
+                        Unl = $name -match '\((Unl|Aftermarket)\)'
+                        Bad = $false; Revision = (Get-Revision $name) }
+            $byName[$name] = $entry
+            foreach ($rom in @($g.rom)) {
+                if ($rom.GetAttribute('status') -eq 'baddump' -or -not $rom.GetAttribute('crc')) { continue }
+                $ck = "$($rom.crc.ToLower()):$($rom.size)"
+                if ($src.Extra -and $byCrc.ContainsKey($ck)) { continue }
+                $byCrc[$ck] = $entry
+                if (-not $sizes.ContainsKey($entry.Parent)) { $sizes[$entry.Parent] = New-Object System.Collections.Generic.HashSet[long] }
+                [void]$sizes[$entry.Parent].Add([long]$rom.size)
+            }
+            $key = ConvertTo-Key $entry.Title
+            if (-not $byKey.ContainsKey($key)) { $byKey[$key] = New-Object System.Collections.Generic.HashSet[string] }
+            [void]$byKey[$key].Add($entry.Parent)
+        }
+    }
+    return @{ ByCrc = $byCrc; ByKey = $byKey; Sizes = $sizes; ByName = $byName }
+}
+
+# Unzipped ROM files, which are zipped on the way into the curated folder
+# Public domain (PD) files that are not games: tech demos, tests, sound rips, slideshows, tools
+$PdNotAGame = '(?i)\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|clear water|rotating|remix)\b'
+# "Krunch V1.0 by Frank Caputo" -> "Krunch"; versions of one PD game are one game
+function Get-PdKey ([string]$Title) { return (ConvertTo-Key ($Title -replace '\s+by\s+.*$', '' -replace '\s+V(\d|\.|x).*$', '')) }
+function Get-PdVersion ([string]$Title) {
+    if ($Title -match '\bV\.(\d+)') { return [double]("0." + $Matches[1]) }
+    if ($Title -match '\bV(\d+(?:\.\d+)?)') { return [double]$Matches[1] }
+    if ($Title -match '\bV\.?x') { return -1 }
+    return 0
+}
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx)$'
+# The ROM extension to give a game taken from a chip-named zip entry, by system kind
+$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; plain = '' }
+$TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
+
+function Find-Match ($Db, [string]$Crc, [long]$Size) {
+    $k = "${Crc}:$Size"
+    if ($Db.ByCrc.ContainsKey($k)) { return $Db.ByCrc[$k] }
+    return $null
+}
+
+# Identifies one file: which No-Intro entry it is, if any
+function Get-Candidate ($System, $Db, $File, [string]$Root) {
+    $ext = $File.Extension.ToLower()
+    if (-not $ext -or $ext -match $TextExt) { return $null }   # no extension: LICENSE, README...
+    $c = @{ Source = $File.FullName; Ext = $ext; Size = $File.Length; Folder = $File.DirectoryName; Match = $null; Crc = '' }
+    $rawCrc = $null; $index = -1; $entrySize = 0; $romSize = 0
+    if ($ext -eq '.zip') {
+        $entries = @([RomTool]::ZipEntries($File.FullName))
+        $best = -1
+        for ($i = 0; $i -lt $entries.Count; $i++) {
+            if ([IO.Path]::GetExtension($entries[$i][0]).ToLower() -match $TextExt -or $entries[$i][0].EndsWith('/')) { continue }
+            if ($best -lt 0 -or [long]$entries[$i][1] -gt [long]$entries[$best][1]) { $best = $i }
+        }
+        if ($best -lt 0) { return $null }
+        $index = $best; $rawCrc = $entries[$best][2]; $entrySize = [long]$entries[$best][1]
+        $c.Inner = $entries[$best][0]; $c.Entry = $best; $c.EntryCount = @($entries | Where-Object { [long]$_[1] -gt 0 }).Count
+        # MAME-style sets keep a cartridge as separate chip files: join them
+        $chips = @(for ($i = 0; $i -lt $entries.Count; $i++) {
+            $en = $entries[$i][0]
+            if ($en -notmatch '[\\/]' -and [long]$entries[$i][1] -ge 65536 -and $en -match '(\.u\d+|\bp\d\b)' -and
+                [IO.Path]::GetExtension($en).ToLower() -notmatch '^\.(sfc|smc|fig|swc|bin|nes|gb|gbc|gba|md|smd|gen)$') { $i }
+        })
+        if ($chips.Count -gt 1 -and $System.Kind -eq 'snes') {
+            $order = [int[]]@($chips | Sort-Object { $entries[$_][0] })
+            $joined = [RomTool]::JoinEntries($File.FullName, $order)
+            $c.Join = ($order -join ' ')
+            $c.Crc = [RomTool]::Crc($joined, 0, $joined.Length).ToString('x8')
+            $c.Match = Find-Match $Db $c.Crc $joined.Length
+            $rawCrc = $c.Crc; $entrySize = $joined.Length
+            if (-not $c.Match) { $index = -1; $c.JoinedBytes = $joined }
+        }
+    } elseif ($ext -match '^\.(7z|rar)$') {
+        return $null
+    } else {
+        $entrySize = $File.Length
+    }
+    if ($rawCrc -and -not $c.ContainsKey('Join')) { $c.Match = Find-Match $Db $rawCrc $entrySize; $c.Crc = $rawCrc }
+
+    if (-not $c.Match) {
+        # Headers and formats No-Intro leaves out: unpack and check without them
+        $bytes = if ($c.ContainsKey('JoinedBytes')) { $c.JoinedBytes } elseif ($index -ge 0) { [RomTool]::ReadEntry($File.FullName, $index) } else { [IO.File]::ReadAllBytes($File.FullName) }
+        $c.Remove('JoinedBytes')
+        if (-not $rawCrc) { $c.Crc = [RomTool]::Crc($bytes, 0, $bytes.Length).ToString('x8'); $c.Match = Find-Match $Db $c.Crc $bytes.Length }
+        if (-not $c.Match) {
+            $alt = $null
+            switch ($System.Kind) {
+                'nes'  { if ($bytes.Length -gt 16 -and $bytes[0] -eq 0x4E -and $bytes[1] -eq 0x45 -and $bytes[2] -eq 0x53 -and $bytes[3] -eq 0x1A) { $alt = @(16, ($bytes.Length - 16)) } }
+                'snes' { if ($bytes.Length % 1024 -eq 512) { $alt = @(512, ($bytes.Length - 512)) } }
+                'pce'  { if ($bytes.Length % 8192 -eq 512) { $alt = @(512, ($bytes.Length - 512)) } }
+                'n64'  {
+                    # 37 80 = .v64, 40 12 = .n64; No-Intro lists the .z64 order (80 37)
+                    if ($bytes.Length -ge 4096 -and ($bytes[0] -eq 0x37 -or $bytes[0] -eq 0x40)) {
+                        $z = [RomTool]::ToZ64($bytes)
+                        $crc = [RomTool]::Crc($z, 0, $z.Length).ToString('x8')
+                        $c.Match = Find-Match $Db $crc $z.Length
+                    }
+                }
+                'md'   {
+                    $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $File.Name }
+                    if ($inner -match '\.smd$' -or ($bytes.Length % 16384 -eq 512 -and $bytes[8] -eq 0xAA -and $bytes[9] -eq 0xBB)) {
+                        $bin = [RomTool]::FromSmd($bytes)
+                        $crc = [RomTool]::Crc($bin, 0, $bin.Length).ToString('x8')
+                        $c.Match = Find-Match $Db $crc $bin.Length
+                    }
+                }
+            }
+            $romSize = $bytes.Length
+            if ($alt) {
+                $romSize = $alt[1]
+                $crc = [RomTool]::Crc($bytes, $alt[0], $alt[1]).ToString('x8')
+                $c.Match = Find-Match $Db $crc $alt[1]
+            }
+        }
+    }
+
+    $label = [IO.Path]::GetFileNameWithoutExtension($File.Name)
+    if ($label -notmatch '\s' -and $c.ContainsKey('Inner') -and [IO.Path]::GetFileNameWithoutExtension($c.Inner) -match '\s') {
+        $label = [IO.Path]::GetFileNameWithoutExtension(($c.Inner -split '[\\/]')[-1])
+        $label = (Get-Culture).TextInfo.ToTitleCase($label) -replace '\((Usa|Jpn|Eur)\)', { "($($_.Groups[1].Value.ToUpper()))" }
+    }
+    $good = Read-GoodName $label $File.DirectoryName
+    $c.Good = $good
+    $m = $c.Match
+    if ($m) {
+        $c.Title = $m.Title; $c.Regions = $m.Regions; $c.Proto = $m.Proto
+        $c.Pirate = $m.Pirate; $c.Unl = $m.Unl -or $good.Unl; $c.Revision = $m.Revision
+        $c.Group = $m.Parent; $c.Rerelease = $m.Rerelease
+        # No-Intro files unlicensed knock-offs under the game they copy. Under
+        # their own title they are games of their own.
+        if (($m.Unl -or $m.Pirate) -and (ConvertTo-Key $m.Title) -ne $m.ParentKey) { $c.Group = "own|$($m.Name)" }
+    } else {
+        $c.Title = $good.Title; $c.Regions = $good.Regions; $c.Proto = $good.Proto
+        $c.Pirate = $good.Pirate; $c.Unl = $good.Unl; $c.Revision = Get-Revision $File.Name; $c.Rerelease = $false
+        $key = ConvertTo-Key $good.Title
+        $parents = @(if ($Db.ByKey.ContainsKey($key)) { $Db.ByKey[$key] })
+        if ($parents.Count -gt 1) {
+            # Several games share this title: prefer licensed (or unlicensed, to
+            # match the file), then USA/World
+            $narrow = @($parents | Where-Object { $Db.Sizes.ContainsKey($_) -and $Db.Sizes[$_].Contains([long]$romSize) })
+            if ($narrow.Count) { $parents = $narrow }
+            $narrow = @($parents | Where-Object { ($_ -match '\((Unl|Aftermarket)\)') -eq [bool]$good.Unl })
+            if ($narrow.Count) { $parents = $narrow }
+            $usa = @($parents | Where-Object { $_ -match '\((USA|World)[,)]' })
+            if ($usa.Count) { $parents = @($usa[0]) }
+        }
+        $c.Group = if ($parents.Count -eq 1) { $parents[0] } else { "title|$key" }
+    }
+    $c.Rank = Get-RegionRank @($c.Regions); $c.Class = Get-RegionClass @($c.Regions)
+    return $c
+}
+
+# ------------------------------------------------------------------ choosing
+# Homebrew: an (Aftermarket) No-Intro entry, or a file from Get-FreeHomebrew.ps1
+function Test-Homebrew ($c) {
+    return (($c.Match -and $c.Match.Name -match '\(Aftermarket\)') -or $c.Source.StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase))
+}
+
+function Get-Score ($c) {
+    # Lower is better. Region first, as asked; then quality.
+    $s = $c.Rank * 1000
+    if ($c.Pirate -or $c.Good.Pirate) { $s += 300 }
+    if ($c.Good.Trained) { $s += 300 }
+    if ($c.Good.Patched) { $s += 500 }
+    if ($c.Rerelease) { $s += 100 }
+    if (-not $c.Match) { $s += 50 }
+    if ($c.Good.Alt) { $s += 20 }
+    if (-not $c.Good.Verified -and -not $c.Match) { $s += 10 }
+    $s -= [math]::Min($c.Revision, 9)
+    if ($c.Ext -ne '.zip') { $s += 1 }                                 # same ROM in both NES folders
+    return $s
+}
+
+# The region shown in a game's name: none for your first -Region / -RegionOrder choice
+function Get-RegionTag ($c) {
+    if (@($c.Regions).Count -and (Test-RegionToken @($c.Regions) $RegionOrder[0])) { return '' }
+    switch ($c.Class) {
+        'USA'    { return $(if (@($c.Regions).Count) { 'USA' } else { '' }) }
+        'Japan'  { return 'Japan' }
+        'Europe' { $r = @($c.Regions | Where-Object { $_ -match "^($PalCountries)$" }); return $(if ($r -contains 'Europe') { 'Europe' } else { $r[0] }) }
+        default { return ($(if (@($c.Regions).Count) { @($c.Regions) -join ', ' } else { '' })) }
+    }
+}
+
+function Invoke-System ($System) {
+    Write-Host "`n=== $($System.Name)" -ForegroundColor Cyan
+    $wanted = @()
+    if ($Mode -eq 'Add') {
+        $wanted = @(Get-AcquiredNames (Join-Path $System.Out '_missing games.csv'))
+        $acqFolder = Get-AcquiredFolder (Split-Path $System.Out -Leaf)
+        $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -Disc:(-not $QuickAdd)   # loose files are read only with -QuickAdd
+        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
+        if ($QuickAdd) { Write-Host "  looking only in $AcquiredRoot (not the full sets)" }
+        if ($wanted.Count) { Write-Host "  $($wanted.Count) marked as acquired; searching the sources" }
+        if ($AddRoots.Count) { Write-Host "  adding what is in: $($AddSource -join ', ')" }
+    }
+    $db = Read-Dats $System.Dats @(Get-ExtraDatFiles $System.Name)
+    # files from the acquired folder: its games are added without an X (loose ones only when identified)
+    $fromAcquired = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    $fromLoose = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    $ownAcquired = (Get-AcquiredFolder (Split-Path $System.Out -Leaf)).TrimEnd('\')
+    $files = @(foreach ($src in $System.Sources) {
+        $loose = $src.EndsWith('\*')
+        if ($loose) { $list = @(Get-LooseAcquired) }
+        elseif (Test-Path -LiteralPath $src) { $list = @(Get-ChildItem -LiteralPath (Get-SourceFolder $src) -Recurse -File) }
+        else { continue }
+        $isAcq = -not $loose -and $Mode -eq 'Add' -and ($src.TrimEnd('\') -eq $ownAcquired)
+        foreach ($f in $list) {
+            # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
+            $got = if ($f.Extension -match '^\.(7z|rar)$') {
+                if ($f.Name -match '\.part0*(\d+)\.rar$' -and [int]$Matches[1] -ne 1) { continue }
+                @(Get-ChildItem -LiteralPath (Get-SourceFolder $f.FullName -PerGame) -Recurse -File)
+            } else { @($f) }
+            foreach ($g in $got) { if ($isAcq) { [void]$fromAcquired.Add($g.FullName) } elseif ($loose) { [void]$fromLoose.Add($g.FullName) } }
+            $got
+        }
+    })
+    Write-Host "  $($files.Count) files"
+    $report = New-Object System.Collections.Generic.List[object]
+    $cands = New-Object System.Collections.Generic.List[object]
+    $n = 0; $tick = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($f in $files) {
+        $n++
+        # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
+        if ($n % 100 -eq 0 -or $tick.ElapsedMilliseconds -ge 3000) { Write-Host "  identified $n"; $tick.Restart() }
+        try { $c = Get-Candidate $System $db $f } catch {
+            $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = "unreadable: $($_.Exception.Message)"; Source = $f.FullName; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
+            continue
+        }
+        if (-not $c) { continue }
+        $cands.Add($c)
+    }
+
+    $plan = New-Object System.Collections.Generic.List[object]          # output name, candidate, why
+    $dropped = New-Object System.Collections.Generic.HashSet[string]
+    $drop = { param($c, $why) [void]$dropped.Add($c.Source); $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = $why; Source = $c.Source; Output = ''
+        NoIntro = $(if ($c.Match) { $c.Match.Name } else { '' }); Region = (@($c.Regions) -join ', '); Entry = '' }) }
+
+    # Files that are not ROMs; alternates and pirate copies whose GoodTools title is
+    # spelled differently from No-Intro's (they join the game a matched copy of the same
+    # title belongs to); public domain demos and tools, and versions of one PD game
+    $alias = @{}
+    foreach ($c in $cands) { if ($c.Match -and $c.Good) { $k = ConvertTo-Key $c.Good.Title; if (-not $alias.ContainsKey($k)) { $alias[$k] = $c.Group } } }
+    $cands = @(foreach ($c in $cands) {
+        $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $c.Source }
+        if (-not $c.Match -and $inner -notmatch $ZipExt) { & $drop $c 'not a ROM file'; continue }
+        if (($c.Match -and $c.Match.Name -match '^\[BIOS\]') -or (-not $c.Match -and $c.Good.Title -match '(?i)^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)')) { & $drop $c 'BIOS, not a game'; continue }
+        if (-not $c.Match -and $c.Good.PD) {
+            if ($c.Good.Title -match $PdNotAGame) { & $drop $c 'not a game (public domain demo, test or tool)'; continue }
+            $c.Group = 'pd|' + (Get-PdKey $c.Good.Title); $c.PdVersion = Get-PdVersion $c.Good.Title
+        } elseif (-not $c.Match -and "$($c.Group)" -like 'title|*') {
+            $k = ConvertTo-Key $c.Good.Title
+            if ($alias.ContainsKey($k)) { $c.Group = $alias[$k] }
+        }
+        $c
+    })
+
+    # Same ROM data twice (e.g. in both NES folders): keep one
+    $seen = @{}
+    $unique = foreach ($c in @($cands | Sort-Object { Get-Score $_ }, Source)) {
+        $id = if ($c.Match) { "m:$($c.Match.Name)" } else { "c:$($c.Crc)" }
+        if ($seen.ContainsKey($id)) { & $drop $c "identical copy of $([IO.Path]::GetFileName($seen[$id]))"; continue }
+        $seen[$id] = $c.Source; $c
+    }
+
+    foreach ($group in @($unique | Group-Object { $_.Group })) {
+        $all = @($group.Group)
+        $hacks = @(); $trans = @(); $retail = @(); $protos = @()
+        foreach ($c in $all) {
+            $g = $c.Good
+            if (-not $c.Match -and ($g.Bad -or $g.Overdump)) { & $drop $c $(if ($g.Bad) { 'bad dump' } else { 'overdump' }); continue }
+            if ($DropUnlicensed -and $c.Unl -and -not (Test-Homebrew $c)) { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
+            if ($DropHomebrew -and (Test-Homebrew $c)) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
+            if (-not $c.Match -and $g.Hack -and -not $g.Translation) {
+                if ($DropHacks) { & $drop $c 'hack (-DropHacks)' } else { $hacks += $c }
+                continue
+            }
+            if (-not $c.Match -and $g.Translation) {
+                if ($DropTranslations) { & $drop $c 'translation (-DropTranslations)' }
+                elseif ($g.Translation.Lang -match '^(Eng|En)$') { $trans += $c } else { & $drop $c "translation to $($g.Translation.Lang), not English" }
+                continue
+            }
+            if ($c.Proto) { if ($DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)' } else { $protos += $c } } else { $retail += $c }
+        }
+        $pick = $null; $why = ''
+        $sorted = @($retail | Sort-Object { Get-Score $_ }, { - [double]$_.PdVersion }, Source)
+        if ($sorted.Count) { $pick = $sorted[0] }
+        $bestTrans = @($trans | Sort-Object { if ($_.Good.Translation.Complete) { 0 } else { 1 } },
+            { - [double]("0" + ($_.Good.Translation.Text -replace '^[^\d]*([\d.]+).*$', '$1' -replace '[^\d.]', '' -replace '^(\d+\.\d+).*$', '$1')) },
+            Source)
+        $useTrans = $bestTrans.Count -and (-not $pick -or $pick.Class -notin 'USA', 'Europe')
+        if ($useTrans) {
+            if ($pick) { & $drop $pick "replaced by an English translation" }
+            $pick = $bestTrans[0]; $pick.Translated = $true
+            $sorted = @()
+        } elseif (-not $pick -and $protos.Count) {
+            $pick = @($protos | Sort-Object { Get-Score $_ }, Source)[0]
+        }
+        foreach ($c in $all) {
+            if ($c -eq $pick -or $hacks -contains $c) { continue }
+            if ($dropped.Contains($c.Source)) { continue }
+            if ($pick) { & $drop $c "other version of $([IO.Path]::GetFileName($pick.Source))" }
+        }
+        if ($pick) { $plan.Add(@{ C = $pick; Hack = $false }) }
+        foreach ($h in $hacks) { $plan.Add(@{ C = $h; Hack = $true }) }
+    }
+
+    # Games left out by genre (see the -Keep switches), then multi-packs whose games are all kept on their own or left out
+    $genres = Read-Genres $System.Genres
+    if ($DropCategories.Count) {
+        $plan = @($plan | Where-Object {
+            $c = $_.C
+            $why = Get-BoardReason $genres @($(if ($c.Match) { $c.Match.Name })) $c.Title
+            if ($why) { & $drop $c "left out ($why)" } else { $true }
+        })
+    }
+    if ($DropMultiPacks) {
+        $keptTitles = New-Object System.Collections.Generic.HashSet[string]
+        foreach ($item in $plan) { if (-not $item.Hack) { [void]$keptTitles.Add((ConvertTo-Key $item.C.Title)) } }
+        $plan = @($plan | Where-Object {
+            $parts = Get-PackContents $_.C.Title
+            if ($parts.Count -ge 2 -and @($parts | Where-Object { -not $keptTitles.Contains((ConvertTo-Key $_)) -and -not (Get-BoardReason $genres @() $_) }).Count -eq 0) {
+                & $drop $_.C "multi-pack of games kept on their own or left out ($($parts -join ', '))"
+            } else { $true }
+        })
+    }
+
+    # Names
+    $taken = @{}
+    foreach ($item in @($plan | Sort-Object { $_.C.Rank }, { $_.C.Source })) {
+        $c = $item.C
+        $title = Format-Title $c.Title
+        $tags = @()
+        if ($item.Hack) { if ($c.Good.HackName) { $tags += $c.Good.HackName } elseif ($title -notmatch 'hack') { $tags += 'Hack' } }
+        elseif ($c.ContainsKey('Translated')) { $tags += 'Translated' }
+        else {
+            if ($c.Group -like '32X (Parent|*' -or ($c.Match -and $c.Match.Parent -like '32X*')) { $tags += '32X' }
+            if ($c.Group -like 'PC Engine SuperGrafx (Parent|*' -or ($c.Match -and $c.Match.Parent -like 'PC Engine SuperGrafx*')) { $tags += 'SuperGrafx' }
+            $r = Get-RegionTag $c; if ($r) { $tags += $r }
+            if ($c.Proto) { $tags += $(if ($c.Match -and $c.Match.Name -match '\((Beta|Demo|Sample)') { $Matches[1] } else { 'Prototype' }) }
+        }
+        $dir = if ($item.Hack) { Join-Path $System.Out 'Hacks' } else { $System.Out }
+        $base = Get-SafeName ($title + $(if ($tags) { ' (' + ($tags -join ') (') + ')' } else { '' }))
+        $name = $base
+        if ($taken.ContainsKey("$dir|$name".ToLower())) {
+            # Tell them apart with something from the original names, such as (VS) or (Tengen)
+            $names = @([IO.Path]::GetFileNameWithoutExtension($c.Source)); if ($c.Match) { $names += $c.Match.Name }
+            $extra = foreach ($nm in $names) {
+                foreach ($m in [regex]::Matches($nm, '\(([^)]+)\)')) {
+                    $v = $m.Groups[1].Value
+                    if ($null -ne (Get-GoodRegions $v) -or $v -match '^(USA|Japan|Europe|World|En|!|Rev |PRG|V\d)|,' -or $base.Contains("($v)")) { continue }
+                    $v
+                }
+            }
+            $extra = @($extra | Select-Object -First 1)
+            if ($extra.Count) { $name = Get-SafeName "$base ($($extra[0]))" }
+            elseif ($c.Unl) { $name = "$base (Unl)" }
+            elseif (-not $c.Match) { $name = "$base (Alternate)" }
+        }
+        $k = 2
+        while ($taken.ContainsKey("$dir|$name".ToLower())) { $name = "$base ($k)"; $k++ }
+        $taken["$dir|$name".ToLower()] = $true
+        # Plain ROM files are stored zipped (every emulator these sets are for reads .zip)
+        $outExt = if (-not $NoZip -and $c.Ext -match $ZipExt) { '.zip' } else { $c.Ext }
+        $out = Join-Path $dir ($name + $outExt)
+        $report.Add([pscustomobject]@{ Join = $(if ($c.ContainsKey('Join')) { $c.Join } else { '' }); Action = $(if ($item.Hack) { 'kept (hack)' } elseif ($c.ContainsKey('Translated')) { 'kept (translation)' } else { 'kept' })
+            Reason = ''; Source = $c.Source; Output = $out; NoIntro = $(if ($c.Match) { $c.Match.Name } else { '' }); Region = (@($c.Regions) -join ', ')
+            Entry = $(if ($c.ContainsKey('Entry') -and -not $c.ContainsKey('Join') -and ($c.EntryCount -gt 1 -or [IO.Path]::GetExtension($c.Inner).ToLower() -notmatch $ZipExt)) { "$($c.Entry)" } else { '' }) })
+    }
+
+    New-Dir $ReportDir
+    $csv = Join-Path $ReportDir "$($System.Name).csv"
+    $report | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
+    $kept = @($report | Where-Object { $_.Action -like 'kept*' })
+    Write-Host ("  kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}" -f $kept.Count,
+        @($kept | Where-Object { $_.Action -eq 'kept (hack)' }).Count, @($kept | Where-Object { $_.Action -eq 'kept (translation)' }).Count,
+        @($report | Where-Object { $_.Action -eq 'dropped' }).Count, @($cands | Where-Object { $_.Match }).Count, $cands.Count)
+
+    if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  nothing to copy: no games found in its sources, so $($System.Out) was not created" -ForegroundColor Yellow; return }
+    if ($Mode -eq 'Copy') {
+        foreach ($r in $kept) { Copy-Kept $r }
+        Copy-Item -LiteralPath $csv -Destination (Join-Path $System.Out '_cleanup report.csv')
+        Write-Host "  copied to $($System.Out)" -ForegroundColor Green
+    }
+
+    if ($Mode -eq 'Add') {
+        # The kept games that belong to a marked game (any version of it) and are not in the folder yet
+        $parents = New-Object System.Collections.Generic.HashSet[string]
+        $keys = New-Object System.Collections.Generic.HashSet[string]
+        foreach ($n in $wanted) {
+            if ($db.ByName.ContainsKey($n)) { [void]$parents.Add($db.ByName[$n].Parent) }
+            [void]$keys.Add((ConvertTo-Key ($n -replace '\s*\(.*$', '')))
+        }
+        $isWanted = {
+            param($r)
+            if ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro)) { return $parents.Contains($db.ByName[$r.NoIntro].Parent) }
+            return $keys.Contains((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', '')))
+        }
+        # -AddSource: everything kept from those files or folders, hacks included
+        $isAdded = {
+            param($r)
+            foreach ($a in $AddRoots) { if ($r.Source -eq $a -or $r.Source.StartsWith($a + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+            return $false
+        }
+        # the acquired folder: games the collection has no version of (any region) yet
+        $haveParents = New-Object System.Collections.Generic.HashSet[string]
+        $folderRows = Join-Path $System.Out '_cleanup report.csv'
+        if (Test-Path -LiteralPath $folderRows) {
+            foreach ($r in (Import-Csv -LiteralPath $folderRows | Where-Object { $_.Action -like 'kept*' -and $_.NoIntro })) { if ($db.ByName.ContainsKey($r.NoIntro)) { [void]$haveParents.Add($db.ByName[$r.NoIntro].Parent) } }
+        }
+        $isAcquired = {
+            param($r)
+            $mine = $fromAcquired.Contains($r.Source) -or ($fromLoose.Contains($r.Source) -and $r.NoIntro)
+            if (-not $mine) { return $false }
+            return -not ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro) -and $haveParents.Contains($db.ByName[$r.NoIntro].Parent))
+        }
+        $new = @($kept | Where-Object { (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
+        foreach ($r in $new) { Copy-Kept $r; Write-Host "  added $($r.Output)" -ForegroundColor Green }
+        $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) }).Count
+        if ($already) { Write-Host "  $already file(s) in $AcquiredRoot are games you already have (or not this system's); left there" -ForegroundColor Gray }
+        foreach ($r in @($report | Where-Object { (& $isAdded $_) -and -not ($new -contains $_) })) {
+            $file = Split-Path $r.Source -Leaf
+            if ($r.Action -like 'kept*') { Write-Host "  already in the collection: $file -> $(Split-Path $r.Output -Leaf)" -ForegroundColor Gray }
+            else { Write-Host "  not added: $file ($($r.Reason))" -ForegroundColor Yellow }
+        }
+
+        if ($new.Count) {
+            $folderReport = Join-Path $System.Out '_cleanup report.csv'
+            $sources = New-Object System.Collections.Generic.HashSet[string]
+            foreach ($r in $new) { [void]$sources.Add($r.Source) }
+            $cols = 'Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry'
+            $rows = @(@(Import-Csv -LiteralPath $folderReport | Where-Object { -not $sources.Contains($_.Source) }) + $new | Select-Object $cols)
+            $rows | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $folderReport -NoTypeInformation -Encoding UTF8
+        }
+        $found = @($kept | Where-Object { $_.Action -ne 'kept (hack)' -and (Test-Path -LiteralPath $_.Output) -and (& $isWanted $_) })
+        $notFound = @($wanted | Where-Object {
+            $n = $_; $k = ConvertTo-Key ($n -replace '\s*\(.*$', '')
+            $p = if ($db.ByName.ContainsKey($n)) { $db.ByName[$n].Parent } else { $null }
+            @($found | Where-Object { ($p -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $p) -or
+                                      ((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($_.Output) -replace '\s*\(.*$', '')) -eq $k) }).Count -eq 0
+        })
+        Write-Host "  added $($new.Count)"
+        foreach ($n in $notFound) {
+            $pn = if ($db.ByName.ContainsKey($n)) { $db.ByName[$n].Parent } else { $null }
+            $why = @($report | Where-Object { $pn -and $_.Action -eq 'dropped' -and $_.Reason -notlike 'other version*' -and $_.Reason -notlike 'identical copy*' -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $pn } | Select-Object -First 1)
+            if ($why) { Write-Warning "Found but left out by the rules: $n ($($why[0].Reason))" }
+            elseif ($QuickAdd) { Write-Warning "Not in $acqFolder yet: $n. Put it there (or loose in $AcquiredRoot), or search your full sets with Find-MissingGames.ps1 -SearchAllSources." }
+            else { Write-Warning "Not found in the sources yet: $n. Put the ROM in $acqFolder" }
+        }
+    }
+}
+
+# Copies one kept game to its place in the curated folder
+function Copy-Kept ($r) {
+    New-Dir (Split-Path $r.Output -Parent)
+    if ($r.Join) {
+        $data = [RomTool]::JoinEntries($r.Source, [int[]]@($r.Join -split ' '))
+        [RomTool]::WriteZip($r.Output, ([IO.Path]::GetFileNameWithoutExtension($r.Output) + '.sfc'), $data)
+    } elseif ("$($r.Entry)" -ne '') {
+        # A zip holding other versions or chip-named files: keep only the game, as <name>.sfc etc.
+        $inner = [RomTool]::EntryName($r.Source, [int]$r.Entry)
+        $ext = [IO.Path]::GetExtension($inner).ToLower()
+        if ($ext -notmatch $ZipExt) { $ext = $DefaultExt[$System.Kind] }
+        [RomTool]::WriteZip($r.Output, ([IO.Path]::GetFileNameWithoutExtension($r.Output) + $ext), [RomTool]::ReadEntry($r.Source, [int]$r.Entry))
+    } elseif ($r.Output.EndsWith('.zip') -and $r.Source -match $ZipExt) {
+        $entry = [IO.Path]::GetFileNameWithoutExtension($r.Output) + [IO.Path]::GetExtension($r.Source).ToLower()
+        [RomTool]::WriteZip($r.Output, $entry, [IO.File]::ReadAllBytes($r.Source))
+    } else { Copy-Item -LiteralPath $r.Source -Destination $r.Output }
+}
+
+# A folder of ROMs for a source: the folder itself, or an archive unpacked once
+function Get-SourceFolder ([string]$Source, [switch]$PerGame) {
+    if (Test-Path -LiteralPath $Source -PathType Container) { return $Source }
+    if (-not (Test-Path $SevenZip)) { throw "7-Zip is needed to unpack $Source" }
+    $name = [IO.Path]::GetFileNameWithoutExtension($Source) -replace '\.part\d+$', ''
+    if ($PerGame) {
+        # one game's .7z/.rar inside a source folder: its own folder, told apart by path
+        $md5 = [Security.Cryptography.MD5]::Create()
+        $id = -join ($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($Source.ToLower()))[0..3] | ForEach-Object { $_.ToString('x2') })
+        $dest = Join-Path $Staging "per-game\$id"
+    } else { $dest = Join-Path $Staging $name }
+    if (-not (Test-Path -LiteralPath (Join-Path $dest '.done'))) {
+        if (-not $PerGame) { Write-Host "  unpacking $Source (this can take a while)" -ForegroundColor Gray }
+        & $SevenZip x $Source "-o$dest" -y -bso0 -bsp0
+        if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $Source" }
+        $null = New-Item -ItemType File (Join-Path $dest '.done')
+    }
+    return $dest
+}
+
+function New-Dir ([string]$Path) { if ($Path) { $null = [IO.Directory]::CreateDirectory($Path) } }
+
+if ($Mode -eq 'Copy') {
+    foreach ($s in $Systems) { if (Test-Path -LiteralPath $s.Out) { throw "$($s.Out) already exists. Remove it first." } }
+}
+if ($Mode -eq 'Add') {
+    $Systems = @($Systems | Where-Object { Test-Path -LiteralPath (Join-Path $_.Out '_cleanup report.csv') })
+}
+foreach ($s in $Systems) { New-Dir (Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf)) }
+Update-Dats
+foreach ($s in $Systems) { Invoke-System $s }
+if ($Mode -ne 'Plan' -and (Test-Path -LiteralPath $Staging)) { Remove-Item -LiteralPath $Staging -Recurse -Force }
