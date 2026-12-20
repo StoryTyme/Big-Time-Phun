@@ -994,6 +994,10 @@ def write_csv(path, rows, columns, delimiter=',', append=False):
 # Where a missing game can come from, shown in the missing list's Where column
 FOUND_FILE = '_found games.csv'
 WHERE_SETS, WHERE_GET = 'In your sets', 'Get a copy first'
+# the Skipped games window lists the missing games no rule skips too, so you can see why each game isn't in the folder
+NO_RULE_GET = 'Not skipped: you have no copy, get one to add it'
+NO_RULE_SETS = 'Not skipped: in your sets, tick it in Missing games'
+SKIP_FILTERS = ['Everything', 'Skipped by a rule', 'Not skipped (missing)', WHERE_SETS, WHERE_GET]
 
 
 def write_found(folder, names):

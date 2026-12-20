@@ -94,7 +94,9 @@ def covered_by(title, exceptions):
 
 def load_skipped(folder, exceptions):
     """One row per title left out for its kind: Key (lower-case title), Game, Region, Type (you have it or not),
-    Info (why), Checked (on your exceptions list)."""
+    Info (why), Checked (on your exceptions list). Then one row per missing game no rule skips (Missing: True, Key
+    'missing:' + its No-Intro name), so the window shows every game that isn't in the folder and why; one your
+    exceptions keep is listed as an exception instead, so you can still untick it."""
     by = {}
 
     def add(title, region, have, why):
@@ -122,6 +124,20 @@ def load_skipped(folder, exceptions):
                 add(title_of(r.get('No-Intro name') or r.get('Game') or ''), r.get('Region'), False, why)
     lower = {e.lower() for e in exceptions}
     out = []
+    missing = os.path.join(folder, MISSING_FILE)
+    if os.path.exists(missing):
+        for r in C.read_any_csv(missing)[0]:
+            name = r.get('No-Intro name') or ''
+            title = title_of(name)
+            if not title:
+                continue
+            if title.lower() in lower or covered_by(title, exceptions):
+                add(title, r.get('Region'), False, 'on your exceptions list: get a copy to add it')
+                continue
+            have = (r.get('Where') or C.WHERE_GET) == C.WHERE_SETS
+            out.append({'Key': 'missing:' + name.lower(), 'Game': r.get('Game') or title, 'Region': r.get('Region') or '',
+                        'Type': C.WHERE_SETS if have else C.WHERE_GET, 'Info': C.NO_RULE_SETS if have else C.NO_RULE_GET,
+                        'Name': name, 'Checked': False, 'Missing': True})
     for r in by.values():
         r['Region'] = ', '.join(r.pop('Regions'))
         r['Type'] = C.WHERE_SETS if r.pop('Have') else C.WHERE_GET

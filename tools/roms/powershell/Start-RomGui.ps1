@@ -568,8 +568,8 @@ $ListModes = @{
         Filters = @('All types', 'Licensed', 'Unlicensed', 'Homebrew'); TypeHead = 'Type'; Info = 'No-Intro name'
         None = 'No missing lists in this collection yet: run with the Missing step first.' }
     skipped = @{ Title = 'Skipped games: choose exceptions'; Head = 'Tick the games you want kept after all'
-        Help = 'Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked game goes on your exceptions list, which applies to every system, and is kept from the next run: added to the folder if it is in your sets, listed as missing if not.'
-        Filters = @('Everything', $WhereSets, $WhereGet); TypeHead = 'You have it?'; Info = 'Why it was skipped'
+        Help = 'Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): a ticked one goes on your exceptions list (every system) and is kept from the next run. Greyed out: games no rule skips that you just don''t have; get a copy of the ones you want.'
+        Filters = @('Everything', 'Skipped by a rule', 'Not skipped (missing)', $WhereSets, $WhereGet); TypeHead = 'You have it?'; Info = 'Why it isn''t in the folder'
         None = 'No collection built in this target yet: run a build first.' }
     export = @{ Title = 'Games to export: choose what goes on the device'; Head = 'Tick the games you want on your device'
         Help = 'Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, RetroPie, Batocera). A saved device (Steps tab) has its own picks, saved in the system folder as _export picks (<device>).csv; otherwise _export picks.csv, shared by the rest. To pick from nothing, clear the search and press Untick shown. Ticking everything again goes back to exporting all.'
@@ -578,6 +578,9 @@ $ListModes = @{
 }
 $LaterChoices = @('Go to the device too', 'Stay off the device')
 $WhereFilters = @('Anywhere', $WhereSets, $WhereGet)
+# the Skipped games window lists the missing games no rule skips too, so you can see why each game isn't in the folder
+$NoRuleGet = 'Not skipped: you have no copy, get one to add it'
+$NoRuleSets = 'Not skipped: in your sets, tick it in Missing games'
 # skip reasons an exception overrides: the kinds of game (not bad dumps, other versions, -Drop switches...)
 $SkipKindRe = '^(left out \()?(board|puzzle|quiz|racing|educational|sports|multi-pack)'
 
@@ -602,7 +605,7 @@ function Get-CoveredBy ([string]$Title, [string[]]$Exceptions) {
     return $null
 }
 function New-ListRow ([string]$Key, [string]$Game, [string]$Region, [string]$Type, [string]$Name, [string]$Info, [bool]$Checked, [string]$Where = '') {
-    $r = [pscustomobject]@{ Key = $Key; Game = $Game; Region = $Region; Type = $Type; Where = $Where; Name = $Name; Info = $Info; Checked = $Checked; Hay = ''; Item = $null }
+    $r = [pscustomobject]@{ Key = $Key; Game = $Game; Region = $Region; Type = $Type; Where = $Where; Name = $Name; Info = $Info; Checked = $Checked; Missing = $false; Hay = ''; Item = $null }
     $r.Hay = "$Game $Region $Type $Where $Name $Info".ToLowerInvariant()
     return $r
 }
@@ -625,7 +628,9 @@ function Save-MissingMarks ([string]$Folder, $Checked) {
     $csv.Rows | Export-Csv -LiteralPath "$path.part" -NoTypeInformation -Encoding UTF8 -Delimiter $csv.Delimiter
     Move-Item -LiteralPath "$path.part" -Destination $path -Force
 }
-# One row per title left out for its kind; Checked when it is on your exceptions list
+# One row per title left out for its kind; Checked when it is on your exceptions list. Then one row per missing game
+# no rule skips (Missing, Key 'missing:' + its No-Intro name), so the window shows every game that isn't in the folder
+# and why; one your exceptions keep is listed as an exception instead, so you can still untick it.
 function Read-SkippedRows ([string]$Folder, [string[]]$Exceptions) {
     $by = [ordered]@{}
     $add = {
@@ -653,11 +658,23 @@ function Read-SkippedRows ([string]$Folder, [string[]]$Exceptions) {
         }
     }
     $lower = @{}; foreach ($e in $Exceptions) { $lower[$e.ToLowerInvariant()] = $true }
-    @($by.Keys | ForEach-Object {
+    $free = New-Object Collections.Generic.List[object]
+    $miss = Join-Path $Folder '_missing games.csv'
+    if (Test-Path -LiteralPath $miss) {
+        foreach ($r in (Import-AnyCsv $miss).Rows) {
+            $n = [string]$r.'No-Intro name'; $t = Get-ListTitle $n
+            if (-not $t) { continue }
+            if ($lower.ContainsKey($t.ToLowerInvariant()) -or (Get-CoveredBy $t $Exceptions)) { & $add $t $r.Region $false 'on your exceptions list: get a copy to add it'; continue }
+            $have = [string]$r.Where -eq $WhereSets
+            $row = New-ListRow ('missing:' + $n.ToLowerInvariant()) $(if ($r.Game) { [string]$r.Game } else { $t }) ([string]$r.Region) $(if ($have) { $WhereSets } else { $WhereGet }) $n $(if ($have) { $NoRuleSets } else { $NoRuleGet }) $false
+            $row.Missing = $true; $free.Add($row)
+        }
+    }
+    @($free.ToArray() + @($by.Keys | ForEach-Object {
         $v = $by[$_]; $on = $lower.ContainsKey($_); $why = $v.Why
         if (-not $on) { $e = Get-CoveredBy $v.Game $Exceptions; if ($e) { $on = $true; $why = "kept by your exception '$e' from the next run" } }
         New-ListRow $_ $v.Game ($v.Regions -join ', ') $(if ($v.Have) { $WhereSets } else { $WhereGet }) $v.Game $why $on
-    } | Sort-Object { $_.Game.ToUpperInvariant() }, Key)
+    }) | Sort-Object { $_.Game.ToUpperInvariant() }, Key)
 }
 # The games an export would copy from a system folder: rows ticked when they are to be exported
 function Read-ExportRows ([string]$Folder, [string]$Device) {
@@ -706,6 +723,7 @@ function Update-ListStatus {
     $lw = $script:lw
     $ticked = @($lw.Rows | Where-Object { $_.Checked }).Count; $changed = Get-ListDirty
     $s = "Showing $($lw.View.Items.Count) of $($lw.Rows.Count)   |   $ticked ticked"
+    if ($lw.Mode -eq 'skipped') { $free = @($lw.Rows | Where-Object { $_.Missing }).Count; $s = "Showing $($lw.View.Items.Count) of $($lw.Rows.Count): $($lw.Rows.Count - $free) skipped by a rule, $free not skipped (missing)   |   $ticked ticked" }
     if ($changed) { $s += "   |   $changed change$(if ($changed -ne 1) { 's' }) not saved" }
     $lw.Status.Text = $s; $lw.Status.ForeColor = if ($changed) { $Theme.Gold } else { $Theme.Muted }
 }
@@ -725,7 +743,7 @@ function Import-ListRows ([string]$Name) {
     $lw.Locked = New-Object Collections.Generic.HashSet[string]
     $lw.Orig = @{}
     foreach ($r in $lw.Rows) {
-        if ($lw.Mode -eq 'skipped' -and $r.Checked -and -not $exact.ContainsKey($r.Key)) { [void]$lw.Locked.Add($r.Key) }
+        if ($lw.Mode -eq 'skipped' -and ($r.Missing -or ($r.Checked -and -not $exact.ContainsKey($r.Key)))) { [void]$lw.Locked.Add($r.Key) }
         $lw.Orig[$r.Key] = $r.Checked
         $info = if ($lw.Mode -eq 'skipped') { $r.Info } else { $r.Name }
         $cells = if ($lw.Mode -eq 'missing') { @([string]$r.Game, [string]$r.Region, [string]$r.Type, [string]$r.Where, [string]$info) } else { @([string]$r.Game, [string]$r.Region, [string]$r.Type, [string]$info) }
@@ -744,7 +762,10 @@ function Update-ListView {
     $kind = [string]$lw.Kind.SelectedItem; $first = $lw.M.Filters[0]; $show = [string]$lw.Show.SelectedItem; $where = [string]$lw.Where.SelectedItem
     $items = New-Object Collections.Generic.List[Windows.Forms.ListViewItem]
     foreach ($r in $lw.Order) {
-        if ($kind -ne $first -and $r.Type -ne $kind) { continue }
+        if ($kind -ne $first) {
+            $ok = switch ($kind) { 'Skipped by a rule' { -not $r.Missing } 'Not skipped (missing)' { $r.Missing } default { $r.Type -eq $kind } }
+            if (-not $ok) { continue }
+        }
         if ($lw.Mode -eq 'missing' -and $where -ne $WhereFilters[0] -and $r.Where -ne $where) { continue }
         if (($show -eq 'Ticked only' -and -not $r.Checked) -or ($show -eq 'Not ticked' -and $r.Checked)) { continue }
         $ok = $true; foreach ($t in $terms) { if (-not $r.Hay.Contains($t)) { $ok = $false; break } }
@@ -757,19 +778,20 @@ function Update-ListView {
     Update-ListStatus
 }
 function Set-ListRows ($Rows, [bool]$On) {
-    $lw = $script:lw; $locked = 0
+    $lw = $script:lw; $locked = 0; $free = 0
     $lw.Busy = $true
     foreach ($r in $Rows) {
-        if ($lw.Locked.Contains($r.Key)) { $locked++; continue }
+        if ($lw.Locked.Contains($r.Key)) { if ($r.Missing) { $free++ } else { $locked++ }; continue }
         $r.Checked = $On; $r.Item.Checked = $On; Set-ListItemLook $r
     }
     $lw.Busy = $false
     Update-ListStatus
-    if ($locked) { $lw.Status.Text += "   ($locked kept by a wider exception: edit your exceptions file to change)" }
+    $why = @(if ($locked) { "$locked kept by a wider exception: edit your exceptions file to change" }) + @(if ($free -and $On) { "$free not skipped: nothing to make an exception for, get a copy to add it" })
+    if ($why.Count) { $lw.Status.Text += "   ($($why -join '; '))" }
     elseif ($lw.Mode -eq 'skipped' -and $On) {
         # exceptions match whole words: ticking 'Baseball' keeps every game with Baseball in its name
         $picked = @($Rows | ForEach-Object { $_.Game })
-        $also = @($lw.Rows | Where-Object { -not $_.Checked -and (Get-CoveredBy $_.Game $picked) } | ForEach-Object { $_.Game })
+        $also = @($lw.Rows | Where-Object { -not $_.Missing -and -not $_.Checked -and (Get-CoveredBy $_.Game $picked) } | ForEach-Object { $_.Game })
         if ($also.Count) {
             $more = if ($also.Count -gt 3) { " and $($also.Count - 3) more" } else { '' }
             $lw.Status.Text = "Note: this also keeps $(($also | Select-Object -First 3) -join ', ')$more (exceptions match whole words in any name)"; $lw.Status.ForeColor = $Theme.Info
@@ -894,12 +916,13 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $v.Add_ItemCheck({
         if ($script:lw.Busy) { return }
         $r = $script:lw.View.Items[$_.Index].Tag
-        if ($script:lw.Locked.Contains($r.Key)) { $_.NewValue = $_.CurrentValue }
+        # a locked row can't change: say why, when it is a real click (not the list being drawn)
+        if ($script:lw.Locked.Contains($r.Key)) { if ($_.NewValue -ne $_.CurrentValue) { $_.NewValue = $_.CurrentValue; $script:lw.Blocked = $r } }
     })
     $v.Add_ItemChecked({
         if ($script:lw.Busy) { return }
         $r = $_.Item.Tag
-        if ($script:lw.Locked.Contains($r.Key)) { Set-ListRows @($r) $true; return }
+        if ($script:lw.Locked.Contains($r.Key)) { if ($script:lw.Blocked -eq $r) { $script:lw.Blocked = $null; Set-ListRows @($r) $true }; return }
         if ($r.Checked -ne $_.Item.Checked) { Set-ListRows @($r) $_.Item.Checked }
     })
     $v.Add_ColumnClick({
