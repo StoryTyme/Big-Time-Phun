@@ -279,8 +279,8 @@ class App:
         self.btn_wipe = self.button(panel, 'Wipe target...', 330, 524, 110, 34, 'danger', command=self.on_wipe)
         self.button(panel, 'Open target', 446, 524, 118, 34, command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
-        self.btn_music = self.button(panel, '', 360, 10, 70, 28, command=self.on_music)
-        self.button(panel, 'Report a bug', 268, 10, 86, 28, command=self.on_bug)
+        self.btn_music = self.button(panel, '', 334, 10, 96, 28, command=self.on_music)
+        self.button(panel, 'Report a bug', 244, 10, 84, 28, command=self.on_bug)
         self.show_music()
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
@@ -297,7 +297,10 @@ class App:
         if not self.music.available:
             self.btn_music.configure(text='No music', state='disabled')
         else:
-            self.btn_music.configure(text='Unmute' if self.muted else 'Mute')
+            # says whether the music plays: gold "Music: on" with a gold edge, grey "Music: off"
+            on = not self.muted
+            self.btn_music.configure(text=f"\u266a  Music: {'on' if on else 'off'}", fg=THEME['Gold'] if on else THEME['Muted'],
+                                     highlightbackground=THEME['Gold'] if on else THEME['Border'])
 
     def on_music(self):
         self.muted = not self.muted

@@ -427,18 +427,23 @@ if (Test-Path -LiteralPath $MusicPath) {
         $script:music.Add_MediaEnded({ $script:music.Position = [TimeSpan]::Zero; $script:music.Play() })
     } catch { $script:music = $null }
 }
-$btnMusic = Add-Button $panel 'Mute' 360 10 70 28
+$btnMusic = Add-Button $panel '' 336 10 94 28
+# Says whether the music plays: gold "Music: on" with a gold edge, grey "Music: off"
 function Show-Music {
-    if (-not $script:music) { $btnMusic.Text = 'No music'; $btnMusic.Enabled = $false }
-    elseif ($script:musicMuted) { $btnMusic.Text = 'Unmute' } else { $btnMusic.Text = 'Mute' }
+    $note = [string][char]0x266A
+    if (-not $script:music) { $btnMusic.Text = 'No music'; $btnMusic.Enabled = $false; return }
+    $on = -not $script:musicMuted
+    $btnMusic.Text = "$note  Music: $(if ($on) { 'on' } else { 'off' })"
+    $btnMusic.ForeColor = if ($on) { $Theme.Gold } else { $Theme.Muted }
+    $btnMusic.FlatAppearance.BorderColor = if ($on) { $Theme.Gold } else { $Theme.Border }
 }
 $btnMusic.Add_Click({
     $script:musicMuted = -not $script:musicMuted
     if ($script:music) { if ($script:musicMuted) { $script:music.Stop() } else { $script:music.Play() } }
     Show-Music
 })
-$tips.SetToolTip($btnMusic, 'Turn the background music off or on. Remembered for next time.')
-$btnBug = Add-Button $panel 'Report a bug' 268 10 86 28
+$tips.SetToolTip($btnMusic, 'Background music: click to turn it off or on. Remembered for next time.')
+$btnBug = Add-Button $panel 'Report a bug' 240 10 92 28
 $btnBug.Add_Click({ Show-BugReport })
 $tips.SetToolTip($btnBug, 'Tell us about something that went wrong: by email, or as a GitHub issue.')
 Show-Music
@@ -495,6 +500,7 @@ function Set-Dark ($Control) {
 $panel.BackColor = $Theme.Back
 $tabs.BackColor = $Theme.Back; $tabHost.BackColor = $Theme.Surface
 Set-Dark $panel
+Show-Music   # its colours, over the dark theme's
 $title.ForeColor = $Theme.Blue
 $form.Add_Shown({ Update-TabButtons })
 $txtLog.BackColor = [Drawing.Color]::FromArgb(8, 10, 18); $txtLog.ForeColor = [Drawing.Color]::FromArgb(205, 214, 235)
