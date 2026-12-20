@@ -1,0 +1,289 @@
+"""update: does everything in one go (the Python port of Update-Collection.ps1).
+
+In order, each step only when it applies:
+  0. sort-sources   folders given with --scan, sorted into a workspace and recorded as sources
+  1. import-links   links given with --url / --url-file
+  2. clean-roms / clean-discs   builds systems not built yet; adds new discs and scanned games
+  3. free-homebrew  free Homebrew Hub games for GB, GBC, GBA and NES
+  4. cover-art      box art for every built folder
+  5. find-missing   the missing-games lists (adding the games you marked or put in your acquired folder)
+  6. export         copies the collection to a handheld's SD card (--export-to with --device)
+A step that fails is reported at the end; the others still run.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+from . import common as C
+from .common import say, warn
+
+CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
+        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16'}
+DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'DC': 'Dreamcast'}
+ALL = list(CART) + list(DISC)
+
+
+def folder(sys_):
+    return os.path.join(C.CURATED_ROOT, CART.get(sys_) or DISC[sys_])
+
+
+def built(sys_):
+    return os.path.exists(os.path.join(folder(sys_), '_cleanup report.csv'))
+
+
+def accepted_options(command):
+    """The --options a romtools command takes, read from its own parser."""
+    from .__main__ import build_parser
+    p = build_parser()
+    sub = next(a for a in p._actions if isinstance(a, argparse._SubParsersAction))
+    sp = sub.choices.get(command)
+    return set(sp._option_string_actions) if sp else set()
+
+
+def update_tools():
+    """git pull in the folder these tools were opened from. Never fatal."""
+    say('\n##### Checking for updates')
+    git = shutil.which('git')
+    if not git:
+        warn('Could not check for updates: git is not installed (https://git-scm.com). Carrying on with the version you have.')
+        return
+    here = os.path.dirname(os.path.abspath(__file__))
+    r = subprocess.run([git, '-C', here, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+    top = r.stdout.strip()
+    if r.returncode or not top:
+        warn(f'Could not check for updates: {here} is not in a git clone. Carrying on with the version you have.')
+        return
+    # no password prompts: a run must not hang waiting for a sign-in
+    env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never')
+    try:
+        r = subprocess.run([git, '-C', top, 'pull', '--ff-only'], capture_output=True, text=True, env=env, timeout=90)
+    except subprocess.TimeoutExpired:
+        warn('Could not check for updates: git pull took too long (no network?). Carrying on with the version you have.')
+        return
+    out = (r.stdout + '\n' + r.stderr).strip()
+    if r.returncode == 0:
+        say('  ' + out.replace('\n', '\n  '))
+        return
+    rules = [
+        (r'Authentication failed|could not read Username|terminal prompts disabled|Permission denied|403|401',
+         'you are not signed in to GitHub, or have no access to the repository'),
+        (r'Could not resolve host|unable to access|Connection (timed out|refused)|Failed to connect', 'GitHub could not be reached (no network?)'),
+        (r'no tracking information|No remote repository|does not appear to be a git repository|No such remote', 'this clone has no remote to pull from'),
+        (r"no such ref was fetched|couldn't find remote ref", 'the branch you track does not exist on GitHub (nothing pushed yet?)'),
+        (r'would be overwritten|local changes|Not possible to fast-forward|divergent',
+         'you have local changes that conflict with the update (commit or stash them, then pull)'),
+    ]
+    why = next((w for pat, w in rules if re.search(pat, out, re.I)), 'git pull failed')
+    warn(f'Could not update: {why}. Carrying on with the version you have.')
+    first = ' / '.join([l for l in out.split('\n') if l.strip()][:2])
+    if first:
+        say(f'  git said: {first}')
+
+
+class Steps:
+    def __init__(self, common, refresh):
+        self.common = common
+        self.refresh_pending = refresh
+        self.failures = []
+        self.cache = {}
+
+    def run(self, title, command, args=()):
+        """Runs one command with its own arguments plus the shared options it accepts."""
+        say(f'\n##### {title}')
+        if command not in self.cache:
+            self.cache[command] = accepted_options(command)
+        accepts = self.cache[command]
+        lst = list(args)
+        extra = list(self.common) + (['--refresh-dats'] if self.refresh_pending else [])
+        i = 0
+        while i < len(extra):
+            name = extra[i]
+            value = None
+            if i + 1 < len(extra) and not str(extra[i + 1]).startswith('--'):
+                i += 1
+                value = extra[i]
+            i += 1
+            if name not in accepts or name in lst:
+                continue
+            lst.append(name)
+            if value is not None:
+                lst.append(value)
+            if name == '--refresh-dats':
+                self.refresh_pending = False
+        code = C.run_tool([command] + lst)
+        if code:
+            self.failures.append(f'{title} (exit code {code})')
+            warn(f'{title} failed; carrying on with the next step')
+
+
+def add_parser(sub):
+    p = sub.add_parser('update', help='Do everything in one go: build, homebrew, art, missing lists, export.',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL))
+    p.add_argument('--plan', action='store_true', help='Only plan: write the reports, change nothing.')
+    p.add_argument('--target', help='Where the collection is (default D:\\Curated ROMs or ~/ROMs/Curated), this run.')
+    p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')
+    p.add_argument('--scan', action='append', default=[], help='Folders of games to sort into your sources first.')
+    p.add_argument('--check-updates', action='store_true', help='Update these tools first (git pull), without asking.')
+    p.add_argument('--no-update-check', action='store_true', help="Don't ask about updating these tools.")
+    p.add_argument('--url', action='append', default=[], help='Links to games to download and add (yours to download).')
+    p.add_argument('--url-file', help='A text file of such links, one per line.')
+    p.add_argument('--export-to', help="A handheld's SD card (drive or folder) to copy the collection to.")
+    p.add_argument('--device', default='', type=lambda s: s.capitalize(), choices=['', 'Onion', 'Pocket'], help='The handheld: Onion or Pocket.')
+    p.add_argument('--no-hacks', action='store_true', help='Export: leave out hacks.')
+    for step in ('build', 'homebrew', 'art', 'missing'):
+        p.add_argument(f'--no-{step}', action='store_true', help=f'Skip the {step} step.')
+    p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
+    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
+    p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
+    C.add_region_args(p)
+    for flag in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew'):
+        p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
+    C.add_keep_args(p)
+    p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    # For this run and every step it starts (the steps read these)
+    if a.target:
+        os.environ['ROM_TARGET'] = os.path.abspath(a.target)
+        C.CURATED_ROOT = os.environ['ROM_TARGET'].rstrip('\\/')
+    if a.workspace:
+        os.environ['ROM_WORKSPACE'] = os.path.abspath(a.workspace)
+        C.WORK_ROOT = os.environ['ROM_WORKSPACE'].rstrip('\\/')
+    # Check the options once here (this also saves --keep-title and --extra-dat to their files)
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    C.apply_acquired_option(a)
+    order = C.apply_region_options(a)
+    scan, url, url_file, export_to, device = a.scan, a.url, a.url_file, a.export_to, a.device
+    no_build, no_homebrew, no_art, no_missing = a.no_build, a.no_homebrew, a.no_art, a.no_missing
+    if a.add_acquired:
+        if a.plan:
+            raise SystemExit('--add-acquired adds games; there is no plan for it (try find-missing --no-add to just see the lists)')
+        no_build = no_homebrew = no_art = True
+        no_missing = False
+        scan, url, url_file, export_to, device = [], [], None, None, ''
+        also = ' and, for games marked X, your full sets' if a.search_all_sources else ''
+        say(f'Adding the games you acquired (from {C.acquired_where()}{also}) and updating the missing lists')
+    if export_to and not device:
+        raise SystemExit('--export-to needs --device Onion or --device Pocket')
+    if device and not export_to:
+        raise SystemExit('--device needs --export-to <drive or folder>')
+    only = [x.upper() for x in C.split_list(a.only)]
+    for o in only:
+        if o not in ALL:
+            raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(ALL)}")
+    selected = [s for s in ALL if s in only] if only else ALL
+
+    common = []
+    for c in C.CATEGORIES:
+        if getattr(a, f'drop_{c.lower()}'):
+            common.append(f'--drop-{c.lower()}')
+    if a.drop_all:
+        common.append('--drop-all')
+    if a.drop_multipacks:
+        common.append('--drop-multipacks')
+    common += ['--keep-title-file', C.O.keep_title_file, '--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days),
+               '--extra-dat-file', C.O.extra_dat_file, '--region-order', ','.join(order)]
+    for flag in ('drop_hacks', 'drop_translations', 'drop_prototypes', 'drop_unlicensed', 'drop_homebrew', 'no_zip'):
+        if getattr(a, flag):
+            common.append('--' + flag.replace('_', '-'))
+    steps = Steps(common, a.refresh_dats)
+    plan = ['--plan'] if a.plan else []
+
+    do_update = a.check_updates
+    if not do_update and not a.no_update_check and sys.stdin.isatty():
+        try:
+            do_update = input('Check for updates to these tools first (git pull)? [y/N] ').strip().lower().startswith('y')
+        except EOFError:
+            do_update = False
+    if do_update:
+        update_tools()
+
+    # 0. Sort the folders given with --scan into a workspace, recorded as sources
+    scan_dirs = {}
+    if scan:
+        paths = []
+        for s in scan:
+            paths += [s] if os.path.exists(s) else [x.strip() for x in re.split(r'[;,]', s) if x.strip()]
+        args = ['--path', ';'.join(paths)] + (['--only', ','.join(only)] if only else [])
+        steps.run(f"Sort {', '.join(paths)}", 'sort-sources', args + plan)
+        ws = os.path.join(os.path.abspath(paths[0]).rstrip('\\/'), '_rom-workspace')
+        for s in ALL:
+            d = os.path.join(ws, CART.get(s) or DISC[s])
+            if os.path.exists(d):
+                scan_dirs[s] = d
+
+    # 1. Import
+    if url or url_file:
+        args = []
+        if url:
+            args += ['--url', ','.join(url)]
+        if url_file:
+            args += ['--url-file', url_file]
+        if len(only) == 1:
+            args += ['--only', only[0]]
+        steps.run('Import links', 'import-links', args + plan)
+
+    # 2. Build
+    if not no_build:
+        for kind, tool in ((CART, 'clean-roms'), (DISC, 'clean-discs')):
+            systems = [s for s in selected if s in kind]
+            if not systems:
+                continue
+            if a.plan:
+                steps.run(f"Plan: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems)])
+                continue
+            for s in systems:
+                if built(s):
+                    if kind is DISC:
+                        steps.run(f'Add new discs: {s}', tool, ['--mode', 'add', '--only', s])
+                    elif s in scan_dirs:
+                        steps.run(f'Add scanned games: {s}', tool, ['--mode', 'add', '--only', s, '--add-source', scan_dirs[s]])
+                elif os.path.exists(folder(s)):
+                    say(f'\n##### Build {s}')
+                    warn(f'{folder(s)} exists but has no _cleanup report.csv, so it was not made by these tools. Rename it, then run again to build {s}.')
+                else:
+                    steps.run(f'Build {s}', tool, ['--mode', 'copy', '--only', s])
+
+    # 3. Homebrew
+    hb = [s for s in selected if s in ('GB', 'GBC', 'GBA', 'NES')]
+    if not no_homebrew and not a.drop_homebrew and hb:
+        steps.run(f"Free homebrew: {', '.join(hb)}", 'free-homebrew', ['--only', ','.join(hb)] + plan)
+
+    done = [s for s in selected if built(s)]
+    # 4. Art
+    if not a.plan and not no_art and done:
+        steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(done)])
+    # 5. Missing lists (and games marked X)
+    if not a.plan and not no_missing and done:
+        steps.run(f"Missing games: {', '.join(done)}", 'find-missing', ['--only', ','.join(done)] + (['--search-all-sources'] if a.search_all_sources else []))
+    # 6. Export
+    if export_to:
+        ex = []
+        for s in done:
+            ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX']}.get(s, [s])
+        if ex:
+            args = ['--destination', export_to, '--device', device, '--only', ','.join(ex)]
+            if a.no_hacks:
+                args.append('--no-hacks')
+            if no_art:
+                args.append('--no-art')
+            steps.run(f'Export to {export_to} ({device})', 'export', args + plan)
+
+    say('\n##### Done')
+    if steps.failures:
+        warn('These steps failed (see their messages above):')
+        for f in steps.failures:
+            say(f'  - {f}')
+        return 1
+    say('All steps finished' + (' (plan only: nothing was changed).' if a.plan else '.'))
+    return 0

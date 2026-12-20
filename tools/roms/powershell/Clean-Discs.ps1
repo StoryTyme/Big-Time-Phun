@@ -64,7 +64,8 @@
     The folder where you put games you acquire from the missing lists, each
     system's in a folder named after it ("PlayStation", "PlayStation 2",
     "Dreamcast"). Remembered for later runs of every script (user environment
-    variable ROM_ACQUIRED). Default: D:\Acquired ROMs.
+    variable ROM_ACQUIRED). Default: D:\Acquired ROMs. Several folders: give
+    them all (comma-separated, or one string separated by ;).
 
 .PARAMETER QuickAdd
     With -Mode Add: look only in the acquired folder (see -AcquiredPath), not
@@ -177,7 +178,7 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string]$AcquiredPath, [switch]$QuickAdd,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AcquiredPath, [switch]$QuickAdd,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropPrototypes, [switch]$DropUnlicensed,
     [switch]$DropHomebrew, [switch]$NoZip,   # accepted for the other scripts; nothing to do for discs
@@ -196,14 +197,14 @@ $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $Staging = Join-Path $WorkRoot 'discs'
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "discs-quick-add-$PID" }
-$ReportDir = Join-Path $PSScriptRoot 'reports'
+$ReportDir = Join-Path $ToolsRoot 'reports'
 
 $Systems = @(
     @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @('D:\Playstation') }
     @{ Name = 'PS2'; Dat = 'Sony - PlayStation 2 (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation 2'); Sources = @('D:\PS2 ROMs') }
     @{ Name = 'DC';  Dat = 'Sega - Dreamcast (Redump)';     Out = (Join-Path $CuratedRoot 'Dreamcast');    Sources = @('D:\Dreamcast ROMs') }
 )
-foreach ($s in $Systems) { $s.Sources = @($s.Sources) + (Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf)) }
+foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
 # ...and the extra sources in your sources file (tools\roms\sources.txt; Sort-Sources.ps1 adds to it)
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })

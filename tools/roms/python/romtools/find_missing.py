@@ -1,0 +1,250 @@
+"""find-missing: lists the games each curated folder doesn't have yet (the Python port of Find-MissingGames.ps1).
+
+For every built folder, writes '_missing games.csv': one row per game in the No-Intro (or Redump)
+database that the folder has no version of, best region first. Mark a game you get with an X in its
+'Manually Acquired' column (or put the file in your acquired folder) and run this again: it is added
+to the folder, and the list, '_acquired games.csv' and '_missing games history.csv' keep track of how
+far you've come.
+"""
+
+import datetime as dt
+import os
+import re
+
+from . import common as C
+from .common import I, say
+from .clean_roms import sort_key, stem
+
+MARKED_COLUMN = 'Marked on'
+STANDARD = ['Game', 'Region', 'Type', 'No-Intro name']
+
+SYSTEMS = [
+    {'Name': 'NES', 'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Genres': ['Nintendo - Nintendo Entertainment System']},
+    {'Name': 'SNES', 'Folder': 'SNES', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Genres': ['Nintendo - Super Nintendo Entertainment System']},
+    {'Name': 'GB', 'Folder': 'Game Boy', 'Dats': ['Game Boy (Parent'], 'Genres': ['Nintendo - Game Boy']},
+    {'Name': 'GBC', 'Folder': 'Game Boy Color', 'Dats': ['Game Boy Color (Parent'], 'Genres': ['Nintendo - Game Boy Color']},
+    {'Name': 'GBA', 'Folder': 'Game Boy Advance', 'Dats': ['Game Boy Advance (Parent'], 'Genres': ['Nintendo - Game Boy Advance']},
+    {'Name': 'MD', 'Folder': 'Mega Drive', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Genres': ['Sega - Mega Drive - Genesis', 'Sega - 32X']},
+    {'Name': 'N64', 'Folder': 'Nintendo 64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Genres': ['Nintendo - Nintendo 64']},
+    {'Name': 'PCE', 'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'],
+     'Genres': ['NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx']},
+    {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+]
+
+NOT_A_GAME = re.compile(r'\((Proto|Beta|Demo|Sample|Possible Proto|Program|Test|Kiosk|Debug|Promo|Virtual Console|Switch Online|Classic Mini|GameCube|'
+                        r'Wii|3DS|Evercade|Retro-Bit|Collection|Genesis Mini|Mega Drive Mini|Steam|LodgeNet|e-Reader|Enhancement Chip|Tech Demo|Auto Demo)'
+                        r'[^)]*\)|^\[BIOS\]|\(Pirate\)|Controller Test|Control Deck Tester|Test Cartridge|Action Replay|Game Genie', I)
+X = re.compile(r'^\s*x\s*$', I)
+
+
+def preference(name):
+    """Lower is better, following the region order."""
+    m = re.match(r'^[^(]*\(([^)]+)\)', name)
+    return C.region_index(re.split(r',\s*', m.group(1)) if m else [])
+
+
+def keep_args(a):
+    """The switches to pass on to clean-roms / clean-discs when adding acquired games."""
+    out = [f'--drop-{c.lower()}' for c in C.CATEGORIES if getattr(a, f'drop_{c.lower()}', False)]
+    if a.drop_all:
+        out.append('--drop-all')
+    if a.drop_multipacks:
+        out.append('--drop-multipacks')
+    out += ['--keep-title-file', C.O.keep_title_file]
+    return out
+
+
+def dat_args():
+    return ['--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days), '--extra-dat-file', C.O.extra_dat_file]
+
+
+def system(sys_, a, add_args, today):
+    folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
+    say(f"\n=== {sys_['Name']}")
+    report = os.path.join(folder, '_cleanup report.csv')
+    if not os.path.exists(report):
+        say(f"  not built yet: run romtools {sys_.get('Tool', 'clean-roms')} --mode copy --only {sys_['Name']} first")
+        return
+    list_path = os.path.join(folder, '_missing games.csv')
+
+    # What you wrote in the list's own columns, kept by No-Intro name
+    delim, user_cols, user_values = ',', [C.ACQUIRED_COLUMN, MARKED_COLUMN], {}
+    had_list = os.path.exists(list_path)
+    if had_list:
+        rows, delim = C.read_any_csv(list_path)
+        if rows:
+            user_cols = list(dict.fromkeys(user_cols + [k for k in rows[0].keys() if k not in STANDARD]))
+        for r in rows:
+            user_values[(r.get('No-Intro name') or '').lower()] = r
+    # Games you acquired (in the acquired folder, or marked X): add them to the folder
+    marked = len(C.acquired_names(list_path)) if had_list else 0
+    in_folder = C.has_acquired_files(sys_['Folder'], disc=bool(sys_.get('Tool')))
+    if not a.no_add and (marked or in_folder):
+        C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args)
+        C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args())
+
+    groups, parent_of, by_key = {}, {}, {}
+    for d in sys_['Dats']:
+        for g in C.read_dat_games(d):
+            ident = f"{d}|{g['Parent']}".lower()
+            parent_of[g['Name'].lower()] = ident
+            groups.setdefault(ident, []).append(g)
+            by_key.setdefault(C.to_key(g['Title']), set()).add(ident)
+
+    # Games you have: identified ones by name, the rest (translations etc.) by title
+    have = set()
+    for r in C.read_csv(report):
+        if r.get('Action') not in ('kept', 'kept (translation)'):
+            continue
+        n = (r.get('NoIntro') or '').lower()
+        if n and n in parent_of:
+            have.add(parent_of[n])
+            continue
+        key = C.to_key(re.sub(r'\s*\(.*$', '', stem(r.get('Output') or '')))
+        have |= by_key.get(key, set())
+
+    genres = C.read_genres(sys_['Genres'])
+
+    def have_title(t):
+        return bool(by_key.get(C.to_key(t), set()) & have)
+
+    missing, skipped = [], []
+    for ident, games in groups.items():
+        if ident in have:
+            continue
+        real = [g for g in games if not NOT_A_GAME.search(g['Name']) and (not g['Category'] or g['Category'].lower() in ('games', 'educational'))]
+        if not real:
+            continue
+        best = sorted(real, key=lambda g: (preference(g['Name']), bool(re.search(r'\(Unl\)|\(Aftermarket\)', g['Name'], I)),
+                                           -len(g['Regions']), sort_key(g['Name'])))[0]
+        kind = 'Homebrew' if re.search(r'\(Aftermarket\)', best['Name'], I) else 'Unlicensed' if re.search(r'\(Unl\)', best['Name'], I) else 'Licensed'
+        row = {'Game': C.format_title(best['Title']), 'Region': ', '.join(best['Regions']), 'Type': kind, 'No-Intro name': best['Name']}
+        why = None
+        if a.drop_unlicensed and kind == 'Unlicensed':
+            why = 'unlicensed (--drop-unlicensed)'
+        elif a.drop_homebrew and kind == 'Homebrew':
+            why = 'homebrew (--drop-homebrew)'
+        else:
+            why = C.board_reason(genres, [g['Name'] for g in games], best['Title'])
+            parts = C.pack_contents(best['Title'])
+            if not why and C.O.drop_multipacks and len(parts) >= 2 and not [p for p in parts if not have_title(p) and not C.board_reason(genres, [], p)]:
+                why = 'multi-pack; you have ' + ', '.join(parts)
+        if why:
+            row['Reason'] = why
+            skipped.append(row)
+        else:
+            missing.append(row)
+    missing.sort(key=lambda r: (sort_key(r['Type']), sort_key(r['Game']), sort_key(r['No-Intro name'])))
+    for row in missing:
+        old = user_values.get(row['No-Intro name'].lower())
+        for c in user_cols:
+            row[c] = (old.get(c) or '') if old else ''
+        # when the X was put there (kept while it stays; cleared with it)
+        x = bool(X.match(row[C.ACQUIRED_COLUMN]))
+        if x and not row[MARKED_COLUMN].strip():
+            row[MARKED_COLUMN] = today
+        elif not x:
+            row[MARKED_COLUMN] = ''
+
+    # Progress: the games that left the list since last time because you have them now
+    listed = {r['No-Intro name'].lower() for r in missing + skipped}
+    got_now = []
+    for n, o in user_values.items():
+        if n in listed or n not in parent_of or parent_of[n] not in have:
+            continue
+        got_now.append({'Date': today, 'Game': o.get('Game', ''), 'Region': o.get('Region', ''), 'Type': o.get('Type', ''),
+                        'No-Intro name': o.get('No-Intro name', ''), 'How': 'marked X' if X.match(o.get(C.ACQUIRED_COLUMN) or '') else 'found'})
+    acq_log = os.path.join(folder, '_acquired games.csv')
+    if got_now:
+        C.write_csv(acq_log, sorted(got_now, key=lambda r: (sort_key(r['Game']), sort_key(r['No-Intro name']))), ['Date', 'Game', 'Region', 'Type', 'No-Intro name', 'How'], append=True)
+    C.write_csv(list_path, missing, STANDARD + user_cols, delimiter=delim)
+    still = [r for r in missing if X.match(r[C.ACQUIRED_COLUMN])]
+    if still:
+        say(f'  {len(still)} marked as acquired but not in the folder yet (see the warnings above)')
+    skip_path = os.path.join(folder, '_missing games (skipped).csv')
+    if skipped:
+        C.write_csv(skip_path, sorted(skipped, key=lambda r: (sort_key(r['Reason']), sort_key(r['Game']), sort_key(r['No-Intro name']))), STANDARD + ['Reason'])
+    elif os.path.exists(skip_path):
+        os.remove(skip_path)
+    counts = {}
+    for r in missing:
+        counts[r['Type']] = counts.get(r['Type'], 0) + 1
+    for t, n in counts.items():
+        say(f'  missing {t:<11} {n}')
+    if skipped:
+        by = {}
+        for r in skipped:
+            label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by genre'
+            by[label] = by.get(label, 0) + 1
+        say('  skipped ' + ', '.join(f'{n} {k}' for k, n in by.items()))
+    say(f'  have {len(have)} games; list saved to {list_path}')
+
+    # one line per run, to see how far you've come and pick up where you left off
+    hist_path = os.path.join(folder, '_missing games history.csv')
+    count = lambda t: sum(1 for r in missing if r['Type'] == t)
+    C.write_csv(hist_path, [{'Date': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), 'Have': len(have), 'Missing': len(missing),
+                             'Licensed': count('Licensed'), 'Unlicensed': count('Unlicensed'), 'Homebrew': count('Homebrew'), 'Skipped': len(skipped),
+                             'Marked': len(still), 'Acquired since last run': len(got_now)}],
+                ['Date', 'Have', 'Missing', 'Licensed', 'Unlicensed', 'Homebrew', 'Skipped', 'Marked', 'Acquired since last run'], append=True)
+    hist = C.read_csv(hist_path)
+    if len(hist) > 1:
+        first = hist[0]
+        gained = len(have) - int(first['Have'])
+        total = len(C.read_csv(acq_log)) if os.path.exists(acq_log) else 0
+        sign = f'+{gained}' if gained > 0 else str(gained)
+        say(f"  progress: {sign} games since your first list on {first['Date'][:10]} ({first['Have']} then, {len(have)} now); "
+            f'{total} acquired in all, {len(got_now)} this run')
+        for g in got_now[:5]:
+            say(f"    got {g['Game']}")
+        if len(got_now) > 5:
+            say(f'    ... and {len(got_now) - 5} more (see _acquired games.csv)')
+    else:
+        say('  progress is tracked from today: each run is added to _missing games history.csv')
+    if still:
+        dates = sorted(r[MARKED_COLUMN] for r in still if r[MARKED_COLUMN])
+        if dates:
+            say(f'  still to find: {len(still)} marked X, the oldest since {dates[0]}')
+
+
+def add_parser(sub):
+    import argparse
+    p = sub.add_parser('find-missing', help="List the games each curated folder doesn't have; add the ones you mark.",
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS))
+    p.add_argument('--drop-unlicensed', action='store_true', help='Leave unlicensed games off the lists.')
+    p.add_argument('--drop-homebrew', action='store_true', help='Leave homebrew off the lists.')
+    C.add_keep_args(p)
+    C.add_region_args(p)
+    p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked as acquired.')
+    p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
+    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
+    p.add_argument('--search-all-sources', action='store_true',
+                   help="Games marked X that aren't in the acquired folder: look for them in your full sets too (slow).")
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    C.apply_acquired_option(a)
+    order = C.apply_region_options(a)
+    # (the acquired folder reaches them through ROM_ACQUIRED; passing it would save it again)
+    add_args = keep_args(a) + ['--region-order', ','.join(order)] + dat_args()
+    for flag in ('drop_unlicensed', 'drop_homebrew', 'no_zip'):
+        if getattr(a, flag):
+            add_args.append('--' + flag.replace('_', '-'))
+    if not a.search_all_sources:
+        add_args.append('--quick-add')
+    today = dt.date.today().isoformat()
+    systems = SYSTEMS
+    only = [x.upper() for x in C.split_list(a.only)]
+    if only:
+        systems = [s for s in SYSTEMS if s['Name'] in only]
+    C.update_dats()
+    for s in systems:
+        system(s, a, add_args, today)
+    return 0

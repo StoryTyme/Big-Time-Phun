@@ -1,0 +1,969 @@
+"""gui: the window for the ROM tools (the Python port of Start-RomGui.ps1).
+
+Pick the folders to scan, the target for the finished collection, every rule and step with check
+boxes, then Plan (a dry run) or Run. It runs 'romtools update' (and 'romtools wipe') and shows their
+output; the Log tab shows the exact command. Your choices are saved in tools/roms/gui-settings.json,
+the same file the PowerShell window uses.
+
+  --create-shortcut   add a launcher (Linux: your applications menu; Windows: the desktop) and exit
+"""
+
+if __name__ == '__main__' and not __package__:
+    # opened directly (double-clicked): load it as part of the romtools package
+    import os as _os, sys as _sys
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
+    __package__ = 'romtools'
+    import romtools  # noqa: F401
+
+import argparse
+import json
+import os
+import queue
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+from . import common as C
+
+TITLE = "Kid-Boffo's ROM Utilities"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SETTINGS_PATH = os.path.join(C.TOOLS_DIR, 'gui-settings.json')
+POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
+ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
+SYSTEM_LIST = {'NES': 'Nintendo Entertainment System', 'SNES': 'Super Nintendo Entertainment System', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
+               'GBA': 'Game Boy Advance', 'MD': 'Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'PS1': 'PlayStation',
+               'PS2': 'PlayStation 2', 'DC': 'Dreamcast'}
+CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
+                     'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
+                     'DropSports': 'Sports games (arcade and character sports stay)', 'DropMultiPacks': 'Multi-game carts when you have each game'}
+OTHER_SWITCHES = {'DropHacks': 'Fan hacks', 'DropTranslations': 'Fan translations (keep the original game)',
+                  'DropPrototypes': 'Prototypes, betas, preproduction discs', 'DropUnlicensed': 'Unlicensed games',
+                  'DropHomebrew': 'Homebrew (also skips homebrew downloads)'}
+# colours, to match the poster
+THEME = {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3',
+         'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Log': '#080a12', 'LogText': '#cdd6eb'}
+
+
+def flag(name):
+    """'DropMultiPacks' -> '--drop-multipacks' (the Python options of the PowerShell switch names)."""
+    return '--' + re.sub(r'(?<=[a-z])(?=[A-Z])', '-', name).lower().replace('multi-packs', 'multipacks')
+
+
+def romtools_cmd():
+    return [sys.executable, '-u', '-m', 'romtools']
+
+
+def tool_env():
+    env = dict(os.environ)
+    parent = os.path.dirname(HERE)
+    env['PYTHONPATH'] = parent + (os.pathsep + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+    env['PYTHONUNBUFFERED'] = '1'
+    return env
+
+
+def open_path(path):
+    if C.IS_WINDOWS:
+        os.startfile(path)
+    elif sys.platform == 'darwin':
+        subprocess.Popen(['open', path])
+    else:
+        subprocess.Popen(['xdg-open', path])
+
+
+def create_shortcut():
+    script = os.path.join(os.path.dirname(HERE), 'romtools.py')
+    if C.IS_WINDOWS:
+        pyw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+        exe = pyw if os.path.exists(pyw) else sys.executable
+        ico = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1.ico')
+        ps = (f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'), "
+              f"\"Kid-Boffo's ROM Utilities (Python).lnk\")); $s.TargetPath = '{exe}'; $s.Arguments = '\"{script}\" gui'; "
+              f"$s.WorkingDirectory = '{C.TOOLS_DIR}'; " + (f"$s.IconLocation = '{ico},0'; " if os.path.exists(ico) else '') + "$s.Save()")
+        subprocess.run(['powershell', '-NoProfile', '-Command', ps], check=True)
+        print("Shortcut added to your desktop: Kid-Boffo's ROM Utilities (Python)")
+        return 0
+    if sys.platform == 'darwin':
+        print(f'On macOS, run it with:  python3 "{script}" gui   (or make an Automator app that runs that).')
+        return 0
+    apps = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'applications')
+    os.makedirs(apps, exist_ok=True)
+    path = os.path.join(apps, 'kid-boffo-rom-utilities.desktop')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(f'[Desktop Entry]\nType=Application\nName={TITLE}\nComment=Build and update your ROM collection\n'
+                f'Exec={shlex.quote(sys.executable)} {shlex.quote(script)} gui\nIcon={ICON}\nTerminal=false\nCategories=Game;Utility;\n')
+    os.chmod(path, 0o755)
+    print(f'Added to your applications menu: {path}')
+    return 0
+
+
+class Runner:
+    """One romtools command in a process of its own; its output lines arrive in a queue."""
+    def __init__(self, args):
+        self.lines = queue.Queue()
+        kw = {}
+        if C.IS_WINDOWS:
+            kw['creationflags'] = 0x08000000   # no console window
+        else:
+            kw['start_new_session'] = True     # so Stop can end the whole group
+        self.p = subprocess.Popen(romtools_cmd() + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=tool_env(),
+                                  text=True, encoding='utf-8', errors='replace', bufsize=1, **kw)
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for line in self.p.stdout:
+            self.lines.put(line.rstrip('\r\n'))
+
+    @property
+    def running(self):
+        return self.p.poll() is None
+
+    def kill(self):
+        if not self.running:
+            return
+        if C.IS_WINDOWS:
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(self.p.pid)], capture_output=True, creationflags=0x08000000)
+        else:
+            try:
+                os.killpg(self.p.pid, signal.SIGTERM)
+            except OSError:
+                self.p.kill()
+
+
+class App:
+    def __init__(self):
+        import tkinter as tk
+        from tkinter import ttk
+        self.tk, self.ttk = tk, ttk
+        self.settings = {}
+        try:
+            with open(SETTINGS_PATH, encoding='utf-8-sig') as f:
+                self.settings = json.load(f)
+        except (OSError, ValueError):
+            pass
+        self.root = root = tk.Tk()
+        root.title(TITLE)
+        root.resizable(False, False)
+        root.configure(bg=THEME['Back'])
+        self.font = ('Segoe UI', 9) if C.IS_WINDOWS else ('TkDefaultFont', 9)
+        self.bold = (self.font[0], 9, 'bold')
+        self.mono = ('Consolas', 9) if C.IS_WINDOWS else ('TkFixedFont', 9)
+        if os.path.exists(ICON):
+            try:
+                self._icon = tk.PhotoImage(file=ICON)
+                root.iconphoto(True, self._icon)
+            except tk.TclError:
+                pass
+        self.poster = None
+        if os.path.exists(POSTER):
+            try:
+                self.poster = tk.PhotoImage(file=POSTER)
+            except tk.TclError:
+                pass
+        pic_w = self.poster.width() if self.poster else 0
+        root.geometry(f'{pic_w + 574}x600')
+        if self.poster:
+            tk.Label(root, image=self.poster, bd=0, bg='black').place(x=0, y=0, width=pic_w, height=600)
+        self.panel = panel = tk.Frame(root, bg=THEME['Back'])
+        panel.place(x=pic_w, y=0, width=574, height=600)
+        tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
+        self.runner = None
+        self.busy = None
+        self.progress = {}
+        self.run_what = ''
+        self.syncing = False
+        self.build()
+        root.protocol('WM_DELETE_WINDOW', self.on_close)
+
+    # ------------------------------------------------------------------ helpers
+    def get(self, name, default):
+        v = self.settings.get(name)
+        return default if v is None else v
+
+    def label(self, parent, text, x, y, w=520, bold=False, color=None):
+        l = self.tk.Label(parent, text=text, font=self.bold if bold else self.font, anchor='w', justify='left',
+                          fg=color or (THEME['Gold'] if bold else THEME['Muted']), bg=THEME['Surface'] if parent is not self.panel else THEME['Back'])
+        l.place(x=x, y=y, width=w)
+        return l
+
+    def button(self, parent, text, x, y, w=90, h=26, kind='', command=None):
+        bg, fg = THEME['Input'], THEME['Text']
+        if kind == 'primary':
+            bg, fg = THEME['Gold'], THEME['Back']
+        b = self.tk.Button(parent, text=text, font=self.bold if kind == 'primary' else self.font, bg=bg, fg=THEME['Danger'] if kind == 'danger' else fg,
+                           activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', bd=0, highlightthickness=1,
+                           highlightbackground=THEME['Border'], cursor='hand2', command=command)
+        b.place(x=x, y=y, width=w, height=h)
+        return b
+
+    def check(self, parent, text, x, y, value, w=500):
+        v = self.tk.BooleanVar(value=bool(value))
+        c = self.tk.Checkbutton(parent, text=text, variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'],
+                                activebackground=THEME['Surface'], activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0)
+        c.place(x=x, y=y, width=w, height=22)
+        return v
+
+    def entry(self, parent, text, x, y, w):
+        v = self.tk.StringVar(value=text)
+        e = self.tk.Entry(parent, textvariable=v, font=self.font, bg=THEME['Input'], fg=THEME['Text'], insertbackground=THEME['Text'],
+                          relief='flat', highlightthickness=1, highlightbackground=THEME['Border'], highlightcolor=THEME['Gold'])
+        e.place(x=x, y=y, width=w, height=23)
+        return v
+
+    def listbox(self, parent, x, y, w, h):
+        lb = self.tk.Listbox(parent, font=self.font, bg=THEME['Input'], fg=THEME['Text'], selectbackground=THEME['Border'], relief='flat',
+                             highlightthickness=1, highlightbackground=THEME['Border'], activestyle='none', exportselection=False)
+        lb.place(x=x, y=y, width=w, height=h)
+        return lb
+
+    def text(self, parent, x, y, w, h, bg=None, fg=None):
+        t = self.tk.Text(parent, font=self.mono, wrap='none', bg=bg or THEME['Input'], fg=fg or THEME['Text'], relief='flat',
+                         highlightthickness=1, highlightbackground=THEME['Border'], state='disabled')
+        sb = self.tk.Scrollbar(parent, command=t.yview)
+        t.configure(yscrollcommand=sb.set)
+        t.place(x=x, y=y, width=w - 14, height=h)
+        sb.place(x=x + w - 14, y=y, width=14, height=h)
+        return t
+
+    def set_text(self, t, s, append=False):
+        t.configure(state='normal')
+        if not append:
+            t.delete('1.0', 'end')
+        t.insert('end', s)
+        if append:
+            t.see('end')
+        t.configure(state='disabled')
+
+    def pick_folder(self, title, start=''):
+        from tkinter import filedialog
+        return filedialog.askdirectory(title=title, initialdir=start if start and os.path.isdir(start) else None, parent=self.root) or None
+
+    def message(self, text, title=TITLE, kind='info'):
+        from tkinter import messagebox
+        {'info': messagebox.showinfo, 'warning': messagebox.showwarning, 'error': messagebox.showerror}[kind](title, text, parent=self.root)
+
+    # ------------------------------------------------------------------ the window
+    def build(self):
+        tk, panel = self.tk, self.panel
+        host = tk.Frame(panel, bg=THEME['Surface'])
+        host.place(x=10, y=78, width=554, height=438)
+        self.pages, self.tab_buttons = {}, {}
+        for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Steps', 'Missing', 'Log']):
+            f = tk.Frame(host, bg=THEME['Surface'])
+            f.place(x=0, y=0, width=554, height=438)
+            self.pages[name] = f
+            b = tk.Button(panel, text=name, relief='flat', bd=0, cursor='hand2', command=lambda n=name: self.show(n))
+            b.place(x=10 + 92 * i, y=44, width=88, height=30)
+            self.tab_buttons[name] = b
+        self.build_collection(self.pages['Collection'])
+        self.build_rules(self.pages['Rules'])
+        self.build_regions(self.pages['Regions'])
+        self.build_steps(self.pages['Steps'])
+        self.build_missing(self.pages['Missing'])
+        self.log = self.text(self.pages['Log'], 4, 4, 546, 430, THEME['Log'], THEME['LogText'])
+        self.btn_plan = self.button(panel, 'Plan', 10, 524, 100, 34, command=self.on_plan)
+        self.btn_run = self.button(panel, 'Run', 116, 524, 100, 34, 'primary', command=self.on_run)
+        self.btn_stop = self.button(panel, 'Stop', 222, 524, 80, 34, command=self.on_stop)
+        self.btn_stop.configure(state='disabled')
+        self.btn_wipe = self.button(panel, 'Wipe target...', 330, 524, 110, 34, 'danger', command=self.on_wipe)
+        self.button(panel, 'Open target', 446, 524, 118, 34, command=self.on_open_target)
+        self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
+        self.prog = tk.Frame(panel, bg=THEME['Border'])
+        self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
+        self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
+        self.status.place(x=12, y=574, width=552)
+        self.show('Collection')
+        self.update_target_status()
+
+    def show(self, name):
+        self.pages[name].tkraise()
+        self.current = name
+        for n, b in self.tab_buttons.items():
+            on = n == name
+            b.configure(bg=THEME['Input'] if on else THEME['Back'], fg=THEME['Gold'] if on else THEME['Muted'],
+                        activebackground=THEME['Input'], activeforeground=THEME['Gold'], font=(self.font[0], 10, 'bold' if on else 'normal'))
+        if name == 'Missing':
+            self.update_missing_progress()
+
+    def build_collection(self, pg):
+        self.label(pg, 'Sources to scan', 8, 8, bold=True)
+        self.label(pg, 'Games of any systems, any layout; sorted into <first folder>/_rom-workspace (no extra space).', 8, 26)
+        self.lst_src = self.listbox(pg, 8, 48, 420, 82)
+        for s in self.get('Sources', []):
+            if s:
+                self.lst_src.insert('end', s)
+        self.button(pg, 'Add folder...', 436, 48, command=self.on_add_source)
+        self.button(pg, 'Remove', 436, 80, command=lambda: self.lst_src.curselection() and self.lst_src.delete(self.lst_src.curselection()[0]))
+        self.label(pg, 'Target (the finished collection)', 8, 142, bold=True)
+        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 162, 420)
+        self.target.trace_add('write', lambda *_: self.update_target_status())
+        self.button(pg, 'Browse...', 436, 160, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
+        self.lbl_target = self.label(pg, '', 8, 190)
+        self.lbl_target.configure(wraplength=520)
+        self.label(pg, 'Systems', 8, 232, 200, bold=True)
+        saved = self.get('Systems', list(SYSTEM_LIST))
+        self.sys_vars = {}
+        box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
+        box.place(x=8, y=252, width=546, height=112)
+        for i, (k, name) in enumerate(SYSTEM_LIST.items()):
+            v = self.tk.BooleanVar(value=k in saved)
+            self.tk.Checkbutton(box, text=f'{k} - {name}', variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
+                                activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
+                                highlightthickness=0).place(x=4 + 272 * (i // 6), y=2 + 18 * (i % 6), width=266, height=18)
+            self.sys_vars[k] = v
+        self.button(pg, 'All', 380, 226, 70, 24, command=lambda: [v.set(True) for v in self.sys_vars.values()])
+        self.button(pg, 'None', 456, 226, 70, 24, command=lambda: [v.set(False) for v in self.sys_vars.values()])
+        self.wipe_ws = self.check(pg, 'Wipe also removes scan workspaces (and forgets them as sources)', 8, 376, self.get('WipeWorkspaces', False), 520)
+
+    def build_rules(self, pg):
+        self.label(pg, 'Leave out these kinds of games (nothing is left out unless ticked)', 8, 8, bold=True)
+        saved = self.get('Switches', list(CATEGORY_SWITCHES))
+        self.cat_vars, self.other_vars = {}, {}
+        self.all_var = self.check(pg, 'All categories (--drop-all)', 8, 30, False, 300)
+        y = 56
+        for k, text in CATEGORY_SWITCHES.items():
+            self.cat_vars[k] = self.check(pg, f'{text}  ({flag(k)})', 24, y, k in saved)
+            self.cat_vars[k].trace_add('write', lambda *_: self._sync_all(False))
+            y += 22
+        self.label(pg, 'Also leave out', 8, y + 6, bold=True)
+        y += 28
+        for k, text in OTHER_SWITCHES.items():
+            self.other_vars[k] = self.check(pg, f'{text}  ({flag(k)})', 24, y, k in saved)
+            y += 22
+        self.no_zip = self.check(pg, "Don't zip cartridge ROMs (--no-zip)", 8, y + 6, 'NoZip' in saved, 400)
+        y += 34
+        self.label(pg, 'Always keep these games (comma-separated; added to your exceptions file):', 8, y)
+        self.keep = self.entry(pg, '', 8, y + 20, 420)
+        self.button(pg, 'Open file', 436, y + 18, command=self.on_keep_file)
+        self.all_var.set(all(v.get() for v in self.cat_vars.values()))
+        self.all_var.trace_add('write', lambda *_: self._sync_all(True))
+
+    def _sync_all(self, from_all):
+        if self.syncing:
+            return
+        self.syncing = True
+        if from_all:
+            for v in self.cat_vars.values():
+                v.set(self.all_var.get())
+        else:
+            self.all_var.set(all(v.get() for v in self.cat_vars.values()))
+        self.syncing = False
+
+    def build_regions(self, pg):
+        self.label(pg, 'Which release to keep when a game has several', 8, 8, bold=True)
+        l = self.label(pg, 'Tick the regions you want, best first (Up/Down to reorder; click the box to tick). '
+                           'The first one is preferred and is not written in game names.', 8, 26)
+        l.configure(wraplength=520)
+        self.lst_reg = self.listbox(pg, 8, 62, 300, 350)
+        self.reg_checked = {}
+        self.fill_regions(self.get('RegionOrder', C.DEFAULT_REGION_ORDER))
+        self.lst_reg.bind('<Button-1>', self.on_region_click)
+        self.lst_reg.bind('<space>', lambda e: self.toggle_region(self.lst_reg.index('active')))
+        self.button(pg, 'Up', 318, 62, command=lambda: self.move_region(-1))
+        self.button(pg, 'Down', 318, 94, command=lambda: self.move_region(1))
+        self.button(pg, 'Default', 318, 140, command=lambda: self.fill_regions(C.DEFAULT_REGION_ORDER))
+        l = self.label(pg, 'USA includes World and Canada; Europe (PAL) includes every European country.', 318, 180, 220)
+        l.configure(wraplength=220)
+
+    def fill_regions(self, order):
+        self.lst_reg.delete(0, 'end')
+        items = [r for r in order if r in C.KNOWN_REGIONS] + [r for r in C.KNOWN_REGIONS if r not in order]
+        self.reg_checked = {r: r in order for r in items}
+        for r in items:
+            self.lst_reg.insert('end', self._reg_text(r))
+
+    def _reg_text(self, r):
+        return ('[x] ' if self.reg_checked[r] else '[  ] ') + r
+
+    def _reg_at(self, i):
+        return self.lst_reg.get(i).split('] ', 1)[1]
+
+    def toggle_region(self, i):
+        if i < 0 or i >= self.lst_reg.size():
+            return
+        r = self._reg_at(i)
+        self.reg_checked[r] = not self.reg_checked[r]
+        self.lst_reg.delete(i)
+        self.lst_reg.insert(i, self._reg_text(r))
+        self.lst_reg.selection_set(i)
+
+    def on_region_click(self, e):
+        i = self.lst_reg.nearest(e.y)
+        if e.x < 30:
+            self.toggle_region(i)
+            return 'break'
+
+    def move_region(self, d):
+        sel = self.lst_reg.curselection()
+        if not sel:
+            return
+        i = sel[0]
+        j = i + d
+        if j < 0 or j >= self.lst_reg.size():
+            return
+        text = self.lst_reg.get(i)
+        self.lst_reg.delete(i)
+        self.lst_reg.insert(j, text)
+        self.lst_reg.selection_set(j)
+
+    def region_order(self):
+        return [self._reg_at(i) for i in range(self.lst_reg.size()) if self.reg_checked[self._reg_at(i)]]
+
+    def build_steps(self, pg):
+        self.label(pg, 'Steps to run', 8, 8, bold=True)
+        saved = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
+        self.step_build = self.check(pg, 'Build systems not built yet, add new games (clean-roms / clean-discs)', 24, 30, 'Build' in saved)
+        self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 54, 'Homebrew' in saved)
+        self.step_art = self.check(pg, 'Cover art (cover-art)', 24, 78, 'Art' in saved)
+        self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 102, 'Missing' in saved)
+        self.label(pg, 'Copy to a device afterwards', 8, 136, bold=True)
+        self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
+        self.device = self.tk.StringVar(value=self.get('Device', 'Onion') or 'Onion')
+        om = self.tk.OptionMenu(pg, self.device, 'Onion', 'Pocket')
+        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat', highlightthickness=0, bd=0)
+        om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
+        om.place(x=116, y=158, width=90, height=23)
+        self.export_to = self.entry(pg, self.get('ExportTo', ''), 214, 158, 220)
+        self.button(pg, 'Browse...', 440, 156, command=self.on_export_browse)
+        self.no_hacks = self.check(pg, 'Leave out the Hacks folders when exporting (--no-hacks)', 24, 186, self.get('NoHacks', False))
+        self.label(pg, 'Game databases', 8, 222, bold=True)
+        self.refresh = self.check(pg, 'Download all databases again now (--refresh-dats)', 24, 244, False, 400)
+        self.label(pg, 'Refresh databases older than (days):', 24, 274, 230)
+        self.max_age = self.tk.Spinbox(pg, from_=1, to=365, font=self.font, bg=THEME['Input'], fg=THEME['Text'], buttonbackground=THEME['Input'],
+                                       relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
+        self.max_age.delete(0, 'end')
+        self.max_age.insert(0, str(int(self.get('MaxAgeDays', 30))))
+        self.max_age.place(x=256, y=271, width=60, height=23)
+        self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 310, bold=True)
+        self.work = self.entry(pg, self.get('Workspace', ''), 24, 332, 410)
+        self.button(pg, 'Browse...', 440, 330, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
+
+    def build_missing(self, pg):
+        self.label(pg, 'Games you acquire from the missing lists', 8, 8, bold=True)
+        self.label(pg, 'Put them in this folder (or several: separate with ;), in a folder named after the system', 8, 30, 530)
+        self.label(pg, '("Game Boy"...) or loose for cartridge games. Added without rescanning your full sets, X or not.', 8, 48, 530)
+        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 74, 340)
+        self.button(pg, 'Add folder...', 354, 72, command=self.on_add_acquired_folder)
+        self.button(pg, 'Open', 450, 72, 80, command=self.on_open_acquired)
+        self.search_all = self.check(pg, "Also look in the full sets for games marked X that aren't in it (slow)", 8, 104, self.get('SearchAll', False), 520)
+        self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 134, 190, 30, command=self.on_add_acquired)
+        self.label(pg, 'Progress since your first missing list', 8, 180, bold=True)
+        self.txt_progress = self.text(pg, 8, 202, 538, 196)
+        self.button(pg, 'Open a missing list...', 8, 404, 160, command=self.on_open_list)
+
+    # ------------------------------------------------------------------ state
+    def selected_systems(self):
+        return [k for k, v in self.sys_vars.items() if v.get()]
+
+    def update_target_status(self):
+        t = self.target.get().strip()
+        if not t:
+            self.lbl_target.configure(text='Choose a target folder.', fg=THEME['Muted'])
+            return
+        if not os.path.isdir(t):
+            self.lbl_target.configure(text='New folder: a new collection will be built there.', fg=THEME['Good'])
+            return
+        ours = sorted(n for n in os.listdir(t) if os.path.exists(os.path.join(t, n, '_cleanup report.csv')))
+        if ours:
+            self.lbl_target.configure(text=f"Collection found ({len(ours)} systems: {', '.join(ours)}). New games are added; missing systems are built.", fg=THEME['Info'])
+        else:
+            self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).', fg=THEME['Good'])
+
+    def update_missing_progress(self):
+        t = self.target.get().strip()
+        fmt = '{0:<15} {1:>5} {2:>7} {3:<20} {4:>5}  {5}'
+        lines = [fmt.format('System', 'Have', 'Missing', 'Since first list', 'Got', 'Marked X')]
+        found = False
+        if t and os.path.isdir(t):
+            for name in sorted(os.listdir(t), key=str.upper):
+                d = os.path.join(t, name)
+                if not os.path.exists(os.path.join(d, '_cleanup report.csv')):
+                    continue
+                found = True
+                hp = os.path.join(d, '_missing games history.csv')
+                if not os.path.exists(hp):
+                    has_list = os.path.exists(os.path.join(d, '_missing games.csv'))
+                    lines.append(f"{name:<15} " + ('(tracked from the next run with the Missing step)' if has_list else '(no missing list yet: run with the Missing step)'))
+                    continue
+                try:
+                    h = C.read_csv(hp)
+                    first, last = h[0], h[-1]
+                    gain = int(last['Have']) - int(first['Have'])
+                    since = f"{'+' if gain > 0 else ''}{gain} since {first['Date'][:10]}"
+                    ap = os.path.join(d, '_acquired games.csv')
+                    got = len(C.read_csv(ap)) if os.path.exists(ap) else 0
+                    mk = str(last.get('Marked', ''))
+                    lp = os.path.join(d, '_missing games.csv')
+                    if mk.isdigit() and int(mk) and os.path.exists(lp):
+                        dates = sorted(r.get('Marked on') for r in C.read_any_csv(lp)[0] if r.get('Marked on'))
+                        if dates:
+                            mk += f' (since {dates[0]})'
+                    lines.append(fmt.format(name, last['Have'], last['Missing'], since, got, mk))
+                except Exception as e:
+                    lines.append(f'{name:<15} (could not read its history: {e})')
+        if not found:
+            lines += ['', 'No collection in the target yet.']
+        else:
+            lines += ['', 'Got: games acquired since the first list.', 'Details in each system folder:',
+                      '  _missing games history.csv (every run)', '  _acquired games.csv (each game)']
+        self.set_text(self.txt_progress, '\n'.join(lines))
+
+    def save_settings(self):
+        sw = [k for k, v in self.cat_vars.items() if v.get()] + [k for k, v in self.other_vars.items() if v.get()] + (['NoZip'] if self.no_zip.get() else [])
+        steps = [n for n, v in (('Build', self.step_build), ('Homebrew', self.step_homebrew), ('Art', self.step_art), ('Missing', self.step_missing)) if v.get()]
+        try:
+            max_age = int(self.max_age.get())
+        except ValueError:
+            max_age = 30
+        o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
+             'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
+             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(),
+             'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get()}
+        try:
+            with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
+                json.dump(o, f, indent=4)
+        except OSError:
+            pass
+
+    def run_args(self, plan=False):
+        a = ['update']
+        sys_ = self.selected_systems()
+        if not sys_:
+            raise ValueError('Tick at least one system (Collection tab).')
+        if len(sys_) < len(SYSTEM_LIST):
+            a += ['--only', ','.join(sys_)]
+        if plan:
+            a.append('--plan')
+        t = self.target.get().strip()
+        if not t:
+            raise ValueError('Choose a target folder (Collection tab).')
+        a += ['--target', t]
+        if self.work.get().strip():
+            a += ['--workspace', self.work.get().strip()]
+        for s in self.lst_src.get(0, 'end'):
+            a += ['--scan', s]
+        if all(v.get() for v in self.cat_vars.values()):
+            a.append('--drop-all')
+        else:
+            a += [flag(k) for k, v in self.cat_vars.items() if v.get()]
+        a += [flag(k) for k, v in self.other_vars.items() if v.get()]
+        if self.no_zip.get():
+            a.append('--no-zip')
+        for k in [x.strip() for x in self.keep.get().split(',') if x.strip()]:
+            a += ['--keep-title', k]
+        order = self.region_order()
+        if not order:
+            raise ValueError('Tick at least one region (Regions tab).')
+        a += ['--region-order', ','.join(order)]
+        for name, v in (('build', self.step_build), ('homebrew', self.step_homebrew), ('art', self.step_art), ('missing', self.step_missing)):
+            if not v.get():
+                a.append(f'--no-{name}')
+        if self.export.get():
+            if not self.export_to.get().strip():
+                raise ValueError('Choose where to export to (Steps tab), or untick Export.')
+            a += ['--export-to', self.export_to.get().strip(), '--device', self.device.get()]
+            if self.no_hacks.get():
+                a.append('--no-hacks')
+        if self.refresh.get():
+            a.append('--refresh-dats')
+        a += ['--max-age-days', self.max_age.get().strip() or '30']
+        if self.acq.get().strip():
+            a += ['--acquired-path', self.acq.get().strip()]
+        if self.search_all.get():
+            a.append('--search-all-sources')
+        return a
+
+    # ------------------------------------------------------------------ running
+    def set_busy(self, busy):
+        for b in (self.btn_update, self.btn_add_acq, self.btn_plan, self.btn_run, self.btn_wipe):
+            b.configure(state='disabled' if busy else 'normal')
+        self.btn_stop.configure(state='normal' if busy else 'disabled', fg=THEME['Danger'] if busy else THEME['Muted'])
+
+    def start(self, args, what):
+        self.save_settings()
+        self.set_text(self.log, '> romtools ' + ' '.join(shlex.quote(x) for x in args) + '\n\n')
+        self.show('Log')
+        self.runner = Runner(args)
+        self.run_what = what
+        self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
+        self.prog.place(x=12, y=565, width=552, height=6)
+        self.set_busy(True)
+        self.status.configure(text=f'{what}...')
+        self.root.after(200, self.tick)
+
+    def read_progress(self, line):
+        t = line.strip()
+        if not t or t.startswith('> '):
+            return
+        p = self.progress
+        p['Last'] = time.time()
+        m = re.match(r'^#####\s+(.+)$', t)
+        if m:
+            p.update(Step=p['Step'] + 1, StepName=m.group(1), Sys='', Detail='', Total=0, Done=-1)
+            return
+        m = re.match(r'^===\s+(\S+)', t)
+        if m:
+            p.update(Sys=m.group(1), Detail='starting', Total=0, Done=-1)
+            return
+        m = re.match(r'^unpacking (.+?)(\s+\(.*\))?$', t)
+        if m:
+            p.update(Detail=f'unpacking {os.path.basename(m.group(1))} (big archives take minutes)', Total=0, Done=-1)
+            return
+        m = re.match(r'^(\d+) files$', t)
+        if m:
+            p.update(Total=int(m.group(1)), Done=0, Detail=f'identifying {m.group(1)} files')
+            return
+        m = re.match(r'^identified (\d+)$', t)
+        if m and p['Total']:
+            p.update(Done=int(m.group(1)), Detail=f"identified {m.group(1)} of {p['Total']} files")
+            return
+        if 0 <= p['Done'] < p['Total']:
+            return   # keep the count while identifying
+        p.update(Total=0, Done=-1, Detail=t if len(t) <= 80 else t[:77] + '...')
+
+    def update_progress(self):
+        p = self.progress
+        w = 552
+        if p['Total'] > 0 and p['Done'] >= 0:
+            self.prog_fill.place(x=0, y=0, width=int(w * min(1.0, p['Done'] / p['Total'])), height=6)
+        else:
+            p['Phase'] = (p['Phase'] + 10) % (w + 120)
+            self.prog_fill.place(x=p['Phase'] - 120, y=0, width=120, height=6)
+        parts = [self.run_what]
+        if p['StepName']:
+            sn = p['StepName'] if len(p['StepName']) <= 34 else p['StepName'][:31] + '...'
+            parts.append(f"step {p['Step']}: {sn}")
+        d = f"{p['Sys']}: {p['Detail']}" if p['Sys'] else p['Detail']
+        if d:
+            parts.append(d)
+        el = int(time.time() - p['Start'])
+        txt = f'[{el // 3600}:{el // 60 % 60:02d}:{el % 60:02d}] ' + ' - '.join(parts)
+        quiet = int(time.time() - p['Last'])
+        if quiet >= 20:
+            txt += f' - still working ({quiet} s since its last message)'
+        self.status.configure(text=txt)
+
+    def tick(self):
+        lines = []
+        try:
+            while len(lines) < 500:
+                lines.append(self.runner.lines.get_nowait())
+        except queue.Empty:
+            pass
+        for l in lines:
+            self.read_progress(l)
+        if lines:
+            self.set_text(self.log, '\n'.join(lines) + '\n', append=True)
+        if not self.runner.running and self.runner.lines.empty():
+            self.set_busy(False)
+            self.prog.place_forget()
+            el = int(time.time() - self.progress['Start'])
+            took = f' (took {el // 3600}:{el // 60 % 60:02d}:{el % 60:02d})'
+            code = self.runner.p.returncode
+            msg = f'{self.run_what}: finished{took}.' if code == 0 else f'{self.run_what}: finished with problems (exit code {code}){took}; see the log.'
+            self.status.configure(text=msg)
+            self.set_text(self.log, f'\n[{msg}]\n', append=True)
+            self.update_target_status()
+            self.update_missing_progress()
+            return
+        self.update_progress()
+        self.root.after(200, self.tick)
+
+    # a small "working" window for the few things the window itself waits on
+    def open_busy(self, text):
+        tk, ttk = self.tk, self.ttk
+        if self.busy:
+            self.busy[1].configure(text=text)
+            self.root.update()
+            return
+        f = tk.Toplevel(self.root, bg=THEME['Gold'], padx=1, pady=1)
+        f.overrideredirect(True)
+        x = self.panel.winfo_rootx() + (574 - 380) // 2
+        y = self.panel.winfo_rooty() + (600 - 92) // 2
+        f.geometry(f'380x92+{x}+{y}')
+        inner = tk.Frame(f, bg=THEME['Surface'])
+        inner.pack(fill='both', expand=True)
+        tk.Label(inner, text='Working...', font=(self.font[0], 10, 'bold'), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
+        msg = tk.Label(inner, text=text, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w')
+        msg.place(x=16, y=36, width=346)
+        style = ttk.Style(f)
+        style.theme_use('clam') if 'clam' in style.theme_names() else None
+        style.configure('Gold.Horizontal.TProgressbar', troughcolor=THEME['Border'], background=THEME['Gold'], bordercolor=THEME['Border'],
+                        lightcolor=THEME['Gold'], darkcolor=THEME['Gold'])
+        bar = ttk.Progressbar(inner, mode='indeterminate', style='Gold.Horizontal.TProgressbar')
+        bar.place(x=16, y=62, width=346, height=8)
+        bar.start(15)
+        self.root.configure(cursor='watch')
+        self.busy = (f, msg, bar)
+        self.root.update()
+
+    def close_busy(self):
+        if self.busy:
+            self.busy[2].stop()
+            self.busy[0].destroy()
+            self.busy = None
+        self.root.configure(cursor='')
+
+    def quiet(self, cmd, timeout=600, env=None):
+        """Runs a program without freezing the window; returns (exit code, output)."""
+        out = {}
+
+        def work():
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, errors='replace', timeout=timeout, env=env,
+                                   creationflags=0x08000000 if C.IS_WINDOWS else 0)
+                out['r'] = (r.returncode, (r.stdout + '\n' + r.stderr).strip())
+            except subprocess.TimeoutExpired:
+                out['r'] = (-1, 'timed out')
+            except OSError as e:
+                out['r'] = (-1, str(e))
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+        while th.is_alive():
+            self.root.update()
+            time.sleep(0.04)
+        return out['r']
+
+    # ------------------------------------------------------------------ updates
+    @staticmethod
+    def git_problem(text):
+        rules = [(r'timed out', 'GitHub did not answer in time (no network?)'),
+                 (r'Authentication failed|could not read Username|terminal prompts disabled|Permission denied|Repository not found|403|401', 'signin'),
+                 (r'Could not resolve host|unable to access|Connection (timed out|refused)|Failed to connect', 'GitHub could not be reached (no network?)'),
+                 (r'no tracking information|No remote repository|does not appear to be a git repository|No such remote|no upstream',
+                  'this copy of the tools has no GitHub remote to pull from'),
+                 (r"no such ref was fetched|couldn't find remote ref", 'the branch you track does not exist on GitHub (nothing pushed yet?)'),
+                 (r'would be overwritten|local changes|Not possible to fast-forward|divergent',
+                  'you have local changes that conflict with the update (commit or stash them, then try again)')]
+        return next((w for p, w in rules if re.search(p, text, re.I)), 'git could not update')
+
+    def update_check(self, for_run=False):
+        """True to carry on, False if cancelled."""
+        from tkinter import messagebox
+        after = '\n\nThe run carries on with the version you have.' if for_run else ''
+
+        def warn(m):
+            self.close_busy()
+            messagebox.showwarning('Check for updates', f'Could not check for updates: {m}.{after}', parent=self.root)
+            return True
+        git = shutil.which('git')
+        if not git:
+            return warn('git is not installed (get it from https://git-scm.com)')
+        env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never')
+        self.open_busy('Checking for updates on GitHub...')
+        self.status.configure(text='Checking for updates...')
+        try:
+            code, top = self.quiet([git, '-C', HERE, 'rev-parse', '--show-toplevel'], 15, env)
+            if code:
+                return warn(f'{HERE} is not in a git clone')
+            root = top.split('\n')[0].strip()
+            remote = self.quiet([git, '-C', root, 'config', '--get', 'remote.origin.url'], 15, env)[1].strip()
+            if not remote:
+                return warn('this copy of the tools has no GitHub remote to pull from')
+            while True:
+                code, text = self.quiet([git, '-C', root, 'ls-remote', '--heads', 'origin'], 45, env)
+                if code == 0:
+                    break
+                why = self.git_problem(text)
+                if why != 'signin':
+                    return warn(why)
+                self.close_busy()
+                skip = 'No = skip the update and run with the version you have' if for_run else 'No = skip for now'
+                ans = messagebox.askyesnocancel('Sign in to GitHub', f'You are not signed in to GitHub, or your account has no access to:\n{remote}\n\n'
+                                                f'Sign in now?\n\nYes = sign in\n{skip}\nCancel = stop', parent=self.root)
+                if ans is None:
+                    self.status.configure(text='Cancelled.')
+                    return False
+                if not ans:
+                    self.status.configure(text='Update skipped.')
+                    return True
+                self.status.configure(text='Waiting for the GitHub sign-in...')
+                if C.IS_WINDOWS:
+                    cmd = (f'/c echo Signing in to GitHub for {remote} ... & git -C "{root}" ls-remote --heads origin >nul && '
+                           '(echo. & echo Signed in. This window closes in a moment. & timeout /t 3 >nul) || (echo. & echo Sign-in failed. & pause)')
+                    p = subprocess.Popen('cmd.exe ' + cmd, creationflags=0x00000010)   # a console window the user can type into
+                    while p.poll() is None:
+                        self.root.update()
+                        time.sleep(0.1)
+                else:
+                    messagebox.showinfo('Sign in to GitHub', f'Sign in from a terminal, then try again:\n\n  git -C "{root}" pull\n\n'
+                                        '(git asks for your user name and a token, or uses your credential helper.)', parent=self.root)
+                    return True
+                self.open_busy('Checking the GitHub sign-in...')
+            self.status.configure(text='Getting updates...')
+            self.open_busy('Getting the newest version (git pull)...')
+            code, text = self.quiet([git, '-C', root, 'pull', '--ff-only'], 120, env)
+            self.close_busy()
+            if code == 0:
+                msg = ('You already have the newest version.' if 'Already up to date' in text else
+                       'Updated:\n\n' + '\n'.join(text.split('\n')[-12:]) + '\n\nClose and reopen this window to use the new version of the window itself.')
+                messagebox.showinfo('Check for updates', msg, parent=self.root)
+                self.status.configure(text='Up to date.')
+            else:
+                first = '\n'.join([l for l in text.split('\n') if l.strip()][:2])
+                warn(f'{self.git_problem(text)}\n\ngit said: {first}')
+                self.status.configure(text='Update failed; see the message.')
+            return True
+        finally:
+            self.close_busy()
+
+    # ------------------------------------------------------------------ buttons
+    def _browse(self, var, title):
+        f = self.pick_folder(title, var.get())
+        if f:
+            var.set(os.path.normpath(f))
+
+    def on_add_source(self):
+        f = self.pick_folder('A folder of games to scan (any systems, any layout)')
+        if f and os.path.normpath(f) not in self.lst_src.get(0, 'end'):
+            self.lst_src.insert('end', os.path.normpath(f))
+
+    def on_keep_file(self):
+        if os.path.exists(C.O.keep_title_file):
+            open_path(C.O.keep_title_file)
+        else:
+            self.message("Your exceptions file doesn't exist yet; it is created on the first run.", 'Exceptions')
+
+    def on_export_browse(self):
+        f = self.pick_folder('The SD card or drive to copy to', self.export_to.get())
+        if f:
+            self.export_to.set(os.path.normpath(f))
+            self.export.set(True)
+
+    def on_open_target(self):
+        t = self.target.get().strip()
+        if t and os.path.isdir(t):
+            open_path(t)
+
+    def on_add_acquired_folder(self):
+        """Adds a folder to the acquired folders (they are separated by ;)."""
+        have = C.split_paths(self.acq.get())
+        f = self.pick_folder('A folder where you put games you acquire', have[0] if have else '')
+        if f and os.path.normcase(os.path.normpath(f)) not in [os.path.normcase(p) for p in have]:
+            self.acq.set('; '.join(have + [os.path.normpath(f)]))
+
+    def on_open_acquired(self):
+        paths = C.split_paths(self.acq.get())
+        for i, f in enumerate(paths):
+            if i == 0:
+                os.makedirs(f, exist_ok=True)   # the first one is made if missing; the others must exist
+            if os.path.isdir(f):
+                open_path(f)
+
+    def on_open_list(self):
+        from tkinter import filedialog
+        t = self.target.get().strip()
+        f = filedialog.askopenfilename(title='Open a missing-games list', initialdir=t if t and os.path.isdir(t) else None, parent=self.root,
+                                       filetypes=[('Missing-games lists', '_missing games.csv'), ('All CSV files', '*.csv')])
+        if f:
+            open_path(f)
+
+    def on_add_acquired(self):
+        try:
+            if not self.acq.get().strip():
+                raise ValueError('Choose your acquired-games folder first.')
+            self.start(self.run_args() + ['--add-acquired', '--no-update-check'], 'Add acquired games')
+        except ValueError as e:
+            self.message(str(e), 'Add acquired games')
+
+    def on_plan(self):
+        try:
+            self.start(self.run_args(plan=True) + ['--no-update-check'], 'Plan')
+        except ValueError as e:
+            self.message(str(e), 'Plan')
+
+    def on_run(self):
+        from tkinter import messagebox
+        try:
+            args = self.run_args()
+        except ValueError as e:
+            self.message(str(e), 'Run')
+            return
+        ask = messagebox.askyesnocancel('Check for updates', 'Check for updates to these tools first?\n\nThis gets the newest version from GitHub '
+                                        f"(git pull in {C.TOOLS_DIR}). If you aren't signed in you'll be asked to sign in or skip.", parent=self.root)
+        if ask is None:
+            return
+        if ask and not self.update_check(for_run=True):
+            return
+        self.start(args + ['--no-update-check'], 'Run')
+
+    def on_stop(self):
+        if self.runner:
+            self.runner.kill()
+            self.set_text(self.log, '[stopped]\n', append=True)
+
+    def on_wipe(self):
+        from tkinter import messagebox
+        t = self.target.get().strip()
+        if not t or not os.path.isdir(t):
+            self.message('The target folder does not exist; there is nothing to wipe.', 'Wipe')
+            return
+        sys_ = self.selected_systems()
+        extra = (['--only', ','.join(sys_)] if len(sys_) < len(SYSTEM_LIST) else []) + (['--workspaces'] if self.wipe_ws.get() else [])
+        self.open_busy(f'Looking at what a wipe of {t} would remove...')
+        try:
+            _, preview = self.quiet(romtools_cmd() + ['wipe', '--target', t, '--plan'] + extra, env=tool_env())
+        finally:
+            self.close_busy()
+        if preview.startswith('Nothing to wipe'):
+            self.message(preview, 'Wipe')
+            return
+        msg = re.sub(r'\r?\n--plan: nothing was deleted\.', '', preview)
+        msg += '\n\nOnly files these tools made are deleted; anything else stays. This cannot be undone. Delete them?'
+        if messagebox.askyesno('Wipe the collection', msg, icon='warning', default='no', parent=self.root):
+            self.start(['wipe', '--target', t, '--force'] + extra, 'Wipe')
+
+    def on_close(self):
+        from tkinter import messagebox
+        if self.runner and self.runner.running:
+            if not messagebox.askyesno('Close', 'A run is still going. Stop it and close?', parent=self.root):
+                return
+            self.runner.kill()
+        self.save_settings()
+        self.root.destroy()
+
+    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>] saves a picture of the window (Windows) and closes it
+    def snapshot(self, spec):
+        parts = spec.split('|')
+        if len(parts) > 1:
+            self.show(parts[1])
+        self.root.update()
+        time.sleep(0.5)
+        self.root.update()
+        x, y, w, h = self.root.winfo_rootx(), self.root.winfo_rooty(), self.root.winfo_width(), self.root.winfo_height()
+        ps = (f"Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap({w}, {h}); $g = [Drawing.Graphics]::FromImage($b); "
+              f"$g.CopyFromScreen({x}, {y}, 0, 0, $b.Size); $b.Save('{parts[0]}')")
+        subprocess.run(['powershell', '-NoProfile', '-Command', ps])
+        self.root.destroy()
+
+    def run(self):
+        spec = os.environ.get('ROMGUI_SNAPSHOT')
+        if spec:
+            self.root.after(800, lambda: self.snapshot(spec))
+        self.root.mainloop()
+
+
+def add_parser(sub):
+    p = sub.add_parser('gui', help='Open the window.', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--create-shortcut', action='store_true', help='Add a launcher for the window, then exit.')
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    if a.create_shortcut:
+        return create_shortcut()
+    try:
+        import tkinter  # noqa: F401
+    except ImportError:
+        raise SystemExit('The window needs tkinter (Debian/Ubuntu: sudo apt install python3-tk; Fedora: sudo dnf install python3-tkinter).')
+    App().run()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(run(argparse.Namespace(create_shortcut=False)))

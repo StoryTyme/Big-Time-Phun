@@ -4,7 +4,10 @@
 
 # Where the downloaded databases are kept: -DatPath, else the folder remembered
 # from an earlier -DatPath (user environment variable ROM_DAT_PATH), else tools\roms\dat
-$DefaultDatDir = Join-Path $PSScriptRoot 'dat'
+# The scripts live in tools\roms\powershell; what both versions share (databases, reports, settings,
+# assets) is one folder up, in tools\roms
+$ToolsRoot = Split-Path $PSScriptRoot -Parent
+$DefaultDatDir = Join-Path $ToolsRoot 'dat'
 $SavedDatDir = [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User')
 $DatDir = $(if ($SavedDatDir) { $SavedDatDir } else { $DefaultDatDir })
 $MaxAgeDays = 30          # No-Intro and genre databases are downloaded again when older (-MaxAgeDays)
@@ -38,7 +41,7 @@ function Set-DatOptions ($Bound) {
 # A shipped database is copied in only when that database is missing, dated as when it was packed
 # (seed-info.txt), so a download replaces it as soon as it is out of date and the internet works.
 # Update-DatSeed.ps1 refreshes the shipped copy from the downloaded one.
-$SeedDir = Join-Path $PSScriptRoot 'dat-seed'
+$SeedDir = Join-Path $ToolsRoot 'dat-seed'
 $SeedRestored = $false
 $DownHosts = @{}          # sites that failed in this run: not asked again
 function Get-DatKey ([string]$RelPath) { $RelPath -replace ' \(\d{8}-\d{6}\)\.dat$', '' }   # No-Intro names carry their date
@@ -96,7 +99,7 @@ function Get-DatArgs {
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
 $ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'PS1', 'PS2', 'DC')
 $SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
-$ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $PSScriptRoot 'extra-dats.txt' })
+$ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $ToolsRoot 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
 # One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE PS2 DC.
@@ -315,8 +318,15 @@ function Move-Article ([string]$Title) {
 #   "The Legend of Zelda - A Link to the Past" / "Legend of Zelda, The - A Link to the Past"
 #   -> "Legend of Zelda - A Link to the Past, The"
 # Any capitalisation; other articles stay in front; a "The" inside the name stays.
+# Spelling fixes for names that come out wrong (regex -> replacement), applied to every title
+$TitleFixes = [ordered]@{
+    '(?i)\bNight Mare Busters\b' = 'Nightmare Busters'
+    '^007 - GoldenEye$' = 'GoldenEye 007'
+    '^Timon and Pumbaa$' = "Timon & Pumbaa's Jungle Games"   # the internal title of a chip dump of it
+}
 function Format-Title ([string]$Title) {
     $t = Move-Article $Title
+    foreach ($f in $TitleFixes.Keys) { $t = $t -replace $f, $TitleFixes[$f] }
     if ($t -match '^(?i:the)\s+(\S.*)$') { $t = "$($Matches[1].Trim()), The" }
     return $t
 }
@@ -367,6 +377,10 @@ function Get-RegionIndex ([string[]]$Regions) {
     }
     return $RegionOrder.Count + $(if (@($Regions).Count) { 0 } else { 1 })
 }
+
+# A sort key that orders text the same way everywhere (case ignored, character by character),
+# for breaking ties: the Python version sorts by the same key
+function Get-OrdinalKey ([string]$Text) { [BitConverter]::ToString([Text.Encoding]::BigEndianUnicode.GetBytes($Text.ToUpperInvariant())) -replace '-', '' }
 
 # A title reduced to letters and digits, for comparing names
 function ConvertTo-Key ([string]$Title) {
@@ -421,7 +435,7 @@ $DropMultiPacks = $false
 # keep-titles.txt (personal, not in git), added to with -KeepTitle. -KeepTitleFile
 # moves it; that choice is remembered (user environment variable ROM_KEEP_TITLES).
 $SavedKeepTitleFile = [Environment]::GetEnvironmentVariable('ROM_KEEP_TITLES', 'User')
-$KeepTitleFile = $(if ($SavedKeepTitleFile) { $SavedKeepTitleFile } else { Join-Path $PSScriptRoot 'keep-titles.txt' })
+$KeepTitleFile = $(if ($SavedKeepTitleFile) { $SavedKeepTitleFile } else { Join-Path $ToolsRoot 'keep-titles.txt' })
 $KeepTitles = @()
 $KeepTitleHeader = @'
 # Your exceptions: games the ROM scripts never leave out for their kind (board,
@@ -584,7 +598,7 @@ $CuratedRoot = if ($env:ROM_TARGET) { $env:ROM_TARGET.TrimEnd('\') } else { 'D:\
 $WorkRoot = if ($env:ROM_WORKSPACE) { $env:ROM_WORKSPACE.TrimEnd('\') } else { 'D:\_rom-cleanup-staging' }
 # Your extra source folders, one "SYS path" per line (Sort-Sources.ps1 records its
 # workspaces here). Clean-Roms.ps1 and Clean-Discs.ps1 read them on every run.
-$SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Join-Path $PSScriptRoot 'sources.txt' }
+$SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Join-Path $ToolsRoot 'sources.txt' }
 function Get-SourceList {
     if (-not (Test-Path -LiteralPath $SourcesFile)) { return @() }
     @(foreach ($l in [IO.File]::ReadAllLines($SourcesFile)) {
@@ -601,32 +615,48 @@ function Set-SourceList ($Entries) {
 # The extra sources of one system that exist
 function Get-ExtraSources ([string]$System) { @(Get-SourceList | Where-Object { $_.System -eq $System -and (Test-Path -LiteralPath $_.Where) } | ForEach-Object { $_.Where }) }
 # Where you put games you acquire from the missing lists: in a folder named after the system
-# ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. -AcquiredPath sets it
-# and is remembered (user environment variable ROM_ACQUIRED). Default: D:\Acquired ROMs
+# ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. One folder or several
+# (separated by ;). -AcquiredPath sets them and is remembered (user environment variable
+# ROM_ACQUIRED). Default: D:\Acquired ROMs. The first one gets new system folders and imported links.
 $DefaultAcquiredRoot = 'D:\Acquired ROMs'
+function Split-Paths ([string[]]$Paths) {
+    $seen = @{}
+    @(foreach ($p in @($Paths | ForEach-Object { "$_" -split ';' })) {
+        $p = $p.Trim().TrimEnd('\', '/')
+        if ($p -and -not $seen.ContainsKey($p.ToLower())) { $seen[$p.ToLower()] = $true; $p }
+    })
+}
 $SavedAcquiredRoot = [Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User')
-$AcquiredRoot = if ($env:ROM_ACQUIRED) { $env:ROM_ACQUIRED.TrimEnd('\') } elseif ($SavedAcquiredRoot) { $SavedAcquiredRoot.TrimEnd('\') } else { $DefaultAcquiredRoot }
+$AcquiredRoots = @(Split-Paths $(if ($env:ROM_ACQUIRED) { $env:ROM_ACQUIRED } elseif ($SavedAcquiredRoot) { $SavedAcquiredRoot } else { $DefaultAcquiredRoot }))
+$AcquiredRoot = $AcquiredRoots[0]
 function Set-AcquiredOption ($Bound) {
     if (-not $Bound['AcquiredPath']) { return }
-    $new = [IO.Path]::GetFullPath($Bound['AcquiredPath']).TrimEnd('\')
-    $null = [IO.Directory]::CreateDirectory($new)
-    if ($new -ne [string][Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User')) {
-        [Environment]::SetEnvironmentVariable('ROM_ACQUIRED', $new, 'User')
-        Write-Host "Acquired games are read from $new from now on (saved as ROM_ACQUIRED)" -ForegroundColor Gray
+    $new = @(Split-Paths $Bound['AcquiredPath'] | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') })
+    if (-not $new.Count) { return }
+    $null = [IO.Directory]::CreateDirectory($new[0])
+    foreach ($p in @($new | Select-Object -Skip 1)) { if (-not (Test-Path -LiteralPath $p)) { Write-Warning "Acquired folder not found (is the drive attached?): $p" } }
+    $text = $new -join ';'
+    if ($text -ne (@(Split-Paths ([string][Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User'))) -join ';')) {
+        [Environment]::SetEnvironmentVariable('ROM_ACQUIRED', $text, 'User')
+        Write-Host "Acquired games are read from $($new -join ', ') from now on (saved as ROM_ACQUIRED)" -ForegroundColor Gray
     }
-    $script:AcquiredRoot = $new; $env:ROM_ACQUIRED = $new   # scripts run from this one use it too
+    $script:AcquiredRoots = $new; $script:AcquiredRoot = $new[0]; $env:ROM_ACQUIRED = $text   # scripts run from this one use it too
 }
-# One system's acquired folder
-function Get-AcquiredFolder ([string]$FolderName) { Join-Path $script:AcquiredRoot $FolderName }
-# Loose files at the top of the acquired folder: cartridge games (64 MB at most, the biggest cartridge)
+# All the acquired folders, for messages
+function Get-AcquiredWhere { $script:AcquiredRoots -join ', ' }
+# One system's folder in every acquired folder
+function Get-AcquiredFolder ([string]$FolderName) { foreach ($r in $script:AcquiredRoots) { Join-Path $r $FolderName } }
+# Loose files at the top of the acquired folders: cartridge games (64 MB at most, the biggest cartridge)
 function Get-LooseAcquired {
-    if (-not (Test-Path -LiteralPath $script:AcquiredRoot)) { return @() }
-    @(Get-ChildItem -LiteralPath $script:AcquiredRoot -File | Where-Object { $_.Length -le 64MB -and $_.Extension -notmatch '^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$' })
+    @(foreach ($r in $script:AcquiredRoots) {
+        if (Test-Path -LiteralPath $r) { Get-ChildItem -LiteralPath $r -File | Where-Object { $_.Length -le 64MB -and $_.Extension -notmatch '^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$' } }
+    })
 }
-# True when a system's acquired folder (or, for cartridge systems, the top of it) holds any file
+# True when a system's acquired folders (or, for cartridge systems, the top of them) hold any file
 function Test-AcquiredFiles ([string]$FolderName, [switch]$Disc) {
-    $own = Get-AcquiredFolder $FolderName
-    if ((Test-Path -LiteralPath $own) -and @(Get-ChildItem -LiteralPath $own -Recurse -File | Select-Object -First 1).Count) { return $true }
+    foreach ($own in @(Get-AcquiredFolder $FolderName)) {
+        if ((Test-Path -LiteralPath $own) -and @(Get-ChildItem -LiteralPath $own -Recurse -File | Select-Object -First 1).Count) { return $true }
+    }
     return (-not $Disc -and @(Get-LooseAcquired).Count -gt 0)
 }
 # Where Get-FreeHomebrew.ps1 saves what it downloads

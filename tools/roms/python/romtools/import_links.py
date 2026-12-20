@@ -1,0 +1,346 @@
+"""import-links: downloads games from links you give and adds them to the collection
+(the Python port of Import-Links.ps1).
+
+Only for files you may download (your own uploads, free homebrew, public domain). Each download is
+unpacked if needed, each game's system worked out (by checksum, else file type), and moved to
+<acquired folder>/<system>/Links <date>/, then added to the curated folder (clean-roms / clean-discs
+in add mode), with cover art and the missing list updated. Links already imported are skipped
+(log: tools/roms/reports/link-imports.csv) unless --force.
+"""
+
+import argparse
+import datetime as dt
+import os
+import re
+import shutil
+import subprocess
+import urllib.parse
+import urllib.request
+import uuid
+import zlib
+
+from . import common as C
+from .common import say, warn
+from .clean_roms import ext_of, leaf, zip_entries
+
+SYSTEMS = {
+    'NES': {'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Ext': r'^\.(nes|fds|unf|unif)$'},
+    'SNES': {'Folder': 'SNES', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Ext': r'^\.(sfc|smc|fig|swc)$'},
+    'GB': {'Folder': 'Game Boy', 'Dats': ['Game Boy (Parent'], 'Ext': r'^\.gb$'},
+    'GBC': {'Folder': 'Game Boy Color', 'Dats': ['Game Boy Color (Parent'], 'Ext': r'^\.gbc$'},
+    'GBA': {'Folder': 'Game Boy Advance', 'Dats': ['Game Boy Advance (Parent'], 'Ext': r'^\.(gba|agb)$'},
+    'MD': {'Folder': 'Mega Drive', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Ext': r'^\.(md|gen|smd|32x)$'},
+    'N64': {'Folder': 'Nintendo 64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Ext': r'^\.(z64|v64|n64)$'},
+    'PCE': {'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Ext': r'^\.(pce|sgx)$'},
+}
+# Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by clean-discs
+DISC_SYSTEMS = {
+    'PS1': {'Folder': 'PlayStation', 'Dat': 'Sony - PlayStation (Redump)'},
+    'PS2': {'Folder': 'PlayStation 2', 'Dat': 'Sony - PlayStation 2 (Redump)'},
+    'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
+}
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd)$', re.I)
+TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$', re.I)
+LOG_COLUMNS = ['Url', 'Time', 'File', 'System', 'Result']
+
+
+def crc(data):
+    return format(zlib.crc32(data) & 0xFFFFFFFF, '08x')
+
+
+def file_crc(path):
+    r = 0
+    with open(path, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            r = zlib.crc32(b, r)
+    return format(r & 0xFFFFFFFF, '08x')
+
+
+def archive_list(path):
+    """{name: (crc, size)} of the files in an archive."""
+    if path.lower().endswith('.zip'):
+        return {n: (c, s) for n, s, c in zip_entries(path)}
+    seven = C.seven_zip()
+    if not seven:
+        raise RuntimeError(f'7-Zip (7z) is needed to look inside {leaf(path)}')
+    out, name, size = {}, None, 0
+    r = subprocess.run([seven, 'l', '-slt', '-ba', path], capture_output=True, text=True, errors='replace')
+    for line in r.stdout.splitlines():
+        m = re.match(r'^Path = (.+)$', line)
+        if m:
+            name, size = m.group(1), 0
+        elif re.match(r'^Size = (\d+)$', line):
+            size = int(line[7:])
+        elif re.match(r'^CRC = (\w+)$', line) and name:
+            out[name] = (line[6:].strip().lower(), size)
+    return out
+
+
+def safe_file_name(name):
+    n = re.sub(r'[\\/:*?"<>|]', '_', name).strip().rstrip('.')
+    return n or 'download.bin'
+
+
+def download_name(resp, link):
+    """A file name for a download: from the server, else from the link."""
+    cd = resp.headers.get('Content-Disposition') or ''
+    m = re.search(r"filename\*=UTF-8''([^;]+)", cd, re.I)
+    if m:
+        return urllib.parse.unquote(m.group(1))
+    m = re.search(r'filename="?([^";]+)"?', cd, re.I)
+    if m:
+        return m.group(1)
+    path = urllib.parse.urlparse(resp.geturl() or link).path
+    return urllib.parse.unquote(path.split('/')[-1]) or 'download.bin'
+
+
+class Importer:
+    def __init__(self, a):
+        self.a = a
+        self.only = (a.only or '').upper()
+        self._crc = self._disc = None
+
+    def crc_index(self):
+        if self._crc is None:
+            C.update_dats()
+            idx = {}
+            for name, s in SYSTEMS.items():
+                for f in [x for x in (C.find_dat(d) for d in s['Dats']) if x] + C.extra_dat_files(name):
+                    for g in C.parse_dat(f).findall('game'):
+                        for rom in g.findall('rom'):
+                            if rom.get('crc'):
+                                idx[f"{rom.get('crc').lower()}:{rom.get('size')}"] = name
+            self._crc = idx
+        return self._crc
+
+    def disc_index(self):
+        if self._disc is None:
+            C.update_dats()
+            idx = {}
+            for name, s in DISC_SYSTEMS.items():
+                for f in [x for x in [C.find_dat(s['Dat'])] if x] + C.extra_dat_files(name):
+                    for g in C.parse_dat(f).findall('game'):
+                        for rom in g.findall('rom'):
+                            if rom.get('crc') and not re.search(r'\.(cue|gdi)$', rom.get('name', ''), re.I):
+                                idx[f"{rom.get('crc').lower()}:{rom.get('size')}"] = name
+            self._disc = idx
+        return self._disc
+
+    def disc_system(self, path):
+        """For a disc download: (system, how); None when it is not one."""
+        if self.only and self.only not in DISC_SYSTEMS:
+            return None
+        ext = ext_of(path).lower()
+        if re.match(r'^\.(zip|7z|rar)$', ext):
+            lst = archive_list(path)
+            exts = [ext_of(n).lower() for n in lst]
+            if not any(DISC_EXT.match(e) for e in exts):
+                return None
+            sums = [f'{c}:{s}' for c, s in lst.values()]
+        elif DISC_EXT.match(ext):
+            exts = [ext]
+            sums = [f'{file_crc(path)}:{os.path.getsize(path)}'] if ext == '.iso' else []
+        else:
+            return None
+        if self.only:
+            return self.only, '--only'
+        idx = self.disc_index()
+        for c in sums:
+            if c in idx:
+                return idx[c], 'checksum'
+        if '.gdi' in exts:
+            return 'DC', 'extension .gdi'
+        return None, 'disc image of unknown system (use --only PS2 or --only DC)'
+
+    def rom_system(self, path):
+        """The system a ROM file belongs to, and how that was decided."""
+        if self.only:
+            return self.only, '--only'
+        idx = self.crc_index()
+        ext = ext_of(path).lower()
+        inner, crcs = path, []
+        if ext == '.zip':
+            lst = archive_list(path)
+            roms = sorted([n for n in lst if not TEXT_EXT.match(ext_of(n).lower())], key=lambda n: -lst[n][1])
+            if roms:
+                inner = roms[0]
+                crcs.append(f'{lst[inner][0]}:{lst[inner][1]}')
+        else:
+            with open(path, 'rb') as f:
+                b = f.read()
+            crcs.append(f'{crc(b)}:{len(b)}')
+            if len(b) > 16 and b[:4] == b'NES\x1a':
+                crcs.append(f'{crc(memoryview(b)[16:])}:{len(b) - 16}')
+            if len(b) % 1024 == 512:
+                crcs.append(f'{crc(memoryview(b)[512:])}:{len(b) - 512}')
+        for c in crcs:
+            if c in idx:
+                return idx[c], 'checksum'
+        ie = ext_of(inner).lower()
+        for name, s in SYSTEMS.items():
+            if re.match(s['Ext'], ie, re.I):
+                return name, f'extension {ie}'
+        if ie == '.bin' and ext != '.zip':
+            with open(path, 'rb') as f:
+                b = f.read(0x110)
+            if len(b) > 0x104 and b[0x100:0x104] == b'SEGA':
+                return 'MD', 'Sega header'
+        return None, 'unknown'
+
+    def expand(self, path, work, depth=0):
+        """The games in a download: the file itself, or what it unpacks to."""
+        ext = ext_of(path).lower()
+        if not re.match(r'^\.(zip|7z|rar)$', ext):
+            return [] if TEXT_EXT.match(ext) else [path]
+        lst = archive_list(path)
+        roms = [n for n in lst if not TEXT_EXT.match(ext_of(n).lower())]
+        if ext == '.zip' and len(roms) == 1 and not re.match(r'^\.(zip|7z|rar)$', ext_of(roms[0]), re.I):
+            return [path]
+        out = os.path.join(work, f'x{depth}-' + os.path.splitext(leaf(path))[0])
+        seven = C.seven_zip()
+        if not seven:
+            raise RuntimeError(f'7-Zip (7z) is needed to unpack {path}')
+        if subprocess.run([seven, 'x', path, f'-o{out}', '-y', '-bso0', '-bsp0']).returncode:
+            raise RuntimeError(f'7-Zip could not unpack {leaf(path)}')
+        found = []
+        for r, _, fs in os.walk(out):
+            for f in sorted(fs):
+                full = os.path.join(r, f)
+                if depth < 2:
+                    found += self.expand(full, work, depth + 1)
+                elif not TEXT_EXT.match(ext_of(f).lower()):
+                    found.append(full)
+        return found
+
+
+def add_parser(sub):
+    p = sub.add_parser('import-links', help='Download games from links you give and add them to the collection.',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--url', action='append', default=[], help='Links (several: repeat, or separate with commas or spaces).')
+    p.add_argument('--url-file', help='A text file of links, one per line (# for notes).')
+    p.add_argument('--only', default='', type=str.upper, choices=[''] + list(SYSTEMS) + list(DISC_SYSTEMS),
+                   help='Every link is a game of this system (skips identifying).')
+    p.add_argument('--plan', action='store_true', help='Download and identify, but move and add nothing.')
+    p.add_argument('--force', action='store_true', help='Import links again even if imported before.')
+    C.add_region_args(p)
+    for flag in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew'):
+        p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
+    C.add_keep_args(p)
+    p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    order = C.apply_region_options(a)
+    staging = os.path.join(C.WORK_ROOT, 'links')
+    log_path = os.path.join(C.REPORT_DIR, 'link-imports.csv')
+    links = []
+    for u in a.url:
+        links += [x.strip() for x in re.split(r'[,\s]+', u) if x.strip()]
+    if a.url_file:
+        if not os.path.exists(a.url_file):
+            raise SystemExit(f'--url-file not found: {a.url_file}')
+        with open(a.url_file, encoding='utf-8-sig') as f:
+            links += [l.strip() for l in f if l.strip() and not l.strip().startswith('#')]
+    if not links:
+        raise SystemExit('No links: give --url and/or --url-file.')
+    for u in links:
+        if not re.match(r'^https?://', u, re.I):
+            raise SystemExit(f'Not a web link: {u}')
+    log = C.read_csv(log_path) if os.path.exists(log_path) else []
+    done = {r['Url'] for r in log if r.get('Result') == 'imported'}
+    imp = Importer(a)
+    batch = 'Links ' + dt.datetime.now().strftime('%Y-%m-%d %H%M%S')
+    placed = {}
+    for n, link in enumerate(links, 1):
+        if not a.force and link in done:
+            say(f'[{n}/{len(links)}] already imported: {link}')
+            continue
+        say(f'[{n}/{len(links)}] {link}')
+        work = os.path.join(staging, uuid.uuid4().hex[:8])
+        C.mkdir(work)
+        entry = {'Url': link, 'Time': dt.datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), 'File': '', 'System': '', 'Result': ''}
+        try:
+            tmp = os.path.join(work, 'download.part')
+            req = urllib.request.Request(link, headers={'User-Agent': 'rom-tools/1.0'})
+            with urllib.request.urlopen(req, timeout=300) as resp, open(tmp, 'wb') as f:
+                shutil.copyfileobj(resp, f)
+                name = safe_file_name(download_name(resp, link))
+                ctype = resp.headers.get('Content-Type') or ''
+            with open(tmp, 'rb') as f:
+                head = f.read(256)
+            if 'text/html' in ctype.lower() and re.search(rb'<(!doctype|html)', head, re.I):
+                raise RuntimeError('the link gave a web page, not a file (it may need a sign-in or a click-through)')
+            file = os.path.join(work, name)
+            os.replace(tmp, file)
+            entry['File'] = name
+            say(f'  downloaded {name} ({os.path.getsize(file) / 1048576:.1f} MB)')
+            disc = imp.disc_system(file)
+            roms = [file] if disc else imp.expand(file, work)
+            if not roms:
+                raise RuntimeError('no ROM inside')
+            here = []
+            for rom in roms:
+                sys_, how = disc if disc else imp.rom_system(rom)
+                lf = leaf(rom)
+                if not sys_:
+                    dest = os.path.join(C.ACQUIRED_ROOT, '_unsorted')
+                    say(f'  ? {lf} : could not tell which system; left in {dest}')
+                else:
+                    folder = (DISC_SYSTEMS.get(sys_) or SYSTEMS[sys_])['Folder']
+                    dest = os.path.join(C.ACQUIRED_ROOT, folder, batch)
+                    say(f'  {lf} -> {sys_} ({how})')
+                    here.append(sys_)
+                if a.plan:
+                    continue
+                C.mkdir(dest)
+                target, k = os.path.join(dest, lf), 2
+                while os.path.exists(target):
+                    target = os.path.join(dest, f'{os.path.splitext(lf)[0]} ({k}){os.path.splitext(lf)[1]}')
+                    k += 1
+                shutil.move(rom, target)
+                if sys_:
+                    placed[sys_] = dest
+            entry['System'] = ' '.join(sorted(set(here)))
+            entry['Result'] = 'planned' if a.plan else 'imported' if here else 'unsorted'
+        except Exception as e:
+            entry['Result'] = f'failed: {e}'
+            warn(f'  {e}')
+        finally:
+            if not a.plan:
+                shutil.rmtree(work, ignore_errors=True)
+        log.append(entry)
+    C.mkdir(os.path.dirname(log_path))
+    C.write_csv(log_path, log, LOG_COLUMNS)
+    if a.plan:
+        say(f'\n--plan: nothing moved or added. Downloads are in {staging}')
+        return 0
+
+    passed = [f'--{f.replace("_", "-")}' for f in ('drop_hacks', 'drop_translations', 'drop_prototypes', 'drop_unlicensed', 'drop_homebrew', 'no_zip') if getattr(a, f)]
+    passed += [f'--drop-{c.lower()}' for c in C.CATEGORIES if getattr(a, f'drop_{c.lower()}')]
+    passed += (['--drop-all'] if a.drop_all else []) + (['--drop-multipacks'] if a.drop_multipacks else [])
+    dat = ['--keep-title-file', C.O.keep_title_file, '--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days), '--extra-dat-file', C.O.extra_dat_file]
+    passed += dat + ['--region-order', ','.join(order)]
+    missing_args = [x for x in passed if x not in ('--drop-hacks', '--drop-translations', '--drop-prototypes', '--no-zip')]
+    for sys_, where in placed.items():
+        say(f'\n=== adding to {sys_}')
+        is_disc = sys_ in DISC_SYSTEMS
+        tool = 'clean-discs' if is_disc else 'clean-roms'
+        curated = os.path.join(C.CURATED_ROOT, (DISC_SYSTEMS.get(sys_) or SYSTEMS[sys_])['Folder'])
+        if not os.path.exists(os.path.join(curated, '_cleanup report.csv')):
+            say(f'  {curated} is not built yet: run romtools {tool} --mode copy --only {sys_} (it reads {where} too)')
+            continue
+        if is_disc:
+            # clean-discs reads <acquired>/<system> every time, so the batch folder is already a source
+            C.run_tool(['clean-discs', '--mode', 'add', '--only', sys_] + [x for x in passed if x not in ('--drop-hacks', '--drop-translations', '--drop-homebrew', '--no-zip')])
+        else:
+            C.run_tool(['clean-roms', '--mode', 'add', '--only', sys_, '--add-source', where] + passed)
+        C.run_tool(['cover-art', '--only', sys_] + dat[2:])
+        C.run_tool(['find-missing', '--only', sys_, '--no-add'] + missing_args)
+        say('  cover art and missing list updated')
+    say(f'\nLog: {log_path}')
+    return 0

@@ -1,0 +1,958 @@
+"""Shared by the ROM tools (the Python port of RomDats.ps1).
+
+Keeps a local copy of the game databases (No-Intro for cartridge systems,
+Redump for disc systems, libretro genre lists), names games, ranks regions,
+applies the category rules and reads the settings and lists the PowerShell
+scripts use, so both versions can work on the same collection.
+
+Matching follows PowerShell: text comparisons ignore case unless noted.
+"""
+
+import csv
+import datetime as _dt
+import io
+import os
+import re
+import shutil
+import sys
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+
+# tools/roms: the databases, reports, exceptions and sources files live here, shared with
+# the PowerShell scripts
+TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+IS_WINDOWS = os.name == 'nt'
+
+I = re.IGNORECASE
+
+
+def warn(msg):
+    print(f'WARNING: {msg}', file=sys.stderr, flush=True)
+
+
+def say(msg=''):
+    print(msg, flush=True)
+
+
+# ------------------------------------------------------------------ remembered settings
+# The PowerShell scripts remember choices (-DatPath, -KeepTitleFile...) as user environment
+# variables. On Windows the Python version reads and writes the same ones; elsewhere they
+# live in ~/.config/romtools/settings.json. A variable set in the environment wins.
+def _config_file():
+    base = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
+    return os.path.join(base, 'romtools', 'settings.json')
+
+
+def get_saved(name):
+    if IS_WINDOWS:
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as k:
+                return winreg.QueryValueEx(k, name)[0] or None
+        except OSError:
+            return None
+    import json
+    try:
+        with open(_config_file(), encoding='utf-8') as f:
+            return json.load(f).get(name) or None
+    except (OSError, ValueError):
+        return None
+
+
+def set_saved(name, value):
+    if IS_WINDOWS:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as k:
+            if value is None:
+                try:
+                    winreg.DeleteValue(k, name)
+                except OSError:
+                    pass
+            else:
+                winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+        return
+    import json
+    path = _config_file()
+    data = {}
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        pass
+    if value is None:
+        data.pop(name, None)
+    else:
+        data[name] = value
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2)
+
+
+def setting(name, default):
+    """The process environment, else the remembered value, else the default."""
+    v = os.environ.get(name) or get_saved(name)
+    return v.rstrip('\\/') if v else default
+
+
+def _default_root(windows_path, other):
+    return windows_path if IS_WINDOWS else os.path.join(os.path.expanduser('~'), 'ROMs', other)
+
+
+# ------------------------------------------------------------------ paths
+DEFAULT_DAT_DIR = os.path.join(TOOLS_DIR, 'dat')
+SEED_DIR = os.path.join(TOOLS_DIR, 'dat-seed')
+REPORT_DIR = os.path.join(TOOLS_DIR, 'reports')
+CURATED_ROOT = setting('ROM_TARGET', _default_root(r'D:\Curated ROMs', 'Curated'))
+WORK_ROOT = setting('ROM_WORKSPACE', r'D:\_rom-cleanup-staging' if IS_WINDOWS else
+                    os.path.join(os.path.expanduser('~'), '.cache', 'romtools', 'staging'))
+SOURCES_FILE = os.environ.get('ROM_SOURCES') or os.path.join(TOOLS_DIR, 'sources.txt')
+
+
+def split_paths(value):
+    """Several folders in one setting or option: separated by ; (options may also be repeated)."""
+    out, seen = [], set()
+    for v in (value if isinstance(value, (list, tuple)) else [value]):
+        for p in str(v or '').split(';'):
+            p = p.strip().rstrip('\\/')
+            if p and os.path.normcase(p) not in seen:
+                seen.add(os.path.normcase(p))
+                out.append(p)
+    return out
+
+
+# Where you put games you acquire: one or more folders (the first gets new system folders and imported links)
+ACQUIRED_ROOTS = split_paths(setting('ROM_ACQUIRED', _default_root(r'D:\Acquired ROMs', 'Acquired')))
+ACQUIRED_ROOT = ACQUIRED_ROOTS[0]
+HOMEBREW_ROOT = _default_root(r'D:\Homebrew Downloads', 'Homebrew Downloads')
+ACQUIRED_COLUMN = 'Manually Acquired'
+
+
+class Options:
+    """What the shared code needs from a script's options (set by apply_* below)."""
+    dat_dir = setting('ROM_DAT_PATH', DEFAULT_DAT_DIR)
+    max_age_days = 30
+    hub_max_age_days = 7
+    refresh_dats = False
+    extra_dat_file = setting('ROM_EXTRA_DATS', os.path.join(TOOLS_DIR, 'extra-dats.txt'))
+    keep_title_file = setting('ROM_KEEP_TITLES', os.path.join(TOOLS_DIR, 'keep-titles.txt'))
+    keep_titles = []
+    drop_categories = []
+    drop_multipacks = False
+    region_order = ['USA', 'Japan', 'Europe']
+
+
+O = Options
+_refreshed = set()        # files already downloaded in this run
+_down_hosts = set()       # sites that failed in this run: not asked again
+_seed_restored = False
+
+
+def genre_dir():
+    return os.path.join(O.dat_dir, 'genre')
+
+
+def mkdir(path):
+    if path:
+        os.makedirs(path, exist_ok=True)
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)).rstrip('\\/') == os.path.normcase(os.path.abspath(b)).rstrip('\\/')
+
+
+def under(path, root):
+    """True when path is inside root (or is root), case ignored on Windows."""
+    p = os.path.normcase(os.path.abspath(path))
+    r = os.path.normcase(os.path.abspath(root)).rstrip('\\/')
+    return p == r or p.startswith(r + os.sep)
+
+
+# ------------------------------------------------------------------ options shared by the scripts
+def add_dat_args(p):
+    p.add_argument('--dat-path', help='Where the downloaded game databases are kept. Remembered.')
+    p.add_argument('--max-age-days', type=int, default=30, help='Download the databases again once older than this (default 30).')
+    p.add_argument('--refresh-dats', action='store_true', help='Download all the databases again now.')
+    p.add_argument('--extra-dat', action='append', default=[], metavar='SYS=LINK',
+                   help='Another game database for a system, e.g. N64=https://example.com/n64.dat. Kept in your extra-databases file.')
+    p.add_argument('--extra-dat-file', help='Your extra-databases file (default tools/roms/extra-dats.txt). Remembered.')
+
+
+def add_keep_args(p):
+    for cat in CATEGORIES:
+        p.add_argument(f'--drop-{cat.lower()}', action='store_true', help=CATEGORY_HELP[cat])
+    p.add_argument('--drop-multipacks', action='store_true', help='Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on their own.')
+    p.add_argument('--drop-all', action='store_true', help='All of the category switches above.')
+    p.add_argument('--keep-title', action='append', default=[], metavar='TITLE',
+                   help='Your own exceptions: games never left out for their kind. Added to your exceptions file.')
+    p.add_argument('--keep-title-file', help='Your exceptions file (default tools/roms/keep-titles.txt). Remembered.')
+
+
+def add_region_args(p):
+    p.add_argument('--region', help='The region whose releases you want most (default USA). Any No-Intro region; PAL = Europe.')
+    p.add_argument('--region-order', help='The whole order, best first, e.g. Europe,USA,Japan.')
+
+
+def split_list(values):
+    out = []
+    for v in values or []:
+        out += [x.strip() for x in str(v).split(',') if x.strip()]
+    return out
+
+
+def apply_dat_options(a):
+    O.max_age_days = a.max_age_days
+    O.refresh_dats = bool(a.refresh_dats)
+    if a.dat_path:
+        new = os.path.abspath(a.dat_path).rstrip('\\/')
+        mkdir(new)
+        if not same_path(new, O.dat_dir) and os.path.isdir(O.dat_dir) and not any(n.startswith('pc - ') and n.endswith('.dat') for n in os.listdir(new)):
+            say(f'Copying the databases from {O.dat_dir} to {new}')
+            shutil.copytree(O.dat_dir, new, dirs_exist_ok=True)
+        if not same_path(new, O.dat_dir):
+            set_saved('ROM_DAT_PATH', new)
+            say(f'Databases are kept in {new} from now on (saved as ROM_DAT_PATH)')
+        O.dat_dir = new
+    apply_extra_dats(a)
+
+
+# ------------------------------------------------------------------ shipped databases (dat-seed)
+def dat_key(rel):
+    return re.sub(r' \(\d{8}-\d{6}\)\.dat$', '', rel, flags=I)
+
+
+def seed_info():
+    info = {}
+    f = os.path.join(SEED_DIR, 'seed-info.txt')
+    if os.path.exists(f):
+        with open(f, encoding='utf-8') as fh:
+            for line in fh:
+                m = re.match(r'^(\d{4}-\d\d-\d\dT\S+)\t(.+)$', line.rstrip('\r\n'))
+                if m:
+                    t = m.group(1).replace('Z', '+00:00')
+                    try:
+                        info[m.group(2).replace('\\', os.sep)] = _dt.datetime.fromisoformat(t)
+                    except ValueError:
+                        pass
+    return info
+
+
+def _walk_files(root, pattern=None):
+    for d, _, files in os.walk(root):
+        for n in files:
+            if pattern is None or re.search(pattern, n, I):
+                yield os.path.join(d, n)
+
+
+def restore_seed_dats():
+    global _seed_restored
+    if _seed_restored or not os.path.isdir(SEED_DIR):
+        return
+    _seed_restored = True
+    root = O.dat_dir.rstrip('\\/')
+    have = set()
+    if os.path.isdir(root):
+        have = {dat_key(os.path.relpath(f, root)).lower() for f in _walk_files(root, r'\.dat$')}
+    info = seed_info()
+    n = 0
+    for f in _walk_files(SEED_DIR, r'\.dat$'):
+        rel = os.path.relpath(f, SEED_DIR)
+        if dat_key(rel).lower() in have:
+            continue
+        to = os.path.join(root, rel)
+        mkdir(os.path.dirname(to))
+        shutil.copyfile(f, to)
+        if rel in info:
+            ts = info[rel].timestamp()
+            os.utime(to, (ts, ts))
+        n += 1
+    if n:
+        when = max(info.values()) if info else None
+        when = f' (packed {when.astimezone().strftime("%Y-%m-%d")})' if when else ''
+        say(f'Using {n} database(s) shipped with the tools{when}; newer ones are downloaded when the internet works.')
+
+
+def _host(url):
+    try:
+        return urllib.parse.urlparse(url).hostname or ''
+    except ValueError:
+        return ''
+
+
+def set_host_down(url):
+    _down_hosts.add(_host(url))
+
+
+def host_down(url):
+    return _host(url) in _down_hosts
+
+
+def file_date(path):
+    return _dt.datetime.fromtimestamp(os.path.getmtime(path)).strftime('%Y-%m-%d') if os.path.exists(path) else ''
+
+
+def stale(path, days):
+    if path in _refreshed:
+        return False
+    if O.refresh_dats:
+        return True
+    if not os.path.exists(path):
+        return True
+    return _dt.datetime.fromtimestamp(os.path.getmtime(path)) < _dt.datetime.now() - _dt.timedelta(days=days)
+
+
+def download(url, to, user_agent='rom-tools/1.0', timeout=120):
+    req = urllib.request.Request(url, headers={'User-Agent': user_agent})
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(to, 'wb') as f:
+        shutil.copyfileobj(r, f)
+
+
+# ------------------------------------------------------------------ databases
+DAT_SOURCE = 'https://github.com/dantob/auto-datfile-generator/releases/download/Daily_Rebuild/no-intro_parent-clone.zip'
+DAT_NAMES = [
+    'Nintendo - Nintendo Entertainment System (Headerless) (Parent',
+    'Nintendo - Super Nintendo Entertainment System (Parent',
+    'Nintendo - Game Boy (Parent',
+    'Nintendo - Game Boy Color (Parent',
+    'Nintendo - Game Boy Advance (Parent',
+    'Sega - Mega Drive - Genesis (Parent',
+    'Sega - 32X (Parent',
+    'Nintendo - Nintendo 64 (BigEndian) (Parent',
+    'NEC - PC Engine - TurboGrafx-16 (Parent',
+    'NEC - PC Engine SuperGrafx (Parent',
+]
+REDUMP_DATS = {
+    'Sony - PlayStation': 'http://redump.org/datfile/psx/',
+    'Sony - PlayStation 2': 'http://redump.org/datfile/ps2/',
+    'Sega - Dreamcast': 'http://redump.org/datfile/dc/',
+}
+GENRE_URL = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/genre/'
+
+
+def update_dats():
+    """Downloads the databases when missing, out of date or --refresh-dats; never fatal when a copy exists."""
+    mkdir(O.dat_dir)
+    restore_seed_dats()
+    update_redump_dats()
+    if 'nointro' in _refreshed:
+        return
+    have = [os.path.join(O.dat_dir, n) for n in os.listdir(O.dat_dir)
+            if n.lower().startswith('pc - ') and n.lower().endswith('.dat') and not re.search(r'\(Redump\)\.dat$', n, I)]
+    limit = _dt.datetime.now() - _dt.timedelta(days=O.max_age_days)
+    fresh = (not O.refresh_dats and len(have) >= len(DAT_NAMES)
+             and not [h for h in have if _dt.datetime.fromtimestamp(os.path.getmtime(h)) < limit])
+    if fresh or (have and host_down(DAT_SOURCE)):
+        return
+    say('Downloading the No-Intro databases (about 100 MB)...')
+    zpath = os.path.join(O.dat_dir, 'download.zip')
+    try:
+        download(DAT_SOURCE, zpath)
+    except Exception as e:
+        set_host_down(DAT_SOURCE)
+        if os.path.exists(zpath):
+            os.remove(zpath)
+        if not have:
+            raise RuntimeError(f'Could not download the No-Intro databases and there is no copy to fall back on (connect to the internet once): {e}')
+        oldest = min(have, key=os.path.getmtime)
+        warn(f'Could not download the No-Intro databases ({e}). Carrying on with the copies you have (oldest from {file_date(oldest)}).')
+        _refreshed.add('nointro')
+        return
+    with zipfile.ZipFile(zpath) as z:
+        for name in DAT_NAMES:
+            entry = next((i for i in z.infolist() if os.path.basename(i.filename).startswith(name)), None)
+            if not entry:
+                warn(f'Not in the download: {name}')
+                continue
+            for old in os.listdir(O.dat_dir):
+                if old.lower().startswith(f'pc - {name}'.lower()):
+                    os.remove(os.path.join(O.dat_dir, old))
+            with z.open(entry) as src, open(os.path.join(O.dat_dir, 'pc - ' + os.path.basename(entry.filename)), 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+    os.remove(zpath)
+    _refreshed.add('nointro')
+
+
+def update_redump_dats():
+    for name, url in REDUMP_DATS.items():
+        path = os.path.join(O.dat_dir, f'pc - {name} (Redump).dat')
+        if not stale(path, O.max_age_days):
+            continue
+        if host_down(url) and os.path.exists(path):
+            continue
+        say(f'Downloading the Redump database for {name}...')
+        tmp = os.path.join(O.dat_dir, 'redump-download.zip')
+        try:
+            download(url, tmp)
+            with zipfile.ZipFile(tmp) as z:
+                e = next(i for i in z.infolist() if i.filename.lower().endswith('.dat'))
+                text = z.read(e).decode('utf-8', 'replace')
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(re.sub(r'<!DOCTYPE[^>]*>', '', text, flags=I))
+            _refreshed.add(path)
+        except Exception as e:
+            set_host_down(url)
+            kept = f' Carrying on with the copy from {file_date(path)}.' if os.path.exists(path) else ''
+            warn(f'Could not download the Redump database for {name}: {e}.{kept}')
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+
+def find_dat(name_start):
+    if os.path.isdir(O.dat_dir):
+        for n in sorted(os.listdir(O.dat_dir)):
+            if n.lower().startswith('pc - ') and name_start.lower() in n.lower():
+                return os.path.join(O.dat_dir, n)
+    return None
+
+
+def parse_dat(path):
+    """The <game> elements of a Logiqx XML database."""
+    with open(path, 'rb') as f:
+        data = f.read()
+    data = re.sub(rb'<!DOCTYPE[^>]*>', b'', data, count=1)
+    return ET.fromstring(data)
+
+
+def read_dat_games(name_start):
+    """One database's games: dicts with Name, Parent, Title, Regions, Roms, Category."""
+    file = find_dat(name_start)
+    if not file:
+        raise RuntimeError(f"No database for '{name_start}' in {O.dat_dir}")
+    root = parse_dat(file)
+    games = root.findall('game')
+    clones = any(g.get('cloneof') for g in games)
+    out = []
+    for g in games:
+        name = g.get('name', '')
+        m = re.match(r'^[^(]*\(([^)]+)\)', name)
+        regions = re.split(r',\s*', m.group(1)) if m else []
+        title = re.sub(r'\s*\(.*$', '', name).strip()
+        cat = g.findtext('category') or ''
+        out.append({'Name': name, 'Parent': g.get('cloneof') or (name if clones else title), 'Title': title,
+                    'Regions': regions, 'Roms': [r.attrib for r in g.findall('rom')], 'Category': cat})
+    return out
+
+
+# ------------------------------------------------------------------ your extra databases
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'PS1', 'PS2', 'DC']
+EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE PS2 DC.
+# Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
+# Redump, TOSEC or a translation group. Links are downloaded to
+# <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
+#   N64 https://example.com/my-n64-homebrew.dat
+#   SNES D:\\DATs\\SNES translations.xml
+# Add lines here, or run a script with -ExtraDat "N64=https://...".
+# This file is yours: it is listed in .gitignore and never committed.
+
+"""
+
+
+def apply_extra_dats(a):
+    if getattr(a, 'extra_dat_file', None):
+        new = os.path.abspath(a.extra_dat_file)
+        if not same_path(new, O.extra_dat_file):
+            set_saved('ROM_EXTRA_DATS', new)
+            say(f'Extra databases are listed in {new} from now on (saved as ROM_EXTRA_DATS)')
+        O.extra_dat_file = new
+    if not os.path.exists(O.extra_dat_file):
+        mkdir(os.path.dirname(O.extra_dat_file))
+        with open(O.extra_dat_file, 'w', encoding='utf-8', newline='\r\n') as f:
+            f.write(EXTRA_DAT_HEADER)
+    have = extra_dat_list()
+    for e in getattr(a, 'extra_dat', []) or []:
+        m = re.match(r'^\s*(\w+)\s*[=\s]\s*(.+?)\s*$', e)
+        if not m or m.group(1).upper() not in EXTRA_SYSTEMS:
+            raise SystemExit(f'--extra-dat: use <system>=<link or path>, e.g. N64=https://example.com/n64.dat. Systems: {" ".join(EXTRA_SYSTEMS)}')
+        sys_, where = m.group(1).upper(), m.group(2)
+        if any(h[0] == sys_ and h[1] == where for h in have):
+            continue
+        with open(O.extra_dat_file, 'a', encoding='utf-8', newline='') as f:
+            f.write(f'{sys_} {where}\r\n')
+        say(f'Added to your extra databases: {sys_} {where}')
+
+
+def extra_dat_list():
+    out = []
+    if not os.path.exists(O.extra_dat_file):
+        return out
+    with open(O.extra_dat_file, encoding='utf-8-sig') as f:
+        for line in f:
+            t = line.strip()
+            if not t or t.startswith('#'):
+                continue
+            m = re.match(r'^(\w+)\s+(.+)$', t)
+            if m and m.group(1).upper() in EXTRA_SYSTEMS:
+                out.append((m.group(1).upper(), m.group(2).strip()))
+            else:
+                warn(f'extra-dats.txt: not understood: {t}')
+    return out
+
+
+def extra_dat_files(system):
+    d = os.path.join(O.dat_dir, 'extra', system)
+    files = []
+    for sys_, where in extra_dat_list():
+        if sys_ != system:
+            continue
+        if re.match(r'^https?://', where, I):
+            leaf = re.sub(r'[\\/:*?"<>|]', '_', urllib.parse.unquote(urllib.parse.urlparse(where).path.split('/')[-1])) or 'database.dat'
+            mkdir(d)
+            marker = os.path.join(d, f'.from-{leaf}.txt')
+            if stale(marker, O.max_age_days):
+                try:
+                    tmp = os.path.join(d, leaf + '.part')
+                    download(where, tmp)
+                    if leaf.lower().endswith('.zip'):
+                        with zipfile.ZipFile(tmp) as z:
+                            for en in z.infolist():
+                                if re.search(r'\.(dat|xml)$', en.filename, I):
+                                    with z.open(en) as s, open(os.path.join(d, os.path.basename(en.filename)), 'wb') as t:
+                                        shutil.copyfileobj(s, t)
+                        os.remove(tmp)
+                    else:
+                        os.replace(tmp, os.path.join(d, leaf))
+                    with open(marker, 'w', encoding='utf-8') as f:
+                        f.write(where)
+                    _refreshed.add(marker)
+                    say(f'Downloaded extra database for {system}: {leaf}')
+                except Exception as e:
+                    warn(f'Could not download extra database {where}: {e}')
+        elif os.path.isdir(where):
+            files += [os.path.join(where, n) for n in sorted(os.listdir(where)) if re.search(r'\.(dat|xml)$', n, I)]
+        elif os.path.exists(where):
+            files.append(where)
+        else:
+            warn(f'Extra database not found: {where}')
+    if os.path.isdir(d):
+        files += [os.path.join(d, n) for n in sorted(os.listdir(d)) if re.search(r'\.(dat|xml)$', n, I) and os.path.isfile(os.path.join(d, n))]
+    return files
+
+
+# ------------------------------------------------------------------ names
+_ARTICLES = r'(The|A|An|Le|La|Les|Die|Der|Das|El|Los|Las|Il|De)'
+
+
+def move_article(title):
+    """'Legend of Zelda, The - X' and 'Legend of Zelda - X, The' -> 'The Legend of Zelda - X' (for matching)."""
+    t = re.sub(r'\s+', ' ', title or '').strip()
+    parts = t.split(' - ', 1)
+    m = re.match(r'^(.*?)\s*,\s*' + _ARTICLES + r'$', parts[0], I)
+    if m:
+        parts[0] = f'{m.group(2)} {m.group(1)}'
+        return ' - '.join(parts)
+    if len(parts) > 1:
+        m = re.match(r'^(.*?)\s*,\s*(The)$', t, I)
+        if m:
+            return f'{m.group(2)} {m.group(1)}'
+    return t
+
+
+# Spelling fixes for names that come out wrong (regex -> replacement), applied to every title
+TITLE_FIXES = [
+    (r'\bNight Mare Busters\b', 'Nightmare Busters'),
+    (r'^007 - GoldenEye$', 'GoldenEye 007'),
+    (r'^Timon and Pumbaa$', "Timon & Pumbaa's Jungle Games"),   # the internal title of a chip dump of it
+]
+
+
+def format_title(title):
+    """Our names: a leading 'The' goes to the very end: 'Legend of Zelda - A Link to the Past, The'."""
+    t = move_article(title)
+    for pat, rep in TITLE_FIXES:
+        t = re.sub(pat, rep, t, flags=I)
+    m = re.match(r'^the\s+(\S.*)$', t, I)
+    if m:
+        t = f'{m.group(1).strip()}, The'
+    return t
+
+
+def to_key(title):
+    """A title reduced to letters and digits, for comparing names."""
+    t = move_article(title)
+    return re.sub(r'[\W_]', '', t.replace('&', 'and')).lower()
+
+
+# ------------------------------------------------------------------ regions
+PAL_COUNTRIES = ('Europe|Australia|Germany|France|Spain|Italy|UK|United Kingdom|Sweden|Netherlands|Scandinavia|Denmark|Finland|'
+                 'Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand|Russia')
+KNOWN_REGIONS = list(dict.fromkeys(['USA', 'World', 'Canada', 'Japan', 'Asia', 'Korea', 'China', 'Taiwan', 'Hong Kong', 'Brazil', 'Mexico',
+                                    'Latin America', 'Argentina', 'India', 'South Africa', 'Israel', 'Turkey'] + PAL_COUNTRIES.split('|')))
+DEFAULT_REGION_ORDER = ['USA', 'Japan', 'Europe']
+_PAL_RE = re.compile(r'^(' + PAL_COUNTRIES + r')$', I)
+
+
+def _fix_region(r):
+    r = str(r).strip()
+    r = re.sub(r'^(PAL|EU|EUR)$', 'Europe', r, flags=I)
+    r = re.sub(r'^(US|U\.S\.|U\.S\.A\.|America)$', 'USA', r, flags=I)
+    r = re.sub(r'^(JP|JPN)$', 'Japan', r, flags=I)
+    for k in KNOWN_REGIONS:
+        if k.lower() == r.lower():
+            return k
+    raise SystemExit(f"Unknown region '{r}'. Use any of: {', '.join(KNOWN_REGIONS)} (PAL = Europe).")
+
+
+def apply_region_options(a):
+    order = [_fix_region(x) for x in split_list([a.region_order])] if getattr(a, 'region_order', None) else list(DEFAULT_REGION_ORDER)
+    if getattr(a, 'region', None):
+        first = _fix_region(a.region)
+        if a.region_order:
+            rest = order
+        elif first != 'Europe' and _PAL_RE.match(first):
+            rest = ['Europe', 'USA', 'Japan']
+        else:
+            rest = DEFAULT_REGION_ORDER
+        order = [first] + [r for r in rest if r != first]
+    O.region_order = list(dict.fromkeys(order))
+    return O.region_order
+
+
+def region_token(regions, token):
+    if token == 'USA':
+        return any(re.match(r'^(USA|World|Canada)$', r, I) for r in regions)
+    if token == 'Europe':
+        return any(_PAL_RE.match(r) for r in regions)
+    return any(r.lower() == token.lower() for r in regions)
+
+
+def region_index(regions):
+    """Lower is better, following the region order; regions not in it come after, unknown last."""
+    regions = list(regions or [])
+    for i, tok in enumerate(O.region_order):
+        if region_token(regions, tok):
+            if tok == 'USA' and not any(re.match(r'^(USA|World)$', r, I) for r in regions):
+                return i + 0.5   # Canada only
+            return i
+    return len(O.region_order) + (0 if regions else 1)
+
+
+# ------------------------------------------------------------------ categories (the -Drop switches)
+_SPORTS_KEEP = [
+    'Mario (Golf|Tennis|Power Tennis|Strikers|Hoops|Superstar Baseball|Sports Mix)', 'NFL Blitz', 'NBA Jam', 'Hang Time', 'NBA Hoopz', 'NBA Show ?Time', 'NHL Hitz', 'MLB SlugFest',
+    'Arch Rivals', 'Barkley Shut Up', 'Bill Laimbeer', 'Pigskin Footbrawl', 'Mutant League', 'Speedball',
+    'Cyberball', 'Base Wars', 'Super Baseball 2020', 'KlashBall', 'Space Football', 'Powerball',
+    'Super High Impact', 'Hit the Ice', 'Punch-Out', 'Ready 2 Rumble', 'Punch King', 'Slam ?Masters',
+    'WrestleMania - The Arcade Game', 'Kinnikuman', r'M\.U\.S\.C\.L\.E', 'Captain Tsubasa', 'Kunio', 'Nekketsu',
+    "Crash 'n' the Boys", 'Nintendo World Cup', 'Dodge ?Ball', 'Dodge League', 'Dodge Danpei', 'Battle Soccer', 'Ultra League',
+    'Kyuukai Douchuuki', r'Baseball Simulator 1\.000', 'Ultra Baseball', 'Mega Man Soccer', 'Looney Tunes B-Ball',
+    'Tiny Toon', 'Snoopy', 'Disney Sports', 'Backyard', 'Sesame Street Sports', 'Rocket Power', 'Berenstain Bears',
+    'Sanrio Cup', 'Heisei Inu Monogatari', 'Zany Golf', 'Itchy & Scratchy', "Kirby's Dream Course", 'Penguin',
+    'Shufflepuck', 'Elf Bowling', 'Caveman Games', 'Alien Olympics', 'Aquatic Games', 'Quidditch',
+    'American Gladiators', 'GUTS', 'SSX', "Skitchin'", 'Barbie',
+    'Paperboy', "Toobin'", 'Pirates!', 'Jet Grind Radio', 'Over the Hedge', 'Metro-Cross', 'Rollergames',
+]
+CATEGORIES = {
+    'Board': {'Genres': ['Board', 'Card', 'Gambling'],
+              'Tags': ['board', 'board game', 'card game', 'cards', 'chess', 'casino', 'gambling', 'mahjong', 'solitaire'],
+              'Words': 'mah-?jongg?|shogi|chess|igo|othello|reversi|backgammon|checkers|draughts|solitaire|poker|blackjack|casino|bingo|monopoly|scrabble|boggle|yahtzee|battleship|cluedo|hanafuda|koi-?koi|pachinko|pachi-?slot|pachislot|slots?|dominoe?s|uno|parcheesi|ludo|connect four|sugoroku|renju|gomoku'},
+    'Puzzle': {'Genres': ['Puzzle', 'Thinking'], 'Tags': ['puzzle', 'sudoku', 'word game'],
+               'Words': 'sudoku|crosswords?|cross words?|picross|nonograms?|illust ?logic|word search|puzzles?|tangram|jigsaw|hangman|tower of hanoi'},
+    'Quiz': {'Genres': ['Quiz'], 'Tags': ['quiz', 'trivia'], 'Words': 'trivial|trivia|quiz|jeopardy!?|wheel of fortune'},
+    'Racing': {'Genres': ['Racing'], 'Tags': ['racing'], 'Words': 'racing|racer|rally|grand prix|nascar|motocross|drag race'},
+    'Educational': {'Genres': ['Educational'], 'Tags': ['educational', 'education'],
+                    'Words': 'learn|learning|alphabet|ABCs?|math|spelling|typing|phonics|preschool|educational|lessons?|tutor|flash ?cards?|vocabulary|geography'},
+    'Sports': {'Genres': ['Sports', 'Hunting and Fishing', 'Sports with Animals'], 'Tags': ['sports', 'sport', 'fishing'],
+               'Words': 'baseball|football|soccer|basketball|hoops|tennis|golf|hockey|bowling|boxing|wrestling|wrestle|volleyball|fishing|skateboard(ing)?|snowboard(ing)?|skiing|cricket|rugby|NBA|NFL|NHL|MLB|NCAA|FIFA|billiards|snooker|darts|olympics?|decathlon|track & field|surfing|BMX|yakyuu|oozumou|keiba|jockey',
+               'Keep': r'\b(' + '|'.join(_SPORTS_KEEP) + ')'},
+}
+CATEGORY_HELP = {
+    'Board': 'Leave out board, card and casino games (mahjong, chess, poker, pachinko...).',
+    'Puzzle': 'Leave out puzzle games (Tetris-style, sudoku, picross, crosswords...).',
+    'Quiz': 'Leave out quiz and trivia games (Jeopardy!, Wheel of Fortune...).',
+    'Racing': 'Leave out racing games. Kart and combat racers (Mario Kart, F-Zero, Road Rash...) stay.',
+    'Educational': 'Leave out learning games. Art tools (Mario Paint, Art Alive...), Rex Ronan and Bronkie stay.',
+    'Sports': 'Leave out sports games, fishing and hunting included. Arcade, fantasy and character sports stay.',
+}
+# Kept anyway: action games filed under Puzzle, and kart and combat racers
+_NOT_BOARD = [
+    'Bomberman', 'Pac-Man 2', r'Mario vs\. Donkey Kong', 'Altered Space', 'Rally-X', 'Jackal', 'City Connection',
+    'Oratorio Tangram', 'Happy Lesson', 'Typing of the Dead', 'Immortal Grand Prix',
+    'Blast Corps', 'Duck Dodgers', 'Rampage', 'Shadowgate', r'S\.C\.A\.R\.S', 'South Park Rally',
+    'New Ghostbusters', 'Vice - Project Doom', 'The Terminator', 'Terminator, The', 'Vortex', 'Grand Theft Auto', 'Driver', 'Driv3r',
+    'Jungle Book', 'Defender', 'Frogger', 'Namco Museum', 'Bonkers', 'Combat Aces', 'Gunship', 'Madou Monogatari', 'Busytown',
+    'Paint', 'Art Alive', 'Art Tool', 'Animation Factory', 'Creativity Studio', 'Color a Dinosaur', 'Videomation', 'Kid Pix', 'Doodle', 'Drawing',
+    'Rex Ronan', 'Bronkie',
+    'F-Zero', 'Kart', 'Krazy Racers', 'Sonic Drift', 'Biker Mice', "Rock ?'?N'? ?Roll Racing", 'Road Rash', 'Street Racer',
+    'Death Race', 'Death Rally', 'Mad Max', r'R\.? ?C\.? Pro-Am', 'Championship Pro-Am', 'Wacky Races', 'Battle ?Cars',
+    'Combat Cars', 'Battle Racers', 'Battle Cross', 'Battle Mobile', 'Spy Hunter', 'Outlander', 'Cyber-?Cross',
+    'Chocobo Racing', 'Mashed', 'Knight Rider', 'Cobra Triangle', "Bump 'n' Jump", 'RoadBlasters', 'Mach Rider',
+    'Super Cars', 'Galaxy ?5000', 'Hashire Hebereke', 'Top Gear 3000', r'Chase H\.?Q', 'Carmageddon', 'Vigilante 8',
+    'Toy Story Racer', 'Nicktoons Racing', 'Looney Tunes Racing', 'Magical Racing Tour', 'Woody Woodpecker Racing',
+    "Mickey's Speedway", "Mickey's Racing Adventure", 'LEGO Racers', 'Antz', 'Armada', 'Car Battler', 'Banjo-Pilot',
+    'Cartoon Network Speedway', 'Digimon Racing', 'Gadget Racers', 'Demon Driver', 'Monster Jam', 'Starsky',
+    'Racing Gears', 'Karnaaj', 'Velocity X', 'BC Racers', 'Metal Fangs', 'Bimini Run', 'Uchuu Race', 'Turbo Toons',
+]
+NOT_BOARD_WORDS = r'\b(' + '|'.join(_NOT_BOARD) + r')\b'
+_not_board_re = re.compile(NOT_BOARD_WORDS, I)
+_WORD = r'(?<![^\W_])'      # not after a letter or digit
+_WORD_END = r'(?![^\W_])'   # not before one
+
+KEEP_TITLE_HEADER = """# Your exceptions: games the ROM scripts never leave out for their kind (board,
+# card, puzzle, quiz, racing, educational, sports, multi-pack).
+#
+# One title per line, case ignored, matched as whole words anywhere in a game's
+# name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. Lines starting with # are
+# notes. Add to it here, or run any script with -KeepTitle "Name","Other name".
+#
+# This file is yours: it is listed in .gitignore and never committed.
+
+"""
+
+
+def apply_keep_options(a):
+    """--keep-title / --keep-title-file and the --drop-<category> switches."""
+    global _not_board_re
+    if getattr(a, 'keep_title_file', None):
+        new = os.path.abspath(a.keep_title_file)
+        if not same_path(new, O.keep_title_file):
+            set_saved('ROM_KEEP_TITLES', new)
+            say(f'Exceptions are kept in {new} from now on (saved as ROM_KEEP_TITLES)')
+        O.keep_title_file = new
+    if not os.path.exists(O.keep_title_file):
+        mkdir(os.path.dirname(O.keep_title_file))
+        with open(O.keep_title_file, 'w', encoding='utf-8', newline='\r\n') as f:
+            f.write(KEEP_TITLE_HEADER)
+        say(f'Created your exceptions file: {O.keep_title_file}')
+    titles = []
+    with open(O.keep_title_file, encoding='utf-8-sig') as f:
+        for line in f:
+            t = line.strip()
+            if t and not t.startswith('#'):
+                titles.append(t)
+    for t in split_list(getattr(a, 'keep_title', [])):
+        if t in titles:
+            continue
+        with open(O.keep_title_file, 'a', encoding='utf-8', newline='') as f:
+            f.write(t + '\r\n')
+        titles.append(t)
+        say(f'Added to your exceptions: {t}')
+    O.keep_titles = titles
+    pat = NOT_BOARD_WORDS
+    if titles:
+        pat += '|' + _WORD + '(' + '|'.join(re.escape(t) for t in titles) + ')' + _WORD_END
+    _not_board_re = re.compile(pat, I)
+    drop_all = bool(getattr(a, 'drop_all', False))
+    O.drop_categories = [c for c in CATEGORIES if drop_all or getattr(a, f'drop_{c.lower()}', False)]
+    O.drop_multipacks = drop_all or bool(getattr(a, 'drop_multipacks', False))
+
+
+def keep_title(title):
+    """True when a title is on your exceptions list."""
+    return any(re.search(_WORD + re.escape(t) + _WORD_END, title or '', I) for t in O.keep_titles)
+
+
+def read_genres(files):
+    """{'ByName': name -> genre, 'ByKey': title key -> genre} from libretro's genre lists."""
+    by_name, by_key = {}, {}
+    restore_seed_dats()
+    for f in files:
+        path = os.path.join(genre_dir(), f + '.dat')
+        if stale(path, O.max_age_days) and not (host_down(GENRE_URL) and os.path.exists(path)):
+            mkdir(genre_dir())
+            tmp = path + '.download'
+            try:
+                download(GENRE_URL + urllib.parse.quote(f) + '.dat', tmp)
+                os.replace(tmp, path)
+                _refreshed.add(path)
+            except Exception as e:
+                set_host_down(GENRE_URL)
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                kept = f' Carrying on with the copy from {file_date(path)}.' if os.path.exists(path) else ''
+                warn(f'Could not download genres for {f}: {e}.{kept}')
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            text = fh.read()
+        for m in re.finditer(r'comment "((?:[^"\\]|\\.)*)"\s*\r?\n\s*genre "([^"]*)"', text):
+            name, genre = m.group(1), m.group(2)
+            by_name[name.lower()] = genre
+            by_key.setdefault(to_key(re.sub(r'\s*[\(\[].*$', '', name)), genre)
+    return {'ByName': by_name, 'ByKey': by_key}
+
+
+def pack_contents(title):
+    """'2 Games in 1 - Sonic Advance + ChuChu Rocket!' -> its games; none if it doesn't say."""
+    if not re.search(r' \+ ', title, I) or re.search(r'^Sonic (&|and) Knuckles \+', title, I):
+        return []
+    t = re.sub(r'^.*?\b(\d+|Two|Double|Twin|Combo|Dual|Mega|Super)\b[^-]*?\b(in ?1|in One!?|Pack|Games?)\b[^-]*? - ', '', title, flags=I)
+    parts = [p.strip() for p in re.split(r' \+ ', t) if p.strip()]
+    if keep_title(title) and not [p for p in parts if keep_title(p)]:
+        return []
+    return parts
+
+
+def board_reason(genres, names, title):
+    """Why a game is left out, e.g. 'racing (genre: Racing)', or None to keep it."""
+    if _not_board_re.search(title or ''):
+        return None
+    genre = next((genres['ByName'].get(n.lower()) for n in names if n and genres['ByName'].get(n.lower())), None)
+    if not genre:
+        genre = genres['ByKey'].get(to_key(title))
+    for cat in O.drop_categories:
+        c = CATEGORIES[cat]
+        if c.get('Keep') and re.search(c['Keep'], title, I):
+            continue
+        if genre:
+            if any(g.lower() == genre.lower() for g in c['Genres']):
+                return f'{cat.lower()} (genre: {genre})'
+        else:
+            m = re.search(r'\b(' + c['Words'] + r')\b', title, I)
+            if m:
+                return f'{cat.lower()} (title: {m.group(0)})'
+    return None
+
+
+def tag_reason(tags, title):
+    if _not_board_re.search(title or ''):
+        return None
+    for cat in O.drop_categories:
+        c = CATEGORIES[cat]
+        if c.get('Keep') and re.search(c['Keep'], title, I):
+            continue
+        t = [x for x in tags if x.lower() in c['Tags']]
+        if t:
+            return f'{cat.lower()} (tag: {t[0]})'
+    return None
+
+
+# ------------------------------------------------------------------ sources and the acquired folder
+def source_list():
+    out = []
+    if os.path.exists(SOURCES_FILE):
+        with open(SOURCES_FILE, encoding='utf-8-sig') as f:
+            for line in f:
+                t = line.strip()
+                m = re.match(r'^(\S+)\s+(.+)$', t)
+                if t and not t.startswith('#') and m:
+                    out.append((m.group(1).upper(), m.group(2).strip()))
+    return out
+
+
+def write_source_list(entries):
+    lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE PS1 PS2 DC. Sort-Sources.ps1 adds its workspaces here.']
+    lines += [f'{s} {w}' for s, w in entries]
+    with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('\n'.join(lines) + '\n')
+
+
+def extra_sources(system):
+    return [w for s, w in source_list() if s == system and os.path.exists(w)]
+
+
+def apply_acquired_option(a):
+    """--acquired-path: one or more folders (repeated, or separated by ;), remembered as ROM_ACQUIRED."""
+    global ACQUIRED_ROOT, ACQUIRED_ROOTS
+    new = [os.path.abspath(p).rstrip('\\/') for p in split_paths(getattr(a, 'acquired_path', None))]
+    if not new:
+        return
+    mkdir(new[0])
+    for p in new[1:]:
+        if not os.path.isdir(p):
+            warn(f'Acquired folder not found (is the drive attached?): {p}')
+    saved = split_paths(get_saved('ROM_ACQUIRED'))
+    if [os.path.normcase(p) for p in saved] != [os.path.normcase(p) for p in new]:
+        set_saved('ROM_ACQUIRED', ';'.join(new))
+        say(f"Acquired games are read from {', '.join(new)} from now on (saved as ROM_ACQUIRED)")
+    ACQUIRED_ROOTS, ACQUIRED_ROOT = new, new[0]
+    os.environ['ROM_ACQUIRED'] = ';'.join(new)      # scripts run from this one use it too
+
+
+def acquired_folder(folder_name):
+    """One system's folder in the first acquired folder (where new folders are made)."""
+    return os.path.join(ACQUIRED_ROOT, folder_name)
+
+
+def acquired_folders(folder_name):
+    """One system's folder in every acquired folder."""
+    return [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS]
+
+
+def acquired_where():
+    return ', '.join(ACQUIRED_ROOTS)
+
+
+_NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
+
+
+def loose_acquired():
+    """Loose files at the top of the acquired folders (cartridge games, 64 MB at most)."""
+    out = []
+    for root in ACQUIRED_ROOTS:
+        if not os.path.isdir(root):
+            continue
+        for n in sorted(os.listdir(root)):
+            p = os.path.join(root, n)
+            if os.path.isfile(p) and os.path.getsize(p) <= 64 * 1024 * 1024 and not _NOT_GAME_FILES.match(os.path.splitext(n)[1]):
+                out.append(p)
+    return out
+
+
+def has_acquired_files(folder_name, disc=False):
+    for own in acquired_folders(folder_name):
+        if os.path.isdir(own) and next(_walk_files(own), None):
+            return True
+    return not disc and bool(loose_acquired())
+
+
+# ------------------------------------------------------------------ CSV files (as PowerShell writes them)
+def read_any_csv(path):
+    """A CSV that a spreadsheet may have re-saved with ; or tabs between fields: (rows, delimiter)."""
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        text = f.read()
+    first = text.split('\n', 1)[0]
+    delim = ','
+    for d in (';', '\t'):
+        if len(first.split(d)) > len(first.split(delim)):
+            delim = d
+    return list(csv.DictReader(io.StringIO(text), delimiter=delim)), delim
+
+
+def read_csv(path):
+    return read_any_csv(path)[0]
+
+
+def write_csv(path, rows, columns, delimiter=',', append=False):
+    """Like Export-Csv: UTF-8 with BOM, every field quoted, CRLF."""
+    exists = append and os.path.exists(path) and os.path.getsize(path) > 0
+    mode = 'a' if exists else 'w'
+    with open(path, mode, encoding='utf-8' if exists else 'utf-8-sig', newline='') as f:
+        w = csv.writer(f, delimiter=delimiter, quoting=csv.QUOTE_ALL, lineterminator='\r\n')
+        if not exists:
+            w.writerow(columns)
+        for r in rows:
+            w.writerow(['' if r.get(c) is None else r.get(c) for c in columns])
+
+
+def acquired_names(path):
+    """No-Intro names of the rows marked acquired (X) in a '_missing games.csv'."""
+    if not os.path.exists(path):
+        return []
+    return [r.get('No-Intro name', '') for r in read_any_csv(path)[0] if re.match(r'^\s*x\s*$', r.get(ACQUIRED_COLUMN) or '', I)]
+
+
+# ------------------------------------------------------------------ 7-Zip
+def seven_zip():
+    for c in ('7z', '7zz', '7za'):
+        p = shutil.which(c)
+        if p:
+            return p
+    if IS_WINDOWS:
+        p = os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), '7-Zip', '7z.exe')
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def run_tool(args):
+    """Another romtools command, in a process of its own (as the PowerShell scripts run each other)."""
+    import subprocess
+    pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ)
+    env['PYTHONPATH'] = pkg_parent + (os.pathsep + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+    env['PYTHONUNBUFFERED'] = '1'
+    return subprocess.run([sys.executable, '-m', 'romtools'] + [str(x) for x in args], env=env).returncode

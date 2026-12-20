@@ -64,7 +64,8 @@
     folder named after the system (e.g. "Game Boy"), or loose at the top.
     With -Mode Add, every game in it that the collection doesn't have is added,
     marked X or not. Remembered for later runs of every script (user
-    environment variable ROM_ACQUIRED). Default: D:\Acquired ROMs.
+    environment variable ROM_ACQUIRED). Default: D:\Acquired ROMs. Several folders: give
+    them all (comma-separated, or one string separated by ;).
 
 .PARAMETER QuickAdd
     With -Mode Add: look only in the acquired folder (see -AcquiredPath), not
@@ -146,6 +147,10 @@
     Copy unzipped ROMs as they are instead of zipping them. (Messy zips are
     still rewritten as clean zips.)
 
+.PARAMETER NoCache
+    Read every file again instead of using the fingerprints saved by earlier
+    runs (tools\roms\reports\fingerprints.tsv). They are saved afresh.
+
 .PARAMETER DatPath
     Folder for the downloaded game databases (No-Intro, genres, Homebrew Hub).
     Remembered for later runs of every script (user environment variable
@@ -188,13 +193,13 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string]$AcquiredPath, [switch]$QuickAdd,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll,
-    [switch]$NoZip,
+    [switch]$NoZip, [switch]$NoCache,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -208,7 +213,7 @@ $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $Staging = $WorkRoot
 # a quick add unpacks into a folder of its own, so it never touches another run's files
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "quick-add-$PID" }
-$ReportDir = Join-Path $PSScriptRoot 'reports'
+$ReportDir = Join-Path $ToolsRoot 'reports'
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
 $Systems = @(
@@ -233,7 +238,7 @@ $Systems = @(
        Sources = @('D:\PCERen\USA.rar', 'D:\PCERen\Japan.rar', 'D:\PCERen\Hacks.rar', 'D:\PCERen\NewestTranslations.rar', 'D:\PCERen\OlderTranslations.rar', 'D:\PCERen\PD.rar') }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
-foreach ($s in $Systems) { $s.Sources = @($s.Sources) + (Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf)) }
+foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
 # ...and the extra sources in your sources file (tools\roms\sources.txt; Sort-Sources.ps1 adds to it)
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -286,25 +291,94 @@ public static class RomTool {
     // Entries of a zip from its central directory: name, size, crc. No unpacking.
     public static List<string[]> ZipEntries(string path) {
         var list = new List<string[]>();
-        byte[] b = File.ReadAllBytes(path);
-        int e = -1;
-        for (int i = b.Length - 22; i >= Math.Max(0, b.Length - 65557); i--)
-            if (b[i] == 0x50 && b[i + 1] == 0x4B && b[i + 2] == 5 && b[i + 3] == 6) { e = i; break; }
-        if (e < 0) return list;
-        int count = BitConverter.ToUInt16(b, e + 10);
-        int p = (int)BitConverter.ToUInt32(b, e + 16);
+        byte[] b;
+        using (var f = File.OpenRead(path)) {
+            // the end-of-directory record is in the last 64 KB; it says where the directory starts
+            long size = f.Length;
+            int tail = (int)Math.Min(size, 65557);
+            byte[] t = new byte[tail];
+            f.Seek(size - tail, SeekOrigin.Begin);
+            ReadAll(f, t);
+            int e = -1;
+            for (int i = tail - 22; i >= 0; i--)
+                if (t[i] == 0x50 && t[i + 1] == 0x4B && t[i + 2] == 5 && t[i + 3] == 6) { e = i; break; }
+            if (e < 0) return list;
+            long cd = BitConverter.ToUInt32(t, e + 12), p0 = BitConverter.ToUInt32(t, e + 16);
+            if (p0 > size) return list;
+            long len = cd > 0 ? Math.Min(cd, size - p0) : size - p0;
+            b = new byte[len];
+            f.Seek(p0, SeekOrigin.Begin);
+            ReadAll(f, b);
+            int count0 = BitConverter.ToUInt16(t, e + 10);
+            Parse(b, count0, list);
+        }
+        return list;
+    }
+    static void ReadAll(Stream s, byte[] b) {
+        int got = 0, n;
+        while (got < b.Length && (n = s.Read(b, got, b.Length - got)) > 0) got += n;
+    }
+    static void Parse(byte[] b, int count, List<string[]> list) {
         Encoding cp = Encoding.GetEncoding(437);
+        int p = 0;
         for (int n = 0; n < count && p + 46 <= b.Length; n++) {
             if (BitConverter.ToUInt32(b, p) != 0x02014B50) break;
             uint crc = BitConverter.ToUInt32(b, p + 16);
             uint size = BitConverter.ToUInt32(b, p + 24);
             int nl = BitConverter.ToUInt16(b, p + 28), xl = BitConverter.ToUInt16(b, p + 30), cl = BitConverter.ToUInt16(b, p + 32);
             int flags = BitConverter.ToUInt16(b, p + 8);
-            string name = ((flags & 0x800) != 0 ? Encoding.UTF8 : cp).GetString(b, p + 46, nl);
+            string name = ((flags & 0x800) != 0 ? Encoding.UTF8 : cp).GetString(b, p + 46, Math.Min(nl, b.Length - p - 46));
             list.Add(new string[] { name, size.ToString(), crc.ToString("x8") });
             p += 46 + nl + xl + cl;
         }
-        return list;
+    }
+    static string HeaderText(byte[] d, int off, int len) {
+        var sb = new StringBuilder();
+        for (int i = off; i < off + len && i < d.Length; i++) sb.Append(d[i] >= 32 && d[i] < 127 ? (char)d[i] : ' ');
+        return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+    }
+    // "V:<internal title>" when the data carries the header of a real ROM of this kind, else "".
+    // Tells a usable dump stored under a chip name (.u1, "binary") from junk. (Game Boy, GBA: not checked.)
+    public static string RomHeader(string kind, byte[] d) {
+        int n = d.Length;
+        if (kind == "snes") {
+            // the checksum and its complement, in the LoROM, HiROM or ExHiROM header (after a copier header, if any)
+            int[] skips = n % 1024 == 512 ? new int[] { 0, 512 } : new int[] { 0 };
+            foreach (int skip in skips)
+                foreach (int b in new int[] { 0x7FC0, 0xFFC0, 0x40FFC0 }) {
+                    int o = skip + b;
+                    if (n >= o + 0x40 && (BitConverter.ToUInt16(d, o + 0x1C) ^ BitConverter.ToUInt16(d, o + 0x1E)) == 0xFFFF) return "V:" + HeaderText(d, o, 21);
+                }
+        } else if (kind == "nes") {
+            if (n >= 4 && d[0] == 0x4E && d[1] == 0x45 && d[2] == 0x53 && d[3] == 0x1A) return "V:";
+        } else if (kind == "md") {
+            byte[] m = n > 512 && n % 16384 == 512 && d[8] == 0xAA && d[9] == 0xBB ? FromSmd(d) : d;
+            if (m.Length >= 0x180 && m[0x100] == 0x53 && m[0x101] == 0x45 && m[0x102] == 0x47 && m[0x103] == 0x41) {
+                string t = HeaderText(m, 0x150, 48);
+                return "V:" + (t.Length > 0 ? t : HeaderText(m, 0x120, 48));
+            }
+        } else if (kind == "n64") {
+            if (n >= 0x40 && ((d[0] == 0x80 && d[1] == 0x37 && d[2] == 0x12 && d[3] == 0x40) || (d[0] == 0x37 && d[1] == 0x80 && d[2] == 0x40 && d[3] == 0x12) || (d[0] == 0x40 && d[1] == 0x12 && d[2] == 0x37 && d[3] == 0x80))) {
+                byte[] h = new byte[0x40]; Array.Copy(d, h, 0x40);
+                byte[] z = d[0] == 0x80 ? h : ToZ64(h);
+                return "V:" + HeaderText(z, 0x20, 20);
+            }
+        }
+        return "";
+    }
+    // What a file's contents say: crc and length, crc and length without a header / in .z64 order /
+    // un-split from .smd (blank if none applies), and the ROM size used when nothing matches
+    public static string[] Fingerprint(string kind, byte[] d, string inner) {
+        int n = d.Length, off = 0, plen = 0, rom = n;
+        byte[] probe = null;
+        if (kind == "nes" && n > 16 && d[0] == 0x4E && d[1] == 0x45 && d[2] == 0x53 && d[3] == 0x1A) { off = 16; plen = rom = n - 16; }
+        else if ((kind == "snes" && n % 1024 == 512) || (kind == "pce" && n % 8192 == 512)) { off = 512; plen = rom = n - 512; }
+        else if (kind == "n64" && n >= 4096 && (d[0] == 0x37 || d[0] == 0x40)) probe = ToZ64(d);   // 37 80 = .v64, 40 12 = .n64
+        else if (kind == "md" && (inner.EndsWith(".smd", StringComparison.OrdinalIgnoreCase) || (n % 16384 == 512 && d[8] == 0xAA && d[9] == 0xBB))) probe = FromSmd(d);
+        string pc = "", pl = "";
+        if (off > 0) { pc = Crc(d, off, plen).ToString("x8"); pl = plen.ToString(); }
+        else if (probe != null) { pc = Crc(probe, 0, probe.Length).ToString("x8"); pl = probe.Length.ToString(); }
+        return new string[] { Crc(d, 0, n).ToString("x8"), n.ToString(), pc, pl, rom.ToString() };
     }
     // Joins the chip files of a split cartridge, in the order given
     public static byte[] JoinEntries(string zip, int[] order) {
@@ -347,6 +421,57 @@ public static class RomTool {
             for (int i = 0; i < 8192; i++) { o[dst + i * 2] = d[src + 8192 + i]; o[dst + i * 2 + 1] = d[src + i]; }
         }
         return o;
+    }
+}
+// The fingerprints of earlier runs (tools\roms\reports\fingerprints.tsv, shared with the Python version).
+// One line per file, tab-separated: path, size, modified (UTC ticks), system kind, the five values of
+// Fingerprint, crc and length of joined chip files, and RomHeader. Only checksums, never matches: new databases still apply.
+public class FpCache {
+    const string Header = "# romtools fingerprints v2";
+    readonly string path; readonly bool use;
+    readonly Dictionary<string, string[]> items, fresh = new Dictionary<string, string[]>();
+    public int Known, Read;
+    public FpCache(string path, bool use) { this.path = path; this.use = use; items = Load(); }
+    static string Key(string p, string kind) { return p.ToLowerInvariant() + "\t" + kind; }
+    Dictionary<string, string[]> Load() {
+        var d = new Dictionary<string, string[]>();
+        if (!File.Exists(path)) return d;
+        foreach (string line in File.ReadAllLines(path, Encoding.UTF8)) {
+            if (line.StartsWith("#")) continue;
+            string[] p = line.Split('\t');
+            if (p.Length == 12) d[Key(p[0], p[3])] = p;
+        }
+        return d;
+    }
+    public string[] Get(string p, long size, long ticks, string kind) {
+        string[] r;
+        if (use && items.TryGetValue(Key(p, kind), out r) && r[1] == size.ToString() && r[2] == ticks.ToString()) return (string[])r.Clone();
+        return null;
+    }
+    public void Put(string[] r) {
+        if (r[0].IndexOf('\t') >= 0 || r[0].IndexOf('\n') >= 0) return;
+        string k = Key(r[0], r[3]); items[k] = r; fresh[k] = r;
+    }
+    // Merges into the file as it is now (another run may have saved since), dropping deleted files
+    public void Save() {
+        if (fresh.Count == 0) return;
+        var all = Load();
+        foreach (var kv in fresh) all[kv.Key] = kv.Value;
+        var keep = new List<string[]>();
+        foreach (string[] r in all.Values) {
+            string dir = Path.GetDirectoryName(r[0]);
+            if (File.Exists(r[0]) || dir == null || !Directory.Exists(dir)) keep.Add(r);
+        }
+        keep.Sort((x, y) => { int c = string.CompareOrdinal(x[0].ToLowerInvariant(), y[0].ToLowerInvariant()); return c != 0 ? c : string.CompareOrdinal(x[3], y[3]); });
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        string tmp = path + ".tmp";
+        using (var w = new StreamWriter(tmp, false, new UTF8Encoding(false))) {
+            w.NewLine = "\n";
+            w.WriteLine(Header);
+            foreach (string[] r in keep) w.WriteLine(string.Join("\t", r));
+        }
+        File.Copy(tmp, path, true); File.Delete(tmp);
+        fresh.Clear();
     }
 }
 '@
@@ -518,6 +643,10 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
     if (-not $ext -or $ext -match $TextExt) { return $null }   # no extension: LICENSE, README...
     $c = @{ Source = $File.FullName; Ext = $ext; Size = $File.Length; Folder = $File.DirectoryName; Match = $null; Crc = '' }
     $rawCrc = $null; $index = -1; $entrySize = 0; $romSize = 0
+    $kind = $System.Kind; $order = $null; $joined = $null; $learned = $false
+    $ticks = $File.LastWriteTimeUtc.Ticks
+    $rec = $Fingerprints.Get($File.FullName, $File.Length, $ticks, $kind)
+    if (-not $rec) { $rec = [string[]]@($File.FullName, "$($File.Length)", "$ticks", $kind, '', '', '', '', '', '', '', '') }
     if ($ext -eq '.zip') {
         $entries = @([RomTool]::ZipEntries($File.FullName))
         $best = -1
@@ -536,12 +665,17 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
         })
         if ($chips.Count -gt 1 -and $System.Kind -eq 'snes') {
             $order = [int[]]@($chips | Sort-Object { $entries[$_][0] })
-            $joined = [RomTool]::JoinEntries($File.FullName, $order)
+            if ($rec[9]) { $jcrc = $rec[9]; $jlen = [long]$rec[10] }
+            else {
+                $joined = [RomTool]::JoinEntries($File.FullName, $order)
+                $jcrc = [RomTool]::Crc($joined, 0, $joined.Length).ToString('x8'); $jlen = $joined.Length
+                $rec[9] = $jcrc; $rec[10] = "$jlen"; $learned = $true
+            }
             $c.Join = ($order -join ' ')
-            $c.Crc = [RomTool]::Crc($joined, 0, $joined.Length).ToString('x8')
-            $c.Match = Find-Match $Db $c.Crc $joined.Length
-            $rawCrc = $c.Crc; $entrySize = $joined.Length
-            if (-not $c.Match) { $index = -1; $c.JoinedBytes = $joined }
+            $c.Crc = $jcrc
+            $c.Match = Find-Match $Db $jcrc $jlen
+            $rawCrc = $jcrc; $entrySize = $jlen
+            if (-not $c.Match) { $index = -1 }
         }
     } elseif ($ext -match '^\.(7z|rar)$') {
         return $null
@@ -551,46 +685,55 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
     if ($rawCrc -and -not $c.ContainsKey('Join')) { $c.Match = Find-Match $Db $rawCrc $entrySize; $c.Crc = $rawCrc }
 
     if (-not $c.Match) {
-        # Headers and formats No-Intro leaves out: unpack and check without them
-        $bytes = if ($c.ContainsKey('JoinedBytes')) { $c.JoinedBytes } elseif ($index -ge 0) { [RomTool]::ReadEntry($File.FullName, $index) } else { [IO.File]::ReadAllBytes($File.FullName) }
-        $c.Remove('JoinedBytes')
-        if (-not $rawCrc) { $c.Crc = [RomTool]::Crc($bytes, 0, $bytes.Length).ToString('x8'); $c.Match = Find-Match $Db $c.Crc $bytes.Length }
+        # Headers and formats No-Intro leaves out: unpack and check without them (or use what an earlier run saw)
+        if (-not $rec[4]) {
+            # assigned in each branch: "$bytes = if ..." would unroll the array into one object per byte (very slow)
+            if ($null -ne $order) { if ($null -ne $joined) { $bytes = $joined } else { $bytes = [RomTool]::JoinEntries($File.FullName, $order) } }
+            elseif ($index -ge 0) { $bytes = [RomTool]::ReadEntry($File.FullName, $index) }
+            else { $bytes = [IO.File]::ReadAllBytes($File.FullName) }
+            $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $File.Name }
+            $five = [RomTool]::Fingerprint($kind, $bytes, $inner)
+            for ($i = 0; $i -lt 5; $i++) { $rec[4 + $i] = $five[$i] }
+            $rec[11] = [RomTool]::RomHeader($kind, $bytes)
+            $learned = $true; $Fingerprints.Read++
+        } else { $Fingerprints.Known++ }
+        if (-not $rawCrc) { $c.Crc = $rec[4]; $c.Match = Find-Match $Db $rec[4] ([long]$rec[5]) }
         if (-not $c.Match) {
-            $alt = $null
-            switch ($System.Kind) {
-                'nes'  { if ($bytes.Length -gt 16 -and $bytes[0] -eq 0x4E -and $bytes[1] -eq 0x45 -and $bytes[2] -eq 0x53 -and $bytes[3] -eq 0x1A) { $alt = @(16, ($bytes.Length - 16)) } }
-                'snes' { if ($bytes.Length % 1024 -eq 512) { $alt = @(512, ($bytes.Length - 512)) } }
-                'pce'  { if ($bytes.Length % 8192 -eq 512) { $alt = @(512, ($bytes.Length - 512)) } }
-                'n64'  {
-                    # 37 80 = .v64, 40 12 = .n64; No-Intro lists the .z64 order (80 37)
-                    if ($bytes.Length -ge 4096 -and ($bytes[0] -eq 0x37 -or $bytes[0] -eq 0x40)) {
-                        $z = [RomTool]::ToZ64($bytes)
-                        $crc = [RomTool]::Crc($z, 0, $z.Length).ToString('x8')
-                        $c.Match = Find-Match $Db $crc $z.Length
-                    }
-                }
-                'md'   {
-                    $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $File.Name }
-                    if ($inner -match '\.smd$' -or ($bytes.Length % 16384 -eq 512 -and $bytes[8] -eq 0xAA -and $bytes[9] -eq 0xBB)) {
-                        $bin = [RomTool]::FromSmd($bytes)
-                        $crc = [RomTool]::Crc($bin, 0, $bin.Length).ToString('x8')
-                        $c.Match = Find-Match $Db $crc $bin.Length
-                    }
-                }
-            }
-            $romSize = $bytes.Length
-            if ($alt) {
-                $romSize = $alt[1]
-                $crc = [RomTool]::Crc($bytes, $alt[0], $alt[1]).ToString('x8')
-                $c.Match = Find-Match $Db $crc $alt[1]
+            if ($rec[6]) { $c.Match = Find-Match $Db $rec[6] ([long]$rec[7]) }
+            $romSize = [long]$rec[8]
+        }
+    }
+    if ($learned) { $Fingerprints.Put($rec) }
+
+    # A dump under a chip name (.u1, 'binary') that has a real ROM header: named from another version in the
+    # same zip that No-Intro knows, else from its header title (the No-Intro spelling when there is one)
+    # (files named in your exceptions list keep their names and place as they are; joined chip sets are
+    # left out: their extra chips can be a co-processor's program, which no emulator reads appended)
+    $innerName = if ($c.ContainsKey('Inner')) { $c.Inner } else { $File.Name }
+    $c.RomHeader = (-not $c.Match -and -not $c.ContainsKey('Join') -and $innerName -notmatch $ZipExt -and $rec[11].StartsWith('V:'))
+    $chip = $c.RomHeader -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($File.Name)))
+    $sibling = $null
+    if ($chip -and $ext -eq '.zip') {
+        for ($i = 0; $i -lt $entries.Count; $i++) {
+            $en = $entries[$i][0]
+            if ($i -ne $c.Entry -and [long]$entries[$i][1] -gt 0 -and -not $en.EndsWith('/') -and [IO.Path]::GetExtension($en).ToLower() -notmatch $TextExt) {
+                $sibling = Find-Match $Db $entries[$i][2] ([long]$entries[$i][1])
+                if ($sibling) { break }
             }
         }
     }
-
+    $htitle = if ($chip) { $rec[11].Substring(2) } else { '' }
     $label = [IO.Path]::GetFileNameWithoutExtension($File.Name)
-    if ($label -notmatch '\s' -and $c.ContainsKey('Inner') -and [IO.Path]::GetFileNameWithoutExtension($c.Inner) -match '\s') {
+    if ($sibling) {
+        $label = $sibling.Title
+    } elseif ($chip -and ([regex]::Matches($htitle, '[A-Za-z]')).Count -ge 3 -and $label -notmatch '\s') {
+        $hk = ConvertTo-Key $htitle
+        $ps = @(if ($Db.ByKey.ContainsKey($hk)) { $Db.ByKey[$hk] })
+        $label = if ($ps.Count -eq 1) { ($ps[0] -split '\|', 2)[1] -replace '\s*\(.*$', '' } else { (Get-Culture).TextInfo.ToTitleCase($htitle.ToLower()) }
+    } elseif ($label -notmatch '\s' -and $c.ContainsKey('Inner') -and [IO.Path]::GetFileNameWithoutExtension($c.Inner) -match '\s') {
         $label = [IO.Path]::GetFileNameWithoutExtension(($c.Inner -split '[\\/]')[-1])
-        $label = (Get-Culture).TextInfo.ToTitleCase($label) -replace '\((Usa|Jpn|Eur)\)', { "($($_.Groups[1].Value.ToUpper()))" }
+        # "(usa)" in these lower-case names is the GoodTools (U); (no script-block -replace: Windows PowerShell 5.1 has none)
+        $label = (Get-Culture).TextInfo.ToTitleCase($label) -replace '\(Usa\)', '(U)' -replace '\(Jpn\)', '(J)' -replace '\(Eur\)', '(E)'
     }
     $good = Read-GoodName $label $File.DirectoryName
     $c.Good = $good
@@ -619,6 +762,7 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
         }
         $c.Group = if ($parents.Count -eq 1) { $parents[0] } else { "title|$key" }
     }
+    if ($sibling) { $c.Group = $sibling.Parent }   # another version of the game the zip's other file is
     $c.Rank = Get-RegionRank @($c.Regions); $c.Class = Get-RegionClass @($c.Regions)
     return $c
 }
@@ -660,10 +804,10 @@ function Invoke-System ($System) {
     $wanted = @()
     if ($Mode -eq 'Add') {
         $wanted = @(Get-AcquiredNames (Join-Path $System.Out '_missing games.csv'))
-        $acqFolder = Get-AcquiredFolder (Split-Path $System.Out -Leaf)
+        $acqFolder = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf)) -join ', '
         $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -Disc:(-not $QuickAdd)   # loose files are read only with -QuickAdd
         if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
-        if ($QuickAdd) { Write-Host "  looking only in $AcquiredRoot (not the full sets)" }
+        if ($QuickAdd) { Write-Host "  looking only in $(Get-AcquiredWhere) (not the full sets)" }
         if ($wanted.Count) { Write-Host "  $($wanted.Count) marked as acquired; searching the sources" }
         if ($AddRoots.Count) { Write-Host "  adding what is in: $($AddSource -join ', ')" }
     }
@@ -671,13 +815,13 @@ function Invoke-System ($System) {
     # files from the acquired folder: its games are added without an X (loose ones only when identified)
     $fromAcquired = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
     $fromLoose = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
-    $ownAcquired = (Get-AcquiredFolder (Split-Path $System.Out -Leaf)).TrimEnd('\')
+    $ownAcquired = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf) | ForEach-Object { $_.TrimEnd('\') })
     $files = @(foreach ($src in $System.Sources) {
         $loose = $src.EndsWith('\*')
         if ($loose) { $list = @(Get-LooseAcquired) }
         elseif (Test-Path -LiteralPath $src) { $list = @(Get-ChildItem -LiteralPath (Get-SourceFolder $src) -Recurse -File) }
         else { continue }
-        $isAcq = -not $loose -and $Mode -eq 'Add' -and ($src.TrimEnd('\') -eq $ownAcquired)
+        $isAcq = -not $loose -and $Mode -eq 'Add' -and ($ownAcquired -contains $src.TrimEnd('\'))
         foreach ($f in $list) {
             # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
             $got = if ($f.Extension -match '^\.(7z|rar)$') {
@@ -703,6 +847,9 @@ function Invoke-System ($System) {
         if (-not $c) { continue }
         $cands.Add($c)
     }
+    if ($Fingerprints.Known -or $Fingerprints.Read) { Write-Host "  $($Fingerprints.Known) files known from earlier runs, $($Fingerprints.Read) read" }
+    $Fingerprints.Known = 0; $Fingerprints.Read = 0
+    $Fingerprints.Save()
 
     $plan = New-Object System.Collections.Generic.List[object]          # output name, candidate, why
     $dropped = New-Object System.Collections.Generic.HashSet[string]
@@ -713,16 +860,20 @@ function Invoke-System ($System) {
     # spelled differently from No-Intro's (they join the game a matched copy of the same
     # title belongs to); public domain demos and tools, and versions of one PD game
     $alias = @{}
-    foreach ($c in $cands) { if ($c.Match -and $c.Good) { $k = ConvertTo-Key $c.Good.Title; if (-not $alias.ContainsKey($k)) { $alias[$k] = $c.Group } } }
+    # (32X games, .32x, never join a Mega Drive game of the same name, and the other way round)
+    $aliasKey = { param($c) $in = if ($c.ContainsKey('Inner')) { $c.Inner } else { $c.Source }; $(if ($in -match '\.32x$') { '32x|' } else { '' }) + (ConvertTo-Key (Format-Title $c.Good.Title)) }   # with the spelling fixes, e.g. 007 - GoldenEye
+    foreach ($c in $cands) { if ($c.Match -and $c.Good) { $k = & $aliasKey $c; if (-not $alias.ContainsKey($k)) { $alias[$k] = $c.Group } } }
     $cands = @(foreach ($c in $cands) {
         $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $c.Source }
-        if (-not $c.Match -and $inner -notmatch $ZipExt) { & $drop $c 'not a ROM file'; continue }
+        # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
+        if (-not $c.Match -and $inner -notmatch $ZipExt -and -not $c.RomHeader -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($c.Source)))) { & $drop $c 'not a ROM file'; continue }
         if (($c.Match -and $c.Match.Name -match '^\[BIOS\]') -or (-not $c.Match -and $c.Good.Title -match '(?i)^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)')) { & $drop $c 'BIOS, not a game'; continue }
         if (-not $c.Match -and $c.Good.PD) {
-            if ($c.Good.Title -match $PdNotAGame) { & $drop $c 'not a game (public domain demo, test or tool)'; continue }
+            # the title, and the whole name without its (tags) and [flags]: "Airman (Megaman2) Sound Demo" is a demo, "Pong (MML Hack)" a game
+            if ($c.Good.Title -match $PdNotAGame -or ([IO.Path]::GetFileNameWithoutExtension($inner) -replace '\([^)]*\)|\[[^\]]*\]', ' ') -match $PdNotAGame) { & $drop $c 'not a game (public domain demo, test or tool)'; continue }
             $c.Group = 'pd|' + (Get-PdKey $c.Good.Title); $c.PdVersion = Get-PdVersion $c.Good.Title
         } elseif (-not $c.Match -and "$($c.Group)" -like 'title|*') {
-            $k = ConvertTo-Key $c.Good.Title
+            $k = & $aliasKey $c
             if ($alias.ContainsKey($k)) { $c.Group = $alias[$k] }
         }
         $c
@@ -730,7 +881,7 @@ function Invoke-System ($System) {
 
     # Same ROM data twice (e.g. in both NES folders): keep one
     $seen = @{}
-    $unique = foreach ($c in @($cands | Sort-Object { Get-Score $_ }, Source)) {
+    $unique = foreach ($c in @($cands | Sort-Object { Get-Score $_ }, { Get-OrdinalKey $_.Source })) {
         $id = if ($c.Match) { "m:$($c.Match.Name)" } else { "c:$($c.Crc)" }
         if ($seen.ContainsKey($id)) { & $drop $c "identical copy of $([IO.Path]::GetFileName($seen[$id]))"; continue }
         $seen[$id] = $c.Source; $c
@@ -756,18 +907,18 @@ function Invoke-System ($System) {
             if ($c.Proto) { if ($DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)' } else { $protos += $c } } else { $retail += $c }
         }
         $pick = $null; $why = ''
-        $sorted = @($retail | Sort-Object { Get-Score $_ }, { - [double]$_.PdVersion }, Source)
+        $sorted = @($retail | Sort-Object { Get-Score $_ }, { - [double]$_.PdVersion }, { Get-OrdinalKey $_.Source })
         if ($sorted.Count) { $pick = $sorted[0] }
         $bestTrans = @($trans | Sort-Object { if ($_.Good.Translation.Complete) { 0 } else { 1 } },
             { - [double]("0" + ($_.Good.Translation.Text -replace '^[^\d]*([\d.]+).*$', '$1' -replace '[^\d.]', '' -replace '^(\d+\.\d+).*$', '$1')) },
-            Source)
+            { Get-OrdinalKey $_.Source })
         $useTrans = $bestTrans.Count -and (-not $pick -or $pick.Class -notin 'USA', 'Europe')
         if ($useTrans) {
             if ($pick) { & $drop $pick "replaced by an English translation" }
             $pick = $bestTrans[0]; $pick.Translated = $true
             $sorted = @()
         } elseif (-not $pick -and $protos.Count) {
-            $pick = @($protos | Sort-Object { Get-Score $_ }, Source)[0]
+            $pick = @($protos | Sort-Object { Get-Score $_ }, { Get-OrdinalKey $_.Source })[0]
         }
         foreach ($c in $all) {
             if ($c -eq $pick -or $hacks -contains $c) { continue }
@@ -890,7 +1041,7 @@ function Invoke-System ($System) {
         $new = @($kept | Where-Object { (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
         foreach ($r in $new) { Copy-Kept $r; Write-Host "  added $($r.Output)" -ForegroundColor Green }
         $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) }).Count
-        if ($already) { Write-Host "  $already file(s) in $AcquiredRoot are games you already have (or not this system's); left there" -ForegroundColor Gray }
+        if ($already) { Write-Host "  $already file(s) in $(Get-AcquiredWhere) are games you already have (or not this system's); left there" -ForegroundColor Gray }
         foreach ($r in @($report | Where-Object { (& $isAdded $_) -and -not ($new -contains $_) })) {
             $file = Split-Path $r.Source -Leaf
             if ($r.Action -like 'kept*') { Write-Host "  already in the collection: $file -> $(Split-Path $r.Output -Leaf)" -ForegroundColor Gray }
@@ -917,7 +1068,7 @@ function Invoke-System ($System) {
             $pn = if ($db.ByName.ContainsKey($n)) { $db.ByName[$n].Parent } else { $null }
             $why = @($report | Where-Object { $pn -and $_.Action -eq 'dropped' -and $_.Reason -notlike 'other version*' -and $_.Reason -notlike 'identical copy*' -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $pn } | Select-Object -First 1)
             if ($why) { Write-Warning "Found but left out by the rules: $n ($($why[0].Reason))" }
-            elseif ($QuickAdd) { Write-Warning "Not in $acqFolder yet: $n. Put it there (or loose in $AcquiredRoot), or search your full sets with Find-MissingGames.ps1 -SearchAllSources." }
+            elseif ($QuickAdd) { Write-Warning "Not in $acqFolder yet: $n. Put it there (or loose in $(Get-AcquiredWhere)), or search your full sets with Find-MissingGames.ps1 -SearchAllSources." }
             else { Write-Warning "Not found in the sources yet: $n. Put the ROM in $acqFolder" }
         }
     }
@@ -971,5 +1122,7 @@ if ($Mode -eq 'Add') {
 }
 foreach ($s in $Systems) { New-Dir (Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf)) }
 Update-Dats
+# the fingerprints of earlier runs (see Get-Candidate)
+$Fingerprints = [FpCache]::new((Join-Path $ReportDir 'fingerprints.tsv'), [bool](-not $NoCache))
 foreach ($s in $Systems) { Invoke-System $s }
 if ($Mode -ne 'Plan' -and (Test-Path -LiteralPath $Staging)) { Remove-Item -LiteralPath $Staging -Recurse -Force }

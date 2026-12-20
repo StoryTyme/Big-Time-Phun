@@ -114,7 +114,8 @@
 .PARAMETER AcquiredPath
     Your acquired folder: where you put games you get from the missing lists.
     Remembered for later runs of every script (user environment variable
-    ROM_ACQUIRED). Default: D:\Acquired ROMs.
+    ROM_ACQUIRED). Default: D:\Acquired ROMs. Several folders: give them all
+    (comma-separated, or one string separated by ;).
 
 .PARAMETER SearchAllSources
     Games marked X that aren't in the acquired folder: look for them in your
@@ -162,7 +163,7 @@ param(
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [switch]$NoAdd, [switch]$NoZip,
-    [string]$AcquiredPath, [switch]$SearchAllSources,
+    [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -285,7 +286,7 @@ foreach ($sys in $Systems) {
         }
         if ($why) { $row | Add-Member NoteProperty Reason $why; $skipped.Add($row) } else { $missing.Add($row) }
     }
-    $missing = @($missing | Sort-Object Type, Game)
+    $missing = @($missing | Sort-Object Type, Game, 'No-Intro name')   # (the name too: versions of one title in the same order every run)
     foreach ($row in $missing) {
         $old = $userValues[$row.'No-Intro name']
         foreach ($c in $userCols) { $row | Add-Member NoteProperty $c $(if ($old) { "$($old.$c)" } else { '' }) }
@@ -305,12 +306,12 @@ foreach ($sys in $Systems) {
             How = $(if ("$($o.$AcquiredColumn)" -match '^\s*x\s*$') { 'marked X' } else { 'found' }) }
     })
     $acqLog = Join-Path $sys.Folder '_acquired games.csv'
-    if ($gotNow.Count) { @($gotNow | Sort-Object Game) | Export-Csv -LiteralPath $acqLog -NoTypeInformation -Encoding UTF8 -Append }
+    if ($gotNow.Count) { @($gotNow | Sort-Object Game, 'No-Intro name') | Export-Csv -LiteralPath $acqLog -NoTypeInformation -Encoding UTF8 -Append }
     $missing | Export-Csv -LiteralPath $listPath -NoTypeInformation -Encoding UTF8 -Delimiter $delim
     $stillMarked = @($missing | Where-Object { "$($_.$AcquiredColumn)" -match '^\s*x\s*$' })
     if ($stillMarked.Count) { Write-Host "  $($stillMarked.Count) marked as acquired but not in the folder yet (see the warnings above)" -ForegroundColor Yellow }
     $skipPath = Join-Path $sys.Folder '_missing games (skipped).csv'
-    if ($skipped.Count) { @($skipped | Sort-Object Reason, Game) | Export-Csv -LiteralPath $skipPath -NoTypeInformation -Encoding UTF8 }
+    if ($skipped.Count) { @($skipped | Sort-Object Reason, Game, 'No-Intro name') | Export-Csv -LiteralPath $skipPath -NoTypeInformation -Encoding UTF8 }
     elseif (Test-Path -LiteralPath $skipPath) { Remove-Item -LiteralPath $skipPath }
     $missing | Group-Object Type | ForEach-Object { Write-Host ("  missing {0,-11} {1}" -f $_.Name, $_.Count) }
     if ($skipped.Count) {

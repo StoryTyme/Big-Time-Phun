@@ -1,0 +1,379 @@
+"""sort-sources: sorts any folder of games into one folder per system, so the other commands can use it
+as a source. Your files are never moved or changed (the Python port of Sort-Sources.ps1).
+
+For every file and archive it works out the system: by checksum against the No-Intro and Redump
+databases, else by file type, else (for .bin) by the Mega Drive "SEGA" header. It then builds a sorted
+view, <folder>/_rom-workspace/<system>/..., of hard links to your files (copies on drives without hard
+links, such as exFAT), and records each system folder in your sources file (tools/roms/sources.txt),
+which clean-roms and clean-discs read on every run. Running it again brings the workspace up to date.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import uuid
+import zlib
+
+from . import common as C
+from .common import say
+from .clean_roms import ext_of, leaf, zip_entries
+from .clean_discs import descriptor_files
+
+SYS = {
+    'NES': {'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Ext': r'^\.(nes|fds|unf|unif)$'},
+    'SNES': {'Folder': 'SNES', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Ext': r'^\.(sfc|smc|fig|swc)$'},
+    'GB': {'Folder': 'Game Boy', 'Dats': ['Game Boy (Parent'], 'Ext': r'^\.gb$'},
+    'GBC': {'Folder': 'Game Boy Color', 'Dats': ['Game Boy Color (Parent'], 'Ext': r'^\.gbc$'},
+    'GBA': {'Folder': 'Game Boy Advance', 'Dats': ['Game Boy Advance (Parent'], 'Ext': r'^\.(gba|agb)$'},
+    'MD': {'Folder': 'Mega Drive', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Ext': r'^\.(md|gen|smd|32x)$'},
+    'N64': {'Folder': 'Nintendo 64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Ext': r'^\.(z64|v64|n64)$'},
+    'PCE': {'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Ext': r'^\.(pce|sgx)$'},
+    'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
+    'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
+    'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.gdi$'},
+}
+TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd)$', re.I)
+# Folders and archives of non-games in GoodTools sets: skipped
+SKIP_NAMES = re.compile(r'^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$', re.I)
+
+
+def crc(data):
+    return format(zlib.crc32(data) & 0xFFFFFFFF, '08x')
+
+
+def file_crc(path):
+    r = 0
+    with open(path, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            r = zlib.crc32(b, r)
+    return format(r & 0xFFFFFFFF, '08x')
+
+
+def to_z64(d):
+    o = bytearray(d)
+    if len(d) >= 4 and d[0] == 0x37:
+        n = len(d) - len(d) % 2
+        o[0:n:2], o[1:n:2] = d[1:n:2], d[0:n:2]
+    elif len(d) >= 4 and d[0] == 0x40:
+        n = len(d) - len(d) % 4
+        o[0:n:4], o[1:n:4], o[2:n:4], o[3:n:4] = d[3:n:4], d[2:n:4], d[1:n:4], d[0:n:4]
+    return bytes(o)
+
+
+class Sorter:
+    def __init__(self, a, workspace, only):
+        self.a, self.workspace, self.only = a, workspace, only
+        self.unpack_root = os.path.join(workspace, '_unpacked')
+        self.placements, self.unknown, self.skipped = [], [], []
+        self.crc_idx, self.name_idx = {}, {}
+
+    def load(self):
+        say('Loading the game databases...')
+        C.update_dats()
+        for name, s in SYS.items():
+            files = [f for f in (C.find_dat(d) for d in s.get('Dats', []) + ([s['Redump']] if s.get('Redump') else [])) if f]
+            files += C.extra_dat_files(name)
+            for f in files:
+                try:
+                    root = C.parse_dat(f)
+                except Exception:
+                    continue
+                for g in root.findall('game'):
+                    if s.get('Redump'):
+                        self.name_idx.setdefault(C.to_key(re.sub(r'\s*\(.*$', '', g.get('name', ''))), set()).add(name)
+                    for rom in g.findall('rom'):
+                        if rom.get('crc') and not re.search(r'\.(cue|gdi)$', rom.get('name', ''), re.I):
+                            self.crc_idx[f"{rom.get('crc').lower()}:{rom.get('size')}"] = name
+
+    @staticmethod
+    def by_ext(ext):
+        return next((n for n, s in SYS.items() if s.get('Ext') and re.match(s['Ext'], ext, re.I)), None)
+
+    def file_system(self, path):
+        """A loose cartridge file: (system, how)."""
+        ext = ext_of(path).lower()
+        if os.path.getsize(path) <= 128 * 2**20:
+            with open(path, 'rb') as f:
+                b = f.read()
+            sums = [f'{crc(b)}:{len(b)}']
+            if len(b) > 16 and b[:4] == b'NES\x1a':
+                sums.append(f'{crc(memoryview(b)[16:])}:{len(b) - 16}')
+            if len(b) % 1024 == 512:
+                sums.append(f'{crc(memoryview(b)[512:])}:{len(b) - 512}')
+            if len(b) >= 4 and b[0] in (0x37, 0x40):
+                z = to_z64(b)
+                sums.append(f'{crc(z)}:{len(z)}')
+            for c in sums:
+                if c in self.crc_idx:
+                    return self.crc_idx[c], 'checksum'
+            e = self.by_ext(ext)
+            if e:
+                return e, f'file type {ext}'
+            if ext == '.bin' and len(b) > 0x104 and (b[0x100:0x104] == b'SEGA' or b[0x101:0x105] == b'SEGA'):
+                return 'MD', 'Sega header'
+            return None, 'unknown'
+        e = self.by_ext(ext)
+        return (e, f'file type {ext}') if e else (None, 'unknown')
+
+    def disc_system(self, path, tracks):
+        """A disc image (.cue/.gdi with its tracks, .iso, .chd): (system, how)."""
+        ext = ext_of(path).lower()
+        sums = []
+        if ext in ('.cue', '.gdi'):
+            sums = [f'{file_crc(t)}:{os.path.getsize(t)}' for t in tracks]
+        elif ext == '.iso':
+            sums = [f'{file_crc(path)}:{os.path.getsize(path)}']
+        for c in sums:
+            if c in self.crc_idx:
+                return self.crc_idx[c], 'checksum'
+        if ext == '.gdi':
+            return 'DC', 'file type .gdi'
+        k = C.to_key(re.sub(r'\s*[\(\[].*$', '', os.path.splitext(leaf(path))[0]))
+        if len(self.name_idx.get(k, ())) == 1:
+            return next(iter(self.name_idx[k])), 'name'
+        return None, 'unknown disc'
+
+    def archive_list(self, path):
+        if path.lower().endswith('.zip'):
+            return zip_entries(path)
+        seven = C.seven_zip()
+        if not seven:
+            raise RuntimeError('7-Zip (7z) is needed to look inside .7z and .rar archives')
+        out, name, size = [], None, 0
+        r = subprocess.run([seven, 'l', '-slt', '-ba', path], capture_output=True, text=True, errors='replace')
+        for line in r.stdout.splitlines():
+            m = re.match(r'^Path = (.+)$', line)
+            if m:
+                name, size = m.group(1), 0
+            elif re.match(r'^Size = (\d+)$', line):
+                size = int(line[7:])
+            elif re.match(r'^CRC = (\w+)$', line) and name:
+                out.append((name, size, line[6:].strip().lower()))
+        return out
+
+    def archive_systems(self, path):
+        """An archive: the systems of its games by entry (checksum, else type); disc archives by their tracks."""
+        found = {}
+        entries = [e for e in self.archive_list(path) if not TEXT_EXT.match(ext_of(e[0]).lower()) and e[1] > 0]
+        disc = any(DISC_EXT.match(ext_of(e[0]).lower()) for e in entries)
+        for name, size, c in entries:
+            ext = ext_of(name).lower()
+            if re.match(r'^\.(zip|7z|rar)$', ext):
+                found['archive'] = found.get('archive', 0) + 1
+                continue
+            s = self.crc_idx.get(f'{c}:{size}')
+            if not s and not disc:
+                s = self.by_ext(ext)
+            if not s and disc and ext == '.gdi':
+                s = 'DC'
+            if s:
+                found[s] = found.get(s, 0) + 1
+            elif not disc:
+                found['?'] = found.get('?', 0) + 1
+        if disc and not [k for k in found if k not in ('?', 'archive')]:
+            k = C.to_key(re.sub(r'\s*[\(\[].*$', '', os.path.splitext(leaf(path))[0]))
+            if len(self.name_idx.get(k, ())) == 1:
+                found[next(iter(self.name_idx[k]))] = 1
+        return found
+
+    def place(self, system, path, rel, how):
+        if self.only and system not in self.only:
+            return
+        self.placements.append({'System': system, 'File': path, 'Rel': rel, 'How': how})
+
+    def folder(self, root, rel_base):
+        files = []
+        for r, dirs, fs in os.walk(root):
+            dirs.sort(key=str.upper)
+            if C.under(r, self.workspace):
+                dirs[:] = []
+                continue
+            files += [os.path.join(r, f) for f in sorted(fs, key=str.upper)]
+        keep = []
+        for f in files:
+            parts = os.path.relpath(f, root).split(os.sep)
+            if SKIP_NAMES.match(os.path.splitext(parts[-1])[0]) or any(SKIP_NAMES.match(p) for p in parts[:-1]):
+                self.skipped.append(f)
+            else:
+                keep.append(f)
+        files = keep
+        used = set()
+        # disc sets first, so their track files are not sorted on their own
+        for f in files:
+            if not re.search(r'\.(cue|gdi)$', f, re.I):
+                continue
+            tracks = descriptor_files(f)
+            if any(not os.path.exists(t) for t in tracks):
+                self.unknown.append(f'{f} (track files missing)')
+                continue
+            s, how = self.disc_system(f, tracks)
+            used.add(os.path.normcase(f))
+            used |= {os.path.normcase(t) for t in tracks}
+            if not s:
+                self.unknown.append(f)
+                continue
+            set_dir = os.path.join(rel_base, os.path.splitext(leaf(f))[0])
+            for x in [f] + tracks:
+                self.place(s, x, os.path.join(set_dir, leaf(x)), how)
+        n = 0
+        for f in files:
+            if os.path.normcase(f) in used:
+                continue
+            n += 1
+            if n % 200 == 0:
+                say(f'  looked at {n} files...')
+            ext = ext_of(f).lower()
+            if TEXT_EXT.match(ext):
+                continue
+            rel = os.path.join(rel_base, os.path.relpath(f, root))
+            if re.match(r'^\.(zip|7z|rar)$', ext):
+                m = re.search(r'\.part0*(\d+)\.rar$', leaf(f), re.I)
+                if m and int(m.group(1)) != 1:
+                    continue
+                try:
+                    found = self.archive_systems(f)
+                except Exception as e:
+                    self.unknown.append(f'{f} ({e})')
+                    continue
+                systems = [k for k in found if k not in ('?', 'archive')]
+                # a zip holding many cartridge games is unpacked: the other commands read a zip as one game
+                set_zip = ext == '.zip' and len(systems) == 1 and not SYS[systems[0]].get('Redump') and found[systems[0]] > 1
+                if len(systems) == 1 and 'archive' not in found and not set_zip:
+                    self.place(systems[0], f, rel, 'archive contents')
+                    if re.search(r'\.part0*1\.rar$', leaf(f), re.I):   # the other parts of a split RAR go with it
+                        stem_ = re.sub(r'\.part0*1\.rar$', '', leaf(f), flags=re.I)
+                        for part in files:
+                            if os.path.dirname(part) == os.path.dirname(f) and part != f and re.match('^' + re.escape(stem_) + r'\.part0*\d+\.rar$', leaf(part), re.I):
+                                self.place(systems[0], part, os.path.join(os.path.dirname(rel), leaf(part)), 'archive part')
+                elif len(systems) > 1 or 'archive' in found or set_zip:
+                    if self.a.plan:
+                        what = systems + (['archives'] if 'archive' in found else [])
+                        say(f"  {leaf(f)}: holds {', '.join(what)}; would be unpacked and sorted")
+                        continue
+                    dest = os.path.join(self.unpack_root, uuid.uuid4().hex[:8])
+                    say(f'  unpacking {leaf(f)} (it holds several games or systems)')
+                    seven = C.seven_zip()
+                    if not seven or subprocess.run([seven, 'x', f, f'-o{dest}', '-y', '-bso0', '-bsp0']).returncode:
+                        self.unknown.append(f'{f} (could not unpack)')
+                        continue
+                    self.folder(dest, os.path.join(rel_base, os.path.splitext(leaf(f))[0]))
+                else:
+                    self.unknown.append(f)
+                continue
+            if ext in ('.iso', '.chd'):
+                s, how = self.disc_system(f, [])
+            else:
+                s, how = self.file_system(f)
+            if s:
+                self.place(s, f, rel, how)
+            else:
+                self.unknown.append(f)
+
+
+def add_parser(sub):
+    p = sub.add_parser('sort-sources', help='Sort any folder of games into one folder per system (links, not copies).',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--path', action='append', required=True, help='The folder(s) to sort (several: repeat, or separate with ;).')
+    p.add_argument('--workspace', help='Where to build the sorted view (default: _rom-workspace in the first folder).')
+    p.add_argument('--only', action='append', default=[], help='Sort only these systems: ' + ' '.join(SYS))
+    p.add_argument('--plan', action='store_true', help='Show which system each file belongs to; change nothing.')
+    p.add_argument('--forget', action='store_true', help="Remove this folder's workspace entries from your sources file.")
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    C.apply_dat_options(a)
+    paths = []
+    for p in a.path:
+        paths += [p] if os.path.exists(p) else [x.strip() for x in re.split(r'[;,]', p) if x.strip()]
+    roots = []
+    for p in paths:
+        if not os.path.exists(p):
+            raise SystemExit(f'Not found: {p}')
+        roots.append(os.path.abspath(p).rstrip('\\/'))
+    workspace = os.path.abspath(a.workspace or os.path.join(roots[0], '_rom-workspace')).rstrip('\\/')
+    only = [x.upper() for x in C.split_list(a.only)]
+    for o in only:
+        if o not in SYS:
+            raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(SYS)}")
+    if a.forget:
+        before = C.source_list()
+        kept = [(s, w) for s, w in before if not C.under(w, workspace) or C.same_path(w, workspace)]
+        C.write_source_list(kept)
+        say(f'Removed {len(before) - len(kept)} workspace entries from {C.SOURCES_FILE}. The workspace {workspace} was left as it is.')
+        return 0
+    s = Sorter(a, workspace, only)
+    s.load()
+    for root in roots:
+        say(f'Sorting {root}')
+        s.folder(root, '')
+
+    say('')
+    for name in sorted({p['System'] for p in s.placements}):
+        g = [p for p in s.placements if p['System'] == name]
+        hows = {}
+        for p in g:
+            hows[p['How']] = hows.get(p['How'], 0) + 1
+        say(f"  {name:<5} {len(g):>6} files -> {os.path.join(workspace, SYS[name]['Folder'])}   ({', '.join(f'{n} by {h}' for h, n in hows.items())})")
+    if s.skipped:
+        say(f"  skipped {len(s.skipped)} files of bad dumps, overdumps, trainers, sound rips or emulators: {', '.join(leaf(x) for x in s.skipped[:6])}")
+    if s.unknown:
+        say(f'  {len(s.unknown)} files of unknown system, left out:')
+        for u in s.unknown[:15]:
+            say(f'    {u}')
+        if len(s.unknown) > 15:
+            say(f"    ... and {len(s.unknown) - 15} more (see {os.path.join(workspace, '_unknown files.txt')})")
+    if a.plan:
+        say('\n--plan: nothing was linked or recorded.')
+        return 0
+
+    C.mkdir(workspace)
+    with open(os.path.join(workspace, '_unknown files.txt'), 'w', encoding='utf-8') as f:
+        f.write(''.join(u + '\n' for u in s.unknown))
+    copied = linked = already = 0
+    wanted = set()
+    for p in s.placements:
+        dest = os.path.join(workspace, SYS[p['System']]['Folder'], p['Rel'])
+        wanted.add(os.path.normcase(dest))
+        if os.path.exists(dest):
+            already += 1
+            continue
+        C.mkdir(os.path.dirname(dest))
+        if C.under(p['File'], s.unpack_root):
+            shutil.move(p['File'], dest)
+            copied += 1
+            continue
+        try:
+            os.link(p['File'], dest)
+            linked += 1
+        except OSError:
+            shutil.copy2(p['File'], dest)
+            copied += 1
+    # links to files that are gone, in the system folders this run looked at
+    removed = 0
+    for name in sorted({p['System'] for p in s.placements}):
+        d = os.path.join(workspace, SYS[name]['Folder'])
+        for r, _, fs in os.walk(d):
+            for f in fs:
+                full = os.path.join(r, f)
+                if os.path.normcase(full) not in wanted:
+                    os.remove(full)
+                    removed += 1
+    shutil.rmtree(s.unpack_root, ignore_errors=True)
+    say(f'\nWorkspace: {workspace}')
+    say(f'  {linked} linked, {copied} copied (no hard links on this drive, or unpacked from a mixed archive), {already} already there, {removed} old links removed')
+    # record the system folders as sources
+    lst = C.source_list()
+    for name in sorted({p['System'] for p in s.placements}):
+        d = os.path.join(workspace, SYS[name]['Folder'])
+        if not any(sy == name and w == d for sy, w in lst):
+            lst.append((name, d))
+            say(f'  recorded as a {name} source: {d}')
+    C.write_source_list(lst)
+    say('Next: romtools update (with your usual switches) builds or updates those systems.')
+    return 0

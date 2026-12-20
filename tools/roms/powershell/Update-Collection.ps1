@@ -245,7 +245,7 @@ param(
     [string[]]$Url = @(), [string]$UrlFile,
     [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket')][string]$Device = '', [switch]$NoHacks,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
-    [switch]$AddAcquired, [string]$AcquiredPath, [switch]$SearchAllSources,
+    [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
@@ -270,7 +270,7 @@ if ($AddAcquired) {
     if ($Plan) { throw '-AddAcquired adds games; there is no plan for it (try Find-MissingGames.ps1 -NoAdd to just see the lists)' }
     $NoBuild = $true; $NoHomebrew = $true; $NoArt = $true; $NoMissing = $false
     $Scan = @(); $Url = @(); $UrlFile = $null; $ExportTo = $null; $Device = ''
-    Write-Host "Adding the games you acquired (from $AcquiredRoot$(if ($SearchAllSources) { ' and, for games marked X, your full sets' })) and updating the missing lists" -ForegroundColor Cyan
+    Write-Host "Adding the games you acquired (from $(Get-AcquiredWhere)$(if ($SearchAllSources) { ' and, for games marked X, your full sets' })) and updating the missing lists" -ForegroundColor Cyan
 }
 if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device Onion or -Device Pocket' }
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }

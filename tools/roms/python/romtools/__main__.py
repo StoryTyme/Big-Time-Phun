@@ -1,0 +1,41 @@
+"""romtools <command> [options]   (python -m romtools, or ./romtools.py; 'romtools gui' opens the window)"""
+
+import argparse
+import sys
+
+from . import (__version__, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
+               import_links, remove_collection, sort_sources, update)
+
+# in the order they are usually wanted
+COMMANDS = [update, clean_roms, clean_discs, find_missing, cover_art, free_homebrew, sort_sources, import_links,
+            export_roms, remove_collection, dat_seed, gui]
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog='romtools', description="Kid-Boffo's ROM Utilities: build and keep a curated ROM collection. "
+                                "'romtools <command> --help' explains each command.")
+    p.add_argument('--version', action='version', version=f'romtools {__version__}')
+    sub = p.add_subparsers(dest='command', metavar='<command>')
+    for m in COMMANDS:
+        m.add_parser(sub)
+    return p
+
+
+def main(argv=None):
+    p = build_parser()
+    a = p.parse_args(argv)
+    if not a.command:
+        p.print_help()
+        return 0
+    try:
+        return a.func(a) or 0
+    except KeyboardInterrupt:
+        print('\nStopped.', file=sys.stderr)
+        return 130
+    except (RuntimeError, OSError) as e:
+        print(f'ERROR: {e}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

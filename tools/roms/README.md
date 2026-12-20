@@ -1,9 +1,23 @@
 # ROM tools
 
-Scripts for tidying emulator ROM collections and copying them to handheld
-devices. They run in Windows PowerShell (`powershell.exe`, not `pwsh`). Each one
+Tools for tidying emulator ROM collections and copying them to handheld
+devices, in two versions: **Python** (preferred, faster, any system; see
+[Use the Python version if you can](#use-the-python-version-if-you-can)) and the
+original Windows PowerShell scripts (`powershell.exe`, not `pwsh`). Each one
 lists its folders in a `$Systems` table near the top; edit that for your own
 drives.
+
+```
+tools/roms/
+  powershell/   the scripts below, and Start-RomGui.cmd: run them from here
+  python/       the same tools in Python (Linux, macOS, Windows)
+  assets/ dat/ dat-seed/ reports/                                  shared by both
+  keep-titles.txt  extra-dats.txt  sources.txt  gui-settings.json  shared by both
+```
+
+The two versions share the databases, reports, settings and exceptions, so a
+collection built with one can be updated with the other. The examples below
+start in `tools\roms\powershell`.
 
 | Script | What it does |
 |---|---|
@@ -23,12 +37,38 @@ drives.
 
 Full help for any script: `Get-Help .\Clean-Roms.ps1 -Full` (in `powershell.exe`).
 
+
+## Use the Python version if you can
+
+**The Python version (`python/`) is the preferred one from now on.** It is much
+faster than the PowerShell scripts, especially on big sets, and it runs on
+Windows, Linux and macOS. New features land there first. We will *try* to keep
+the PowerShell scripts at feature parity, but can't guarantee it. Both versions
+share the same files, so you can switch at any time without rebuilding anything.
+
+**Windows: getting Python**
+
+1. Install Python 3 (3.8 or newer), either way:
+   - From [python.org/downloads](https://www.python.org/downloads/): run the
+     installer and tick **"Add python.exe to PATH"** on its first screen. Keep
+     the default options; they include the window's toolkit (tcl/tk).
+   - Or in a terminal: `winget install Python.Python.3.14`
+2. Install [7-Zip](https://www.7-zip.org) (or `winget install 7zip.7zip`) for
+   `.7z` and `.rar` sets.
+3. Open the window: double-click `python\romtools-gui.pyw`. Or from a terminal
+   in `tools\roms\python`: `py romtools.py gui`, or `py romtools.py --help` for
+   every command.
+
+The Python commands take the same options as the scripts below, in lower case
+with dashes: `Update-Collection.ps1 -DropAll -Plan` is
+`py romtools.py update --drop-all --plan`. See [python/README.md](python/README.md).
+
 ## Quick start
 
 The whole workflow in one command:
 
 ```powershell
-cd tools\roms
+cd tools\roms\powershell
 powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -Plan   # dry run: changes nothing
 powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll         # build / update everything
 powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -ExportTo E:\ -Device Onion
@@ -55,8 +95,8 @@ variable is set, and `ROM_WORKSPACE` for the temporary unpacking folder.
 Or step by step, each script on its own:
 
 ```powershell
-cd tools\roms
-powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes reports\*.csv
+cd tools\roms\powershell
+powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes ..\reports\*.csv
 powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1 -Mode Copy   # builds D:\Curated ROMs
 powershell -ExecutionPolicy Bypass -File .\Get-FreeHomebrew.ps1
 powershell -ExecutionPolicy Bypass -File .\Get-CoverArt.ps1
@@ -199,6 +239,10 @@ all three N64 formats.
 
 ## The window
 
+To open it: double-click `powershell\Start-RomGui.cmd`, or run
+`powershell -ExecutionPolicy Bypass -File .\Start-RomGui.ps1`. For a desktop
+shortcut with Kid's face as its icon, run that once with `-CreateShortcut`.
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Start-RomGui.ps1
 ```
@@ -339,6 +383,13 @@ switches as Clean-Roms.
    `D:\Acquired ROMs\SNES` or `D:\Acquired ROMs\PlayStation 2`. Cartridge games
    can also go loose at the top. Loose files are used only when their checksum
    says which system they belong to.
+
+   **Several acquired folders** (another drive, a download folder) work too:
+   `-AcquiredPath "D:\Acquired ROMs","E:\Got these"`, or one string separated
+   by `;` (Python: repeat `--acquired-path`, or use `;`). On the Missing tab,
+   **Add folder...** adds one to the list. All of them are read; the first is
+   where new system folders and imported links go. A folder on a drive that
+   isn't plugged in is skipped with a warning.
 2. Run `Find-MissingGames.ps1`, `Update-Collection.ps1 -AddAcquired` (only
    this, nothing else), or press **Add acquired games now** in the window. Only
    the acquired folder is read, not your full sets, so this takes seconds. Each
@@ -362,10 +413,42 @@ then says how far you've come, e.g. *+13 games since your first list on
 2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
 2026-12-12*. The **Missing** tab shows the same for every system, so you can
 pick up where you left off.
+## Fingerprints: faster repeat runs
+
+Games are identified by their contents, and a zip lists the checksum of each
+file inside it, so zipped sets are quick. Loose ROMs, and files that need a
+header stripped (NES, SNES, PC Engine), byte order changed (N64) or `.smd`
+halves joined (Mega Drive), have to be read in full, which is slow on big sets
+and slow storage.
+
+So `Clean-Roms` saves what it worked out about each file it had to read in
+`reports\fingerprints.tsv`: its checksums, with its path, size and modified
+time. The next run (a dry run, a build or an add) reads a file again only when
+it is new or its size or date has changed. A dry run of a set seen before takes
+seconds instead of minutes.
+
+- Only checksums are saved, never which game they matched, so new databases
+  are used in full without reading anything again.
+- The PowerShell and Python versions share the file.
+- Entries for deleted files are dropped; entries for a drive that isn't
+  plugged in are kept for when it is.
+- `-NoCache` (Python: `--no-cache`) reads every file again and saves the
+  results afresh. Deleting the file does the same.
+- Disc systems (`Clean-Discs`) don't use it yet. Discs in archives are quick
+  anyway (the archive lists the checksums), but loose disc images are read in
+  full on every run.
+
 ## Notes
 
 - Games are identified by checksum, not by name, against the No-Intro
   parent/clone databases.
+- Files stored under chip names (`.u1`, `binary`, as in MAME-style SNES sets)
+  that No-Intro doesn't know are kept when their internal header shows they are
+  a real ROM (SNES, NES, Mega Drive, N64). They are named after another version
+  in the same zip, else after the title in that header (`Star Fox 2`), and join
+  that game like any other version. Files without such a header are left out as
+  "not a ROM file"; so are joined chip sets that No-Intro doesn't know, whose
+  extra chips can be a co-processor's program.
 - Archive sources (zip, rar, 7z holding ROMs) are unpacked to a temporary
   folder with 7-Zip, which must be installed, and removed afterwards.
 - Box art comes from [libretro-thumbnails](https://github.com/libretro-thumbnails),

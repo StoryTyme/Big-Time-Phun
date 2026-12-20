@@ -1,0 +1,4 @@
+{
+    "python.analysis.diagnosticMode": "workspace",
+    "python.analysis.extraPaths": ["tools/roms/python"]
+}

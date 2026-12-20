@@ -1,0 +1,231 @@
+"""cover-art: downloads box art for the curated folders from libretro-thumbnails
+(the Python port of Get-CoverArt.ps1).
+
+For each game a folder holds, finds the box art by its No-Intro name; when that has none, the game's
+other regional versions, then any game with the same title. Saves it as 'Cover Art/<ROM name>.png'
+in that system's folder and writes 'Cover Art/_cover art report.csv'. Pictures already there are
+kept, so running it again only fetches what is missing. Art: https://github.com/libretro-thumbnails
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import time
+import urllib.parse
+import urllib.request
+
+from . import common as C
+from .common import say
+from .clean_roms import sort_key, stem
+
+SYSTEMS = [
+    {'Name': 'NES', 'Folder': 'NES', 'Repos': ['Nintendo_-_Nintendo_Entertainment_System'], 'Dats': ['Nintendo Entertainment System (Headerless)']},
+    {'Name': 'SNES', 'Folder': 'SNES', 'Repos': ['Nintendo_-_Super_Nintendo_Entertainment_System'], 'Dats': ['Super Nintendo Entertainment System (Parent']},
+    {'Name': 'GB', 'Folder': 'Game Boy', 'Repos': ['Nintendo_-_Game_Boy', 'Nintendo_-_Game_Boy_Color'], 'Dats': ['Game Boy (Parent', 'Game Boy Color (Parent']},
+    {'Name': 'GBC', 'Folder': 'Game Boy Color', 'Repos': ['Nintendo_-_Game_Boy_Color', 'Nintendo_-_Game_Boy'], 'Dats': ['Game Boy Color (Parent', 'Game Boy (Parent']},
+    {'Name': 'GBA', 'Folder': 'Game Boy Advance', 'Repos': ['Nintendo_-_Game_Boy_Advance'], 'Dats': ['Game Boy Advance (Parent']},
+    {'Name': 'MD', 'Folder': 'Mega Drive', 'Repos': ['Sega_-_Mega_Drive_-_Genesis', 'Sega_-_32X'], 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent']},
+    {'Name': 'N64', 'Folder': 'Nintendo 64', 'Repos': ['Nintendo_-_Nintendo_64'], 'Dats': ['Nintendo 64 (BigEndian) (Parent']},
+    {'Name': 'PCE', 'Folder': 'TurboGrafx-16', 'Repos': ['NEC_-_PC_Engine_-_TurboGrafx_16', 'NEC_-_PC_Engine_SuperGrafx'],
+     'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent']},
+    {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
+    {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},
+    {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
+]
+UA = 'rom-cover-art/1.0'
+
+
+def art_name(name):
+    """File names in libretro-thumbnails replace these characters with _."""
+    return re.sub(r'[&*/:`<>?\\|"]', '_', name)
+
+
+def region_order(name):
+    if re.search(r'\((USA|World)[,)]|, USA[,)]', name, re.I):
+        return 0
+    if re.search(r'\(Europe[,)]|, Europe[,)]', name, re.I):
+        return 1
+    if re.search(r'\(Japan[,)]', name, re.I):
+        return 2
+    return 3
+
+
+def is_image(b):
+    return len(b) >= 4 and (b[:4] == b'\x89PNG' or b[:2] == b'\xff\xd8')
+
+
+def is_image_file(path):
+    with open(path, 'rb') as f:
+        return is_image(f.read(4))
+
+
+def get(url, timeout=60):
+    req = urllib.request.Request(url, headers={'User-Agent': UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def art_index(repos):
+    """What libretro-thumbnails has for a system: names by exact name and by title."""
+    exact, by_key = {}, {}
+    for repo in repos:
+        tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master?recursive=1'))
+        for item in tree.get('tree', []):
+            m = re.match(r'^Named_Boxarts/(.+)\.png$', item.get('path', ''))
+            if not m:
+                continue
+            ref = {'Repo': repo, 'Name': m.group(1)}
+            exact.setdefault(ref['Name'].lower(), ref)
+            by_key.setdefault(C.to_key(re.sub(r'\s*\(.*$', '', ref['Name'])), []).append(ref)
+    return {'Exact': exact, 'ByKey': by_key}
+
+
+def find_art(index, names, titles):
+    for n in names:
+        a = art_name(n).lower()
+        if a in index['Exact']:
+            return index['Exact'][a], 'exact' if n == names[0] else 'other version'
+    for t in titles:
+        key = C.to_key(t)
+        if key and key in index['ByKey']:
+            best = sorted(index['ByKey'][key], key=lambda r: (region_order(r['Name']), len(r['Name'])))[0]
+            return best, 'same title'
+    return None, None
+
+
+def fetch_one(url, path):
+    """Downloads one picture (3 tries). The art repos use git symlinks, which raw.githubusercontent
+    serves as a short text file naming the target: those are followed. Returns '' or the error."""
+    error = ''
+    for attempt in range(1, 4):
+        try:
+            u = url
+            data = get(u)
+            hop = 0
+            while hop < 4 and not is_image(data) and len(data) <= 512:
+                target = data.decode('utf-8', 'replace').strip()
+                u = urllib.parse.urljoin(u, '/'.join(urllib.parse.quote(s, safe='') for s in target.split('/')))
+                data = get(u)
+                hop += 1
+            if not is_image(data):
+                raise RuntimeError(f'not an image: {u}')
+            C.mkdir(os.path.dirname(path))
+            with open(path + '.part', 'wb') as f:
+                f.write(data)
+            os.replace(path + '.part', path)
+            return ''
+        except Exception as e:
+            error = str(e)
+            if attempt < 3:
+                time.sleep(2 * attempt)
+    return error
+
+
+def system(sys_, parallel):
+    folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
+    say(f"\n=== {sys_['Name']}")
+    if not os.path.isdir(folder):
+        say(f"  not built yet: run romtools clean-roms --mode copy --only {sys_['Name']} first")
+        return
+    index = art_index(sys_['Repos'])
+    say(f"  {len(index['Exact'])} pictures available")
+
+    # Every name of each game, so a retitled version (Rockman / Mega Man) still finds art
+    family, parent_of = {}, {}
+    C.update_dats()
+    for d in sys_['Dats']:
+        try:
+            games = C.read_dat_games(d)
+        except RuntimeError:
+            continue
+        for g in games:
+            parent_of[g['Name']] = g['Parent']
+            family.setdefault(g['Parent'], []).append(g['Name'])
+
+    # The games: from the cleanup report, or the files themselves
+    report_path = os.path.join(folder, '_cleanup report.csv')
+    if os.path.exists(report_path):
+        games = [{'Rom': r['Output'], 'NoIntro': r.get('NoIntro', '')} for r in C.read_csv(report_path) if r.get('Action', '').startswith('kept')]
+    else:
+        games = [{'Rom': os.path.join(folder, n), 'NoIntro': ''} for n in sorted(os.listdir(folder))
+                 if os.path.isfile(os.path.join(folder, n)) and not n.lower().endswith('.csv')]
+
+    art_dir = os.path.join(folder, 'Cover Art')
+    rows, jobs, seen = [], [], set()
+    root = folder.rstrip('\\/') + os.sep
+    for g in games:
+        # Path inside the system folder. The report may hold paths from before the folder was moved
+        # or renamed (or written on another computer), so fall back to "[Hacks/]name".
+        rom = g['Rom']
+        if rom.lower().startswith(root.lower()):
+            rel = rom[len(root):]
+        else:
+            parts = re.split(r'[\\/]', rom)
+            rel = parts[-1]
+            if len(parts) > 1 and os.path.exists(os.path.join(root, parts[-2], rel)):
+                rel = os.path.join(parts[-2], rel)
+        # disc games: one picture per game, named after it without the disc number
+        if sys_.get('Discs'):
+            rel = re.sub(r'\s*\(Disc \d+\)', '', stem(rom)) + '.png'
+            if rel.lower() in seen:
+                continue
+            seen.add(rel.lower())
+        dest = os.path.join(art_dir, os.path.splitext(rel)[0] + '.png')
+        names = []
+        if g['NoIntro']:
+            names.append(g['NoIntro'])
+            parent = parent_of.get(g['NoIntro'])
+            if parent and parent in family:
+                names += sorted([n for n in family[parent] if n != g['NoIntro']],
+                                key=lambda n: (region_order(n), bool(re.search(r'\((Proto|Beta|Demo|Sample)', n, re.I)), len(n)))
+        plain = re.sub(r'\s*\(.*$', '', stem(rom)).strip()
+        titles = ([re.sub(r'\s*\(.*$', '', g['NoIntro']).strip()] if g['NoIntro'] else []) + [plain]
+        ref, how = find_art(index, names, titles)
+        row = {'Game': rel, 'Art': '', 'How': '', 'Picture': ''}
+        rows.append(row)
+        if not ref:
+            row['How'] = 'not found'
+            continue
+        row.update(Art=f"{ref['Repo']}/{ref['Name']}", How=how, Picture=dest)
+        if os.path.exists(dest) and is_image_file(dest):
+            continue
+        jobs.append((f"https://raw.githubusercontent.com/libretro-thumbnails/{ref['Repo']}/master/Named_Boxarts/"
+                     f"{urllib.parse.quote(ref['Name'], safe='')}.png", dest, row))
+
+    say(f"  {sum(1 for r in rows if r['Picture'])} of {len(rows)} games have art; downloading {len(jobs)}")
+    if jobs:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
+            results = list(pool.map(lambda j: fetch_one(j[0], j[1]), jobs))
+        for (_, _, row), err in zip(jobs, results):
+            if err:
+                row['How'], row['Picture'] = f'download failed: {err}', ''
+    C.mkdir(art_dir)
+    C.write_csv(os.path.join(art_dir, '_cover art report.csv'), sorted(rows, key=lambda r: (sort_key(r['How']), sort_key(r['Game']))),
+                ['Game', 'Art', 'How', 'Picture'])
+    counts = {}
+    for r in rows:
+        k = re.sub(r':.*$', '', r['How'])
+        counts[k] = counts.get(k, 0) + 1
+    for k, n in counts.items():
+        say(f'  {k:<16} {n}')
+
+
+def add_parser(sub):
+    p = sub.add_parser('cover-art', help='Download box art for the curated folders (libretro-thumbnails).',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS))
+    p.add_argument('--parallel', type=int, default=8, help='How many pictures to download at once (default 8).')
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    C.apply_dat_options(a)
+    only = [x.upper() for x in C.split_list(a.only)]
+    for s in SYSTEMS:
+        if not only or s['Name'] in only:
+            system(s, a.parallel)
+    return 0

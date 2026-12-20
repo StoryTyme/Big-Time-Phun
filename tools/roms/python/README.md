@@ -1,0 +1,108 @@
+# ROM tools in Python (Linux, macOS, Windows)
+
+`romtools` is the Python version of the PowerShell scripts one folder up, and **the
+preferred version from now on**: it is much faster, especially on big sets, and runs
+on Windows, Linux and macOS. New features land here first; we will *try* to keep the
+PowerShell scripts at feature parity, but can't guarantee it.
+
+It applies the same rules, uses the same names and writes the same reports, so a
+collection built with one version can be updated with the other. The databases (`dat`, `dat-seed`), the exceptions file,
+`sources.txt`, `reports` and the window's `gui-settings.json` are shared too.
+
+## What you need
+
+- **Python 3.8 or newer.** It uses only the standard library.
+  - Windows: install it from [python.org/downloads](https://www.python.org/downloads/)
+    and tick **"Add python.exe to PATH"** on the installer's first screen (the default
+    options include tkinter, for the window). Or: `winget install Python.Python.3.14`.
+  - Most Linux distributions and macOS already have Python 3 (`python3 --version`).
+- **7-Zip**, to unpack `.7z` and `.rar` sets (`.zip` is read without it):
+  - Debian/Ubuntu: `sudo apt install 7zip` (older releases: `p7zip-full`)
+  - Fedora: `sudo dnf install p7zip p7zip-plugins`
+  - Arch: `sudo pacman -S 7zip`
+  - macOS: `brew install sevenzip`
+  - Windows: [7-zip.org](https://www.7-zip.org), or `winget install 7zip.7zip`
+- **tkinter**, only for the window:
+  - Debian/Ubuntu: `sudo apt install python3-tk`
+  - Fedora: `sudo dnf install python3-tkinter`
+  - macOS: `brew install python-tk`
+- **git**, only for *Check for updates*.
+- **chdman**, only to export discs as `.chd` (MAME tools: `sudo apt install mame-tools`).
+
+## Starting
+
+From `tools/roms/python`:
+
+```sh
+./romtools.py gui                       # the window
+./romtools.py --help                    # every command
+./romtools.py update --plan --drop-all  # a dry run of everything, changing nothing
+./romtools.py update --drop-all         # the real run
+```
+
+To open the window without a terminal, double-click `romtools-gui.pyw`. On Windows
+it opens without a console window.
+
+On Windows, use `python romtools.py ...`. `python -m romtools ...` also works from
+this folder.
+
+To add the window to your applications menu (Linux) or desktop (Windows), run
+`./romtools.py gui --create-shortcut`.
+
+## Where things go
+
+| | Windows | Linux / macOS | Change it with |
+|---|---|---|---|
+| The finished collection | `D:\Curated ROMs` | `~/ROMs/Curated` | `--target` (remembered) |
+| Games you acquire | `D:\Acquired ROMs` | `~/ROMs/Acquired` | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
+| Homebrew downloads | `D:\Homebrew Downloads` | `~/ROMs/Homebrew Downloads` | |
+| Temporary unpacking | `D:\_rom-cleanup-staging` | `~/.cache/romtools/staging` | `--workspace` |
+
+Remembered settings use the same names as the PowerShell scripts (`ROM_TARGET`,
+`ROM_ACQUIRED`, `ROM_WORKSPACE`, `ROM_DAT_PATH`, `ROM_KEEP_TITLES`, `ROM_EXTRA_DATS`).
+On Windows they are user environment variables, shared with PowerShell. Elsewhere
+they are saved in `~/.config/romtools/settings.json`. An environment variable you
+set yourself always wins.
+
+## Telling it where your sets are
+
+The PowerShell scripts (in `tools/roms/powershell`) list their Windows folders in a table. On other systems, start
+with one of these:
+
+- **Sort a folder of games:** `./romtools.py sort-sources --path ~/Downloads/roms`. Any
+  systems, any layout. Games are hard-linked into `<folder>/_rom-workspace/<system>`,
+  so they take no extra space, and the folders are added to `sources.txt`.
+  `update --scan <folder>` does the same as its first step.
+- **Or edit `tools/roms/sources.txt`:** one `<system> <folder>` per line, e.g.
+  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE PS1 PS2 DC.
+
+## Faster repeat runs
+
+`clean-roms` saves the checksums of every file it had to read in
+`tools/roms/reports/fingerprints.tsv` (shared with the PowerShell version). Later
+runs read only new or changed files, so a repeat dry run takes seconds.
+`--no-cache` reads everything again. The main README's
+[Fingerprints](../README.md#fingerprints-faster-repeat-runs) section has the details.
+
+## Commands
+
+| Command | PowerShell script |
+|---|---|
+| `gui` | `Start-RomGui.ps1` |
+| `update` | `Update-Collection.ps1` |
+| `clean-roms` | `Clean-Roms.ps1` |
+| `clean-discs` | `Clean-Discs.ps1` |
+| `sort-sources` | `Sort-Sources.ps1` |
+| `import-links` | `Import-Links.ps1` |
+| `find-missing` | `Find-MissingGames.ps1` |
+| `free-homebrew` | `Get-FreeHomebrew.ps1` |
+| `cover-art` | `Get-CoverArt.ps1` |
+| `export` | `Export-Roms.ps1` |
+| `wipe` | `Remove-Collection.ps1` |
+| `dat-seed` | `Update-DatSeed.ps1` |
+
+Options are the PowerShell switches in lower case with dashes. For example,
+`-DropAll -Only NES,SNES -Plan` becomes `--drop-all --only NES,SNES --plan`, and
+`-RegionOrder Europe,USA` becomes `--region-order Europe,USA`. The main
+[README](../README.md) explains what each option does. `./romtools.py <command> --help`
+lists the options of one command.

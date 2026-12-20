@@ -73,10 +73,11 @@ if ($InstallHook) {
     $top = @(& git -C $PSScriptRoot rev-parse --show-toplevel)[0]
     if (-not [IO.Path]::IsPathRooted($hooks)) { $hooks = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $hooks)) }
     $hook = Join-Path $hooks 'pre-push'
-    $mark = '# installed by tools/roms/Update-DatSeed.ps1 -InstallHook'
-    if ((Test-Path -LiteralPath $hook) -and -not ((Get-Content -Raw -LiteralPath $hook) -match [regex]::Escape($mark))) {
+    $mark = '# installed by tools/roms/powershell/Update-DatSeed.ps1 -InstallHook'
+    # ours, also from before the scripts moved to tools/roms/powershell
+    if ((Test-Path -LiteralPath $hook) -and -not ((Get-Content -Raw -LiteralPath $hook) -match '# installed by tools/roms/(powershell/)?Update-DatSeed\.ps1 -InstallHook')) {
         Write-Warning "$hook exists and isn't ours; left alone. Add this line to it yourself:"
-        Write-Host '  "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File tools/roms/Update-DatSeed.ps1 -Check || exit 1'
+        Write-Host '  "$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -ExecutionPolicy Bypass -File tools/roms/powershell/Update-DatSeed.ps1 -Check || exit 1'
         exit 1
     }
     $rel = ([IO.Path]::GetFullPath($PSCommandPath)).Substring(([IO.Path]::GetFullPath($top)).Length).TrimStart('\', '/') -replace '\\', '/'

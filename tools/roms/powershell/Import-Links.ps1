@@ -166,7 +166,7 @@ Set-DatOptions $PSBoundParameters
 $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $Staging = Join-Path $WorkRoot 'links'
-$LogPath = Join-Path $PSScriptRoot 'reports\link-imports.csv'
+$LogPath = Join-Path $ToolsRoot 'reports\link-imports.csv'
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 # The systems, as Clean-Roms.ps1 names them, with their folders and file types
@@ -291,7 +291,8 @@ function Get-DiscSystem ([string]$Path) {
     if ($exts -contains '.gdi') { return @('DC', 'extension .gdi') }
     return @($null, 'disc image of unknown system (use -Only PS2 or -Only DC)')
 }
- belongs to, and how that was decided
+
+# The system a ROM file belongs to, and how that was decided
 function Get-RomSystem ([string]$Path) {
     if ($Only) { return @($Only, '-Only') }
     $idx = Get-CrcIndex

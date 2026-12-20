@@ -6,8 +6,11 @@
     finished collection, every rule and step with check boxes, then Plan or Run.
 
 .DESCRIPTION
-    The window shows the picture in tools\roms\assets\kc_1.jpg (any image of\r
-    that name works; the window takes its shape) with the menu beside it.\r
+    The window shows the picture in tools\roms\assets\kc_1.jpg (any image of
+    that name works; the window takes its shape) with the menu beside it.
+
+    To open it without a terminal: double-click Start-RomGui.cmd, or run this
+    script once with -CreateShortcut for a desktop shortcut.
 
     A front end for Update-Collection.ps1 (and Remove-Collection.ps1 for
     wiping). Everything it does can also be done by running the scripts
@@ -28,6 +31,8 @@
                         preferred, and left out of names (-RegionOrder).
     Steps tab           Which steps run (build, homebrew, art, missing lists),
                         export to a device, database refresh.
+    Missing tab         Your acquired-games folder, a quick "add acquired
+                        games" run, and progress since your first missing list.
     Log tab             The output of the run.
 
     Plan     Dry run: shows what would happen, changes nothing.
@@ -41,15 +46,65 @@
 
     Your choices are saved in tools\roms\gui-settings.json for next time.
 
+.PARAMETER CreateShortcut
+    Put a shortcut to the window on your desktop (with Kid's face as its
+    icon, assets\kc_1.ico, made from the poster if missing), then exit.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\Start-RomGui.ps1
-    Open the window. (Or right-click the file > Run with PowerShell.)
+    Open the window. (Or double-click Start-RomGui.cmd.)
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Start-RomGui.ps1 -CreateShortcut
+    Add a desktop shortcut that opens the window.
 #>
-param()
+param([switch]$CreateShortcut)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
+# Opened from the shortcut or Start-RomGui.cmd there is no console: show a problem in a box
+if (-not $CreateShortcut -and -not $env:ROMGUI_SNAPSHOT) {
+    trap { [void][Windows.Forms.MessageBox]::Show("The window could not open:`n`n$($_.Exception.Message)`n`n(at line $($_.InvocationInfo.ScriptLineNumber) of Start-RomGui.ps1)", "Kid-Boffo's ROM Utilities", 'OK', 'Error'); exit 1 }
+}
+
+# -CreateShortcut: the icon (Kid's face from the poster) and a desktop shortcut
+if ($CreateShortcut) {
+    $ico = Join-Path $ToolsRoot 'assets\kc_1.ico'
+    if (-not (Test-Path -LiteralPath $ico)) {
+        $img = [Drawing.Image]::FromFile((Join-Path $ToolsRoot 'assets\kc_1.jpg'))
+        $face = New-Object Drawing.Rectangle(285, 505, 210, 210)   # Kid, in the 793x1200 poster
+        $pngs = foreach ($size in 256, 48, 32, 16) {
+            $b = New-Object Drawing.Bitmap($size, $size); $g = [Drawing.Graphics]::FromImage($b)
+            $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
+            $g.DrawImage($img, (New-Object Drawing.Rectangle(0, 0, $size, $size)), $face, 'Pixel'); $g.Dispose()
+            $ms = New-Object IO.MemoryStream; $b.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $b.Dispose()
+            ,@($size, $ms.ToArray())
+        }
+        $img.Dispose()
+        # an .ico file: a header, one entry per size, then the PNG pictures
+        $fs = [IO.File]::Create($ico); $w = New-Object IO.BinaryWriter($fs)
+        $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$pngs.Count)
+        $offset = 6 + 16 * $pngs.Count
+        foreach ($p in $pngs) {
+            $dim = if ($p[0] -ge 256) { 0 } else { $p[0] }
+            $w.Write([byte]$dim); $w.Write([byte]$dim); $w.Write([byte]0); $w.Write([byte]0)
+            $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$p[1].Length); $w.Write([uint32]$offset)
+            $offset += $p[1].Length
+        }
+        foreach ($p in $pngs) { $w.Write([byte[]]$p[1]) }
+        $w.Close()
+    }
+    $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "Kid-Boffo's ROM Utilities.lnk"
+    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+    $sc.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    $sc.WorkingDirectory = $PSScriptRoot; $sc.IconLocation = "$ico,0"; $sc.WindowStyle = 7
+    $sc.Description = "Kid-Boffo's ROM Utilities: build and update your ROM collection"
+    $sc.Save()
+    Write-Host "Shortcut added: $lnk" -ForegroundColor Green
+    exit 0
+}
 
 if (-not ('RomGuiRunner' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -84,8 +139,8 @@ public class RomGuiRunner {
 }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$SettingsPath = Join-Path $PSScriptRoot 'gui-settings.json'
-$CoverPath = Join-Path $PSScriptRoot 'assets\kc_1.jpg'
+$SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
+$CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
 $SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
 $SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
 $CategorySwitches = [ordered]@{
@@ -124,6 +179,8 @@ $Theme = @{
 $font = New-Object Drawing.Font('Segoe UI', 9)
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Kid-Boffo''s ROM Utilities'
+$IconPath = Join-Path $ToolsRoot 'assets\kc_1.ico'   # made by -CreateShortcut
+if (Test-Path -LiteralPath $IconPath) { $form.Icon = New-Object Drawing.Icon($IconPath) }
 $form.Font = $font
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
@@ -242,8 +299,8 @@ $savedOrder = @(Get-Setting 'RegionOrder' @('USA', 'Japan', 'Europe'))
 foreach ($r in $savedOrder) { if ($KnownRegions -contains $r) { $i = $lstReg.Items.Add($r); $lstReg.SetItemChecked($i, $true) } }
 foreach ($r in $KnownRegions) { if ($savedOrder -notcontains $r) { [void]$lstReg.Items.Add($r) } }
 $pgRegions.Controls.Add($lstReg)
-$btnUp = Add-Button $pgRegions 'Up' 318 52; $btnDown = Add-Button $pgRegions 'Down' 318 84; $btnRegReset = Add-Button $pgRegions 'Default' 318 130
-Add-Label $pgRegions 'USA includes World and Canada; Europe (PAL) includes every European country.' 318 170 220 | Out-Null
+$btnUp = Add-Button $pgRegions 'Up' 318 62; $btnDown = Add-Button $pgRegions 'Down' 318 94; $btnRegReset = Add-Button $pgRegions 'Default' 318 140
+Add-Label $pgRegions 'USA includes World and Canada; Europe (PAL) includes every European country.' 318 180 220 | Out-Null
 $pgRegions.Controls[$pgRegions.Controls.Count - 1].Size = New-Object Drawing.Size(220, 60)
 
 # ---- Steps tab
@@ -274,10 +331,10 @@ $btnWork = Add-Button $pgSteps 'Browse...' 440 330
 # ---- Missing tab: games acquired from the missing lists, and progress
 $pgMiss = New-Tab 'Missing'
 Add-Label $pgMiss 'Games you acquire from the missing lists' 8 8 -Bold | Out-Null
-Add-Label $pgMiss 'Put them in this folder, in a folder named after the system ("Game Boy", "PlayStation 2"...)' 8 30 530 | Out-Null
-Add-Label $pgMiss 'or loose for cartridge games. They are added without rescanning your full sets, X or not.' 8 48 530 | Out-Null
-$txtAcq = New-Object Windows.Forms.TextBox; $txtAcq.Location = New-Object Drawing.Point(8, 74); $txtAcq.Size = New-Object Drawing.Size(340, 23); $txtAcq.Text = Get-Setting 'Acquired' $AcquiredRoot; $pgMiss.Controls.Add($txtAcq)
-$btnAcq = Add-Button $pgMiss 'Browse...' 354 72
+Add-Label $pgMiss 'Put them in this folder (or several: separate with ;), in a folder named after the system' 8 30 530 | Out-Null
+Add-Label $pgMiss '("Game Boy"...) or loose for cartridge games. Added without rescanning your full sets, X or not.' 8 48 530 | Out-Null
+$txtAcq = New-Object Windows.Forms.TextBox; $txtAcq.Location = New-Object Drawing.Point(8, 74); $txtAcq.Size = New-Object Drawing.Size(340, 23); $txtAcq.Text = Get-Setting 'Acquired' ($AcquiredRoots -join '; '); $pgMiss.Controls.Add($txtAcq)
+$btnAcq = Add-Button $pgMiss 'Add folder...' 354 72
 $btnAcqOpen = Add-Button $pgMiss 'Open' 450 72 80
 $chkSearchAll = Add-Check $pgMiss 'Also look in the full sets for games marked X that aren''t in it (slow)' 8 104 ([bool](Get-Setting 'SearchAll' $false)) 'Reads every source again, like a full run, to find the games you marked X in a missing list.' 520
 $btnAddAcq = Add-Button $pgMiss 'Add acquired games now' 8 134 190 30
@@ -649,8 +706,19 @@ function Invoke-UpdateCheck ([switch]$ForRun) {
     } finally { Close-Busy }
 }
 $btnUpdate.Add_Click({ [void](Invoke-UpdateCheck) })
-$btnAcq.Add_Click({ $f = Select-Folder 'The folder where you put games you acquire' $txtAcq.Text; if ($f) { $txtAcq.Text = $f } })
-$btnAcqOpen.Add_Click({ $f = $txtAcq.Text.Trim(); if ($f) { $null = [IO.Directory]::CreateDirectory($f); Start-Process explorer.exe -ArgumentList "`"$f`"" } })
+# several acquired folders are separated by ;
+$btnAcq.Add_Click({
+    $have = @(Split-Paths $txtAcq.Text)
+    $f = Select-Folder 'A folder where you put games you acquire' $(if ($have.Count) { $have[0] } else { '' })
+    if ($f -and @($have | ForEach-Object { $_.ToLower() }) -notcontains $f.TrimEnd('\').ToLower()) { $txtAcq.Text = (@($have) + $f.TrimEnd('\')) -join '; ' }
+})
+$btnAcqOpen.Add_Click({
+    $paths = @(Split-Paths $txtAcq.Text)
+    for ($i = 0; $i -lt $paths.Count; $i++) {
+        if ($i -eq 0) { $null = [IO.Directory]::CreateDirectory($paths[0]) }   # the first is made if missing; the others must exist
+        if (Test-Path -LiteralPath $paths[$i]) { Start-Process explorer.exe -ArgumentList "`"$($paths[$i])`"" }
+    }
+})
 $btnAddAcq.Add_Click({ try {
     if (-not $txtAcq.Text.Trim()) { throw 'Choose your acquired-games folder first.' }
     Start-Script 'Update-Collection.ps1' (@(Get-RunArgs) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })

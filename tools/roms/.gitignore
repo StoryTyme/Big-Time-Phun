@@ -8,3 +8,5 @@ extra-dats.txt
 sources.txt
 # your GUI choices
 gui-settings.json
+__pycache__/
+*.pyc

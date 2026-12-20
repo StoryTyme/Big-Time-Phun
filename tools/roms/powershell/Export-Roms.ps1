@@ -115,7 +115,7 @@ if ($Only) {
 if (-not (Test-Path -LiteralPath $Source)) { throw "Source not found: $Source" }
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
 $Destination = (Resolve-Path -LiteralPath $Destination).Path
-$chdman = @((Get-Command chdman.exe -ErrorAction SilentlyContinue).Source, (Join-Path $PSScriptRoot 'bin\chdman.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+$chdman = @((Get-Command chdman.exe -ErrorAction SilentlyContinue).Source, (Join-Path (Split-Path $PSScriptRoot -Parent) 'bin\chdman.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
 # ------------------------------------------------------------------ helpers
 # The ROM inside a zip: the largest entry with a ROM extension

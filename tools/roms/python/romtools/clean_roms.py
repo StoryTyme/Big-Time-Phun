@@ -1,0 +1,1236 @@
+"""clean-roms: builds a curated folder per cartridge system (the Python port of Clean-Roms.ps1).
+
+One copy of each game, the best region and version, named cleanly and zipped. Identifies
+ROMs by CRC against the No-Intro databases; reads GoodTools-style names for the rest.
+
+  plan  (default) writes tools/roms/reports/<system>.csv only: what would be kept or dropped and why
+  copy  builds <target>/<system folder> from that plan (the folder must not exist yet)
+  add   adds the games marked X in '_missing games.csv' (and what is in the acquired folder)
+        to a folder built before
+"""
+
+import hashlib
+import os
+import re
+import shutil
+import struct
+import subprocess
+import time
+import zipfile
+import zlib
+
+from . import common as C
+from .common import I, say, warn
+
+
+def _win(*paths):
+    return list(paths) if C.IS_WINDOWS else []
+
+
+# Every system: its databases, folder name, genre lists and default sources. The default sources
+# are where the sets live on the machine this was written for (Windows); elsewhere list yours in
+# tools/roms/sources.txt ("GBA /home/me/roms/gba") or pass --source.
+SYSTEMS = [
+    {'Name': 'GBA', 'Kind': 'plain', 'Dats': ['Game Boy Advance (Parent'], 'Folder': 'Game Boy Advance', 'Genres': ['Nintendo - Game Boy Advance'],
+     'Sources': _win(r'D:\GAMEBOY ADVANCE COMPLETE (U) [!] ROMSET', r'D:\Homebrew Downloads\GBA')},
+    {'Name': 'GBC', 'Kind': 'plain', 'Dats': ['Game Boy Color (Parent', 'Game Boy (Parent'], 'Folder': 'Game Boy Color', 'Genres': ['Nintendo - Game Boy Color', 'Nintendo - Game Boy'],
+     'Sources': _win(r'D:\GAMEBOY COLOR COMPLETE (U) [!] ROMSET', r'D:\Homebrew Downloads\GBC')},
+    {'Name': 'GB', 'Kind': 'plain', 'Dats': ['Game Boy (Parent', 'Game Boy Color (Parent'], 'Folder': 'Game Boy', 'Genres': ['Nintendo - Game Boy', 'Nintendo - Game Boy Color'],
+     'Sources': _win(r'D:\GAMEBOY COMPLETE (U) [!] ROMSET', r'D:\Homebrew Downloads\GB')},
+    {'Name': 'NES', 'Kind': 'nes', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Folder': 'NES', 'Genres': ['Nintendo - Nintendo Entertainment System'],
+     'Sources': _win(r'D:\NES COMPLETE (U) [!] ROMSET', r'D:\NES ROMs', r'D:\Homebrew Downloads\NES')},
+    {'Name': 'SNES', 'Kind': 'snes', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Folder': 'SNES', 'Genres': ['Nintendo - Super Nintendo Entertainment System'],
+     'Sources': _win(r'D:\snes9x_SNes_Complete.zip')},
+    {'Name': 'MD', 'Kind': 'md', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Folder': 'Mega Drive', 'Genres': ['Sega - Mega Drive - Genesis', 'Sega - 32X'],
+     'Sources': _win(r'D:\MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar')},
+    # .z64, .v64 and .n64 byte orders are all recognised; copied as they are
+    {'Name': 'N64', 'Kind': 'n64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Folder': 'Nintendo 64', 'Genres': ['Nintendo - Nintendo 64'],
+     'Sources': _win(r'D:\ALL N64 ROMS and EMUs\n64\ROMS.7z')},
+    # HuCards, SuperGrafx included (tagged "(SuperGrafx)"); copier headers recognised
+    {'Name': 'PCE', 'Kind': 'pce', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Folder': 'TurboGrafx-16',
+     'Genres': ['NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx'],
+     'Sources': _win(r'D:\PCERen\USA.rar', r'D:\PCERen\Japan.rar', r'D:\PCERen\Hacks.rar', r'D:\PCERen\NewestTranslations.rar',
+                     r'D:\PCERen\OlderTranslations.rar', r'D:\PCERen\PD.rar')},
+]
+
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx)$', I)
+TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
+DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'plain': ''}
+PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
+                           r'tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|'
+                           r'clear water|rotating|remix)\b', I)
+
+
+# ------------------------------------------------------------------ small helpers matching .NET
+def ext_of(name):
+    """Like [IO.Path]::GetExtension: the last '.something' of the last path part, or ''."""
+    leaf = re.split(r'[\\/]', name)[-1]
+    i = leaf.rfind('.')
+    return '' if i < 0 or i == len(leaf) - 1 else leaf[i:]
+
+
+def stem(name):
+    """Like [IO.Path]::GetFileNameWithoutExtension."""
+    leaf = re.split(r'[\\/]', name)[-1]
+    e = ext_of(leaf)
+    return leaf[:-len(e)] if e else leaf
+
+
+def leaf(name):
+    return re.split(r'[\\/]', name)[-1]
+
+
+def sort_key(s):
+    """Close to how Windows sorts text (PowerShell's Sort-Object): case ignored, hyphens and
+    apostrophes ignored, punctuation before digits before letters."""
+    s = '' if s is None else str(s)
+    out = []
+    for ch in s:
+        if ch in "-'":
+            continue
+        if ch.isalpha():
+            out.append((2, ch.casefold()))
+        elif ch.isdigit():
+            out.append((1, ch))
+        else:
+            out.append((0, ch))
+    return (tuple(out), s)
+
+
+def ordinal_key(s):
+    """The tie-break key Clean-Roms.ps1 uses (Get-OrdinalKey): the text upper-cased, compared as UTF-16."""
+    return ''.join(ch.upper() if len(ch.upper()) == 1 else ch for ch in s).encode('utf-16-be')
+
+
+class CIDict(dict):
+    """A dict whose string keys ignore case, like a PowerShell hashtable."""
+    def __setitem__(self, k, v): super().__setitem__(k.lower(), v)
+    def __getitem__(self, k): return super().__getitem__(k.lower())
+    def __contains__(self, k): return super().__contains__(k.lower())
+    def get(self, k, d=None): return super().get(k.lower(), d)
+    def setdefault(self, k, d=None): return super().setdefault(k.lower(), d)
+
+
+def title_case(s):
+    """Like .NET TextInfo.ToTitleCase: each word capitalised, all-capital words left alone."""
+    def fix(m):
+        w = m.group(0)
+        return w if w.isupper() else w[0].upper() + w[1:].lower()
+    # a word starts with a letter; digits inside it don't start a new one ("ah8j" -> "Ah8j", as in .NET)
+    return re.sub(r"[^\W\d_][^\W_]*(?:'[^\W_]+)*", fix, s)
+
+
+def split_camel(t):
+    """'GhengisKhan' -> 'Ghengis Khan' (a space between a small letter and a capital)."""
+    out = []
+    for i, ch in enumerate(t):
+        if i and ch.isupper() and t[i - 1].islower():
+            out.append(' ')
+        out.append(ch)
+    return ''.join(out)
+
+
+def crc_hex(data):
+    return format(zlib.crc32(data) & 0xFFFFFFFF, '08x')
+
+
+# ------------------------------------------------------------------ zips
+def zip_entries(path):
+    """Entries of a zip from its central directory: (name, size, crc). No unpacking."""
+    out = []
+    with open(path, 'rb') as f:
+        f.seek(0, 2)
+        size = f.tell()
+        tail = min(size, 65557)
+        f.seek(size - tail)
+        b = f.read(tail)
+        e = b.rfind(b'PK\x05\x06', 0, max(0, len(b) - 18))
+        if e < 0:
+            return out
+        count = struct.unpack_from('<H', b, e + 10)[0]
+        cd_size = struct.unpack_from('<I', b, e + 12)[0]
+        p = struct.unpack_from('<I', b, e + 16)[0]
+        f.seek(p)
+        d = f.read(cd_size if cd_size else size - p)
+    p = 0
+    for _ in range(count):
+        if p + 46 > len(d) or struct.unpack_from('<I', d, p)[0] != 0x02014B50:
+            break
+        flags = struct.unpack_from('<H', d, p + 8)[0]
+        crc, = struct.unpack_from('<I', d, p + 16)
+        usize, = struct.unpack_from('<I', d, p + 24)
+        nl, xl, cl = struct.unpack_from('<HHH', d, p + 28)
+        raw = d[p + 46:p + 46 + nl]
+        name = raw.decode('utf-8', 'replace') if flags & 0x800 else raw.decode('cp437')
+        out.append((name, usize, format(crc, '08x')))
+        p += 46 + nl + xl + cl
+    return out
+
+
+def read_entry(path, index):
+    with zipfile.ZipFile(path) as z:
+        return z.read(z.infolist()[index])
+
+
+def entry_name(path, index):
+    with zipfile.ZipFile(path) as z:
+        return leaf(z.infolist()[index].filename)
+
+
+def join_entries(path, order):
+    with zipfile.ZipFile(path) as z:
+        infos = z.infolist()
+        return b''.join(z.read(infos[i]) for i in order)
+
+
+def write_zip(path, entry, data):
+    with open(path, 'xb') as f, zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        z.writestr(entry, data)
+
+
+def to_z64(d):
+    """N64 .v64 (byte-swapped) and .n64 (little-endian) to the .z64 order No-Intro lists."""
+    n = len(d) - len(d) % 4
+    o = bytearray(n)
+    if d[0] == 0x37:
+        o[0::2] = d[1:n:2]
+        o[1::2] = d[0:n:2]
+    else:
+        o[0::4] = d[3:n:4]
+        o[1::4] = d[2:n:4]
+        o[2::4] = d[1:n:4]
+        o[3::4] = d[0:n:4]
+    return bytes(o)
+
+
+def from_smd(d):
+    """Genesis .smd files are split into odd/even halves per 16 KB block."""
+    n = (len(d) - 512) // 16384
+    o = bytearray(n * 16384)
+    for b in range(n):
+        src, dst = 512 + b * 16384, b * 16384
+        o[dst:dst + 16384:2] = d[src + 8192:src + 16384]
+        o[dst + 1:dst + 16384:2] = d[src:src + 8192]
+    return bytes(o)
+
+
+# ------------------------------------------------------------------ names
+def region_class(regions):
+    """USA (with World and Canada), Japan, Europe (any PAL country), Other or None."""
+    if any(re.match(r'^(USA|World|Canada)$', r, I) for r in regions):
+        return 'USA'
+    if any(r.lower() == 'japan' for r in regions):
+        return 'Japan'
+    if any(C._PAL_RE.match(r) for r in regions):
+        return 'Europe'
+    return 'Other' if regions else 'None'
+
+
+GOOD_REGIONS = [('Unl', None), ('PD', None), ('Sw', 'Sweden'), ('Ch', 'China'), ('Nl', 'Netherlands'), ('HK', 'Hong Kong'),
+                ('U', 'USA'), ('J', 'Japan'), ('E', 'Europe'), ('W', 'World'), ('A', 'Australia'), ('F', 'France'), ('G', 'Germany'),
+                ('S', 'Spain'), ('I', 'Italy'), ('K', 'Korea'), ('B', 'Brazil'), ('C', 'China'), ('R', 'Russia'), ('Unk', None),
+                ('1', 'Japan'), ('4', 'USA'), ('5', 'USA'), ('8', 'Europe')]
+
+
+def good_regions(code):
+    """Region codes in a GoodTools group such as (JUE) or (U); None when it isn't one."""
+    out, rest = [], code
+    while rest:
+        for k, v in GOOD_REGIONS:
+            if rest.startswith(k):
+                if v:
+                    out.append(v)
+                rest = rest[len(k):]
+                break
+        else:
+            return None
+    return out
+
+
+def revision(name):
+    m = re.search(r'\((?:Rev|REV|PRG|V|v)\s?0*([0-9]+(?:\.[0-9]+)?|[A-Z])\)', name, I)
+    if not m:
+        return 0.0
+    v = m.group(1)
+    if re.match(r'^[A-Z]$', v, I):
+        return float(ord(v) - 64)
+    return float(v)
+
+
+def safe_name(name):
+    n = re.sub(r'\s+', ' ', name.replace(':', ' -').replace('/', '-').replace('\\', '-'))
+    n = re.sub(r'[?*"<>|]', '', n)
+    n = re.sub(r'\s+', ' ', n).strip().rstrip('.')
+    if re.match(r'^(CON|PRN|AUX|NUL|COM\d|LPT\d)$', n, I):
+        n = '_' + n
+    return n
+
+
+_BRACKET_RULES = [
+    (r'^!', 'verified'), (r'^b\d*', 'bad'), (r'^o\d*', 'overdump'), (r'^x$', 'bad'),
+    (r'^T([+-])\s?([A-Za-z]{2,4})', 'trans'), (r'^tr\s', 'tr'), (r'^h', 'patched'),
+    (r'^p\d*$', 'pirate'), (r'^t\d*$', 'trained'), (r'^(a|f)\d*', 'alt'),
+]
+
+
+def read_good_name(base, folder):
+    """What a GoodTools-style file name says about a ROM."""
+    i = min([p for p in (base.find('('), base.find('[')) if p >= 0], default=-1)
+    title = base[:i].strip() if i > 0 else base.strip()
+    # Loose files such as "GhengisKhan.nes": put the spaces back (not for Homebrew Hub downloads,
+    # which are already named by their real title, e.g. "GbBBS95")
+    from_hub = bool(folder) and C.under(folder, C.HOMEBREW_ROOT)
+    if not from_hub and not re.search(r'\s', title) and any(title[k].islower() and title[k + 1].isupper() for k in range(len(title) - 1)):
+        title = split_camel(title)
+    info = {'Title': title, 'Regions': [], 'Bad': False, 'Overdump': False, 'Hack': False, 'Translation': None, 'Proto': False,
+            'Pirate': False, 'Trained': False, 'Alt': False, 'Verified': False, 'Unl': False, 'HackName': '', 'Patched': False, 'PD': False}
+    for m in re.finditer(r'\[([^\]]+)\]', base):
+        f = m.group(1)
+        for pat, what in _BRACKET_RULES:
+            mm = re.match(pat, f, I)
+            if not mm:
+                continue
+            if what == 'verified': info['Verified'] = True
+            elif what == 'bad': info['Bad'] = True
+            elif what == 'overdump': info['Overdump'] = True
+            elif what == 'trans': info['Translation'] = {'Lang': mm.group(2), 'Complete': mm.group(1) == '+', 'Text': f}
+            elif what == 'tr': info['Translation'] = {'Lang': (re.split(r'\s', f) + [''])[1], 'Complete': False, 'Text': f}
+            elif what == 'patched': info['Patched'] = True
+            elif what == 'pirate': info['Pirate'] = True
+            elif what == 'trained': info['Trained'] = True
+            elif what == 'alt': info['Alt'] = True
+            break
+    for m in re.finditer(r'\(([^)]+)\)', base):
+        g = m.group(1)
+        if re.match(r'^(Hack|.*\bHack\b.*)$', g, I):
+            info['Hack'] = True
+            if g.lower() != 'hack':
+                info['HackName'] = g
+            continue
+        if re.match(r'^(beta|Beta|Prototype|Proto|Sample|Demo|Unreleased|Pre-Release)', g, I):
+            info['Proto'] = True
+            continue
+        if g.lower() in ('unl', 'pd'):
+            info['Unl'] = True
+            if g.lower() == 'pd':
+                info['PD'] = True
+            continue
+        r = good_regions(g)
+        if r is not None and not info['Regions']:
+            info['Regions'] = r
+    folder = folder or ''
+    if re.search(r'[\\/]Hacks([\\/]|$)', folder, I):
+        info['Hack'] = True
+    if re.search(r'[\\/]Translations([\\/]|$)', folder, I) and not info['Translation']:
+        info['Translation'] = {'Lang': 'Eng', 'Complete': True, 'Text': 'T+Eng'}
+    if re.search(r'[\\/]Unreleased([\\/]|$)', folder, I):
+        info['Proto'] = True
+    if re.search(r'[\\/](Homebrew & Unlicensed|Unlicensed)([\\/]|$)', folder, I):
+        info['Unl'] = True
+    return info
+
+
+# ------------------------------------------------------------------ No-Intro data
+_PROTO = re.compile(r'\((Proto|Beta|Demo|Sample|Possible Proto)[^)]*\)', I)
+_RERELEASE = re.compile(r'\((Virtual Console|Switch Online|Classic Mini|GameCube|Wii|3DS|Evercade|Retro-Bit|Collection|Genesis Mini|'
+                        r'Mega Drive Mini|Steam|Arcade|LodgeNet|e-Reader)[^)]*\)', I)
+
+
+def read_dats(patterns, extra=()):
+    """No-Intro first; then your extra databases, which only add games No-Intro lacks."""
+    by_crc, by_key, sizes, by_name = {}, CIDict(), CIDict(), CIDict()
+    srcs = []
+    for pat in patterns:
+        f = C.find_dat(pat)
+        if not f:
+            raise RuntimeError(f'No database for {pat}')
+        srcs.append((pat, f, False))
+    srcs += [(f'extra:{stem(f)}', f, True) for f in extra]
+    for pat, path, is_extra in srcs:
+        try:
+            root = C.parse_dat(path)
+        except Exception as e:
+            warn(f'Could not read database {path}: {e}')
+            continue
+        if root.tag != 'datafile':
+            warn(f'Not a Logiqx XML database, skipped: {path}')
+            continue
+        if is_extra:
+            say(f'  extra database: {leaf(path)}')
+        for g in root.findall('game'):
+            name = g.get('name', '')
+            if is_extra and name in by_name:
+                continue
+            parent = g.get('cloneof') or name
+            m = re.match(r'^[^(]*\(([^)]+)\)', name)
+            regions = re.split(r',\s*', m.group(1)) if m else []
+            entry = {'Name': name, 'Parent': f'{pat}|{parent}', 'Regions': regions, 'ParentKey': C.to_key(re.sub(r'\s*\(.*$', '', parent)),
+                     'Title': re.sub(r'\s*\(.*$', '', name).strip(), 'Proto': bool(_PROTO.search(name)),
+                     'Pirate': bool(re.search(r'\(Pirate\)', name, I)), 'Rerelease': bool(_RERELEASE.search(name)),
+                     'Unl': bool(re.search(r'\((Unl|Aftermarket)\)', name, I)), 'Revision': revision(name)}
+            by_name[name] = entry
+            for rom in g.findall('rom'):
+                if rom.get('status') == 'baddump' or not rom.get('crc'):
+                    continue
+                ck = f"{rom.get('crc').lower()}:{rom.get('size')}"
+                if is_extra and ck in by_crc:
+                    continue
+                by_crc[ck] = entry
+                sizes.setdefault(entry['Parent'], set()).add(int(rom.get('size') or 0))
+            by_key.setdefault(C.to_key(entry['Title']), {})[entry['Parent']] = True
+    return {'ByCrc': by_crc, 'ByKey': by_key, 'Sizes': sizes, 'ByName': by_name}
+
+
+def find_match(db, crc, size):
+    return db['ByCrc'].get(f'{crc}:{size}')
+
+
+# ------------------------------------------------------------------ identifying one file
+# ------------------------------------------------------------------ fingerprints
+# What a file's contents say, saved so the next run needn't read it again (tools/roms/reports/fingerprints.tsv,
+# shared with Clean-Roms.ps1). Only checksums are kept, never matches, so new databases still apply.
+# One line per file, tab-separated: path, size, modified (UTC .NET ticks), system kind, then
+# crc and length of the contents, crc and length without a header / in .z64 order / un-split from .smd,
+# the ROM size used when nothing matches, crc and length of joined chip files, and the internal
+# header ("V:<title>" when the data is a real ROM of its system, see rom_header).
+FP_HEADER = '# romtools fingerprints v2'
+FP_FIELDS = 12
+
+
+def mtime_ticks(path):
+    return os.stat(path).st_mtime_ns // 100 + 621355968000000000
+
+
+class Fingerprints:
+    def __init__(self, path, use=True):
+        self.path, self.use = path, use
+        self.items, self.new = self._load(), {}
+        self.known = self.read = 0
+
+    @staticmethod
+    def key(path, kind):
+        return os.path.normcase(path) + '\t' + kind
+
+    def _load(self):
+        items = {}
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                for line in f:
+                    p = line.rstrip('\r\n').split('\t')
+                    if not line.startswith('#') and len(p) == FP_FIELDS:
+                        items[self.key(p[0], p[3])] = p
+        except OSError:
+            pass
+        return items
+
+    def get(self, path, size, ticks, kind):
+        p = self.items.get(self.key(path, kind)) if self.use else None
+        return p if p and p[1] == str(size) and p[2] == str(ticks) else None
+
+    def put(self, rec):
+        if '\t' not in rec[0] and '\n' not in rec[0]:
+            k = self.key(rec[0], rec[3])
+            self.items[k] = self.new[k] = rec
+
+    def save(self):
+        """Merges into the file as it is now (another run may have saved since), dropping deleted files."""
+        if not self.new:
+            return
+        items = self._load()
+        items.update(self.new)
+        keep = [p for p in items.values() if os.path.exists(p[0]) or not os.path.isdir(os.path.dirname(p[0]))]
+        C.mkdir(os.path.dirname(self.path))
+        tmp = self.path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(FP_HEADER + '\n')
+            for p in sorted(keep, key=lambda p: (p[0].lower(), p[3])):
+                f.write('\t'.join(p) + '\n')
+        os.replace(tmp, self.path)
+        self.new = {}
+
+
+FP = None   # the run's Fingerprints, set by run()
+
+
+def fingerprint(kind, data, inner):
+    """[crc, length, probe crc, probe length, rom size] of a file's contents."""
+    n = len(data)
+    probe, rom = None, n
+    if kind == 'nes' and n > 16 and data[:4] == b'NES\x1a':
+        rom = n - 16
+        probe = memoryview(data)[16:]
+    elif kind in ('snes', 'pce') and n % (1024 if kind == 'snes' else 8192) == 512:
+        rom = n - 512
+        probe = memoryview(data)[512:]
+    elif kind == 'n64' and n >= 4096 and data[0] in (0x37, 0x40):
+        probe = to_z64(data)   # 37 80 = .v64, 40 12 = .n64; No-Intro lists the .z64 order (80 37)
+    elif kind == 'md' and (re.search(r'\.smd$', inner, I) or (n % 16384 == 512 and data[8] == 0xAA and data[9] == 0xBB)):
+        probe = from_smd(data)
+    if probe is None:
+        return [crc_hex(data), str(n), '', '', str(rom)]
+    return [crc_hex(data), str(n), crc_hex(probe), str(len(probe)), str(rom)]
+
+
+def header_text(b):
+    return re.sub(r'\s+', ' ', ''.join(chr(x) if 32 <= x < 127 else ' ' for x in b)).strip()
+
+
+def rom_header(kind, data):
+    """'V:<internal title>' when the data carries the header of a real ROM of this kind, else ''.
+    Tells a usable dump stored under a chip name (.u1, 'binary') from junk. (Game Boy, GBA: not checked.)"""
+    n = len(data)
+    if kind == 'snes':
+        # the checksum and its complement, in the LoROM, HiROM or ExHiROM header (after a copier header, if any)
+        for skip in ((0, 512) if n % 1024 == 512 else (0,)):
+            for base in (0x7FC0, 0xFFC0, 0x40FFC0):
+                o = skip + base
+                if n >= o + 0x40:
+                    cc, cs = struct.unpack_from('<HH', data, o + 0x1C)
+                    if cc ^ cs == 0xFFFF:
+                        return 'V:' + header_text(data[o:o + 21])
+    elif kind == 'nes':
+        if data[:4] == b'NES\x1a':
+            return 'V:'
+    elif kind == 'md':
+        d = from_smd(data) if n > 512 and n % 16384 == 512 and data[8] == 0xAA and data[9] == 0xBB else data
+        if len(d) >= 0x180 and d[0x100:0x104] == b'SEGA':
+            return 'V:' + (header_text(d[0x150:0x180]) or header_text(d[0x120:0x150]))
+    elif kind == 'n64':
+        if n >= 0x40 and data[:4] in (b'\x80\x37\x12\x40', b'\x37\x80\x40\x12', b'\x40\x12\x37\x80'):
+            z = data[:0x40] if data[0] == 0x80 else to_z64(data[:0x40])
+            return 'V:' + header_text(z[0x20:0x34])
+    return ''
+
+
+def get_candidate(system, db, path):
+    name = leaf(path)
+    ext = ext_of(name).lower()
+    if not ext or TEXT_EXT.match(ext):
+        return None   # no extension: LICENSE, README...
+    size = os.path.getsize(path)
+    c = {'Source': path, 'Ext': ext, 'Size': size, 'Folder': os.path.dirname(path), 'Match': None, 'Crc': ''}
+    raw_crc, index, entry_size, rom_size = None, -1, 0, 0
+    joined, order = None, None
+    kind = system['Kind']
+    ticks = mtime_ticks(path) if FP else 0
+    fp = FP.get(path, size, ticks, kind) if FP else None
+    rec = list(fp) if fp else [path, str(size), str(ticks), kind] + [''] * (FP_FIELDS - 4)
+    learned = False
+    if ext == '.zip':
+        entries = zip_entries(path)
+        best = -1
+        for i, (en, es, _) in enumerate(entries):
+            if TEXT_EXT.match(ext_of(en).lower()) or en.endswith('/'):
+                continue
+            if best < 0 or es > entries[best][1]:
+                best = i
+        if best < 0:
+            return None
+        index, raw_crc, entry_size = best, entries[best][2], entries[best][1]
+        c['Inner'] = entries[best][0]
+        c['Entry'] = best
+        c['EntryCount'] = sum(1 for e in entries if e[1] > 0)
+        # MAME-style sets keep a cartridge as separate chip files: join them
+        chips = [i for i, (en, es, _) in enumerate(entries)
+                 if not re.search(r'[\\/]', en) and es >= 65536 and re.search(r'(\.u\d+|\bp\d\b)', en, I)
+                 and not re.match(r'^\.(sfc|smc|fig|swc|bin|nes|gb|gbc|gba|md|smd|gen)$', ext_of(en), I)]
+        if len(chips) > 1 and system['Kind'] == 'snes':
+            order = sorted(chips, key=lambda i: sort_key(entries[i][0]))
+            if rec[9]:
+                jcrc, jlen = rec[9], int(rec[10])
+            else:
+                joined = join_entries(path, order)
+                jcrc, jlen = crc_hex(joined), len(joined)
+                rec[9:11] = [jcrc, str(jlen)]
+                learned = True
+            c['Join'] = ' '.join(str(i) for i in order)
+            c['Crc'] = jcrc
+            c['Match'] = find_match(db, jcrc, jlen)
+            raw_crc, entry_size = jcrc, jlen
+            if not c['Match']:
+                index = -1
+    elif ext in ('.7z', '.rar'):
+        return None
+    else:
+        entry_size = size
+    if raw_crc and 'Join' not in c:
+        c['Match'] = find_match(db, raw_crc, entry_size)
+        c['Crc'] = raw_crc
+
+    if not c['Match']:
+        # Headers and formats No-Intro leaves out: unpack and check without them (or use what an earlier run saw)
+        if not rec[4]:
+            if order is not None:
+                data = joined if joined is not None else join_entries(path, order)
+            elif index >= 0:
+                data = read_entry(path, index)
+            else:
+                with open(path, 'rb') as f:
+                    data = f.read()
+            rec[4:9] = fingerprint(kind, data, c.get('Inner', name))
+            rec[11] = rom_header(kind, data)
+            learned = True
+            if FP:
+                FP.read += 1
+        elif FP:
+            FP.known += 1
+        crc, n, pcrc, plen, rsize = rec[4:9]
+        if not raw_crc:
+            c['Crc'] = crc
+            c['Match'] = find_match(db, crc, int(n))
+        if not c['Match']:
+            if pcrc:
+                c['Match'] = find_match(db, pcrc, int(plen))
+            rom_size = int(rsize)
+    if learned and FP:
+        FP.put(rec)
+
+    # A dump under a chip name (.u1, 'binary') that has a real ROM header: named from another version in the
+    # same zip that No-Intro knows, else from its header title (the No-Intro spelling when there is one)
+    # (files named in your exceptions list keep their names and place as they are; joined chip sets are
+    # left out: their extra chips can be a co-processor's program, which no emulator reads appended)
+    c['RomHeader'] = not c['Match'] and 'Join' not in c and not ZIP_EXT.search(c.get('Inner', name)) and rec[11].startswith('V:')
+    chip = c['RomHeader'] and not C.keep_title(stem(path))
+    sibling = None
+    if chip and ext == '.zip':
+        for i, (en, es, ecrc) in enumerate(entries):
+            if i != c['Entry'] and es > 0 and not en.endswith('/') and not TEXT_EXT.match(ext_of(en).lower()):
+                sibling = find_match(db, ecrc, es)
+                if sibling:
+                    break
+    htitle = rec[11][2:] if chip else ''
+    label = stem(name)
+    if sibling:
+        label = sibling['Title']
+    elif chip and sum(ch.isalpha() for ch in htitle) >= 3 and not re.search(r'\s', label):
+        ps = list(db['ByKey'].get(C.to_key(htitle), {}))
+        label = re.sub(r'\s*\(.*$', '', ps[0].split('|', 1)[1]) if len(ps) == 1 else title_case(htitle.lower())
+    elif not re.search(r'\s', label) and 'Inner' in c and re.search(r'\s', stem(c['Inner'])):
+        label = title_case(stem(c['Inner']))
+        # "(usa)" in these lower-case names is the GoodTools (U)
+        label = re.sub(r'\((Usa|Jpn|Eur)\)', lambda m: '(' + m.group(1)[0].upper() + ')', label, flags=I)
+    good = read_good_name(label, os.path.dirname(path))
+    c['Good'] = good
+    m = c['Match']
+    if m:
+        c.update(Title=m['Title'], Regions=m['Regions'], Proto=m['Proto'], Pirate=m['Pirate'], Unl=m['Unl'] or good['Unl'],
+                 Revision=m['Revision'], Group=m['Parent'], Rerelease=m['Rerelease'])
+        # No-Intro files unlicensed knock-offs under the game they copy. Under their own title they are games of their own.
+        if (m['Unl'] or m['Pirate']) and C.to_key(m['Title']) != m['ParentKey']:
+            c['Group'] = f"own|{m['Name']}"
+    else:
+        c.update(Title=good['Title'], Regions=good['Regions'], Proto=good['Proto'], Pirate=good['Pirate'], Unl=good['Unl'],
+                 Revision=revision(name), Rerelease=False)
+        key = C.to_key(good['Title'])
+        parents = list(db['ByKey'].get(key, {}).keys())
+        if len(parents) > 1:
+            # Several games share this title: prefer licensed (or unlicensed, to match the file), then USA/World
+            narrow = [p for p in parents if p in db['Sizes'] and rom_size in db['Sizes'][p]]
+            if narrow:
+                parents = narrow
+            narrow = [p for p in parents if bool(re.search(r'\((Unl|Aftermarket)\)', p, I)) == bool(good['Unl'])]
+            if narrow:
+                parents = narrow
+            usa = [p for p in parents if re.search(r'\((USA|World)[,)]', p, I)]
+            if usa:
+                parents = [usa[0]]
+        c['Group'] = parents[0] if len(parents) == 1 else f'title|{key}'
+    if sibling:
+        c['Group'] = sibling['Parent']   # another version of the game the zip's other file is
+    c['Rank'] = C.region_index(c['Regions'])
+    c['Class'] = region_class(c['Regions'])
+    return c
+
+
+# ------------------------------------------------------------------ choosing
+def is_homebrew(c):
+    """An (Aftermarket) No-Intro entry, or a file from get-free-homebrew."""
+    return bool((c['Match'] and re.search(r'\(Aftermarket\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
+
+
+def score(c):
+    """Lower is better. Region first; then quality."""
+    g = c['Good']
+    s = c['Rank'] * 1000
+    if c['Pirate'] or g['Pirate']: s += 300
+    if g['Trained']: s += 300
+    if g['Patched']: s += 500
+    if c['Rerelease']: s += 100
+    if not c['Match']: s += 50
+    if g['Alt']: s += 20
+    if not g['Verified'] and not c['Match']: s += 10
+    s -= min(c['Revision'], 9)
+    if c['Ext'] != '.zip': s += 1   # same ROM in both NES folders
+    return s
+
+
+def region_tag(c):
+    """The region shown in a game's name: none for your first region choice."""
+    regions = c['Regions']
+    if regions and C.region_token(regions, C.O.region_order[0]):
+        return ''
+    cls = c['Class']
+    if cls == 'USA':
+        return 'USA' if regions else ''
+    if cls == 'Japan':
+        return 'Japan'
+    if cls == 'Europe':
+        r = [x for x in regions if C._PAL_RE.match(x)]
+        return 'Europe' if any(x.lower() == 'europe' for x in r) else r[0]
+    return ', '.join(regions) if regions else ''
+
+
+def pd_key(title):
+    """'Krunch V1.0 by Frank Caputo' -> 'krunch'; versions of one PD game are one game."""
+    return C.to_key(re.sub(r'\s+V(\d|\.|x).*$', '', re.sub(r'\s+by\s+.*$', '', title, flags=I), flags=I))
+
+
+def pd_version(title):
+    m = re.search(r'\bV\.(\d+)', title, I)
+    if m:
+        return float('0.' + m.group(1))
+    m = re.search(r'\bV(\d+(?:\.\d+)?)', title, I)
+    if m:
+        return float(m.group(1))
+    if re.search(r'\bV\.?x', title, I):
+        return -1.0
+    return 0.0
+
+
+def trans_version(text):
+    t = re.sub(r'^[^\d]*([\d.]+).*$', r'\1', text, flags=re.S)
+    t = re.sub(r'[^\d.]', '', t)
+    t = re.sub(r'^(\d+\.\d+).*$', r'\1', t)
+    try:
+        return float('0' + t)
+    except ValueError:
+        return 0.0
+
+
+# ------------------------------------------------------------------ the run
+class Run:
+    def __init__(self, a):
+        self.a = a
+        self.mode = a.mode.lower()
+        self.staging = C.WORK_ROOT
+        # a quick add unpacks into a folder of its own, so it never touches another run's files
+        if a.quick_add:
+            self.staging = os.path.join(C.WORK_ROOT, f'quick-add-{os.getpid()}')
+        self.report_dir = a.report_dir or C.REPORT_DIR
+        self.loose_marker = os.path.join(C.ACQUIRED_ROOT, '*')
+        self.add_roots = []
+        self.seven = None
+
+    # A folder of ROMs for a source: the folder itself, or an archive unpacked once
+    def source_folder(self, src, per_game=False):
+        if os.path.isdir(src):
+            return src
+        if not self.seven:
+            self.seven = C.seven_zip()
+            if not self.seven:
+                raise RuntimeError(f'7-Zip (7z) is needed to unpack {src}. Install it (p7zip-full or 7zip) and run this again.')
+        name = re.sub(r'\.part\d+$', '', stem(src), flags=I)
+        if per_game:
+            # one game's .7z/.rar inside a source folder: its own folder, told apart by path (as Clean-Roms.ps1 names it)
+            ident = hashlib.md5(src.lower().encode('utf-8')).hexdigest()[:8]
+            dest = os.path.join(self.staging, 'per-game', ident)
+        else:
+            dest = os.path.join(self.staging, name)
+        if not os.path.exists(os.path.join(dest, '.done')):
+            if not per_game:
+                say(f'  unpacking {src} (this can take a while)')
+            r = subprocess.run([self.seven, 'x', src, f'-o{dest}', '-y', '-bso0', '-bsp0'])
+            if r.returncode != 0:
+                raise RuntimeError(f'7-Zip could not unpack {src}')
+            open(os.path.join(dest, '.done'), 'w').close()
+        return dest
+
+    @staticmethod
+    def walk(folder):
+        """Every file under a folder, in the order PowerShell's Get-ChildItem -Recurse gives them."""
+        out = []
+        for d, dirs, files in os.walk(folder):
+            dirs.sort(key=str.upper)
+            out += [os.path.join(d, f) for f in sorted(files, key=str.upper)]
+        return out
+
+    def copy_kept(self, r, system):
+        """Copies one kept game to its place in the curated folder."""
+        C.mkdir(os.path.dirname(r['Output']))
+        out_stem = stem(r['Output'])
+        if r['Join']:
+            data = join_entries(r['Source'], [int(x) for x in r['Join'].split(' ')])
+            write_zip(r['Output'], out_stem + '.sfc', data)
+        elif str(r['Entry']) != '':
+            # A zip holding other versions or chip-named files: keep only the game, as <name>.sfc etc.
+            inner = entry_name(r['Source'], int(r['Entry']))
+            ext = ext_of(inner).lower()
+            if not ZIP_EXT.search(ext):
+                ext = DEFAULT_EXT[system['Kind']]
+            write_zip(r['Output'], out_stem + ext, read_entry(r['Source'], int(r['Entry'])))
+        elif r['Output'].endswith('.zip') and ZIP_EXT.search(r['Source']):
+            with open(r['Source'], 'rb') as f:
+                write_zip(r['Output'], out_stem + ext_of(r['Source']).lower(), f.read())
+        else:
+            if os.path.exists(r['Output']):
+                raise FileExistsError(r['Output'])
+            shutil.copy2(r['Source'], r['Output'])
+
+    def system(self, system):
+        a = self.a
+        out_dir = system['Out']
+        say(f"\n=== {system['Name']}")
+        wanted = []
+        acq_folders = C.acquired_folders(system['Folder'])
+        acq_folder = ', '.join(acq_folders)
+        if self.mode == 'add':
+            wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
+            has_acq = C.has_acquired_files(system['Folder'], disc=not a.quick_add)   # loose files are read only with --quick-add
+            if not wanted and not self.add_roots and not has_acq:
+                say(f'  nothing marked as acquired, nothing in {acq_folder}')
+                return
+            if a.quick_add:
+                say(f'  looking only in {C.acquired_where()} (not the full sets)')
+            if wanted:
+                say(f'  {len(wanted)} marked as acquired; searching the sources')
+            if self.add_roots:
+                say(f"  adding what is in: {', '.join(a.add_source)}")
+        db = read_dats(system['Dats'], C.extra_dat_files(system['Name']))
+        # files from the acquired folder: its games are added without an X (loose ones only when identified)
+        from_acq, from_loose = set(), set()
+        files = []
+        for src in system['Sources']:
+            loose = src == self.loose_marker
+            if loose:
+                lst = C.loose_acquired()
+            elif os.path.exists(src):
+                lst = self.walk(self.source_folder(src)) if (os.path.isdir(src) or re.search(r'\.(7z|rar|zip)$', src, I)) else [src]
+            else:
+                continue
+            is_acq = not loose and self.mode == 'add' and any(C.same_path(src, f) for f in acq_folders)
+            for f in lst:
+                # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
+                if re.search(r'\.(7z|rar)$', f, I):
+                    m = re.search(r'\.part0*(\d+)\.rar$', leaf(f), I)
+                    if m and int(m.group(1)) != 1:
+                        continue
+                    got = self.walk(self.source_folder(f, per_game=True))
+                else:
+                    got = [f]
+                for g in got:
+                    if is_acq:
+                        from_acq.add(os.path.normcase(g))
+                    elif loose:
+                        from_loose.add(os.path.normcase(g))
+                files += got
+        say(f'  {len(files)} files')
+        report, cands = [], []
+
+        def row(c, action, reason='', output='', entry='', join=''):
+            return {'Join': join, 'Action': action, 'Reason': reason, 'Source': c['Source'] if isinstance(c, dict) else c, 'Output': output,
+                    'NoIntro': c['Match']['Name'] if isinstance(c, dict) and c['Match'] else '',
+                    'Region': ', '.join(c['Regions']) if isinstance(c, dict) else '', 'Entry': entry}
+
+        tick = time.monotonic()
+        for n, f in enumerate(files, 1):
+            # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
+            if n % 100 == 0 or time.monotonic() - tick >= 3:
+                say(f'  identified {n}')
+                tick = time.monotonic()
+            try:
+                c = get_candidate(system, db, f)
+            except Exception as e:
+                report.append(row(f, 'dropped', f'unreadable: {e}'))
+                continue
+            if c:
+                cands.append(c)
+        if FP:
+            if FP.known or FP.read:
+                say(f'  {FP.known} files known from earlier runs, {FP.read} read')
+            FP.known = FP.read = 0
+            FP.save()
+
+        dropped = set()
+
+        def drop(c, why):
+            dropped.add(c['Source'])
+            report.append(row(c, 'dropped', why))
+
+        # Files that are not ROMs; alternates and pirate copies whose GoodTools title is spelled differently from
+        # No-Intro's (they join the game a matched copy of the same title belongs to); public domain demos and tools,
+        # and versions of one PD game. (32X games never join a Mega Drive game of the same name, and the other way round.)
+        def alias_key(c):
+            inner = c.get('Inner', c['Source'])
+            return ('32x|' if re.search(r'\.32x$', inner, I) else '') + C.to_key(C.format_title(c['Good']['Title']))
+        alias = {}
+        for c in cands:
+            if c['Match']:
+                alias.setdefault(alias_key(c), c['Group'])
+        kept_cands = []
+        for c in cands:
+            inner = c.get('Inner', c['Source'])
+            g = c['Good']
+            # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
+            if not c['Match'] and not ZIP_EXT.search(inner) and not c.get('RomHeader') and not C.keep_title(stem(c['Source'])):
+                drop(c, 'not a ROM file')
+                continue
+            if (c['Match'] and c['Match']['Name'].startswith('[BIOS]')) or (not c['Match'] and re.match(
+                    r'^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)', g['Title'], I)):
+                drop(c, 'BIOS, not a game')
+                continue
+            if not c['Match'] and g['PD']:
+                # the title, and the whole name without its (tags) and [flags]: "Airman (Megaman2) Sound Demo" is a demo, "Pong (MML Hack)" a game
+                if PD_NOT_A_GAME.search(g['Title']) or PD_NOT_A_GAME.search(re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', stem(inner))):
+                    drop(c, 'not a game (public domain demo, test or tool)')
+                    continue
+                c['Group'] = 'pd|' + pd_key(g['Title'])
+                c['PdVersion'] = pd_version(g['Title'])
+            elif not c['Match'] and str(c['Group']).lower().startswith('title|'):
+                k = alias_key(c)
+                if k in alias:
+                    c['Group'] = alias[k]
+            kept_cands.append(c)
+        cands = kept_cands
+
+        # Same ROM data twice (e.g. in both NES folders): keep one
+        seen, unique = {}, []
+        for c in sorted(cands, key=lambda c: (score(c), ordinal_key(c['Source']))):
+            ident = ('m:' + c['Match']['Name'] if c['Match'] else 'c:' + c['Crc']).lower()
+            if ident in seen:
+                drop(c, f'identical copy of {leaf(seen[ident])}')
+                continue
+            seen[ident] = c['Source']
+            unique.append(c)
+
+        groups = {}
+        for c in unique:
+            groups.setdefault(str(c['Group']).lower(), []).append(c)
+        plan = []
+        for members in groups.values():
+            hacks, trans, retail, protos = [], [], [], []
+            for c in members:
+                g = c['Good']
+                if not c['Match'] and (g['Bad'] or g['Overdump']):
+                    drop(c, 'bad dump' if g['Bad'] else 'overdump')
+                    continue
+                if a.drop_unlicensed and c['Unl'] and not is_homebrew(c):
+                    drop(c, 'unlicensed (--drop-unlicensed)')
+                    continue
+                if a.drop_homebrew and is_homebrew(c):
+                    drop(c, 'homebrew (--drop-homebrew)')
+                    continue
+                if not c['Match'] and g['Hack'] and not g['Translation']:
+                    if a.drop_hacks:
+                        drop(c, 'hack (--drop-hacks)')
+                    else:
+                        hacks.append(c)
+                    continue
+                if not c['Match'] and g['Translation']:
+                    if a.drop_translations:
+                        drop(c, 'translation (--drop-translations)')
+                    elif re.match(r'^(Eng|En)$', g['Translation']['Lang'], I):
+                        trans.append(c)
+                    else:
+                        drop(c, f"translation to {g['Translation']['Lang']}, not English")
+                    continue
+                if c['Proto']:
+                    if a.drop_prototypes:
+                        drop(c, 'prototype (--drop-prototypes)')
+                    else:
+                        protos.append(c)
+                else:
+                    retail.append(c)
+            pick = None
+            srt = sorted(retail, key=lambda c: (score(c), -float(c.get('PdVersion', 0)), ordinal_key(c['Source'])))
+            if srt:
+                pick = srt[0]
+            best_trans = sorted(trans, key=lambda c: (0 if c['Good']['Translation']['Complete'] else 1,
+                                                      -trans_version(c['Good']['Translation']['Text']), ordinal_key(c['Source'])))
+            if best_trans and (not pick or pick['Class'] not in ('USA', 'Europe')):
+                if pick:
+                    drop(pick, 'replaced by an English translation')
+                pick = best_trans[0]
+                pick['Translated'] = True
+            elif not pick and protos:
+                pick = sorted(protos, key=lambda c: (score(c), ordinal_key(c['Source'])))[0]
+            for c in members:
+                if c is pick or any(c is h for h in hacks) or c['Source'] in dropped:
+                    continue
+                if pick:
+                    drop(c, f"other version of {leaf(pick['Source'])}")
+            if pick:
+                plan.append({'C': pick, 'Hack': False})
+            plan += [{'C': h, 'Hack': True} for h in hacks]
+
+        # Games left out by genre (the --drop switches), then multi-packs whose games are all kept on their own or left out
+        genres = C.read_genres(system['Genres'])
+        if C.O.drop_categories:
+            left = []
+            for item in plan:
+                c = item['C']
+                why = C.board_reason(genres, [c['Match']['Name']] if c['Match'] else [], c['Title'])
+                if why:
+                    drop(c, f'left out ({why})')
+                else:
+                    left.append(item)
+            plan = left
+        if C.O.drop_multipacks:
+            kept_titles = {C.to_key(i['C']['Title']) for i in plan if not i['Hack']}
+            left = []
+            for item in plan:
+                parts = C.pack_contents(item['C']['Title'])
+                if len(parts) >= 2 and not [p for p in parts if C.to_key(p) not in kept_titles and not C.board_reason(genres, [], p)]:
+                    drop(item['C'], f"multi-pack of games kept on their own or left out ({', '.join(parts)})")
+                else:
+                    left.append(item)
+            plan = left
+
+        # Names
+        taken = set()
+        for item in sorted(plan, key=lambda i: (i['C']['Rank'], sort_key(i['C']['Source']))):
+            c = item['C']
+            title = C.format_title(c['Title'])
+            tags = []
+            if item['Hack']:
+                if c['Good']['HackName']:
+                    tags.append(c['Good']['HackName'])
+                elif not re.search('hack', title, I):
+                    tags.append('Hack')
+            elif c.get('Translated'):
+                tags.append('Translated')
+            else:
+                mp = c['Match']['Parent'] if c['Match'] else ''
+                if str(c['Group']).lower().startswith('32x (parent|') or mp.lower().startswith('32x'):
+                    tags.append('32X')
+                if str(c['Group']).lower().startswith('pc engine supergrafx (parent|') or mp.lower().startswith('pc engine supergrafx'):
+                    tags.append('SuperGrafx')
+                r = region_tag(c)
+                if r:
+                    tags.append(r)
+                if c['Proto']:
+                    m = re.search(r'\((Beta|Demo|Sample)', c['Match']['Name'], I) if c['Match'] else None
+                    tags.append(m.group(1) if m else 'Prototype')
+            d = os.path.join(out_dir, 'Hacks') if item['Hack'] else out_dir
+            base = safe_name(title + (' (' + ') ('.join(tags) + ')' if tags else ''))
+            nm = base
+            if f'{d}|{nm}'.lower() in taken:
+                # Tell them apart with something from the original names, such as (VS) or (Tengen)
+                names = [stem(c['Source'])] + ([c['Match']['Name']] if c['Match'] else [])
+                extra = None
+                for x in names:
+                    for m in re.finditer(r'\(([^)]+)\)', x):
+                        v = m.group(1)
+                        if good_regions(v) is not None or re.search(r'^(USA|Japan|Europe|World|En|!|Rev |PRG|V\d)|,', v, I) or f'({v})' in base:
+                            continue
+                        extra = v
+                        break
+                    if extra:
+                        break
+                if extra:
+                    nm = safe_name(f'{base} ({extra})')
+                elif c['Unl']:
+                    nm = f'{base} (Unl)'
+                elif not c['Match']:
+                    nm = f'{base} (Alternate)'
+            k = 2
+            while f'{d}|{nm}'.lower() in taken:
+                nm = f'{base} ({k})'
+                k += 1
+            taken.add(f'{d}|{nm}'.lower())
+            # Plain ROM files are stored zipped (every emulator these sets are for reads .zip)
+            out_ext = '.zip' if not a.no_zip and ZIP_EXT.search(c['Ext']) else c['Ext']
+            entry = ''
+            if 'Entry' in c and 'Join' not in c and (c['EntryCount'] > 1 or not ZIP_EXT.search(ext_of(c['Inner']).lower())):
+                entry = str(c['Entry'])
+            action = 'kept (hack)' if item['Hack'] else 'kept (translation)' if c.get('Translated') else 'kept'
+            report.append(row(c, action, output=os.path.join(d, nm + out_ext), entry=entry, join=c.get('Join', '')))
+
+        C.mkdir(self.report_dir)
+        csv_path = os.path.join(self.report_dir, f"{system['Name']}.csv")
+        report_sorted = sorted(report, key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source'])))
+        C.write_csv(csv_path, report_sorted, COLUMNS)
+        kept = [r for r in report if r['Action'].startswith('kept')]
+        say('  kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}'.format(
+            len(kept), sum(r['Action'] == 'kept (hack)' for r in kept), sum(r['Action'] == 'kept (translation)' for r in kept),
+            sum(r['Action'] == 'dropped' for r in report), sum(1 for c in cands if c['Match']), len(cands)))
+
+        if self.mode == 'copy' and not kept:
+            say(f'  nothing to copy: no games found in its sources, so {out_dir} was not created')
+            return
+        if self.mode == 'copy':
+            for r in kept:
+                self.copy_kept(r, system)
+            shutil.copyfile(csv_path, os.path.join(out_dir, '_cleanup report.csv'))
+            say(f'  copied to {out_dir}')
+
+        if self.mode == 'add':
+            self.add(system, db, report, kept, wanted, from_acq, from_loose, acq_folder)
+
+    def add(self, system, db, report, kept, wanted, from_acq, from_loose, acq_folder):
+        a, by_name = self.a, db['ByName']
+        out_dir = system['Out']
+        # The kept games that belong to a marked game (any version of it) and are not in the folder yet
+        parents, keys = set(), set()
+        for n in wanted:
+            if n in by_name:
+                parents.add(by_name[n]['Parent'].lower())
+            keys.add(C.to_key(re.sub(r'\s*\(.*$', '', n)))
+
+        def parent_of(no_intro):
+            return by_name[no_intro]['Parent'].lower() if no_intro and no_intro in by_name else None
+
+        def out_key(r):
+            return C.to_key(re.sub(r'\s*\(.*$', '', stem(r['Output'])))
+
+        def is_wanted(r):
+            p = parent_of(r['NoIntro'])
+            if p:
+                return p in parents
+            return out_key(r) in keys
+
+        # --add-source: everything kept from those files or folders, hacks included
+        def is_added(r):
+            return any(C.under(r['Source'], root) for root in self.add_roots)
+
+        # the acquired folder: games the collection has no version of (any region) yet
+        have_parents = set()
+        folder_rows = os.path.join(out_dir, '_cleanup report.csv')
+        if os.path.exists(folder_rows):
+            for r in C.read_csv(folder_rows):
+                if r.get('Action', '').startswith('kept') and r.get('NoIntro'):
+                    p = parent_of(r['NoIntro'])
+                    if p:
+                        have_parents.add(p)
+
+        def is_acquired(r):
+            src = os.path.normcase(r['Source'])
+            mine = src in from_acq or (src in from_loose and r['NoIntro'])
+            if not mine:
+                return False
+            p = parent_of(r['NoIntro'])
+            return not (p and p in have_parents)
+
+        new = [r for r in kept if ((r['Action'] != 'kept (hack)' and is_wanted(r)) or is_added(r) or is_acquired(r)) and not os.path.exists(r['Output'])]
+        for r in new:
+            self.copy_kept(r, system)
+            say(f"  added {r['Output']}")
+        already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
+                      and not any(r is x for x in new))
+        if already:
+            say(f'  {already} file(s) in {C.acquired_where()} are games you already have (or not this system\'s); left there')
+        for r in report:
+            if is_added(r) and not any(r is x for x in new):
+                f = leaf(r['Source'])
+                if r['Action'].startswith('kept'):
+                    say(f"  already in the collection: {f} -> {leaf(r['Output'])}")
+                else:
+                    say(f"  not added: {f} ({r['Reason']})")
+
+        if new:
+            sources = {r['Source'] for r in new}
+            rows = [r for r in C.read_csv(folder_rows) if r.get('Source') not in sources] + new
+            rows = [{k: r.get(k, '') for k in COLUMNS} for r in rows]
+            rows.sort(key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source'])))
+            C.write_csv(folder_rows, rows, COLUMNS)
+        found = [r for r in kept if r['Action'] != 'kept (hack)' and os.path.exists(r['Output']) and is_wanted(r)]
+        not_found = []
+        for n in wanted:
+            k = C.to_key(re.sub(r'\s*\(.*$', '', n))
+            p = parent_of(n)
+            if not [r for r in found if (p and parent_of(r['NoIntro']) == p) or out_key(r) == k]:
+                not_found.append(n)
+        say(f'  added {len(new)}')
+        for n in not_found:
+            pn = parent_of(n)
+            why = next((r for r in report if pn and r['Action'] == 'dropped' and not r['Reason'].startswith('other version')
+                        and not r['Reason'].startswith('identical copy') and parent_of(r['NoIntro']) == pn), None)
+            if why:
+                warn(f"Found but left out by the rules: {n} ({why['Reason']})")
+            elif a.quick_add:
+                warn(f'Not in {acq_folder} yet: {n}. Put it there (or loose in {C.acquired_where()}), or search your full sets with find-missing --search-all-sources.')
+            else:
+                warn(f'Not found in the sources yet: {n}. Put the ROM in {acq_folder}')
+
+
+COLUMNS = ['Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry']
+
+
+def add_parser(sub):
+    p = sub.add_parser('clean-roms', help='Build a curated folder per cartridge system (dry run by default).', description=__doc__,
+                       formatter_class=__import__('argparse').RawDescriptionHelpFormatter)
+    p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
+    p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS))
+    p.add_argument('--source', action='append', default=[], help='Another folder or archive to read (with --only and one system).')
+    p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
+    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default D:\\Acquired ROMs or ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
+    p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
+    p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')
+    p.add_argument('--drop-prototypes', action='store_true', help='Leave out prototypes, betas and demos.')
+    p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed games (homebrew stays).')
+    p.add_argument('--drop-homebrew', action='store_true', help='Leave out homebrew.')
+    C.add_keep_args(p)
+    C.add_region_args(p)
+    p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    p.add_argument('--no-cache', action='store_true', help="Read every file again instead of using the fingerprints saved by earlier runs (they are saved afresh).")
+    p.add_argument('--report-dir', help='Where to write the plan reports (default tools/roms/reports).')
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    C.apply_acquired_option(a)
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    C.apply_region_options(a)
+    r = Run(a)
+    global FP
+    FP = Fingerprints(os.path.join(C.REPORT_DIR, 'fingerprints.tsv'), use=not getattr(a, 'no_cache', False))
+    systems = [dict(s) for s in SYSTEMS]
+    for s in systems:
+        s['Out'] = os.path.join(C.CURATED_ROOT, s['Folder'])
+        # every system also reads <acquired>/<its folder name>, and the extra sources in your sources file
+        s['Sources'] = list(s['Sources']) + C.acquired_folders(s['Folder']) + C.extra_sources(s['Name'])
+    only = [x.upper() for x in C.split_list(a.only)]
+    if only:
+        unknown = [x for x in only if x not in [s['Name'] for s in SYSTEMS]]
+        if unknown:
+            raise SystemExit(f"Unknown system: {', '.join(unknown)}. Use: {' '.join(s['Name'] for s in SYSTEMS)}")
+        systems = [s for s in systems if s['Name'] in only]
+    if a.source:
+        if len(systems) != 1:
+            raise SystemExit('--source needs --only with one system, e.g. --only N64 --source "/data/My N64 set"')
+        for src in a.source:
+            if not os.path.exists(src):
+                raise SystemExit(f'--source not found: {src}')
+        systems[0]['Sources'] += a.source
+    r.add_roots = [os.path.abspath(x).rstrip('\\/') for x in a.add_source if x]
+    if r.add_roots:
+        if r.mode != 'add' or len(systems) != 1:
+            raise SystemExit('--add-source needs --mode add and --only with one system')
+        for root in r.add_roots:
+            if not os.path.exists(root):
+                raise SystemExit(f'--add-source not found: {root}')
+            # read it too, unless a source folder already covers it
+            if not any(C.under(root, s) for s in systems[0]['Sources']):
+                systems[0]['Sources'].append(root)
+    if a.quick_add:
+        if r.mode != 'add':
+            raise SystemExit('--quick-add needs --mode add')
+        for s in systems:
+            s['Sources'] = C.acquired_folders(s['Folder']) + [r.loose_marker] + r.add_roots
+    if r.mode == 'copy':
+        for s in systems:
+            if os.path.exists(s['Out']):
+                raise SystemExit(f"{s['Out']} already exists. Remove it first.")
+    if r.mode == 'add':
+        systems = [s for s in systems if os.path.exists(os.path.join(s['Out'], '_cleanup report.csv'))]
+    for s in systems:
+        C.mkdir(C.acquired_folder(s['Folder']))
+    C.update_dats()
+    for s in systems:
+        r.system(s)
+    if r.mode != 'plan' and os.path.isdir(r.staging):
+        shutil.rmtree(r.staging, ignore_errors=True)
+    return 0

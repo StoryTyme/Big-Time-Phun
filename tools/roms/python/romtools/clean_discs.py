@@ -1,0 +1,519 @@
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, Dreamcast
+(the Python port of Clean-Discs.ps1).
+
+Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
+one version of each game (best region, latest revision, released before preproduction), and stores
+each game as one zip holding all its discs, with the .cue/.gdi rewritten to the new track names and
+an .m3u for multi-disc games. A game you only have as .chd stays .chd.
+
+  plan  (default) writes tools/roms/reports/<system>.csv only
+  copy  builds <target>/<system folder> (it must not exist yet)
+  add   adds discs not in an existing folder yet (a game you have in another version is not added)
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import uuid
+import zipfile
+import zlib
+
+from . import common as C
+from .common import I, say, warn
+from .clean_roms import COLUMNS, ext_of, leaf, sort_key, stem, zip_entries
+
+
+def _win(*paths):
+    return list(paths) if C.IS_WINDOWS else []
+
+
+SYSTEMS = [
+    {'Name': 'PS1', 'Dat': 'Sony - PlayStation (Redump)', 'Folder': 'PlayStation', 'Sources': _win(r'D:\Playstation')},
+    {'Name': 'PS2', 'Dat': 'Sony - PlayStation 2 (Redump)', 'Folder': 'PlayStation 2', 'Sources': _win(r'D:\PS2 ROMs')},
+    {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'D:\Dreamcast ROMs')},
+]
+
+
+def safe_name(name):
+    n = re.sub(r'\s+', ' ', re.sub(r'[/\\]', '-', re.sub(r'[?*"<>|]', '', name.replace(':', ' -'))))
+    return n.strip().rstrip('.')
+
+
+def file_crc(path):
+    r = 0
+    with open(path, 'rb') as f:
+        while True:
+            b = f.read(1 << 20)
+            if not b:
+                break
+            r = zlib.crc32(b, r)
+    return format(r & 0xFFFFFFFF, '08x')
+
+
+def descriptor_files(path):
+    """Files a .cue or .gdi refers to, as full paths."""
+    d = os.path.dirname(path)
+    names = []
+    with open(path, encoding='utf-8', errors='surrogateescape') as f:
+        for line in f:
+            if path.lower().endswith('.cue'):
+                m = re.match(r'^\s*FILE\s+"([^"]+)"', line, I) or re.match(r'^\s*FILE\s+(\S+)', line, I)
+                if m:
+                    names.append(m.group(1))
+            else:
+                m = re.match(r'^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))', line)
+                if m:
+                    names.append(m.group(1) or m.group(2))
+    return [os.path.join(d, n) for n in names]
+
+
+def walk(folder):
+    out = []
+    for d, dirs, files in os.walk(folder):
+        dirs.sort(key=str.upper)
+        out += [os.path.join(d, f) for f in sorted(files, key=str.upper)]
+    return out
+
+
+def get_units(roots):
+    """The game units in a set of source files: archives, .cue/.gdi sets, .chd, .iso."""
+    files = []
+    for r in roots:
+        if os.path.isdir(r):
+            files += walk(r)
+        elif os.path.exists(r):
+            files.append(r)
+    used = set()
+    units = []
+    for f in files:
+        if not re.search(r'\.(cue|gdi)$', f, I):
+            continue
+        tracks = descriptor_files(f)
+        missing = [t for t in tracks if not os.path.exists(t)]
+        if missing:
+            warn(f'  {leaf(f)}: missing {leaf(missing[0])}; skipped')
+            continue
+        used.add(os.path.normcase(f))
+        used |= {os.path.normcase(t) for t in tracks}
+        units.append({'Kind': 'set', 'Path': f, 'Files': [f] + tracks})
+    for f in files:
+        if os.path.normcase(f) in used:
+            continue
+        e = ext_of(f).lower()
+        if re.match(r'^\.(zip|7z|rar)$', e):
+            m = re.search(r'\.part0*(\d+)\.rar$', leaf(f), I)
+            if m and int(m.group(1)) != 1:
+                continue
+            units.append({'Kind': 'archive', 'Path': f, 'Files': [f]})
+        elif e == '.chd':
+            units.append({'Kind': 'chd', 'Path': f, 'Files': [f]})
+        elif re.match(r'^\.(iso|bin|img)$', e):
+            units.append({'Kind': 'single', 'Path': f, 'Files': [f]})
+    return units
+
+
+class Run:
+    def __init__(self, a):
+        self.a = a
+        self.mode = a.mode.lower()
+        self.staging = os.path.join(C.WORK_ROOT, f'discs-quick-add-{os.getpid()}' if a.quick_add else 'discs')
+        self.report_dir = a.report_dir or C.REPORT_DIR
+        self._seven = None
+
+    def seven(self):
+        if not self._seven:
+            self._seven = C.seven_zip()
+            if not self._seven:
+                raise RuntimeError('7-Zip (7z) is needed for archives. Install it (p7zip-full or 7zip) and run this again.')
+        return self._seven
+
+    def archive_list(self, path):
+        """(name, size, crc) of each file in an archive, without unpacking."""
+        if path.lower().endswith('.zip'):
+            return zip_entries(path)
+        out, name, size = [], None, 0
+        r = subprocess.run([self.seven(), 'l', '-slt', '-ba', path], capture_output=True, text=True, errors='replace')
+        for line in r.stdout.splitlines():
+            m = re.match(r'^Path = (.+)$', line)
+            if m:
+                name, size = m.group(1), 0
+                continue
+            m = re.match(r'^Size = (\d+)$', line)
+            if m:
+                size = int(m.group(1))
+                continue
+            m = re.match(r'^CRC = (\w+)$', line)
+            if m and name:
+                out.append((name, size, m.group(1).lower()))
+        return out
+
+    def read_db(self, system):
+        """The Redump database (plus your extra ones): by CRC:size -> games, by title key -> games."""
+        by_crc, by_key, everything = {}, {}, []
+        files = []
+        f = C.find_dat(system['Dat'])
+        if f:
+            files.append(f)
+        files += C.extra_dat_files(system['Name'])
+        for f in files:
+            try:
+                root = C.parse_dat(f)
+            except Exception:
+                warn(f'Could not read {leaf(f)}')
+                continue
+            for g in root.findall('game'):
+                name = g.get('name', '')
+                m = re.match(r'^[^(]*\(([^)]+)\)', name)
+                cat = (g.findtext('category') or '').strip()
+                md = re.search(r'\(Disc (\d+)\)', name)
+                mr = re.search(r'\(Rev (\d+)\)', name)
+                roms = g.findall('rom')
+                e = {'Name': name, 'Title': re.sub(r'\s*\(.*$', '', name).strip(), 'Regions': re.split(r',\s*', m.group(1)) if m else [],
+                     'Disc': int(md.group(1)) if md else 0, 'Release': re.sub(r'\s*\(Disc \d+\)', '', name),
+                     'Category': cat or 'Games', 'Revision': int(mr.group(1)) if mr else 0,
+                     'Tracks': sum(1 for r in roms if not re.search(r'\.(cue|gdi)$', r.get('name', ''), I))}
+                everything.append(e)
+                for rom in roms:
+                    if rom.get('crc'):
+                        by_crc.setdefault(f"{rom.get('crc').lower()}:{rom.get('size')}", []).append(e)
+                by_key.setdefault(C.to_key(e['Title']), []).append(e)
+        return {'ByCrc': by_crc, 'ByKey': by_key, 'All': everything}
+
+    def find_entry(self, db, unit):
+        """Which Redump entry a unit is: by track checksums (most matching tracks wins), else by name."""
+        if unit['Kind'] == 'archive':
+            sums = [f'{c}:{s}' for _, s, c in self.archive_list(unit['Path'])]
+        elif unit['Kind'] == 'chd':
+            sums = []
+        else:
+            sums = [f'{file_crc(f)}:{os.path.getsize(f)}' for f in unit['Files']]
+        score = {}
+        for s in sums:
+            for e in db['ByCrc'].get(s, []):
+                score[e['Name']] = score.get(e['Name'], 0) + 1
+        if score:
+            best = sorted(score, key=lambda n: (-score[n], sort_key(n)))[0]
+            return next(e for e in db['All'] if e['Name'] == best), 'checksum'
+        # by name: same title, then the same region and disc
+        base = stem(unit['Path'])
+        cands = db['ByKey'].get(C.to_key(re.sub(r'\s*\(.*$', '', base)))
+        if cands:
+            md = re.search(r'\(Disc (\d+)\)', base)
+            disc = int(md.group(1)) if md else 0
+            pick = sorted(cands, key=lambda e: (e['Disc'] != disc, ', '.join(e['Regions']).lower() not in base.lower(), sort_key(e['Name'])))[0]
+            return pick, 'name'
+        return None, 'unknown'
+
+    @staticmethod
+    def region_tag(regions):
+        """Region shown in a name: none for your first region choice."""
+        if not regions or C.region_token(regions, C.O.region_order[0]):
+            return ''
+        pal = [r for r in regions if C._PAL_RE.match(r)]
+        if len(pal) == len(regions):
+            return 'Europe' if any(p.lower() == 'europe' for p in pal) else pal[0]
+        if any(re.match(r'^(USA|World|Canada)$', r, I) for r in regions):
+            return 'USA'
+        return ', '.join(regions)
+
+    def system(self, system):
+        a = self.a
+        out = system['Out']
+        say(f"\n=== {system['Name']}")
+        C.update_dats()
+        db = self.read_db(system)
+        if not db['All']:
+            warn(f"No database for {system['Name']}")
+            return
+        roots = [s for s in system['Sources'] if os.path.exists(s)]
+        units = get_units(roots)
+        say(f'  {len(units)} games found in {len(roots)} source(s)')
+        cands, report = [], []
+        for i, u in enumerate(units, 1):
+            if i % 25 == 0:
+                say(f'  identifying {i} of {len(units)}...')
+            try:
+                e, how = self.find_entry(db, u)
+            except Exception as ex:
+                warn(f"  {u['Path']}: {ex}")
+                continue
+            cands.append({'Unit': u, 'Entry': e, 'How': how})
+
+        def title_of(c):
+            return c['Entry']['Title'] if c['Entry'] else re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))
+
+        def drop(c, why):
+            e = c['Entry']
+            report.append({'Join': '', 'Action': 'dropped', 'Reason': why, 'Source': c['Unit']['Path'], 'Output': '',
+                           'NoIntro': e['Name'] if e else '', 'Region': ', '.join(e['Regions']) if e else '', 'Entry': ''})
+
+        # Unknown discs (not in Redump): kept under a cleaned file name
+        groups = {}
+        for c in cands:
+            groups.setdefault(C.to_key(title_of(c)), []).append(c)
+        no_genres = {'ByName': {}, 'ByKey': {}}
+        kept = []
+        for lst in groups.values():
+            ok = []
+            for c in lst:
+                e, title = c['Entry'], title_of(c)
+                if e and e['Category'].lower() not in ('games', 'educational', 'preproduction'):
+                    drop(c, f"not a game ({e['Category']})")
+                    continue
+                if e and a.drop_unlicensed and re.search(r'\(Unl\)', e['Name'], I):
+                    drop(c, 'unlicensed (--drop-unlicensed)')
+                    continue
+                if e and e['Category'].lower() == 'preproduction' and a.drop_prototypes:
+                    drop(c, 'prototype (--drop-prototypes)')
+                    continue
+                if e and e['Category'].lower() == 'educational' and 'Educational' in C.O.drop_categories and not C._not_board_re.search(title):
+                    drop(c, 'educational (Redump category)')
+                    continue
+                why = C.board_reason(no_genres, [], title)
+                if why:
+                    drop(c, f'left out ({why})')
+                    continue
+                ok.append(c)
+            if not ok:
+                continue
+            # released before preproduction, then region, revision, checksum-identified, name
+            rank = lambda c: C.region_index(c['Entry']['Regions']) if c['Entry'] else 99
+            best = sorted(ok, key=lambda c: (bool(c['Entry'] and c['Entry']['Category'].lower() == 'preproduction'), rank(c),
+                                             -c['Entry']['Revision'] if c['Entry'] else 0, c['How'] != 'checksum', sort_key(c['Unit']['Path'])))[0]
+            release = best['Entry']['Release'] if best['Entry'] else None
+            seen_disc = {}
+            for c in sorted(ok, key=lambda c: (c['How'] != 'checksum', c['Unit']['Kind'] == 'chd', sort_key(c['Unit']['Path']))):
+                same = (c['Entry'] is not None and c['Entry']['Release'].lower() == release.lower()) if release else c is best
+                if not same:
+                    drop(c, f"other version of {best['Entry']['Name'] if best['Entry'] else leaf(best['Unit']['Path'])}")
+                    continue
+                d = c['Entry']['Disc'] if c['Entry'] else 0
+                if d in seen_disc:
+                    drop(c, f'another copy of {leaf(seen_disc[d])}')
+                    continue
+                seen_disc[d] = c['Unit']['Path']
+                kept.append(c)
+
+        # Names: one zip per game, holding every disc
+        for c in kept:
+            e = c['Entry']
+            if e:
+                tags = []
+                r = self.region_tag(e['Regions'])
+                if r:
+                    tags.append(r)
+                if e['Category'].lower() == 'preproduction':
+                    m = re.search(r'\((Beta|Demo|Sample)', e['Name'], I)
+                    tags.append(m.group(1) if m else 'Prototype')
+                if e['Revision']:
+                    tags.append(f"Rev {e['Revision']}")
+                c['Game'] = safe_name(C.format_title(e['Title']) + (' (' + ') ('.join(tags) + ')' if tags else ''))
+                c['Base'] = c['Game'] + (f" (Disc {e['Disc']})" if e['Disc'] else '')
+            else:
+                c['Game'] = safe_name(C.format_title(re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))))
+                c['Base'] = c['Game']
+        games = {}
+        for c in kept:
+            games.setdefault(c['Game'].lower(), []).append(c)
+        # A zip per game (preferred); a game you only have as .chd stays .chd, one file per disc
+        for grp in games.values():
+            chd = all(c['Unit']['Kind'] == 'chd' for c in grp)
+            for c in grp:
+                c['Output'] = os.path.join(out, c['Base'] + '.chd') if chd else os.path.join(out, c['Game'] + '.zip')
+        for c in kept:
+            e = c['Entry']
+            report.append({'Join': '', 'Action': 'kept', 'Reason': 'identified by name' if c['How'] == 'name' else '' if e else 'not in Redump',
+                           'Source': c['Unit']['Path'], 'Output': c['Output'], 'NoIntro': e['Name'] if e else '',
+                           'Region': ', '.join(e['Regions']) if e else '', 'Entry': ''})
+        say('  kept {0} games ({1} discs), dropped {2}; identified by checksum {3}, by name {4}, unknown {5}'.format(
+            len(games), len(kept), sum(r['Action'] == 'dropped' for r in report), sum(c['How'] == 'checksum' for c in cands),
+            sum(c['How'] == 'name' for c in cands), sum(c['How'] == 'unknown' for c in cands)))
+
+        C.mkdir(self.report_dir)
+        order = lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source']))
+        rows = sorted(report, key=order)
+        plan_csv = os.path.join(self.report_dir, f"{system['Name']}.csv")
+        C.write_csv(plan_csv, rows, COLUMNS)
+        if self.mode == 'plan':
+            say(f'  plan: {plan_csv}')
+            return
+        if self.mode == 'copy' and not kept:
+            say(f'  nothing to copy: no games found in its sources, so {out} was not created')
+            return
+        folder_report = os.path.join(out, '_cleanup report.csv')
+        C.mkdir(out)
+        todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
+        if self.mode == 'add' and os.path.exists(folder_report):
+            # a game the collection already has in another version (region, revision) is not added again
+            have_files, have_keys = set(), set()
+            for r in C.read_csv(folder_report):
+                if r.get('Action', '').startswith('kept') and r.get('Output'):
+                    have_files.add(os.path.normcase(r['Output']))
+                    have_keys.add(C.to_key(re.sub(r'\s*\(.*$', '', stem(r['Output']))))
+            keep_todo = []
+            for name, grp in todo:
+                other = C.to_key(re.sub(r'\s*\(.*$', '', name)) in have_keys and not any(os.path.normcase(c['Output']) in have_files for c in grp)
+                if other:
+                    outs = {c['Output'] for c in grp}
+                    for r in rows:
+                        if r['Output'] in outs:
+                            r['Action'], r['Reason'] = 'dropped', 'you have another version of this game'
+                else:
+                    keep_todo.append((name, grp))
+            todo = keep_todo
+            rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
+        if self.mode == 'add':
+            say(f'  adding {len(todo)} not in the folder yet')
+        for n, (name, grp) in enumerate(todo, 1):
+            say(f'  [{n}/{len(todo)}] {name}')
+            discs = sorted(grp, key=lambda c: c['Entry']['Disc'] if c['Entry'] else 0)
+            try:
+                if discs[0]['Output'].endswith('.chd'):
+                    for c in discs:
+                        if not os.path.exists(c['Output']):
+                            shutil.copyfile(c['Unit']['Path'], c['Output'] + '.part')
+                            os.replace(c['Output'] + '.part', c['Output'])
+                    if len(discs) > 1:
+                        with open(os.path.join(out, f'{name}.m3u'), 'w', encoding='utf-8', newline='') as f:
+                            f.write(''.join(leaf(c['Output']) + os.linesep for c in discs))
+                else:
+                    self.game_zip(discs[0]['Output'], discs)
+            except Exception as ex:
+                warn(f'  {name}: {ex}')
+                outs = {c['Output'] for c in discs}
+                for r in rows:
+                    if r['Output'] in outs:
+                        r['Action'], r['Reason'] = 'failed', str(ex)
+        if self.mode == 'add' and os.path.exists(folder_report):
+            srcs = {r['Source'] for r in rows}
+            old = [{k: r.get(k, '') for k in COLUMNS} for r in C.read_csv(folder_report) if r.get('Source') not in srcs]
+            rows = sorted(old + rows, key=order)
+        C.write_csv(folder_report, rows, COLUMNS)
+
+    def disc_files(self, c, dest, work):
+        """Puts one disc's files in dest, named after it (descriptor rewritten to match). Returns the file to load."""
+        unit = c['Unit']
+        if unit['Kind'] == 'archive':
+            x = os.path.join(work, 'x' + uuid.uuid4().hex[:6])
+            if unit['Path'].lower().endswith('.zip') and not C.seven_zip():
+                with zipfile.ZipFile(unit['Path']) as z:
+                    z.extractall(x)
+            elif subprocess.run([self.seven(), 'x', unit['Path'], f'-o{x}', '-y', '-bso0', '-bsp0']).returncode:
+                raise RuntimeError(f"7-Zip could not unpack {leaf(unit['Path'])}")
+            inner = sorted([u for u in get_units([x]) if u['Kind'] != 'archive'], key=lambda u: u['Kind'] != 'set')
+            if not inner:
+                raise RuntimeError(f"no disc image inside {leaf(unit['Path'])}")
+            unit = inner[0]
+        first = unit['Files'][0]
+        if unit['Kind'] != 'set':
+            name = c['Base'] + ext_of(first).lower()
+            shutil.copyfile(first, os.path.join(dest, name))
+            return name
+        tracks = unit['Files'][1:]
+        mapping = {}
+        for t, f in enumerate(tracks, 1):
+            new = c['Base'] + ext_of(f) if len(tracks) == 1 else f"{c['Base']} (Track {t:02d}){ext_of(f)}"
+            mapping[leaf(f)] = new
+            shutil.copyfile(f, os.path.join(dest, new))
+        with open(first, encoding='utf-8-sig', errors='surrogateescape', newline='') as f:
+            text = f.read()
+        gdi = first.lower().endswith('.gdi')
+        for old, new in mapping.items():
+            lead = r'(^\s*\d+\s+\d+\s+\d+\s+\d+\s+)' if gdi else r'(^\s*FILE\s+)'
+            pat = lead + '(?:"' + re.escape(old) + '"|' + re.escape(old) + r')(?=\s)'
+            text = re.sub(pat, lambda m, new=new: m.group(1) + '"' + new + '"', text, flags=re.M | (0 if gdi else I))
+        name = c['Base'] + ext_of(first).lower()
+        with open(os.path.join(dest, name), 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
+            f.write(text)
+        return name
+
+    def game_zip(self, zip_path, discs):
+        """One zip with all of a game's discs (and an .m3u when there are several), checked before it is kept."""
+        work = os.path.join(self.staging, uuid.uuid4().hex[:8])
+        pack = os.path.join(work, 'pack')
+        C.mkdir(pack)
+        try:
+            load = [self.disc_files(c, pack, work) for c in discs]
+            if len(load) > 1:
+                with open(os.path.join(pack, stem(zip_path) + '.m3u'), 'w', encoding='utf-8', newline='') as f:
+                    f.write(''.join(n + os.linesep for n in load))
+            part = zip_path + '.part'
+            if os.path.exists(part):
+                os.remove(part)
+            with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+                for n in sorted(os.listdir(pack)):
+                    z.write(os.path.join(pack, n), n)
+            with zipfile.ZipFile(part) as z:
+                if z.testzip() is not None:
+                    raise RuntimeError('the new zip failed its test')
+            os.replace(part, zip_path)
+        except Exception:
+            if os.path.exists(zip_path + '.part'):
+                os.remove(zip_path + '.part')
+            raise
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def add_parser(sub):
+    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, DC (dry run by default).',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
+    p.add_argument('--only', action='append', default=[], help='PS1, PS2 and/or DC (default all).')
+    p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
+    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
+    p.add_argument('--drop-prototypes', action='store_true', help='Leave out preproduction discs.')
+    p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed discs.')
+    p.add_argument('--drop-homebrew', action='store_true', help=argparse.SUPPRESS)   # accepted like the other tools; nothing to do for discs
+    p.add_argument('--no-zip', action='store_true', help=argparse.SUPPRESS)
+    C.add_keep_args(p)
+    C.add_region_args(p)
+    p.add_argument('--report-dir', help='Where to write the plan reports (default tools/roms/reports).')
+    C.add_dat_args(p)
+    p.set_defaults(func=run)
+    return p
+
+
+def run(a):
+    C.apply_acquired_option(a)
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    C.apply_region_options(a)
+    r = Run(a)
+    systems = [dict(s) for s in SYSTEMS]
+    for s in systems:
+        s['Out'] = os.path.join(C.CURATED_ROOT, s['Folder'])
+        s['Sources'] = list(s['Sources']) + C.acquired_folders(s['Folder']) + C.extra_sources(s['Name'])
+    only = [x.upper() for x in C.split_list(a.only)]
+    if only:
+        systems = [s for s in systems if s['Name'] in only]
+    if not systems:
+        raise SystemExit('--only: use PS1, PS2 and/or DC')
+    if a.source:
+        if len(systems) != 1:
+            raise SystemExit('--source needs --only with one system')
+        for src in a.source:
+            if not os.path.exists(src):
+                raise SystemExit(f'--source not found: {src}')
+        systems[0]['Sources'] += a.source
+    if a.quick_add:
+        if r.mode != 'add':
+            raise SystemExit('--quick-add needs --mode add')
+        for s in systems:
+            s['Sources'] = C.acquired_folders(s['Folder']) + a.source
+    if r.mode == 'copy':
+        for s in systems:
+            if os.path.exists(s['Out']):
+                raise SystemExit(f"{s['Out']} already exists. Remove it first, or use --mode add.")
+    if r.mode == 'add':
+        systems = [s for s in systems if os.path.exists(os.path.join(s['Out'], '_cleanup report.csv'))]
+    for s in systems:
+        C.mkdir(C.acquired_folder(s['Folder']))
+    for s in systems:
+        r.system(s)
+    if r.mode != 'plan' and os.path.isdir(r.staging):
+        shutil.rmtree(r.staging, ignore_errors=True)
+    return 0
