@@ -15,7 +15,9 @@ from .common import say
 
 FOLDERS = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
            'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600',
-           'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD'}
+           'GG': 'Game Gear', 'C64': 'Commodore 64',
+           'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD',
+           'ARCADE': 'Arcade'}
 OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv']
 
 
@@ -66,16 +68,24 @@ def run(a):
                 rel = out[len(root):]
             else:
                 parts = re.split(r'[\\/]', out)
-                rel = os.path.join('Hacks', parts[-1]) if len(parts) > 1 and parts[-2] == 'Hacks' else parts[-1]
+                low = [x.lower() for x in parts]
+                at = len(low) - 1 - low[::-1].index(name.lower()) if name.lower() in low else -1
+                if 0 <= at < len(parts) - 1:
+                    rel = os.path.join(*parts[at + 1:])   # e.g. Arcade/FBNeo/sf2.zip
+                else:
+                    rel = os.path.join('Hacks', parts[-1]) if len(parts) > 1 and parts[-2] == 'Hacks' else parts[-1]
             add(os.path.join(d, rel))
             base = os.path.splitext(os.path.basename(rel))[0]
             sub = os.path.dirname(rel)
             for n in dict.fromkeys([base, re.sub(r'\s*\(Disc \d+\)', '', base)]):
                 add(os.path.join(d, 'Cover Art', sub, n + '.png'))
                 add(os.path.join(d, n + '.m3u'))
+                add(os.path.join(d, sub, 'Cover Art', n + '.png'))   # the arcade's: Arcade/<emulator>/Cover Art
         for f in OUR_FILES:
             add(os.path.join(d, f))
         add(os.path.join(d, 'Cover Art', '_cover art report.csv'))
+        for sub in ('FBNeo', 'MAME 2003-Plus'):
+            add(os.path.join(d, sub, 'Cover Art', '_cover art report.csv'))
 
     ws_dirs = []
     if a.workspaces:

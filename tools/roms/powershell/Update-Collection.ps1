@@ -54,7 +54,8 @@
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS,
-    LYNX (Atari Lynx), A2600 (Atari 2600).
+    LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64 cartridges), ARCADE
+    (built by Clean-Arcade.ps1: FinalBurn Neo and MAME 2003-Plus).
     Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD).
 
 .PARAMETER Plan
@@ -217,6 +218,12 @@
 .PARAMETER NoZip
     Cartridges: copy unzipped ROMs as they are instead of zipping them.
 
+.PARAMETER DeleteLeftOut
+    Also delete games in the collection that the rules now leave out (a category or
+    exclusion you added, or a better version found); a game replaced by a better version
+    gets it. With -Plan: lists them. Off unless given: games already there are never
+    deleted otherwise.
+
 .PARAMETER DatPath
     Where the game databases are kept (remembered).
 
@@ -279,7 +286,7 @@ param(
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
-    [switch]$NoZip,
+    [switch]$NoZip, [switch]$DeleteLeftOut,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -305,14 +312,16 @@ if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64' }
 $Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
-$all = @($Cart.Keys) + @($Disc.Keys)
+$all = @($Cart.Keys) + @($Disc.Keys) + @('ARCADE')   # ARCADE: built by Clean-Arcade.ps1 into Arcade\FBNeo and Arcade\MAME 2003-Plus
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system '$o'. Use: $($all -join ', ')" } }
 $selected = if ($Only) { @($all | Where-Object { $Only -contains $_ }) } else { $all }
 
-function Get-Folder ([string]$Sys) { if ($Cart.Contains($Sys)) { Join-Path $CuratedRoot $Cart[$Sys] } else { Join-Path $CuratedRoot $Disc[$Sys] } }
+function Get-Folder ([string]$Sys) {
+    if ($Cart.Contains($Sys)) { Join-Path $CuratedRoot $Cart[$Sys] } elseif ($Disc.Contains($Sys)) { Join-Path $CuratedRoot $Disc[$Sys] } else { Join-Path $CuratedRoot 'Arcade' }
+}
 function Test-Built ([string]$Sys) { Test-Path -LiteralPath (Join-Path (Get-Folder $Sys) '_cleanup report.csv') }
 
 # The options every step may take; each step gets the ones its script accepts
@@ -352,6 +361,7 @@ function Invoke-Step ([string]$Title, [string]$Script, [string[]]$Arguments = @(
 }
 
 $planArg = if ($Plan) { @('-Plan') } else { @() }
+$prune = if ($DeleteLeftOut) { @('-DeleteLeftOut') } else { @() }
 
 # Updates: git pull in the folder these scripts were opened from. Never fatal.
 function Update-Tools {
@@ -396,7 +406,7 @@ if ($Scan.Count) {
     $a = @('-Path', ($paths -join ';')); if ($Only.Count) { $a += '-Only'; $a += ($Only -join ',') }
     Invoke-Step "Sort $($paths -join ', ')" 'Sort-Sources.ps1' (@($a) + $planArg)
     $ws = Join-Path ([IO.Path]::GetFullPath($paths[0]).TrimEnd('\')) '_rom-workspace'
-    foreach ($sys in $all) { $d = Join-Path $ws $(if ($Cart.Contains($sys)) { $Cart[$sys] } else { $Disc[$sys] }); if (Test-Path -LiteralPath $d) { $scanDirs[$sys] = $d } }
+    foreach ($sys in $all) { $d = Join-Path $ws (Split-Path (Get-Folder $sys) -Leaf); if (Test-Path -LiteralPath $d) { $scanDirs[$sys] = $d } }
 }
 
 # 1. Import
@@ -412,12 +422,13 @@ if (-not $NoBuild) {
         $tool = if ($kind -eq 'Cart') { 'Clean-Roms.ps1' } else { 'Clean-Discs.ps1' }
         $systems = @($selected | Where-Object { (Get-Variable $kind -ValueOnly).Contains($_) })
         if (-not $systems.Count) { continue }
-        if ($Plan) { Invoke-Step "Plan: $($systems -join ', ')" $tool @('-Mode', 'Plan', '-Only', ($systems -join ',')); continue }
+        if ($Plan) { Invoke-Step "Plan: $($systems -join ', ')" $tool (@('-Mode', 'Plan', '-Only', ($systems -join ',')) + $prune); continue }
         foreach ($sys in $systems) {
             $folder = Get-Folder $sys
             if (Test-Built $sys) {
-                if ($kind -eq 'Disc') { Invoke-Step "Add new discs: $sys" $tool @('-Mode', 'Add', '-Only', $sys) }
-                elseif ($scanDirs.ContainsKey($sys)) { Invoke-Step "Add scanned games: $sys" $tool @('-Mode', 'Add', '-Only', $sys, '-AddSource', $scanDirs[$sys]) }
+                if ($kind -eq 'Disc') { Invoke-Step "Add new discs: $sys" $tool (@('-Mode', 'Add', '-Only', $sys) + $prune) }
+                elseif ($scanDirs.ContainsKey($sys)) { Invoke-Step "Add scanned games: $sys" $tool (@('-Mode', 'Add', '-Only', $sys, '-AddSource', $scanDirs[$sys]) + $prune) }
+                elseif ($DeleteLeftOut) { Invoke-Step "Delete games now left out: $sys" $tool (@('-Mode', 'Add', '-Only', $sys) + $prune) }
             } elseif (Test-Path -LiteralPath $folder) {
                 Write-Host "`n##### Build $sys" -ForegroundColor Magenta
                 Write-Warning "$folder exists but has no _cleanup report.csv, so it was not made by these scripts. Rename it, then run again to build $sys."
@@ -425,6 +436,14 @@ if (-not $NoBuild) {
                 Invoke-Step "Build $sys" $tool @('-Mode', 'Copy', '-Only', $sys)
             }
         }
+    }
+    if ($selected -contains 'ARCADE') {
+        if ($Plan) { Invoke-Step 'Plan: ARCADE' 'Clean-Arcade.ps1' (@('-Mode', 'Plan') + $prune) }
+        elseif (Test-Built 'ARCADE') { Invoke-Step 'Add new arcade games' 'Clean-Arcade.ps1' (@('-Mode', 'Add') + $prune) }
+        elseif (Test-Path -LiteralPath (Get-Folder 'ARCADE')) {
+            Write-Host "`n##### Build ARCADE" -ForegroundColor Magenta
+            Write-Warning "$(Get-Folder 'ARCADE') exists but has no _cleanup report.csv, so it was not made by these scripts. Rename it, then run again to build ARCADE."
+        } else { Invoke-Step 'Build ARCADE' 'Clean-Arcade.ps1' @('-Mode', 'Copy') }
     }
 }
 
@@ -436,14 +455,17 @@ if (-not $NoHomebrew -and -not $DropHomebrew -and $hb.Count) {
 
 $built = @($selected | Where-Object { Test-Built $_ })
 # 4. Art
-if (-not $Plan -and -not $NoArt -and $built.Count) { Invoke-Step "Cover art: $($built -join ', ')" 'Get-CoverArt.ps1' @('-Only', ($built -join ',')) }
+$art = @(foreach ($s in $built) { if ($s -eq 'ARCADE') { 'FBNEO'; 'MAME' } else { $s } })
+if (-not $Plan -and -not $NoArt -and $built.Count) { Invoke-Step "Cover art: $($built -join ', ')" 'Get-CoverArt.ps1' @('-Only', ($art -join ',')) }
 
 # 5. Missing lists (and games marked X)
-if (-not $Plan -and -not $NoMissing -and $built.Count) { Invoke-Step "Missing games: $($built -join ', ')" 'Find-MissingGames.ps1' (@('-Only', ($built -join ',')) + @(if ($SearchAllSources) { '-SearchAllSources' }) + @(if ($UserNoArt) { '-NoArt' })) }
+# (the arcade's are written by Clean-Arcade.ps1)
+$listed = @($built | Where-Object { $_ -ne 'ARCADE' })
+if (-not $Plan -and -not $NoMissing -and $listed.Count) { Invoke-Step "Missing games: $($listed -join ', ')" 'Find-MissingGames.ps1' (@('-Only', ($listed -join ',')) + @(if ($SearchAllSources) { '-SearchAllSources' }) + @(if ($UserNoArt) { '-NoArt' })) }
 
 # 6. Export
 if ($ExportTo) {
-    $ex = @(foreach ($s in $built) { switch ($s) { 'MD' { 'MD'; '32X' } 'PCE' { 'PCE'; 'SGX' } default { $s } } })
+    $ex = @(foreach ($s in $built) { switch ($s) { 'MD' { 'MD'; '32X' } 'PCE' { 'PCE'; 'SGX' } 'ARCADE' { 'FBNEO'; 'MAME' } default { $s } } })
     if ($ex.Count) {
         $a = @('-Destination', $ExportTo, '-Device', $Device, '-Only', ($ex -join ','))
         if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt) { $a += '-NoArt' }

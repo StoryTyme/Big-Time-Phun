@@ -3,11 +3,11 @@
 import argparse
 import sys
 
-from . import (__version__, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
+from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
                import_links, remove_collection, sort_sources, update)
 
 # in the order they are usually wanted
-COMMANDS = [update, clean_roms, clean_discs, find_missing, cover_art, free_homebrew, sort_sources, import_links,
+COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links,
             export_roms, remove_collection, dat_seed, gui]
 
 

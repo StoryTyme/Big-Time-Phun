@@ -36,6 +36,8 @@ SYSTEMS = {
     'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
     'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
+    'GG': {'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Ext': r'^\.gg$'},
+    'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by clean-discs
 DISC_SYSTEMS = {

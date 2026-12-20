@@ -97,12 +97,12 @@ function Get-DatArgs {
 # your own. Logiqx XML (.dat/.xml, or a .zip of them), used to identify and name
 # games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
-$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
+$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'GG', 'C64', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
 $SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
 $ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $ToolsRoot 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 GG C64 PS1 PS2 PSP SAT DC PCECD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\extra\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -203,6 +203,8 @@ $DatNames = @(
     'Atari - Atari Lynx (LYX) (Parent'
     'Atari - Atari Lynx (LNX) (Parent'
     'Atari - Atari 2600 (Parent'
+    'Sega - Game Gear (Parent'
+    'Commodore - Commodore 64 (Parent'
 )
 
 # Downloads the databases when they are missing, older than $MaxAgeDays, or -RefreshDats was given
@@ -455,7 +457,7 @@ $Categories = [ordered]@{
                      ) -join '|') + ')' }
     # Games that need an accessory to play. Titles count whatever the genre (Gyromite is filed under Action);
     # light-gun games that play on a controller stay
-    Hardware    = @{ Genres = @('Lightgun Shooter')
+    Hardware    = @{ Genres = @('Lightgun Shooter', 'Special Controls')
                      Tags   = @('zapper', 'light gun', 'lightgun', 'power pad')
                      Titles = '(?<!\w)(' + ((@(
                          'Duck Hunt', "Hogan's Alley", 'Wild Gunman', 'Gumshoe', 'Freedom Force', 'Mechanized Attack',
@@ -656,7 +658,7 @@ function Get-SourceList {
 }
 function Set-SourceList ($Entries) {
     $lines = @('# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
+               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 GG C64 PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
              @($Entries | ForEach-Object { "$($_.System) $($_.Where)" })
     [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
 }
@@ -744,4 +746,53 @@ function Test-ExportPicked ($Picks, [string]$Rel) {
 function Get-AcquiredNames ([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return @() }
     return @((Import-AnyCsv $Path).Rows | Where-Object { "$($_.$AcquiredColumn)" -match '^\s*x\s*$' } | ForEach-Object { $_.'No-Intro name' })
+}
+
+# ------------------------------------------------------------------ -DeleteLeftOut (Clean-Roms.ps1, Clean-Discs.ps1)
+# A report's Output path inside its system folder (reports may hold paths from before the folder moved)
+function Get-RelOut ([string]$Out, [string]$OutDir) {
+    $root = $OutDir.TrimEnd('\') + '\'
+    if ($Out.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { return $Out.Substring($root.Length) }
+    $parts = $Out -split '[\\/]'
+    if ($parts.Count -gt 1 -and $parts[-2] -eq 'Hacks') { return "Hacks\$($parts[-1])" }
+    return $parts[-1]
+}
+
+# Games in a system folder that this run's rules leave out: Gone = @{ Old = old report row; Now = this run's row for its
+# file }, and Swaps = old row -> the kept row that replaces it, when it was dropped for a better version of the same game.
+# A game is only counted when this run read the same file (by name) and dropped it; files whose source is gone, or that
+# are still kept under another name, are left alone. A byte-for-byte copy of a kept game is not counted.
+function Get-LeftOutNow ([string]$OutDir, $Report) {
+    $keptRel = @{}; $byLeaf = @{}; $keptByLeaf = @{}; $rowByLeaf = @{}
+    foreach ($r in $Report) {
+        $leaf = (Split-Path $r.Source -Leaf).ToLower()
+        if ($r.Action -like 'kept*') { $keptRel[(Get-RelOut $r.Output $OutDir).ToLower()] = $r; $keptByLeaf[$leaf] = $r }
+        $k = "$leaf|$($r.Entry)"
+        if (-not $byLeaf.ContainsKey($k)) { $byLeaf[$k] = New-Object System.Collections.Generic.List[object] }
+        $byLeaf[$k].Add($r)
+        $rowByLeaf[$leaf] = $r
+    }
+    $gone = New-Object System.Collections.Generic.List[object]; $swaps = @{}
+    foreach ($old in (Import-Csv -LiteralPath (Join-Path $OutDir '_cleanup report.csv'))) {
+        if ($old.Action -notlike 'kept*' -or -not $old.Output) { continue }
+        $rel = Get-RelOut $old.Output $OutDir
+        $same = $keptRel[$rel.ToLower()]
+        if (($same -and (Split-Path $same.Source -Leaf) -eq (Split-Path $old.Source -Leaf)) -or -not [IO.File]::Exists((Join-Path $OutDir $rel))) { continue }
+        $now = $byLeaf["$((Split-Path $old.Source -Leaf).ToLower())|$($old.Entry)"]
+        if (-not $now -or @($now | Where-Object { $_.Action -like 'kept*' }).Count) { continue }
+        $better = $null
+        if ($now[0].Reason -match '^(other version of|identical copy of) (.+)$') { $better = $keptByLeaf[$Matches[2].ToLower()]; $how = $Matches[1] }
+        if ($better -and $how -eq 'identical copy of') { continue }   # the same game, byte for byte: only its source file changed
+        # follows "other version of X" to X's own row when X was left out too (the real reason)
+        $final = $now[0]
+        for ($i = 0; $i -lt 5; $i++) {
+            if ($final.Reason -notmatch '^(other version of|identical copy of) (.+)$') { break }
+            $nxt = $rowByLeaf[$Matches[2].ToLower()]
+            if (-not $nxt -or $nxt.Action -like 'kept*') { break }
+            $final = $nxt
+        }
+        $gone.Add(@{ Old = $old; Now = $final })
+        if ($same) { $swaps[$old] = $same } elseif ($better) { $swaps[$old] = $better }
+    }
+    return @{ Gone = $gone.ToArray(); Swaps = $swaps }   # (not @($gone): PowerShell 5.1 fails on some lists)
 }

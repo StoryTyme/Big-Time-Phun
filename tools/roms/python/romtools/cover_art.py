@@ -14,6 +14,7 @@ import os
 import re
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 
 from . import common as C
@@ -35,12 +36,17 @@ SYSTEMS = [
     {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Repos': ['Nintendo_-_Nintendo_DS'], 'Dats': ['Nintendo DS (Decrypted) (Parent']},
     {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Repos': ['Atari_-_Lynx'], 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent']},
     {'Name': 'A2600', 'Folder': 'Atari 2600', 'Repos': ['Atari_-_2600'], 'Dats': ['Atari - Atari 2600 (Parent']},
+    {'Name': 'GG', 'Folder': 'Game Gear', 'Repos': ['Sega_-_Game_Gear'], 'Dats': ['Sega - Game Gear (Parent']},
+    {'Name': 'C64', 'Folder': 'Commodore 64', 'Repos': ['Commodore_-_64'], 'Dats': ['Commodore - Commodore 64 (Parent']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Repos': ['Sony_-_PlayStation_Portable'], 'Dats': ['PlayStation Portable (Redump)'], 'Discs': True},
     {'Name': 'SAT', 'Folder': 'Saturn', 'Repos': ['Sega_-_Saturn'], 'Dats': ['Saturn (Redump)'], 'Discs': True},
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Repos': ['NEC_-_PC_Engine_CD_-_TurboGrafx-CD'], 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
+    # arcade: built by clean-arcade, one folder per emulator; art found by each game's full title
+    {'Name': 'FBNEO', 'Folder': 'Arcade/FBNeo', 'Repos': ['FBNeo_-_Arcade_Games', 'MAME'], 'Dats': [], 'Arcade': 'FBNeo'},
+    {'Name': 'MAME', 'Folder': 'Arcade/MAME 2003-Plus', 'Repos': ['MAME', 'FBNeo_-_Arcade_Games'], 'Dats': [], 'Arcade': 'MAME 2003-Plus'},
 ]
 UA = 'rom-cover-art/1.0'
 
@@ -69,10 +75,16 @@ def is_image_file(path):
         return is_image(f.read(4))
 
 
-def get(url, timeout=60):
+def get(url, timeout=60, tries=3):
     req = urllib.request.Request(url, headers={'User-Agent': UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:   # GitHub's passing server errors: wait and ask again
+            if e.code < 500 or i == tries - 1:
+                raise
+            time.sleep(3 * (i + 1))
 
 
 def art_index(repos):
@@ -132,17 +144,19 @@ def fetch_one(url, path):
 
 
 def system(sys_, parallel):
-    folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
+    folder = os.path.join(C.CURATED_ROOT, *sys_['Folder'].split('/'))
     say(f"\n=== {sys_['Name']}")
     if not os.path.isdir(folder):
-        say(f"  not built yet: run romtools clean-roms --mode copy --only {sys_['Name']} first")
+        say(f"  not built yet: run romtools {'clean-arcade' if sys_.get('Arcade') else 'clean-roms'} --mode copy"
+            f"{'' if sys_.get('Arcade') else ' --only ' + sys_['Name']} first")
         return
     index = art_index(sys_['Repos'])
     say(f"  {len(index['Exact'])} pictures available")
 
     # Every name of each game, so a retitled version (Rockman / Mega Man) still finds art
     family, parent_of = {}, {}
-    C.update_dats()
+    if sys_['Dats']:
+        C.update_dats()
     for d in sys_['Dats']:
         try:
             games = C.read_dat_games(d)
@@ -154,7 +168,13 @@ def system(sys_, parallel):
 
     # The games: from the cleanup report, or the files themselves
     report_path = os.path.join(folder, '_cleanup report.csv')
-    if os.path.exists(report_path):
+    if sys_.get('Arcade'):
+        # the arcade report (in the Arcade folder) lists both emulators' games, with their full titles
+        report_path = os.path.join(os.path.dirname(folder), '_cleanup report.csv')
+        games = [{'Rom': r['Output'], 'NoIntro': r.get('Title', '')} for r in C.read_csv(report_path)
+                 if r.get('Action') == 'kept' and r.get('Emulator') == sys_['Arcade'] and r.get('Genre') not in ('BIOS', 'Samples')] \
+            if os.path.exists(report_path) else []
+    elif os.path.exists(report_path):
         games = [{'Rom': r['Output'], 'NoIntro': r.get('NoIntro', '')} for r in C.read_csv(report_path) if r.get('Action', '').startswith('kept')]
     else:
         games = [{'Rom': os.path.join(folder, n), 'NoIntro': ''} for n in sorted(os.listdir(folder))

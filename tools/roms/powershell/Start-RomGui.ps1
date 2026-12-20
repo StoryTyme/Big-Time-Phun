@@ -141,8 +141,11 @@ public class RomGuiRunner {
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
-$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color / WonderSwan'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD / PC Engine CD' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
+$SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Genesis / Mega Drive / 32X'
+    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'
+    C64 = 'Commodore 64'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'
+    ARCADE = 'Arcade (FBNeo / MAME)' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
@@ -262,10 +265,10 @@ $lblTarget.Size = New-Object Drawing.Size(520, 34)
 
 Add-Label $pgColl 'Systems' 8 232 -Bold | Out-Null
 $lstSys = New-Object Windows.Forms.CheckedListBox; $lstSys.Location = New-Object Drawing.Point(8, 252); $lstSys.Size = New-Object Drawing.Size(546, 160)
-$lstSys.MultiColumn = $true; $lstSys.ColumnWidth = 272; $lstSys.CheckOnClick = $true
-$lstSys.Font = New-Object Drawing.Font('Segoe UI', 8.25)   # 9 rows a column, so every system shows without scrolling
+$lstSys.MultiColumn = $true; $lstSys.ColumnWidth = 181; $lstSys.CheckOnClick = $true
+$lstSys.Font = New-Object Drawing.Font('Segoe UI', 8.25)   # 9 rows in each of 3 columns, so every system shows without scrolling
 $savedSys = @(Get-Setting 'Systems' @($SystemList.Keys))
-foreach ($k in $SystemList.Keys) { $i = $lstSys.Items.Add("$k - $($SystemList[$k])"); $lstSys.SetItemChecked($i, $savedSys -contains $k) }
+foreach ($k in $SystemList.Keys) { $i = $lstSys.Items.Add($SystemList[$k]); $lstSys.SetItemChecked($i, $savedSys -contains $k) }
 $pgColl.Controls.Add($lstSys)
 $btnAll = Add-Button $pgColl 'All' 380 226 70 24
 $btnNone = Add-Button $pgColl 'None' 456 226 70 24
@@ -281,7 +284,9 @@ foreach ($k in $CategorySwitches.Keys) { $catChecks[$k] = Add-Check $pgRules "$(
 Add-Label $pgRules 'Also leave out' 8 ($y + 4) -Bold | Out-Null; $y += 26
 $otherChecks = [ordered]@{}
 foreach ($k in $OtherSwitches.Keys) { $otherChecks[$k] = Add-Check $pgRules "$($OtherSwitches[$k])  (-$k)" 24 $y ($savedSw -contains $k) "-$k" 500; $y += 20 }
-$chkNoZip = Add-Check $pgRules "Don't zip cartridge ROMs (-NoZip)" 8 ($y + 4) ($savedSw -contains 'NoZip') 'Copy unzipped ROMs as they are. Disc games are always zipped.' 400; $y += 30
+$chkNoZip = Add-Check $pgRules "Don't zip cartridge ROMs (-NoZip)" 8 ($y + 4) ($savedSw -contains 'NoZip') 'Copy unzipped ROMs as they are. Disc games are always zipped.' 250
+# off unless ticked: deletes files from the collection
+$chkDeleteLeftOut = Add-Check $pgRules 'Delete left-out games from the target' 262 ($y + 4) ($savedSw -contains 'DeleteLeftOut') ("When the rules now leave a game out (a category or exclusion you added, or a better`nversion found), delete it from the collection. Off: games already there are never deleted.") 290; $y += 30
 Add-Label $pgRules 'Always keep these games (comma-separated; added to your exceptions file):' 8 $y | Out-Null
 $txtKeep = New-Object Windows.Forms.TextBox; $txtKeep.Location = New-Object Drawing.Point(8, ($y + 20)); $txtKeep.Size = New-Object Drawing.Size(300, 23); $pgRules.Controls.Add($txtKeep)
 $tips.SetToolTip($txtKeep, '-KeepTitle: whole words, case ignored. "Tetris" also keeps Tetris 2.')
@@ -896,7 +901,7 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
 }
 
 # ------------------------------------------------------------------ behaviour
-function Get-SelectedSystems { @(for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { if ($lstSys.GetItemChecked($i)) { ($lstSys.Items[$i] -split '\s+')[0] } }) }
+function Get-SelectedSystems { $keys = @($SystemList.Keys); @(for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { if ($lstSys.GetItemChecked($i)) { $keys[$i] } }) }
 function Get-RegionOrder { @(for ($i = 0; $i -lt $lstReg.Items.Count; $i++) { if ($lstReg.GetItemChecked($i)) { $lstReg.Items[$i] } }) }
 
 function Update-TargetStatus {
@@ -914,7 +919,7 @@ function Update-TargetStatus {
 }
 
 function Save-Settings {
-    $sw = @($catChecks.Keys | Where-Object { $catChecks[$_].Checked }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked }) + @(if ($chkNoZip.Checked) { 'NoZip' })
+    $sw = @($catChecks.Keys | Where-Object { $catChecks[$_].Checked }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked }) + @(if ($chkNoZip.Checked) { 'NoZip' }) + @(if ($chkDeleteLeftOut.Checked) { 'DeleteLeftOut' })
     $steps = @(if ($chkBuild.Checked) { 'Build' }) + @(if ($chkHomebrew.Checked) { 'Homebrew' }) + @(if ($chkArt.Checked) { 'Art' }) + @(if ($chkMissing.Checked) { 'Missing' })
     $o = [ordered]@{ Sources = @($lstSrc.Items); Target = $txtTarget.Text.Trim(); Systems = @(Get-SelectedSystems); Switches = $sw; RegionOrder = @(Get-RegionOrder)
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; GenericNoPrompt = $chkDontAsk.Checked
@@ -986,6 +991,7 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
     else { foreach ($k in $catChecks.Keys) { if ($catChecks[$k].Checked) { $a.Add("-$k") } } }
     foreach ($k in $otherChecks.Keys) { if ($otherChecks[$k].Checked) { $a.Add("-$k") } }
     if ($chkNoZip.Checked) { $a.Add('-NoZip') }
+    if ($chkDeleteLeftOut.Checked) { $a.Add('-DeleteLeftOut') }
     if ($txtKeep.Text.Trim()) { $a.Add('-KeepTitle'); $a.Add($txtKeep.Text.Trim()) }
     $order = @(Get-RegionOrder); if (-not $order.Count) { throw 'Tick at least one region (Regions tab).' }
     $a.Add('-RegionOrder'); $a.Add($order -join ',')

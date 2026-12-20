@@ -32,8 +32,9 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 |---|---|---|
 | `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
 | `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear, Commodore 64) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
 | `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) into `D:\Curated ROMs\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast` and `TurboGrafx-CD`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd). |
+| `Clean-Arcade.ps1` | `clean-arcade` | Builds the arcade games from your MAME sets (any MAME version) into `D:\Curated ROMs\Arcade\FBNeo` and `Arcade\MAME 2003-Plus`, for the two arcade emulators handhelds and RetroArch run, BIOS sets and sound samples included. See [Arcade](#arcade-finalburn-neo-and-mame-2003-plus). |
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
@@ -153,7 +154,7 @@ The collection on `D:\` is built with `-DropAll`, so add it to every run:
 
 | Option | What it does |
 |---|---|
-| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
+| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs), ARCADE (Get-CoverArt; built by Clean-Arcade) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
 | `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
 | `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
@@ -179,6 +180,11 @@ Find-MissingGames and Get-FreeHomebrew (`-DropMultiPacks`: not Get-FreeHomebrew)
 | `-DropHardware` | Games that need an accessory to play: a light gun (Zapper, Super Scope, Menacer), Power Pad or Family Trainer mat, R.O.B., microphone (Hey You, Pikachu!, karaoke), camera (EyeToy), buzzers (Buzz!), the Miracle Piano or a DS guitar grip. Found by the Lightgun Shooter genre and a list of titles (`Hardware` in `RomDats.ps1`). Light-gun games that also play with a controller (Operation Wolf, T2 - The Arcade Game, and Super Mario Bros. + Duck Hunt for Mario) stay. Paddle, driving-controller, tilt and solar-sensor games stay too: emulators stand in for those with the controls you have. |
 | `-DropMultiPacks` | Multi-game carts ("2 Games in 1 - A + B") when you have A and B on their own. |
 | `-DropAll` | All of the above. |
+
+Always left out, whatever the switches: programs that are not games, such as
+cheat cartridges (Game Genie, Action Replay), utilities and test carts (No-Intro
+marks them `(Program)`; an older dump with the same title as one counts too), and
+BIOS files. Put a title in your exceptions (below) to keep one.
 
 And to keep particular games whatever the switches:
 
@@ -208,7 +214,12 @@ the scripts.
 | `-DropUnlicensed` | Leave out unlicensed games. |
 | `-DropHomebrew` | Leave out homebrew, including the Homebrew Hub downloads. |
 | `-NoZip` | Copy unzipped ROMs as they are instead of zipping them. Messy zips (several files, chip dumps) are still rewritten as clean zips. |
+| `-DeleteLeftOut` | With `-Mode Add`: also delete the games already in the folder that the rules now leave out (a category you ticked since, a new exception, a program), and swap a game for a better version of it when one turns up. Its cover art goes too, and the folder's report is updated. Off by default; `-Mode Plan` with it lists what would go (`would delete ...`). Games whose source files are gone are never deleted. Clean-Discs, Clean-Arcade and Update-Collection take it too; in the window it is **Delete left-out games from the target** on the Rules tab. |
 | plus | `-Only`, `-Region`, `-RegionOrder`, the `-Drop` category switches, `-KeepTitle`, `-KeepTitleFile`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`, `-ExtraDat`, `-ExtraDatFile`. |
+
+Which copy of a game is kept: one that No-Intro lists as it is always beats a
+hack, overdump, bad or pirate dump of the same game, whatever its region; then
+your region order decides.
 
 ### Find-MissingGames.ps1
 
@@ -240,18 +251,18 @@ the scripts.
 | Option | What it does |
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
-| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
-| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `pce` (agg23's PC Engine core) and `wonderswan` (agg23's WonderSwan core), each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, Nintendo DS, PlayStation and cover art are skipped. Install the cores, the GBA core's `gba_bios.bin` (in `Assets\gba\common`) and the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both), yourself. |
+| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `COMMODORE` (Commodore 64), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
+| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core) and `gg`, each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, Nintendo DS, Commodore 64, arcade, PlayStation and cover art are skipped. Install the cores, the GBA core's `gba_bios.bin` (in `Assets\gba\common`) and the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both), yourself. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
-| `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `atarilynx`, `atari2600`, `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
-| `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx and TurboGrafx-CD. No art: use its scraper. |
+| `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
+| `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx`, `fbneo`, `mame` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx, FinalBurn Neo, MAME 2003-Plus and TurboGrafx-CD. No art: use its scraper. |
 | `-Device Generic` | Any other card, handheld or front end. See [Generic export](#generic-export). |
 | `-ProfileName <name>` | Generic: export with this saved profile, without asking. |
 | `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: `D:\Curated ROMs`. |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx, Atari 2600 and TurboGrafx-CD). |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx, Atari 2600 and TurboGrafx-CD). |
 | `-NoHacks` | Leave out the `Hacks` folders. |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
@@ -354,7 +365,11 @@ To save space, or when your front end doesn't show box art, untick **Cover
 art** in the window (`-NoArt`): no art is downloaded, not even for games you
 add, and none is copied to the device.
 
-## WonderSwan Color, Nintendo DS, PSP, Atari Lynx, Atari 2600 and TurboGrafx-CD
+## More systems
+
+WonderSwan Color, Nintendo DS, PSP, Atari Lynx, Atari 2600, Game Gear,
+Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `D:\Bandai - WonderSwan Color [95 ROMs]`. Original (black and white)
@@ -398,6 +413,17 @@ add, and none is copied to the device.
   `-Only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
   Batocera (`atari2600`). Not exported to the Pocket: its 2600 core picks the
   cartridge type from the file extension, which a plain `.a26` doesn't give.
+- **Game Gear** (`GG`, folder `Game Gear`): identified against No-Intro's Game
+  Gear set; games are `.gg` files. Reads `gg_20240312\GG.zip` in your sets
+  folder (add others to `sources.txt` as `GG <folder>`). Exports to Onion's
+  `Roms\GG`, the Pocket's `Assets\gg\common`, RetroArch, RetroPie and
+  Batocera (`gamegear`).
+- **Commodore 64** (`C64`, folder `Commodore 64`): cartridge games (`.crt`),
+  identified against No-Intro's Commodore 64 set. Reads
+  `commodore-64-romset-us` in your sets folder. Programs (utilities, freezer
+  and cheat cartridges) and BIOS files are left out. Exports to Onion's
+  `Roms\COMMODORE`, RetroArch, RetroPie and Batocera (`c64`); not to the
+  Pocket. Disk and tape images (`.d64`, `.t64`, `.tap`) are not read yet.
 - **TurboGrafx-CD / PC Engine CD** (`PCECD`, folder `TurboGrafx-CD`): a disc
   system, built by Clean-Discs against Redump's PC Engine CD database. A game is
   a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`.
@@ -438,7 +464,8 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   into `<first folder>\_rom-workspace` and remembered), *Target* (it tells you
   whether it found a collection there to add to, or will build a new one), and
   the *Systems* to do.
-- **Rules**: every `-Drop` switch, `-NoZip` and your `-KeepTitle` exceptions.
+- **Rules**: every `-Drop` switch, `-NoZip`, **Delete left-out games from the
+  target** (`-DeleteLeftOut`, off by default) and your `-KeepTitle` exceptions.
   **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
   games left out for their kind, to pick exceptions.
 - **Regions**: tick and order the regions you want; the first is preferred.
@@ -543,6 +570,59 @@ With the hook, a push stops and says so when `dat-seed` is out of date or not
 committed (`git add tools/roms/dat-seed`, commit, push again). It never
 downloads anything, so a push never waits on a website.
 
+## Arcade (FinalBurn Neo and MAME 2003-Plus)
+
+Arcade games only run on the emulator version their files were made for. So
+`Clean-Arcade.ps1` (`clean-arcade`) rebuilds them by checksum from whatever MAME
+sets you have, of any version, for the two arcade emulators that handhelds and
+RetroArch run well:
+
+| Folder | Emulator |
+|---|---|
+| `D:\Curated ROMs\Arcade\FBNeo` | FinalBurn Neo |
+| `D:\Curated ROMs\Arcade\MAME 2003-Plus` | MAME 2003-Plus (with its sound samples in `samples`) |
+
+```powershell
+.\Clean-Arcade.ps1 -DropAll                 # plan: reports\ARCADE.csv says what would be built and why
+.\Clean-Arcade.ps1 -DropAll -Mode Copy      # build the Arcade folder
+.\Clean-Arcade.ps1 -DropAll -Mode Add       # add games from sets you added since
+```
+```sh
+py romtools.py clean-arcade --drop-all
+py romtools.py clean-arcade --drop-all --mode copy
+```
+
+- **One emulator per game, never both.** FinalBurn Neo when it runs the game
+  and every file it needs was found; else MAME 2003-Plus. Vector games, and
+  games FinalBurn Neo marks imperfect or without sound, prefer MAME 2003-Plus.
+- **One version per game**: the official release in your best region.
+  Bootlegs are skipped when the real game is there (`-DropUnlicensed` leaves
+  them all out).
+- **Short names stay** (`sf2.zip`): the emulators and front ends need them.
+  Export shows the full titles in RetroArch playlists and Onion's game list.
+- **BIOS sets** (`neogeo.zip`, `pgm.zip`...) are built next to the games that
+  need them.
+- **Left out**: games neither emulator runs well, games missing files (the
+  report says which), games that need a CHD disk image, non-games (utilities,
+  electromechanical machines), and what your rules leave out. Genres come
+  from MAME 2003-Plus's `catver.ini`: casino and mahjong count as Board; light
+  gun, whac-a-mole, dance and drum cabinets as Hardware.
+- **Sources**: lines starting `ARCADE` in `sources.txt` (folders of zips, or a
+  `.rar`/`.7z` of them, unpacked to the workspace once), for example
+  `ARCADE E:\Mame.rar`; `-Source` for one run; and an `Arcade` folder in your
+  acquired folders. There is no default set folder for arcade.
+- **The rest of the tools**: Update builds it (Arcade is in the window's
+  Systems list), Get-CoverArt fetches art (`-Only ARCADE`), and the wipe
+  removes it. Arcade has no missing-games list, as there is no list of
+  "released" arcade games to compare with.
+- **On a device**: Export copies FinalBurn Neo games to Onion's `Roms\FBNEO`,
+  RetroArch's `FBNeo - Arcade Games`, RetroPie's `fba` and Batocera's
+  `fbneo`; MAME 2003-Plus games to `Roms\ARCADE`, `MAME 2003-Plus`,
+  `mame-libretro` and `mame`. The samples go to the device's BIOS or system
+  folder (`mame2003-plus\samples`). Zips are never unpacked. Batocera's `mame`
+  and RetroPie's `mame-libretro` start a different MAME by default: Export
+  prints how to switch them to MAME 2003-Plus once.
+
 ## Starting fresh
 
 ```powershell
@@ -570,7 +650,7 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
 1. Put the games in `D:\Playstation`, `D:\PS2 ROMs` and `D:\Dreamcast ROMs` (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, or (PSP) a `.cso`; loose or in folders. PSP, Saturn and TurboGrafx-CD
-   have no default folder yet (see [WonderSwan Color, Nintendo DS and PSP](#wonderswan-color-nintendo-ds-psp-atari-lynx-and-turbografx-cd)):
+   have no default folder yet (see [More systems](#more-systems)):
    add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
    for an `.iso`) tell a Saturn disc by the `SEGA SEGASATURN` mark at its start,
    even when it is not in Redump; a PSP `.iso` by its `PSP GAME` header; a
@@ -692,7 +772,10 @@ seconds instead of minutes.
   anyway (the archive lists the checksums), but loose disc images are read in
   full on every run.
 - Archive sets (one big zip, 7z or rar) are unpacked into the workspace
-  (`ROM_WORKSPACE`, Python `--workspace`). A dry run leaves them there, so the
+  (`ROM_WORKSPACE`, Python `--workspace`), each into its own folder named
+  after the archive plus a short code from its full path (`GG-1a2b3c`), so two
+  archives with the same name never share a folder. A run removes only the
+  folders it unpacked itself, so two runs at once don't get in each other's way. A dry run leaves them there, so the
   next run skips unpacking. Each unpacked folder's `.done` file records the
   archive's size, date and file count; if any of those no longer match (a new
   archive, files gone), the archive is unpacked again.

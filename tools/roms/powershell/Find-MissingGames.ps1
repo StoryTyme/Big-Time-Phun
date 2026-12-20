@@ -41,7 +41,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.
@@ -204,6 +204,8 @@ $Systems = @(
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Dats = @('Nintendo DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo DS') }
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Dats = @('Atari - Atari 2600 (Parent'); Genres = @('Atari - 2600') }
+    @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Dats = @('Sega - Game Gear (Parent'); Genres = @('Sega - Game Gear') }
+    @{ Name = 'C64'; Folder = (Join-Path $CuratedRoot 'Commodore 64'); Dats = @('Commodore - Commodore 64 (Parent'); Genres = @() }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Dats = @('PlayStation (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Dats = @('PlayStation 2 (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }

@@ -43,7 +43,7 @@ SYSTEMS = [
     {'Name': 'SNES', 'Kind': 'snes', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Folder': 'SNES', 'Genres': ['Nintendo - Super Nintendo Entertainment System'],
      'Sources': _win(r'snes9x_SNes_Complete.zip')},
     {'Name': 'MD', 'Kind': 'md', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Folder': 'Mega Drive', 'Genres': ['Sega - Mega Drive - Genesis', 'Sega - 32X'],
-     'Sources': _win(r'MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar')},
+     'Sources': _win(r'MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar', r'MEGADRIVE_ROMS_FULL_COLLECTION\md_20240311\MD.zip')},
     # .z64, .v64 and .n64 byte orders are all recognised; copied as they are
     {'Name': 'N64', 'Kind': 'n64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Folder': 'Nintendo 64', 'Genres': ['Nintendo - Nintendo 64'],
      'Sources': _win(r'ALL N64 ROMS and EMUs\n64\ROMS.7z')},
@@ -65,9 +65,16 @@ SYSTEMS = [
     # (DropDemos: a file No-Intro doesn't know with "demo" in its title is a homebrew developer's demo, not a game)
     {'Name': 'A2600', 'Kind': 'plain', 'Ext': '.a26', 'Dats': ['Atari - Atari 2600 (Parent'], 'Folder': 'Atari 2600', 'Genres': ['Atari - 2600'],
      'Sources': [], 'DropDemos': True},
+    # Game Gear: No-Intro's set (.gg); Master System games made for the Game Gear's SMS mode are in it too
+    {'Name': 'GG', 'Kind': 'plain', 'Ext': '.gg', 'Dats': ['Sega - Game Gear (Parent'], 'Folder': 'Game Gear', 'Genres': ['Sega - Game Gear'],
+     'Sources': _win(r'gg_20240312\GG.zip')},
+    # Commodore 64: No-Intro's cartridge set, as .crt (the cartridge header tells the emulator its type). No genre list
+    # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
+    {'Name': 'C64', 'Kind': 'plain', 'Ext': '.crt', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Folder': 'Commodore 64', 'Genres': [],
+     'Sources': _win(r'commodore-64-romset-us')},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'plain': ''}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
@@ -671,6 +678,10 @@ def score(c):
     """Lower is better. Region first; then quality."""
     g = c['Good']
     s = c['Rank'] * 1000
+    # a file No-Intro doesn't know that GoodTools marks as hacked, pirated, trained or bad ("(JUE) [h1]") loses to
+    # any clean version, whatever its region: the region in its name is often the hack's own claim
+    if not c['Match'] and (g['Patched'] or g['Pirate'] or g['Trained'] or g['Bad'] or g['Overdump']): s += 100000
+    if c['Pirate']: s += 100000   # and a bootleg No-Intro lists as "(Pirate)"
     if c['Pirate'] or g['Pirate']: s += 300
     if g['Trained']: s += 300
     if g['Patched']: s += 500
@@ -739,6 +750,7 @@ class Run:
         self.loose_marker = os.path.join(C.ACQUIRED_ROOT, '*')
         self.add_roots = []
         self.seven = None
+        self.unpacked = set()   # the folders this run unpacked to (removed after a copy or add)
 
     # A folder of ROMs for a source: the folder itself, or an archive unpacked once
     def source_folder(self, src, per_game=False):
@@ -749,12 +761,15 @@ class Run:
             if not self.seven:
                 raise RuntimeError(f'7-Zip (7z) is needed to unpack {src}. Install it (p7zip-full or 7zip) and run this again.')
         name = re.sub(r'\.part\d+$', '', stem(src), flags=I)
+        ident = hashlib.md5(src.lower().encode('utf-8')).hexdigest()[:8]
         if per_game:
             # one game's .7z/.rar inside a source folder: its own folder, told apart by path (as Clean-Roms.ps1 names it)
-            ident = hashlib.md5(src.lower().encode('utf-8')).hexdigest()[:8]
             dest = os.path.join(self.staging, 'per-game', ident)
+            self.unpacked.add(os.path.join(self.staging, 'per-game'))
         else:
-            dest = os.path.join(self.staging, name)
+            # named after the archive, and told apart by its path: two sets may both be called ROMs.rar / ROMS.7z
+            dest = os.path.join(self.staging, f'{name}-{ident[:6]}')
+            self.unpacked.add(dest)
         # Unpacked folders are kept for the next run. .done records the archive's size and date and how many
         # files came out; if any of that no longer matches (a new archive, files gone), it is unpacked again.
         marker = os.path.join(dest, '.done')
@@ -825,7 +840,7 @@ class Run:
         if self.mode == 'add':
             wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
             has_acq = C.has_acquired_files(system['Folder'], disc=not a.quick_add)   # loose files are read only with --quick-add
-            if not wanted and not self.add_roots and not has_acq:
+            if not wanted and not self.add_roots and not has_acq and not a.delete_left_out:
                 say(f'  nothing marked as acquired, nothing in {acq_folder}')
                 return
             if a.quick_add:
@@ -901,10 +916,12 @@ class Run:
         def alias_key(c):
             inner = c.get('Inner', c['Source'])
             return ('32x|' if re.search(r'\.32x$', inner, I) else '') + C.to_key(C.format_title(c['Good']['Title']))
-        alias = {}
+        alias, programs = {}, set()
         for c in cands:
             if c['Match']:
                 alias.setdefault(alias_key(c), c['Group'])
+                if re.search(r'\(Program\)', c['Match']['Name'], I):
+                    programs.add(alias_key(c))
         kept_cands = []
         for c in cands:
             inner = c.get('Inner', c['Source'])
@@ -916,6 +933,11 @@ class Run:
             if (c['Match'] and c['Match']['Name'].startswith('[BIOS]')) or (not c['Match'] and re.match(
                     r'^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)', g['Title'], I)):
                 drop(c, 'BIOS, not a game')
+                continue
+            # (an unmatched dump with the title of a matched program, e.g. an older Game Genie, is one too)
+            if (re.search(r'\(Program\)', c['Match']['Name'], I) if c['Match'] else bool(c.get('Good')) and alias_key(c) in programs) \
+                    and not C.keep_title(stem(c['Source'])):
+                drop(c, 'not a game (a program: cheat cartridge, utility or test)')
                 continue
             if not c['Match'] and CHIP_PIECE.search(stem(inner)):
                 drop(c, 'one chip of a cartridge dumped in pieces, not playable on its own')
@@ -1108,6 +1130,12 @@ class Run:
             shutil.copyfile(csv_path, os.path.join(out_dir, '_cleanup report.csv'))
             say(f'  copied to {out_dir}')
 
+        if self.mode == 'plan' and a.delete_left_out and os.path.exists(os.path.join(out_dir, '_cleanup report.csv')):
+            gone, swaps = left_out_now(out_dir, report)
+            for old, new_row in gone:
+                say(f"  would delete {rel_out(old['Output'], out_dir)} ({new_row['Reason']})"
+                    + (f"; and add {leaf(swaps[id(old)]['Output'])} in its place" if id(old) in swaps else ''))
+            say(f'  --delete-left-out: {len(gone)} game(s) in {out_dir} would be deleted')
         if self.mode == 'add':
             self.add(system, db, report, kept, wanted, from_acq, from_loose, acq_folder)
 
@@ -1133,9 +1161,12 @@ class Run:
                 return p in parents
             return out_key(r) in keys
 
-        # --add-source: everything kept from those files or folders, hacks included
+        # --add-source: everything kept from those files or folders, hacks included (an archive's files are read
+        # from the folder it was unpacked to)
+        add_dirs = [self.source_folder(x) if os.path.isfile(x) and re.search(r'\.(7z|rar|zip)$', x, I) else x for x in self.add_roots]
+
         def is_added(r):
-            return any(C.under(r['Source'], root) for root in self.add_roots)
+            return any(C.under(r['Source'], root) for root in self.add_roots + add_dirs)
 
         # the acquired folder: games the collection has no version of (any region) yet
         have_parents = set()
@@ -1155,7 +1186,19 @@ class Run:
             p = parent_of(r['NoIntro'])
             return not (p and p in have_parents)
 
+        # --delete-left-out: games in the folder that the rules now leave out are deleted; a game replaced by a
+        # better version of it gets that version
+        gone, swaps = left_out_now(out_dir, report) if a.delete_left_out else ([], {})
+        for old, new_row in gone:
+            rel = rel_out(old['Output'], out_dir)
+            for f in [os.path.join(out_dir, rel), os.path.join(out_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')]:
+                if os.path.isfile(f):
+                    os.remove(f)
+            say(f"  deleted {rel} ({new_row['Reason']})")
         new = [r for r in kept if ((r['Action'] != 'kept (hack)' and is_wanted(r)) or is_added(r) or is_acquired(r)) and not os.path.exists(r['Output'])]
+        for s in swaps.values():
+            if not os.path.exists(s['Output']) and not any(s is x for x in new):
+                new.append(s)
         for r in new:
             self.copy_kept(r, system)
             say(f"  added {r['Output']}")
@@ -1171,9 +1214,19 @@ class Run:
                 else:
                     say(f"  not added: {f} ({r['Reason']})")
 
-        if new:
+        if gone:
+            say(f'  deleted {len(gone)} game(s) the rules now leave out')
+        if new or gone:
             sources = {r['Source'] for r in new}
-            rows = [r for r in C.read_csv(folder_rows) if r.get('Source') not in sources] + new
+            deleted = {(old['Source'], old['Output']): now for old, now in gone}
+            rows = []
+            for r in C.read_csv(folder_rows):
+                k = (r.get('Source'), r.get('Output'))
+                if k in deleted:   # now a dropped row, with this run's reason
+                    r = dict(deleted[k], Source=r['Source'], Output='')
+                if r.get('Source') not in sources:
+                    rows.append(r)
+            rows += new
             rows = [{k: r.get(k, '') for k in COLUMNS} for r in rows]
             rows.sort(key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source'])))
             C.write_csv(folder_rows, rows, COLUMNS)
@@ -1197,6 +1250,59 @@ class Run:
                 warn(f'Not found in the sources yet: {n}. Put the ROM in {acq_folder}')
 
 
+def rel_out(out, out_dir):
+    """A report's Output path inside its system folder (reports may hold paths from before the folder moved)."""
+    root = out_dir.rstrip('\\/') + os.sep
+    if out.lower().startswith(root.lower()):
+        return out[len(root):]
+    parts = re.split(r'[\\/]', out)
+    return os.path.join('Hacks', parts[-1]) if len(parts) > 1 and parts[-2] == 'Hacks' else parts[-1]
+
+
+def left_out_now(out_dir, report):
+    """Games in a system folder that this run's rules leave out: [(old report row, this run's row for its file)], and
+    {id(old row): the kept row that replaces it} when it was dropped for a better version of the same game.
+    A game is only counted when this run read the same file (by name) and dropped it; files whose source is gone,
+    or that are still kept under another name, are left alone."""
+    old_rows = C.read_csv(os.path.join(out_dir, '_cleanup report.csv'))
+    kept_rel = {rel_out(r['Output'], out_dir).lower(): r for r in report if r['Action'].startswith('kept')}
+    by_leaf = {}
+    for r in report:
+        by_leaf.setdefault((leaf(r['Source']).lower(), str(r.get('Entry', ''))), []).append(r)
+    kept_by_leaf = {leaf(r['Source']).lower(): r for r in report if r['Action'].startswith('kept')}
+    row_by_leaf = {leaf(r['Source']).lower(): r for r in report}
+
+    def final(row):
+        """Follows "other version of X" to X's own row when X was left out too (the real reason)."""
+        for _ in range(5):
+            m = re.match(r'^(other version of|identical copy of) (.+)$', row['Reason'])
+            nxt = row_by_leaf.get(m.group(2).lower()) if m else None
+            if not nxt or nxt['Action'].startswith('kept'):
+                break
+            row = nxt
+        return row
+
+    gone, swaps = [], {}
+    for old in old_rows:
+        if not old.get('Action', '').startswith('kept') or not old.get('Output'):
+            continue
+        rel = rel_out(old['Output'], out_dir)
+        same_name = kept_rel.get(rel.lower())
+        if (same_name and leaf(same_name['Source']).lower() == leaf(old['Source']).lower()) or not os.path.isfile(os.path.join(out_dir, rel)):
+            continue
+        now = by_leaf.get((leaf(old['Source']).lower(), str(old.get('Entry', ''))), [])
+        if not now or any(r['Action'].startswith('kept') for r in now):
+            continue
+        m = re.match(r'^(other version of|identical copy of) (.+)$', now[0]['Reason'])
+        better = kept_by_leaf.get(m.group(2).lower()) if m else None
+        if better and m.group(1) == 'identical copy of':
+            continue   # the same game, byte for byte: only its source file changed
+        gone.append((old, final(now[0])))
+        if same_name or better:   # a better version, under the same name or its own
+            swaps[id(old)] = same_name or better
+    return gone, swaps
+
+
 COLUMNS = ['Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry']
 
 
@@ -1209,6 +1315,8 @@ def add_parser(sub):
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
     p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, which is D:\\ on Windows; else ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
+    p.add_argument('--delete-left-out', action='store_true', help="With --mode add: also delete games in the collection that the rules now leave out "
+                   "(exclusions, categories, a better version found); a game replaced by a better version gets it. With --mode plan: list them.")
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out prototypes, betas and demos.')
@@ -1260,6 +1368,8 @@ def run(a):
             # read it too, unless a source folder already covers it
             if not any(C.under(root, s) for s in systems[0]['Sources']):
                 systems[0]['Sources'].append(root)
+    if a.delete_left_out and a.quick_add:
+        raise SystemExit('--delete-left-out reads the full sets, so it cannot go with --quick-add')
     if a.quick_add:
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')
@@ -1276,6 +1386,9 @@ def run(a):
     C.update_dats()
     for s in systems:
         r.system(s)
-    if r.mode != 'plan' and os.path.isdir(r.staging):
-        shutil.rmtree(r.staging, ignore_errors=True)
+    # unpacked sets are removed after a copy or add (only this run's: the workspace also holds other tools' folders)
+    if r.mode != 'plan':
+        for d in sorted(r.unpacked) + ([r.staging] if r.staging != C.WORK_ROOT else []):
+            if os.path.isdir(d):
+                shutil.rmtree(d, ignore_errors=True)
     return 0

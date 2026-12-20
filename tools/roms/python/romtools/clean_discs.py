@@ -22,7 +22,7 @@ import zlib
 
 from . import common as C
 from .common import I, say, warn
-from .clean_roms import COLUMNS, ext_of, leaf, sort_key, stem, zip_entries
+from .clean_roms import COLUMNS, ext_of, leaf, left_out_now, rel_out, sort_key, stem, zip_entries
 
 
 def _win(*paths):
@@ -340,13 +340,15 @@ class Run:
         rows = sorted(report, key=order)
         plan_csv = os.path.join(self.report_dir, f"{system['Name']}.csv")
         C.write_csv(plan_csv, rows, COLUMNS)
+        folder_report = os.path.join(out, '_cleanup report.csv')
+        if a.delete_left_out and self.mode in ('plan', 'add') and os.path.exists(folder_report):
+            self.delete_left_out(out, report, folder_report)
         if self.mode == 'plan':
             say(f'  plan: {plan_csv}')
             return
         if self.mode == 'copy' and not kept:
             say(f'  nothing to copy: no games found in its sources, so {out} was not created')
             return
-        folder_report = os.path.join(out, '_cleanup report.csv')
         C.mkdir(out)
         todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
         if self.mode == 'add' and os.path.exists(folder_report):
@@ -395,6 +397,25 @@ class Run:
             old = [{k: r.get(k, '') for k in COLUMNS} for r in C.read_csv(folder_report) if r.get('Source') not in srcs]
             rows = sorted(old + rows, key=order)
         C.write_csv(folder_report, rows, COLUMNS)
+
+    def delete_left_out(self, out, report, folder_report):
+        """--delete-left-out: deletes the games in the folder that this run's rules leave out (with --mode plan, lists them)."""
+        gone, _ = left_out_now(out, report)
+        for old, now in gone:
+            rel = rel_out(old['Output'], out)
+            if self.mode == 'add':
+                base = os.path.splitext(rel)[0]
+                game = re.sub(r'\s*\(Disc \d+\)', '', base)
+                for f in dict.fromkeys([rel, game + '.m3u', os.path.join('Cover Art', base + '.png'), os.path.join('Cover Art', game + '.png')]):
+                    if os.path.isfile(os.path.join(out, f)):
+                        os.remove(os.path.join(out, f))
+            say(f"  {'deleted' if self.mode == 'add' else 'would delete'} {rel} ({now['Reason']})")
+        say(f"  --delete-left-out: {len(gone)} disc(s) {'deleted' if self.mode == 'add' else 'would be deleted'}")
+        if self.mode == 'add' and gone:
+            deleted = {(old['Source'], old['Output']): now for old, now in gone}
+            rows = [dict(deleted[(r.get('Source'), r.get('Output'))], Source=r['Source'], Output='') if (r.get('Source'), r.get('Output')) in deleted
+                    else r for r in C.read_csv(folder_report)]
+            C.write_csv(folder_report, [{k: r.get(k, '') for k in COLUMNS} for r in rows], COLUMNS)
 
     def disc_files(self, c, dest, work):
         """Puts one disc's files in dest, named after it (descriptor rewritten to match). Returns the file to load."""
@@ -469,6 +490,8 @@ def add_parser(sub):
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
+    p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the collection that the rules now leave out. '
+                   'With --mode plan: list them.')
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out preproduction discs.')
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed discs.')
     p.add_argument('--drop-homebrew', action='store_true', help=argparse.SUPPRESS)   # accepted like the other tools; nothing to do for discs
@@ -503,6 +526,8 @@ def run(a):
             if not os.path.exists(src):
                 raise SystemExit(f'--source not found: {src}')
         systems[0]['Sources'] += a.source
+    if a.delete_left_out and a.quick_add:
+        raise SystemExit('--delete-left-out reads the full sets, so it cannot go with --quick-add')
     if a.quick_add:
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')

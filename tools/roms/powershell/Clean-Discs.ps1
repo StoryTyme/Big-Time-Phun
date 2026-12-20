@@ -71,6 +71,12 @@
     variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS, default D:\). Several folders: give
     them all (comma-separated, or one string separated by ;).
 
+.PARAMETER DeleteLeftOut
+    With -Mode Add: also delete games in the collection that the rules now leave
+    out (a category or exclusion you added, or a better version found). Only games
+    whose file this run read and left out are deleted. With -Mode Plan: lists them.
+    Off unless given.
+
 .PARAMETER QuickAdd
     With -Mode Add: look only in the acquired folder (see -AcquiredPath), not
     in the full sets, so adding doesn't hash every disc you own again.
@@ -188,7 +194,7 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AcquiredPath, [switch]$QuickAdd,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$DeleteLeftOut,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropPrototypes, [switch]$DropUnlicensed,
     [switch]$DropHomebrew, [switch]$NoZip,   # accepted for the other scripts; nothing to do for discs
@@ -207,6 +213,7 @@ $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $Staging = Join-Path $WorkRoot 'discs'
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "discs-quick-add-$PID" }
+if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
 $ReportDir = Join-Path $ToolsRoot 'reports'
 
 $Systems = @(
@@ -252,6 +259,35 @@ public static class DiscCrc {
 }
 
 # ------------------------------------------------------------------ helpers
+
+# -DeleteLeftOut: deletes the games in the folder that this run's rules leave out (with -Mode Plan, lists them)
+function Remove-LeftOutDiscs ([string]$Out, $Report, [string]$FolderReport) {
+    $lo = Get-LeftOutNow $Out $Report
+    foreach ($g in $lo.Gone) {
+        $rel = Get-RelOut $g.Old.Output $Out
+        if ($Mode -eq 'Add') {
+            $base = [IO.Path]::ChangeExtension($rel, $null).TrimEnd('.')
+            $game = $base -replace '\s*\(Disc \d+\)', ''
+            foreach ($f in @($rel, "$game.m3u", "Cover Art\$base.png", "Cover Art\$game.png") | Select-Object -Unique) {
+                $p = Join-Path $Out $f
+                if ([IO.File]::Exists($p)) { Remove-Item -LiteralPath $p -Force }
+            }
+        }
+        Write-Host "  $(if ($Mode -eq 'Add') { 'deleted' } else { 'would delete' }) $rel ($($g.Now.Reason))"
+    }
+    Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) disc(s) $(if ($Mode -eq 'Add') { 'deleted' } else { 'would be deleted' })"
+    if ($Mode -eq 'Add' -and $lo.Gone.Count) {
+        $cols = 'Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry'
+        $deleted = @{}
+        foreach ($g in $lo.Gone) { $deleted["$($g.Old.Source)|$($g.Old.Output)"] = $g.Now }
+        $rows = foreach ($r in (Import-Csv -LiteralPath $FolderReport)) {
+            $k = "$($r.Source)|$($r.Output)"
+            if ($deleted.ContainsKey($k)) { $n = $deleted[$k] | Select-Object $cols; $n.Source = $r.Source; $n.Output = ''; $n } else { $r }
+        }
+        @($rows) | Select-Object $cols | Export-Csv -LiteralPath $FolderReport -NoTypeInformation -Encoding UTF8
+    }
+}
+
 function Get-SafeName ([string]$Name) {
     $n = $Name -replace ':', ' -' -replace '[?*"<>|]', '' -replace '[/\\]', '-' -replace '\s+', ' '
     return $n.Trim().TrimEnd('.')
@@ -458,10 +494,11 @@ function Invoke-System ($System) {
     $null = [IO.Directory]::CreateDirectory($ReportDir)
     $rows = @($report | Sort-Object Action, Output, Source)
     $rows | Export-Csv -LiteralPath (Join-Path $ReportDir "$($System.Name).csv") -NoTypeInformation -Encoding UTF8
+    $folderReport = Join-Path $out '_cleanup report.csv'
+    if ($DeleteLeftOut -and $Mode -in 'Plan', 'Add' -and (Test-Path -LiteralPath $folderReport)) { Remove-LeftOutDiscs $out $report $folderReport }
     if ($Mode -eq 'Plan') { Write-Host "  plan: $(Join-Path $ReportDir "$($System.Name).csv")"; return }
 
     if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  nothing to copy: no games found in its sources, so $out was not created" -ForegroundColor Yellow; return }
-    $folderReport = Join-Path $out '_cleanup report.csv'
     $null = [IO.Directory]::CreateDirectory($out)
     $todo = @($games | Where-Object { @($_.Group | Where-Object { -not (Test-Path -LiteralPath $_.Output) }).Count })
     if ($Mode -eq 'Add' -and (Test-Path -LiteralPath $folderReport)) {

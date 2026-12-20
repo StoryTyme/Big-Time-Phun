@@ -8,16 +8,23 @@
 .DESCRIPTION
     Reads a collection laid out like D:\Curated ROMs (one folder per system:
     NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
-    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600,
-    PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) and writes it to -Destination in the layout
-    of -Device. Systems not built yet are skipped.
+    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear,
+    Commodore 64, PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Arcade) and writes it to
+    -Destination in the layout of -Device. Systems not built yet are skipped.
+
+    Arcade (built by Clean-Arcade.ps1): FinalBurn Neo games to Onion's Roms\FBNEO, RetroArch's
+    "FBNeo - Arcade Games", RetroPie's fba and Batocera's fbneo; MAME 2003-Plus games to Onion's
+    Roms\ARCADE (with a miyoogamelist.xml of full names), "MAME 2003-Plus", mame-libretro and mame.
+    Its sound samples go to the device's BIOS or system folder (mame2003-plus\samples). Zips are
+    copied as they are, with their short names.
 
     Onion   (Onion OS on the Miyoo Mini / Mini Plus)
             Roms\FC, Roms\SFC, Roms\GB, Roms\GBC, Roms\GBA, Roms\MD,
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
             Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic),
-            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
+            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\GG (Game Gear), Roms\COMMODORE
+            (Commodore 64), Roms\FBNEO and Roms\ARCADE (arcade), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
             syscard3.pce in BIOS). ROMs stay zipped: Onion's emulators read .zip. Cover
             art goes to Roms\<system>\Imgs\<game>.png, where Onion shows it.
             PlayStation games are unpacked (see DISC GAMES). Nintendo 64,
@@ -103,8 +110,9 @@
     The collection to copy from. Default: D:\Curated ROMs.
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), PSP, N64,
-    PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. (Onion and the Pocket run no
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600),
+    GG (Game Gear), C64 (Commodore 64), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
+    FBNEO and MAME (the arcade's two emulators). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
 
@@ -187,6 +195,10 @@ $Layout = @(
        Playlist = 'Atari - Lynx'; RetroPie = 'atarilynx'; Batocera = 'lynx' }
     @{ Name = 'A2600'; Source = 'Atari 2600';     Onion = 'Roms\ATARI';      Pocket = $null
        Playlist = 'Atari - 2600'; RetroPie = 'atari2600'; Batocera = 'atari2600' }
+    @{ Name = 'GG';   Source = 'Game Gear';        Onion = 'Roms\GG';         Pocket = 'Assets\gg\common'
+       Playlist = 'Sega - Game Gear'; RetroPie = 'gamegear'; Batocera = 'gamegear' }
+    @{ Name = 'C64';  Source = 'Commodore 64';     Onion = 'Roms\COMMODORE';  Pocket = $null
+       Playlist = 'Commodore - 64'; RetroPie = 'c64'; Batocera = 'c64' }
     @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null; Disc = $true
        Playlist = 'Sony - PlayStation'; RetroPie = 'psx'; Batocera = 'psx' }
     @{ Name = 'PS2';  Source = 'PlayStation 2';    Onion = $null;             Pocket = $null; Disc = $true
@@ -199,7 +211,14 @@ $Layout = @(
        Playlist = 'Sega - Dreamcast'; RetroPie = 'dreamcast'; Batocera = 'dreamcast' }
     @{ Name = 'PCECD'; Source = 'TurboGrafx-CD';   Onion = 'Roms\PCECD';      Pocket = $null; Disc = $true
        Playlist = 'NEC - PC Engine CD - TurboGrafx-CD'; RetroPie = 'pcengine'; Batocera = 'pcenginecd' }
+    # arcade (built by Clean-Arcade.ps1): one folder per emulator. Zips keep MAME's short names; never unzipped.
+    @{ Name = 'FBNEO'; Source = 'Arcade\FBNeo';   Onion = 'Roms\FBNEO';      Pocket = $null; Arcade = $true
+       Playlist = 'FBNeo - Arcade Games'; RetroPie = 'fba'; Batocera = 'fbneo' }
+    @{ Name = 'MAME'; Source = 'Arcade\MAME 2003-Plus'; Onion = 'Roms\ARCADE'; Pocket = $null; Arcade = $true; Samples = 'mame2003-plus'
+       Playlist = 'MAME 2003-Plus'; RetroPie = 'mame-libretro'; Batocera = 'mame' }
 )
+# Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
+$SamplesDir = @{ Onion = 'BIOS'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
 
 # A system's folder on the destination for the chosen device, or $null when it has none
 function Get-Target ($Sys) {
@@ -237,9 +256,12 @@ $Aliases = @{
     MD = @('genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'); '32X' = @('32x', 'sega 32x', 'thirtytwox')
     N64 = @('n64', 'nintendo 64'); PCE = @('tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'); SGX = @('sgx', 'sgfx', 'supergrafx')
     WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); LYNX = @('lynx', 'atari lynx')
-    A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
+    A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); GG = @('gg', 'gamegear', 'game gear', 'sega game gear')
+    C64 = @('c64', 'commodore', 'commodore 64', 'commodore64', 'vice'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
     PSP = @('psp', 'playstation portable'); SAT = @('saturn', 'sega saturn', 'ss'); DC = @('dc', 'dreamcast', 'sega dreamcast')
     PCECD = @('pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd')
+    FBNEO = @('fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo')
+    MAME = @('mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro')
 }
 $Styles = @('Batocera', 'RetroPie', 'Onion', 'RetroArch')
 $ArtDirs = @('Imgs', 'boxart', 'covers', 'images', 'media', 'box2dfront')
@@ -476,6 +498,62 @@ function ConvertTo-PlainMd ([byte[]]$b, [string]$Ext) {
 # RetroArch's thumbnail file name for a playlist label: these characters become _
 function Get-ArtLabel ([string]$Name) { return ($Name -replace '[&*/:`<>?\\|"]', '_') }
 
+# Arcade set name -> @(full title, genre), from the Arcade folder's report (empty when there is none)
+$ArcadeTitles = @{}
+$arcReport = Join-Path $Source 'Arcade\_cleanup report.csv'
+if (Test-Path -LiteralPath $arcReport) {
+    foreach ($r in (Import-Csv -LiteralPath $arcReport)) {
+        if ($r.Action -eq 'kept' -and $r.Set) { $ArcadeTitles[$r.Set.ToLower()] = @($(if ($r.Title) { $r.Title } elseif ($r.Game) { $r.Game } else { $r.Set }), $r.Genre) }
+    }
+}
+# A game's name in a playlist: its file name, or for an arcade set its full title
+function Get-GameLabel ($Sys, [string]$Path) {
+    $base = [IO.Path]::GetFileNameWithoutExtension($Path)
+    if ($Sys.Arcade -and $ArcadeTitles.ContainsKey($base.ToLower())) { return $ArcadeTitles[$base.ToLower()][0] }
+    return $base
+}
+function Test-ArcadeBios ([string]$Path) {
+    $k = [IO.Path]::GetFileNameWithoutExtension($Path).ToLower()
+    return ($ArcadeTitles.ContainsKey($k) -and $ArcadeTitles[$k][1] -eq 'BIOS')
+}
+function ConvertTo-XmlText ([string]$Text) { return $Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;') }
+# Onion's miyoogamelist.xml for an arcade folder: full names for our sets; other entries already there are kept
+function Write-MiyooGamelist ([string]$Dir, $Jobs) {
+    $path = Join-Path $Dir 'miyoogamelist.xml'
+    $ours = [ordered]@{}
+    foreach ($j in $Jobs) {
+        $base = [IO.Path]::GetFileNameWithoutExtension($j.To)
+        $k = $base.ToLower()
+        $title = if ($ArcadeTitles.ContainsKey($k)) { $ArcadeTitles[$k][0] } else { $base }
+        if ($ArcadeTitles.ContainsKey($k) -and $ArcadeTitles[$k][1] -eq 'BIOS') { continue }
+        $name = $title -replace '\s*\([^)]*\)\s*$', ''
+        if (-not $name) { $name = $title }
+        $ours['./' + [IO.Path]::GetFileName($j.To)] = @($name, $base)
+    }
+    $keep = @()
+    if (Test-Path -LiteralPath $path) {
+        foreach ($m in [regex]::Matches([IO.File]::ReadAllText($path), '(?s)<game>.*?</game>')) {
+            $p = [regex]::Match($m.Value, '<path>(.*?)</path>')
+            if ($p.Success -and -not $ours.Contains($p.Groups[1].Value)) { $keep += $m.Value }
+        }
+    }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('<?xml version="1.0"?>'); $lines.Add('<gameList>')
+    foreach ($k in $keep) { $lines.Add("`t$k") }
+    $paths = [string[]]@($ours.Keys)
+    $i = 0
+    $sortKeys = [string[]]@($paths | ForEach-Object { $ours[$_][0].ToUpperInvariant() + [char]0 + ($i++).ToString('D7') })
+    [Array]::Sort($sortKeys, $paths, [StringComparer]::Ordinal)
+    foreach ($p in $paths) {
+        $name, $base = $ours[$p]
+        $img = if ([IO.File]::Exists((Join-Path $Dir "Imgs\$base.png"))) { "`n`t`t<image>./Imgs/$(ConvertTo-XmlText $base).png</image>" } else { '' }
+        $lines.Add("`t<game>`n`t`t<path>$(ConvertTo-XmlText $p)</path>`n`t`t<name>$(ConvertTo-XmlText $name)</name>$img`n`t</game>")
+    }
+    $lines.Add('</gameList>')
+    [IO.File]::WriteAllText("$path.part", (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath "$path.part" -Destination $path -Force
+}
+
 # How a curated disc game (one zip) is unpacked: @(load file, mode); mode: chd | iso | folder
 function Get-DiscPlan ([string]$Zip, [string]$OutDir) {
     $game = [IO.Path]::GetFileNameWithoutExtension($Zip)
@@ -567,7 +645,7 @@ foreach ($sys in $Layout) {
     $outDir = Join-Path $Destination $target
 
     $files = @(Get-ChildItem -LiteralPath $srcDir -Recurse -File | Where-Object {
-        $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.Name -notlike '_*' -and
+        $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' -and
         -not ($NoHacks -and $_.FullName -like "$srcDir\Hacks\*") })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
     $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir }
@@ -584,7 +662,7 @@ foreach ($sys in $Layout) {
             try { $to, $mode = Get-DiscPlan $f.FullName $out } catch { Write-Warning "$($f.FullName): $($_.Exception.Message)"; continue }
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'disc'; From = $f.FullName; To = $to; Out = $out; Mode = $mode; Size = $f.Length * 3 })
         }
-        elseif ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip)) {
+        elseif (-not $sys.Arcade -and ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip))) {
             # name decided when unzipping; estimate size as twice the zip
             $to = Join-Path $outDir ([IO.Path]::ChangeExtension($rel, $null).TrimEnd('.'))
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'unzip'; From = $f.FullName; To = $to; Size = $f.Length * 2 })
@@ -598,9 +676,17 @@ foreach ($sys in $Layout) {
             $pic = Join-Path (Join-Path $srcDir 'Cover Art') ([IO.Path]::ChangeExtension($rel, '.png'))
             if (Test-Path -LiteralPath $pic) {
                 $to = if ($artDir) { Join-Path (Join-Path $outDir $artDir) ([IO.Path]::GetFileName($pic)) }
-                      else { Join-Path $Destination ("thumbnails\$($sys.Playlist)\Named_Boxarts\" + (Get-ArtLabel $f.BaseName) + '.png') }
+                      else { Join-Path $Destination ("thumbnails\$($sys.Playlist)\Named_Boxarts\" + (Get-ArtLabel (Get-GameLabel $sys $f.FullName)) + '.png') }
                 $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'art'; From = $pic; To = $to; Size = (Get-Item -LiteralPath $pic).Length })
             }
+        }
+    }
+    # MAME 2003-Plus's sound samples: to the emulator's system folder (with the games on a Generic card)
+    $samples = Join-Path $srcDir 'samples'
+    if ($sys.Samples -and (Test-Path -LiteralPath $samples) -and ($SamplesDir.ContainsKey($Device) -or $Device -eq 'Generic')) {
+        $toDir = if ($SamplesDir.ContainsKey($Device)) { Join-Path $Destination "$($SamplesDir[$Device])\$($sys.Samples)\samples" } else { Join-Path $outDir 'samples' }
+        foreach ($f in @(Get-ChildItem -LiteralPath $samples -File | Sort-Object Name)) {
+            $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'extra'; From = $f.FullName; To = (Join-Path $toDir $f.Name); Size = $f.Length })
         }
     }
 }
@@ -633,9 +719,10 @@ $free = Get-FreeBytes $Destination
 Write-Host "`n$(if ($GenProf -and $GenProf.Name) { "$($GenProf.Name) (Generic)" } else { $Device }) layout on $Destination (from $Source)" -ForegroundColor Cyan
 foreach ($g in ($jobs | Group-Object System)) {
     $new = @($todo | Where-Object { $_.System -eq $g.Name })
-    $games = @($g.Group | Where-Object { $_.Kind -ne 'art' }).Count
+    $games = @($g.Group | Where-Object { $_.Kind -notin 'art', 'extra' }).Count
     $art = @($g.Group | Where-Object { $_.Kind -eq 'art' }).Count
-    Write-Host ("  {0,-5} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, $(if ($art) { ", $art pictures" } else { '' }), (Join-Path $Destination (Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0])), $new.Count)
+    $extra = @($g.Group | Where-Object { $_.Kind -eq 'extra' }).Count
+    Write-Host ("  {0,-5} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), (Join-Path $Destination (Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0])), $new.Count)
 }
 Write-Host ("  needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB))
 if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Count -and -not $chdman) {
@@ -656,6 +743,7 @@ foreach ($j in $todo) {
         switch ($j.Kind) {
             'copy' { Copy-Item -LiteralPath $j.From -Destination $j.To -Force }
             'art'  { Copy-Item -LiteralPath $j.From -Destination $j.To -Force }
+            'extra' { Copy-Item -LiteralPath $j.From -Destination $j.To -Force }
             'unzip' {
                 if ($j.From -notmatch '\.zip$') {
                     Copy-Item -LiteralPath $j.From -Destination ($j.To + [IO.Path]::GetExtension($j.From).ToLower()) -Force
@@ -690,13 +778,31 @@ Write-Host "  copied $done, failed $failed, already there $($jobs.Count - $todo.
 if ($Device -eq 'RetroArch') {
     # one playlist per system: every game that is now on the destination
     foreach ($sys in $Layout) {
-        $items = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -ne 'art' -and (Test-Path -LiteralPath $_.To) } | ForEach-Object {
-            [pscustomobject]@{ Path = (Get-RaPath $RaRoot $_.To.Substring($Destination.TrimEnd('\').Length + 1)); Label = [IO.Path]::GetFileNameWithoutExtension($_.From) } } |
-            Sort-Object { $_.Label.ToUpperInvariant() })
+        $items = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -notin 'art', 'extra' -and (Test-Path -LiteralPath $_.To) -and
+                                          -not ($sys.Arcade -and (Test-ArcadeBios $_.From)) } | ForEach-Object {
+            [pscustomobject]@{ Path = (Get-RaPath $RaRoot $_.To.Substring($Destination.TrimEnd('\').Length + 1)); Label = (Get-GameLabel $sys $_.From) } })
+        # by label, character by character (Sort-Object would skip hyphens); ties keep their order
+        [string[]]$labelKeys = @(for ($i = 0; $i -lt $items.Count; $i++) { $items[$i].Label.ToUpperInvariant() + [char]0 + $i.ToString('D7') })
+        [int[]]$order = @(0..($items.Count - 1))
+        if ($items.Count -gt 1) { [Array]::Sort($labelKeys, $order, [StringComparer]::Ordinal); $items = @(foreach ($i in $order) { $items[$i] }) }
         if ($items.Count) {
             Write-Playlist (Join-Path $Destination "playlists\$($sys.Playlist).lpl") $sys.Playlist $items (Get-RaPath $RaRoot "roms\$($sys.Playlist)")
             Write-Host "  playlist: $($sys.Playlist).lpl ($($items.Count) games)"
         }
+    }
+}
+# Onion shows arcade games by their short names (sf2) unless a miyoogamelist.xml gives the full ones
+if ($Device -eq 'Onion') {
+    foreach ($sys in @($Layout | Where-Object { $_.Arcade })) {
+        $g = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -eq 'copy' -and (Test-Path -LiteralPath $_.To) })
+        if ($g.Count) { Write-MiyooGamelist (Split-Path $g[0].To -Parent) $g }
+    }
+}
+if (@($Layout | Where-Object { $_.Arcade }).Count -and @($jobs | Where-Object { $_.System -eq 'MAME' }).Count) {
+    switch ($Device) {
+        'Batocera' { Write-Host '  Batocera: its "mame" system starts current MAME by default. Set MAME 2003-Plus for it once: Game settings -> Per system advanced configuration -> Arcade (MAME) -> Emulator: libretro/mame078plus.' }
+        'RetroPie' { Write-Host '  RetroPie: install lr-mame2003-plus and pick it as the default emulator for mame-libretro (press a key while a game starts).' }
+        'RetroArch' { Write-Host '  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.' }
     }
 }
 if ($failed) { exit 1 }

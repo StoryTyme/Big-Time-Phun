@@ -113,6 +113,7 @@ section.
 | `update` | `Update-Collection.ps1` |
 | `clean-roms` | `Clean-Roms.ps1` |
 | `clean-discs` | `Clean-Discs.ps1` |
+| `clean-arcade` | `Clean-Arcade.ps1` |
 | `sort-sources` | `Sort-Sources.ps1` |
 | `import-links` | `Import-Links.ps1` |
 | `find-missing` | `Find-MissingGames.ps1` |

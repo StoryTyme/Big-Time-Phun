@@ -44,7 +44,8 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
-    WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600). Default: all.
+    WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear),
+    C64 (Commodore 64 cartridges). Default: all.
     Example: -Only NES,SNES
     Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
     step for every system at once, use Update-Collection.ps1.
@@ -74,6 +75,14 @@
     files at the top of it count only when their checksum identifies them as
     this system's games. Find-MissingGames.ps1 uses this unless given
     -SearchAllSources.
+
+.PARAMETER DeleteLeftOut
+    With -Mode Add: also delete games in the collection that the rules now
+    leave out (a category or exclusion you added, a game found to be a cheat
+    cartridge or utility, or a better version found); a game replaced by a
+    better version of it gets that version. Only games whose file this run read
+    and left out are deleted: a game whose source is gone stays. With -Mode
+    Plan: lists what would be deleted. Off unless given.
 
 .PARAMETER Region
     The region whose releases you want most, e.g. -Region Germany. Default:
@@ -200,7 +209,7 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$DeleteLeftOut,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -220,6 +229,8 @@ $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $Staging = $WorkRoot
 # a quick add unpacks into a folder of its own, so it never touches another run's files
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "quick-add-$PID" }
+if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
+$Unpacked = New-Object System.Collections.Generic.List[string]   # the folders this run unpacked to (removed after a copy or add)
 $ReportDir = Join-Path $ToolsRoot 'reports'
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
@@ -235,7 +246,7 @@ $Systems = @(
     @{ Name = 'SNES'; Kind = 'snes'; Dats = @('Super Nintendo Entertainment System (Parent'); Out = (Join-Path $CuratedRoot 'SNES'); Genres = @('Nintendo - Super Nintendo Entertainment System')
        Sources = @(Join-SetsPath 'snes9x_SNes_Complete.zip') }
     @{ Name = 'MD'; Kind = 'md'; Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Out = (Join-Path $CuratedRoot 'Mega Drive'); Genres = @('Sega - Mega Drive - Genesis', 'Sega - 32X')
-       Sources = @(Join-SetsPath 'MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar') }
+       Sources = @(Join-SetsPath 'MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar', 'MEGADRIVE_ROMS_FULL_COLLECTION\md_20240311\MD.zip') }
     # .z64, .v64 and .n64 byte orders are all recognised; copied as they are
     @{ Name = 'N64'; Kind = 'n64'; Dats = @('Nintendo 64 (BigEndian) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo 64'); Genres = @('Nintendo - Nintendo 64')
        Sources = @(Join-SetsPath 'ALL N64 ROMS and EMUs\n64\ROMS.7z') }
@@ -257,6 +268,13 @@ $Systems = @(
     # (DropDemos: a file No-Intro doesn't know with "demo" in its title is a homebrew developer's demo, not a game)
     @{ Name = 'A2600'; Kind = 'plain'; Ext = '.a26'; Dats = @('Atari - Atari 2600 (Parent'); Out = (Join-Path $CuratedRoot 'Atari 2600'); Genres = @('Atari - 2600')
        Sources = @(); DropDemos = $true }
+    # Game Gear: No-Intro's set (.gg); Master System games made for the Game Gear's SMS mode are in it too
+    @{ Name = 'GG'; Kind = 'plain'; Ext = '.gg'; Dats = @('Sega - Game Gear (Parent'); Out = (Join-Path $CuratedRoot 'Game Gear'); Genres = @('Sega - Game Gear')
+       Sources = @(Join-SetsPath 'gg_20240312\GG.zip') }
+    # Commodore 64: No-Intro's cartridge set, as .crt (the cartridge header tells the emulator its type). No genre list
+    # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
+    @{ Name = 'C64'; Kind = 'plain'; Ext = '.crt'; Dats = @('Commodore - Commodore 64 (Parent'); Out = (Join-Path $CuratedRoot 'Commodore 64'); Genres = @()
+       Sources = @(Join-SetsPath 'commodore-64-romset-us') }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
@@ -650,7 +668,7 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = '' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
@@ -800,6 +818,10 @@ function Test-Homebrew ($c) {
 function Get-Score ($c) {
     # Lower is better. Region first, as asked; then quality.
     $s = $c.Rank * 1000
+    # a file No-Intro doesn't know that GoodTools marks as hacked, pirated, trained or bad ("(JUE) [h1]") loses to
+    # any clean version, whatever its region: the region in its name is often the hack's own claim
+    if (-not $c.Match -and ($c.Good.Patched -or $c.Good.Pirate -or $c.Good.Trained -or $c.Good.Bad -or $c.Good.Overdump)) { $s += 100000 }
+    if ($c.Pirate) { $s += 100000 }   # and a bootleg No-Intro lists as "(Pirate)"
     if ($c.Pirate -or $c.Good.Pirate) { $s += 300 }
     if ($c.Good.Trained) { $s += 300 }
     if ($c.Good.Patched) { $s += 500 }
@@ -830,7 +852,7 @@ function Invoke-System ($System) {
         $wanted = @(Get-AcquiredNames (Join-Path $System.Out '_missing games.csv'))
         $acqFolder = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf)) -join ', '
         $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -Disc:(-not $QuickAdd)   # loose files are read only with -QuickAdd
-        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
+        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired -and -not $DeleteLeftOut) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
         if ($QuickAdd) { Write-Host "  looking only in $(Get-AcquiredWhere) (not the full sets)" }
         if ($wanted.Count) { Write-Host "  $($wanted.Count) marked as acquired; searching the sources" }
         if ($AddRoots.Count) { Write-Host "  adding what is in: $($AddSource -join ', ')" }
@@ -883,15 +905,23 @@ function Invoke-System ($System) {
     # Files that are not ROMs; alternates and pirate copies whose GoodTools title is
     # spelled differently from No-Intro's (they join the game a matched copy of the same
     # title belongs to); public domain demos and tools, and versions of one PD game
-    $alias = @{}
+    $alias = @{}; $programs = @{}
     # (32X games, .32x, never join a Mega Drive game of the same name, and the other way round)
     $aliasKey = { param($c) $in = if ($c.ContainsKey('Inner')) { $c.Inner } else { $c.Source }; $(if ($in -match '\.32x$') { '32x|' } else { '' }) + (ConvertTo-Key (Format-Title $c.Good.Title)) }   # with the spelling fixes, e.g. 007 - GoldenEye
-    foreach ($c in $cands) { if ($c.Match -and $c.Good) { $k = & $aliasKey $c; if (-not $alias.ContainsKey($k)) { $alias[$k] = $c.Group } } }
+    foreach ($c in $cands) {
+        if ($c.Match -and $c.Good) {
+            $k = & $aliasKey $c; if (-not $alias.ContainsKey($k)) { $alias[$k] = $c.Group }
+            if ($c.Match.Name -match '\(Program\)') { $programs[$k] = $true }
+        }
+    }
     $cands = @(foreach ($c in $cands) {
         $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $c.Source }
         # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
         if (-not $c.Match -and $inner -notmatch $ZipExt -and -not $c.RomHeader -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($c.Source)))) { & $drop $c 'not a ROM file'; continue }
         if (($c.Match -and $c.Match.Name -match '^\[BIOS\]') -or (-not $c.Match -and $c.Good.Title -match '(?i)^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)')) { & $drop $c 'BIOS, not a game'; continue }
+        # (an unmatched dump with the title of a matched program, e.g. an older Game Genie, is one too)
+        $isProgram = if ($c.Match) { $c.Match.Name -match '\(Program\)' } else { $c.Good -and $programs.ContainsKey((& $aliasKey $c)) }
+        if ($isProgram -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($c.Source)))) { & $drop $c 'not a game (a program: cheat cartridge, utility or test)'; continue }
         $bare = [IO.Path]::GetFileNameWithoutExtension($inner)
         if (-not $c.Match -and $bare -match $ChipPiece) { & $drop $c 'one chip of a cartridge dumped in pieces, not playable on its own'; continue }
         if (-not $c.Match -and $System.DropDemos -and ($bare -replace '\([^)]*\)|\[[^\]]*\]', ' ') -match '(?i)\bdemo\b') { & $drop $c 'not a game (a demo)'; continue }
@@ -1033,6 +1063,14 @@ function Invoke-System ($System) {
         Copy-Item -LiteralPath $csv -Destination (Join-Path $System.Out '_cleanup report.csv')
         Write-Host "  copied to $($System.Out)" -ForegroundColor Green
     }
+    if ($Mode -eq 'Plan' -and $DeleteLeftOut -and (Test-Path -LiteralPath (Join-Path $System.Out '_cleanup report.csv'))) {
+        $lo = Get-LeftOutNow $System.Out $report
+        foreach ($g in $lo.Gone) {
+            $also = if ($lo.Swaps.ContainsKey($g.Old)) { "; and add $(Split-Path $lo.Swaps[$g.Old].Output -Leaf) in its place" } else { '' }
+            Write-Host "  would delete $(Get-RelOut $g.Old.Output $System.Out) ($($g.Now.Reason))$also"
+        }
+        Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) game(s) in $($System.Out) would be deleted"
+    }
 
     if ($Mode -eq 'Add') {
         # The kept games that belong to a marked game (any version of it) and are not in the folder yet
@@ -1047,10 +1085,12 @@ function Invoke-System ($System) {
             if ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro)) { return $parents.Contains($db.ByName[$r.NoIntro].Parent) }
             return $keys.Contains((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', '')))
         }
-        # -AddSource: everything kept from those files or folders, hacks included
+        # -AddSource: everything kept from those files or folders, hacks included (an archive's files are read
+        # from the folder it was unpacked to)
+        $addDirs = @($AddRoots) + @($AddRoots | Where-Object { $_ -match '(?i)\.(7z|rar|zip)$' -and (Test-Path -LiteralPath $_ -PathType Leaf) } | ForEach-Object { Get-SourceFolder $_ })
         $isAdded = {
             param($r)
-            foreach ($a in $AddRoots) { if ($r.Source -eq $a -or $r.Source.StartsWith($a + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+            foreach ($a in $addDirs) { if ($r.Source -eq $a -or $r.Source.StartsWith($a + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
             return $false
         }
         # the acquired folder: games the collection has no version of (any region) yet
@@ -1065,7 +1105,18 @@ function Invoke-System ($System) {
             if (-not $mine) { return $false }
             return -not ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro) -and $haveParents.Contains($db.ByName[$r.NoIntro].Parent))
         }
+        # -DeleteLeftOut: games in the folder that the rules now leave out are deleted; a game replaced by a
+        # better version of it gets that version
+        $lo = if ($DeleteLeftOut) { Get-LeftOutNow $System.Out $report } else { @{ Gone = @(); Swaps = @{} } }
+        foreach ($g in $lo.Gone) {
+            $rel = Get-RelOut $g.Old.Output $System.Out
+            foreach ($f in @((Join-Path $System.Out $rel), (Join-Path $System.Out ('Cover Art\' + [IO.Path]::ChangeExtension($rel, '.png'))))) {
+                if ([IO.File]::Exists($f)) { Remove-Item -LiteralPath $f -Force }
+            }
+            Write-Host "  deleted $rel ($($g.Now.Reason))" -ForegroundColor Yellow
+        }
         $new = @($kept | Where-Object { (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
+        foreach ($s in $lo.Swaps.Values) { if (-not (Test-Path -LiteralPath $s.Output) -and -not ($new -contains $s)) { $new += $s } }
         foreach ($r in $new) { Copy-Kept $r; Write-Host "  added $($r.Output)" -ForegroundColor Green }
         $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) }).Count
         if ($already) { Write-Host "  $already file(s) in $(Get-AcquiredWhere) are games you already have (or not this system's); left there" -ForegroundColor Gray }
@@ -1075,12 +1126,21 @@ function Invoke-System ($System) {
             else { Write-Host "  not added: $file ($($r.Reason))" -ForegroundColor Yellow }
         }
 
-        if ($new.Count) {
+        if ($lo.Gone.Count) { Write-Host "  deleted $($lo.Gone.Count) game(s) the rules now leave out" }
+        if ($new.Count -or $lo.Gone.Count) {
             $folderReport = Join-Path $System.Out '_cleanup report.csv'
             $sources = New-Object System.Collections.Generic.HashSet[string]
             foreach ($r in $new) { [void]$sources.Add($r.Source) }
             $cols = 'Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry'
-            $rows = @(@(Import-Csv -LiteralPath $folderReport | Where-Object { -not $sources.Contains($_.Source) }) + $new | Select-Object $cols)
+            $deleted = @{}
+            foreach ($g in $lo.Gone) { $deleted["$($g.Old.Source)|$($g.Old.Output)"] = $g.Now }
+            $oldRows = foreach ($r in (Import-Csv -LiteralPath $folderReport)) {
+                $k = "$($r.Source)|$($r.Output)"
+                # a deleted game: now a dropped row, with this run's reason
+                if ($deleted.ContainsKey($k)) { $n = $deleted[$k] | Select-Object $cols; $n.Source = $r.Source; $n.Output = ''; $r = $n }
+                if (-not $sources.Contains($r.Source)) { $r }
+            }
+            $rows = @(@($oldRows) + $new | Select-Object $cols)
             $rows | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $folderReport -NoTypeInformation -Encoding UTF8
         }
         $found = @($kept | Where-Object { $_.Action -ne 'kept (hack)' -and (Test-Path -LiteralPath $_.Output) -and (& $isWanted $_) })
@@ -1129,7 +1189,14 @@ function Get-SourceFolder ([string]$Source, [switch]$PerGame) {
         $md5 = [Security.Cryptography.MD5]::Create()
         $id = -join ($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($Source.ToLower()))[0..3] | ForEach-Object { $_.ToString('x2') })
         $dest = Join-Path $Staging "per-game\$id"
-    } else { $dest = Join-Path $Staging $name }
+        if (-not $Unpacked.Contains((Join-Path $Staging 'per-game'))) { $Unpacked.Add((Join-Path $Staging 'per-game')) }
+    } else {
+        # named after the archive, and told apart by its path: two sets may both be called ROMs.rar / ROMS.7z
+        $md5 = [Security.Cryptography.MD5]::Create()
+        $id = -join ($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($Source.ToLower()))[0..2] | ForEach-Object { $_.ToString('x2') })
+        $dest = Join-Path $Staging "$name-$id"
+        if (-not $Unpacked.Contains($dest)) { $Unpacked.Add($dest) }
+    }
     # Unpacked folders are kept for the next run. .done records the archive's size and date and how many
     # files came out; if any of that no longer matches (a new archive, files gone), it is unpacked again.
     $marker = Join-Path $dest '.done'
@@ -1158,6 +1225,7 @@ function Get-UnpackedCount ([string]$Folder) {
 
 function New-Dir ([string]$Path) { if ($Path) { $null = [IO.Directory]::CreateDirectory($Path) } }
 
+
 if ($Mode -eq 'Copy') {
     foreach ($s in $Systems) { if (Test-Path -LiteralPath $s.Out) { throw "$($s.Out) already exists. Remove it first." } }
 }
@@ -1169,4 +1237,9 @@ Update-Dats
 # the fingerprints of earlier runs (see Get-Candidate)
 $Fingerprints = [FpCache]::new((Join-Path $ReportDir 'fingerprints.tsv'), [bool](-not $NoCache))
 foreach ($s in $Systems) { Invoke-System $s }
-if ($Mode -ne 'Plan' -and (Test-Path -LiteralPath $Staging)) { Remove-Item -LiteralPath $Staging -Recurse -Force }
+# unpacked sets are removed after a copy or add (only this run's: the workspace also holds other tools' folders)
+if ($Mode -ne 'Plan') {
+    foreach ($d in @($Unpacked) + @($(if ($Staging -ne $WorkRoot) { $Staging }))) {
+        if ($d -and (Test-Path -LiteralPath $d)) { Remove-Item -LiteralPath $d -Recurse -Force }
+    }
+}

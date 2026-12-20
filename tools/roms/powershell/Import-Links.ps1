@@ -43,7 +43,7 @@
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
     out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600) or PCECD (TurboGrafx-CD).
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64) or PCECD (TurboGrafx-CD).
 
 .PARAMETER Plan
     Download and identify, and show where each game would go, but move and add
@@ -153,7 +153,7 @@
 #>
 param(
     [string[]]$Url = @(), [string]$UrlFile,
-    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
+    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'GG', 'C64', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -188,6 +188,8 @@ $Systems = [ordered]@{
     NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
     LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     A2600 = @{ Folder = 'Atari 2600';     Dats = @('Atari - Atari 2600 (Parent'); Ext = '^\.a26$' }
+    GG   = @{ Folder = 'Game Gear';        Dats = @('Sega - Game Gear (Parent'); Ext = '^\.gg$' }
+    C64  = @{ Folder = 'Commodore 64';     Dats = @('Commodore - Commodore 64 (Parent'); Ext = '^\.crt$' }
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by Clean-Discs.ps1
 $DiscSystems = [ordered]@{

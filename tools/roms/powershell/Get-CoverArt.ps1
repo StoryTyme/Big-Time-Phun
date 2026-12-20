@@ -19,7 +19,8 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), PCECD (TurboGrafx-CD),
+    FBNEO and MAME (the arcade's two emulator folders). Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
 
@@ -82,12 +83,17 @@ $Systems = @(
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Repos = @('Nintendo_-_Nintendo_DS'); Dats = @('Nintendo DS (Decrypted) (Parent') }
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Repos = @('Atari_-_Lynx'); Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Repos = @('Atari_-_2600'); Dats = @('Atari - Atari 2600 (Parent') }
+    @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Repos = @('Sega_-_Game_Gear'); Dats = @('Sega - Game Gear (Parent') }
+    @{ Name = 'C64'; Folder = (Join-Path $CuratedRoot 'Commodore 64'); Repos = @('Commodore_-_64'); Dats = @('Commodore - Commodore 64 (Parent') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Repos = @('Sony_-_PlayStation'); Dats = @('PlayStation (Redump)'); Discs = $true }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Repos = @('Sony_-_PlayStation_2'); Dats = @('PlayStation 2 (Redump)'); Discs = $true }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Repos = @('Sony_-_PlayStation_Portable'); Dats = @('PlayStation Portable (Redump)'); Discs = $true }
     @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Repos = @('Sega_-_Saturn'); Dats = @('Saturn (Redump)'); Discs = $true }
     @{ Name = 'PCECD'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Repos = @('NEC_-_PC_Engine_CD_-_TurboGrafx-CD'); Dats = @('PC Engine CD & TurboGrafx CD (Redump)'); Discs = $true }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Repos = @('Sega_-_Dreamcast'); Dats = @('Dreamcast (Redump)'); Discs = $true }
+    # the arcade (Clean-Arcade.ps1): pictures named by each game's full title, in either emulator's collection
+    @{ Name = 'FBNEO'; Folder = (Join-Path $CuratedRoot 'Arcade\FBNeo'); Repos = @('FBNeo_-_Arcade_Games', 'MAME'); Dats = @(); Arcade = 'FBNeo' }
+    @{ Name = 'MAME'; Folder = (Join-Path $CuratedRoot 'Arcade\MAME 2003-Plus'); Repos = @('MAME', 'FBNeo_-_Arcade_Games'); Dats = @(); Arcade = 'MAME 2003-Plus' }
 )
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) { $Systems = @($Systems | Where-Object { $Only -contains $_.Name }) }
@@ -174,7 +180,15 @@ function Get-RegionOrder ([string]$Name) {
 function Get-ArtIndex ([string[]]$Repos) {
     $exact = @{}; $byKey = @{}
     foreach ($repo in $Repos) {
-        $tree = Invoke-RestMethod "https://api.github.com/repos/libretro-thumbnails/$repo/git/trees/master?recursive=1" -Headers @{ 'User-Agent' = 'rom-cover-art' }
+        # GitHub's passing server errors: wait and ask again
+        for ($try = 1; ; $try++) {
+            try { $tree = Invoke-RestMethod "https://api.github.com/repos/libretro-thumbnails/$repo/git/trees/master?recursive=1" -Headers @{ 'User-Agent' = 'rom-cover-art' }; break }
+            catch {
+                $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
+                if ($code -lt 500 -or $try -ge 3) { throw }
+                Start-Sleep -Seconds (3 * $try)
+            }
+        }
         foreach ($item in $tree.tree) {
             if ($item.path -notmatch '^Named_Boxarts/(.+)\.png$') { continue }
             $name = $Matches[1]
@@ -204,7 +218,10 @@ function Find-Art ($Index, [string[]]$Names, [string[]]$Titles) {
 
 foreach ($sys in $Systems) {
     Write-Host "`n=== $($sys.Name)" -ForegroundColor Cyan
-    if (-not (Test-Path -LiteralPath $sys.Folder)) { Write-Host "  not built yet: run Clean-Roms.ps1 -Mode Copy -Only $($sys.Name) first" -ForegroundColor Gray; continue }
+    if (-not (Test-Path -LiteralPath $sys.Folder)) {
+        $how = if ($sys.Arcade) { 'Clean-Arcade.ps1 -Mode Copy' } else { "Clean-Roms.ps1 -Mode Copy -Only $($sys.Name)" }
+        Write-Host "  not built yet: run $how first" -ForegroundColor Gray; continue
+    }
     $index = Get-ArtIndex $sys.Repos
     Write-Host "  $($index.Exact.Count) pictures available"
 
@@ -221,11 +238,19 @@ foreach ($sys in $Systems) {
 
     # The games: from the cleanup report, or the files themselves
     $reportPath = Join-Path $sys.Folder '_cleanup report.csv'
-    $games = if (Test-Path -LiteralPath $reportPath) {
-        @(Import-Csv -LiteralPath $reportPath | Where-Object { $_.Action -like 'kept*' } |
+    if ($sys.Arcade) {
+        # the arcade report (in the Arcade folder) lists both emulators' games, with their full titles
+        $reportPath = Join-Path (Split-Path $sys.Folder -Parent) '_cleanup report.csv'
+        $games = if (Test-Path -LiteralPath $reportPath) {
+            @(Import-Csv -LiteralPath $reportPath | Where-Object { $_.Action -eq 'kept' -and $_.Emulator -eq $sys.Arcade -and $_.Genre -notin 'BIOS', 'Samples' } |
+              ForEach-Object { @{ Rom = $_.Output; NoIntro = $_.Title } })
+        } else { @() }
+    }
+    elseif (Test-Path -LiteralPath $reportPath) {
+        $games = @(Import-Csv -LiteralPath $reportPath | Where-Object { $_.Action -like 'kept*' } |
           ForEach-Object { @{ Rom = $_.Output; NoIntro = $_.NoIntro } })
     } else {
-        @(Get-ChildItem -LiteralPath $sys.Folder -File | Where-Object { $_.Extension -ne '.csv' } |
+        $games = @(Get-ChildItem -LiteralPath $sys.Folder -File | Where-Object { $_.Extension -ne '.csv' } |
           ForEach-Object { @{ Rom = $_.FullName; NoIntro = '' } })
     }
 

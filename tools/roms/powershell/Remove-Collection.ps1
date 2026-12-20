@@ -37,7 +37,7 @@
 
 .PARAMETER Only
     Wipe only these systems' folders: NES, SNES, GB, GBC, GBA,
-    MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, LYNX, A2600, PS1, PS2, PSP, SAT, DC, PCECD. Default: every system folder made by these scripts.
+    MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, LYNX, A2600, GG, C64, PS1, PS2, PSP, SAT, DC, PCECD, ARCADE. Default: every system folder made by these scripts.
 
 .PARAMETER Plan
     Only show what would be deleted.
@@ -70,7 +70,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 if (-not $Target) { $Target = $CuratedRoot }
 $Target = [IO.Path]::GetFullPath($Target).TrimEnd('\')
-$Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
+$Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if (-not $Folders.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Folders.Keys -join ', ')" } }
 if (-not (Test-Path -LiteralPath $Target)) { Write-Host "Nothing to wipe: $Target does not exist."; return }
@@ -92,8 +92,12 @@ foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
         if ($r.Action -notlike 'kept*' -or -not $r.Output) { continue }
         # the report may hold paths from before the folder was moved: use the part inside the system folder
         $rel = if ($r.Output.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { $r.Output.Substring($root.Length) } else {
-            $leaf = Split-Path $r.Output -Leaf; $sub = Split-Path (Split-Path $r.Output -Parent) -Leaf
-            if ($sub -eq 'Hacks') { "Hacks\$leaf" } else { $leaf } }
+            $parts = @($r.Output -split '[\\/]')
+            $at = [array]::LastIndexOf([string[]]@($parts | ForEach-Object { $_.ToLower() }), $dir.Name.ToLower())
+            if ($at -ge 0 -and $at -lt $parts.Count - 1) { $parts[($at + 1)..($parts.Count - 1)] -join '\' }   # e.g. Arcade\FBNeo\sf2.zip
+            else {
+                $leaf = Split-Path $r.Output -Leaf; $sub = Split-Path (Split-Path $r.Output -Parent) -Leaf
+                if ($sub -eq 'Hacks') { "Hacks\$leaf" } else { $leaf } } }
         $path = Join-Path $dir.FullName $rel
         if ((Test-Path -LiteralPath $path -PathType Leaf) -and $games.Add($path)) { $delete.Add($path) }
         $base = [IO.Path]::GetFileNameWithoutExtension($rel)
@@ -103,9 +107,14 @@ foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
             if ((Test-Path -LiteralPath $pic) -and $games.Add($pic)) { $delete.Add($pic) }
             $m3u = Join-Path $dir.FullName "$name.m3u"
             if ((Test-Path -LiteralPath $m3u) -and $games.Add($m3u)) { $delete.Add($m3u) }
+            if ($folder) {   # the arcade's: Arcade\<emulator>\Cover Art
+                $pic = Join-Path $dir.FullName (Join-Path $folder "Cover Art\$name.png")
+                if ((Test-Path -LiteralPath $pic) -and $games.Add($pic)) { $delete.Add($pic) }
+            }
         }
     }
-    foreach ($f in @($ourFiles | ForEach-Object { Join-Path $dir.FullName $_ }) + (Join-Path $dir.FullName 'Cover Art\_cover art report.csv')) {
+    $artReports = @('Cover Art', 'FBNeo\Cover Art', 'MAME 2003-Plus\Cover Art') | ForEach-Object { Join-Path $dir.FullName "$_\_cover art report.csv" }
+    foreach ($f in @($ourFiles | ForEach-Object { Join-Path $dir.FullName $_ }) + $artReports) {
         if ((Test-Path -LiteralPath $f) -and $games.Add($f)) { $delete.Add($f) }
     }
 }

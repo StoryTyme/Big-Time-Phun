@@ -33,6 +33,8 @@ SYSTEMS = [
     {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Genres': ['Nintendo - Nintendo DS']},
     {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent'], 'Genres': ['Atari - Lynx']},
     {'Name': 'A2600', 'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Genres': ['Atari - 2600']},
+    {'Name': 'GG', 'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Genres': ['Sega - Game Gear']},
+    {'Name': 'C64', 'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Genres': []},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},

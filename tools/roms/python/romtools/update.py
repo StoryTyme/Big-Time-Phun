@@ -24,13 +24,15 @@ from .common import say, warn
 from .export_roms import device_name
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
-        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600'}
+        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600',
+        'GG': 'Game Gear', 'C64': 'Commodore 64'}
 DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD'}
-ALL = list(CART) + list(DISC)
+ARC = {'ARCADE': 'Arcade'}   # built by clean-arcade: Arcade/FBNeo and Arcade/MAME 2003-Plus
+ALL = list(CART) + list(DISC) + list(ARC)
 
 
 def folder(sys_):
-    return os.path.join(C.CURATED_ROOT, CART.get(sys_) or DISC[sys_])
+    return os.path.join(C.CURATED_ROOT, CART.get(sys_) or DISC.get(sys_) or ARC[sys_])
 
 
 def built(sys_):
@@ -153,6 +155,8 @@ def add_parser(sub):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
     C.add_keep_args(p)
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    p.add_argument('--delete-left-out', action='store_true', help='Also delete games in the collection that the rules now leave out (exclusions, '
+                   'categories, a better version found); a game replaced by a better version gets it. With --plan: list them.')
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p
@@ -206,6 +210,7 @@ def run(a):
             common.append('--' + flag.replace('_', '-'))
     steps = Steps(common, a.refresh_dats)
     plan = ['--plan'] if a.plan else []
+    prune = ['--delete-left-out'] if a.delete_left_out else []
 
     do_update = a.check_updates
     if not do_update and not a.no_update_check and sys.stdin.isatty():
@@ -226,7 +231,7 @@ def run(a):
         steps.run(f"Sort {', '.join(paths)}", 'sort-sources', args + plan)
         ws = os.path.join(os.path.abspath(paths[0]).rstrip('\\/'), '_rom-workspace')
         for s in ALL:
-            d = os.path.join(ws, CART.get(s) or DISC[s])
+            d = os.path.join(ws, CART.get(s) or DISC.get(s) or ARC[s])
             if os.path.exists(d):
                 scan_dirs[s] = d
 
@@ -248,19 +253,31 @@ def run(a):
             if not systems:
                 continue
             if a.plan:
-                steps.run(f"Plan: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems)])
+                steps.run(f"Plan: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems)] + prune)
                 continue
             for s in systems:
                 if built(s):
                     if kind is DISC:
-                        steps.run(f'Add new discs: {s}', tool, ['--mode', 'add', '--only', s])
+                        steps.run(f'Add new discs: {s}', tool, ['--mode', 'add', '--only', s] + prune)
                     elif s in scan_dirs:
-                        steps.run(f'Add scanned games: {s}', tool, ['--mode', 'add', '--only', s, '--add-source', scan_dirs[s]])
+                        steps.run(f'Add scanned games: {s}', tool, ['--mode', 'add', '--only', s, '--add-source', scan_dirs[s]] + prune)
+                    elif prune:
+                        steps.run(f'Delete games now left out: {s}', tool, ['--mode', 'add', '--only', s] + prune)
                 elif os.path.exists(folder(s)):
                     say(f'\n##### Build {s}')
                     warn(f'{folder(s)} exists but has no _cleanup report.csv, so it was not made by these tools. Rename it, then run again to build {s}.')
                 else:
                     steps.run(f'Build {s}', tool, ['--mode', 'copy', '--only', s])
+        if 'ARCADE' in selected:
+            if a.plan:
+                steps.run('Plan: ARCADE', 'clean-arcade', ['--mode', 'plan'] + prune)
+            elif built('ARCADE'):
+                steps.run('Add new arcade games', 'clean-arcade', ['--mode', 'add'] + prune)
+            elif os.path.exists(folder('ARCADE')):
+                say('\n##### Build ARCADE')
+                warn(f"{folder('ARCADE')} exists but has no _cleanup report.csv, so it was not made by these tools. Rename it, then run again to build ARCADE.")
+            else:
+                steps.run('Build ARCADE', 'clean-arcade', ['--mode', 'copy'])
 
     # 3. Homebrew
     hb = [s for s in selected if s in ('GB', 'GBC', 'GBA', 'NES')]
@@ -269,17 +286,19 @@ def run(a):
 
     done = [s for s in selected if built(s)]
     # 4. Art
-    if not a.plan and not no_art and done:
-        steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(done)])
-    # 5. Missing lists (and games marked X)
-    if not a.plan and not no_missing and done:
-        steps.run(f"Missing games: {', '.join(done)}", 'find-missing', ['--only', ','.join(done)] + (['--search-all-sources'] if a.search_all_sources else [])
+    art = [x for s in done for x in (['FBNEO', 'MAME'] if s == 'ARCADE' else [s])]
+    if not a.plan and not no_art and art:
+        steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(art)])
+    # 5. Missing lists (and games marked X); the arcade's are written by clean-arcade
+    listed = [s for s in done if s != 'ARCADE']
+    if not a.plan and not no_missing and listed:
+        steps.run(f"Missing games: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed)] + (['--search-all-sources'] if a.search_all_sources else [])
                   + (['--no-art'] if a.no_art else []))
     # 6. Export
     if export_to:
         ex = []
         for s in done:
-            ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX']}.get(s, [s])
+            ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'ARCADE': ['FBNEO', 'MAME']}.get(s, [s])
         if ex:
             args = ['--destination', export_to, '--device', device, '--only', ','.join(ex)]
             if device == 'RetroArch' and a.retroarch_path:

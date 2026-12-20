@@ -6,8 +6,8 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
          files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
-Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI and TurboGrafx-CD to
-Roms/PCECD; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Atari 2600 (its core
+Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
+Commodore 64 cartridges to Roms/COMMODORE and TurboGrafx-CD to Roms/PCECD; the Pocket takes Game Gear in Assets/gg/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Atari 2600 (its core
 picks the bank switching from the file extension) or TurboGrafx-CD.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
@@ -21,6 +21,10 @@ picks the bank switching from the file extension) or TurboGrafx-CD.
          boxart...) as the folders it found do. The first time it lists what it will do and asks, then
          saves that as a profile (tools/roms/export-profiles.json) that later runs to the same place use
          without asking. --profile NAME uses a saved profile; --no-prompt goes ahead with the best guess.
+  Arcade (built by clean-arcade): FinalBurn Neo games to Onion's Roms/FBNEO, RetroArch's "FBNeo - Arcade Games",
+         RetroPie's fba and Batocera's fbneo; MAME 2003-Plus games to Onion's Roms/ARCADE (with a miyoogamelist.xml
+         of full names), "MAME 2003-Plus", mame-libretro and mame. Its sound samples go to the device's BIOS or
+         system folder (mame2003-plus/samples). Zips are copied as they are, with their short names.
   Disc games for RetroArch, RetroPie, Batocera and Generic (and PlayStation for Onion) are unpacked: .chd per disc
   when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
   an .m3u.
@@ -77,6 +81,10 @@ LAYOUT = [
      'Playlist': 'Atari - Lynx', 'RetroPie': 'atarilynx', 'Batocera': 'lynx'},
     {'Name': 'A2600', 'Source': 'Atari 2600', 'Onion': 'Roms/ATARI', 'Pocket': None,
      'Playlist': 'Atari - 2600', 'RetroPie': 'atari2600', 'Batocera': 'atari2600'},
+    {'Name': 'GG', 'Source': 'Game Gear', 'Onion': 'Roms/GG', 'Pocket': 'Assets/gg/common',
+     'Playlist': 'Sega - Game Gear', 'RetroPie': 'gamegear', 'Batocera': 'gamegear'},
+    {'Name': 'C64', 'Source': 'Commodore 64', 'Onion': 'Roms/COMMODORE', 'Pocket': None,
+     'Playlist': 'Commodore - 64', 'RetroPie': 'c64', 'Batocera': 'c64'},
     {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
      'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
     {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None, 'Disc': True,
@@ -88,6 +96,11 @@ LAYOUT = [
     {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None, 'Disc': True,
      'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},    {'Name': 'PCECD', 'Source': 'TurboGrafx-CD', 'Onion': 'Roms/PCECD', 'Pocket': None, 'Disc': True,
      'Playlist': 'NEC - PC Engine CD - TurboGrafx-CD', 'RetroPie': 'pcengine', 'Batocera': 'pcenginecd'},
+    # arcade (built by clean-arcade): one folder per emulator. Zips keep MAME's short names; never unzipped.
+    {'Name': 'FBNEO', 'Source': 'Arcade/FBNeo', 'Onion': 'Roms/FBNEO', 'Pocket': None, 'Arcade': True,
+     'Playlist': 'FBNeo - Arcade Games', 'RetroPie': 'fba', 'Batocera': 'fbneo'},
+    {'Name': 'MAME', 'Source': 'Arcade/MAME 2003-Plus', 'Onion': 'Roms/ARCADE', 'Pocket': None, 'Arcade': True,
+     'Samples': 'mame2003-plus', 'Playlist': 'MAME 2003-Plus', 'RetroPie': 'mame-libretro', 'Batocera': 'mame'},
 
 ]
 DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
@@ -101,10 +114,15 @@ ALIASES = {
     'MD': ['genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'], '32X': ['32x', 'sega 32x', 'thirtytwox'],
     'N64': ['n64', 'nintendo 64'], 'PCE': ['tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'], 'SGX': ['sgx', 'sgfx', 'supergrafx'],
     'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], 'LYNX': ['lynx', 'atari lynx'],
-    'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
+    'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'GG': ['gg', 'gamegear', 'game gear', 'sega game gear'],
+    'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
     'PSP': ['psp', 'playstation portable'], 'SAT': ['saturn', 'sega saturn', 'ss'], 'DC': ['dc', 'dreamcast', 'sega dreamcast'],
     'PCECD': ['pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'],
+    'FBNEO': ['fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo'],
+    'MAME': ['mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro'],
 }
+# Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
+SAMPLES_DIR = {'Onion': 'BIOS', 'RetroArch': 'system', 'RetroPie': 'BIOS', 'Batocera': 'bios'}
 STYLES = ['Batocera', 'RetroPie', 'Onion', 'RetroArch']
 ART_DIRS = ['Imgs', 'boxart', 'covers', 'images', 'media', 'box2dfront']
 # folders that are never a system's games
@@ -403,6 +421,50 @@ def write_playlist(path, name, items, ours):
     os.replace(path + '.part', path)
 
 
+def arcade_titles(source):
+    """Arcade set name -> (full title, genre), from the Arcade folder's report (empty when there is none)."""
+    out = {}
+    report = os.path.join(source, 'Arcade', '_cleanup report.csv')
+    if os.path.exists(report):
+        for r in C.read_csv(report):
+            if r.get('Action') == 'kept' and r.get('Set'):
+                out[r['Set'].lower()] = (r.get('Title') or r.get('Game') or r['Set'], r.get('Genre', ''))
+    return out
+
+
+def label_of(s, path, titles):
+    """A game's name in a playlist: its file name, or for an arcade set its full title."""
+    base = os.path.splitext(leaf(path))[0]
+    return titles.get(base.lower(), (base, ''))[0] if s.get('Arcade') else base
+
+
+def write_miyoo_gamelist(folder, jobs, titles):
+    """Onion's miyoogamelist.xml for an arcade folder: full names for our sets; other entries already there are kept."""
+    from xml.sax.saxutils import escape
+    path = os.path.join(folder, 'miyoogamelist.xml')
+    ours = {}
+    for j in jobs:
+        base = os.path.splitext(leaf(j['To']))[0]
+        title, genre = titles.get(base.lower(), (base, ''))
+        if genre != 'BIOS':
+            ours['./' + leaf(j['To'])] = (re.sub(r'\s*\([^)]*\)\s*$', '', title) or title, base)
+    keep = []
+    if os.path.exists(path):
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for m in re.finditer(r'<game>.*?</game>', f.read(), re.S):
+                p = re.search(r'<path>(.*?)</path>', m.group(0))
+                if p and p.group(1) not in ours:
+                    keep.append(m.group(0))
+    lines = ['<?xml version="1.0"?>', '<gameList>'] + ['\t' + k for k in keep]
+    for p, (name, base) in sorted(ours.items(), key=lambda x: x[1][0].upper()):
+        img = f'\n\t\t<image>./Imgs/{escape(base)}.png</image>' if os.path.exists(os.path.join(folder, 'Imgs', base + '.png')) else ''
+        lines.append(f'\t<game>\n\t\t<path>{escape(p)}</path>\n\t\t<name>{escape(name)}</name>{img}\n\t</game>')
+    lines.append('</gameList>')
+    with open(path + '.part', 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.replace(path + '.part', path)
+
+
 def generic_profile(a, dest, chdman, layout):
     """Generic: the saved profile to use, or the detected layout (asked about, then saved). None when cancelled."""
     if a.profile:
@@ -494,11 +556,12 @@ def run(a):
         if prof['Discs'] == 'folder':
             chdman = None
 
+    titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs = []
     for s in layout:
         target = target_of(s, a.device, prof)
-        src_dir = os.path.join(source, s['Source'])
+        src_dir = os.path.join(source, *s['Source'].split('/'))
         if not target:
             say(f"  {s['Name']}: skipped, {a.device} has no folder for it")
             continue
@@ -510,7 +573,7 @@ def run(a):
         for r, dirs, fs in os.walk(src_dir):
             rel_dir = os.path.relpath(r, src_dir)
             top = rel_dir.split(os.sep)[0]
-            if top == 'Cover Art' or (a.no_hacks and top == 'Hacks'):
+            if top in ('Cover Art', 'samples') or (a.no_hacks and top == 'Hacks'):
                 dirs[:] = []
                 continue
             dirs.sort(key=str.upper)
@@ -533,7 +596,7 @@ def run(a):
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
                              'Mode': mode, 'Size': size * 3})
-            elif a.device == 'Pocket' or (prof and prof['Unzip']):
+            elif not s.get('Arcade') and (a.device == 'Pocket' or (prof and prof['Unzip'])):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
             else:
@@ -544,8 +607,16 @@ def run(a):
                 pic = os.path.join(src_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')
                 if os.path.exists(pic):
                     to = (os.path.join(out_dir, art_dir, leaf(pic)) if art_dir else
-                          os.path.join(dest, 'thumbnails', s['Playlist'], 'Named_Boxarts', art_label(os.path.splitext(leaf(f))[0]) + '.png'))
+                          os.path.join(dest, 'thumbnails', s['Playlist'], 'Named_Boxarts', art_label(label_of(s, f, titles)) + '.png'))
                     jobs.append({'System': s['Name'], 'Kind': 'art', 'From': pic, 'To': to, 'Size': os.path.getsize(pic)})
+        # MAME 2003-Plus's sound samples: to the emulator's system folder (with the games on a Generic card)
+        samples = os.path.join(src_dir, 'samples')
+        if s.get('Samples') and os.path.isdir(samples) and (a.device in SAMPLES_DIR or a.device == 'Generic'):
+            to_dir = (os.path.join(dest, SAMPLES_DIR[a.device], s['Samples'], 'samples') if a.device in SAMPLES_DIR
+                      else os.path.join(out_dir, 'samples'))
+            for n in sorted(os.listdir(samples)):
+                jobs.append({'System': s['Name'], 'Kind': 'extra', 'From': os.path.join(samples, n), 'To': os.path.join(to_dir, n),
+                             'Size': os.path.getsize(os.path.join(samples, n))})
 
     # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
     listed = {}
@@ -571,9 +642,10 @@ def run(a):
         if not g:
             continue
         new = sum(1 for j in todo if j['System'] == s['Name'])
-        games = sum(1 for j in g if j['Kind'] != 'art')
+        games = sum(1 for j in g if j['Kind'] not in ('art', 'extra'))
         art = sum(1 for j in g if j['Kind'] == 'art')
-        pics = f', {art} pictures' if art else ''
+        extra = sum(1 for j in g if j['Kind'] == 'extra')
+        pics = (f', {art} pictures' if art else '') + (f', {extra} sound samples' if extra else '')
         say(f"  {s['Name']:<5} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
     say(f'  needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
@@ -592,7 +664,7 @@ def run(a):
             say(f'  {i} of {len(todo)}...')
         try:
             C.mkdir(os.path.dirname(j['To']))
-            if j['Kind'] in ('copy', 'art'):
+            if j['Kind'] in ('copy', 'art', 'extra'):
                 shutil.copyfile(j['From'], j['To'])
             elif j['Kind'] == 'unzip':
                 if not j['From'].lower().endswith('.zip'):
@@ -627,10 +699,26 @@ def run(a):
         # one playlist per system: every game that is now on the destination
         root = a.retroarch_path or dest
         for s in layout:
-            items = [(ra_path(root, os.path.relpath(j['To'], dest)), os.path.splitext(leaf(j['From']))[0])
-                     for j in jobs if j['System'] == s['Name'] and j['Kind'] != 'art' and os.path.exists(j['To'])]
+            items = [(ra_path(root, os.path.relpath(j['To'], dest)), label_of(s, j['From'], titles))
+                     for j in jobs if j['System'] == s['Name'] and j['Kind'] not in ('art', 'extra') and os.path.exists(j['To'])
+                     and not (s.get('Arcade') and titles.get(os.path.splitext(leaf(j['From']))[0].lower(), ('', ''))[1] == 'BIOS')]
             if items:
                 write_playlist(os.path.join(dest, 'playlists', s['Playlist'] + '.lpl'), s['Playlist'], sorted(items, key=lambda i: i[1].upper()),
                                ra_path(root, 'roms/' + s['Playlist']))
                 say(f"  playlist: {s['Playlist']}.lpl ({len(items)} games)")
+    # Onion shows arcade games by their short names (sf2) unless a miyoogamelist.xml gives the full ones
+    if a.device == 'Onion':
+        for s in layout:
+            if s.get('Arcade'):
+                g = [j for j in jobs if j['System'] == s['Name'] and j['Kind'] == 'copy' and os.path.exists(j['To'])]
+                if g:
+                    write_miyoo_gamelist(os.path.dirname(g[0]['To']), g, titles)
+    if any(s.get('Arcade') for s in layout) and any(j['System'] == 'MAME' for j in jobs):
+        if a.device == 'Batocera':
+            say('  Batocera: its "mame" system starts current MAME by default. Set MAME 2003-Plus for it once: '
+                'Game settings -> Per system advanced configuration -> Arcade (MAME) -> Emulator: libretro/mame078plus.')
+        elif a.device == 'RetroPie':
+            say('  RetroPie: install lr-mame2003-plus and pick it as the default emulator for mame-libretro (press a key while a game starts).')
+        elif a.device == 'RetroArch':
+            say('  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.')
     return 1 if failed else 0
