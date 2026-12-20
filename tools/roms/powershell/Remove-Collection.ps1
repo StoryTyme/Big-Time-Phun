@@ -37,7 +37,7 @@
 
 .PARAMETER Only
     Wipe only these systems' folders: NES, SNES, GB, GBC, GBA,
-    MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, LYNX, A2600, GG, C64, PS1, PS2, PSP, SAT, DC, PCECD, ARCADE. Default: every system folder made by these scripts.
+    MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, LYNX, A2600, GG, C64, VB, NGP, PS1, PS2, PSP, SAT, DC, PCECD, ARCADE. Default: every system folder made by these scripts.
 
 .PARAMETER Plan
     Only show what would be deleted.
@@ -70,7 +70,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 if (-not $Target) { $Target = $CuratedRoot }
 $Target = [IO.Path]::GetFullPath($Target).TrimEnd('\')
-$Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
+$Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if (-not $Folders.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Folders.Keys -join ', ')" } }
 if (-not (Test-Path -LiteralPath $Target)) { Write-Host "Nothing to wipe: $Target does not exist."; return }

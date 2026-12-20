@@ -9,7 +9,7 @@
     Reads a collection laid out like D:\Curated ROMs (one folder per system:
     NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
     Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear,
-    Commodore 64, PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Arcade) and writes it to
+    Commodore 64, Virtual Boy, Neo Geo Pocket, PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Arcade) and writes it to
     -Destination in the layout of -Device. Systems not built yet are skipped.
 
     Arcade (built by Clean-Arcade.ps1): FinalBurn Neo games to Onion's Roms\FBNEO, RetroArch's
@@ -24,7 +24,8 @@
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
             Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic),
             Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\GG (Game Gear), Roms\COMMODORE
-            (Commodore 64), Roms\FBNEO and Roms\ARCADE (arcade), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
+            (Commodore 64), Roms\VB (Virtual Boy), Roms\NGP (Neo Geo Pocket),
+            Roms\FBNEO and Roms\ARCADE (arcade), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
             syscard3.pce in BIOS). ROMs stay zipped: Onion's emulators read .zip. Cover
             art goes to Roms\<system>\Imgs\<game>.png, where Onion shows it.
             PlayStation games are unpacked (see DISC GAMES). Nintendo 64,
@@ -125,7 +126,7 @@
 
 .PARAMETER Only
     Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600),
-    GG (Game Gear), C64 (Commodore 64), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
+    GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
     FBNEO and MAME (the arcade's two emulators). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
@@ -248,6 +249,10 @@ $Layout = @(
        Playlist = 'Sega - Game Gear'; RetroPie = 'gamegear'; Batocera = 'gamegear' }
     @{ Name = 'C64';  Source = 'Commodore 64';     Onion = 'Roms\COMMODORE';  Pocket = $null
        Playlist = 'Commodore - 64'; RetroPie = 'c64'; Batocera = 'c64' }
+    @{ Name = 'VB';   Source = 'Virtual Boy';      Onion = 'Roms\VB';         Pocket = $null
+       Playlist = 'Nintendo - Virtual Boy'; RetroPie = 'virtualboy'; Batocera = 'virtualboy' }
+    @{ Name = 'NGP';  Source = 'Neo Geo Pocket';   Onion = 'Roms\NGP';        Pocket = $null
+       Playlist = 'SNK - Neo Geo Pocket Color'; RetroPie = 'ngpc'; Batocera = 'ngpc' }
     @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null; Disc = $true
        Playlist = 'Sony - PlayStation'; RetroPie = 'psx'; Batocera = 'psx' }
     @{ Name = 'PS2';  Source = 'PlayStation 2';    Onion = $null;             Pocket = $null; Disc = $true
@@ -282,7 +287,7 @@ function Get-Target ($Sys) {
         default { return $Sys[$Device] }
     }
 }
-$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$'
+$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$'
 $AllLayout = $Layout   # every system (Generic names folders for all of them)
 
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -306,7 +311,8 @@ $Aliases = @{
     N64 = @('n64', 'nintendo 64'); PCE = @('tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'); SGX = @('sgx', 'sgfx', 'supergrafx')
     WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); LYNX = @('lynx', 'atari lynx')
     A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); GG = @('gg', 'gamegear', 'game gear', 'sega game gear')
-    C64 = @('c64', 'commodore', 'commodore 64', 'commodore64', 'vice'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
+    C64 = @('c64', 'commodore', 'commodore 64', 'commodore64', 'vice'); VB = @('vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy')
+    NGP = @('ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
     PSP = @('psp', 'playstation portable'); SAT = @('saturn', 'sega saturn', 'ss'); DC = @('dc', 'dreamcast', 'sega dreamcast')
     PCECD = @('pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd')
     FBNEO = @('fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo')

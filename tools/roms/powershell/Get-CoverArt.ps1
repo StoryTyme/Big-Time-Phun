@@ -19,7 +19,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), PCECD (TurboGrafx-CD),
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD),
     FBNEO and MAME (the arcade's two emulator folders). Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
@@ -84,6 +84,8 @@ $Systems = @(
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Repos = @('Atari_-_Lynx'); Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Repos = @('Atari_-_2600'); Dats = @('Atari - Atari 2600 (Parent') }
     @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Repos = @('Sega_-_Game_Gear'); Dats = @('Sega - Game Gear (Parent') }
+    @{ Name = 'VB'; Folder = (Join-Path $CuratedRoot 'Virtual Boy'); Repos = @('Nintendo_-_Virtual_Boy'); Dats = @('Nintendo - Virtual Boy (Parent') }
+    @{ Name = 'NGP'; Folder = (Join-Path $CuratedRoot 'Neo Geo Pocket'); Repos = @('SNK_-_Neo_Geo_Pocket_Color', 'SNK_-_Neo_Geo_Pocket'); Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent') }
     @{ Name = 'C64'; Folder = (Join-Path $CuratedRoot 'Commodore 64'); Repos = @('Commodore_-_64'); Dats = @('Commodore - Commodore 64 (Parent') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Repos = @('Sony_-_PlayStation'); Dats = @('PlayStation (Redump)'); Discs = $true }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Repos = @('Sony_-_PlayStation_2'); Dats = @('PlayStation 2 (Redump)'); Discs = $true }

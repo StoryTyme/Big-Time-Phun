@@ -409,7 +409,7 @@ function Read-Sources ([string[]]$Roots, $NeededSizes) {
     $zips = 0
     foreach ($path in $todo) {
         $low = $path.ToLower()
-        if ($low.EndsWith('.rar')) {
+        if ($low.EndsWith('.rar') -or $low.EndsWith('.iso')) {   # (.iso: a ROM pack burned to disc)
             if ($low -match '\.part0*(\d+)\.rar$' -and $Matches[1] -ne '1') { continue }
             if (-not (Test-Path $SevenZip)) { Write-Warning "  ${path}: 7-Zip is needed to read it; skipped"; continue }
             $sub = Expand-ArcadeArchive $path

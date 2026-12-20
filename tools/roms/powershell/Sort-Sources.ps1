@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    WSC, NDS, LYNX, A2600, GG, C64, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
+    WSC, NDS, LYNX, A2600, GG, C64, VB, NGP, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -121,6 +121,8 @@ $Sys = [ordered]@{
     LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     A2600 = @{ Folder = 'Atari 2600';     Dats = @('Atari - Atari 2600 (Parent'); Ext = '^\.a26$' }
     GG   = @{ Folder = 'Game Gear';        Dats = @('Sega - Game Gear (Parent'); Ext = '^\.gg$' }
+    VB   = @{ Folder = 'Virtual Boy';      Dats = @('Nintendo - Virtual Boy (Parent'); Ext = '^\.vb$' }
+    NGP  = @{ Folder = 'Neo Geo Pocket';   Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Ext = '^\.(ngp|ngc|npc)$' }
     C64  = @{ Folder = 'Commodore 64';     Dats = @('Commodore - Commodore 64 (Parent'); Ext = '^\.crt$' }
     PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
@@ -276,7 +278,9 @@ function Add-Place ([string]$System, [string]$File, [string]$Rel, [string]$How) 
 function Join-Rel ([string]$A, [string]$B) { if ($A) { Join-Path $A $B } else { $B } }
 
 function Invoke-Folder ([string]$Root, [string]$RelBase) {
-    $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object { -not $_.FullName.StartsWith($Workspace + '\', [StringComparison]::OrdinalIgnoreCase) })
+    # (an archive unpacked into the workspace is sorted from there)
+    $outside = -not ($Root + '\').StartsWith($Workspace + '\', [StringComparison]::OrdinalIgnoreCase)
+    $files = @(Get-ChildItem -LiteralPath $Root -Recurse -File | Where-Object { -not $outside -or -not $_.FullName.StartsWith($Workspace + '\', [StringComparison]::OrdinalIgnoreCase) })
     $skipped = @($files | Where-Object { $_.BaseName -match $SkipNames -or @($_.FullName.Substring($Root.Length).Split('\') | Select-Object -SkipLast 1 | Where-Object { $_ -match $SkipNames }).Count })
     foreach ($f in $skipped) { $skippedNames.Add($f.FullName) }
     $files = @($files | Where-Object { $skipped -notcontains $_ })
@@ -313,19 +317,45 @@ function Invoke-Folder ([string]$Root, [string]$RelBase) {
                     }
                 }
             } elseif ($systems.Count -gt 1 -or $found.ContainsKey('archive') -or $setZip) {
-                if ($Plan) { Write-Host "  $($f.Name): holds $(($systems + @(if ($found.ContainsKey('archive')) { 'archives' })) -join ', '); would be unpacked and sorted" -ForegroundColor Gray; continue }
-                $dest = Join-Path $unpackRoot ([guid]::NewGuid().ToString('n').Substring(0, 8))
-                Write-Host "  unpacking $($f.Name) (it holds several games or systems)" -ForegroundColor Gray
-                & $SevenZip x $f.FullName "-o$dest" -y -bso0 -bsp0
-                if ($LASTEXITCODE) { $unknown.Add("$($f.FullName) (could not unpack)"); continue }
-                Invoke-Folder $dest (Join-Rel $RelBase ([IO.Path]::GetFileNameWithoutExtension($f.Name)))
+                Invoke-UnpackSort $f $RelBase @($systems + @(if ($found.ContainsKey('archive')) { 'archives' }))
             } else { $unknown.Add($f.FullName) }
             continue
         }
-        if ($ext -in '.iso', '.chd', '.cso') { $s, $how = Get-DiscFileSystem $f.FullName @() }
+        if ($ext -in '.iso', '.chd', '.cso') {
+            $s, $how = Get-DiscFileSystem $f.FullName @()
+            if (-not $s -and $ext -eq '.iso') {
+                # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive
+                # (7-Zip lists no checksums inside an .iso: told by its archives' names)
+                $packed = @(Get-IsoNames $f.FullName | Where-Object { $_ -match '(?i)\.(zip|7z|rar)$' })
+                if ($packed.Count -ge 5) {
+                    Invoke-UnpackSort $f $RelBase @("$($packed.Count) archives")
+                    continue
+                }
+            }
+        }
         else { $s, $how = Get-FileSystem $f.FullName }
         if ($s) { Add-Place $s $f.FullName $rel $how } else { $unknown.Add($f.FullName) }
     }
+}
+
+# The files in an .iso (names only), or none when 7-Zip can't read it
+function Get-IsoNames ([string]$File) {
+    if (-not (Test-Path $SevenZip)) { return }
+    $name = $null
+    foreach ($l in (& $SevenZip l -slt -ba $File)) {
+        if ($l.StartsWith('Path = ')) { $name = $l.Substring(7) }
+        elseif ($l.StartsWith('Folder = ') -and $name) { if ($l.Substring(9).Trim() -ne '+') { $name }; $name = $null }
+    }
+}
+
+# An archive (or ROM pack .iso) holding several games or systems: unpacked to the workspace and sorted
+function Invoke-UnpackSort ($f, [string]$RelBase, [string[]]$What) {
+    if ($Plan) { Write-Host "  $($f.Name): holds $($What -join ', '); would be unpacked and sorted" -ForegroundColor Gray; return }
+    $dest = Join-Path $unpackRoot ([guid]::NewGuid().ToString('n').Substring(0, 8))
+    Write-Host "  unpacking $($f.Name) (it holds several games or systems)" -ForegroundColor Gray
+    & $SevenZip x $f.FullName "-o$dest" -y -bso0 -bsp0
+    if ($LASTEXITCODE) { $unknown.Add("$($f.FullName) (could not unpack)"); return }
+    Invoke-Folder $dest (Join-Rel $RelBase ([IO.Path]::GetFileNameWithoutExtension($f.Name)))
 }
 
 foreach ($root in $roots) {

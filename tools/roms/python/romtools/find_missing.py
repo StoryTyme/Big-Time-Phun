@@ -34,6 +34,8 @@ SYSTEMS = [
     {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent'], 'Genres': ['Atari - Lynx']},
     {'Name': 'A2600', 'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Genres': ['Atari - 2600']},
     {'Name': 'GG', 'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Genres': ['Sega - Game Gear']},
+    {'Name': 'VB', 'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Genres': ['Nintendo - Virtual Boy']},
+    {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Genres': []},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},

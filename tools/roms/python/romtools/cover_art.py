@@ -37,6 +37,8 @@ SYSTEMS = [
     {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Repos': ['Atari_-_Lynx'], 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent']},
     {'Name': 'A2600', 'Folder': 'Atari 2600', 'Repos': ['Atari_-_2600'], 'Dats': ['Atari - Atari 2600 (Parent']},
     {'Name': 'GG', 'Folder': 'Game Gear', 'Repos': ['Sega_-_Game_Gear'], 'Dats': ['Sega - Game Gear (Parent']},
+    {'Name': 'VB', 'Folder': 'Virtual Boy', 'Repos': ['Nintendo_-_Virtual_Boy'], 'Dats': ['Nintendo - Virtual Boy (Parent']},
+    {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Repos': ['SNK_-_Neo_Geo_Pocket_Color', 'SNK_-_Neo_Geo_Pocket'], 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Repos': ['Commodore_-_64'], 'Dats': ['Commodore - Commodore 64 (Parent']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},

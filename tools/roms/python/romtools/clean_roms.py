@@ -72,9 +72,15 @@ SYSTEMS = [
     # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
     {'Name': 'C64', 'Kind': 'plain', 'Ext': '.crt', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Folder': 'Commodore 64', 'Genres': [],
      'Sources': _win(r'commodore-64-romset-us')},
+    # Virtual Boy: No-Intro's set (.vb)
+    {'Name': 'VB', 'Kind': 'plain', 'Ext': '.vb', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Folder': 'Virtual Boy', 'Genres': ['Nintendo - Virtual Boy'],
+     'Sources': []},
+    # Neo Geo Pocket: No-Intro's Color set, then the original's (.ngc / .ngp); the Color plays both
+    {'Name': 'NGP', 'Kind': 'plain', 'Ext': '.ngc', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Folder': 'Neo Geo Pocket',
+     'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'plain': ''}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'

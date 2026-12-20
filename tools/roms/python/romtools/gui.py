@@ -41,7 +41,7 @@ ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
-               'C64': 'Commodore 64', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
+               'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',

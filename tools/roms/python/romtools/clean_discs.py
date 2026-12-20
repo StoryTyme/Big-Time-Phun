@@ -5,6 +5,8 @@ Identifies discs by track checksums against the Redump databases (by name when t
 one version of each game (best region, latest revision, released before preproduction), and stores
 each game as one zip holding all its discs, with the .cue/.gdi rewritten to the new track names and
 an .m3u for multi-disc games. A game you only have as .chd (or, for PSP, .cso) stays as it is.
+Older .nrg / .mds / .ccd images are converted to .cue/.bin (disc_images.py). Emulator folders (holding an
+.exe/.dll), files under 2 MB, archives with no disc inside and boot/swap discs are skipped.
 
   plan  (default) writes tools/roms/reports/<system>.csv only
   copy  builds <target>/<system folder> (it must not exist yet)
@@ -21,6 +23,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import disc_images as DI
 from .common import I, say, warn
 from .clean_roms import COLUMNS, ext_of, leaf, left_out_now, rel_out, sort_key, stem, zip_entries
 
@@ -81,27 +84,59 @@ def walk(folder):
     return out
 
 
-def get_units(roots):
-    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso."""
+# A disc image is far bigger than this; smaller .bin/.img/.iso files are BIOS dumps, saves and the like
+MIN_DISC = 2 << 20
+# Archive members that make it a disc game (anything else, e.g. a video or a text guide, is not one)
+DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd)$', I)
+
+
+def emulator_dirs(files):
+    """Folders holding a program (.exe/.dll): an emulator bundled with a set, with its BIOS, saves and states.
+    {normcase(folder): folder as written}."""
+    return {os.path.normcase(os.path.dirname(f)): os.path.dirname(f) for f in files if re.search(r'\.(exe|dll)$', f, I)}
+
+
+def get_units(roots, quiet=False):
+    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso,
+    and .nrg / .mds / .ccd images (converted to .cue/.bin when the game is built)."""
     files = []
     for r in roots:
         if os.path.isdir(r):
             files += walk(r)
         elif os.path.exists(r):
             files.append(r)
+    emus = emulator_dirs(files)
+    if emus:
+        inside = lambda f: any(os.path.normcase(f).startswith(e + os.sep) for e in emus)
+        if not quiet:
+            for e in sorted(emus):
+                say(f'  skipped {emus[e]}: an emulator (its BIOS, saves and states are not games)')
+        files = [f for f in files if not inside(f)]
     used = set()
     units = []
+    have = {os.path.normcase(f) for f in files}
     for f in files:
         if not re.search(r'\.(cue|gdi)$', f, I):
             continue
         tracks = descriptor_files(f)
         missing = [t for t in tracks if not os.path.exists(t)]
         if missing:
-            warn(f'  {leaf(f)}: missing {leaf(missing[0])}; skipped')
+            # (a CloneCD image beside it, as often shipped with a .cue naming another file, is used instead)
+            if os.path.normcase(os.path.splitext(f)[0] + '.ccd') not in have and not quiet:
+                warn(f'  {leaf(f)}: missing {leaf(missing[0])}; skipped')
             continue
         used.add(os.path.normcase(f))
         used |= {os.path.normcase(t) for t in tracks}
         units.append({'Kind': 'set', 'Path': f, 'Files': [f] + tracks})
+    for f in files:
+        if DI.IMAGE_EXT.search(f):
+            comp = DI.companions(f)
+            if any(os.path.normcase(x) in used for x in comp):
+                used.add(os.path.normcase(f))   # the same disc, already read through its .cue
+                continue
+            used.add(os.path.normcase(f))
+            used |= {os.path.normcase(x) for x in comp}
+            units.append({'Kind': 'image', 'Path': f, 'Files': [f] + comp})
     for f in files:
         if os.path.normcase(f) in used:
             continue
@@ -114,8 +149,88 @@ def get_units(roots):
         elif e in ('.chd', '.cso'):
             units.append({'Kind': 'chd', 'Path': f, 'Files': [f]})
         elif re.match(r'^\.(iso|bin|img)$', e):
+            if os.path.getsize(f) < MIN_DISC:
+                if not quiet:
+                    say(f'  skipped {f}: too small for a disc (a BIOS or save file)')
+                continue
             units.append({'Kind': 'single', 'Path': f, 'Files': [f]})
     return units
+
+
+# ------------------------------------------------------------------ looser name matching
+# Old sets name games their own way: "Batman Forever" for Redump's "Batman Forever - The Arcade Game", "OutRun" for
+# "Sega Ages - OutRun", "House of the Dead" for "House of the Dead, The", "Discworld 2" for "Discworld II - ...".
+ROMAN = {'i': '1', 'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'x': '10'}
+
+
+def words_of(title):
+    """A title's words in lower case: '&' as 'and', no leading or trailing 'the', Roman numerals as digits."""
+    w = re.findall(r'[a-z0-9]+', re.sub(r"'", '', title.replace('&', ' and ').lower()))
+    if w[:1] == ['the']:
+        w = w[1:]
+    if w[-1:] == ['the']:
+        w = w[:-1]
+    return [ROMAN.get(x, x) if n else x for n, x in enumerate(w)]   # (not the first word: "X-Men", "I.Q.")
+
+
+def loose_keys(db):
+    """Built once per database: each title's words, and the words of each part between ' - '."""
+    if 'Loose' not in db:
+        by_title = {}
+        for e in db['All']:
+            by_title.setdefault(e['Title'], []).append(e)
+        db['Loose'] = [(t, words_of(t), [words_of(p) for p in re.split(r'\s+-\s+', t)], es) for t, es in by_title.items()]
+    return db['Loose']
+
+
+def loose_match(db, name):
+    """Redump entries for a set's own title when the exact title isn't there: a title differing only in 'The' and
+    numerals, then one with the name as a part between ' - ', then the same with spaces ignored, then a single title
+    starting with it (also a plural), then a single title holding all its words in order. None when it stays unclear."""
+    want = words_of(name)
+    if not want:
+        return None
+    rows = loose_keys(db)
+    joined = ''.join(want)
+    for test in (lambda r: r[1] == want, lambda r: want in r[2],
+                 lambda r: ''.join(r[1]) == joined or any(''.join(p) == joined for p in r[2])):   # "Afterburner" / "After Burner"
+        hit = [e for r in rows if test(r) for e in r[3]]
+        if hit:
+            return hit
+    if len(''.join(want)) < 6:
+        return None
+
+    def starts(words):
+        return words[:len(want)] == want or (words[:len(want) - 1] == want[:-1] and len(words) >= len(want)
+                                             and words[len(want) - 1] == want[-1] + 's')
+
+    def in_order(words):
+        i = 0
+        for w in words:
+            if i < len(want) and w == want[i]:
+                i += 1
+        return i == len(want) and words[:1] == want[:1]
+    for test in (starts, in_order):
+        titles = [r for r in rows if test(r[1])]
+        if len(titles) == 1:
+            return titles[0][3]
+    return None
+
+
+# Discs that aren't games: boot and swap discs for playing copies on a real console
+BOOT_DISC = re.compile(r'(\bboot\b|system dis[ck]|swap ?(dis[ck]|trick)|\bswap\b)', I)
+
+# Region tags in set names that aren't No-Intro/Redump style: (US), (EUR), (JAP)...
+SHORT_REGIONS = [(re.compile(r'\((?:US|USA|U|NTSC-U)\)', I), 'usa'), (re.compile(r'\((?:EUR?|E|PAL)\)', I), 'europe'),
+                 (re.compile(r'\((?:JAP|JPN|JP|J|NTSC-J)\)', I), 'japan')]
+
+
+def region_hint(name):
+    """The region a set's own name gives, in lower case ('usa', 'europe', 'japan'), or ''."""
+    for rx, r in SHORT_REGIONS:
+        if rx.search(name):
+            return r
+    return ''
 
 
 class Run:
@@ -189,8 +304,8 @@ class Run:
         """Which Redump entry a unit is: by track checksums (most matching tracks wins), else by name."""
         if unit['Kind'] == 'archive':
             sums = [f'{c}:{s}' for _, s, c in self.archive_list(unit['Path'])]
-        elif unit['Kind'] == 'chd':
-            sums = []
+        elif unit['Kind'] in ('chd', 'image'):
+            sums = []   # (an .nrg/.mds/.ccd is checked by name: its tracks are only known once converted)
         else:
             sums = [f'{file_crc(f)}:{os.path.getsize(f)}' for f in unit['Files']]
         score = {}
@@ -202,11 +317,16 @@ class Run:
             return next(e for e in db['All'] if e['Name'] == best), 'checksum'
         # by name: same title, then the same region and disc
         base = stem(unit['Path'])
-        cands = db['ByKey'].get(C.to_key(re.sub(r'\s*\(.*$', '', base)))
+        cands = db['ByKey'].get(C.to_key(re.sub(r'\s*\(.*$', '', base))) or loose_match(db, re.sub(r'\s*\(.*$', '', base))
         if cands:
             md = re.search(r'\(Disc (\d+)\)', base)
             disc = int(md.group(1)) if md else 0
-            pick = sorted(cands, key=lambda e: (e['Disc'] != disc, ', '.join(e['Regions']).lower() not in base.lower(), sort_key(e['Name'])))[0]
+            hint = region_hint(base)
+            fits = lambda e: (', '.join(e['Regions']).lower() in base.lower()) or (hint and hint in [r.lower() for r in e['Regions']])
+            if hint and not any(fits(e) for e in cands):
+                return None, 'unknown'   # (the set says another region than Redump has: not the release Redump lists)
+            pick = sorted(cands, key=lambda e: (e['Disc'] != disc and not (disc == 0 and e['Disc'] == 1), not fits(e),
+                                                e['Category'].lower() == 'preproduction', sort_key(e['Name'])))[0]
             return pick, 'name'
         return None, 'unknown'
 
@@ -238,6 +358,15 @@ class Run:
         for i, u in enumerate(units, 1):
             if i % 25 == 0:
                 say(f'  identifying {i} of {len(units)}...')
+            if u['Kind'] == 'archive':
+                try:
+                    members = [n for n, _, _ in self.archive_list(u['Path'])]
+                except Exception:
+                    members = None
+                if members is not None and not any(DISC_MEMBER.search(n) for n in members):
+                    report.append({'Join': '', 'Action': 'dropped', 'Reason': 'no disc image inside (not a game)', 'Source': u['Path'],
+                                   'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
+                    continue
             try:
                 e, how = self.find_entry(db, u)
             except Exception as ex:
@@ -263,6 +392,9 @@ class Run:
             ok = []
             for c in lst:
                 e, title = c['Entry'], title_of(c)
+                if not e and BOOT_DISC.search(c['Unit']['Path']):
+                    drop(c, 'not a game (a boot or swap disc for a real console)')
+                    continue
                 if e and e['Category'].lower() not in ('games', 'educational', 'preproduction'):
                     drop(c, f"not a game ({e['Category']})")
                     continue
@@ -418,8 +550,10 @@ class Run:
             C.write_csv(folder_report, [{k: r.get(k, '') for k in COLUMNS} for r in rows], COLUMNS)
 
     def disc_files(self, c, dest, work):
-        """Puts one disc's files in dest, named after it (descriptor rewritten to match). Returns the file to load."""
+        """Puts a unit's discs in dest, named after the game (descriptors rewritten to match). Returns the files to load:
+        one per disc (an archive can hold several, e.g. DISK1.nrg ... DISK4.nrg)."""
         unit = c['Unit']
+        units = [unit]
         if unit['Kind'] == 'archive':
             x = os.path.join(work, 'x' + uuid.uuid4().hex[:6])
             if unit['Path'].lower().endswith('.zip') and not C.seven_zip():
@@ -427,19 +561,28 @@ class Run:
                     z.extractall(x)
             elif subprocess.run([self.seven(), 'x', unit['Path'], f'-o{x}', '-y', '-bso0', '-bsp0']).returncode:
                 raise RuntimeError(f"7-Zip could not unpack {leaf(unit['Path'])}")
-            inner = sorted([u for u in get_units([x]) if u['Kind'] != 'archive'], key=lambda u: u['Kind'] != 'set')
+            inner = [u for u in get_units([x], quiet=True) if u['Kind'] != 'archive']
+            inner = [u for u in inner if u['Kind'] in ('set', 'image')] or inner
             if not inner:
                 raise RuntimeError(f"no disc image inside {leaf(unit['Path'])}")
-            unit = inner[0]
+            units = sorted(inner, key=lambda u: [int(p) if p.isdigit() else p.lower() for p in re.split(r'(\d+)', u['Path'])])
+        if len(units) == 1:
+            return [self.one_disc(units[0], c['Base'], dest)]
+        return [self.one_disc(u, f"{c['Game']} (Disc {i})", dest) for i, u in enumerate(units, 1)]
+
+    def one_disc(self, unit, base, dest):
+        """One disc's files into dest as base.<ext> (a .cue/.gdi set's tracks renamed, an .nrg/.mds/.ccd converted)."""
+        if unit['Kind'] == 'image':
+            return DI.convert(unit['Path'], dest, base, say)
         first = unit['Files'][0]
         if unit['Kind'] != 'set':
-            name = c['Base'] + ext_of(first).lower()
+            name = base + ext_of(first).lower()
             shutil.copyfile(first, os.path.join(dest, name))
             return name
         tracks = unit['Files'][1:]
         mapping = {}
         for t, f in enumerate(tracks, 1):
-            new = c['Base'] + ext_of(f) if len(tracks) == 1 else f"{c['Base']} (Track {t:02d}){ext_of(f)}"
+            new = base + ext_of(f) if len(tracks) == 1 else f"{base} (Track {t:02d}){ext_of(f)}"
             mapping[leaf(f)] = new
             shutil.copyfile(f, os.path.join(dest, new))
         with open(first, encoding='utf-8-sig', errors='surrogateescape', newline='') as f:
@@ -449,7 +592,7 @@ class Run:
             lead = r'(^\s*\d+\s+\d+\s+\d+\s+\d+\s+)' if gdi else r'(^\s*FILE\s+)'
             pat = lead + '(?:"' + re.escape(old) + '"|' + re.escape(old) + r')(?=\s)'
             text = re.sub(pat, lambda m, new=new: m.group(1) + '"' + new + '"', text, flags=re.M | (0 if gdi else I))
-        name = c['Base'] + ext_of(first).lower()
+        name = base + ext_of(first).lower()
         with open(os.path.join(dest, name), 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
             f.write(text)
         return name
@@ -460,7 +603,7 @@ class Run:
         pack = os.path.join(work, 'pack')
         C.mkdir(pack)
         try:
-            load = [self.disc_files(c, pack, work) for c in discs]
+            load = [n for c in discs for n in self.disc_files(c, pack, work)]
             if len(load) > 1:
                 with open(os.path.join(pack, stem(zip_path) + '.m3u'), 'w', encoding='utf-8', newline='') as f:
                     f.write(''.join(n + os.linesep for n in load))

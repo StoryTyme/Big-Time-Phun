@@ -35,6 +35,8 @@ SYS = {
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
     'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
     'GG': {'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Ext': r'^\.gg$'},
+    'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
+    'NGP': {'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Ext': r'^\.(ngp|ngc|npc)$'},
     'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},
     'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
@@ -206,9 +208,10 @@ class Sorter:
 
     def folder(self, root, rel_base):
         files = []
+        outside = not C.under(root, self.workspace)   # (an archive unpacked into the workspace is sorted from there)
         for r, dirs, fs in os.walk(root):
             dirs.sort(key=str.upper)
-            if C.under(r, self.workspace):
+            if outside and C.under(r, self.workspace):
                 dirs[:] = []
                 continue
             files += [os.path.join(r, f) for f in sorted(fs, key=str.upper)]
@@ -269,28 +272,55 @@ class Sorter:
                             if os.path.dirname(part) == os.path.dirname(f) and part != f and re.match('^' + re.escape(stem_) + r'\.part0*\d+\.rar$', leaf(part), re.I):
                                 self.place(systems[0], part, os.path.join(os.path.dirname(rel), leaf(part)), 'archive part')
                 elif len(systems) > 1 or 'archive' in found or set_zip:
-                    if self.a.plan:
-                        what = systems + (['archives'] if 'archive' in found else [])
-                        say(f"  {leaf(f)}: holds {', '.join(what)}; would be unpacked and sorted")
-                        continue
-                    dest = os.path.join(self.unpack_root, uuid.uuid4().hex[:8])
-                    say(f'  unpacking {leaf(f)} (it holds several games or systems)')
-                    seven = C.seven_zip()
-                    if not seven or subprocess.run([seven, 'x', f, f'-o{dest}', '-y', '-bso0', '-bsp0']).returncode:
-                        self.unknown.append(f'{f} (could not unpack)')
-                        continue
-                    self.folder(dest, os.path.join(rel_base, os.path.splitext(leaf(f))[0]))
+                    self.unpack_and_sort(f, rel_base, systems + (['archives'] if 'archive' in found else []))
                 else:
                     self.unknown.append(f)
                 continue
             if ext in ('.iso', '.chd', '.cso'):
                 s, how = self.disc_system(f, [])
+                if not s and ext == '.iso':
+                    # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive
+                    # (7-Zip lists no checksums inside an .iso: told by its archives' names)
+                    packed = [x for x in self.iso_names(f) if re.search(r'\.(zip|7z|rar)$', x, re.I)]
+                    if len(packed) >= 5:
+                        self.unpack_and_sort(f, rel_base, [f'{len(packed)} archives'])
+                        continue
             else:
                 s, how = self.file_system(f)
             if s:
                 self.place(s, f, rel, how)
             else:
                 self.unknown.append(f)
+
+
+    def iso_names(self, path):
+        """The files in an .iso (names only), or [] when 7-Zip can't read it."""
+        seven = C.seven_zip()
+        if not seven:
+            return []
+        r = subprocess.run([seven, 'l', '-slt', '-ba', path], capture_output=True, text=True, errors='replace')
+        out, name = [], None
+        for line in r.stdout.splitlines():
+            if line.startswith('Path = '):
+                name = line[7:]
+            elif line.startswith('Folder = ') and name:
+                if line[9:].strip() != '+':
+                    out.append(name)
+                name = None
+        return out
+
+    def unpack_and_sort(self, f, rel_base, what):
+        """An archive (or ROM pack .iso) holding several games or systems: unpacked to the workspace and sorted."""
+        if self.a.plan:
+            say(f"  {leaf(f)}: holds {', '.join(what)}; would be unpacked and sorted")
+            return
+        dest = os.path.join(self.unpack_root, uuid.uuid4().hex[:8])
+        say(f'  unpacking {leaf(f)} (it holds several games or systems)')
+        seven = C.seven_zip()
+        if not seven or subprocess.run([seven, 'x', f, f'-o{dest}', '-y', '-bso0', '-bsp0']).returncode:
+            self.unknown.append(f'{f} (could not unpack)')
+            return
+        self.folder(dest, os.path.join(rel_base, os.path.splitext(leaf(f))[0]))
 
 
 def add_parser(sub):

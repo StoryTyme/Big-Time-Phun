@@ -54,7 +54,7 @@
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS,
-    LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64 cartridges), ARCADE
+    LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64 cartridges), VB (Virtual Boy), NGP (Neo Geo Pocket), ARCADE
     (built by Clean-Arcade.ps1: FinalBurn Neo and MAME 2003-Plus).
     Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD).
 
@@ -331,7 +331,7 @@ if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
 $Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $all = @($Cart.Keys) + @($Disc.Keys) + @('ARCADE')   # ARCADE: built by Clean-Arcade.ps1 into Arcade\FBNeo and Arcade\MAME 2003-Plus
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })

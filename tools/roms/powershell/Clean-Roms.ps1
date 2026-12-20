@@ -45,7 +45,8 @@
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
     WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear),
-    C64 (Commodore 64 cartridges). Default: all.
+    C64 (Commodore 64 cartridges), VB (Virtual Boy),
+    NGP (Neo Geo Pocket and Pocket Color). Default: all.
     Example: -Only NES,SNES
     Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
     step for every system at once, use Update-Collection.ps1.
@@ -275,6 +276,12 @@ $Systems = @(
     # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
     @{ Name = 'C64'; Kind = 'plain'; Ext = '.crt'; Dats = @('Commodore - Commodore 64 (Parent'); Out = (Join-Path $CuratedRoot 'Commodore 64'); Genres = @()
        Sources = @(Join-SetsPath 'commodore-64-romset-us') }
+    # Virtual Boy: No-Intro's set (.vb)
+    @{ Name = 'VB'; Kind = 'plain'; Ext = '.vb'; Dats = @('Nintendo - Virtual Boy (Parent'); Out = (Join-Path $CuratedRoot 'Virtual Boy'); Genres = @('Nintendo - Virtual Boy')
+       Sources = @() }
+    # Neo Geo Pocket: No-Intro's Color set, then the original's (.ngc / .ngp); the Color plays both
+    @{ Name = 'NGP'; Kind = 'plain'; Ext = '.ngc'; Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Out = (Join-Path $CuratedRoot 'Neo Geo Pocket'); Genres = @('SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket')
+       Sources = @() }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
@@ -668,7 +675,7 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = '' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'

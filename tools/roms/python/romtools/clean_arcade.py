@@ -64,7 +64,7 @@ _REGIONS = {'us': 'USA', 'usa': 'USA', 'america': 'USA', 'world': 'World', 'japa
             'euro': 'Europe', 'europe': 'Europe', 'uk': 'Europe', 'germany': 'Europe', 'france': 'Europe', 'italy': 'Europe',
             'spain': 'Europe', 'asia': 'Asia', 'korea': 'Korea', 'taiwan': 'Taiwan', 'hispanic': 'Other', 'brazil': 'Other',
             'china': 'China', 'hong kong': 'Asia'}
-ARCHIVES = re.compile(r'\.(rar|7z)$', I)
+ARCHIVES = re.compile(r'\.(rar|7z|iso)$', I)
 # Program packages that come with some MAME packs (emulator builds, installers): never unpacked or read.
 # Anti-virus software may flag old builds; the tools never run anything from your sets either way.
 PROGRAMS = ['*Ejecutables*', '*Executables*', '*Emulator*', '*Binaries*', '*.exe*', '*_bin_*', '*bin_vc*', '*setup*', '*install*', '*.7z.zip']
@@ -208,7 +208,7 @@ def _seven_list(seven, path):
 
 
 def _unpack(seven, src):
-    """A .rar/.7z of zips, unpacked to the workspace once (zips and 7z files only); kept for the next run."""
+    """A .rar/.iso of zips, unpacked to the workspace once (zips and 7z files only); kept for the next run."""
     name = re.sub(r'\.part\d+$', '', os.path.splitext(os.path.basename(src))[0], flags=I)
     ident = __import__('hashlib').md5(src.lower().encode('utf-8')).hexdigest()[:6]
     dest = os.path.join(C.WORK_ROOT, 'arcade', f'{name}-{ident}')   # told apart by path: two sets may share a name
@@ -246,7 +246,7 @@ def read_sources(roots, needed_sizes):
     zips = 0
     for path in todo:
         low = path.lower()
-        if ARCHIVES.search(low) and low.endswith('.rar'):
+        if ARCHIVES.search(low) and low.endswith(('.rar', '.iso')):   # (.iso: a ROM pack burned to disc)
             m = re.search(r'\.part0*(\d+)\.rar$', low)
             if m and m.group(1) != '1':
                 continue

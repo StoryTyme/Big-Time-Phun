@@ -7,7 +7,7 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
          files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
 Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
-Commodore 64 cartridges to Roms/COMMODORE and TurboGrafx-CD to Roms/PCECD; the Pocket takes Game Gear in Assets/gg/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Atari 2600 (its core
+Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD; the Pocket takes Game Gear in Assets/gg/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Virtual Boy, Neo Geo Pocket, Atari 2600 (its core
 picks the bank switching from the file extension) or TurboGrafx-CD.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
@@ -87,6 +87,10 @@ LAYOUT = [
      'Playlist': 'Sega - Game Gear', 'RetroPie': 'gamegear', 'Batocera': 'gamegear'},
     {'Name': 'C64', 'Source': 'Commodore 64', 'Onion': 'Roms/COMMODORE', 'Pocket': None,
      'Playlist': 'Commodore - 64', 'RetroPie': 'c64', 'Batocera': 'c64'},
+    {'Name': 'VB', 'Source': 'Virtual Boy', 'Onion': 'Roms/VB', 'Pocket': None,
+     'Playlist': 'Nintendo - Virtual Boy', 'RetroPie': 'virtualboy', 'Batocera': 'virtualboy'},
+    {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': None,
+     'Playlist': 'SNK - Neo Geo Pocket Color', 'RetroPie': 'ngpc', 'Batocera': 'ngpc'},
     {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
      'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
     {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None, 'Disc': True,
@@ -96,7 +100,8 @@ LAYOUT = [
     {'Name': 'SAT', 'Source': 'Saturn', 'Onion': None, 'Pocket': None, 'Disc': True,
      'Playlist': 'Sega - Saturn', 'RetroPie': 'saturn', 'Batocera': 'saturn'},
     {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None, 'Disc': True,
-     'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},    {'Name': 'PCECD', 'Source': 'TurboGrafx-CD', 'Onion': 'Roms/PCECD', 'Pocket': None, 'Disc': True,
+     'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},
+    {'Name': 'PCECD', 'Source': 'TurboGrafx-CD', 'Onion': 'Roms/PCECD', 'Pocket': None, 'Disc': True,
      'Playlist': 'NEC - PC Engine CD - TurboGrafx-CD', 'RetroPie': 'pcengine', 'Batocera': 'pcenginecd'},
     # arcade (built by clean-arcade): one folder per emulator. Zips keep MAME's short names; never unzipped.
     {'Name': 'FBNEO', 'Source': 'Arcade/FBNeo', 'Onion': 'Roms/FBNEO', 'Pocket': None, 'Arcade': True,
@@ -117,7 +122,8 @@ ALIASES = {
     'N64': ['n64', 'nintendo 64'], 'PCE': ['tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'], 'SGX': ['sgx', 'sgfx', 'supergrafx'],
     'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], 'LYNX': ['lynx', 'atari lynx'],
     'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'GG': ['gg', 'gamegear', 'game gear', 'sega game gear'],
-    'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
+    'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'VB': ['vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy'],
+    'NGP': ['ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
     'PSP': ['psp', 'playstation portable'], 'SAT': ['saturn', 'sega saturn', 'ss'], 'DC': ['dc', 'dreamcast', 'sega dreamcast'],
     'PCECD': ['pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'],
     'FBNEO': ['fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo'],
@@ -346,7 +352,7 @@ def describe(prof, layout):
     out.append('  Disc games: ' + ('.chd per disc' if prof['Discs'] == 'chd' else 'a folder per game (.cue/.bin)'))
     out.append('  Box art: ' + (f"<system folder>/{prof['Art']}/<game>.png" if prof.get('Art') else 'none (no picture folders found; most front ends fetch their own)'))
     return out
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$', re.I)
 
 
 def sega_at(b, at):
