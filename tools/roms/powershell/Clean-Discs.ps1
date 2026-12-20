@@ -121,6 +121,12 @@
 .PARAMETER DropSports
     Leave out sports games (by title words). Arcade and character sports stay.
 
+.PARAMETER DropHardware
+    Leave out games that need an accessory to play: a light gun (Zapper, Super
+    Scope, Menacer), Power Pad, R.O.B., microphone, camera, buzzers, piano
+    keyboard or guitar grip. Light-gun games that also play with a controller
+    (Operation Wolf, T2 - The Arcade Game) stay.
+
 .PARAMETER DropMultiPacks
     Accepted so the same switches work on every script (it applies to
     cartridge multi-game carts).
@@ -186,7 +192,7 @@ param(
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropPrototypes, [switch]$DropUnlicensed,
     [switch]$DropHomebrew, [switch]$NoZip,   # accepted for the other scripts; nothing to do for discs
-    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
+    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,

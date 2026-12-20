@@ -177,7 +177,7 @@
 .PARAMETER DropBoard
     Leave out board, card and casino games. The other category switches work
     the same way: -DropPuzzle, -DropQuiz, -DropRacing, -DropEducational,
-    -DropSports. -DropAll is all of them plus -DropMultiPacks.
+    -DropSports, -DropHardware. -DropAll is all of them plus -DropMultiPacks.
 
 .PARAMETER DropPuzzle
     Leave out puzzle games.
@@ -193,6 +193,12 @@
 
 .PARAMETER DropSports
     Leave out sports games (arcade and character sports stay).
+
+.PARAMETER DropHardware
+    Leave out games that need an accessory to play: a light gun (Zapper, Super
+    Scope, Menacer), Power Pad, R.O.B., microphone, camera, buzzers, piano
+    keyboard or guitar grip. Light-gun games that also play with a controller
+    (Operation Wolf, T2 - The Arcade Game) stay.
 
 .PARAMETER DropMultiPacks
     Leave out multi-game carts when you have each game on its own.
@@ -270,7 +276,7 @@ param(
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
-    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
+    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$NoZip,

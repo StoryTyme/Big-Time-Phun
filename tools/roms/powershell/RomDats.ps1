@@ -453,6 +453,21 @@ $Categories = [ordered]@{
                          # filed under Sports, but not sports games
                          'Paperboy', "Toobin'", 'Pirates!', 'Jet Grind Radio', 'Over the Hedge', 'Metro-Cross', 'Rollergames'
                      ) -join '|') + ')' }
+    # Games that need an accessory to play. Titles count whatever the genre (Gyromite is filed under Action);
+    # light-gun games that play on a controller stay
+    Hardware    = @{ Genres = @('Lightgun Shooter')
+                     Tags   = @('zapper', 'light gun', 'lightgun', 'power pad')
+                     Titles = '(?<!\w)(' + ((@(
+                         'Duck Hunt', "Hogan's Alley", 'Wild Gunman', 'Gumshoe', 'Freedom Force', 'Mechanized Attack',
+                         'Shooting Range', 'To the Earth', 'Gotcha! - The Sport!', 'Baby Boomer', 'Space Shadow', 'Crime Busters',
+                         "Barker Bill's Trick Shooting", 'Super Scope 6', 'Battle Clash', 'Metal Combat', "Yoshi's Safari", 'X-Zone',
+                         'Bazooka Blitzkrieg', 'Menacer', 'Gyromite', 'Stack-Up', 'Robot Gyro', 'Robot Block',
+                         'Family Trainer', 'Dance Aerobics', 'Short Order', 'Street Cop', 'Athletic World', 'Stadium Events',
+                         'World Class Track Meet', 'Super Team Games', 'Miracle Piano', 'Karaoke Studio', 'Karaoke Revolution', 'SingStar',
+                         'EyeToy', 'Buzz!', 'Hey You, Pikachu!', 'Pikachu Genki Dechu', 'Guitar Hero - On Tour', 'Easy Piano',
+                         "Tony Hawk's Motion"
+                     ) | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?!\w)'
+                     Keep   = '\b(Operation Wolf|T2 - The Arcade Game|Terminator 2 - The Arcade Game|Super Mario Bros\. \+ Duck Hunt)' }
 }
 $DropCategories = @()      # set by Set-KeepOptions from the -Drop switches
 $DropMultiPacks = $false
@@ -599,8 +614,9 @@ function Get-BoardReason ($Genres, [string[]]$Names, [string]$Title) {
     if (-not $genre) { $genre = $Genres.ByKey[(ConvertTo-Key $Title)] }
     foreach ($cat in $DropCategories) {
         if ($Categories[$cat].Keep -and $Title -match $Categories[$cat].Keep) { continue }
+        if ($Categories[$cat].Titles -and $Title -match $Categories[$cat].Titles) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
         if ($genre) { if ($Categories[$cat].Genres -contains $genre) { return "$($cat.ToLower()) (genre: $genre)" } }
-        elseif ($Title -match ('\b(' + $Categories[$cat].Words + ')\b')) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
+        elseif ($Categories[$cat].Words -and $Title -match ('\b(' + $Categories[$cat].Words + ')\b')) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
     }
     return $null
 }

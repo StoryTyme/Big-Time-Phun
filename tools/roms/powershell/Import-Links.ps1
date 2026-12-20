@@ -94,6 +94,10 @@
 .PARAMETER DropSports
     Don't add sports games (arcade and character sports are still added).
 
+.PARAMETER DropHardware
+    Don't add games that need an accessory to play (light gun, Power Pad,
+    R.O.B., microphone, camera, buzzers, piano, guitar grip).
+
 .PARAMETER DropMultiPacks
     Don't add multi-game carts when you have each of their games.
 
@@ -153,7 +157,7 @@ param(
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
-    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
+    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$NoZip,

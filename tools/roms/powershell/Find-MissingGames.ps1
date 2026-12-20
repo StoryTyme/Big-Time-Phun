@@ -85,6 +85,12 @@
     League, Speedball 2, Kunio-kun, Captain Tsubasa...); the list is Sports.Keep
     in RomDats.ps1.
 
+.PARAMETER DropHardware
+    Leave out games that need an accessory to play: a light gun (Zapper, Super
+    Scope, Menacer), Power Pad, R.O.B., microphone, camera, buzzers, piano
+    keyboard or guitar grip. Light-gun games that also play with a controller
+    (Operation Wolf, T2 - The Arcade Game) stay.
+
 .PARAMETER DropMultiPacks
     Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on
     their own.
@@ -163,7 +169,7 @@ param(
     [string[]]$Only = @(),
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropUnlicensed, [switch]$DropHomebrew,
-    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
+    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [switch]$NoAdd, [switch]$NoZip, [switch]$NoArt,

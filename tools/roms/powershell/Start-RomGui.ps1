@@ -146,7 +146,8 @@ $SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
-    DropSports = 'Sports games (arcade and character sports stay)'; DropMultiPacks = 'Multi-game carts when you have each game'
+    DropSports = 'Sports games (arcade and character sports stay)'; DropHardware = 'Games that need extra hardware (light gun, Power Pad, R.O.B., mic...)'
+    DropMultiPacks = 'Multi-game carts when you have each game'
 }
 $OtherSwitches = [ordered]@{
     DropHacks = 'Fan hacks'; DropTranslations = 'Fan translations (keep the original game)'; DropPrototypes = 'Prototypes, betas, preproduction discs'
@@ -275,12 +276,12 @@ $pgRules = New-Tab 'Rules'
 Add-Label $pgRules 'Leave out these kinds of games (nothing is left out unless ticked)' 8 8 -Bold | Out-Null
 $chkAll = Add-Check $pgRules 'All categories (-DropAll)' 8 30 $false 'Ticks every category below, as -DropAll. Your collection on D:\ is built with this.' 300
 $catChecks = [ordered]@{}; $y = 56
-$savedSw = @(Get-Setting 'Switches' @('DropBoard', 'DropPuzzle', 'DropQuiz', 'DropRacing', 'DropEducational', 'DropSports', 'DropMultiPacks'))
-foreach ($k in $CategorySwitches.Keys) { $catChecks[$k] = Add-Check $pgRules "$($CategorySwitches[$k])  (-$k)" 24 $y ($savedSw -contains $k) "-$k" 500; $y += 22 }
-Add-Label $pgRules 'Also leave out' 8 ($y + 6) -Bold | Out-Null; $y += 28
+$savedSw = @(Get-Setting 'Switches' @('DropBoard', 'DropPuzzle', 'DropQuiz', 'DropRacing', 'DropEducational', 'DropSports', 'DropHardware', 'DropMultiPacks'))
+foreach ($k in $CategorySwitches.Keys) { $catChecks[$k] = Add-Check $pgRules "$($CategorySwitches[$k])  (-$k)" 24 $y ($savedSw -contains $k) "-$k" 500; $y += 20 }
+Add-Label $pgRules 'Also leave out' 8 ($y + 4) -Bold | Out-Null; $y += 26
 $otherChecks = [ordered]@{}
-foreach ($k in $OtherSwitches.Keys) { $otherChecks[$k] = Add-Check $pgRules "$($OtherSwitches[$k])  (-$k)" 24 $y ($savedSw -contains $k) "-$k" 500; $y += 22 }
-$chkNoZip = Add-Check $pgRules "Don't zip cartridge ROMs (-NoZip)" 8 ($y + 6) ($savedSw -contains 'NoZip') 'Copy unzipped ROMs as they are. Disc games are always zipped.' 400; $y += 34
+foreach ($k in $OtherSwitches.Keys) { $otherChecks[$k] = Add-Check $pgRules "$($OtherSwitches[$k])  (-$k)" 24 $y ($savedSw -contains $k) "-$k" 500; $y += 20 }
+$chkNoZip = Add-Check $pgRules "Don't zip cartridge ROMs (-NoZip)" 8 ($y + 4) ($savedSw -contains 'NoZip') 'Copy unzipped ROMs as they are. Disc games are always zipped.' 400; $y += 30
 Add-Label $pgRules 'Always keep these games (comma-separated; added to your exceptions file):' 8 $y | Out-Null
 $txtKeep = New-Object Windows.Forms.TextBox; $txtKeep.Location = New-Object Drawing.Point(8, ($y + 20)); $txtKeep.Size = New-Object Drawing.Size(300, 23); $pgRules.Controls.Add($txtKeep)
 $tips.SetToolTip($txtKeep, '-KeepTitle: whole words, case ignored. "Tetris" also keeps Tetris 2.')

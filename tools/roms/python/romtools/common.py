@@ -683,6 +683,17 @@ _SPORTS_KEEP = [
     'American Gladiators', 'GUTS', 'SSX', "Skitchin'", 'Barbie',
     'Paperboy', "Toobin'", 'Pirates!', 'Jet Grind Radio', 'Over the Hedge', 'Metro-Cross', 'Rollergames',
 ]
+# Games that need an accessory to play: light gun, Power Pad, R.O.B., microphone, camera, buzzers, piano, guitar grip
+_HARDWARE = [
+    'Duck Hunt', "Hogan's Alley", 'Wild Gunman', 'Gumshoe', 'Freedom Force', 'Mechanized Attack',
+    'Shooting Range', 'To the Earth', 'Gotcha! - The Sport!', 'Baby Boomer', 'Space Shadow', 'Crime Busters',
+    "Barker Bill's Trick Shooting", 'Super Scope 6', 'Battle Clash', 'Metal Combat', "Yoshi's Safari", 'X-Zone',
+    'Bazooka Blitzkrieg', 'Menacer', 'Gyromite', 'Stack-Up', 'Robot Gyro', 'Robot Block',
+    'Family Trainer', 'Dance Aerobics', 'Short Order', 'Street Cop', 'Athletic World', 'Stadium Events',
+    'World Class Track Meet', 'Super Team Games', 'Miracle Piano', 'Karaoke Studio', 'Karaoke Revolution', 'SingStar',
+    'EyeToy', 'Buzz!', 'Hey You, Pikachu!', 'Pikachu Genki Dechu', 'Guitar Hero - On Tour', 'Easy Piano',
+    "Tony Hawk's Motion",
+]
 CATEGORIES = {
     'Board': {'Genres': ['Board', 'Card', 'Gambling'],
               'Tags': ['board', 'board game', 'card game', 'cards', 'chess', 'casino', 'gambling', 'mahjong', 'solitaire'],
@@ -696,6 +707,10 @@ CATEGORIES = {
     'Sports': {'Genres': ['Sports', 'Hunting and Fishing', 'Sports with Animals'], 'Tags': ['sports', 'sport', 'fishing'],
                'Words': 'baseball|football|soccer|basketball|hoops|tennis|golf|hockey|bowling|boxing|wrestling|wrestle|volleyball|fishing|skateboard(ing)?|snowboard(ing)?|skiing|cricket|rugby|NBA|NFL|NHL|MLB|NCAA|FIFA|billiards|snooker|darts|olympics?|decathlon|track & field|surfing|BMX|yakyuu|oozumou|keiba|jockey',
                'Keep': r'\b(' + '|'.join(_SPORTS_KEEP) + ')'},
+    # matched by title whatever the genre (Gyromite is filed under Action); light-gun games that play on a controller stay
+    'Hardware': {'Genres': ['Lightgun Shooter'], 'Tags': ['zapper', 'light gun', 'lightgun', 'power pad'],
+                 'Titles': r'(?<!\w)(' + '|'.join(re.escape(t) for t in _HARDWARE) + r')(?!\w)',
+                 'Keep': r'\b(Operation Wolf|T2 - The Arcade Game|Terminator 2 - The Arcade Game|Super Mario Bros\. \+ Duck Hunt)'},
 }
 CATEGORY_HELP = {
     'Board': 'Leave out board, card and casino games (mahjong, chess, poker, pachinko...).',
@@ -704,6 +719,7 @@ CATEGORY_HELP = {
     'Racing': 'Leave out racing games. Kart and combat racers (Mario Kart, F-Zero, Road Rash...) stay.',
     'Educational': 'Leave out learning games. Art tools (Mario Paint, Art Alive...), Rex Ronan and Bronkie stay.',
     'Sports': 'Leave out sports games, fishing and hunting included. Arcade, fantasy and character sports stay.',
+    'Hardware': 'Leave out games that need an accessory to play: a light gun (Zapper, Super Scope, Menacer), Power Pad, R.O.B., microphone, camera, buzzers, piano keyboard or guitar grip. Light-gun games that also play with a controller (Operation Wolf, T2 - The Arcade Game) stay.',
 }
 # Kept anyway: action games filed under Puzzle, and kart and combat racers
 _NOT_BOARD = [
@@ -835,10 +851,13 @@ def board_reason(genres, names, title):
         c = CATEGORIES[cat]
         if c.get('Keep') and re.search(c['Keep'], title, I):
             continue
+        m = c.get('Titles') and re.search(c['Titles'], title, I)
+        if m:
+            return f'{cat.lower()} (title: {m.group(0)})'
         if genre:
             if any(g.lower() == genre.lower() for g in c['Genres']):
                 return f'{cat.lower()} (genre: {genre})'
-        else:
+        elif c.get('Words'):
             m = re.search(r'\b(' + c['Words'] + r')\b', title, I)
             if m:
                 return f'{cat.lower()} (title: {m.group(0)})'

@@ -42,7 +42,8 @@ SYSTEM_LIST = {'NES': 'Nintendo Entertainment System', 'SNES': 'Super Nintendo E
                'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD / PC Engine CD'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
-                     'DropSports': 'Sports games (arcade and character sports stay)', 'DropMultiPacks': 'Multi-game carts when you have each game'}
+                     'DropSports': 'Sports games (arcade and character sports stay)',
+                     'DropHardware': 'Games that need extra hardware (light gun, Power Pad, R.O.B., mic...)', 'DropMultiPacks': 'Multi-game carts when you have each game'}
 OTHER_SWITCHES = {'DropHacks': 'Fan hacks', 'DropTranslations': 'Fan translations (keep the original game)',
                   'DropPrototypes': 'Prototypes, betas, preproduction discs', 'DropUnlicensed': 'Unlicensed games',
                   'DropHomebrew': 'Homebrew (also skips homebrew downloads)'}
@@ -360,14 +361,14 @@ class App:
         for k, text in CATEGORY_SWITCHES.items():
             self.cat_vars[k] = self.check(pg, f'{text}  ({flag(k)})', 24, y, k in saved)
             self.cat_vars[k].trace_add('write', lambda *_: self._sync_all(False))
-            y += 22
-        self.label(pg, 'Also leave out', 8, y + 6, bold=True)
-        y += 28
+            y += 20
+        self.label(pg, 'Also leave out', 8, y + 4, bold=True)
+        y += 26
         for k, text in OTHER_SWITCHES.items():
             self.other_vars[k] = self.check(pg, f'{text}  ({flag(k)})', 24, y, k in saved)
-            y += 22
-        self.no_zip = self.check(pg, "Don't zip cartridge ROMs (--no-zip)", 8, y + 6, 'NoZip' in saved, 400)
-        y += 34
+            y += 20
+        self.no_zip = self.check(pg, "Don't zip cartridge ROMs (--no-zip)", 8, y + 4, 'NoZip' in saved, 400)
+        y += 30
         self.label(pg, 'Always keep these games (comma-separated; added to your exceptions file):', 8, y)
         self.keep = self.entry(pg, '', 8, y + 20, 300)
         self.button(pg, 'Skipped games...', 314, y + 18, 116, command=lambda: self.open_list('skipped'))
