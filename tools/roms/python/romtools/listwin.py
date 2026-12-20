@@ -21,11 +21,11 @@ MODES = {
     'skipped': {
         'title': 'Skipped games: choose exceptions',
         'head': 'Tick the games you want kept after all',
-        'help': ("Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): a ticked one "
-                 "goes on your exceptions list (every system) and is kept from the next run. Greyed out: games no rule "
-                 "skips that you just don't have; get a copy of the ones you want."),
-        'filters': C.SKIP_FILTERS,
-        'info': "Why it isn't in the folder",
+        'help': ("Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked "
+                 "game goes on your exceptions list, which applies to every system, and is kept from the next run: "
+                 "added to the folder if it is in your sets, listed as missing if not."),
+        'filters': ['Everything', 'In your sets', 'Get a copy first'],
+        'info': 'Why it was skipped',
         'none': "No collection built in this target yet: run a build first.",
     },
     'export': {
@@ -184,7 +184,7 @@ class ListWindow:
             self.app.message(f'Could not read the list for {name}: {e}', self.m['title'], 'error')
             self.rows = []
         lower = {e.lower() for e in self.exceptions}
-        self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and (r.get('Missing') or (r['Checked'] and r['Key'] not in lower))}
+        self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and r['Checked'] and r['Key'] not in lower}
         self.state = {r['Key']: r['Checked'] for r in self.rows}
         self.orig = dict(self.state)
         self.by_iid = {}
@@ -233,7 +233,7 @@ class ListWindow:
         visible = []
         for iid in self.order:
             r = self.by_iid[iid]
-            if kind != first and not self.kind_ok(r, kind):
+            if kind != first and r['Type'] != kind:
                 continue
             if self.mode == 'missing' and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
@@ -251,14 +251,6 @@ class ListWindow:
         elif visible:
             tv.yview_moveto(0)
         self.update_status()
-
-    @staticmethod
-    def kind_ok(r, kind):
-        if kind == 'Skipped by a rule':
-            return not r.get('Missing')
-        if kind == 'Not skipped (missing)':
-            return bool(r.get('Missing'))
-        return r['Type'] == kind
 
     def clear_search(self):
         self.search.set('')
@@ -307,30 +299,21 @@ class ListWindow:
         self.set_rows(iids, on)
 
     def set_rows(self, iids, on):
-        locked = free = 0
+        locked = 0
         for iid in iids:
             r = self.by_iid[iid]
             if r['Key'] in self.locked:
-                if r.get('Missing'):
-                    free += 1
-                else:
-                    locked += 1
+                locked += 1
                 continue
             self.state[r['Key']] = on
             self.tree.item(iid, image=self.img_on if on else self.img_off, tags=self.tags(r))
         self.update_status()
-        if locked or free:
-            why = []
-            if locked:
-                why.append(f'{locked} kept by a wider exception: edit your exceptions file to change')
-            if free and on:
-                why.append(f'{free} not skipped: nothing to make an exception for, get a copy to add it')
-            if why:
-                self.status.configure(text=self.status.cget('text') + f"   ({'; '.join(why)})")
+        if locked:
+            self.status.configure(text=self.status.cget('text') + f'   ({locked} kept by a wider exception: edit your exceptions file to change)')
         elif self.mode == 'skipped' and on:
             # exceptions match whole words: ticking 'Baseball' keeps every game with Baseball in its name
             picked = [self.by_iid[i]['Game'] for i in iids]
-            also = [r['Game'] for r in self.rows if not r.get('Missing') and not self.state[r['Key']] and P.covered_by(r['Game'], picked)]
+            also = [r['Game'] for r in self.rows if not self.state[r['Key']] and P.covered_by(r['Game'], picked)]
             if also:
                 more = f' and {len(also) - 3} more' if len(also) > 3 else ''
                 self.status.configure(text=f"Note: this also keeps {', '.join(also[:3])}{more} (exceptions match whole words in any name)",
@@ -345,9 +328,6 @@ class ListWindow:
         ticked = sum(1 for v in self.state.values() if v)
         changed = self.dirty()
         s = f'Showing {len(self.visible)} of {len(self.rows)}   |   {ticked} ticked'
-        if self.mode == 'skipped':
-            free = sum(1 for r in self.rows if r.get('Missing'))
-            s = f'Showing {len(self.visible)} of {len(self.rows)}: {len(self.rows) - free} skipped by a rule, {free} not skipped (missing)   |   {ticked} ticked'
         if changed:
             s += f'   |   {changed} change{"s" if changed != 1 else ""} not saved'
         self.status.configure(text=s, fg=self.app.theme['Gold'] if changed else self.app.theme['Muted'])
