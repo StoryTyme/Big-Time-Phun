@@ -141,6 +141,7 @@ class App:
         import tkinter as tk
         from tkinter import ttk
         self.tk, self.ttk = tk, ttk
+        self.theme = THEME
         self.settings = {}
         try:
             with open(SETTINGS_PATH, encoding='utf-8-sig') as f:
@@ -360,7 +361,8 @@ class App:
         self.no_zip = self.check(pg, "Don't zip cartridge ROMs (--no-zip)", 8, y + 6, 'NoZip' in saved, 400)
         y += 34
         self.label(pg, 'Always keep these games (comma-separated; added to your exceptions file):', 8, y)
-        self.keep = self.entry(pg, '', 8, y + 20, 420)
+        self.keep = self.entry(pg, '', 8, y + 20, 300)
+        self.button(pg, 'Skipped games...', 314, y + 18, 116, command=lambda: self.open_list('skipped'))
         self.button(pg, 'Open file', 436, y + 18, command=self.on_keep_file)
         self.all_var.set(all(v.get() for v in self.cat_vars.values()))
         self.all_var.trace_add('write', lambda *_: self._sync_all(True))
@@ -476,7 +478,8 @@ class App:
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 134, 190, 30, command=self.on_add_acquired)
         self.label(pg, 'Progress since your first missing list', 8, 180, bold=True)
         self.txt_progress = self.text(pg, 8, 202, 538, 196)
-        self.button(pg, 'Open a missing list...', 8, 404, 160, command=self.on_open_list)
+        self.button(pg, 'Choose games to add...', 8, 404, 170, kind='primary', command=lambda: self.open_list('missing'))
+        self.button(pg, 'Open a list as a file...', 186, 404, 160, command=self.on_open_list)
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -546,7 +549,7 @@ class App:
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
-             'MusicMuted': self.muted}
+             'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', '')}
         try:
             with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)
@@ -886,6 +889,13 @@ class App:
         if f:
             open_path(f)
 
+    def open_list(self, mode):
+        from .listwin import ListWindow
+        self.list_window = ListWindow(self, mode)
+        if hasattr(self.list_window, 'w'):
+            self.root.wait_window(self.list_window.w)
+            self.update_missing_progress()
+
     def on_add_acquired(self):
         try:
             if not self.acq.get().strip():
@@ -951,15 +961,28 @@ class App:
         self.music.close()
         self.root.destroy()
 
-    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>] saves a picture of the window (Windows) and closes it
+    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>[|list:<missing or skipped>[:<search>]]] saves a picture of
+    # the window (or of the list window) (Windows) and closes it
     def snapshot(self, spec):
         parts = spec.split('|')
         if len(parts) > 1:
             self.show(parts[1])
+        win = self.root
+        if len(parts) > 2 and parts[2].startswith('list:'):
+            mode, _, search = parts[2][5:].partition(':')
+            from .listwin import ListWindow
+            lw = ListWindow(self, mode)
+            win = lw.w
+            win.lift()
+            win.attributes('-topmost', True)
+            if search:
+                lw.search.set(search)
+                lw.refilter()
+                lw.into_list()
         self.root.update()
         time.sleep(0.5)
         self.root.update()
-        x, y, w, h = self.root.winfo_rootx(), self.root.winfo_rooty(), self.root.winfo_width(), self.root.winfo_height()
+        x, y, w, h = win.winfo_rootx(), win.winfo_rooty(), win.winfo_width(), win.winfo_height()
         ps = (f"Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap({w}, {h}); $g = [Drawing.Graphics]::FromImage($b); "
               f"$g.CopyFromScreen({x}, {y}, 0, 0, $b.Size); $b.Save('{parts[0]}')")
         subprocess.run(['powershell', '-NoProfile', '-Command', ps])

@@ -1,0 +1,352 @@
+"""The GUI's list window: tick games in a system's missing list (to add them from your acquired folders)
+or in its skipped games (to make them exceptions), with a search that narrows the list as you type.
+"""
+
+import os
+
+from . import common as C
+from . import picklists as P
+
+MODES = {
+    'missing': {
+        'title': 'Missing games: choose what to add',
+        'head': 'Tick the games you want added to your collection',
+        'help': ("A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders "
+                 "(or, with the option on the Missing tab, in your full sets), 'Add acquired games now' adds it."),
+        'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew'],
+        'info': 'No-Intro name',
+        'none': "No missing lists in this collection yet: run with the Missing step first.",
+    },
+    'skipped': {
+        'title': 'Skipped games: choose exceptions',
+        'head': 'Tick the games you want kept after all',
+        'help': ("Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked "
+                 "game goes on your exceptions list, which applies to every system, and is kept from the next run: "
+                 "added to the folder if it is in your sets, listed as missing if not."),
+        'filters': ['Everything', 'In your sets', 'Missing'],
+        'info': 'Why it was skipped',
+        'none': "No collection built in this target yet: run a build first.",
+    },
+}
+
+
+class ListWindow:
+    def __init__(self, app, mode):
+        self.app, self.mode, self.m = app, mode, MODES[mode]
+        tk, ttk, T = app.tk, app.ttk, app.theme
+        self.target = app.target.get().strip()
+        self.folders = P.systems(self.target, mode)
+        if not self.folders:
+            app.message(self.m['none'], self.m['title'])
+            return
+        self.rows, self.state, self.orig, self.locked, self.sort = [], {}, {}, set(), ('', False)
+        self.folder = None
+        self.pending = None
+        self.w = w = tk.Toplevel(app.root, bg=T['Back'])
+        w.title(self.m['title'])
+        w.transient(app.root)
+        w.geometry('900x620')
+        w.minsize(700, 420)
+        f = app.font
+        tk.Label(w, text=self.m['head'], font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
+        tk.Label(w, text=self.m['help'], font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
+
+        bar = tk.Frame(w, bg=T['Back'])
+        bar.pack(fill='x', padx=12, pady=(8, 4))
+        tk.Label(bar, text='System', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+        last = app.get('ListSystem', '')
+        self.sys_var = tk.StringVar(value=last if last in self.folders else self.folders[0])
+        self.menu(bar, self.sys_var, self.folders, self.on_system).pack(side='left', padx=(6, 16))
+        tk.Label(bar, text='Search', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+        self.search = tk.StringVar()
+        self.search_box = tk.Entry(bar, textvariable=self.search, font=f, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat',
+                                   highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'], width=34)
+        self.search_box.pack(side='left', padx=(6, 2), ipady=3)
+        app.button(bar, 'x', 0, 0, 24, 24, command=self.clear_search).pack(side='left', padx=(0, 16))
+        self.kind = tk.StringVar(value=self.m['filters'][0])
+        self.menu(bar, self.kind, self.m['filters'], lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
+        self.show = tk.StringVar(value='Ticked or not')
+        self.menu(bar, self.show, ['Ticked or not', 'Ticked only', 'Not ticked'], lambda *_: self.refilter()).pack(side='left')
+
+        style = ttk.Style(w)
+        if 'clam' in style.theme_names():
+            style.theme_use('clam')
+        style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
+                        font=f, bordercolor=T['Border'], borderwidth=0)
+        style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
+        style.configure('Pick.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.bold, relief='flat', bordercolor=T['Border'])
+        style.map('Pick.Treeview.Heading', background=[('active', T['Border'])])
+        style.configure('Pick.Vertical.TScrollbar', background=T['Surface'], troughcolor=T['Back'], bordercolor=T['Border'], arrowcolor=T['Muted'])
+
+        mid = tk.Frame(w, bg=T['Back'])
+        mid.pack(fill='both', expand=True, padx=12)
+        self.img_on, self.img_off = self.box(True), self.box(False)
+        cols = ('game', 'region', 'type', 'info')
+        self.tree = tv = ttk.Treeview(mid, columns=cols, show='tree headings', style='Pick.Treeview', selectmode='extended')
+        tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
+        tv.column('#0', width=36, minwidth=36, stretch=False)
+        for c, text, width, stretch in (('game', 'Game', 300, True), ('region', 'Region', 130, False),
+                                        ('type', 'Type' if mode == 'missing' else 'You have it?', 100, False), ('info', self.m['info'], 300, True)):
+            tv.heading(c, text=text, command=lambda c=c: self.sort_by(c))
+            tv.column(c, width=width, stretch=stretch, anchor='w')
+        sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
+        tv.configure(yscrollcommand=sb.set)
+        tv.pack(side='left', fill='both', expand=True)
+        sb.pack(side='right', fill='y')
+        tv.tag_configure('on', foreground=T['Good'])
+        tv.tag_configure('locked', foreground=T['Muted'])
+
+        foot = tk.Frame(w, bg=T['Back'])
+        foot.pack(fill='x', padx=12, pady=10)
+        self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
+        self.status.pack(side='left', fill='x', expand=True)
+        for text, cmd, kind in (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
+                                ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
+            b = app.button(foot, text, 0, 0, 100 if kind else 110, 28, kind=kind, command=cmd)
+            b.pack(side='right', padx=(6, 0), ipady=3)
+
+        tv.bind('<Button-1>', self.on_click)
+        tv.bind('<Double-1>', lambda e: 'break')
+        tv.bind('<space>', lambda e: (self.toggle(tv.selection()), 'break')[1])
+        tv.bind('<Return>', lambda e: (self.toggle(tv.selection()), 'break')[1])
+        self.search.trace_add('write', lambda *_: self.schedule())
+        self.search_box.bind('<Down>', lambda e: self.into_list())
+        self.search_box.bind('<Return>', lambda e: self.into_list())
+        w.bind('<Control-f>', lambda e: self.search_box.focus_set())
+        w.bind('<Escape>', lambda e: self.clear_search() if self.search.get() else self.on_close())
+        w.protocol('WM_DELETE_WINDOW', self.on_close)
+        self.load(self.sys_var.get())
+        self.search_box.focus_set()
+        w.grab_set()
+
+    # ------------------------------------------------------------------ widgets
+    def menu(self, parent, var, values, command):
+        T = self.app.theme
+        m = self.app.tk.OptionMenu(parent, var, *values, command=command)
+        m.configure(font=self.app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'], relief='flat',
+                    highlightthickness=1, highlightbackground=T['Border'], bd=0)
+        m['menu'].configure(font=self.app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'])
+        return m
+
+    def box(self, on):
+        """A 16x16 tick box: gold with a dark tick when ticked, an empty frame when not."""
+        T = self.app.theme
+        img = self.app.tk.PhotoImage(width=16, height=16)
+        img.put(T['Input'], to=(0, 0, 16, 16))
+        img.put(T['Gold'] if on else T['Muted'], to=(1, 1, 15, 15))
+        img.put(T['Gold'] if on else T['Input'], to=(2, 2, 14, 14))
+        if on:
+            for x, y in ((3, 8), (4, 9), (5, 10), (6, 11), (7, 10), (8, 9), (9, 8), (10, 7), (11, 6), (12, 5)):
+                img.put(T['Back'], to=(x, y - 1, x + 1, y + 1))
+        return img
+
+    # ------------------------------------------------------------------ data
+    def load(self, name):
+        self.folder = os.path.join(self.target, name)
+        self.exceptions = P.read_exceptions(C.O.keep_title_file)
+        try:
+            self.rows = P.load_missing(self.folder) if self.mode == 'missing' else P.load_skipped(self.folder, self.exceptions)
+        except (OSError, ValueError) as e:
+            self.app.message(f'Could not read the list for {name}: {e}', self.m['title'], 'error')
+            self.rows = []
+        lower = {e.lower() for e in self.exceptions}
+        self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and r['Checked'] and r['Key'] not in lower}
+        self.state = {r['Key']: r['Checked'] for r in self.rows}
+        self.orig = dict(self.state)
+        self.by_iid = {}
+        tv = self.tree
+        tv.delete(*tv.get_children())
+        for i, r in enumerate(self.rows):
+            iid = str(i)
+            self.by_iid[iid] = r
+            tv.insert('', 'end', iid=iid, text='', image=self.img_on if self.state[r['Key']] else self.img_off, values=self.values(r), tags=self.tags(r))
+        self.order = [str(i) for i in range(len(self.rows))]
+        self.refilter()
+
+    def values(self, r):
+        return (r['Game'], r['Region'], r['Type'], r['Name'] if self.mode == 'missing' else r['Info'])
+
+    def tags(self, r):
+        return ('locked',) if r['Key'] in self.locked else ('on',) if self.state[r['Key']] else ()
+
+    def changes(self):
+        return [k for k, v in self.state.items() if v != self.orig.get(k)]
+
+    # ------------------------------------------------------------------ filtering, keeping your place
+    def schedule(self):
+        if self.pending:
+            self.w.after_cancel(self.pending)
+        self.pending = self.w.after(90, self.refilter)
+
+    def refilter(self):
+        self.pending = None
+        tv = self.tree
+        keep = tv.focus() or (tv.selection()[0] if tv.selection() else '')
+        terms = self.search.get().lower().split()
+        kind = self.kind.get()
+        show = self.show.get()
+        first = self.m['filters'][0]
+        visible = []
+        for iid in self.order:
+            r = self.by_iid[iid]
+            if kind != first and r['Type'] != kind:
+                continue
+            on = self.state[r['Key']]
+            if (show == 'Ticked only' and not on) or (show == 'Not ticked' and on):
+                continue
+            if P.matches(r, terms):
+                visible.append(iid)
+        tv.detach(*tv.get_children())
+        for i, iid in enumerate(visible):
+            tv.move(iid, '', i)
+        self.visible = visible
+        if keep and tv.exists(keep) and keep in set(visible):
+            tv.see(keep)
+        elif visible:
+            tv.yview_moveto(0)
+        self.update_status()
+
+    def clear_search(self):
+        self.search.set('')
+        self.refilter()
+        self.search_box.focus_set()
+
+    def into_list(self):
+        tv = self.tree
+        if self.visible:
+            cur = tv.focus() if tv.focus() in set(self.visible) else self.visible[0]
+            tv.focus_set()
+            tv.focus(cur)
+            tv.selection_set(cur)
+            tv.see(cur)
+        return 'break'
+
+    def sort_by(self, col):
+        if col == 'tick':
+            key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
+        else:
+            field = {'game': 'Game', 'region': 'Region', 'type': 'Type', 'info': 'Name' if self.mode == 'missing' else 'Info'}[col]
+            key = lambda iid: (self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
+        rev = self.sort == (col, False)
+        self.sort = (col, rev)
+        self.order.sort(key=key, reverse=rev)
+        self.refilter()
+
+    # ------------------------------------------------------------------ ticking
+    def on_click(self, e):
+        tv = self.tree
+        if tv.identify_region(e.x, e.y) not in ('cell', 'tree'):
+            return None
+        iid = tv.identify_row(e.y)
+        if iid and tv.identify_column(e.x) == '#0':
+            tv.focus(iid)
+            tv.selection_set(iid)
+            self.toggle([iid])
+            return 'break'
+        return None
+
+    def toggle(self, iids):
+        iids = [i for i in iids if i in self.by_iid]
+        if not iids:
+            return
+        on = not all(self.state[self.by_iid[i]['Key']] for i in iids)
+        self.set_rows(iids, on)
+
+    def set_rows(self, iids, on):
+        locked = 0
+        for iid in iids:
+            r = self.by_iid[iid]
+            if r['Key'] in self.locked:
+                locked += 1
+                continue
+            self.state[r['Key']] = on
+            self.tree.item(iid, image=self.img_on if on else self.img_off, tags=self.tags(r))
+        self.update_status()
+        if locked:
+            self.status.configure(text=self.status.cget('text') + f'   ({locked} kept by a wider exception: edit your exceptions file to change)')
+        elif self.mode == 'skipped' and on:
+            # exceptions match whole words: ticking 'Baseball' keeps every game with Baseball in its name
+            picked = [self.by_iid[i]['Game'] for i in iids]
+            also = [r['Game'] for r in self.rows if not self.state[r['Key']] and P.covered_by(r['Game'], picked)]
+            if also:
+                more = f' and {len(also) - 3} more' if len(also) > 3 else ''
+                self.status.configure(text=f"Note: this also keeps {', '.join(also[:3])}{more} (exceptions match whole words in any name)",
+                                      fg=self.app.theme['Info'])
+        if self.show.get() != 'Ticked or not':
+            self.schedule()
+
+    def set_shown(self, on):
+        self.set_rows(list(self.visible), on)
+
+    def update_status(self):
+        ticked = sum(1 for v in self.state.values() if v)
+        changed = len(self.changes())
+        s = f'Showing {len(self.visible)} of {len(self.rows)}   |   {ticked} ticked'
+        if changed:
+            s += f'   |   {changed} change{"s" if changed != 1 else ""} not saved'
+        self.status.configure(text=s, fg=self.app.theme['Gold'] if changed else self.app.theme['Muted'])
+
+    # ------------------------------------------------------------------ saving
+    def save(self):
+        ch = self.changes()
+        if not ch:
+            return True
+        try:
+            if self.mode == 'missing':
+                P.save_missing(self.folder, {k for k, v in self.state.items() if v})
+            else:
+                rows = {r['Key']: r for r in self.rows}
+                add = [rows[k]['Game'] for k in ch if self.state[k]]
+                remove = [rows[k]['Game'] for k in ch if not self.state[k]]
+                P.save_exceptions(C.O.keep_title_file, add, remove)
+        except PermissionError:
+            self.app.message('The file is open in another program (a spreadsheet?). Close it there and save again.', self.m['title'], 'warning')
+            return False
+        except OSError as e:
+            self.app.message(f'Could not save: {e}', self.m['title'], 'error')
+            return False
+        self.orig = dict(self.state)
+        self.update_status()
+        return True
+
+    def ask_save(self):
+        """True to go on (saved or not wanted), False to stay."""
+        if not self.changes():
+            return True
+        from tkinter import messagebox
+        ans = messagebox.askyesnocancel(self.m['title'], f'Save your changes to {os.path.basename(self.folder)} first?', parent=self.w)
+        if ans is None:
+            return False
+        return self.save() if ans else True
+
+    def on_system(self, name):
+        if self.folder and name == os.path.basename(self.folder):
+            return
+        if not self.ask_save():
+            self.sys_var.set(os.path.basename(self.folder))
+            return
+        self.app.settings['ListSystem'] = name
+        self.sort = ('', False)
+        self.load(name)
+
+    def on_save(self):
+        newly = [k for k in self.changes() if self.state[k]]
+        if not self.save():
+            return
+        what = 'marked X in the missing list' if self.mode == 'missing' else 'on your exceptions list'
+        self.status.configure(text=f'Saved: {sum(1 for v in self.state.values() if v)} ticked, {what}.', fg=self.app.theme['Good'])
+        if self.mode == 'missing' and newly and not (self.app.runner and self.app.runner.running) and self.app.acq.get().strip():
+            from tkinter import messagebox
+            if messagebox.askyesno(self.m['title'], f'Add the games you ticked from your acquired folders now?\n\n'
+                                   'Only games whose files are there are added; the rest stay ticked for later.', parent=self.w):
+                self.close()
+                self.app.on_add_acquired()
+
+    def on_close(self):
+        if self.ask_save():
+            self.close()
+
+    def close(self):
+        self.app.settings['ListSystem'] = self.sys_var.get()
+        self.w.grab_release()
+        self.w.destroy()

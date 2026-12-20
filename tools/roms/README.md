@@ -335,11 +335,16 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   whether it found a collection there to add to, or will build a new one), and
   the *Systems* to do.
 - **Rules**: every `-Drop` switch, `-NoZip` and your `-KeepTitle` exceptions.
+  **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
+  games left out for their kind, to pick exceptions.
 - **Regions**: tick and order the regions you want; the first is preferred.
 - **Steps**: build, homebrew, cover art, missing lists, export to a device
-  (Onion or Pocket), database refresh, temporary folder.
+  (Onion, Pocket, RetroArch, RetroPie, Batocera), database refresh, temporary
+  folder.
 - **Missing**: your acquired-games folder, **Add acquired games now** (a quick
-  run that only adds them), and progress per system since your first list.
+  run that only adds them), progress per system since your first list, and
+  **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
+  system's missing games. **Open a list as a file...** opens the CSV itself.
 - **Log**: the output of the run, with the exact command at the top.
 
 While something runs, a bar and the line under the buttons show the elapsed
@@ -356,6 +361,34 @@ to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
 or skip; other problems (no network, local changes) are explained and nothing
 stops. Saying yes to the update question before **Run** goes through the same
 steps. Your choices are saved in `gui-settings.json` (personal, not committed).
+
+### Ticking games in a list
+
+Instead of editing the CSV files, the window can show a system's games as a
+list to tick:
+
+| Opened with | Shows | A tick means |
+| --- | --- | --- |
+| **Choose games to add...** (Missing tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Missing tab, in your full sets), **Add acquired games now** adds it. After saving new ticks the window offers to run that straight away. |
+| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`). Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
+
+- **Search** narrows the list as you type, word by word, across the name,
+  region, type and reason (`mario japan`). Your ticks stay as they are while
+  you search. The row you were on stays selected, and clearing the search
+  (**x** or Esc) brings you back to it in the full list.
+- The filters show one type (licensed, unlicensed, homebrew; or in your sets /
+  missing) and ticked or unticked games. **Tick shown** / **Untick shown** act
+  on what the search and filters show. Click a column heading to sort by it.
+- Keys: Ctrl+F goes to the search box, Down or Enter from there into the list,
+  Space ticks the selected rows.
+- Nothing is written until you press **Save**. Switching system or closing
+  with unsaved ticks asks first. If the file is open in a spreadsheet, close it
+  there and save again.
+- Exceptions match whole words in any name, so ticking a game called
+  *Baseball* also keeps every other game with *Baseball* in its name. The
+  window tells you when a tick does that. A game kept by a wider exception
+  you wrote yourself shows ticked and greyed out; change that one in the file
+  (**Open file** on the Rules tab).
 
 ## Sorting any folder of games
 
