@@ -78,7 +78,7 @@ with one of these:
   so they take no extra space, and the folders are added to `sources.txt`.
   `update --scan <folder>` does the same as its first step.
 - **Or edit `tools/roms/sources.txt`:** one `<system> <folder>` per line, e.g.
-  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP SAT DC.
+  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD.
 
 ## Faster repeat runs
 

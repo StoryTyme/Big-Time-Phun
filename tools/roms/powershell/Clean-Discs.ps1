@@ -3,7 +3,7 @@
 <#
 .SYNOPSIS
     Makes clean copies of your disc game sets (PlayStation, PlayStation 2,
-    PSP, Saturn, Dreamcast): one version of each game, plain names, one .zip per game, in
+    PSP, Saturn, Dreamcast, TurboGrafx-CD): one version of each game, plain names, one .zip per game, in
     D:\Curated ROMs\<system>. Your originals are only read, never changed.
 
 .DESCRIPTION
@@ -17,6 +17,7 @@
       PSP  (none yet)              -> D:\Curated ROMs\PlayStation Portable
       SAT  (none yet)              -> D:\Curated ROMs\Saturn
       DC   D:\Dreamcast ROMs       -> D:\Curated ROMs\Dreamcast
+      PCECD (none yet)             -> D:\Curated ROMs\TurboGrafx-CD
     plus D:\Acquired ROMs\<system folder> for each, and any -Source you give.
     Change the folders in the $Systems table near the top of this script.
 
@@ -56,7 +57,8 @@
           games you mark with an X.
 
 .PARAMETER Only
-    Systems to do: PS1, PS2, PSP, SAT (Saturn), DC (comma-separated). Default: all.
+    Systems to do: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD)
+    (comma-separated). Default: all.
 
 .PARAMETER Source
     Another folder or archive to read too, this run only. Needs -Only with one
@@ -207,13 +209,14 @@ $Systems = @(
     @{ Name = 'PSP'; Dat = 'Sony - PlayStation Portable (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation Portable'); Sources = @() }
     @{ Name = 'SAT'; Dat = 'Sega - Saturn (Redump)';        Out = (Join-Path $CuratedRoot 'Saturn');       Sources = @() }
     @{ Name = 'DC';  Dat = 'Sega - Dreamcast (Redump)';     Out = (Join-Path $CuratedRoot 'Dreamcast');    Sources = @('D:\Dreamcast ROMs') }
+    @{ Name = 'PCECD'; Dat = 'NEC - PC Engine CD & TurboGrafx CD (Redump)'; Out = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Sources = @() }
 )
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
 # ...and the extra sources in your sources file (tools\roms\sources.txt; Sort-Sources.ps1 adds to it)
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) { $Systems = @($Systems | Where-Object { $Only -contains $_.Name }) }
-if (-not $Systems.Count) { throw '-Only: use PS1, PS2, PSP, SAT and/or DC' }
+if (-not $Systems.Count) { throw '-Only: use PS1, PS2, PSP, SAT, DC and/or PCECD' }
 if ($Source) {
     if ($Systems.Count -ne 1) { throw '-Source needs -Only with one system' }
     foreach ($src in $Source) { if (-not (Test-Path -LiteralPath $src)) { throw "-Source not found: $src" } }

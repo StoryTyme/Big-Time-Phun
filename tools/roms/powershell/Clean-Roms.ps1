@@ -44,7 +44,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
-    WonderSwan included), NDS (Nintendo DS). Default: all.
+    WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx). Default: all.
     Example: -Only NES,SNES
     Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
     step for every system at once, use Update-Collection.ps1.
@@ -242,6 +242,9 @@ $Systems = @(
        Sources = @('D:\Bandai - WonderSwan Color [95 ROMs]') }
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     @{ Name = 'NDS'; Kind = 'plain'; Ext = '.nds'; Dats = @('Nintendo DS (Decrypted) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo DS'); Genres = @('Nintendo - Nintendo DS')
+       Sources = @() }
+    # Atari Lynx: No-Intro's .lnx set (with the 64-byte LYNX header, as emulators want it); .lyx files keep their extension
+    @{ Name = 'LYNX'; Kind = 'plain'; Dats = @('Atari Lynx (LNX) (Parent'); Out = (Join-Path $CuratedRoot 'Atari Lynx'); Genres = @('Atari - Lynx')
        Sources = @() }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
@@ -633,7 +636,7 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; plain = '' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'

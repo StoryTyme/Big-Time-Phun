@@ -31,10 +31,12 @@ SYSTEMS = [
     {'Name': 'WSC', 'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'],
      'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan']},
     {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Genres': ['Nintendo - Nintendo DS']},
+    {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LNX) (Parent'], 'Genres': ['Atari - Lynx']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'SAT', 'Folder': 'Saturn', 'Dats': ['Saturn (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 

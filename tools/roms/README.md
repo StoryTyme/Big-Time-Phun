@@ -24,8 +24,8 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 |---|---|---|
 | `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
 | `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
-| `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast) into `D:\Curated ROMs\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn` and `Dreamcast`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast). |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) into `D:\Curated ROMs\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast` and `TurboGrafx-CD`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd). |
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
@@ -136,7 +136,7 @@ The collection on `D:\` is built with `-DropAll`, so add it to every run:
 
 | Option | What it does |
 |---|---|
-| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), PS1, PS2, PSP, SAT (Saturn) and DC (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
+| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
 | `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
 | `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
@@ -222,14 +222,14 @@ the scripts.
 | Option | What it does |
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
-| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic) and `PS`. Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
+| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
 | `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `pce` (agg23's PC Engine core) and `wonderswan` (agg23's WonderSwan core), each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, Nintendo DS, PlayStation and cover art are skipped. Install the cores, the GBA core's `gba_bios.bin` (in `Assets\gba\common`) and the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both), yourself. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
-| `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `psx`, `ps2`, `psp`, `saturn` and `dreamcast`; RetroPie finds them on its next start. No art: use its scraper. |
-| `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx` and `wswanc` for SuperGrafx and WonderSwan Color. No art: use its scraper. |
+| `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `atarilynx`, `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
+| `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx and TurboGrafx-CD. No art: use its scraper. |
 | `-Source <path>` | The collection to copy. Default: `D:\Curated ROMs`. |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, PS1, PS2, PSP, SAT (Saturn), DC. Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast). |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx and TurboGrafx-CD). |
 | `-NoHacks` | Leave out the `Hacks` folders. |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
@@ -302,7 +302,7 @@ folders. Their curated folders are `D:\Curated ROMs\Nintendo 64` and
 ROMs are copied as they are (byte order included); every emulator here reads
 all three N64 formats.
 
-## WonderSwan Color, Nintendo DS and PSP
+## WonderSwan Color, Nintendo DS, PSP, Atari Lynx and TurboGrafx-CD
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `D:\Bandai - WonderSwan Color [95 ROMs]`. Original (black and white)
@@ -326,6 +326,27 @@ all three N64 formats.
   yet: add a line such as `PSP E:\PSP` to `sources.txt`, or use `-Source` with
   `-Only PSP`. Each game is one zip holding its `.iso`; PPSSPP (the PSP
   emulator) needs the `.iso` unzipped. Neither device runs PSP.
+- **Atari Lynx** (`LYNX`, folder `Atari Lynx`): identified against No-Intro's
+  LNX set: `.lnx` files, which carry a 64-byte `LYNX` header, the form
+  emulators want. Headerless `.lyx` dumps (No-Intro's LYX set lists the same
+  games) are kept by name with their own extension. No set is listed yet: add a
+  line such as `LYNX E:\Lynx` to `sources.txt`, use `-Source` with
+  `-Only LYNX`, or let Sort-Sources find them (by `.lnx`/`.lyx`). Exports to
+  Onion's `Roms\LYNX`, RetroArch, RetroPie (`atarilynx`) and Batocera
+  (`lynx`); most Lynx emulators need the `lynxboot.img` BIOS. The Pocket has no
+  Lynx core (it plays real Lynx cartridges with its adapter), so it is skipped
+  there.
+- **TurboGrafx-CD / PC Engine CD** (`PCECD`, folder `TurboGrafx-CD`): a disc
+  system, built by Clean-Discs against Redump's PC Engine CD database. A game is
+  a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`.
+  Sort-Sources tells one by the `PC Engine CD-ROM SYSTEM` mark on its data
+  track (usually the second, after an audio warning), even when Redump doesn't
+  list it. No set is listed yet: add a line such as `PCECD E:\PCE CD` to
+  `sources.txt`, or use `-Source` with `-Only PCECD`. Exports unpacked (see
+  [Disc games on a device](#disc-games-on-a-device)) to Onion's `Roms\PCECD`,
+  RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
+  needs the `syscard3.pce` BIOS. Not exported to the Pocket: its PC Engine CD
+  core's folder layout isn't confirmed yet.
 
 ## The window
 
@@ -476,20 +497,21 @@ games listed there, their cover art, `.m3u` playlists and our CSV files.
 Anything else stays (and is listed). `-Workspaces` also removes the
 Sort-Sources workspaces.
 
-## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast)
+## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD)
 
 `Clean-Discs.ps1` does for disc games what `Clean-Roms.ps1` does for cartridges,
 with the same switches (`-Mode Plan|Copy|Add`, `-Only PS2,DC`, `-Source`,
 `-Region`, `-RegionOrder`, the `-Drop` switches, `-KeepTitle`, the database
-options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`.
+options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD).
 
 1. Put the games in `D:\Playstation`, `D:\PS2 ROMs` and `D:\Dreamcast ROMs` (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
-   `.chd`, or (PSP) a `.cso`; loose or in folders. PSP and Saturn have no
-   default folder yet (see [WonderSwan Color, Nintendo DS and PSP](#wonderswan-color-nintendo-ds-and-psp)):
+   `.chd`, or (PSP) a `.cso`; loose or in folders. PSP, Saturn and TurboGrafx-CD
+   have no default folder yet (see [WonderSwan Color, Nintendo DS and PSP](#wonderswan-color-nintendo-ds-psp-atari-lynx-and-turbografx-cd)):
    add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
    for an `.iso`) tell a Saturn disc by the `SEGA SEGASATURN` mark at its start,
-   even when it is not in Redump; a PSP `.iso` by its `PSP GAME` header.
+   even when it is not in Redump; a PSP `.iso` by its `PSP GAME` header; a
+   TurboGrafx-CD by the `PC Engine CD-ROM SYSTEM` mark on its data track.
 2. Check the plan, then build:
    ```powershell
    .\Clean-Discs.ps1 -Only PS2 -DropAll                 # dry run: reports\PS2.csv
@@ -538,7 +560,7 @@ each link it downloads the file, unpacks it, identifies each ROM by checksum
 Then it adds the new games to the curated folder with Clean-Roms (or
 Clean-Discs), fetches their art and updates the missing list. Disc games stay
 whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
-can't be told needs `-Only PS2`, `-Only SAT` or `-Only DC`. Files it can't place go to
+can't be told needs `-Only PS2`, `-Only SAT`, `-Only DC` or `-Only PCECD`. Files it can't place go to
 `D:\Acquired ROMs\_unsorted`. Links already imported are skipped (log:
 `reports\link-imports.csv`) unless you add `-Force`. It takes the same rule
 switches as Clean-Roms.

@@ -6,7 +6,8 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
          files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
-Nintendo DS goes to Onion's Roms/NDS (DraStic); neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
+Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX and TurboGrafx-CD to Roms/PCECD; neither device
+runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx or TurboGrafx-CD.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
@@ -63,6 +64,8 @@ LAYOUT = [
      'Playlist': 'Bandai - WonderSwan Color', 'RetroPie': 'wonderswancolor', 'Batocera': 'wswanc'},
     {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': None,
      'Playlist': 'Nintendo - Nintendo DS', 'RetroPie': 'nds', 'Batocera': 'nds'},
+    {'Name': 'LYNX', 'Source': 'Atari Lynx', 'Onion': 'Roms/LYNX', 'Pocket': None,
+     'Playlist': 'Atari - Lynx', 'RetroPie': 'atarilynx', 'Batocera': 'lynx'},
     {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
      'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
     {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None, 'Disc': True,
@@ -72,10 +75,12 @@ LAYOUT = [
     {'Name': 'SAT', 'Source': 'Saturn', 'Onion': None, 'Pocket': None, 'Disc': True,
      'Playlist': 'Sega - Saturn', 'RetroPie': 'saturn', 'Batocera': 'saturn'},
     {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None, 'Disc': True,
-     'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},
+     'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},    {'Name': 'PCECD', 'Source': 'TurboGrafx-CD', 'Onion': 'Roms/PCECD', 'Pocket': None, 'Disc': True,
+     'Playlist': 'NEC - PC Engine CD - TurboGrafx-CD', 'RetroPie': 'pcengine', 'Batocera': 'pcenginecd'},
+
 ]
 DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera']
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$', re.I)
 
 
 def sega_at(b, at):

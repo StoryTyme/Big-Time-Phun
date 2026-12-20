@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    WSC, NDS, PS1, PS2, PSP, SAT, DC). Files of other systems are skipped.
+    WSC, NDS, LYNX, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -118,10 +118,12 @@ $Sys = [ordered]@{
     PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
     WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
     NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
+    LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
     PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }
     SAT  = @{ Folder = 'Saturn';           Redump = 'Sega - Saturn (Redump)' }
+    PCECD = @{ Folder = 'TurboGrafx-CD';   Redump = 'NEC - PC Engine CD & TurboGrafx CD (Redump)' }
     DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.gdi$' }
 }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
@@ -210,7 +212,8 @@ function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
     if ($ext -eq '.gdi') { return @('DC', 'file type .gdi') }
     if ($ext -eq '.cso') { return @('PSP', 'file type .cso') }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $File; if ($iso) { return @($iso, 'disc header') } }
-    if ($ext -eq '.cue' -and @($Tracks).Count) { $iso = Get-IsoSystem @($Tracks)[0]; if ($iso) { return @($iso, 'disc header') } }
+    # a TurboGrafx-CD's data is on its second track, after an audio warning
+    if ($ext -eq '.cue') { foreach ($t in @($Tracks | Select-Object -First 4)) { $iso = Get-IsoSystem $t; if ($iso) { return @($iso, 'disc header') } } }
     $k = ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($File) -replace '\s*[\(\[].*$', '')
     if ($nameIdx.ContainsKey($k) -and $nameIdx[$k].Count -eq 1) { return @(@($nameIdx[$k])[0], 'name') }
     return @($null, 'unknown disc')

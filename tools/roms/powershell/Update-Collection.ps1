@@ -20,7 +20,7 @@
       2. Build     For each system:
                    - not built yet: Clean-Roms.ps1 (cartridges) or
                      Clean-Discs.ps1 (PlayStation, PS2, PSP, Saturn,
-                     Dreamcast) -Mode Copy.
+                     Dreamcast, TurboGrafx-CD) -Mode Copy.
                      A system with no games in its sources is skipped, so no
                      empty folders are made.
                    - already built: disc systems get -Mode Add (new discs in
@@ -53,8 +53,9 @@
 .PARAMETER Only
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
-    (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS.
-    Discs: PS1, PS2, PSP, SAT (Saturn), DC.
+    (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS,
+    LYNX (Atari Lynx).
+    Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD).
 
 .PARAMETER Plan
     Dry run: show and report what would happen, change nothing.
@@ -283,8 +284,8 @@ if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS' }
-$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx' }
+$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $all = @($Cart.Keys) + @($Disc.Keys)
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system '$o'. Use: $($all -join ', ')" } }

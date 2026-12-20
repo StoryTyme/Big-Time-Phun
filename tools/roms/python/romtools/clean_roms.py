@@ -57,9 +57,11 @@ SYSTEMS = [
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     {'Name': 'NDS', 'Kind': 'plain', 'Ext': '.nds', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Folder': 'Nintendo DS',
      'Genres': ['Nintendo - Nintendo DS'], 'Sources': []},
+    # Atari Lynx: No-Intro's .lnx set (with the 64-byte LYNX header, as emulators want it); .lyx files keep their extension
+    {'Name': 'LYNX', 'Kind': 'plain', 'Dats': ['Atari Lynx (LNX) (Parent'], 'Folder': 'Atari Lynx', 'Genres': ['Atari - Lynx'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'plain': ''}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'

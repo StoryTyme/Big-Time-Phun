@@ -41,7 +41,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC. Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.
@@ -193,10 +193,12 @@ $Systems = @(
     @{ Name = 'PCE'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-16'); Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx') }
     @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan') }
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Dats = @('Nintendo DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo DS') }
+    @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LNX) (Parent'); Genres = @('Atari - Lynx') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Dats = @('PlayStation (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Dats = @('PlayStation 2 (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Dats = @('Saturn (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
+    @{ Name = 'PCECD'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Dats = @('PC Engine CD & TurboGrafx CD (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Dats = @('Dreamcast (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
 )
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })

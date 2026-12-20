@@ -8,16 +8,17 @@
 .DESCRIPTION
     Reads a collection laid out like D:\Curated ROMs (one folder per system:
     NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
-    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, PlayStation,
-    PlayStation 2, PSP, Saturn, Dreamcast) and writes it to -Destination in the layout
+    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx,
+    PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) and writes it to -Destination in the layout
     of -Device. Systems not built yet are skipped.
 
     Onion   (Onion OS on the Miyoo Mini / Mini Plus)
             Roms\FC, Roms\SFC, Roms\GB, Roms\GBC, Roms\GBA, Roms\MD,
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
-            Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic) and
-            Roms\PS. ROMs stay zipped: Onion's emulators read .zip. Cover
+            Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic),
+            Roms\LYNX (Atari Lynx), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
+            syscard3.pce in BIOS). ROMs stay zipped: Onion's emulators read .zip. Cover
             art goes to Roms\<system>\Imgs\<game>.png, where Onion shows it.
             PlayStation games are unpacked (see DISC GAMES). Nintendo 64,
             PlayStation 2, PSP, Saturn and Dreamcast are skipped: Onion has no
@@ -81,8 +82,8 @@
     The collection to copy from. Default: D:\Curated ROMs.
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, PSP, N64, PCE, SGX (SuperGrafx),
-    PS1, PS2, SAT (Saturn), DC. Default: all. (Onion and the Pocket run no
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), PSP, N64,
+    PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
 
@@ -158,6 +159,8 @@ $Layout = @(
        Playlist = 'Bandai - WonderSwan Color'; RetroPie = 'wonderswancolor'; Batocera = 'wswanc' }
     @{ Name = 'NDS';  Source = 'Nintendo DS';      Onion = 'Roms\NDS';        Pocket = $null
        Playlist = 'Nintendo - Nintendo DS'; RetroPie = 'nds'; Batocera = 'nds' }
+    @{ Name = 'LYNX'; Source = 'Atari Lynx';       Onion = 'Roms\LYNX';       Pocket = $null
+       Playlist = 'Atari - Lynx'; RetroPie = 'atarilynx'; Batocera = 'lynx' }
     @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null; Disc = $true
        Playlist = 'Sony - PlayStation'; RetroPie = 'psx'; Batocera = 'psx' }
     @{ Name = 'PS2';  Source = 'PlayStation 2';    Onion = $null;             Pocket = $null; Disc = $true
@@ -168,6 +171,8 @@ $Layout = @(
        Playlist = 'Sega - Saturn'; RetroPie = 'saturn'; Batocera = 'saturn' }
     @{ Name = 'DC';   Source = 'Dreamcast';        Onion = $null;             Pocket = $null; Disc = $true
        Playlist = 'Sega - Dreamcast'; RetroPie = 'dreamcast'; Batocera = 'dreamcast' }
+    @{ Name = 'PCECD'; Source = 'TurboGrafx-CD';   Onion = 'Roms\PCECD';      Pocket = $null; Disc = $true
+       Playlist = 'NEC - PC Engine CD - TurboGrafx-CD'; RetroPie = 'pcengine'; Batocera = 'pcenginecd' }
 )
 
 # A system's folder on the destination for the chosen device, or $null when it has none
@@ -178,7 +183,7 @@ function Get-Target ($Sys) {
         default { return $Sys[$Device] }
     }
 }
-$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$'
+$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$'
 
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) {

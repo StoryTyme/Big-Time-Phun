@@ -19,7 +19,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC. Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
 
@@ -80,10 +80,12 @@ $Systems = @(
     @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Repos = @('Bandai_-_WonderSwan_Color', 'Bandai_-_WonderSwan')
        Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent') }
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Repos = @('Nintendo_-_Nintendo_DS'); Dats = @('Nintendo DS (Decrypted) (Parent') }
+    @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Repos = @('Atari_-_Lynx'); Dats = @('Atari Lynx (LNX) (Parent') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Repos = @('Sony_-_PlayStation'); Dats = @('PlayStation (Redump)'); Discs = $true }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Repos = @('Sony_-_PlayStation_2'); Dats = @('PlayStation 2 (Redump)'); Discs = $true }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Repos = @('Sony_-_PlayStation_Portable'); Dats = @('PlayStation Portable (Redump)'); Discs = $true }
     @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Repos = @('Sega_-_Saturn'); Dats = @('Saturn (Redump)'); Discs = $true }
+    @{ Name = 'PCECD'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Repos = @('NEC_-_PC_Engine_CD_-_TurboGrafx-CD'); Dats = @('PC Engine CD & TurboGrafx CD (Redump)'); Discs = $true }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Repos = @('Sega_-_Dreamcast'); Dats = @('Dreamcast (Redump)'); Discs = $true }
 )
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })

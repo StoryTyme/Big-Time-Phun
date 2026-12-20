@@ -34,6 +34,7 @@ SYSTEMS = {
     'PCE': {'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Ext': r'^\.(pce|sgx)$'},
     'WSC': {'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Ext': r'^\.(ws|wsc)$'},
     'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
+    'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by clean-discs
 DISC_SYSTEMS = {
@@ -41,6 +42,7 @@ DISC_SYSTEMS = {
     'PS2': {'Folder': 'PlayStation 2', 'Dat': 'Sony - PlayStation 2 (Redump)'},
     'PSP': {'Folder': 'PlayStation Portable', 'Dat': 'Sony - PlayStation Portable (Redump)'},
     'SAT': {'Folder': 'Saturn', 'Dat': 'Sega - Saturn (Redump)'},
+    'PCECD': {'Folder': 'TurboGrafx-CD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
 DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso)$', re.I)
@@ -158,7 +160,7 @@ class Importer:
             return 'PSP', 'extension .cso'
         if ext == '.iso' and C.iso_system(path):
             return C.iso_system(path), 'disc header'
-        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT or --only DC)'
+        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC or --only PCECD)'
 
     def rom_system(self, path):
         """The system a ROM file belongs to, and how that was decided."""

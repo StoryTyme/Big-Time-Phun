@@ -141,8 +141,8 @@ public class RomGuiRunner {
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
-$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color / WonderSwan'; NDS = 'Nintendo DS'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast' }
+$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color / WonderSwan'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD / PC Engine CD' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
@@ -260,14 +260,15 @@ $lblTarget = Add-Label $pgColl '' 8 190
 $lblTarget.Size = New-Object Drawing.Size(520, 34)
 
 Add-Label $pgColl 'Systems' 8 232 -Bold | Out-Null
-$lstSys = New-Object Windows.Forms.CheckedListBox; $lstSys.Location = New-Object Drawing.Point(8, 252); $lstSys.Size = New-Object Drawing.Size(546, 148)
+$lstSys = New-Object Windows.Forms.CheckedListBox; $lstSys.Location = New-Object Drawing.Point(8, 252); $lstSys.Size = New-Object Drawing.Size(546, 160)
 $lstSys.MultiColumn = $true; $lstSys.ColumnWidth = 272; $lstSys.CheckOnClick = $true
+$lstSys.Font = New-Object Drawing.Font('Segoe UI', 8.25)   # 9 rows a column, so every system shows without scrolling
 $savedSys = @(Get-Setting 'Systems' @($SystemList.Keys))
 foreach ($k in $SystemList.Keys) { $i = $lstSys.Items.Add("$k - $($SystemList[$k])"); $lstSys.SetItemChecked($i, $savedSys -contains $k) }
 $pgColl.Controls.Add($lstSys)
 $btnAll = Add-Button $pgColl 'All' 380 226 70 24
 $btnNone = Add-Button $pgColl 'None' 456 226 70 24
-$chkWipeWs = Add-Check $pgColl 'Wipe also removes scan workspaces (and forgets them as sources)' 8 408 ([bool](Get-Setting 'WipeWorkspaces' $false)) 'Remove-Collection.ps1 -Workspaces: deletes the _rom-workspace folders (links to your files, not the files).' 520
+$chkWipeWs = Add-Check $pgColl 'Wipe also removes scan workspaces (and forgets them as sources)' 8 414 ([bool](Get-Setting 'WipeWorkspaces' $false)) 'Remove-Collection.ps1 -Workspaces: deletes the _rom-workspace folders (links to your files, not the files).' 520
 
 # ---- Rules tab
 $pgRules = New-Tab 'Rules'

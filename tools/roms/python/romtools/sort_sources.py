@@ -32,10 +32,12 @@ SYS = {
     'PCE': {'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Ext': r'^\.(pce|sgx)$'},
     'WSC': {'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Ext': r'^\.(ws|wsc)$'},
     'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
+    'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
     'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
     'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},
     'SAT': {'Folder': 'Saturn', 'Redump': 'Sega - Saturn (Redump)'},
+    'PCECD': {'Folder': 'TurboGrafx-CD', 'Redump': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.gdi$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
@@ -139,8 +141,11 @@ class Sorter:
             return 'PSP', 'file type .cso'
         if ext == '.iso' and C.iso_system(path):
             return C.iso_system(path), 'disc header'
-        if ext == '.cue' and tracks and C.iso_system(tracks[0]):
-            return C.iso_system(tracks[0]), 'disc header'
+        if ext == '.cue':
+            for t in tracks[:4]:   # a TurboGrafx-CD's data is on its second track, after an audio warning
+                s = C.iso_system(t)
+                if s:
+                    return s, 'disc header'
         k = C.to_key(re.sub(r'\s*[\(\[].*$', '', os.path.splitext(leaf(path))[0]))
         if len(self.name_idx.get(k, ())) == 1:
             return next(iter(self.name_idx[k])), 'name'
