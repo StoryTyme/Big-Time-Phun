@@ -29,7 +29,9 @@
     column; a marked game it cannot find keeps its X and gets a warning, and
     -SearchAllSources looks for it in your full sets too. Anything you write in
     the list's own columns, or in columns you add, is kept when the list is
-    rebuilt. Lists re-saved by a spreadsheet with ; between fields are read and
+    rebuilt. The Where column says "In your sets" when the last search of your
+    full sets (-SearchAllSources) found a version of the game, so marking it
+    brings it in, and "Get a copy first" otherwise. Lists re-saved by a spreadsheet with ; between fields are read and
     kept that way.
 
     Progress: each run adds a line to "_missing games history.csv" (games you
@@ -129,8 +131,9 @@
 
 .PARAMETER SearchAllSources
     Games marked X that aren't in the acquired folder: look for them in your
-    full sets too (every source, unpacked again: slow). Without it only the
-    acquired folder is read.
+    full sets too (every source, unpacked again: slow), and tag the missing
+    games your sets hold "In your sets" (cartridge systems; the tags stay until
+    the next search). Without it only the acquired folder is read.
 
 .PARAMETER DatPath
     Folder for the downloaded game databases (No-Intro, genres, Homebrew Hub).
@@ -242,16 +245,19 @@ foreach ($sys in $Systems) {
         $prev = Import-AnyCsv $listPath
         $delim = $prev.Delimiter
         if ($prev.Rows.Count) {
-            $userCols = @($userCols + @($prev.Rows[0].PSObject.Properties.Name | Where-Object { $_ -notin 'Game', 'Region', 'Type', 'No-Intro name' }) | Select-Object -Unique)
+            $userCols = @($userCols + @($prev.Rows[0].PSObject.Properties.Name | Where-Object { $_ -notin 'Game', 'Region', 'Type', 'No-Intro name', 'Where' }) | Select-Object -Unique)
         }
         foreach ($r in $prev.Rows) { $userValues[$r.'No-Intro name'] = $r }
     }
     # Games you acquired (in the acquired folder, or marked X): add them to the folder
     $marked = if ($hadList) { @(Get-AcquiredNames $listPath).Count } else { 0 }
     $inFolder = Test-AcquiredFiles (Split-Path $sys.Folder -Leaf) -Disc:([bool]$sys.Tool)
-    if (-not $NoAdd -and ($marked -or $inFolder)) {
+    # a search of the full sets also lists what they hold that the folder doesn't (cartridge systems: a disc
+    # system's add takes every new disc, so nothing it finds is left over)
+    $listing = $SearchAllSources -and -not $sys.Tool
+    if (-not $NoAdd -and ($marked -or $inFolder -or $listing)) {
         $tool = if ($sys.Tool) { $sys.Tool } else { 'Clean-Roms.ps1' }
-        & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $tool) -Mode Add -Only $sys.Name @AddArgs
+        & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $tool) -Mode Add -Only $sys.Name @AddArgs @(if ($listing) { '-ListFound' })
         if (-not $NoArt) { & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Get-CoverArt.ps1') -Only $sys.Name @(Get-DatArgs) | Out-Null }
     }
 
@@ -308,6 +314,12 @@ foreach ($sys in $Systems) {
         if ($why) { $row | Add-Member NoteProperty Reason $why; $skipped.Add($row) } else { $missing.Add($row) }
     }
     $missing = @($missing | Sort-Object Type, Game, 'No-Intro name')   # (the name too: versions of one title in the same order every run)
+    # Where: found in your sets by the last search of them (any version of the game), else you need a copy
+    $foundIds = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($n in (Read-FoundList $sys.Folder)) { if ($parentOf.ContainsKey($n)) { [void]$foundIds.Add($parentOf[$n]) } }
+    foreach ($row in $missing) {
+        $row | Add-Member NoteProperty Where $(if ($parentOf.ContainsKey($row.'No-Intro name') -and $foundIds.Contains($parentOf[$row.'No-Intro name'])) { $WhereSets } else { $WhereGet })
+    }
     foreach ($row in $missing) {
         $old = $userValues[$row.'No-Intro name']
         foreach ($c in $userCols) { $row | Add-Member NoteProperty $c $(if ($old) { "$($old.$c)" } else { '' }) }
@@ -335,6 +347,8 @@ foreach ($sys in $Systems) {
     if ($skipped.Count) { @($skipped | Sort-Object Reason, Game, 'No-Intro name') | Export-Csv -LiteralPath $skipPath -NoTypeInformation -Encoding UTF8 }
     elseif (Test-Path -LiteralPath $skipPath) { Remove-Item -LiteralPath $skipPath }
     $missing | Group-Object Type | ForEach-Object { Write-Host ("  missing {0,-11} {1}" -f $_.Name, $_.Count) }
+    $inSets = @($missing | Where-Object { $_.Where -eq $WhereSets }).Count
+    if ($inSets) { Write-Host "  $inSets of them are in your sets: tick them (or mark X) to add them" }
     if ($skipped.Count) {
         $s = @($skipped | Group-Object { if ($_.Reason -like 'multi-pack*') { 'multi-packs you have' } elseif ($_.Reason -like '*(-Drop*') { 'by -Drop switches' } else { 'by genre' } } | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '
         Write-Host "  skipped $s"

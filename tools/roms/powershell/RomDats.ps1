@@ -793,6 +793,29 @@ function Remove-Device ([string]$Name) {
 }
 
 # No-Intro names of the rows marked acquired in a "_missing games.csv"
+# Where a missing game can come from, shown in the missing list's Where column
+$FoundFile = '_found games.csv'
+$WhereSets = 'In your sets'; $WhereGet = 'Get a copy first'
+
+# The games a search of the full sets found that the folder doesn't have (No-Intro names), for the missing list
+function Write-FoundList ([string]$Folder, [string[]]$Names) {
+    $set = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::Ordinal)
+    foreach ($n in $Names) { if ($n) { [void]$set.Add($n) } }
+    $vals = [string[]]@($set); $keys = [string[]]@($vals | ForEach-Object { $_.ToLowerInvariant() })
+    [Array]::Sort($keys, $vals, [StringComparer]::Ordinal)
+    $path = Join-Path $Folder $FoundFile
+    if ($vals.Count) { @($vals | ForEach-Object { [pscustomobject]@{ 'No-Intro name' = $_ } }) | Export-Csv -LiteralPath $path -NoTypeInformation -Encoding UTF8 }
+    else { [IO.File]::WriteAllText($path, '"No-Intro name"' + "`r`n", (New-Object Text.UTF8Encoding $true)) }
+}
+
+# The No-Intro names in a folder's found list (case ignored); empty before the first search of the full sets
+function Read-FoundList ([string]$Folder) {
+    $set = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    $path = Join-Path $Folder $FoundFile
+    if (Test-Path -LiteralPath $path) { foreach ($r in @(Import-Csv -LiteralPath $path)) { if ($r.'No-Intro name') { [void]$set.Add($r.'No-Intro name') } } }
+    return ,$set
+}
+
 function Get-AcquiredNames ([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return @() }
     return @((Import-AnyCsv $Path).Rows | Where-Object { "$($_.$AcquiredColumn)" -match '^\s*x\s*$' } | ForEach-Object { $_.'No-Intro name' })

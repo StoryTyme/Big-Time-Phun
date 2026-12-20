@@ -77,6 +77,12 @@
     this system's games. Find-MissingGames.ps1 uses this unless given
     -SearchAllSources.
 
+.PARAMETER ListFound
+    With -Mode Add (not -QuickAdd): list the games your full sets have that
+    the folder doesn't, in its "_found games.csv", even when nothing is
+    marked. Find-MissingGames.ps1 -SearchAllSources uses it to tag those
+    games "In your sets" in the missing list.
+
 .PARAMETER DeleteLeftOut
     With -Mode Add: also delete games in the collection that the rules now
     leave out (a category or exclusion you added, a game found to be a cheat
@@ -210,7 +216,7 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$DeleteLeftOut,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$ListFound, [switch]$DeleteLeftOut,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -859,7 +865,7 @@ function Invoke-System ($System) {
         $wanted = @(Get-AcquiredNames (Join-Path $System.Out '_missing games.csv'))
         $acqFolder = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf)) -join ', '
         $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -Disc:(-not $QuickAdd)   # loose files are read only with -QuickAdd
-        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired -and -not $DeleteLeftOut) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
+        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired -and -not $DeleteLeftOut -and -not ($ListFound -and -not $QuickAdd)) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
         if ($QuickAdd) { Write-Host "  looking only in $(Get-AcquiredWhere) (not the full sets)" }
         if ($wanted.Count) { Write-Host "  $($wanted.Count) marked as acquired; searching the sources" }
         if ($AddRoots.Count) { Write-Host "  adding what is in: $($AddSource -join ', ')" }
@@ -1149,6 +1155,10 @@ function Invoke-System ($System) {
             }
             $rows = @(@($oldRows) + $new | Select-Object $cols)
             $rows | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $folderReport -NoTypeInformation -Encoding UTF8
+        }
+        if ($ListFound -and -not $QuickAdd) {
+            # what your full sets hold that the folder doesn't (for the missing list's Where column)
+            Write-FoundList $System.Out @($kept | Where-Object { $_.NoIntro -and $_.Action -ne 'kept (hack)' -and -not (Test-Path -LiteralPath $_.Output) } | ForEach-Object { $_.NoIntro })
         }
         $found = @($kept | Where-Object { $_.Action -ne 'kept (hack)' -and (Test-Path -LiteralPath $_.Output) -and (& $isWanted $_) })
         $notFound = @($wanted | Where-Object {

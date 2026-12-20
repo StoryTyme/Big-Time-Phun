@@ -846,7 +846,7 @@ class Run:
         if self.mode == 'add':
             wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
             has_acq = C.has_acquired_files(system['Folder'], disc=not a.quick_add)   # loose files are read only with --quick-add
-            if not wanted and not self.add_roots and not has_acq and not a.delete_left_out:
+            if not wanted and not self.add_roots and not has_acq and not a.delete_left_out and not (a.list_found and not a.quick_add):
                 say(f'  nothing marked as acquired, nothing in {acq_folder}')
                 return
             if a.quick_add:
@@ -1236,6 +1236,9 @@ class Run:
             rows = [{k: r.get(k, '') for k in COLUMNS} for r in rows]
             rows.sort(key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source'])))
             C.write_csv(folder_rows, rows, COLUMNS)
+        if a.list_found and not a.quick_add:
+            # what your full sets hold that the folder doesn't (for the missing list's Where column)
+            C.write_found(out_dir, [r['NoIntro'] for r in kept if r['NoIntro'] and r['Action'] != 'kept (hack)' and not os.path.exists(r['Output'])])
         found = [r for r in kept if r['Action'] != 'kept (hack)' and os.path.exists(r['Output']) and is_wanted(r)]
         not_found = []
         for n in wanted:
@@ -1321,6 +1324,8 @@ def add_parser(sub):
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
     p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, which is D:\\ on Windows; else ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
+    p.add_argument('--list-found', action='store_true', help="With --mode add (not --quick-add): list the games your sets have that the folder "
+                   "doesn't, in its '_found games.csv', even when nothing is marked (find-missing shows them as 'In your sets').")
     p.add_argument('--delete-left-out', action='store_true', help="With --mode add: also delete games in the collection that the rules now leave out "
                    "(exclusions, categories, a better version found); a game replaced by a better version gets it. With --mode plan: list them.")
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')

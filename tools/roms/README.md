@@ -207,6 +207,7 @@ the scripts.
 | `-Mode Copy` | Builds `D:\Curated ROMs\<system>`. Refuses to write into a system folder that already exists: rename or delete it first. |
 | `-Source <path>` | Read ROMs from this folder or archive too, this run only, for the one system given with `-Only`: `-Only N64 -Source "E:\My N64 set"`. To read it every time, add it to that system's `Sources` in `$Systems`. |
 | `-Mode Add` | Adds the games marked X in **Manually Acquired** to the existing folders. Normally run for you by Find-MissingGames. |
+| `-ListFound` | With `-Mode Add`: write `_found games.csv`, the missing games your sets hold, even when none is marked. Find-MissingGames uses it with `-SearchAllSources` for the **Where** column. |
 | `-AddSource <path>` | With `-Mode Add` and one system: add every game in this folder that the collection doesn't have yet (hacks included), and remember the folder as a source. Import-Links uses it. |
 | `-DropHacks` | Leave out fan hacks. (Kept by default, in a `Hacks` subfolder.) |
 | `-DropTranslations` | Leave out English fan translations and keep the original Japanese game instead. |
@@ -562,8 +563,8 @@ list to tick:
 | Opened with | Shows | A tick means |
 | --- | --- | --- |
 | **Pick games...** (Steps tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](#picking-the-games-for-a-device). |
-| **Choose games to add...** (Missing tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Missing tab, in your full sets), **Add acquired games now** adds it. After saving new ticks the window offers to run that straight away. |
-| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`). Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
+| **Choose games to add...** (Missing tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Missing tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
   region, type and reason (`mario japan`). Your ticks stay as they are while
@@ -812,6 +813,20 @@ switches as Clean-Roms.
    marked game that isn't in the folder keeps its X and gets a warning;
    `-SearchAllSources` (or the tick box on the Missing tab) also looks for it in
    your full sets, which is slow.
+
+   That search also fills the list's **Where** column (cartridge systems), so
+   you know which games you can add right away:
+
+   - **In your sets**: a version of the game is in your full sets but not in the
+     folder (you deleted it, or the build left that version out).
+     Mark it X and run the search again to add it.
+   - **Get a copy first**: none of your sets has it. Put a copy in your
+     acquired folder.
+
+   The games found go in `_found games.csv` in the system folder. The tags
+   stay as they are until the next search. The window's **Where** filter
+   shows one kind at a time. Games already in the acquired folder never need
+   a tag, because they are added on every run.
 
 ### Progress
 

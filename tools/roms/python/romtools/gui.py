@@ -601,7 +601,7 @@ class App:
         self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 74, 340)
         self.button(pg, 'Add folder...', 354, 72, command=self.on_add_acquired_folder)
         self.button(pg, 'Open', 450, 72, 80, command=self.on_open_acquired)
-        self.search_all = self.check(pg, "Also look in the full sets for games marked X that aren't in it (slow)", 8, 104, self.get('SearchAll', False), 520)
+        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 104, self.get('SearchAll', False), 520)
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 134, 190, 30, command=self.on_add_acquired)
         self.label(pg, 'Progress since your first missing list', 8, 180, bold=True)
         self.txt_progress = self.text(pg, 8, 202, 538, 196)

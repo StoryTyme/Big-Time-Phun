@@ -991,6 +991,23 @@ def write_csv(path, rows, columns, delimiter=',', append=False):
             w.writerow(['' if r.get(c) is None else r.get(c) for c in columns])
 
 
+# Where a missing game can come from, shown in the missing list's Where column
+FOUND_FILE = '_found games.csv'
+WHERE_SETS, WHERE_GET = 'In your sets', 'Get a copy first'
+
+
+def write_found(folder, names):
+    """The games a search of the full sets found that the folder doesn't have (No-Intro names), for the missing list."""
+    rows = [{'No-Intro name': n} for n in sorted(set(names), key=str.lower)]
+    write_csv(os.path.join(folder, FOUND_FILE), rows, ['No-Intro name'])
+
+
+def read_found(folder):
+    """The No-Intro names in a folder's found list (lower case); empty before the first search of the full sets."""
+    path = os.path.join(folder, FOUND_FILE)
+    return {(r.get('No-Intro name') or '').lower() for r in read_csv(path)} if os.path.exists(path) else set()
+
+
 def acquired_names(path):
     """No-Intro names of the rows marked acquired (X) in a '_missing games.csv'."""
     if not os.path.exists(path):

@@ -4,7 +4,8 @@ For every built folder, writes '_missing games.csv': one row per game in the No-
 database that the folder has no version of, best region first. Mark a game you get with an X in its
 'Manually Acquired' column (or put the file in your acquired folder) and run this again: it is added
 to the folder, and the list, '_acquired games.csv' and '_missing games history.csv' keep track of how
-far you've come.
+far you've come. The Where column says 'In your sets' when the last search of your full sets
+(--search-all-sources) found a version of the game (mark it and it comes in), else 'Get a copy first'.
 """
 
 import datetime as dt
@@ -17,6 +18,7 @@ from .clean_roms import sort_key, stem
 
 MARKED_COLUMN = 'Marked on'
 STANDARD = ['Game', 'Region', 'Type', 'No-Intro name']
+WHERE = 'Where'   # 'In your sets' (a search of the full sets found it: tick it to add it) or 'Get a copy first'
 
 SYSTEMS = [
     {'Name': 'NES', 'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Genres': ['Nintendo - Nintendo Entertainment System']},
@@ -87,14 +89,17 @@ def system(sys_, a, add_args, today):
     if had_list:
         rows, delim = C.read_any_csv(list_path)
         if rows:
-            user_cols = list(dict.fromkeys(user_cols + [k for k in rows[0].keys() if k not in STANDARD]))
+            user_cols = list(dict.fromkeys(user_cols + [k for k in rows[0].keys() if k not in STANDARD and k != WHERE]))
         for r in rows:
             user_values[(r.get('No-Intro name') or '').lower()] = r
     # Games you acquired (in the acquired folder, or marked X): add them to the folder
     marked = len(C.acquired_names(list_path)) if had_list else 0
     in_folder = C.has_acquired_files(sys_['Folder'], disc=bool(sys_.get('Tool')))
-    if not a.no_add and (marked or in_folder):
-        C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args)
+    # a search of the full sets also lists what they hold that the folder doesn't (cartridge systems: a disc
+    # system's add takes every new disc, so nothing it finds is left over)
+    listing = a.search_all_sources and not sys_.get('Tool')
+    if not a.no_add and (marked or in_folder or listing):
+        C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []))
         if not a.no_art:
             C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args())
 
@@ -150,6 +155,10 @@ def system(sys_, a, add_args, today):
         else:
             missing.append(row)
     missing.sort(key=lambda r: (sort_key(r['Type']), sort_key(r['Game']), sort_key(r['No-Intro name'])))
+    # Where: found in your sets by the last search of them (any version of the game), else you need a copy
+    found = {parent_of[n] for n in C.read_found(folder) if n in parent_of}
+    for row in missing:
+        row[WHERE] = C.WHERE_SETS if parent_of.get(row['No-Intro name'].lower()) in found else C.WHERE_GET
     for row in missing:
         old = user_values.get(row['No-Intro name'].lower())
         for c in user_cols:
@@ -172,7 +181,7 @@ def system(sys_, a, add_args, today):
     acq_log = os.path.join(folder, '_acquired games.csv')
     if got_now:
         C.write_csv(acq_log, sorted(got_now, key=lambda r: (sort_key(r['Game']), sort_key(r['No-Intro name']))), ['Date', 'Game', 'Region', 'Type', 'No-Intro name', 'How'], append=True)
-    C.write_csv(list_path, missing, STANDARD + user_cols, delimiter=delim)
+    C.write_csv(list_path, missing, STANDARD + [WHERE] + user_cols, delimiter=delim)
     still = [r for r in missing if X.match(r[C.ACQUIRED_COLUMN])]
     if still:
         say(f'  {len(still)} marked as acquired but not in the folder yet (see the warnings above)')
@@ -186,6 +195,9 @@ def system(sys_, a, add_args, today):
         counts[r['Type']] = counts.get(r['Type'], 0) + 1
     for t, n in counts.items():
         say(f'  missing {t:<11} {n}')
+    in_sets = sum(1 for r in missing if r[WHERE] == C.WHERE_SETS)
+    if in_sets:
+        say(f"  {in_sets} of them are in your sets: tick them (or mark X) to add them")
     if skipped:
         by = {}
         for r in skipped:
@@ -235,7 +247,8 @@ def add_parser(sub):
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true',
-                   help="Games marked X that aren't in the acquired folder: look for them in your full sets too (slow).")
+                   help="Games marked X that aren't in the acquired folder: look for them in your full sets too (slow), and tag the "
+                        "missing games your sets hold 'In your sets' (the tags stay until the next search).")
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p

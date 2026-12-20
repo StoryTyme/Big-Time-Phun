@@ -43,7 +43,8 @@ def title_of(name):
 
 # ------------------------------------------------------------------ missing games
 def load_missing(folder):
-    """The missing list as rows: Key (No-Intro name), Game, Region, Type, Checked (marked X)."""
+    """The missing list as rows: Key (No-Intro name), Game, Region, Type, Where (in your sets, or get a copy first),
+    Checked (marked X)."""
     rows, _ = C.read_any_csv(os.path.join(folder, MISSING_FILE))
     out = []
     for r in rows:
@@ -51,7 +52,7 @@ def load_missing(folder):
         if not name:
             continue
         out.append({'Key': name.lower(), 'Game': r.get('Game', ''), 'Region': r.get('Region', ''), 'Type': r.get('Type', ''),
-                    'Name': name, 'Info': '', 'Checked': bool(X.match(r.get(C.ACQUIRED_COLUMN) or ''))})
+                    'Where': r.get('Where') or C.WHERE_GET, 'Name': name, 'Info': '', 'Checked': bool(X.match(r.get(C.ACQUIRED_COLUMN) or ''))})
     return out
 
 
@@ -123,7 +124,7 @@ def load_skipped(folder, exceptions):
     out = []
     for r in by.values():
         r['Region'] = ', '.join(r.pop('Regions'))
-        r['Type'] = 'In your sets' if r.pop('Have') else 'Missing'
+        r['Type'] = C.WHERE_SETS if r.pop('Have') else C.WHERE_GET
         r['Checked'] = r['Key'] in lower
         if not r['Checked']:
             e = covered_by(r['Game'], exceptions)

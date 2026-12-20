@@ -12,7 +12,8 @@ MODES = {
         'title': 'Missing games: choose what to add',
         'head': 'Tick the games you want added to your collection',
         'help': ("A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders "
-                 "(or, with the option on the Missing tab, in your full sets), 'Add acquired games now' adds it."),
+                 "(or, with the option on the Missing tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your "
+                 "sets' when the last search of your full sets found a version of it; 'Get a copy first' when you need to find one."),
         'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew'],
         'info': 'No-Intro name',
         'none': "No missing lists in this collection yet: run with the Missing step first.",
@@ -23,7 +24,7 @@ MODES = {
         'help': ("Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked "
                  "game goes on your exceptions list, which applies to every system, and is kept from the next run: "
                  "added to the folder if it is in your sets, listed as missing if not."),
-        'filters': ['Everything', 'In your sets', 'Missing'],
+        'filters': ['Everything', 'In your sets', 'Get a copy first'],
         'info': 'Why it was skipped',
         'none': "No collection built in this target yet: run a build first.",
     },
@@ -40,6 +41,7 @@ MODES = {
     },
 }
 LATER_CHOICES = ['Go to the device too', 'Stay off the device']
+WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
 
 
 class ListWindow:
@@ -86,6 +88,9 @@ class ListWindow:
         app.button(bar, 'x', 0, 0, 24, 24, command=self.clear_search).pack(side='left', padx=(0, 16))
         self.kind = tk.StringVar(value=self.m['filters'][0])
         self.menu(bar, self.kind, self.m['filters'], lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
+        self.where = tk.StringVar(value=WHERE_FILTERS[0])
+        if mode == 'missing':
+            self.menu(bar, self.where, WHERE_FILTERS, lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
         self.show = tk.StringVar(value='Ticked or not')
         self.menu(bar, self.show, ['Ticked or not', 'Ticked only', 'Not ticked'], lambda *_: self.refilter()).pack(side='left')
 
@@ -102,12 +107,16 @@ class ListWindow:
         mid = tk.Frame(w, bg=T['Back'])
         mid.pack(fill='both', expand=True, padx=12)
         self.img_on, self.img_off = self.box(True), self.box(False)
-        cols = ('game', 'region', 'type', 'info')
+        spec = [('game', 'Game', 300, True), ('region', 'Region', 130, False),
+                ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 300, True)]
+        if mode == 'missing':
+            spec = [('game', 'Game', 260, True), ('region', 'Region', 120, False), ('type', 'Type', 90, False),
+                    ('where', 'Where', 120, False), ('info', self.m['info'], 250, True)]
+        cols = tuple(s[0] for s in spec)
         self.tree = tv = ttk.Treeview(mid, columns=cols, show='tree headings', style='Pick.Treeview', selectmode='extended')
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
         tv.column('#0', width=36, minwidth=36, stretch=False)
-        for c, text, width, stretch in (('game', 'Game', 300, True), ('region', 'Region', 130, False),
-                                        ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 300, True)):
+        for c, text, width, stretch in spec:
             tv.heading(c, text=text, command=lambda c=c: self.sort_by(c))
             tv.column(c, width=width, stretch=stretch, anchor='w')
         sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
@@ -189,6 +198,8 @@ class ListWindow:
         self.refilter()
 
     def values(self, r):
+        if self.mode == 'missing':
+            return (r['Game'], r['Region'], r['Type'], r['Where'], r['Name'])
         return (r['Game'], r['Region'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
 
     def tags(self, r):
@@ -216,12 +227,15 @@ class ListWindow:
         keep = tv.focus() or (tv.selection()[0] if tv.selection() else '')
         terms = self.search.get().lower().split()
         kind = self.kind.get()
+        where = self.where.get()
         show = self.show.get()
         first = self.m['filters'][0]
         visible = []
         for iid in self.order:
             r = self.by_iid[iid]
             if kind != first and r['Type'] != kind:
+                continue
+            if self.mode == 'missing' and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
             on = self.state[r['Key']]
             if (show == 'Ticked only' and not on) or (show == 'Not ticked' and on):
@@ -257,7 +271,7 @@ class ListWindow:
         if col == 'tick':
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
-            field = {'game': 'Game', 'region': 'Region', 'type': 'Type', 'info': 'Info' if self.mode == 'skipped' else 'Name'}[col]
+            field = {'game': 'Game', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'info': 'Info' if self.mode == 'skipped' else 'Name'}[col]
             key = lambda iid: (self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
         self.sort = (col, rev)
