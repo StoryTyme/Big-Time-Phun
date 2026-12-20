@@ -81,7 +81,7 @@ def run(a):
                 add(os.path.join(d, 'Cover Art', sub, n + '.png'))
                 add(os.path.join(d, n + '.m3u'))
                 add(os.path.join(d, sub, 'Cover Art', n + '.png'))   # the arcade's: Arcade/<emulator>/Cover Art
-        for f in OUR_FILES:
+        for f in OUR_FILES + [f for f in os.listdir(d) if re.match(r'_export picks \(.+\)\.csv$', f, re.I)]:   # each device's picks too
             add(os.path.join(d, f))
         add(os.path.join(d, 'Cover Art', '_cover art report.csv'))
         for sub in ('FBNeo', 'MAME 2003-Plus'):

@@ -258,6 +258,9 @@ your region order decides.
 | `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
 | `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx`, `fbneo`, `mame` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx, FinalBurn Neo, MAME 2003-Plus and TurboGrafx-CD. No art: use its scraper. |
 | `-Device Generic` | Any other card, handheld or front end. See [Generic export](#generic-export). |
+| `-DeviceProfile <name>` | Export to a [saved device](#saved-devices): its kind, destination, hacks and cover art settings, and its own game picks. `-Destination` and `-Device` are then not needed. |
+| `-SaveDevice <name>` | Save this export's settings as a device with this name. |
+| `-ListDevices` | List the saved devices. |
 | `-ProfileName <name>` | Generic: export with this saved profile, without asking. |
 | `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
@@ -282,14 +285,52 @@ first. Untick what should stay off the device, or clear the search and press
 too, or stay off until you tick them.
 
 - Your collection is not changed: the picks only decide what Export-Roms
-  copies, for every device, also as the Export step of a full run.
-- They are saved per system in its folder as `_export picks.csv` (one row per
-  game, `X` in **Export** to copy it; the `*` row is for games added later).
-  Ticking everything again (with new games going to the device) removes the
-  file, so the system exports in full again.
+  copies, also as the Export step of a full run.
+- With a [saved device](#saved-devices) picked on the Steps tab, the picks are
+  that device's own, so a small card can take your favourites while RetroArch
+  on the PC takes everything. Without one, they are shared by every export.
+- They are saved per system in its folder: `_export picks (<device>).csv` for
+  a saved device, else `_export picks.csv` (one row per game, `X` in
+  **Export** to copy it; the `*` row is for games added later). A saved device
+  with no picks of its own yet starts from the shared ones. Ticking everything
+  again (with new games going to the device) goes back to exporting the
+  system in full.
 - Unticking a game already on the card doesn't delete it there; Export-Roms
   never deletes anything. Remove it from the card yourself.
 - `-AllGames` (Python: `--all-games`) ignores the picks for one export.
+
+#### Saved devices
+
+If you copy to more than one device (a Miyoo, a Pocket, RetroArch on a
+phone...), save each one under a name. A saved device keeps its kind (Onion,
+Pocket, RetroArch... or a [Generic](#generic-export) layout), where it is,
+**No hacks**, **No cover art**, the RetroArch path and its own
+[game picks](#picking-the-games-for-a-device).
+
+- **In the window** (Steps tab): fill in **Kind, place** and the ticks, then
+  **Save as...** and give it a name. Next time, pick it in the list beside
+  **Export to:** and everything is filled in. Changes you make with a device
+  picked are saved to it when you press Run. **Delete** forgets the device and
+  its picks (the games on it stay).
+- **On the command line**:
+
+```powershell
+.\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Miyoo Mini"   # export, and save the device
+.\Export-Roms.ps1 -DeviceProfile "Miyoo Mini"                                     # later: the same, by name
+.\Export-Roms.ps1 -ListDevices
+.\Update-Collection.ps1 -DropAll -DeviceProfile "Miyoo Mini"                      # a full run that ends with it
+```
+```sh
+py romtools.py export --destination E:\ --device Onion --no-art --save-device "Miyoo Mini"
+py romtools.py export --device-profile "Miyoo Mini"
+py romtools.py export --list-devices
+py romtools.py update --drop-all --device-profile "Miyoo Mini"
+```
+
+  Options given with `-DeviceProfile` win over what is saved, for that run
+  (for example `-Destination F:\` when the card shows up as another drive).
+- Saved devices are in `tools\roms\devices.json` (personal, not committed),
+  shared by both versions.
 
 #### Disc games on a device
 
@@ -471,8 +512,8 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
 - **Regions**: tick and order the regions you want; the first is preferred.
 - **Steps**: build, homebrew, cover art, missing lists, export to a device
   (Onion, Pocket, RetroArch, RetroPie, Batocera, or Generic and your saved
-  [Generic profiles](#generic-export)) with
-  **[Pick games...](#picking-the-games-for-a-device)** for what goes on it,
+  [Generic profiles](#generic-export)), your [saved devices](#saved-devices),
+  and **[Pick games...](#picking-the-games-for-a-device)** for what goes on it,
   database refresh, temporary folder, and the folder holding your game sets.
 - **Missing**: your acquired-games folder, **Add acquired games now** (a quick
   run that only adds them), progress per system since your first list, and

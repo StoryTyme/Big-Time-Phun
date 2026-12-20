@@ -163,8 +163,26 @@ def matches(row, terms):
 # ------------------------------------------------------------------ games to export
 # '<system folder>/_export picks.csv': which games an export copies to a device. One row per game (its path in
 # the folder, with /), Export = X to copy it; the row '*' says what to do with games added later. No file: all.
+# A saved device has its own, '_export picks (<device>).csv'; until it has one, it uses the shared file.
 PICKS_FILE = '_export picks.csv'
 LATER = '*'
+_BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def picks_file(device=None):
+    """The picks file's name: the shared one, or a saved device's own."""
+    return f"_export picks ({_BAD.sub('_', device).strip(' .')}).csv" if device else PICKS_FILE
+
+
+def remove_device_picks(target, device):
+    """Deletes a device's picks files in every system folder of a collection (when the device is deleted)."""
+    name, n = picks_file(device), 0
+    if device and target and os.path.isdir(target):
+        for d, _, fs in os.walk(target):
+            if name in fs:
+                os.remove(os.path.join(d, name))
+                n += 1
+    return n
 
 
 def export_files(folder):
@@ -180,9 +198,12 @@ def export_files(folder):
     return out
 
 
-def read_picks(folder):
-    """{lower-case path: True/False, '*': True/False} from a system's picks file, or None when it has none."""
-    path = os.path.join(folder, PICKS_FILE)
+def read_picks(folder, device=None):
+    """{lower-case path: True/False, '*': True/False} from a system's picks file (a device's own, else the shared
+    one), or None when it has none."""
+    path = os.path.join(folder, picks_file(device))
+    if device and not os.path.exists(path):
+        path = os.path.join(folder, PICKS_FILE)
     if not os.path.exists(path):
         return None
     rows, _ = C.read_any_csv(path)
@@ -197,7 +218,7 @@ def picked(picks, rel):
     return picks[rel] if rel in picks else picks.get(LATER, True)
 
 
-def load_export(folder):
+def load_export(folder, device=None):
     """The folder's games as rows: Key (lower-case path), Game, Region (from the build report), Type (Game, Hack,
     32X, SuperGrafx), Name (the path), Checked (to be exported). Returns (rows, export games added later)."""
     regions = {}
@@ -206,7 +227,7 @@ def load_export(folder):
         for r in C.read_csv(report):
             if r.get('Output'):
                 regions[os.path.basename(r['Output'].replace('\\', '/')).lower()] = r.get('Region') or ''
-    picks = read_picks(folder)
+    picks = read_picks(folder, device)
     out = []
     for rel in export_files(folder):
         leaf = rel.rsplit('/', 1)[-1]
@@ -217,13 +238,17 @@ def load_export(folder):
     return out, (picks.get(LATER, True) if picks is not None else True)
 
 
-def save_picks(folder, rows, later):
-    """Writes the picks file; with every game ticked and games added later exported, removes it (exports all)."""
-    path = os.path.join(folder, PICKS_FILE)
+def save_picks(folder, rows, later, device=None):
+    """Writes the picks file (a device's own, with device); with every game ticked and games added later exported,
+    removes it (exports all). A device's file stays then, saying "all", while there is a shared file it would fall back to."""
+    path = os.path.join(folder, picks_file(device))
     if later and all(r['Checked'] for r in rows):
-        if os.path.exists(path):
-            os.remove(path)
-        return
+        if device and os.path.exists(os.path.join(folder, PICKS_FILE)):
+            rows = []
+        else:
+            if os.path.exists(path):
+                os.remove(path)
+            return
     data = [{'File': LATER, 'Export': 'X' if later else ''}] + [{'File': r['Name'], 'Export': 'X' if r['Checked'] else ''} for r in rows]
     C.write_csv(path + '.part', data, ['File', 'Export'])
     os.replace(path + '.part', path)

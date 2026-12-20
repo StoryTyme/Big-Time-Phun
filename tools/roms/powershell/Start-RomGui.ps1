@@ -322,8 +322,17 @@ $chkArt = Add-Check $pgSteps 'Cover art: fetch it, and copy it to devices (untic
 $chkMissing = Add-Check $pgSteps 'Missing-games lists, and add the games you marked X (Find-MissingGames)' 24 102 ($savedSteps -contains 'Missing') '' 500
 Add-Label $pgSteps 'Copy to a device afterwards' 8 136 -Bold | Out-Null
 $chkExport = Add-Check $pgSteps 'Export to:' 24 158 ([bool](Get-Setting 'Export' $false)) 'Export-Roms.ps1: copies the collection in the folders the device expects. Never deletes anything on the card.' 90
+# a saved device fills in the rows below, and has its own game picks
+$NotSaved = '(not saved)'
+$cmbSaved = New-Object Windows.Forms.ComboBox; $cmbSaved.DropDownStyle = 'DropDownList'
+$cmbSaved.Location = New-Object Drawing.Point(116, 158); $cmbSaved.Size = New-Object Drawing.Size(200, 23); $pgSteps.Controls.Add($cmbSaved)
+$tips.SetToolTip($cmbSaved, 'Your saved devices (a Miyoo, a Pocket, RetroArch on a phone...): picking one fills in its kind, place and settings. Each has its own game picks (Pick games...).')
+$btnSaveDev = Add-Button $pgSteps 'Save as...' 322 156 112
+$tips.SetToolTip($btnSaveDev, 'Save the kind, place, hacks and cover art settings below as a device, under a name.')
+$btnDelDev = Add-Button $pgSteps 'Delete' 440 156
+Add-Label $pgSteps 'Kind, place:' 44 188 70 | Out-Null
 $cmbDevice = New-Object Windows.Forms.ComboBox; $cmbDevice.DropDownStyle = 'DropDownList'
-$cmbDevice.Location = New-Object Drawing.Point(116, 158); $cmbDevice.Size = New-Object Drawing.Size(140, 23); $pgSteps.Controls.Add($cmbDevice)
+$cmbDevice.Location = New-Object Drawing.Point(116, 186); $cmbDevice.Size = New-Object Drawing.Size(140, 23); $pgSteps.Controls.Add($cmbDevice)
 $ExportProfilesFile = Join-Path $ToolsRoot 'export-profiles.json'
 # The device list: the built-in layouts, Generic, and your saved Generic profiles
 function Update-Devices {
@@ -337,24 +346,58 @@ function Update-Devices {
 }
 Update-Devices
 $tips.SetToolTip($cmbDevice, 'Onion: Onion OS on Miyoo Mini (Roms\FC, SFC, GB, GBC, GBA, MD, THIRTYTWOX, PCE, SGFX, PS). Pocket: Analogue Pocket (Assets\<core>\common). Generic: any other card or front end: fits the folders already there, shows you the plan first and saves it as a profile (listed here as Generic: <name>).')
-$txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(262, 158); $txtExport.Size = New-Object Drawing.Size(172, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgSteps.Controls.Add($txtExport)
-$btnExport = Add-Button $pgSteps 'Browse...' 440 156
-$chkNoHacks = Add-Check $pgSteps 'Leave out the Hacks folders (-NoHacks)' 24 186 ([bool](Get-Setting 'NoHacks' $false)) '' 240
-$chkDontAsk = Add-Check $pgSteps "Generic: don't ask" 268 186 ([bool](Get-Setting 'GenericNoPrompt' $false)) 'Generic exports go ahead with the best guess (or the profile saved for that place) without showing the plan first.' 160
-$btnPickExport = Add-Button $pgSteps 'Pick games...' 440 184
-$tips.SetToolTip($btnPickExport, 'Choose which games of each system an export copies to the device. Your collection is not changed.')
-Add-Label $pgSteps 'Game databases' 8 222 -Bold | Out-Null
-$chkRefresh = Add-Check $pgSteps 'Download all databases again now (-RefreshDats)' 24 244 $false 'Otherwise they are downloaded again when older than the days below.' 400
-Add-Label $pgSteps 'Refresh databases older than (days):' 24 274 230 | Out-Null
-$numAge = New-Object Windows.Forms.NumericUpDown; $numAge.Location = New-Object Drawing.Point(256, 271); $numAge.Size = New-Object Drawing.Size(60, 23); $numAge.Minimum = 1; $numAge.Maximum = 365; $numAge.Value = [int](Get-Setting 'MaxAgeDays' 30); $pgSteps.Controls.Add($numAge)
-Add-Label $pgSteps 'Temporary folder for unpacking (blank = default):' 8 310 -Bold | Out-Null
-$txtWork = New-Object Windows.Forms.TextBox; $txtWork.Location = New-Object Drawing.Point(24, 332); $txtWork.Size = New-Object Drawing.Size(410, 23); $txtWork.Text = Get-Setting 'Workspace' ''; $pgSteps.Controls.Add($txtWork)
+$txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(262, 186); $txtExport.Size = New-Object Drawing.Size(172, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgSteps.Controls.Add($txtExport)
+$btnExport = Add-Button $pgSteps 'Browse...' 440 184
+$chkNoHacks = Add-Check $pgSteps 'No hacks' 44 214 ([bool](Get-Setting 'NoHacks' $false)) 'Leave out the Hacks folders (-NoHacks).' 100
+$chkNoDevArt = Add-Check $pgSteps 'No cover art' 148 214 ([bool](Get-Setting 'NoDeviceArt' $false)) 'Copy no cover art to this device; it is still fetched for the collection.' 120
+$chkDontAsk = Add-Check $pgSteps "Generic: don't ask" 272 214 ([bool](Get-Setting 'GenericNoPrompt' $false)) 'Generic exports go ahead with the best guess (or the profile saved for that place) without showing the plan first.' 160
+$btnPickExport = Add-Button $pgSteps 'Pick games...' 440 212
+$tips.SetToolTip($btnPickExport, 'Choose which games of each system an export copies to the device (the saved device picked above has its own). Your collection is not changed.')
+Add-Label $pgSteps 'Game databases' 8 248 -Bold | Out-Null
+$chkRefresh = Add-Check $pgSteps 'Download all again now (-RefreshDats)' 24 270 $false 'Otherwise they are downloaded again when older than the days beside it.' 270
+Add-Label $pgSteps 'Refresh older than (days):' 300 272 170 | Out-Null
+$numAge = New-Object Windows.Forms.NumericUpDown; $numAge.Location = New-Object Drawing.Point(470, 270); $numAge.Size = New-Object Drawing.Size(60, 23); $numAge.Minimum = 1; $numAge.Maximum = 365; $numAge.Value = [int](Get-Setting 'MaxAgeDays' 30); $pgSteps.Controls.Add($numAge)
+Add-Label $pgSteps 'Temporary folder for unpacking (blank = default):' 8 304 -Bold | Out-Null
+$txtWork = New-Object Windows.Forms.TextBox; $txtWork.Location = New-Object Drawing.Point(24, 326); $txtWork.Size = New-Object Drawing.Size(410, 23); $txtWork.Text = Get-Setting 'Workspace' ''; $pgSteps.Controls.Add($txtWork)
 $tips.SetToolTip($txtWork, "Default: $WorkRoot. Needs room for your biggest archive unpacked.")
-$btnWork = Add-Button $pgSteps 'Browse...' 440 330
-Add-Label $pgSteps "Folder holding your game sets (blank = $SetsRoot):" 8 368 -Bold | Out-Null
-$txtSets = New-Object Windows.Forms.TextBox; $txtSets.Location = New-Object Drawing.Point(24, 390); $txtSets.Size = New-Object Drawing.Size(410, 23); $txtSets.Text = Get-Setting 'SetsFolder' ''; $pgSteps.Controls.Add($txtSets)
+$btnWork = Add-Button $pgSteps 'Browse...' 440 324
+Add-Label $pgSteps "Folder holding your game sets (blank = $SetsRoot):" 8 360 -Bold | Out-Null
+$txtSets = New-Object Windows.Forms.TextBox; $txtSets.Location = New-Object Drawing.Point(24, 382); $txtSets.Size = New-Object Drawing.Size(410, 23); $txtSets.Text = Get-Setting 'SetsFolder' ''; $pgSteps.Controls.Add($txtSets)
 $tips.SetToolTip($txtSets, 'The built-in source folders, Homebrew Downloads and the default Acquired ROMs are in this folder (ROM_SETS).')
-$btnSets = Add-Button $pgSteps 'Browse...' 440 388
+$btnSets = Add-Button $pgSteps 'Browse...' 440 380
+
+# ---- saved devices (tools\roms\devices.json, shared with the Python version)
+# The saved device picked on the Steps tab, or $null
+function Get-DeviceProfileName { if ($cmbSaved.SelectedIndex -gt 0) { return [string]$cmbSaved.SelectedItem } return $null }
+function Update-SavedDevices ([string]$Select) {
+    $keep = if ($PSBoundParameters.ContainsKey('Select')) { $Select } elseif ($cmbSaved.SelectedItem) { [string]$cmbSaved.SelectedItem } else { Get-Setting 'DeviceProfile' '' }
+    $names = @($NotSaved) + @(Read-Devices | ForEach-Object { [string]$_.Name })
+    $script:fillingSaved = $true
+    $cmbSaved.Items.Clear(); [void]$cmbSaved.Items.AddRange([object[]]$names)
+    $i = [Array]::FindIndex([string[]]$names, [Predicate[string]] { param($n) $n -eq $keep })
+    $cmbSaved.SelectedIndex = [Math]::Max(0, $i)
+    $script:fillingSaved = $false
+}
+# The device rows of the Steps tab, as a saved device named $Name
+function Get-DeviceFields ([string]$Name) {
+    $dev = "$($cmbDevice.SelectedItem)"
+    return @{ Name = $Name; Device = $(if ($dev -like 'Generic*') { 'Generic' } else { $dev }); Layout = $(if ($dev -like 'Generic: *') { $dev.Substring(9) } else { '' })
+              Destination = $txtExport.Text.Trim(); RetroArchPath = ''; NoHacks = $chkNoHacks.Checked; NoArt = $chkNoDevArt.Checked }
+}
+# A small box asking for one line of text; $null when cancelled
+function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default) {
+    $f = New-Object Windows.Forms.Form; $f.Text = $Title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
+    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.ClientSize = New-Object Drawing.Size(440, 150); $f.BackColor = $Theme.Surface
+    $l = Add-Label $f $Prompt 16 12 408; $l.Size = New-Object Drawing.Size(408, 54)
+    $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(16, 74); $t.Size = New-Object Drawing.Size(408, 23); $t.Text = $Default; $f.Controls.Add($t)
+    $ok = Add-Button $f 'Save' 236 110 90 28; $ok.Tag = 'primary'; $ok.DialogResult = 'OK'; $f.AcceptButton = $ok
+    $no = Add-Button $f 'Cancel' 334 110 90 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
+    Set-Dark $f
+    $r = $f.ShowDialog($form); $v = $t.Text.Trim(); $f.Dispose()
+    if ($r -ne 'OK' -or -not $v) { return $null }
+    return $v
+}
 
 # ---- Missing tab: games acquired from the missing lists, and progress
 $pgMiss = New-Tab 'Missing'
@@ -529,7 +572,7 @@ $ListModes = @{
         Filters = @('Everything', 'In your sets', 'Missing'); TypeHead = 'You have it?'; Info = 'Why it was skipped'
         None = 'No collection built in this target yet: run a build first.' }
     export = @{ Title = 'Games to export: choose what goes on the device'; Head = 'Tick the games you want on your device'
-        Help = 'Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, RetroPie, Batocera). Saved in the system folder as _export picks.csv. To pick from nothing, clear the search and press Untick shown. Ticking everything again goes back to exporting all.'
+        Help = 'Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, RetroPie, Batocera). A saved device (Steps tab) has its own picks, saved in the system folder as _export picks (<device>).csv; otherwise _export picks.csv, shared by the rest. To pick from nothing, clear the search and press Untick shown. Ticking everything again goes back to exporting all.'
         Filters = @('All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'); TypeHead = 'Type'; Info = 'File'
         None = 'No collection built in this target yet: run a build first.' }
 }
@@ -616,11 +659,11 @@ function Read-SkippedRows ([string]$Folder, [string[]]$Exceptions) {
     } | Sort-Object { $_.Game.ToUpperInvariant() }, Key)
 }
 # The games an export would copy from a system folder: rows ticked when they are to be exported
-function Read-ExportRows ([string]$Folder) {
+function Read-ExportRows ([string]$Folder, [string]$Device) {
     $regions = @{}
     $report = Join-Path $Folder '_cleanup report.csv'
     if (Test-Path -LiteralPath $report) { foreach ($r in (Import-AnyCsv $report).Rows) { if ($r.Output) { $regions[[IO.Path]::GetFileName([string]$r.Output).ToLowerInvariant()] = [string]$r.Region } } }
-    $picks = Read-ExportPicks $Folder
+    $picks = Read-ExportPicks $Folder $Device
     $script:lw.LaterOrig = if ($null -ne $picks -and $picks.ContainsKey('*')) { $picks['*'] } else { $true }
     $files = @(Get-ChildItem -LiteralPath $Folder -Recurse -File | Where-Object { $_.FullName -notlike "$Folder\Cover Art\*" -and $_.Name -notlike '_*' })
     @($files | ForEach-Object { $_.FullName.Substring($Folder.Length + 1).Replace('\', '/') } | Sort-Object { $_.ToUpperInvariant() } | ForEach-Object {
@@ -629,10 +672,14 @@ function Read-ExportRows ([string]$Folder) {
         New-ListRow $_.ToLowerInvariant() ([IO.Path]::GetFileNameWithoutExtension($leaf)) ([string]$regions[$leaf.ToLowerInvariant()]) $kind $_ '' (Test-ExportPicked $picks $_)
     })
 }
-# Writes the picks file; with every game ticked and games added later exported, removes it (exports all)
-function Save-ExportPicks ([string]$Folder, $Rows, [bool]$Later) {
-    $path = Join-Path $Folder $ExportPicksFile
-    if ($Later -and -not @($Rows | Where-Object { -not $_.Checked }).Count) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }; return }
+# Writes the picks file (a device's own, with -Device); with every game ticked and games added later exported,
+# removes it (exports all). A device's file stays then, saying "all", while there is a shared file it would fall back to.
+function Save-ExportPicks ([string]$Folder, $Rows, [bool]$Later, [string]$Device) {
+    $path = Join-Path $Folder (Get-PicksFile $Device)
+    if ($Later -and -not @($Rows | Where-Object { -not $_.Checked }).Count) {
+        if ($Device -and (Test-Path -LiteralPath (Join-Path $Folder $ExportPicksFile))) { $Rows = @() }
+        else { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }; return }
+    }
     $data = @([pscustomobject]@{ File = '*'; Export = $(if ($Later) { 'X' } else { '' }) }) + @($Rows | ForEach-Object { [pscustomobject]@{ File = $_.Name; Export = $(if ($_.Checked) { 'X' } else { '' }) } })
     $data | Export-Csv -LiteralPath "$path.part" -NoTypeInformation -Encoding UTF8
     Move-Item -LiteralPath "$path.part" -Destination $path -Force
@@ -669,7 +716,7 @@ function Import-ListRows ([string]$Name) {
     $lw.Folder = Join-Path $lw.Target $Name
     $lw.Exceptions = @(Read-Exceptions)
     try {
-        $lw.Rows = @(switch ($lw.Mode) { 'missing' { Read-MissingRows $lw.Folder } 'export' { Read-ExportRows $lw.Folder } default { Read-SkippedRows $lw.Folder $lw.Exceptions } })
+        $lw.Rows = @(switch ($lw.Mode) { 'missing' { Read-MissingRows $lw.Folder } 'export' { Read-ExportRows $lw.Folder $lw.Device } default { Read-SkippedRows $lw.Folder $lw.Exceptions } })
         if ($lw.Mode -eq 'export') { $lw.Later.SelectedIndex = $(if ($lw.LaterOrig) { 0 } else { 1 }) }
     }
     catch { [void][Windows.Forms.MessageBox]::Show("Could not read the list for ${Name}: $($_.Exception.Message)", $lw.M.Title); $lw.Rows = @() }
@@ -731,7 +778,7 @@ function Save-ListChanges {
     $lw = $script:lw; $ch = @(Get-ListChanges)
     if (-not (Get-ListDirty)) { return $true }
     try {
-        if ($lw.Mode -eq 'export') { Save-ExportPicks $lw.Folder $lw.Rows (Get-ListLaterOn); $lw.LaterOrig = Get-ListLaterOn }
+        if ($lw.Mode -eq 'export') { Save-ExportPicks $lw.Folder $lw.Rows (Get-ListLaterOn) $lw.Device; $lw.LaterOrig = Get-ListLaterOn }
         elseif ($lw.Mode -eq 'missing') {
             $set = New-Object Collections.Generic.HashSet[string]; foreach ($r in $lw.Rows) { if ($r.Checked) { [void]$set.Add($r.Key) } }
             Save-MissingMarks $lw.Folder $set
@@ -759,10 +806,11 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $folders = @(Get-ListSystems $target $Mode)
     if (-not $folders.Count) { [void][Windows.Forms.MessageBox]::Show($m.None, $m.Title); return }
     $lf = New-Object Windows.Forms.Form
-    $lf.Text = $m.Title; $lf.Font = $font; $lf.Icon = $form.Icon; $lf.ShowInTaskbar = $false
+    $lwDevice = if ($Mode -eq 'export') { Get-DeviceProfileName } else { $null }   # a saved device has its own picks
+    $lf.Text = $m.Title + $(if ($lwDevice) { " ($lwDevice)" } else { '' }); $lf.Font = $font; $lf.Icon = $form.Icon; $lf.ShowInTaskbar = $false
     $lf.StartPosition = 'CenterParent'; $lf.ClientSize = New-Object Drawing.Size(900, 620); $lf.MinimumSize = New-Object Drawing.Size(720, 440)
     $lf.BackColor = $Theme.Back; $lf.KeyPreview = $true
-    $script:lw = @{ Mode = $Mode; M = $m; Target = $target; Form = $lf; Rows = @(); Busy = $false; AddNow = $false; Switching = $false }
+    $script:lw = @{ Mode = $Mode; M = $m; Target = $target; Device = $lwDevice; Form = $lf; Rows = @(); Busy = $false; AddNow = $false; Switching = $false }
     $lw = $script:lw
 
     $head = New-Object Windows.Forms.Label; $head.Text = $m.Head; $head.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
@@ -922,7 +970,8 @@ function Save-Settings {
     $sw = @($catChecks.Keys | Where-Object { $catChecks[$_].Checked }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked }) + @(if ($chkNoZip.Checked) { 'NoZip' }) + @(if ($chkDeleteLeftOut.Checked) { 'DeleteLeftOut' })
     $steps = @(if ($chkBuild.Checked) { 'Build' }) + @(if ($chkHomebrew.Checked) { 'Homebrew' }) + @(if ($chkArt.Checked) { 'Art' }) + @(if ($chkMissing.Checked) { 'Missing' })
     $o = [ordered]@{ Sources = @($lstSrc.Items); Target = $txtTarget.Text.Trim(); Systems = @(Get-SelectedSystems); Switches = $sw; RegionOrder = @(Get-RegionOrder)
-        Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; GenericNoPrompt = $chkDontAsk.Checked
+        Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; NoDeviceArt = $chkNoDevArt.Checked
+        DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
@@ -1015,6 +1064,17 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
         }
         else { $a.Add($dev) }
         if ($chkNoHacks.Checked) { $a.Add('-NoHacks') }
+        if ($chkNoDevArt.Checked) { $a.Add('-NoDeviceArt') }
+        $saved = Get-DeviceProfileName
+        if ($saved) {
+            # the saved device gets what is on the Steps tab now (picked, then changed), and brings its picks
+            $old = Get-Device $saved
+            $fields = Get-DeviceFields $saved
+            if ($old) { $fields.RetroArchPath = [string]$old.RetroArchPath; if ($fields.Device -eq 'Generic' -and -not $fields.Layout) { $fields.Layout = [string]$old.Layout } }
+            $same = $old -and -not @($fields.Keys | Where-Object { "$($fields[$_])" -ne "$($old.$_)" }).Count
+            if (-not $Plan -and -not $same) { [void](Save-Device $fields) }
+            $a.Add('-DeviceProfile'); $a.Add($saved)
+        }
     }
     if ($chkRefresh.Checked) { $a.Add('-RefreshDats') }
     $a.Add('-MaxAgeDays'); $a.Add("$([int]$numAge.Value)")
@@ -1140,6 +1200,38 @@ $btnRegReset.Add_Click({
     foreach ($r in $KnownRegions) { if ($DefaultRegionOrder -notcontains $r) { [void]$lstReg.Items.Add($r) } }
 })
 $btnExport.Add_Click({ $f = Select-Folder 'The SD card or drive to copy to' $txtExport.Text; if ($f) { $txtExport.Text = $f; $chkExport.Checked = $true } })
+Update-SavedDevices
+$cmbSaved.Add_SelectedIndexChanged({
+    if ($script:fillingSaved) { return }
+    $d = Get-Device (Get-DeviceProfileName)
+    if (-not $d) { return }
+    $want = if ($d.Device -eq 'Generic' -and $d.Layout) { "Generic: $($d.Layout)" } elseif ($d.Device) { [string]$d.Device } else { 'Onion' }
+    Update-Devices
+    $cmbDevice.SelectedItem = if ($cmbDevice.Items -contains $want) { $want } elseif ($want -like 'Generic*') { 'Generic' } else { 'Onion' }
+    $txtExport.Text = [string]$d.Destination; $chkNoHacks.Checked = [bool]$d.NoHacks; $chkNoDevArt.Checked = [bool]$d.NoArt; $chkExport.Checked = $true
+})
+$btnSaveDev.Add_Click({
+    if (-not $txtExport.Text.Trim()) { [void][Windows.Forms.MessageBox]::Show('Choose where this device is first (the drive or folder beside Kind, place).', 'Save device', 'OK', 'Warning'); return }
+    $cur = Get-DeviceProfileName
+    $name = Read-TextBox 'Save device' 'A name for this device (for example "Miyoo Mini" or "Phone"). It keeps its kind, place, hacks and cover art settings, and its own game picks (Pick games...).' $(if ($cur) { $cur } else { '' })
+    if (-not $name) { return }
+    $old = Get-Device $name
+    $fields = Get-DeviceFields $name
+    if ($old) { $fields.RetroArchPath = [string]$old.RetroArchPath }
+    $saved = Save-Device $fields
+    Update-SavedDevices $saved.Name
+    Save-Settings
+})
+$btnDelDev.Add_Click({
+    $name = Get-DeviceProfileName
+    if (-not $name) { [void][Windows.Forms.MessageBox]::Show('Pick a saved device in the list first.', 'Delete device', 'OK', 'Warning'); return }
+    $ans = [Windows.Forms.MessageBox]::Show("Forget the device '$name' and its game picks? The games on it and your collection stay as they are.", 'Delete device', 'YesNo', 'Question')
+    if ($ans -ne 'Yes') { return }
+    [void](Remove-Device $name)
+    [void](Remove-DevicePicks $txtTarget.Text.Trim() $name)
+    Update-SavedDevices $NotSaved
+    Save-Settings
+})
 $btnWork.Add_Click({ $f = Select-Folder 'Temporary folder for unpacking archives' $txtWork.Text; if ($f) { $txtWork.Text = $f } })
 $btnSets.Add_Click({ $f = Select-Folder 'Folder holding your game sets' $txtSets.Text; if ($f) { $txtSets.Text = $f } })
 $btnOpen.Add_Click({ $t = $txtTarget.Text.Trim(); if ($t -and (Test-Path -LiteralPath $t)) { Start-Process explorer.exe -ArgumentList "`"$t`"" } })

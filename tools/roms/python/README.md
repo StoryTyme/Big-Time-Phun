@@ -136,5 +136,8 @@ question; see the main README's [Generic export](../README.md#generic-export)).
 RetroArch gets ready playlists and box art (`--destination` is RetroArch's
 folder; add `--retroarch-path /storage/emulated/0/RetroArch` when filling a card
 for another device); RetroPie and Batocera get their own `roms/<system>` folder
-names. Details: the main README's [Export-Roms](../README.md#export-romsps1)
-section.
+names. `--save-device NAME` saves an export's settings as a device, and
+`--device-profile NAME` (also for `update`) exports to it again with its own game
+picks; `--list-devices` lists them (see the main README's
+[Saved devices](../README.md#saved-devices)). Details: the main README's
+[Export-Roms](../README.md#export-romsps1) section.

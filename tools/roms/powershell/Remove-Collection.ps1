@@ -114,7 +114,8 @@ foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
         }
     }
     $artReports = @('Cover Art', 'FBNeo\Cover Art', 'MAME 2003-Plus\Cover Art') | ForEach-Object { Join-Path $dir.FullName "$_\_cover art report.csv" }
-    foreach ($f in @($ourFiles | ForEach-Object { Join-Path $dir.FullName $_ }) + $artReports) {
+    $devicePicks = @(Get-ChildItem -LiteralPath $dir.FullName -Filter '_export picks (*).csv' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })   # each device's picks
+    foreach ($f in @($ourFiles | ForEach-Object { Join-Path $dir.FullName $_ }) + $artReports + $devicePicks) {
         if ((Test-Path -LiteralPath $f) -and $games.Add($f)) { $delete.Add($f) }
     }
 }

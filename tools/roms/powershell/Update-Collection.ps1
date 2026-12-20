@@ -34,7 +34,7 @@
                    -NoArt.
       5. Missing   Find-MissingGames.ps1: the "_missing games.csv" lists, and
                    adds the games you marked X in them. Skip with -NoMissing.
-      6. Export    Export-Roms.ps1, only when you give -ExportTo and -Device.
+      6. Export    Export-Roms.ps1, only when you give -ExportTo and -Device, or -DeviceProfile.
 
     With -Plan nothing is copied, downloaded or changed: the build step writes
     its dry-run reports (tools\roms\reports\<system>.csv), Import-Links,
@@ -119,8 +119,17 @@
     With -Device RetroArch: where RetroArch will see -ExportTo, if not at the
     same path (written into its playlists), e.g. /storage/emulated/0/RetroArch.
 
+.PARAMETER DeviceProfile
+    Export to this saved device (see Export-Roms.ps1 -SaveDevice, or Save as...
+    in the window): its destination, kind, hacks and cover art settings, and
+    its own game picks. -ExportTo and -Device are then not needed.
+
 .PARAMETER NoHacks
     Export: leave out the "Hacks" folders.
+
+.PARAMETER NoDeviceArt
+    Export: copy no cover art to the device. It is still fetched for the
+    collection (unlike -NoArt).
 
 .PARAMETER NoBuild
     Skip the build step.
@@ -278,7 +287,7 @@ param(
     [switch]$CheckUpdates, [switch]$NoUpdateCheck,
     [string[]]$Url = @(), [string]$UrlFile,
     [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
-    [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks,
+    [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks, [string]$DeviceProfile, [switch]$NoDeviceArt,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$Region, [string[]]$RegionOrder = @(),
@@ -305,8 +314,18 @@ $UserNoArt = $NoArt   # -AddAcquired turns the art step off, but the added games
 if ($AddAcquired) {
     if ($Plan) { throw '-AddAcquired adds games; there is no plan for it (try Find-MissingGames.ps1 -NoAdd to just see the lists)' }
     $NoBuild = $true; $NoHomebrew = $true; $NoArt = $true; $NoMissing = $false
-    $Scan = @(); $Url = @(); $UrlFile = $null; $ExportTo = $null; $Device = ''
+    $Scan = @(); $Url = @(); $UrlFile = $null; $ExportTo = $null; $Device = ''; $DeviceProfile = ''
     Write-Host "Adding the games you acquired (from $(Get-AcquiredWhere)$(if ($SearchAllSources) { ' and, for games marked X, your full sets' })) and updating the missing lists" -ForegroundColor Cyan
+}
+if ($DeviceProfile) {
+    $dev = Get-Device $DeviceProfile
+    if (-not $dev) {
+        $names = @(Read-Devices | ForEach-Object { $_.Name }) -join ', '
+        throw "-DeviceProfile: no saved device named '$DeviceProfile'. Saved devices: $(if ($names) { $names } else { 'none yet' })"
+    }
+    $DeviceProfile = $dev.Name
+    if (-not $ExportTo) { $ExportTo = $dev.Destination }
+    if (-not $Device) { $Device = $dev.Device }
 }
 if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, RetroArch, RetroPie, Batocera or Generic)' }
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
@@ -468,13 +487,14 @@ if ($ExportTo) {
     $ex = @(foreach ($s in $built) { switch ($s) { 'MD' { 'MD'; '32X' } 'PCE' { 'PCE'; 'SGX' } 'ARCADE' { 'FBNEO'; 'MAME' } default { $s } } })
     if ($ex.Count) {
         $a = @('-Destination', $ExportTo, '-Device', $Device, '-Only', ($ex -join ','))
-        if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt) { $a += '-NoArt' }
+        if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt -or $NoDeviceArt) { $a += '-NoArt' }
+        if ($DeviceProfile) { $a += @('-DeviceProfile', $DeviceProfile) }
         if ($Device -eq 'RetroArch' -and $RetroArchPath) { $a += @('-RetroArchPath', $RetroArchPath) }
         if ($Device -eq 'Generic') {
             if ($ProfileName) { $a += @('-ProfileName', $ProfileName) }; if ($SaveProfile) { $a += @('-SaveProfile', $SaveProfile) }
             if ($NoPrompt) { $a += '-NoPrompt' }
         }
-        Invoke-Step "Export to $ExportTo ($Device)" 'Export-Roms.ps1' (@($a) + $planArg)
+        Invoke-Step "Export to $ExportTo ($(if ($DeviceProfile) { "$DeviceProfile, " })$Device)" 'Export-Roms.ps1' (@($a) + $planArg)
     }
 }
 

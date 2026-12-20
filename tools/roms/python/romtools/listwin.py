@@ -31,8 +31,9 @@ MODES = {
         'title': 'Games to export: choose what goes on the device',
         'head': 'Tick the games you want on your device',
         'help': ("Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, "
-                 "RetroPie, Batocera). Saved in the system folder as _export picks.csv. To pick from nothing, clear the "
-                 "search and press Untick shown. Ticking everything again goes back to exporting all."),
+                 "RetroPie, Batocera). A saved device (Steps tab) has its own picks, saved in the system folder as "
+                 "_export picks (<device>).csv; otherwise _export picks.csv, shared by the rest. To pick from nothing, "
+                 "clear the search and press Untick shown. Ticking everything again goes back to exporting all."),
         'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'],
         'info': 'File',
         'none': "No collection built in this target yet: run a build first.",
@@ -44,6 +45,8 @@ LATER_CHOICES = ['Go to the device too', 'Stay off the device']
 class ListWindow:
     def __init__(self, app, mode):
         self.app, self.mode, self.m = app, mode, MODES[mode]
+        # export picks: the saved device picked on the Steps tab has its own; else the shared ones
+        self.device = app.device_profile() if mode == 'export' and hasattr(app, 'device_profile') else None
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.target = app.target.get().strip()
         self.folders = P.systems(self.target, mode)
@@ -54,7 +57,7 @@ class ListWindow:
         self.folder = None
         self.pending = None
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
-        w.title(self.m['title'])
+        w.title(self.m['title'] + (f' ({self.device})' if self.device else ''))
         w.transient(app.root)
         w.geometry('900x620')
         w.minsize(700, 420)
@@ -164,7 +167,7 @@ class ListWindow:
         self.exceptions = P.read_exceptions(C.O.keep_title_file)
         try:
             if self.mode == 'export':
-                self.rows, self.later_orig = P.load_export(self.folder)
+                self.rows, self.later_orig = P.load_export(self.folder, self.device)
                 self.later.set(LATER_CHOICES[0 if self.later_orig else 1])
             else:
                 self.rows = P.load_missing(self.folder) if self.mode == 'missing' else P.load_skipped(self.folder, self.exceptions)
@@ -322,7 +325,7 @@ class ListWindow:
             return True
         try:
             if self.mode == 'export':
-                P.save_picks(self.folder, [dict(r, Checked=self.state[r['Key']]) for r in self.rows], self.later_on())
+                P.save_picks(self.folder, [dict(r, Checked=self.state[r['Key']]) for r in self.rows], self.later_on(), self.device)
                 self.later_orig = self.later_on()
             elif self.mode == 'missing':
                 P.save_missing(self.folder, {k for k, v in self.state.items() if v})

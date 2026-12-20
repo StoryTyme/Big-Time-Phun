@@ -9,5 +9,6 @@ sources.txt
 # your GUI choices, and your Generic export profiles
 gui-settings.json
 export-profiles.json
+devices.json
 __pycache__/
 *.pyc

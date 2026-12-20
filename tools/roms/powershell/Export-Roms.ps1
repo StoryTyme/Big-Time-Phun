@@ -106,6 +106,20 @@
     not -Destination (the paths written into the playlists). For a card used
     by Android, e.g. /storage/emulated/0/RetroArch. Default: -Destination.
 
+.PARAMETER DeviceProfile
+    A saved device (see -SaveDevice): its kind, destination, -RetroArchPath,
+    -NoHacks and -NoArt, and its own game picks ("_export picks (<name>).csv",
+    from the window's Pick games... with the device picked). Options given as
+    well win. -Destination and -Device are then not needed.
+
+.PARAMETER SaveDevice
+    Save this export (-Device, -Destination, -RetroArchPath, -NoHacks, -NoArt;
+    for Generic, its layout profile) as a device with this name, to use later
+    with -DeviceProfile. Saved in tools\roms\devices.json (personal).
+
+.PARAMETER ListDevices
+    List the saved devices and stop.
+
 .PARAMETER Source
     The collection to copy from. Default: D:\Curated ROMs.
 
@@ -145,10 +159,16 @@
 .EXAMPLE
     .\Export-Roms.ps1 -Destination "$env:APPDATA\RetroArch" -Device RetroArch
     Everything into RetroArch on this PC, with playlists and box art.
+
+.EXAMPLE
+    .\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Miyoo Mini"
+    .\Export-Roms.ps1 -DeviceProfile "Miyoo Mini"
+    Save the Miyoo as a device, then export to it again later by name, with its own game picks.
 #>
 param(
-    [Parameter(Mandatory = $true)][string]$Destination,
-    [Parameter(Mandatory = $true)][ValidateSet('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
+    [string]$Destination,
+    [ValidateSet('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
+    [string]$DeviceProfile, [string]$SaveDevice, [switch]$ListDevices,
     [string]$RetroArchPath,
     [string]$Source = $(if ($env:ROM_TARGET) { $env:ROM_TARGET } else { 'D:\Curated ROMs' }),
     [string[]]$Only = @(),
@@ -162,6 +182,35 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"   # Read-ExportPicks, Import-AnyCsv
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+
+# ------------------------------------------------------------------ saved devices
+if ($ListDevices) {
+    $devices = @(Read-Devices)
+    if (-not $devices.Count) { Write-Host "No saved devices yet ($DevicesFile). Save one with -SaveDevice NAME." }
+    foreach ($d in $devices) {
+        Write-Host ("  $($d.Name): $($d.Device)" + $(if ($d.Layout) { " ($($d.Layout))" } else { '' }) + " at $($d.Destination)" +
+                    $(if ($d.NoHacks) { ', no hacks' } else { '' }) + $(if ($d.NoArt) { ', no cover art' } else { '' }))
+    }
+    exit 0
+}
+if ($DeviceProfile) {
+    # fills in what the command line leaves out
+    $dev = Get-Device $DeviceProfile
+    if (-not $dev) {
+        $names = @(Read-Devices | ForEach-Object { $_.Name }) -join ', '
+        throw "No saved device named '$DeviceProfile'. Saved devices: $(if ($names) { $names } else { 'none yet' })"
+    }
+    $DeviceProfile = $dev.Name
+    if (-not $Destination) { $Destination = $dev.Destination }
+    if (-not $Device -and $dev.Device) { $Device = @('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') | Where-Object { $_ -eq $dev.Device } | Select-Object -First 1 }
+    if ($Device -eq 'Generic' -and -not $ProfileName -and $dev.Layout) { $ProfileName = $dev.Layout }
+    if (-not $RetroArchPath -and $dev.RetroArchPath) { $RetroArchPath = $dev.RetroArchPath }
+    if ($dev.NoHacks) { $NoHacks = [switch]$true }
+    if ($dev.NoArt) { $NoArt = [switch]$true }
+    Write-Host "Device '$DeviceProfile': $Device at $Destination"
+}
+if (-not $Destination -or -not $Device) { throw 'Say where to copy to: -Destination and -Device, or -DeviceProfile NAME (a saved device).' }
+foreach ($d in 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') { if ($Device -eq $d) { $Device = $d } }   # as written in the layouts
 
 # Where each system goes on each device. A folder of $null means the device gets none.
 # Source: the system's folder in the collection. Filter: which of its files belong.
@@ -451,6 +500,12 @@ if ($Device -eq 'Generic') {
     }
     if ($GenProf.Discs -eq 'folder') { $chdman = $null }
 }
+if ($SaveDevice) {
+    $saved = Save-Device @{ Name = $SaveDevice; Device = $Device; Layout = $(if ($Device -eq 'Generic' -and $GenProf -and $GenProf.Name) { $GenProf.Name } else { '' })
+                            Destination = $Destination; RetroArchPath = $RetroArchPath; NoHacks = [bool]$NoHacks; NoArt = [bool]$NoArt }
+    $DeviceProfile = $saved.Name
+    Write-Host "Saved as device '$($saved.Name)' ($DevicesFile): later, -DeviceProfile `"$($saved.Name)`" exports the same way, with its own game picks."
+}
 
 # ------------------------------------------------------------------ helpers
 # The ROM inside a zip: the largest entry with a ROM extension
@@ -648,11 +703,13 @@ foreach ($sys in $Layout) {
         $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' -and
         -not ($NoHacks -and $_.FullName -like "$srcDir\Hacks\*") })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
-    $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir }
+    $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir $DeviceProfile }
     if ($null -ne $picks) {
         $before = $files.Count
         $files = @($files | Where-Object { Test-ExportPicked $picks $_.FullName.Substring($srcDir.Length + 1) })
-        Write-Host "  $($sys.Name): $($files.Count) of $before games picked ($ExportPicksFile; -AllGames ignores it)"
+        $used = Get-PicksFile $DeviceProfile
+        if (-not (Test-Path -LiteralPath (Join-Path $srcDir $used))) { $used = $ExportPicksFile }
+        Write-Host "  $($sys.Name): $($files.Count) of $before games picked ($used; -AllGames ignores it)"
     }
 
     foreach ($f in $files) {

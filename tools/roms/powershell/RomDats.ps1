@@ -725,9 +725,24 @@ function Import-AnyCsv ([string]$Path) {
 # "<system folder>\_export picks.csv": which games an export copies to a device (the window's Pick games...).
 # One row per game (its path in the folder, with /), Export = X to copy it; the row "*" is for games added
 # later. No file: every game. Returns a hashtable of lower-case path -> $true/$false, or $null.
+# A saved device has its own, "_export picks (<device>).csv"; until it has one, it uses the shared file.
 $ExportPicksFile = '_export picks.csv'
-function Read-ExportPicks ([string]$Folder) {
-    $path = Join-Path $Folder $ExportPicksFile
+function Get-PicksFile ([string]$Device) {
+    if (-not $Device) { return $ExportPicksFile }
+    return "_export picks ($(($Device -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.'))).csv"
+}
+# Deletes a device's picks files in every system folder of a collection (when the device is deleted)
+function Remove-DevicePicks ([string]$Target, [string]$Device) {
+    if (-not $Device -or -not $Target -or -not (Test-Path -LiteralPath $Target)) { return 0 }
+    $name = Get-PicksFile $Device; $n = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $Target -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $name })) {
+        Remove-Item -LiteralPath $f.FullName -Force; $n++
+    }
+    return $n
+}
+function Read-ExportPicks ([string]$Folder, [string]$Device) {
+    $path = Join-Path $Folder (Get-PicksFile $Device)
+    if ($Device -and -not (Test-Path -LiteralPath $path)) { $path = Join-Path $Folder $ExportPicksFile }
     if (-not (Test-Path -LiteralPath $path)) { return $null }
     $p = @{}
     foreach ($r in (Import-AnyCsv $path).Rows) { if ($r.File) { $p[([string]$r.File).Replace('\', '/').Trim().ToLowerInvariant()] = ([string]$r.Export -match '^\s*x\s*$') } }
@@ -740,6 +755,38 @@ function Test-ExportPicked ($Picks, [string]$Rel) {
     if ($Picks.ContainsKey($k)) { return $Picks[$k] }
     if ($Picks.ContainsKey('*')) { return $Picks['*'] }
     return $true
+}
+
+# ------------------------------------------------------------------ saved devices
+# tools\roms\devices.json: one entry per device you copy to (a Miyoo, a Pocket, RetroArch on a phone...): its kind,
+# where it is, hacks and cover art on or off. Its game picks are its own (Get-PicksFile). Shared with the Python version.
+$DevicesFile = Join-Path $ToolsRoot 'devices.json'
+$DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt'
+function Read-Devices {
+    if (-not (Test-Path -LiteralPath $DevicesFile)) { return @() }
+    try { return @((Get-Content -LiteralPath $DevicesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Devices | Where-Object { $_.Name }) } catch { return @() }
+}
+function Write-Devices ($Devices) {
+    $json = ConvertTo-Json -Depth 4 -InputObject ([ordered]@{ Devices = @($Devices) })
+    [IO.File]::WriteAllText($DevicesFile + '.part', $json, (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath ($DevicesFile + '.part') -Destination $DevicesFile -Force
+}
+function Get-Device ([string]$Name) {
+    if (-not $Name) { return $null }
+    return @(Read-Devices | Where-Object { $_.Name -eq $Name })[0]   # (-eq ignores case)
+}
+# Adds or replaces a saved device (by name, case ignored); returns it
+function Save-Device ($Dev) {
+    $d = [ordered]@{}
+    foreach ($k in $DeviceKeys) { $v = $Dev.$k; $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($null -eq $v) { '' } else { [string]$v } }
+    Write-Devices (@(Read-Devices | Where-Object { $_.Name -ne $d.Name }) + [pscustomobject]$d)
+    return [pscustomobject]$d
+}
+# Removes a saved device; $true when there was one
+function Remove-Device ([string]$Name) {
+    $all = @(Read-Devices); $rest = @($all | Where-Object { $_.Name -ne $Name })
+    if ($rest.Count -ne $all.Count) { Write-Devices $rest }
+    return ($rest.Count -ne $all.Count)
 }
 
 # No-Intro names of the rows marked acquired in a "_missing games.csv"

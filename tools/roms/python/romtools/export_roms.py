@@ -29,6 +29,8 @@ picks the bank switching from the file extension) or TurboGrafx-CD.
   when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
   an .m3u.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
+Saved devices: --save-device NAME keeps an export's settings under a name (tools/roms/devices.json); --device-profile
+NAME exports to it again, with its own game picks (_export picks (NAME).csv); --list-devices lists them.
 """
 
 import argparse
@@ -256,6 +258,67 @@ def profile_for(name=None, dest=None):
                                                             os.path.normcase(os.path.abspath(p.get('Destination', ''))) == os.path.normcase(os.path.abspath(dest))):
             return p
     return None
+
+
+# ------------------------------------------------------------------ saved devices
+# tools/roms/devices.json: one entry per device you copy to (a Miyoo, a Pocket, RetroArch on a phone...): its kind,
+# where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
+DEVICES_FILE = os.path.join(C.TOOLS_DIR, 'devices.json')
+DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt']
+
+
+def read_devices():
+    try:
+        with open(DEVICES_FILE, encoding='utf-8-sig') as f:
+            return [d for d in json.load(f).get('Devices', []) if d.get('Name')]
+    except (OSError, ValueError):
+        return []
+
+
+def _write_devices(devices):
+    with open(DEVICES_FILE + '.part', 'w', encoding='utf-8') as f:
+        json.dump({'Devices': devices}, f, indent=2)
+    os.replace(DEVICES_FILE + '.part', DEVICES_FILE)
+
+
+def get_device(name):
+    return next((d for d in read_devices() if d['Name'].lower() == (name or '').lower()), None)
+
+
+def save_device(dev):
+    """Adds or replaces a saved device (by name, case ignored)."""
+    dev = {k: dev.get(k, False if k in ('NoHacks', 'NoArt') else '') for k in DEVICE_KEYS}
+    devices = [d for d in read_devices() if d['Name'].lower() != dev['Name'].lower()]
+    _write_devices(devices + [dev])
+    return dev
+
+
+def delete_device(name):
+    """Removes a saved device; True when there was one. (Its picks files: picklists.remove_device_picks.)"""
+    devices = read_devices()
+    rest = [d for d in devices if d['Name'].lower() != (name or '').lower()]
+    if len(rest) != len(devices):
+        _write_devices(rest)
+    return len(rest) != len(devices)
+
+
+def apply_device(a):
+    """--device-profile: fills in what the command line leaves out from the saved device."""
+    if not a.device_profile:
+        return None
+    d = get_device(a.device_profile)
+    if not d:
+        names = ', '.join(x['Name'] for x in read_devices()) or 'none yet'
+        raise SystemExit(f"No saved device named '{a.device_profile}'. Saved devices: {names}")
+    a.device_profile = d['Name']
+    a.destination = a.destination or d.get('Destination') or None
+    a.device = a.device or (device_name(d['Device']) if d.get('Device') else None)
+    if a.device == 'Generic' and not a.profile and d.get('Layout'):
+        a.profile = d['Layout']
+    a.retroarch_path = a.retroarch_path or d.get('RetroArchPath') or None
+    a.no_hacks = a.no_hacks or bool(d.get('NoHacks'))
+    a.no_art = a.no_art or bool(d.get('NoArt'))
+    return d
 
 
 def default_profile_name(dest):
@@ -509,8 +572,13 @@ def generic_profile(a, dest, chdman, layout):
 def add_parser(sub):
     p = sub.add_parser('export', help="Copy the collection to a handheld's SD card, or for RetroArch, RetroPie or Batocera.",
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--destination', required=True, help="The SD card (drive or folder); for RetroArch, its folder (where playlists/ is).")
-    p.add_argument('--device', required=True, type=device_name, help='Onion, Pocket, RetroArch, RetroPie, Batocera or Generic (any other layout).')
+    p.add_argument('--destination', help="The SD card (drive or folder); for RetroArch, its folder (where playlists/ is).")
+    p.add_argument('--device', type=device_name, help='Onion, Pocket, RetroArch, RetroPie, Batocera or Generic (any other layout).')
+    p.add_argument('--device-profile', metavar='NAME', help='A saved device: its kind, destination, hacks and art settings, and its own game '
+                   'picks. Options given as well win.')
+    p.add_argument('--save-device', metavar='NAME', help='Save this export (device, destination, --retroarch-path, --no-hacks, --no-art) as a '
+                   'device with this name, to use later with --device-profile.')
+    p.add_argument('--list-devices', action='store_true', help='List the saved devices and stop.')
     p.add_argument('--retroarch-path', help='RetroArch: where it will see --destination, if not at the same path (paths in the playlists).')
     p.add_argument('--source', help='The collection (default: the usual one).')
     p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
@@ -529,6 +597,19 @@ def add_parser(sub):
 
 
 def run(a):
+    if a.list_devices:
+        devices = read_devices()
+        if not devices:
+            say(f'No saved devices yet ({DEVICES_FILE}). Save one with --save-device NAME.')
+        for d in devices:
+            layout = f" ({d['Layout']})" if d.get('Layout') else ''
+            say(f"  {d['Name']}: {d['Device']}{layout} at {d['Destination']}" + (', no hacks' if d.get('NoHacks') else '')
+                + (', no cover art' if d.get('NoArt') else ''))
+        return 0
+    if apply_device(a):
+        say(f"Device '{a.device_profile}': {a.device} at {a.destination}")
+    if not a.destination or not a.device:
+        raise SystemExit('Say where to copy to: --destination and --device, or --device-profile NAME (a saved device).')
     source = a.source or C.CURATED_ROOT
     layout = LAYOUT
     only = C.split_list(a.only)
@@ -555,6 +636,13 @@ def run(a):
             return 0
         if prof['Discs'] == 'folder':
             chdman = None
+    if a.save_device:
+        layout_name = (prof or {}).get('Name', '') if a.device == 'Generic' else ''
+        d = save_device({'Name': a.save_device, 'Device': a.device, 'Layout': layout_name, 'Destination': dest,
+                         'RetroArchPath': a.retroarch_path or '', 'NoHacks': bool(a.no_hacks), 'NoArt': bool(a.no_art)})
+        a.device_profile = d['Name']
+        say(f"Saved as device '{d['Name']}' ({DEVICES_FILE}): later, --device-profile \"{d['Name']}\" exports the same way, "
+            'with its own game picks.')
 
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
@@ -580,11 +668,13 @@ def run(a):
             files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_')]
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]
-        picks = None if a.all_games else P.read_picks(src_dir)
+        picks = None if a.all_games else P.read_picks(src_dir, a.device_profile)
         if picks is not None:
             before = len(files)
             files = [f for f in files if P.picked(picks, os.path.relpath(f, src_dir))]
-            say(f"  {s['Name']}: {len(files)} of {before} games picked ({P.PICKS_FILE}; --all-games ignores it)")
+            used = P.picks_file(a.device_profile)
+            used = used if os.path.exists(os.path.join(src_dir, used)) else P.PICKS_FILE
+            say(f"  {s['Name']}: {len(files)} of {before} games picked ({used}; --all-games ignores it)")
         for f in files:
             rel = os.path.relpath(f, src_dir)
             size = os.path.getsize(f)

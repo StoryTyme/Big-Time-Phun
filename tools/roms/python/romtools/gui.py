@@ -29,11 +29,13 @@ import threading
 import time
 
 from . import common as C
+from . import picklists as P
 from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(C.TOOLS_DIR, 'gui-settings.json')
+NOT_SAVED = '(not saved)'   # the saved-devices list when none is picked
 POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
 ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
@@ -459,33 +461,138 @@ class App:
         self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 102, 'Missing' in saved)
         self.label(pg, 'Copy to a device afterwards', 8, 136, bold=True)
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
+        # a saved device fills in the rows below, and has its own game picks
+        self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
+        om = self.option_menu(pg, self.saved_device, 116, 158, 200)
+        self.saved_menu = om['menu']
+        self.button(pg, 'Save as...', 322, 156, 112, command=self.on_save_device)
+        self.button(pg, 'Delete', 440, 156, command=self.on_delete_device)
+        self.label(pg, 'Kind, place:', 44, 188, 70)
         self.device = self.tk.StringVar(value=self.get('Device', 'Onion') or 'Onion')
-        om = self.tk.OptionMenu(pg, self.device, 'Onion')
-        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat', highlightthickness=0, bd=0,
-                     anchor='w')
-        om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
-        om.place(x=116, y=158, width=140, height=23)
+        om = self.option_menu(pg, self.device, 116, 186, 140)
         self.device_menu = om['menu']
         self.refresh_devices()
-        self.export_to = self.entry(pg, self.get('ExportTo', ''), 262, 158, 172)
-        self.button(pg, 'Browse...', 440, 156, command=self.on_export_browse)
-        self.no_hacks = self.check(pg, 'Leave out the Hacks folders (--no-hacks)', 24, 186, self.get('NoHacks', False), 240)
-        self.dont_ask = self.check(pg, "Generic: don't ask", 268, 186, self.get('GenericNoPrompt', False), 160)
-        self.button(pg, 'Pick games...', 440, 184, command=lambda: self.open_list('export'))
-        self.label(pg, 'Game databases', 8, 222, bold=True)
-        self.refresh = self.check(pg, 'Download all databases again now (--refresh-dats)', 24, 244, False, 400)
-        self.label(pg, 'Refresh databases older than (days):', 24, 274, 230)
+        self.export_to = self.entry(pg, self.get('ExportTo', ''), 262, 186, 172)
+        self.button(pg, 'Browse...', 440, 184, command=self.on_export_browse)
+        self.no_hacks = self.check(pg, 'No hacks', 44, 214, self.get('NoHacks', False), 100)
+        self.no_device_art = self.check(pg, 'No cover art', 148, 214, self.get('NoDeviceArt', False), 120)
+        self.dont_ask = self.check(pg, "Generic: don't ask", 272, 214, self.get('GenericNoPrompt', False), 160)
+        self.button(pg, 'Pick games...', 440, 212, command=lambda: self.open_list('export'))
+        self.refresh_saved_devices()
+        self.saved_device.trace_add('write', lambda *_: self.on_pick_device())
+        self.label(pg, 'Game databases', 8, 248, bold=True)
+        self.refresh = self.check(pg, 'Download all again now (--refresh-dats)', 24, 270, False, 270)
+        self.label(pg, 'Refresh older than (days):', 300, 272, 170)
         self.max_age = self.tk.Spinbox(pg, from_=1, to=365, font=self.font, bg=THEME['Input'], fg=THEME['Text'], buttonbackground=THEME['Input'],
                                        relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
         self.max_age.delete(0, 'end')
         self.max_age.insert(0, str(int(self.get('MaxAgeDays', 30))))
-        self.max_age.place(x=256, y=271, width=60, height=23)
-        self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 310, bold=True)
-        self.work = self.entry(pg, self.get('Workspace', ''), 24, 332, 410)
-        self.button(pg, 'Browse...', 440, 330, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
-        self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 368, bold=True)
-        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 390, 410)
-        self.button(pg, 'Browse...', 440, 388, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
+        self.max_age.place(x=470, y=270, width=60, height=23)
+        self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 304, bold=True)
+        self.work = self.entry(pg, self.get('Workspace', ''), 24, 326, 410)
+        self.button(pg, 'Browse...', 440, 324, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
+        self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 360, bold=True)
+        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 382, 410)
+        self.button(pg, 'Browse...', 440, 380, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
+
+    def option_menu(self, parent, var, x, y, w):
+        om = self.tk.OptionMenu(parent, var, var.get())
+        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat', highlightthickness=0, bd=0,
+                     anchor='w')
+        om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
+        om.place(x=x, y=y, width=w, height=23)
+        return om
+
+    # ---------------------------------------------------------------- saved devices
+    def device_profile(self):
+        """The saved device picked on the Steps tab, or None."""
+        n = self.saved_device.get()
+        return None if n == NOT_SAVED else n
+
+    def refresh_saved_devices(self):
+        from . import export_roms as E
+        names = [NOT_SAVED] + [d['Name'] for d in E.read_devices()]
+        self.saved_menu.delete(0, 'end')
+        for n in names:
+            self.saved_menu.add_command(label=n, command=self.tk._setit(self.saved_device, n))
+        if self.saved_device.get() not in names:
+            self.saved_device.set(NOT_SAVED)
+
+    def device_fields(self, name):
+        """The Steps tab's device rows, as a saved device named name."""
+        dev = self.device.get()
+        return {'Name': name, 'Device': 'Generic' if dev.startswith('Generic') else dev,
+                'Layout': dev[len('Generic: '):] if dev.startswith('Generic: ') else '', 'Destination': self.export_to.get().strip(),
+                'RetroArchPath': '', 'NoHacks': self.no_hacks.get(), 'NoArt': self.no_device_art.get()}
+
+    def on_pick_device(self):
+        """A saved device was picked: fill in its kind, place and settings."""
+        from . import export_roms as E
+        d = E.get_device(self.device_profile())
+        if not d:
+            return
+        self.device.set(f"Generic: {d['Layout']}" if d.get('Device') == 'Generic' and d.get('Layout') else d.get('Device') or 'Onion')
+        self.refresh_devices()
+        self.export_to.set(d.get('Destination', ''))
+        self.no_hacks.set(bool(d.get('NoHacks')))
+        self.no_device_art.set(bool(d.get('NoArt')))
+        self.export.set(True)
+
+    def on_save_device(self):
+        from . import export_roms as E
+        if not self.export_to.get().strip():
+            self.message('Choose where this device is first (the drive or folder beside Kind, place).', 'Save device', 'warning')
+            return
+        name = self.ask_text('Save device', 'A name for this device (for example "Miyoo Mini" or "Phone"). It keeps its kind, place, '
+                             'hacks and cover art settings, and its own game picks (Pick games...).', self.device_profile() or '')
+        if not name:
+            return
+        old = E.get_device(name)
+        keep = old.get('RetroArchPath', '') if old else ''
+        E.save_device(dict(self.device_fields(name), RetroArchPath=keep))
+        self.refresh_saved_devices()
+        self.saved_device.set(next(d['Name'] for d in E.read_devices() if d['Name'].lower() == name.lower()))
+        self.save_settings()
+
+    def on_delete_device(self):
+        from tkinter import messagebox
+        from . import export_roms as E
+        name = self.device_profile()
+        if not name:
+            self.message('Pick a saved device in the list first.', 'Delete device', 'warning')
+            return
+        if not messagebox.askyesno('Delete device', f"Forget the device '{name}' and its game picks? The games on it and your "
+                                   'collection stay as they are.', parent=self.root):
+            return
+        E.delete_device(name)
+        P.remove_device_picks(self.target.get().strip(), name)
+        self.saved_device.set(NOT_SAVED)
+        self.refresh_saved_devices()
+        self.save_settings()
+
+    def ask_text(self, title, prompt, default=''):
+        """A small box asking for one line of text; None when cancelled."""
+        tk = self.tk
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title(title)
+        w.resizable(False, False)
+        w.transient(self.root)
+        w.geometry(f'440x170+{self.panel.winfo_rootx() + 60}+{self.panel.winfo_rooty() + 120}')
+        tk.Label(w, text=prompt, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], justify='left', anchor='w',
+                 wraplength=408).place(x=16, y=12, width=408)
+        v = self.entry(w, default, 16, 86, 408)
+        res = {}
+
+        def ok(*_):
+            res['v'] = v.get().strip()
+            w.destroy()
+        self.button(w, 'Save', 236, 126, 90, 28, 'primary', command=ok)
+        self.button(w, 'Cancel', 334, 126, 90, 28, command=w.destroy)
+        w.bind('<Return>', ok)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        self.root.wait_window(w)
+        return res.get('v') or None
 
     def build_missing(self, pg):
         self.label(pg, 'Games you acquire from the missing lists', 8, 8, bold=True)
@@ -574,7 +681,8 @@ class App:
             max_age = 30
         o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
-             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
+             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
+             'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', '')}
         try:
@@ -692,6 +800,18 @@ class App:
                 a += ['--device', dev]
             if self.no_hacks.get():
                 a.append('--no-hacks')
+            if self.no_device_art.get():
+                a.append('--no-device-art')
+            if self.device_profile():
+                # the saved device gets what is on the Steps tab now (picked, then changed), and brings its picks
+                from . import export_roms as E
+                old = E.get_device(self.device_profile()) or {}
+                fields = dict(self.device_fields(self.device_profile()), RetroArchPath=old.get('RetroArchPath', ''))
+                if dev == 'Generic':
+                    fields['Layout'] = old.get('Layout', '')
+                if not plan and {k: old.get(k) for k in fields} != fields:
+                    E.save_device(fields)
+                a += ['--device-profile', self.device_profile()]
         if self.refresh.get():
             a.append('--refresh-dats')
         a += ['--max-age-days', self.max_age.get().strip() or '30']
