@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    PS1, PS2, DC). Files of other systems are skipped.
+    WSC, NDS, PS1, PS2, PSP, DC). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -116,14 +116,17 @@ $Sys = [ordered]@{
     MD   = @{ Folder = 'Mega Drive';       Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Ext = '^\.(md|gen|smd|32x)$' }
     N64  = @{ Folder = 'Nintendo 64';      Dats = @('Nintendo 64 (BigEndian) (Parent'); Ext = '^\.(z64|v64|n64)$' }
     PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
+    WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
+    NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
     PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
+    PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }
     DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.gdi$' }
 }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if (-not $Sys.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Sys.Keys -join ', ')" } }
 $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$'
-$DiscExt = '^\.(cue|gdi|iso|chd)$'
+$DiscExt = '^\.(cue|gdi|iso|chd|cso)$'
 # Folders and archives of non-games in GoodTools sets: skipped
 $SkipNames = '(?i)^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$'
 
@@ -204,6 +207,8 @@ function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
     elseif ($ext -eq '.iso') { $sums = @("$([SortCrc]::OfFile($File)):$((Get-Item -LiteralPath $File).Length)") }
     foreach ($c in $sums) { if ($crcIdx.ContainsKey($c)) { return @($crcIdx[$c], 'checksum') } }
     if ($ext -eq '.gdi') { return @('DC', 'file type .gdi') }
+    if ($ext -eq '.cso') { return @('PSP', 'file type .cso') }
+    if ($ext -eq '.iso') { $iso = Get-IsoSystem $File; if ($iso) { return @($iso, 'disc header') } }
     $k = ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($File) -replace '\s*[\(\[].*$', '')
     if ($nameIdx.ContainsKey($k) -and $nameIdx[$k].Count -eq 1) { return @(@($nameIdx[$k])[0], 'name') }
     return @($null, 'unknown disc')
@@ -231,6 +236,7 @@ function Get-ArchiveSystems ([string]$File) {
         $s = $crcIdx["$($e.Crc):$($e.Size)"]
         if (-not $s -and -not $disc) { $s = Get-ByExt $ext }
         if (-not $s -and $disc -and $ext -eq '.gdi') { $s = 'DC' }
+        if (-not $s -and $disc -and $ext -eq '.cso') { $s = 'PSP' }
         if ($s) { $found[$s] = 1 + [int]$found[$s] } elseif (-not $disc) { $found['?'] = 1 + [int]$found['?'] }
     }
     if ($disc -and -not @($found.Keys | Where-Object { $_ -notin '?', 'archive' }).Count) {
@@ -308,7 +314,7 @@ function Invoke-Folder ([string]$Root, [string]$RelBase) {
             } else { $unknown.Add($f.FullName) }
             continue
         }
-        if ($ext -in '.iso', '.chd') { $s, $how = Get-DiscFileSystem $f.FullName @() }
+        if ($ext -in '.iso', '.chd', '.cso') { $s, $how = Get-DiscFileSystem $f.FullName @() }
         else { $s, $how = Get-FileSystem $f.FullName }
         if ($s) { Add-Place $s $f.FullName $rel $how } else { $unknown.Add($f.FullName) }
     }

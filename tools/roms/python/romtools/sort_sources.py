@@ -30,12 +30,15 @@ SYS = {
     'MD': {'Folder': 'Mega Drive', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Ext': r'^\.(md|gen|smd|32x)$'},
     'N64': {'Folder': 'Nintendo 64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Ext': r'^\.(z64|v64|n64)$'},
     'PCE': {'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Ext': r'^\.(pce|sgx)$'},
+    'WSC': {'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Ext': r'^\.(ws|wsc)$'},
+    'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
     'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
+    'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.gdi$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso)$', re.I)
 # Folders and archives of non-games in GoodTools sets: skipped
 SKIP_NAMES = re.compile(r'^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$', re.I)
 
@@ -131,6 +134,10 @@ class Sorter:
                 return self.crc_idx[c], 'checksum'
         if ext == '.gdi':
             return 'DC', 'file type .gdi'
+        if ext == '.cso':
+            return 'PSP', 'file type .cso'
+        if ext == '.iso' and C.iso_system(path):
+            return C.iso_system(path), 'disc header'
         k = C.to_key(re.sub(r'\s*[\(\[].*$', '', os.path.splitext(leaf(path))[0]))
         if len(self.name_idx.get(k, ())) == 1:
             return next(iter(self.name_idx[k])), 'name'
@@ -169,6 +176,8 @@ class Sorter:
                 s = self.by_ext(ext)
             if not s and disc and ext == '.gdi':
                 s = 'DC'
+            if not s and disc and ext == '.cso':
+                s = 'PSP'
             if s:
                 found[s] = found.get(s, 0) + 1
             elif not disc:
@@ -263,7 +272,7 @@ class Sorter:
                 else:
                     self.unknown.append(f)
                 continue
-            if ext in ('.iso', '.chd'):
+            if ext in ('.iso', '.chd', '.cso'):
                 s, how = self.disc_system(f, [])
             else:
                 s, how = self.file_system(f)

@@ -43,7 +43,8 @@
 
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
-    PCE (TurboGrafx-16 / PC Engine, SuperGrafx included). Default: all.
+    PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
+    WonderSwan included), NDS (Nintendo DS). Default: all.
     Example: -Only NES,SNES
     Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
     step for every system at once, use Update-Collection.ps1.
@@ -236,6 +237,12 @@ $Systems = @(
     @{ Name = 'PCE'; Kind = 'pce'; Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Out = (Join-Path $CuratedRoot 'TurboGrafx-16'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx')
        # PCERen set: the good dumps, hacks, translations and public domain (not BadDumps, OverDumps, Trained or SoundRips)
        Sources = @('D:\PCERen\USA.rar', 'D:\PCERen\Japan.rar', 'D:\PCERen\Hacks.rar', 'D:\PCERen\NewestTranslations.rar', 'D:\PCERen\OlderTranslations.rar', 'D:\PCERen\PD.rar') }
+    # WonderSwan Color, original WonderSwan games included (the Color plays them)
+    @{ Name = 'WSC'; Kind = 'plain'; Ext = '.wsc'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Out = (Join-Path $CuratedRoot 'WonderSwan Color'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan')
+       Sources = @('D:\Bandai - WonderSwan Color [95 ROMs]') }
+    # Nintendo DS: No-Intro's decrypted set, the usual dump format
+    @{ Name = 'NDS'; Kind = 'plain'; Ext = '.nds'; Dats = @('Nintendo DS (Decrypted) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo DS'); Genres = @('Nintendo - Nintendo DS')
+       Sources = @() }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
@@ -626,7 +633,7 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; plain = '' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
@@ -768,9 +775,9 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
 }
 
 # ------------------------------------------------------------------ choosing
-# Homebrew: an (Aftermarket) No-Intro entry, or a file from Get-FreeHomebrew.ps1
+# Homebrew: an (Aftermarket) or WonderWitch No-Intro entry, or a file from Get-FreeHomebrew.ps1
 function Test-Homebrew ($c) {
-    return (($c.Match -and $c.Match.Name -match '\(Aftermarket\)') -or $c.Source.StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase))
+    return (($c.Match -and $c.Match.Name -match '\((Aftermarket|WonderWitch)\)') -or $c.Source.StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase))
 }
 
 function Get-Score ($c) {
@@ -1084,7 +1091,7 @@ function Copy-Kept ($r) {
         # A zip holding other versions or chip-named files: keep only the game, as <name>.sfc etc.
         $inner = [RomTool]::EntryName($r.Source, [int]$r.Entry)
         $ext = [IO.Path]::GetExtension($inner).ToLower()
-        if ($ext -notmatch $ZipExt) { $ext = $DefaultExt[$System.Kind] }
+        if ($ext -notmatch $ZipExt) { $ext = $(if ($System.Ext) { $System.Ext } else { $DefaultExt[$System.Kind] }) }
         [RomTool]::WriteZip($r.Output, ([IO.Path]::GetFileNameWithoutExtension($r.Output) + $ext), [RomTool]::ReadEntry($r.Source, [int]$r.Entry))
     } elseif ($r.Output.EndsWith('.zip') -and $r.Source -match $ZipExt) {
         $entry = [IO.Path]::GetFileNameWithoutExtension($r.Output) + [IO.Path]::GetExtension($r.Source).ToLower()

@@ -28,8 +28,12 @@ SYSTEMS = [
     {'Name': 'N64', 'Folder': 'Nintendo 64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Genres': ['Nintendo - Nintendo 64']},
     {'Name': 'PCE', 'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'],
      'Genres': ['NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx']},
+    {'Name': 'WSC', 'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'],
+     'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan']},
+    {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Genres': ['Nintendo - Nintendo DS']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 
@@ -119,7 +123,7 @@ def system(sys_, a, add_args, today):
             continue
         best = sorted(real, key=lambda g: (preference(g['Name']), bool(re.search(r'\(Unl\)|\(Aftermarket\)', g['Name'], I)),
                                            -len(g['Regions']), sort_key(g['Name'])))[0]
-        kind = 'Homebrew' if re.search(r'\(Aftermarket\)', best['Name'], I) else 'Unlicensed' if re.search(r'\(Unl\)', best['Name'], I) else 'Licensed'
+        kind = 'Homebrew' if re.search(r'\((Aftermarket|WonderWitch)\)', best['Name'], I) else 'Unlicensed' if re.search(r'\(Unl\)', best['Name'], I) else 'Licensed'
         row = {'Game': C.format_title(best['Title']), 'Region': ', '.join(best['Regions']), 'Type': kind, 'No-Intro name': best['Name']}
         why = None
         if a.drop_unlicensed and kind == 'Unlicensed':

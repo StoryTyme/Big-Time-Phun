@@ -54,7 +54,7 @@
           games you mark with an X.
 
 .PARAMETER Only
-    Systems to do: PS1, PS2, DC (comma-separated). Default: all three.
+    Systems to do: PS1, PS2, PSP, DC (comma-separated). Default: all four.
 
 .PARAMETER Source
     Another folder or archive to read too, this run only. Needs -Only with one
@@ -202,6 +202,7 @@ $ReportDir = Join-Path $ToolsRoot 'reports'
 $Systems = @(
     @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @('D:\Playstation') }
     @{ Name = 'PS2'; Dat = 'Sony - PlayStation 2 (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation 2'); Sources = @('D:\PS2 ROMs') }
+    @{ Name = 'PSP'; Dat = 'Sony - PlayStation Portable (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation Portable'); Sources = @() }
     @{ Name = 'DC';  Dat = 'Sega - Dreamcast (Redump)';     Out = (Join-Path $CuratedRoot 'Dreamcast');    Sources = @('D:\Dreamcast ROMs') }
 )
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
@@ -209,7 +210,7 @@ foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Sp
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) { $Systems = @($Systems | Where-Object { $Only -contains $_.Name }) }
-if (-not $Systems.Count) { throw '-Only: use PS1, PS2 and/or DC' }
+if (-not $Systems.Count) { throw '-Only: use PS1, PS2, PSP and/or DC' }
 if ($Source) {
     if ($Systems.Count -ne 1) { throw '-Source needs -Only with one system' }
     foreach ($src in $Source) { if (-not (Test-Path -LiteralPath $src)) { throw "-Source not found: $src" } }
@@ -265,7 +266,7 @@ function Get-ArchiveList ([string]$Path) {
     return $list
 }
 
-# The game units in a set of source files: archives, .cue/.gdi sets, .chd, .iso
+# The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso
 function Get-Units ([string[]]$Roots) {
     $files = @(foreach ($r in $Roots) { if (Test-Path -LiteralPath $r -PathType Container) { Get-ChildItem -LiteralPath $r -Recurse -File } elseif (Test-Path -LiteralPath $r) { Get-Item -LiteralPath $r } })
     $used = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
@@ -280,7 +281,7 @@ function Get-Units ([string[]]$Roots) {
         if ($used.Contains($f.FullName)) { continue }
         switch -Regex ($f.Extension.ToLower()) {
             '^\.(zip|7z|rar)$' { if ($f.Name -match '\.part0*(\d+)\.rar$' -and [int]$Matches[1] -ne 1) { break }; [pscustomobject]@{ Kind = 'archive'; Path = $f.FullName; Files = @($f.FullName) } }
-            '^\.chd$'          { [pscustomobject]@{ Kind = 'chd'; Path = $f.FullName; Files = @($f.FullName) } }
+            '^\.(chd|cso)$'    { [pscustomobject]@{ Kind = 'chd'; Path = $f.FullName; Files = @($f.FullName) } }
             '^\.(iso|bin|img)$' { [pscustomobject]@{ Kind = 'single'; Path = $f.FullName; Files = @($f.FullName) } }
         }
     }
@@ -428,10 +429,10 @@ function Invoke-System ($System) {
             $c | Add-Member NoteProperty Base $c.Game
         }
     }
-    # A zip per game (preferred); a game you only have as .chd stays .chd, one file per disc
+    # A zip per game (preferred); a game you only have as .chd (or .cso) stays as it is, one file per disc
     foreach ($g in @($kept | Group-Object Game)) {
         $chd = -not @($g.Group | Where-Object { $_.Unit.Kind -ne 'chd' }).Count
-        foreach ($c in $g.Group) { $c | Add-Member NoteProperty Output $(if ($chd) { Join-Path $out ($c.Base + '.chd') } else { Join-Path $out ($c.Game + '.zip') }) }
+        foreach ($c in $g.Group) { $c | Add-Member NoteProperty Output $(if ($chd) { Join-Path $out ($c.Base + [IO.Path]::GetExtension($c.Unit.Path).ToLower()) } else { Join-Path $out ($c.Game + '.zip') }) }
     }
     foreach ($c in $kept) {
         $e = $c.Entry
@@ -472,7 +473,7 @@ function Invoke-System ($System) {
         $n++; Write-Host "  [$n/$($todo.Count)] $($g.Name)"
         $discs = @($g.Group | Sort-Object { if ($_.Entry) { $_.Entry.Disc } else { 0 } })
         try {
-            if ($discs[0].Output.EndsWith('.chd')) {
+            if ($discs[0].Output -match '\.(chd|cso)$') {
                 foreach ($c in $discs) { if (-not (Test-Path -LiteralPath $c.Output)) { Copy-Item -LiteralPath $c.Unit.Path -Destination "$($c.Output).part"; Move-Item -LiteralPath "$($c.Output).part" -Destination $c.Output } }
                 if ($discs.Count -gt 1) { [IO.File]::WriteAllLines((Join-Path $out "$($g.Name).m3u"), [string[]]@($discs | ForEach-Object { Split-Path $_.Output -Leaf })) }
             } else { New-GameZip $discs[0].Output $discs }

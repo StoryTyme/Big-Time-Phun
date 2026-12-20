@@ -18,7 +18,8 @@
 
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
-    PCE (TurboGrafx-16 and SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are
+    PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
+    PSP, DC. Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
 
@@ -76,8 +77,12 @@ $Systems = @(
        Dats = @('Nintendo 64 (BigEndian) (Parent') }
     @{ Name = 'PCE'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-16'); Repos = @('NEC_-_PC_Engine_-_TurboGrafx_16', 'NEC_-_PC_Engine_SuperGrafx')
        Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent') }
+    @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Repos = @('Bandai_-_WonderSwan_Color', 'Bandai_-_WonderSwan')
+       Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent') }
+    @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Repos = @('Nintendo_-_Nintendo_DS'); Dats = @('Nintendo DS (Decrypted) (Parent') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Repos = @('Sony_-_PlayStation'); Dats = @('PlayStation (Redump)'); Discs = $true }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Repos = @('Sony_-_PlayStation_2'); Dats = @('PlayStation 2 (Redump)'); Discs = $true }
+    @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Repos = @('Sony_-_PlayStation_Portable'); Dats = @('PlayStation Portable (Redump)'); Discs = $true }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Repos = @('Sega_-_Dreamcast'); Dats = @('Dreamcast (Redump)'); Discs = $true }
 )
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })

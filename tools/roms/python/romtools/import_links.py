@@ -32,14 +32,17 @@ SYSTEMS = {
     'MD': {'Folder': 'Mega Drive', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Ext': r'^\.(md|gen|smd|32x)$'},
     'N64': {'Folder': 'Nintendo 64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Ext': r'^\.(z64|v64|n64)$'},
     'PCE': {'Folder': 'TurboGrafx-16', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Ext': r'^\.(pce|sgx)$'},
+    'WSC': {'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Ext': r'^\.(ws|wsc)$'},
+    'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by clean-discs
 DISC_SYSTEMS = {
     'PS1': {'Folder': 'PlayStation', 'Dat': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Dat': 'Sony - PlayStation 2 (Redump)'},
+    'PSP': {'Folder': 'PlayStation Portable', 'Dat': 'Sony - PlayStation Portable (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso)$', re.I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$', re.I)
 LOG_COLUMNS = ['Url', 'Time', 'File', 'System', 'Result']
 
@@ -150,7 +153,11 @@ class Importer:
                 return idx[c], 'checksum'
         if '.gdi' in exts:
             return 'DC', 'extension .gdi'
-        return None, 'disc image of unknown system (use --only PS2 or --only DC)'
+        if '.cso' in exts:
+            return 'PSP', 'extension .cso'
+        if ext == '.iso' and C.iso_system(path):
+            return C.iso_system(path), 'disc header'
+        return None, 'disc image of unknown system (use --only PS2, --only PSP or --only DC)'
 
     def rom_system(self, path):
         """The system a ROM file belongs to, and how that was decided."""

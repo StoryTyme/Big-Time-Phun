@@ -42,7 +42,8 @@
 
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
-    out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, PS1, PS2 or DC.
+    out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, PS1, PS2,
+    PSP or DC.
 
 .PARAMETER Plan
     Download and identify, and show where each game would go, but move and add
@@ -148,7 +149,7 @@
 #>
 param(
     [string[]]$Url = @(), [string]$UrlFile,
-    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'PS1', 'PS2', 'DC')][string]$Only = '',
+    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'PS1', 'PS2', 'PSP', 'DC')][string]$Only = '',
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -179,14 +180,17 @@ $Systems = [ordered]@{
     MD   = @{ Folder = 'Mega Drive';       Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Ext = '^\.(md|gen|smd|32x)$' }
     N64  = @{ Folder = 'Nintendo 64';      Dats = @('Nintendo 64 (BigEndian) (Parent'); Ext = '^\.(z64|v64|n64)$' }
     PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
+    WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
+    NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by Clean-Discs.ps1
 $DiscSystems = [ordered]@{
     PS1 = @{ Folder = 'PlayStation';   Dat = 'Sony - PlayStation (Redump)' }
     PS2 = @{ Folder = 'PlayStation 2'; Dat = 'Sony - PlayStation 2 (Redump)' }
+    PSP = @{ Folder = 'PlayStation Portable'; Dat = 'Sony - PlayStation Portable (Redump)' }
     DC  = @{ Folder = 'Dreamcast';     Dat = 'Sega - Dreamcast (Redump)' }
 }
-$DiscExt = '^\.(cue|gdi|iso|chd)$'
+$DiscExt = '^\.(cue|gdi|iso|chd|cso)$'
 $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$'
 
 if (-not ('LinkCrc' -as [type])) {
@@ -289,7 +293,9 @@ function Get-DiscSystem ([string]$Path) {
     $idx = Get-DiscIndex
     foreach ($c in $sums) { if ($idx.ContainsKey($c)) { return @($idx[$c], 'checksum') } }
     if ($exts -contains '.gdi') { return @('DC', 'extension .gdi') }
-    return @($null, 'disc image of unknown system (use -Only PS2 or -Only DC)')
+    if ($exts -contains '.cso') { return @('PSP', 'extension .cso') }
+    if ($ext -eq '.iso') { $iso = Get-IsoSystem $Path; if ($iso) { return @($iso, 'disc header') } }
+    return @($null, 'disc image of unknown system (use -Only PS2, -Only PSP or -Only DC)')
 }
 
 # The system a ROM file belongs to, and how that was decided

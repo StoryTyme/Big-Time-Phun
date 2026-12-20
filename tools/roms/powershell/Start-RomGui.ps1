@@ -141,8 +141,8 @@ public class RomGuiRunner {
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
-$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
+$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color / WonderSwan'; NDS = 'Nintendo DS'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; DC = 'Dreamcast' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; DC = 'Dreamcast' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
@@ -260,14 +260,14 @@ $lblTarget = Add-Label $pgColl '' 8 190
 $lblTarget.Size = New-Object Drawing.Size(520, 34)
 
 Add-Label $pgColl 'Systems' 8 232 -Bold | Out-Null
-$lstSys = New-Object Windows.Forms.CheckedListBox; $lstSys.Location = New-Object Drawing.Point(8, 252); $lstSys.Size = New-Object Drawing.Size(546, 112)
+$lstSys = New-Object Windows.Forms.CheckedListBox; $lstSys.Location = New-Object Drawing.Point(8, 252); $lstSys.Size = New-Object Drawing.Size(546, 130)
 $lstSys.MultiColumn = $true; $lstSys.ColumnWidth = 272; $lstSys.CheckOnClick = $true
 $savedSys = @(Get-Setting 'Systems' @($SystemList.Keys))
 foreach ($k in $SystemList.Keys) { $i = $lstSys.Items.Add("$k - $($SystemList[$k])"); $lstSys.SetItemChecked($i, $savedSys -contains $k) }
 $pgColl.Controls.Add($lstSys)
 $btnAll = Add-Button $pgColl 'All' 380 226 70 24
 $btnNone = Add-Button $pgColl 'None' 456 226 70 24
-$chkWipeWs = Add-Check $pgColl 'Wipe also removes scan workspaces (and forgets them as sources)' 8 376 ([bool](Get-Setting 'WipeWorkspaces' $false)) 'Remove-Collection.ps1 -Workspaces: deletes the _rom-workspace folders (links to your files, not the files).' 520
+$chkWipeWs = Add-Check $pgColl 'Wipe also removes scan workspaces (and forgets them as sources)' 8 392 ([bool](Get-Setting 'WipeWorkspaces' $false)) 'Remove-Collection.ps1 -Workspaces: deletes the _rom-workspace folders (links to your files, not the files).' 520
 
 # ---- Rules tab
 $pgRules = New-Tab 'Rules'
@@ -349,13 +349,13 @@ $tips.SetToolTip($btnOpenLists, 'Open a system''s "_missing games.csv" (put an X
 function Update-MissingProgress {
     $t = $txtTarget.Text.Trim()
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add(('{0,-15} {1,5} {2,7} {3,-20} {4,5}  {5}' -f 'System', 'Have', 'Missing', 'Since first list', 'Got', 'Marked X'))
+    $lines.Add(('{0,-20} {1,5} {2,7} {3,-20} {4,5}  {5}' -f 'System', 'Have', 'Missing', 'Since first list', 'Got', 'Marked X'))
     $any = $false
     if ($t -and (Test-Path -LiteralPath $t)) {
         foreach ($d in @(Get-ChildItem -LiteralPath $t -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '_cleanup report.csv') } | Sort-Object Name)) {
             $any = $true
             $hp = Join-Path $d.FullName '_missing games history.csv'
-            if (-not (Test-Path -LiteralPath $hp)) { $lines.Add(('{0,-15} {1}' -f $d.Name, $(if (Test-Path -LiteralPath (Join-Path $d.FullName '_missing games.csv')) { '(tracked from the next run with the Missing step)' } else { '(no missing list yet: run with the Missing step)' }))); continue }
+            if (-not (Test-Path -LiteralPath $hp)) { $lines.Add(('{0,-20} {1}' -f $d.Name, $(if (Test-Path -LiteralPath (Join-Path $d.FullName '_missing games.csv')) { '(tracked from the next run with the Missing step)' } else { '(no missing list yet: run with the Missing step)' }))); continue }
             try {
                 $h = @(Import-Csv -LiteralPath $hp); $first = $h[0]; $last = $h[-1]
                 $gain = [int]$last.Have - [int]$first.Have
@@ -367,8 +367,8 @@ function Update-MissingProgress {
                     $oldest = @((Import-AnyCsv $lp).Rows | ForEach-Object { "$($_.'Marked on')" } | Where-Object { $_ } | Sort-Object)[0]
                     if ($oldest) { $mk += " (since $oldest)" }
                 }
-                $lines.Add(('{0,-15} {1,5} {2,7} {3,-20} {4,5}  {5}' -f $d.Name, $last.Have, $last.Missing, $since, $acq, $mk))
-            } catch { $lines.Add(('{0,-15} {1}' -f $d.Name, "(could not read its history: $($_.Exception.Message))")) }
+                $lines.Add(('{0,-20} {1,5} {2,7} {3,-20} {4,5}  {5}' -f $d.Name, $last.Have, $last.Missing, $since, $acq, $mk))
+            } catch { $lines.Add(('{0,-20} {1}' -f $d.Name, "(could not read its history: $($_.Exception.Message))")) }
         }
     }
     if (-not $any) { $lines.Add(''); $lines.Add('No collection in the target yet.') }

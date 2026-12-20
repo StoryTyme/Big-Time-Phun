@@ -52,7 +52,8 @@
 .PARAMETER Only
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
-    (TurboGrafx-16 / PC Engine and SuperGrafx). Discs: PS1, PS2, DC.
+    (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS.
+    Discs: PS1, PS2, PSP, DC.
 
 .PARAMETER Plan
     Dry run: show and report what would happen, change nothing.
@@ -276,8 +277,8 @@ if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device Onion or -Devi
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16' }
-$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS' }
+$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; DC = 'Dreamcast' }
 $all = @($Cart.Keys) + @($Disc.Keys)
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system '$o'. Use: $($all -join ', ')" } }

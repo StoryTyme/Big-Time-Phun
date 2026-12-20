@@ -22,8 +22,8 @@ from . import common as C
 from .common import say, warn
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
-        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16'}
-DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'DC': 'Dreamcast'}
+        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS'}
+DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'DC': 'Dreamcast'}
 ALL = list(CART) + list(DISC)
 
 

@@ -322,11 +322,15 @@ DAT_NAMES = [
     'Nintendo - Nintendo 64 (BigEndian) (Parent',
     'NEC - PC Engine - TurboGrafx-16 (Parent',
     'NEC - PC Engine SuperGrafx (Parent',
+    'Bandai - WonderSwan Color (Parent',
+    'Bandai - WonderSwan (Parent',
+    'Nintendo - Nintendo DS (Decrypted) (Parent',
 ]
 REDUMP_DATS = {
     'Sony - PlayStation': 'http://redump.org/datfile/psx/',
     'Sony - PlayStation 2': 'http://redump.org/datfile/ps2/',
     'Sega - Dreamcast': 'http://redump.org/datfile/dc/',
+    'Sony - PlayStation Portable': 'http://redump.org/datfile/psp/',
 }
 GENRE_URL = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/genre/'
 
@@ -436,10 +440,23 @@ def read_dat_games(name_start):
     return out
 
 
+def iso_system(path):
+    """A disc image's system from its ISO 9660 header, when it says: 'PSP' for a PSP UMD image, else None."""
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0x8000)
+            head = f.read(64)
+    except OSError:
+        return None
+    if head[1:6] == b'CD001' and head[8:16] == b'PSP GAME':
+        return 'PSP'
+    return None
+
+
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'PS1', 'PS2', 'DC']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'PS1', 'PS2', 'PSP', 'DC']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE PS2 DC.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP DC.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -835,7 +852,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE PS1 PS2 DC. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP DC. Sort-Sources.ps1 adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')

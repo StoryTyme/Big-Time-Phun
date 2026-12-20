@@ -51,9 +51,15 @@ SYSTEMS = [
      'Genres': ['NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx'],
      'Sources': _win(r'D:\PCERen\USA.rar', r'D:\PCERen\Japan.rar', r'D:\PCERen\Hacks.rar', r'D:\PCERen\NewestTranslations.rar',
                      r'D:\PCERen\OlderTranslations.rar', r'D:\PCERen\PD.rar')},
+    # WonderSwan Color, original WonderSwan games included (the Color plays them)
+    {'Name': 'WSC', 'Kind': 'plain', 'Ext': '.wsc', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Folder': 'WonderSwan Color',
+     'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan'], 'Sources': _win(r'D:\Bandai - WonderSwan Color [95 ROMs]')},
+    # Nintendo DS: No-Intro's decrypted set, the usual dump format
+    {'Name': 'NDS', 'Kind': 'plain', 'Ext': '.nds', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Folder': 'Nintendo DS',
+     'Genres': ['Nintendo - Nintendo DS'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'plain': ''}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
@@ -644,8 +650,8 @@ def get_candidate(system, db, path):
 
 # ------------------------------------------------------------------ choosing
 def is_homebrew(c):
-    """An (Aftermarket) No-Intro entry, or a file from get-free-homebrew."""
-    return bool((c['Match'] and re.search(r'\(Aftermarket\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
+    """An (Aftermarket) or WonderWitch No-Intro entry, or a file from get-free-homebrew."""
+    return bool((c['Match'] and re.search(r'\((Aftermarket|WonderWitch)\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
 
 
 def score(c):
@@ -786,7 +792,7 @@ class Run:
             inner = entry_name(r['Source'], int(r['Entry']))
             ext = ext_of(inner).lower()
             if not ZIP_EXT.search(ext):
-                ext = DEFAULT_EXT[system['Kind']]
+                ext = system.get('Ext') or DEFAULT_EXT[system['Kind']]
             write_zip(r['Output'], out_stem + ext, read_entry(r['Source'], int(r['Entry'])))
         elif r['Output'].endswith('.zip') and ZIP_EXT.search(r['Source']):
             with open(r['Source'], 'rb') as f:

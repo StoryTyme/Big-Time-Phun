@@ -4,7 +4,9 @@
   Onion  (Miyoo Mini, OnionOS): zipped ROMs to Roms/<system>, box art to Roms/<system>/Imgs,
          PlayStation as .chd (with chdman) or .cue/.bin folders
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
-         PC Engine without copier headers (SuperGrafx as .sgx)
+         PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
+         files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
+Nintendo DS goes to Onion's Roms/NDS (DraStic); neither device runs PSP, PS2, Dreamcast or (Onion) N64.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
 """
 
@@ -32,11 +34,14 @@ LAYOUT = [
     {'Name': 'N64', 'Source': 'Nintendo 64', 'Onion': None, 'Pocket': None},
     {'Name': 'PCE', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/PCE', 'Pocket': 'Assets/pce/common', 'Filter': lambda n: not re.search(r'\(SuperGrafx\)', n, re.I)},
     {'Name': 'SGX', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/SGFX', 'Pocket': 'Assets/pce/common', 'Filter': lambda n: bool(re.search(r'\(SuperGrafx\)', n, re.I))},
+    {'Name': 'WSC', 'Source': 'WonderSwan Color', 'Onion': 'Roms/WS', 'Pocket': 'Assets/wonderswan/common'},
+    {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': None},
     {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None},
     {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None},
+    {'Name': 'PSP', 'Source': 'PlayStation Portable', 'Onion': None, 'Pocket': None},
     {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None},
 ]
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$', re.I)
 
 
 def sega_at(b, at):

@@ -49,7 +49,7 @@
     The collection to copy from. Default: D:\Curated ROMs.
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx),
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, PSP, N64, PCE, SGX (SuperGrafx),
     PS1, PS2, DC. Default: all. (Neither device runs PS2 or Dreamcast games;
     they are listed so -Only accepts them, and are skipped.)
     Example: -Only GBA,SNES
@@ -100,11 +100,14 @@ $Layout = @(
     @{ Name = 'N64';  Source = 'Nintendo 64';      Onion = $null;             Pocket = $null }
     @{ Name = 'PCE';  Source = 'TurboGrafx-16';    Onion = 'Roms\PCE';        Pocket = 'Assets\pce\common'; Filter = { $_.Name -notmatch '\(SuperGrafx\)' } }
     @{ Name = 'SGX';  Source = 'TurboGrafx-16';    Onion = 'Roms\SGFX';       Pocket = 'Assets\pce\common'; Filter = { $_.Name -match '\(SuperGrafx\)' } }
+    @{ Name = 'WSC';  Source = 'WonderSwan Color'; Onion = 'Roms\WS';         Pocket = 'Assets\wonderswan\common' }
+    @{ Name = 'NDS';  Source = 'Nintendo DS';      Onion = 'Roms\NDS';        Pocket = $null }
     @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null }
     @{ Name = 'PS2';  Source = 'PlayStation 2';    Onion = $null;             Pocket = $null }
+    @{ Name = 'PSP';  Source = 'PlayStation Portable'; Onion = $null;         Pocket = $null }
     @{ Name = 'DC';   Source = 'Dreamcast';        Onion = $null;             Pocket = $null }
 )
-$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx)$'
+$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$'
 
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) {

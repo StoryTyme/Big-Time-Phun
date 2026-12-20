@@ -1,10 +1,10 @@
-"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, Dreamcast
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Dreamcast
 (the Python port of Clean-Discs.ps1).
 
 Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
 one version of each game (best region, latest revision, released before preproduction), and stores
 each game as one zip holding all its discs, with the .cue/.gdi rewritten to the new track names and
-an .m3u for multi-disc games. A game you only have as .chd stays .chd.
+an .m3u for multi-disc games. A game you only have as .chd (or, for PSP, .cso) stays as it is.
 
   plan  (default) writes tools/roms/reports/<system>.csv only
   copy  builds <target>/<system folder> (it must not exist yet)
@@ -32,6 +32,7 @@ def _win(*paths):
 SYSTEMS = [
     {'Name': 'PS1', 'Dat': 'Sony - PlayStation (Redump)', 'Folder': 'PlayStation', 'Sources': _win(r'D:\Playstation')},
     {'Name': 'PS2', 'Dat': 'Sony - PlayStation 2 (Redump)', 'Folder': 'PlayStation 2', 'Sources': _win(r'D:\PS2 ROMs')},
+    {'Name': 'PSP', 'Dat': 'Sony - PlayStation Portable (Redump)', 'Folder': 'PlayStation Portable', 'Sources': []},
     {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'D:\Dreamcast ROMs')},
 ]
 
@@ -78,7 +79,7 @@ def walk(folder):
 
 
 def get_units(roots):
-    """The game units in a set of source files: archives, .cue/.gdi sets, .chd, .iso."""
+    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso."""
     files = []
     for r in roots:
         if os.path.isdir(r):
@@ -107,7 +108,7 @@ def get_units(roots):
             if m and int(m.group(1)) != 1:
                 continue
             units.append({'Kind': 'archive', 'Path': f, 'Files': [f]})
-        elif e == '.chd':
+        elif e in ('.chd', '.cso'):
             units.append({'Kind': 'chd', 'Path': f, 'Files': [f]})
         elif re.match(r'^\.(iso|bin|img)$', e):
             units.append({'Kind': 'single', 'Path': f, 'Files': [f]})
@@ -317,11 +318,11 @@ class Run:
         games = {}
         for c in kept:
             games.setdefault(c['Game'].lower(), []).append(c)
-        # A zip per game (preferred); a game you only have as .chd stays .chd, one file per disc
+        # A zip per game (preferred); a game you only have as .chd (or .cso) stays as it is, one file per disc
         for grp in games.values():
             chd = all(c['Unit']['Kind'] == 'chd' for c in grp)
             for c in grp:
-                c['Output'] = os.path.join(out, c['Base'] + '.chd') if chd else os.path.join(out, c['Game'] + '.zip')
+                c['Output'] = os.path.join(out, c['Base'] + ext_of(c['Unit']['Path']).lower()) if chd else os.path.join(out, c['Game'] + '.zip')
         for c in kept:
             e = c['Entry']
             report.append({'Join': '', 'Action': 'kept', 'Reason': 'identified by name' if c['How'] == 'name' else '' if e else 'not in Redump',
@@ -370,7 +371,7 @@ class Run:
             say(f'  [{n}/{len(todo)}] {name}')
             discs = sorted(grp, key=lambda c: c['Entry']['Disc'] if c['Entry'] else 0)
             try:
-                if discs[0]['Output'].endswith('.chd'):
+                if re.search(r'\.(chd|cso)$', discs[0]['Output'], I):
                     for c in discs:
                         if not os.path.exists(c['Output']):
                             shutil.copyfile(c['Unit']['Path'], c['Output'] + '.part')
@@ -458,10 +459,10 @@ class Run:
 
 
 def add_parser(sub):
-    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, DC (dry run by default).',
+    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, DC (dry run by default).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
-    p.add_argument('--only', action='append', default=[], help='PS1, PS2 and/or DC (default all).')
+    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP and/or DC (default all).')
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
@@ -491,7 +492,7 @@ def run(a):
     if only:
         systems = [s for s in systems if s['Name'] in only]
     if not systems:
-        raise SystemExit('--only: use PS1, PS2 and/or DC')
+        raise SystemExit('--only: use PS1, PS2, PSP and/or DC')
     if a.source:
         if len(systems) != 1:
             raise SystemExit('--source needs --only with one system')

@@ -30,8 +30,12 @@ SYSTEMS = [
     {'Name': 'N64', 'Folder': 'Nintendo 64', 'Repos': ['Nintendo_-_Nintendo_64'], 'Dats': ['Nintendo 64 (BigEndian) (Parent']},
     {'Name': 'PCE', 'Folder': 'TurboGrafx-16', 'Repos': ['NEC_-_PC_Engine_-_TurboGrafx_16', 'NEC_-_PC_Engine_SuperGrafx'],
      'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent']},
+    {'Name': 'WSC', 'Folder': 'WonderSwan Color', 'Repos': ['Bandai_-_WonderSwan_Color', 'Bandai_-_WonderSwan'],
+     'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent']},
+    {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Repos': ['Nintendo_-_Nintendo_DS'], 'Dats': ['Nintendo DS (Decrypted) (Parent']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},
+    {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Repos': ['Sony_-_PlayStation_Portable'], 'Dats': ['PlayStation Portable (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
 ]
 UA = 'rom-cover-art/1.0'
