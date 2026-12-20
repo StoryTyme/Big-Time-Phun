@@ -34,6 +34,7 @@ SYSTEMS = [
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'SAT', 'Folder': 'Saturn', 'Dats': ['Saturn (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 

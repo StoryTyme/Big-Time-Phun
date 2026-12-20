@@ -97,12 +97,12 @@ function Get-DatArgs {
 # your own. Logiqx XML (.dat/.xml, or a .zip of them), used to identify and name
 # games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
-$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'PS1', 'PS2', 'PSP', 'DC')
+$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'PS1', 'PS2', 'PSP', 'SAT', 'DC')
 $SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
 $ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $ToolsRoot 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP DC.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP SAT DC.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\extra\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -243,12 +243,17 @@ function Update-Dats {
     $script:Refreshed['nointro'] = $true
 }
 
-# A disc image's system from its ISO 9660 header, when it says: 'PSP' for a PSP UMD image, else $null
+# A disc image's (or a disc's first track's) system from its header, when it says: 'PSP' for a PSP UMD image,
+# 'SAT' for a Saturn disc (SEGA SEGASATURN at the start, in a 2048- or 2352-byte sector), else $null
 function Get-IsoSystem ([string]$Path) {
     try {
         $fs = [IO.File]::OpenRead($Path)
-        try { $null = $fs.Seek(0x8000, 'Begin'); $b = New-Object byte[] 64; $n = $fs.Read($b, 0, 64) } finally { $fs.Dispose() }
+        try {
+            $f = New-Object byte[] 32; $nf = $fs.Read($f, 0, 32)
+            $null = $fs.Seek(0x8000, 'Begin'); $b = New-Object byte[] 64; $n = $fs.Read($b, 0, 64)
+        } finally { $fs.Dispose() }
     } catch { return $null }
+    if ($nf -ge 31 -and ([Text.Encoding]::ASCII.GetString($f, 0, 15) -eq 'SEGA SEGASATURN' -or [Text.Encoding]::ASCII.GetString($f, 16, 15) -eq 'SEGA SEGASATURN')) { return 'SAT' }
     if ($n -ge 16 -and [Text.Encoding]::ASCII.GetString($b, 1, 5) -eq 'CD001' -and [Text.Encoding]::ASCII.GetString($b, 8, 8) -eq 'PSP GAME') { return 'PSP' }
     return $null
 }
@@ -258,6 +263,7 @@ $RedumpDats = [ordered]@{
     'Sony - PlayStation'   = 'http://redump.org/datfile/psx/'
     'Sony - PlayStation 2' = 'http://redump.org/datfile/ps2/'
     'Sega - Dreamcast'     = 'http://redump.org/datfile/dc/'
+    'Sega - Saturn'        = 'http://redump.org/datfile/ss/'
     'Sony - PlayStation Portable' = 'http://redump.org/datfile/psp/'
 }
 
@@ -622,7 +628,7 @@ function Get-SourceList {
 }
 function Set-SourceList ($Entries) {
     $lines = @('# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP DC. Sort-Sources.ps1 adds its workspaces here.') +
+               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP SAT DC. Sort-Sources.ps1 adds its workspaces here.') +
              @($Entries | ForEach-Object { "$($_.System) $($_.Where)" })
     [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
 }

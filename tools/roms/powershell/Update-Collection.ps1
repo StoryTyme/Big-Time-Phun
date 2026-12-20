@@ -19,7 +19,8 @@
       1. Import    Import-Links.ps1, only when you give -Url or -UrlFile.
       2. Build     For each system:
                    - not built yet: Clean-Roms.ps1 (cartridges) or
-                     Clean-Discs.ps1 (PlayStation, PS2, Dreamcast) -Mode Copy.
+                     Clean-Discs.ps1 (PlayStation, PS2, PSP, Saturn,
+                     Dreamcast) -Mode Copy.
                      A system with no games in its sources is skipped, so no
                      empty folders are made.
                    - already built: disc systems get -Mode Add (new discs in
@@ -53,7 +54,7 @@
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS.
-    Discs: PS1, PS2, PSP, DC.
+    Discs: PS1, PS2, PSP, SAT (Saturn), DC.
 
 .PARAMETER Plan
     Dry run: show and report what would happen, change nothing.
@@ -97,8 +98,13 @@
     Needs -Device.
 
 .PARAMETER Device
-    The device for -ExportTo: Onion (Onion OS on Miyoo Mini) or Pocket (Analogue
-    Pocket). See Get-Help .\Export-Roms.ps1.
+    The device for -ExportTo: Onion (Onion OS on Miyoo Mini), Pocket (Analogue
+    Pocket), RetroArch (its folder: games, playlists and box art), RetroPie or
+    Batocera. See Get-Help .\Export-Roms.ps1.
+
+.PARAMETER RetroArchPath
+    With -Device RetroArch: where RetroArch will see -ExportTo, if not at the
+    same path (written into its playlists), e.g. /storage/emulated/0/RetroArch.
 
 .PARAMETER NoHacks
     Export: leave out the "Hacks" folders.
@@ -244,7 +250,7 @@ param(
     [string]$Target, [string]$Workspace, [string[]]$Scan = @(),
     [switch]$CheckUpdates, [switch]$NoUpdateCheck,
     [string[]]$Url = @(), [string]$UrlFile,
-    [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket')][string]$Device = '', [switch]$NoHacks,
+    [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera')][string]$Device = '', [string]$RetroArchPath, [switch]$NoHacks,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$Region, [string[]]$RegionOrder = @(),
@@ -273,12 +279,12 @@ if ($AddAcquired) {
     $Scan = @(); $Url = @(); $UrlFile = $null; $ExportTo = $null; $Device = ''
     Write-Host "Adding the games you acquired (from $(Get-AcquiredWhere)$(if ($SearchAllSources) { ' and, for games marked X, your full sets' })) and updating the missing lists" -ForegroundColor Cyan
 }
-if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device Onion or -Device Pocket' }
+if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, RetroArch, RetroPie or Batocera)' }
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS' }
-$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; DC = 'Dreamcast' }
+$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast' }
 $all = @($Cart.Keys) + @($Disc.Keys)
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system '$o'. Use: $($all -join ', ')" } }
@@ -419,6 +425,7 @@ if ($ExportTo) {
     if ($ex.Count) {
         $a = @('-Destination', $ExportTo, '-Device', $Device, '-Only', ($ex -join ','))
         if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt) { $a += '-NoArt' }
+        if ($Device -eq 'RetroArch' -and $RetroArchPath) { $a += @('-RetroArchPath', $RetroArchPath) }
         Invoke-Step "Export to $ExportTo ($Device)" 'Export-Roms.ps1' (@($a) + $planArg)
     }
 }

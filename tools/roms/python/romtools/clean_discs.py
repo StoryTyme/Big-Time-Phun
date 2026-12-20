@@ -1,4 +1,4 @@
-"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Dreamcast
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast
 (the Python port of Clean-Discs.ps1).
 
 Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
@@ -33,6 +33,7 @@ SYSTEMS = [
     {'Name': 'PS1', 'Dat': 'Sony - PlayStation (Redump)', 'Folder': 'PlayStation', 'Sources': _win(r'D:\Playstation')},
     {'Name': 'PS2', 'Dat': 'Sony - PlayStation 2 (Redump)', 'Folder': 'PlayStation 2', 'Sources': _win(r'D:\PS2 ROMs')},
     {'Name': 'PSP', 'Dat': 'Sony - PlayStation Portable (Redump)', 'Folder': 'PlayStation Portable', 'Sources': []},
+    {'Name': 'SAT', 'Dat': 'Sega - Saturn (Redump)', 'Folder': 'Saturn', 'Sources': []},
     {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'D:\Dreamcast ROMs')},
 ]
 
@@ -459,10 +460,10 @@ class Run:
 
 
 def add_parser(sub):
-    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, DC (dry run by default).',
+    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC (dry run by default).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
-    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP and/or DC (default all).')
+    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT and/or DC (default all).')
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
@@ -492,7 +493,7 @@ def run(a):
     if only:
         systems = [s for s in systems if s['Name'] in only]
     if not systems:
-        raise SystemExit('--only: use PS1, PS2, PSP and/or DC')
+        raise SystemExit('--only: use PS1, PS2, PSP, SAT and/or DC')
     if a.source:
         if len(systems) != 1:
             raise SystemExit('--source needs --only with one system')

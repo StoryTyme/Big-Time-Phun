@@ -19,7 +19,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, DC. Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC. Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
 
@@ -83,6 +83,7 @@ $Systems = @(
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Repos = @('Sony_-_PlayStation'); Dats = @('PlayStation (Redump)'); Discs = $true }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Repos = @('Sony_-_PlayStation_2'); Dats = @('PlayStation 2 (Redump)'); Discs = $true }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Repos = @('Sony_-_PlayStation_Portable'); Dats = @('PlayStation Portable (Redump)'); Discs = $true }
+    @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Repos = @('Sega_-_Saturn'); Dats = @('Saturn (Redump)'); Discs = $true }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Repos = @('Sega_-_Dreamcast'); Dats = @('Dreamcast (Redump)'); Discs = $true }
 )
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })

@@ -43,7 +43,7 @@
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
     out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, PS1, PS2,
-    PSP or DC.
+    PSP, SAT (Saturn) or DC.
 
 .PARAMETER Plan
     Download and identify, and show where each game would go, but move and add
@@ -149,7 +149,7 @@
 #>
 param(
     [string[]]$Url = @(), [string]$UrlFile,
-    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'PS1', 'PS2', 'PSP', 'DC')][string]$Only = '',
+    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'PS1', 'PS2', 'PSP', 'SAT', 'DC')][string]$Only = '',
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -188,6 +188,7 @@ $DiscSystems = [ordered]@{
     PS1 = @{ Folder = 'PlayStation';   Dat = 'Sony - PlayStation (Redump)' }
     PS2 = @{ Folder = 'PlayStation 2'; Dat = 'Sony - PlayStation 2 (Redump)' }
     PSP = @{ Folder = 'PlayStation Portable'; Dat = 'Sony - PlayStation Portable (Redump)' }
+    SAT = @{ Folder = 'Saturn';        Dat = 'Sega - Saturn (Redump)' }
     DC  = @{ Folder = 'Dreamcast';     Dat = 'Sega - Dreamcast (Redump)' }
 }
 $DiscExt = '^\.(cue|gdi|iso|chd|cso)$'
@@ -295,7 +296,7 @@ function Get-DiscSystem ([string]$Path) {
     if ($exts -contains '.gdi') { return @('DC', 'extension .gdi') }
     if ($exts -contains '.cso') { return @('PSP', 'extension .cso') }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $Path; if ($iso) { return @($iso, 'disc header') } }
-    return @($null, 'disc image of unknown system (use -Only PS2, -Only PSP or -Only DC)')
+    return @($null, 'disc image of unknown system (use -Only PS2, -Only PSP, -Only SAT or -Only DC)')
 }
 
 # The system a ROM file belongs to, and how that was decided

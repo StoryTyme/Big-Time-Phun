@@ -36,6 +36,7 @@ SYSTEMS = [
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Repos': ['Sony_-_PlayStation_Portable'], 'Dats': ['PlayStation Portable (Redump)'], 'Discs': True},
+    {'Name': 'SAT', 'Folder': 'Saturn', 'Repos': ['Sega_-_Saturn'], 'Dats': ['Saturn (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
 ]
 UA = 'rom-cover-art/1.0'

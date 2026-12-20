@@ -7,7 +7,8 @@ In order, each step only when it applies:
   3. free-homebrew  free Homebrew Hub games for GB, GBC, GBA and NES
   4. cover-art      box art for every built folder
   5. find-missing   the missing-games lists (adding the games you marked or put in your acquired folder)
-  6. export         copies the collection to a handheld's SD card (--export-to with --device)
+  6. export         copies the collection to a handheld's SD card, or for RetroArch / RetroPie / Batocera
+                    (--export-to with --device)
 A step that fails is reported at the end; the others still run.
 """
 
@@ -20,10 +21,11 @@ import sys
 
 from . import common as C
 from .common import say, warn
+from .export_roms import device_name
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
         'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS'}
-DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'DC': 'Dreamcast'}
+DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast'}
 ALL = list(CART) + list(DISC)
 
 
@@ -133,7 +135,9 @@ def add_parser(sub):
     p.add_argument('--url', action='append', default=[], help='Links to games to download and add (yours to download).')
     p.add_argument('--url-file', help='A text file of such links, one per line.')
     p.add_argument('--export-to', help="A handheld's SD card (drive or folder) to copy the collection to.")
-    p.add_argument('--device', default='', type=lambda s: s.capitalize(), choices=['', 'Onion', 'Pocket'], help='The handheld: Onion or Pocket.')
+    p.add_argument('--device', default='', type=lambda s: s and device_name(s),
+                   help='Onion, Pocket, RetroArch, RetroPie or Batocera.')
+    p.add_argument('--retroarch-path', help='With --device RetroArch: where RetroArch sees --export-to, if not at the same path.')
     p.add_argument('--no-hacks', action='store_true', help='Export: leave out hacks.')
     for step in ('build', 'homebrew', 'art', 'missing'):
         p.add_argument(f'--no-{step}', action='store_true', help=f'Skip the {step} step.')
@@ -174,7 +178,7 @@ def run(a):
         also = ' and, for games marked X, your full sets' if a.search_all_sources else ''
         say(f'Adding the games you acquired (from {C.acquired_where()}{also}) and updating the missing lists')
     if export_to and not device:
-        raise SystemExit('--export-to needs --device Onion or --device Pocket')
+        raise SystemExit('--export-to needs --device (Onion, Pocket, RetroArch, RetroPie or Batocera)')
     if device and not export_to:
         raise SystemExit('--device needs --export-to <drive or folder>')
     only = [x.upper() for x in C.split_list(a.only)]
@@ -273,6 +277,8 @@ def run(a):
             ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX']}.get(s, [s])
         if ex:
             args = ['--destination', export_to, '--device', device, '--only', ','.join(ex)]
+            if device == 'RetroArch' and a.retroarch_path:
+                args += ['--retroarch-path', a.retroarch_path]
             if a.no_hacks:
                 args.append('--no-hacks')
             if no_art:

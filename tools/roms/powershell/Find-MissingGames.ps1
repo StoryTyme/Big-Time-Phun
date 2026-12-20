@@ -41,7 +41,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, DC. Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC. Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.
@@ -196,6 +196,7 @@ $Systems = @(
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Dats = @('PlayStation (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Dats = @('PlayStation 2 (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
+    @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Dats = @('Saturn (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Dats = @('Dreamcast (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
 )
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })

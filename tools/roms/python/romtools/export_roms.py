@@ -1,16 +1,26 @@
-"""export: copies the collection to a handheld's SD card in the layout its firmware expects
-(the Python port of Export-Roms.ps1).
+"""export: copies the collection to a handheld's SD card, or a RetroArch / RetroPie / Batocera
+folder, in the layout it expects (the Python port of Export-Roms.ps1).
 
   Onion  (Miyoo Mini, OnionOS): zipped ROMs to Roms/<system>, box art to Roms/<system>/Imgs,
          PlayStation as .chd (with chdman) or .cue/.bin folders
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
          files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
-Nintendo DS goes to Onion's Roms/NDS (DraStic); neither device runs PSP, PS2, Dreamcast or (Onion) N64.
+Nintendo DS goes to Onion's Roms/NDS (DraStic); neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
+  RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
+         playlists/ (no scan needed; the core is picked on first launch) and box art in
+         thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
+         at the same path (e.g. /storage/emulated/0/RetroArch on Android).
+  RetroPie, Batocera: games to roms/<system> in their folder names (nes, snes, megadrive, psx...); they
+         find the games themselves.
+  Disc games for RetroArch, RetroPie and Batocera (and PlayStation for Onion) are unpacked: .chd per disc
+  when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
+  an .m3u.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -23,24 +33,47 @@ from . import common as C
 from .common import say, warn
 from .clean_roms import ext_of, leaf
 
+# Playlist: RetroArch's name for the system (its playlists, thumbnails and our roms/<name> folder).
 LAYOUT = [
-    {'Name': 'NES', 'Source': 'NES', 'Onion': 'Roms/FC', 'Pocket': 'Assets/nes/common'},
-    {'Name': 'SNES', 'Source': 'SNES', 'Onion': 'Roms/SFC', 'Pocket': 'Assets/snes/common'},
-    {'Name': 'GB', 'Source': 'Game Boy', 'Onion': 'Roms/GB', 'Pocket': 'Assets/gb/common'},
-    {'Name': 'GBC', 'Source': 'Game Boy Color', 'Onion': 'Roms/GBC', 'Pocket': 'Assets/gbc/common'},
-    {'Name': 'GBA', 'Source': 'Game Boy Advance', 'Onion': 'Roms/GBA', 'Pocket': 'Assets/gba/common'},
-    {'Name': 'MD', 'Source': 'Mega Drive', 'Onion': 'Roms/MD', 'Pocket': 'Assets/genesis/common', 'Filter': lambda n: not re.search(r'\(32X\)', n, re.I)},
-    {'Name': '32X', 'Source': 'Mega Drive', 'Onion': 'Roms/THIRTYTWOX', 'Pocket': None, 'Filter': lambda n: bool(re.search(r'\(32X\)', n, re.I))},
-    {'Name': 'N64', 'Source': 'Nintendo 64', 'Onion': None, 'Pocket': None},
-    {'Name': 'PCE', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/PCE', 'Pocket': 'Assets/pce/common', 'Filter': lambda n: not re.search(r'\(SuperGrafx\)', n, re.I)},
-    {'Name': 'SGX', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/SGFX', 'Pocket': 'Assets/pce/common', 'Filter': lambda n: bool(re.search(r'\(SuperGrafx\)', n, re.I))},
-    {'Name': 'WSC', 'Source': 'WonderSwan Color', 'Onion': 'Roms/WS', 'Pocket': 'Assets/wonderswan/common'},
-    {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': None},
-    {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None},
-    {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None},
-    {'Name': 'PSP', 'Source': 'PlayStation Portable', 'Onion': None, 'Pocket': None},
-    {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None},
+    {'Name': 'NES', 'Source': 'NES', 'Onion': 'Roms/FC', 'Pocket': 'Assets/nes/common',
+     'Playlist': 'Nintendo - Nintendo Entertainment System', 'RetroPie': 'nes', 'Batocera': 'nes'},
+    {'Name': 'SNES', 'Source': 'SNES', 'Onion': 'Roms/SFC', 'Pocket': 'Assets/snes/common',
+     'Playlist': 'Nintendo - Super Nintendo Entertainment System', 'RetroPie': 'snes', 'Batocera': 'snes'},
+    {'Name': 'GB', 'Source': 'Game Boy', 'Onion': 'Roms/GB', 'Pocket': 'Assets/gb/common',
+     'Playlist': 'Nintendo - Game Boy', 'RetroPie': 'gb', 'Batocera': 'gb'},
+    {'Name': 'GBC', 'Source': 'Game Boy Color', 'Onion': 'Roms/GBC', 'Pocket': 'Assets/gbc/common',
+     'Playlist': 'Nintendo - Game Boy Color', 'RetroPie': 'gbc', 'Batocera': 'gbc'},
+    {'Name': 'GBA', 'Source': 'Game Boy Advance', 'Onion': 'Roms/GBA', 'Pocket': 'Assets/gba/common',
+     'Playlist': 'Nintendo - Game Boy Advance', 'RetroPie': 'gba', 'Batocera': 'gba'},
+    {'Name': 'MD', 'Source': 'Mega Drive', 'Onion': 'Roms/MD', 'Pocket': 'Assets/genesis/common',
+     'Playlist': 'Sega - Mega Drive - Genesis', 'RetroPie': 'megadrive', 'Batocera': 'megadrive',
+     'Filter': lambda n: not re.search(r'\(32X\)', n, re.I)},
+    {'Name': '32X', 'Source': 'Mega Drive', 'Onion': 'Roms/THIRTYTWOX', 'Pocket': None,
+     'Playlist': 'Sega - 32X', 'RetroPie': 'sega32x', 'Batocera': 'sega32x', 'Filter': lambda n: bool(re.search(r'\(32X\)', n, re.I))},
+    {'Name': 'N64', 'Source': 'Nintendo 64', 'Onion': None, 'Pocket': None,
+     'Playlist': 'Nintendo - Nintendo 64', 'RetroPie': 'n64', 'Batocera': 'n64'},
+    {'Name': 'PCE', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/PCE', 'Pocket': 'Assets/pce/common',
+     'Playlist': 'NEC - PC Engine - TurboGrafx 16', 'RetroPie': 'pcengine', 'Batocera': 'pcengine',
+     'Filter': lambda n: not re.search(r'\(SuperGrafx\)', n, re.I)},
+    {'Name': 'SGX', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/SGFX', 'Pocket': 'Assets/pce/common',
+     'Playlist': 'NEC - PC Engine SuperGrafx', 'RetroPie': 'pcengine', 'Batocera': 'supergrafx',
+     'Filter': lambda n: bool(re.search(r'\(SuperGrafx\)', n, re.I))},
+    {'Name': 'WSC', 'Source': 'WonderSwan Color', 'Onion': 'Roms/WS', 'Pocket': 'Assets/wonderswan/common',
+     'Playlist': 'Bandai - WonderSwan Color', 'RetroPie': 'wonderswancolor', 'Batocera': 'wswanc'},
+    {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': None,
+     'Playlist': 'Nintendo - Nintendo DS', 'RetroPie': 'nds', 'Batocera': 'nds'},
+    {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
+     'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
+    {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None, 'Disc': True,
+     'Playlist': 'Sony - PlayStation 2', 'RetroPie': 'ps2', 'Batocera': 'ps2'},
+    {'Name': 'PSP', 'Source': 'PlayStation Portable', 'Onion': None, 'Pocket': None, 'Disc': True,
+     'Playlist': 'Sony - PlayStation Portable', 'RetroPie': 'psp', 'Batocera': 'psp'},
+    {'Name': 'SAT', 'Source': 'Saturn', 'Onion': None, 'Pocket': None, 'Disc': True,
+     'Playlist': 'Sega - Saturn', 'RetroPie': 'saturn', 'Batocera': 'saturn'},
+    {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None, 'Disc': True,
+     'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},
 ]
+DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera']
 ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds)$', re.I)
 
 
@@ -76,15 +109,116 @@ def plain_md(b, ext):
     return b
 
 
+def device_name(s):
+    """A --device value, any case, as its canonical name."""
+    for d in DEVICES:
+        if d.lower() == str(s).lower():
+            return d
+    raise argparse.ArgumentTypeError(f"use one of: {', '.join(DEVICES)}")
+
+
+def target_of(s, device):
+    """A system's folder on the destination for a device (/-separated), or None when it has none."""
+    if device == 'RetroArch':
+        return 'roms/' + s['Playlist']
+    if device in ('RetroPie', 'Batocera'):
+        return 'roms/' + s[device]
+    return s[device]
+
+
+def art_label(name):
+    """RetroArch's thumbnail file name for a playlist label: these characters become _."""
+    return re.sub(r'[&*/:`<>?\\|"]', '_', name)
+
+
+def disc_plan(f, out_dir, chdman):
+    """How a curated disc game (one zip) is unpacked: (load file, mode). mode: chd | iso | folder."""
+    game = os.path.splitext(leaf(f))[0]
+    with zipfile.ZipFile(f) as z:
+        names = [leaf(n) for n in z.namelist() if not n.endswith('/')]
+    desc = [n for n in names if re.search(r'\.(cue|gdi)$', n, re.I)]
+    isos = [n for n in names if re.search(r'\.iso$', n, re.I)]
+    m3u = [n for n in names if n.lower().endswith('.m3u')]
+    if desc and chdman:
+        load = game + '.m3u' if len(desc) > 1 else os.path.splitext(desc[0])[0] + '.chd'
+        return os.path.join(out_dir, load), 'chd'
+    if isos and not desc and len(isos) == 1:
+        return os.path.join(out_dir, isos[0]), 'iso'
+    first = (m3u or desc or isos or names or [game])[0]
+    return os.path.join(out_dir, game, first), 'folder'
+
+
+def unpack_disc(j, chdman):
+    """Unpacks one curated disc game (a zip) to its place: .chd per disc, the .iso, or a folder of its files."""
+    out_dir = j['Out']
+    tmp = os.path.join(tempfile.gettempdir(), 'export-disc-' + uuid.uuid4().hex)
+    try:
+        with zipfile.ZipFile(j['From']) as z:
+            z.extractall(tmp)
+        files = sorted((os.path.join(r, f) for r, _, fs in os.walk(tmp) for f in fs), key=lambda p: leaf(p).upper())
+        C.mkdir(out_dir)
+        if j['Mode'] == 'chd':
+            desc = [p for p in files if re.search(r'\.(cue|gdi)$', p, re.I)]
+            made = []
+            for d in desc:
+                chd = os.path.join(out_dir, os.path.splitext(leaf(d))[0] + '.chd')
+                if subprocess.run([chdman, 'createcd', '-i', d, '-o', chd, '-f'], capture_output=True).returncode:
+                    raise RuntimeError(f'chdman could not convert {leaf(d)}')
+                made.append(leaf(chd))
+            if len(made) > 1:
+                with open(j['To'], 'w', encoding='utf-8', newline='\n') as f:
+                    f.write('\n'.join(made) + '\n')
+        elif j['Mode'] == 'iso':
+            iso = next(p for p in files if p.lower().endswith('.iso'))
+            shutil.copyfile(iso, j['To'] + '.part')
+            os.replace(j['To'] + '.part', j['To'])
+        else:
+            game_dir = os.path.dirname(j['To'])
+            C.mkdir(game_dir)
+            for p in files:
+                shutil.copyfile(p, os.path.join(game_dir, leaf(p)))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def ra_path(root, rel):
+    """A path as RetroArch will see it: root (the destination, or --retroarch-path) joined with rel."""
+    if root.startswith('/'):
+        return root.rstrip('/') + '/' + rel.replace('\\', '/')
+    return root.rstrip('\\/') + '\\' + rel.replace('/', '\\')
+
+
+def write_playlist(path, name, items, ours):
+    """Writes a RetroArch playlist (JSON): our games, plus any entries already there that are not under ours."""
+    keep = []
+    if os.path.exists(path):
+        try:
+            with open(path, encoding='utf-8') as f:
+                old = json.load(f)
+            keep = [i for i in old.get('items', []) if not str(i.get('path', '')).lower().startswith(ours.lower())]
+        except (OSError, ValueError):
+            shutil.copyfile(path, path + '.old')
+            warn(f'  {leaf(path)} could not be read as a playlist; saved as {leaf(path)}.old and replaced')
+    data = {'version': '1.5', 'default_core_path': '', 'default_core_name': '', 'label_display_mode': 0,
+            'right_thumbnail_mode': 0, 'left_thumbnail_mode': 0, 'sort_mode': 0,
+            'items': keep + [{'path': p, 'label': label, 'core_path': 'DETECT', 'core_name': 'DETECT',
+                              'crc32': 'DETECT', 'db_name': name + '.lpl'} for p, label in items]}
+    C.mkdir(os.path.dirname(path))
+    with open(path + '.part', 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(path + '.part', path)
+
+
 def add_parser(sub):
-    p = sub.add_parser('export', help="Copy the collection to a handheld's SD card (Onion or Pocket).",
+    p = sub.add_parser('export', help="Copy the collection to a handheld's SD card, or for RetroArch, RetroPie or Batocera.",
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--destination', required=True, help='The SD card (drive or folder).')
-    p.add_argument('--device', required=True, type=lambda s: s.capitalize(), choices=['Onion', 'Pocket'])
+    p.add_argument('--destination', required=True, help="The SD card (drive or folder); for RetroArch, its folder (where playlists/ is).")
+    p.add_argument('--device', required=True, type=device_name, help='Onion, Pocket, RetroArch, RetroPie or Batocera.')
+    p.add_argument('--retroarch-path', help='RetroArch: where it will see --destination, if not at the same path (paths in the playlists).')
     p.add_argument('--source', help='The collection (default: the usual one).')
     p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
-    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion).')
+    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, RetroArch).')
     p.add_argument('--force', action='store_true', help='Copy everything again, even files already there.')
     p.add_argument('--plan', action='store_true', help='Only show what would be copied.')
     p.set_defaults(func=run)
@@ -109,10 +243,10 @@ def run(a):
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     chdman = shutil.which('chdman') or next((p for p in (os.path.join(here, 'bin', 'chdman.exe'), os.path.join(here, 'bin', 'chdman')) if os.path.exists(p)), None)
 
-    # One job per file: Kind = copy | unzip | ps1 | art; From; To; Size (estimate)
+    # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs = []
     for s in layout:
-        target = s[a.device]
+        target = target_of(s, a.device)
         src_dir = os.path.join(source, s['Source'])
         if not target:
             say(f"  {s['Name']}: skipped, {a.device} has no folder for it")
@@ -135,21 +269,26 @@ def run(a):
         for f in files:
             rel = os.path.relpath(f, src_dir)
             size = os.path.getsize(f)
-            if s['Name'] == 'PS1':
-                if a.device != 'Onion':
+            if s.get('Disc') and f.lower().endswith('.zip'):
+                try:
+                    to, mode = disc_plan(f, os.path.join(out_dir, os.path.dirname(rel)), chdman)
+                except (OSError, zipfile.BadZipFile) as e:
+                    warn(f'{f}: {e}')
                     continue
-                base = os.path.splitext(leaf(f))[0]
-                jobs.append({'System': s['Name'], 'Kind': 'ps1', 'From': f, 'To': os.path.join(out_dir, base + '.chd' if chdman else base), 'Size': size * 3})
+                jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
+                             'Mode': mode, 'Size': size * 3})
             elif a.device == 'Pocket':
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
             else:
                 jobs.append({'System': s['Name'], 'Kind': 'copy', 'From': f, 'To': os.path.join(out_dir, rel), 'Size': size})
-            # Onion shows Roms/<system>/Imgs/<game>.png
-            if a.device == 'Onion' and not a.no_art:
+            # Onion shows Roms/<system>/Imgs/<game>.png; RetroArch thumbnails/<playlist>/Named_Boxarts/<label>.png
+            if a.device in ('Onion', 'RetroArch') and not a.no_art:
                 pic = os.path.join(src_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')
                 if os.path.exists(pic):
-                    jobs.append({'System': s['Name'], 'Kind': 'art', 'From': pic, 'To': os.path.join(out_dir, 'Imgs', leaf(pic)), 'Size': os.path.getsize(pic)})
+                    to = (os.path.join(out_dir, 'Imgs', leaf(pic)) if a.device == 'Onion' else
+                          os.path.join(dest, 'thumbnails', s['Playlist'], 'Named_Boxarts', art_label(os.path.splitext(leaf(f))[0]) + '.png'))
+                    jobs.append({'System': s['Name'], 'Kind': 'art', 'From': pic, 'To': to, 'Size': os.path.getsize(pic)})
 
     # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
     listed = {}
@@ -162,7 +301,7 @@ def run(a):
             if d not in listed:
                 listed[d] = {os.path.splitext(n)[0].lower() for n in os.listdir(d) if ROM_EXT.search(n)} if os.path.isdir(d) else set()
             return leaf(j['To']).lower() in listed[d]
-        if j['Kind'] == 'ps1':
+        if j['Kind'] == 'disc':
             return os.path.exists(j['To'])
         return os.path.exists(j['To']) and os.path.getsize(j['To']) == os.path.getsize(j['From'])
 
@@ -178,10 +317,12 @@ def run(a):
         games = sum(1 for j in g if j['Kind'] != 'art')
         art = sum(1 for j in g if j['Kind'] == 'art')
         pics = f', {art} pictures' if art else ''
-        say(f"  {s['Name']:<5} {games:>5} games{pics}  -> {os.path.join(dest, *s[a.device].split('/'))}   to copy: {new}")
+        say(f"  {s['Name']:<5} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device).split('/'))}   to copy: {new}")
     say(f'  needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
-    if any(j['Kind'] == 'ps1' for j in jobs) and not chdman:
-        say('  PlayStation: chdman not found, so games are unpacked as .cue/.bin folders. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
+    if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
+        say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
+    if a.device == 'RetroArch':
+        say(f"  playlists: {os.path.join(dest, 'playlists')}, games listed as {ra_path(a.retroarch_path or dest, 'roms/...')}")
     if a.plan:
         say('  --plan: nothing copied.')
         return 0
@@ -218,34 +359,21 @@ def run(a):
                     with open(part, 'wb') as f:
                         f.write(data)
                     os.replace(part, j['To'] + ext)
-            elif j['Kind'] == 'ps1':
-                tmp = os.path.join(tempfile.gettempdir(), 'export-ps1-' + uuid.uuid4().hex)
-                try:
-                    seven = C.seven_zip()
-                    if j['From'].lower().endswith('.zip'):
-                        with zipfile.ZipFile(j['From']) as z:
-                            z.extractall(tmp)
-                    elif not seven:
-                        raise RuntimeError('7-Zip is needed to unpack the PlayStation archives')
-                    elif subprocess.run([seven, 'x', j['From'], f'-o{tmp}', '-y', '-bso0', '-bsp0']).returncode:
-                        raise RuntimeError('7-Zip could not unpack it')
-                    cue = next((os.path.join(r, f) for r, _, fs in os.walk(tmp) for f in sorted(fs) if f.lower().endswith('.cue')), None)
-                    if not cue:
-                        raise RuntimeError('no .cue file inside')
-                    if chdman:
-                        if subprocess.run([chdman, 'createcd', '-i', cue, '-o', j['To'], '-f'], capture_output=True).returncode:
-                            raise RuntimeError('chdman could not convert it')
-                    else:
-                        C.mkdir(j['To'])
-                        d = os.path.dirname(cue)
-                        for n in os.listdir(d):
-                            if os.path.splitext(n)[1].lower() in ('.cue', '.bin'):
-                                shutil.copyfile(os.path.join(d, n), os.path.join(j['To'], n))
-                finally:
-                    shutil.rmtree(tmp, ignore_errors=True)
+            elif j['Kind'] == 'disc':
+                unpack_disc(j, chdman)
             ok += 1
         except Exception as e:
             failed += 1
             warn(f"{j['From']}: {e}")
     say(f'  copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
+    if a.device == 'RetroArch':
+        # one playlist per system: every game that is now on the destination
+        root = a.retroarch_path or dest
+        for s in layout:
+            items = [(ra_path(root, os.path.relpath(j['To'], dest)), os.path.splitext(leaf(j['From']))[0])
+                     for j in jobs if j['System'] == s['Name'] and j['Kind'] != 'art' and os.path.exists(j['To'])]
+            if items:
+                write_playlist(os.path.join(dest, 'playlists', s['Playlist'] + '.lpl'), s['Playlist'], sorted(items, key=lambda i: i[1].upper()),
+                               ra_path(root, 'roms/' + s['Playlist']))
+                say(f"  playlist: {s['Playlist']}.lpl ({len(items)} games)")
     return 1 if failed else 0

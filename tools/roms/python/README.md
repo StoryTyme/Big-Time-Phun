@@ -27,7 +27,7 @@ collection built with one version can be updated with the other. The databases (
   - Fedora: `sudo dnf install python3-tkinter`
   - macOS: `brew install python-tk`
 - **git**, only for *Check for updates*.
-- **chdman**, only to export discs as `.chd` (MAME tools: `sudo apt install mame-tools`).
+- **chdman**, only to export disc games as `.chd` (else they are unpacked as folders) (MAME tools: `sudo apt install mame-tools`).
 
 ## Starting
 
@@ -78,7 +78,7 @@ with one of these:
   so they take no extra space, and the folders are added to `sources.txt`.
   `update --scan <folder>` does the same as its first step.
 - **Or edit `tools/roms/sources.txt`:** one `<system> <folder>` per line, e.g.
-  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP DC.
+  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS PS1 PS2 PSP SAT DC.
 
 ## Faster repeat runs
 
@@ -119,3 +119,10 @@ Options are the PowerShell switches in lower case with dashes. For example,
 `-RegionOrder Europe,USA` becomes `--region-order Europe,USA`. The main
 [README](../README.md) explains what each option does. `./romtools.py <command> --help`
 lists the options of one command.
+
+`export --device` takes `Onion`, `Pocket`, `RetroArch`, `RetroPie` or `Batocera`.
+RetroArch gets ready playlists and box art (`--destination` is RetroArch's
+folder; add `--retroarch-path /storage/emulated/0/RetroArch` when filling a card
+for another device); RetroPie and Batocera get their own `roms/<system>` folder
+names. Details: the main README's [Export-Roms](../README.md#export-romsps1)
+section.

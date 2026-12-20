@@ -35,6 +35,7 @@ SYS = {
     'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
     'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},
+    'SAT': {'Folder': 'Saturn', 'Redump': 'Sega - Saturn (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.gdi$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
@@ -138,6 +139,8 @@ class Sorter:
             return 'PSP', 'file type .cso'
         if ext == '.iso' and C.iso_system(path):
             return C.iso_system(path), 'disc header'
+        if ext == '.cue' and tracks and C.iso_system(tracks[0]):
+            return C.iso_system(tracks[0]), 'disc header'
         k = C.to_key(re.sub(r'\s*[\(\[].*$', '', os.path.splitext(leaf(path))[0]))
         if len(self.name_idx.get(k, ())) == 1:
             return next(iter(self.name_idx[k])), 'name'

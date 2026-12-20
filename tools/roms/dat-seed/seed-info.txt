@@ -27,6 +27,7 @@
 2026-12-20T04:04:50Z	pc - Sega - 32X (Parent-Clone) (20261010-152927).dat
 2026-12-19T18:33:47Z	pc - Sega - Dreamcast (Redump).dat
 2026-12-20T04:04:50Z	pc - Sega - Mega Drive - Genesis (Parent-Clone) (20261211-235427).dat
+2026-12-20T10:28:23Z	pc - Sega - Saturn (Redump).dat
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat

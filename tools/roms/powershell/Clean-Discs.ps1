@@ -3,7 +3,7 @@
 <#
 .SYNOPSIS
     Makes clean copies of your disc game sets (PlayStation, PlayStation 2,
-    Dreamcast): one version of each game, plain names, one .zip per game, in
+    PSP, Saturn, Dreamcast): one version of each game, plain names, one .zip per game, in
     D:\Curated ROMs\<system>. Your originals are only read, never changed.
 
 .DESCRIPTION
@@ -14,6 +14,8 @@
     WHERE IT READS
       PS1  D:\Playstation          -> D:\Curated ROMs\PlayStation
       PS2  D:\PS2 ROMs             -> D:\Curated ROMs\PlayStation 2
+      PSP  (none yet)              -> D:\Curated ROMs\PlayStation Portable
+      SAT  (none yet)              -> D:\Curated ROMs\Saturn
       DC   D:\Dreamcast ROMs       -> D:\Curated ROMs\Dreamcast
     plus D:\Acquired ROMs\<system folder> for each, and any -Source you give.
     Change the folders in the $Systems table near the top of this script.
@@ -54,7 +56,7 @@
           games you mark with an X.
 
 .PARAMETER Only
-    Systems to do: PS1, PS2, PSP, DC (comma-separated). Default: all four.
+    Systems to do: PS1, PS2, PSP, SAT (Saturn), DC (comma-separated). Default: all.
 
 .PARAMETER Source
     Another folder or archive to read too, this run only. Needs -Only with one
@@ -203,6 +205,7 @@ $Systems = @(
     @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @('D:\Playstation') }
     @{ Name = 'PS2'; Dat = 'Sony - PlayStation 2 (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation 2'); Sources = @('D:\PS2 ROMs') }
     @{ Name = 'PSP'; Dat = 'Sony - PlayStation Portable (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation Portable'); Sources = @() }
+    @{ Name = 'SAT'; Dat = 'Sega - Saturn (Redump)';        Out = (Join-Path $CuratedRoot 'Saturn');       Sources = @() }
     @{ Name = 'DC';  Dat = 'Sega - Dreamcast (Redump)';     Out = (Join-Path $CuratedRoot 'Dreamcast');    Sources = @('D:\Dreamcast ROMs') }
 )
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
@@ -210,7 +213,7 @@ foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Sp
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) { $Systems = @($Systems | Where-Object { $Only -contains $_.Name }) }
-if (-not $Systems.Count) { throw '-Only: use PS1, PS2, PSP and/or DC' }
+if (-not $Systems.Count) { throw '-Only: use PS1, PS2, PSP, SAT and/or DC' }
 if ($Source) {
     if ($Systems.Count -ne 1) { throw '-Source needs -Only with one system' }
     foreach ($src in $Source) { if (-not (Test-Path -LiteralPath $src)) { throw "-Source not found: $src" } }

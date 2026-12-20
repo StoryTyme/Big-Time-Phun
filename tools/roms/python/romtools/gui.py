@@ -39,7 +39,7 @@ ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
 SYSTEM_LIST = {'NES': 'Nintendo Entertainment System', 'SNES': 'Super Nintendo Entertainment System', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Mega Drive / Genesis / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan Color / WonderSwan', 'NDS': 'Nintendo DS', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2',
-               'PSP': 'PlayStation Portable', 'DC': 'Dreamcast'}
+               'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
                      'DropSports': 'Sports games (arcade and character sports stay)', 'DropMultiPacks': 'Multi-game carts when you have each game'}
@@ -331,16 +331,16 @@ class App:
         saved = self.get('Systems', list(SYSTEM_LIST))
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
-        box.place(x=8, y=252, width=546, height=130)
+        box.place(x=8, y=252, width=546, height=148)
         for i, (k, name) in enumerate(SYSTEM_LIST.items()):
             v = self.tk.BooleanVar(value=k in saved)
             self.tk.Checkbutton(box, text=f'{k} - {name}', variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
                                 activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
-                                highlightthickness=0).place(x=4 + 272 * (i // 7), y=2 + 18 * (i % 7), width=266, height=18)
+                                highlightthickness=0).place(x=4 + 272 * (i // 8), y=2 + 18 * (i % 8), width=266, height=18)
             self.sys_vars[k] = v
         self.button(pg, 'All', 380, 226, 70, 24, command=lambda: [v.set(True) for v in self.sys_vars.values()])
         self.button(pg, 'None', 456, 226, 70, 24, command=lambda: [v.set(False) for v in self.sys_vars.values()])
-        self.wipe_ws = self.check(pg, 'Wipe also removes scan workspaces (and forgets them as sources)', 8, 392, self.get('WipeWorkspaces', False), 520)
+        self.wipe_ws = self.check(pg, 'Wipe also removes scan workspaces (and forgets them as sources)', 8, 408, self.get('WipeWorkspaces', False), 520)
 
     def build_rules(self, pg):
         self.label(pg, 'Leave out these kinds of games (nothing is left out unless ticked)', 8, 8, bold=True)
@@ -446,7 +446,7 @@ class App:
         self.label(pg, 'Copy to a device afterwards', 8, 136, bold=True)
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
         self.device = self.tk.StringVar(value=self.get('Device', 'Onion') or 'Onion')
-        om = self.tk.OptionMenu(pg, self.device, 'Onion', 'Pocket')
+        om = self.tk.OptionMenu(pg, self.device, 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera')
         om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat', highlightthickness=0, bd=0)
         om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
         om.place(x=116, y=158, width=90, height=23)

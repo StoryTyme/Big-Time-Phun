@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    WSC, NDS, PS1, PS2, PSP, DC). Files of other systems are skipped.
+    WSC, NDS, PS1, PS2, PSP, SAT, DC). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -121,6 +121,7 @@ $Sys = [ordered]@{
     PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
     PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }
+    SAT  = @{ Folder = 'Saturn';           Redump = 'Sega - Saturn (Redump)' }
     DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.gdi$' }
 }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
@@ -209,6 +210,7 @@ function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
     if ($ext -eq '.gdi') { return @('DC', 'file type .gdi') }
     if ($ext -eq '.cso') { return @('PSP', 'file type .cso') }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $File; if ($iso) { return @($iso, 'disc header') } }
+    if ($ext -eq '.cue' -and @($Tracks).Count) { $iso = Get-IsoSystem @($Tracks)[0]; if ($iso) { return @($iso, 'disc header') } }
     $k = ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($File) -replace '\s*[\(\[].*$', '')
     if ($nameIdx.ContainsKey($k) -and $nameIdx[$k].Count -eq 1) { return @(@($nameIdx[$k])[0], 'name') }
     return @($null, 'unknown disc')
