@@ -29,6 +29,7 @@ import threading
 import time
 
 from . import common as C
+from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -176,8 +177,12 @@ class App:
         self.progress = {}
         self.run_what = ''
         self.syncing = False
+        self.music = Music()
+        self.muted = bool(self.get('MusicMuted', False))
         self.build()
         root.protocol('WM_DELETE_WINDOW', self.on_close)
+        if not self.muted and not os.environ.get('ROMGUI_SNAPSHOT'):
+            root.after(300, self.music.play)
 
     # ------------------------------------------------------------------ helpers
     def get(self, name, default):
@@ -272,12 +277,29 @@ class App:
         self.btn_wipe = self.button(panel, 'Wipe target...', 330, 524, 110, 34, 'danger', command=self.on_wipe)
         self.button(panel, 'Open target', 446, 524, 118, 34, command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
+        self.btn_music = self.button(panel, '', 360, 10, 70, 28, command=self.on_music)
+        self.show_music()
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
         self.status.place(x=12, y=574, width=552)
         self.show('Collection')
         self.update_target_status()
+
+    def show_music(self):
+        if not self.music.available:
+            self.btn_music.configure(text='No music', state='disabled')
+        else:
+            self.btn_music.configure(text='Unmute' if self.muted else 'Mute')
+
+    def on_music(self):
+        self.muted = not self.muted
+        if self.muted:
+            self.music.stop()
+        else:
+            self.music.play()
+        self.show_music()
+        self.save_settings()
 
     def show(self, name):
         self.pages[name].tkraise()
@@ -522,7 +544,8 @@ class App:
         o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(),
-             'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get()}
+             'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
+             'MusicMuted': self.muted}
         try:
             with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)
@@ -924,6 +947,7 @@ class App:
                 return
             self.runner.kill()
         self.save_settings()
+        self.music.close()
         self.root.destroy()
 
     # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>] saves a picture of the window (Windows) and closes it

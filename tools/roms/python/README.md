@@ -49,6 +49,10 @@ this folder.
 To add the window to your applications menu (Linux) or desktop (Windows), run
 `./romtools.py gui --create-shortcut`.
 
+The window plays `../assets/music.mp3` on a loop; **Mute** turns it off and is
+remembered. Windows needs nothing extra; macOS uses `afplay`; Linux uses
+`ffplay`, `mpv`, `mpg123` or `cvlc` if one is installed, else it stays quiet.
+
 ## Where things go
 
 | | Windows | Linux / macOS | Change it with |

@@ -280,6 +280,12 @@ py romtools.py gui --create-shortcut   # desktop shortcut (Windows)
 
 The Python window has the same tabs and buttons.
 
+Background music (`assets\music.mp3`, swap in any mp3 of that name) plays on a
+loop while the window is open. **Mute** (top right) turns it off, and the
+window remembers that next time. The Python version uses Windows' own player;
+on macOS `afplay`, on Linux `ffplay`, `mpv`, `mpg123` or `cvlc` if one is
+installed, else it stays quiet.
+
 The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name and the window takes its shape) with the menu beside it. Tabs:
 
 - **Collection**: *Sources to scan* (folders of games of any systems; sorted

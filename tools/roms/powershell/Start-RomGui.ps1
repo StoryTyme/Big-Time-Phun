@@ -391,6 +391,30 @@ $btnWipe = Add-Button $panel 'Wipe target...' 330 524 110 34; $btnWipe.Tag = 'da
 $tips.SetToolTip($btnWipe, 'Remove the collection in the target: only files these scripts made. Shows what would go and asks first.')
 $btnOpen = Add-Button $panel 'Open target' 446 524 118 34
 $btnUpdate = Add-Button $panel 'Check for updates' 436 10 128 28
+# Background music: assets\music.mp3 on a loop, through Windows' own media player; Mute is remembered
+$MusicPath = Join-Path $ToolsRoot 'assets\music.mp3'
+$script:musicMuted = [bool](Get-Setting 'MusicMuted' $false)
+$script:music = $null
+if (Test-Path -LiteralPath $MusicPath) {
+    try {
+        Add-Type -AssemblyName PresentationCore
+        $script:music = New-Object Windows.Media.MediaPlayer
+        $script:music.Open([Uri]$MusicPath)
+        $script:music.Add_MediaEnded({ $script:music.Position = [TimeSpan]::Zero; $script:music.Play() })
+    } catch { $script:music = $null }
+}
+$btnMusic = Add-Button $panel 'Mute' 360 10 70 28
+function Show-Music {
+    if (-not $script:music) { $btnMusic.Text = 'No music'; $btnMusic.Enabled = $false }
+    elseif ($script:musicMuted) { $btnMusic.Text = 'Unmute' } else { $btnMusic.Text = 'Mute' }
+}
+$btnMusic.Add_Click({
+    $script:musicMuted = -not $script:musicMuted
+    if ($script:music) { if ($script:musicMuted) { $script:music.Stop() } else { $script:music.Play() } }
+    Show-Music
+})
+$tips.SetToolTip($btnMusic, 'Turn the background music off or on. Remembered for next time.')
+Show-Music
 $tips.SetToolTip($btnUpdate, 'Get the newest version of these tools from GitHub (git pull). Asks you to sign in if needed.')
 # progress: a thin bar (filled when the work can be counted, a moving block when not) over the status line
 $prog = New-Object Windows.Forms.Panel; $prog.Location = New-Object Drawing.Point(12, 565); $prog.Size = New-Object Drawing.Size(552, 6); $prog.Visible = $false
@@ -470,7 +494,7 @@ function Save-Settings {
     $o = [ordered]@{ Sources = @($lstSrc.Items); Target = $txtTarget.Text.Trim(); Systems = @(Get-SelectedSystems); Switches = $sw; RegionOrder = @(Get-RegionOrder)
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
-        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked }
+        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; MusicMuted = $script:musicMuted }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
@@ -763,6 +787,7 @@ $form.Add_FormClosing({
         $script:runner.Kill()
     }
     Save-Settings
+    if ($script:music) { $script:music.Stop(); $script:music.Close() }
 })
 
 Update-TargetStatus
@@ -786,4 +811,5 @@ if ($env:ROMGUI_SNAPSHOT) {
         & $shot; Close-Busy; $form.Close()
     })
 }
+if ($script:music -and -not $script:musicMuted -and -not $env:ROMGUI_SNAPSHOT) { $form.Add_Shown({ $script:music.Play() }) }
 [void]$form.ShowDialog()

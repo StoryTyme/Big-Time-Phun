@@ -24,6 +24,7 @@ import zipfile
 # the PowerShell scripts
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IS_WINDOWS = os.name == 'nt'
+IS_MAC = sys.platform == 'darwin'
 
 I = re.IGNORECASE
 
