@@ -44,7 +44,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
-    WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx). Default: all.
+    WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600). Default: all.
     Example: -Only NES,SNES
     Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
     step for every system at once, use Update-Collection.ps1.
@@ -65,7 +65,7 @@
     folder named after the system (e.g. "Game Boy"), or loose at the top.
     With -Mode Add, every game in it that the collection doesn't have is added,
     marked X or not. Remembered for later runs of every script (user
-    environment variable ROM_ACQUIRED). Default: D:\Acquired ROMs. Several folders: give
+    environment variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS, default D:\). Several folders: give
     them all (comma-separated, or one string separated by ;).
 
 .PARAMETER QuickAdd
@@ -219,27 +219,27 @@ $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
 $Systems = @(
     @{ Name = 'GBA'; Kind = 'plain'; Dats = @('Game Boy Advance (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy Advance'); Genres = @('Nintendo - Game Boy Advance')
-       Sources = @('D:\GAMEBOY ADVANCE COMPLETE (U) [!] ROMSET', 'D:\Homebrew Downloads\GBA') }
+       Sources = @(Join-SetsPath 'GAMEBOY ADVANCE COMPLETE (U) [!] ROMSET', 'Homebrew Downloads\GBA') }
     @{ Name = 'GBC'; Kind = 'plain'; Dats = @('Game Boy Color (Parent', 'Game Boy (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy Color'); Genres = @('Nintendo - Game Boy Color', 'Nintendo - Game Boy')
-       Sources = @('D:\GAMEBOY COLOR COMPLETE (U) [!] ROMSET', 'D:\Homebrew Downloads\GBC') }
+       Sources = @(Join-SetsPath 'GAMEBOY COLOR COMPLETE (U) [!] ROMSET', 'Homebrew Downloads\GBC') }
     @{ Name = 'GB'; Kind = 'plain'; Dats = @('Game Boy (Parent', 'Game Boy Color (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy'); Genres = @('Nintendo - Game Boy', 'Nintendo - Game Boy Color')
-       Sources = @('D:\GAMEBOY COMPLETE (U) [!] ROMSET', 'D:\Homebrew Downloads\GB') }
+       Sources = @(Join-SetsPath 'GAMEBOY COMPLETE (U) [!] ROMSET', 'Homebrew Downloads\GB') }
     @{ Name = 'NES'; Kind = 'nes'; Dats = @('Nintendo Entertainment System (Headerless)'); Out = (Join-Path $CuratedRoot 'NES'); Genres = @('Nintendo - Nintendo Entertainment System')
-       Sources = @('D:\NES COMPLETE (U) [!] ROMSET', 'D:\NES ROMs', 'D:\Homebrew Downloads\NES') }
+       Sources = @(Join-SetsPath 'NES COMPLETE (U) [!] ROMSET', 'NES ROMs', 'Homebrew Downloads\NES') }
     @{ Name = 'SNES'; Kind = 'snes'; Dats = @('Super Nintendo Entertainment System (Parent'); Out = (Join-Path $CuratedRoot 'SNES'); Genres = @('Nintendo - Super Nintendo Entertainment System')
-       Sources = @('D:\snes9x_SNes_Complete.zip') }
+       Sources = @(Join-SetsPath 'snes9x_SNes_Complete.zip') }
     @{ Name = 'MD'; Kind = 'md'; Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Out = (Join-Path $CuratedRoot 'Mega Drive'); Genres = @('Sega - Mega Drive - Genesis', 'Sega - 32X')
-       Sources = @('D:\MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar') }
+       Sources = @(Join-SetsPath 'MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar') }
     # .z64, .v64 and .n64 byte orders are all recognised; copied as they are
     @{ Name = 'N64'; Kind = 'n64'; Dats = @('Nintendo 64 (BigEndian) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo 64'); Genres = @('Nintendo - Nintendo 64')
-       Sources = @('D:\ALL N64 ROMS and EMUs\n64\ROMS.7z') }
+       Sources = @(Join-SetsPath 'ALL N64 ROMS and EMUs\n64\ROMS.7z') }
     # HuCards, SuperGrafx included (tagged "(SuperGrafx)"); copier headers recognised
     @{ Name = 'PCE'; Kind = 'pce'; Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Out = (Join-Path $CuratedRoot 'TurboGrafx-16'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx')
        # PCERen set: the good dumps, hacks, translations and public domain (not BadDumps, OverDumps, Trained or SoundRips)
-       Sources = @('D:\PCERen\USA.rar', 'D:\PCERen\Japan.rar', 'D:\PCERen\Hacks.rar', 'D:\PCERen\NewestTranslations.rar', 'D:\PCERen\OlderTranslations.rar', 'D:\PCERen\PD.rar') }
+       Sources = @(Join-SetsPath 'PCERen\USA.rar', 'PCERen\Japan.rar', 'PCERen\Hacks.rar', 'PCERen\NewestTranslations.rar', 'PCERen\OlderTranslations.rar', 'PCERen\PD.rar') }
     # WonderSwan Color, original WonderSwan games included (the Color plays them)
     @{ Name = 'WSC'; Kind = 'plain'; Ext = '.wsc'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Out = (Join-Path $CuratedRoot 'WonderSwan Color'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan')
-       Sources = @('D:\Bandai - WonderSwan Color [95 ROMs]') }
+       Sources = @(Join-SetsPath 'Bandai - WonderSwan Color [95 ROMs]') }
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     @{ Name = 'NDS'; Kind = 'plain'; Ext = '.nds'; Dats = @('Nintendo DS (Decrypted) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo DS'); Genres = @('Nintendo - Nintendo DS')
        Sources = @() }
@@ -247,6 +247,10 @@ $Systems = @(
     # a .lnx file is also checked without its 64-byte LYNX header. Files keep their extension (.lnx or .lyx)
     @{ Name = 'LYNX'; Kind = 'lynx'; Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Out = (Join-Path $CuratedRoot 'Atari Lynx'); Genres = @('Atari - Lynx')
        Sources = @() }
+    # Atari 2600: No-Intro's set, as .a26 (no header: emulators such as Stella detect the bank switching)
+    # (DropDemos: a file No-Intro doesn't know with "demo" in its title is a homebrew developer's demo, not a game)
+    @{ Name = 'A2600'; Kind = 'plain'; Ext = '.a26'; Dats = @('Atari - Atari 2600 (Parent'); Out = (Join-Path $CuratedRoot 'Atari 2600'); Genres = @('Atari - 2600')
+       Sources = @(); DropDemos = $true }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
@@ -629,7 +633,9 @@ function Read-Dats ([string[]]$Patterns, $Extra = @()) {
 
 # Unzipped ROM files, which are zipped on the way into the curated folder
 # Public domain (PD) files that are not games: tech demos, tests, sound rips, slideshows, tools
-$PdNotAGame = '(?i)\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|clear water|rotating|remix)\b'
+$PdNotAGame = '(?i)\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|clear water|rotating|remix|clock|display|kernel)\b'
+# One chip of a cartridge dumped in pieces ("128-in-1 Junior Console (Chip 1 of 4)"): not playable on its own
+$ChipPiece = '(?i)\(Chip \d+ o[fr] \d+\)'
 # "Krunch V1.0 by Frank Caputo" -> "Krunch"; versions of one PD game are one game
 function Get-PdKey ([string]$Title) { return (ConvertTo-Key ($Title -replace '\s+by\s+.*$', '' -replace '\s+V(\d|\.|x).*$', '')) }
 function Get-PdVersion ([string]$Title) {
@@ -638,7 +644,7 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = '' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
@@ -880,6 +886,9 @@ function Invoke-System ($System) {
         # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
         if (-not $c.Match -and $inner -notmatch $ZipExt -and -not $c.RomHeader -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($c.Source)))) { & $drop $c 'not a ROM file'; continue }
         if (($c.Match -and $c.Match.Name -match '^\[BIOS\]') -or (-not $c.Match -and $c.Good.Title -match '(?i)^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)')) { & $drop $c 'BIOS, not a game'; continue }
+        $bare = [IO.Path]::GetFileNameWithoutExtension($inner)
+        if (-not $c.Match -and $bare -match $ChipPiece) { & $drop $c 'one chip of a cartridge dumped in pieces, not playable on its own'; continue }
+        if (-not $c.Match -and $System.DropDemos -and ($bare -replace '\([^)]*\)|\[[^\]]*\]', ' ') -match '(?i)\bdemo\b') { & $drop $c 'not a game (a demo)'; continue }
         if (-not $c.Match -and $c.Good.PD) {
             # the title, and the whole name without its (tags) and [flags]: "Airman (Megaman2) Sound Demo" is a demo, "Pong (MML Hack)" a game
             if ($c.Good.Title -match $PdNotAGame -or ([IO.Path]::GetFileNameWithoutExtension($inner) -replace '\([^)]*\)|\[[^\]]*\]', ' ') -match $PdNotAGame) { & $drop $c 'not a game (public domain demo, test or tool)'; continue }

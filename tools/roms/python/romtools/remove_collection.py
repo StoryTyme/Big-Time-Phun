@@ -14,7 +14,7 @@ from . import common as C
 from .common import say
 
 FOLDERS = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
-           'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx',
+           'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600',
            'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD'}
 OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv']
 

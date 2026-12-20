@@ -26,15 +26,16 @@ from .clean_roms import COLUMNS, ext_of, leaf, sort_key, stem, zip_entries
 
 
 def _win(*paths):
-    return list(paths) if C.IS_WINDOWS else []
+    """Default source folders, in the game sets folder (common.SETS_ROOT)."""
+    return C.sets_paths(*paths)
 
 
 SYSTEMS = [
-    {'Name': 'PS1', 'Dat': 'Sony - PlayStation (Redump)', 'Folder': 'PlayStation', 'Sources': _win(r'D:\Playstation')},
-    {'Name': 'PS2', 'Dat': 'Sony - PlayStation 2 (Redump)', 'Folder': 'PlayStation 2', 'Sources': _win(r'D:\PS2 ROMs')},
+    {'Name': 'PS1', 'Dat': 'Sony - PlayStation (Redump)', 'Folder': 'PlayStation', 'Sources': _win(r'Playstation')},
+    {'Name': 'PS2', 'Dat': 'Sony - PlayStation 2 (Redump)', 'Folder': 'PlayStation 2', 'Sources': _win(r'PS2 ROMs')},
     {'Name': 'PSP', 'Dat': 'Sony - PlayStation Portable (Redump)', 'Folder': 'PlayStation Portable', 'Sources': []},
     {'Name': 'SAT', 'Dat': 'Sega - Saturn (Redump)', 'Folder': 'Saturn', 'Sources': []},
-    {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'D:\Dreamcast ROMs')},
+    {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'Dreamcast ROMs')},
     {'Name': 'PCECD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)', 'Folder': 'TurboGrafx-CD', 'Sources': []},
 ]
 

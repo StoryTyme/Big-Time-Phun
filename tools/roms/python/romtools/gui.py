@@ -38,7 +38,7 @@ POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
 ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
 SYSTEM_LIST = {'NES': 'Nintendo Entertainment System', 'SNES': 'Super Nintendo Entertainment System', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Mega Drive / Genesis / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
-               'WSC': 'WonderSwan Color / WonderSwan', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2',
+               'WSC': 'WonderSwan Color / WonderSwan', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2',
                'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD / PC Engine CD'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
@@ -448,18 +448,22 @@ class App:
         saved = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
         self.step_build = self.check(pg, 'Build systems not built yet, add new games (clean-roms / clean-discs)', 24, 30, 'Build' in saved)
         self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 54, 'Homebrew' in saved)
-        self.step_art = self.check(pg, 'Cover art (cover-art)', 24, 78, 'Art' in saved)
+        self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 78, 'Art' in saved, 520)
         self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 102, 'Missing' in saved)
         self.label(pg, 'Copy to a device afterwards', 8, 136, bold=True)
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
         self.device = self.tk.StringVar(value=self.get('Device', 'Onion') or 'Onion')
-        om = self.tk.OptionMenu(pg, self.device, 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera')
-        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat', highlightthickness=0, bd=0)
+        om = self.tk.OptionMenu(pg, self.device, 'Onion')
+        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat', highlightthickness=0, bd=0,
+                     anchor='w')
         om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
-        om.place(x=116, y=158, width=90, height=23)
-        self.export_to = self.entry(pg, self.get('ExportTo', ''), 214, 158, 220)
+        om.place(x=116, y=158, width=140, height=23)
+        self.device_menu = om['menu']
+        self.refresh_devices()
+        self.export_to = self.entry(pg, self.get('ExportTo', ''), 262, 158, 172)
         self.button(pg, 'Browse...', 440, 156, command=self.on_export_browse)
-        self.no_hacks = self.check(pg, 'Leave out the Hacks folders when exporting (--no-hacks)', 24, 186, self.get('NoHacks', False), 400)
+        self.no_hacks = self.check(pg, 'Leave out the Hacks folders (--no-hacks)', 24, 186, self.get('NoHacks', False), 240)
+        self.dont_ask = self.check(pg, "Generic: don't ask", 268, 186, self.get('GenericNoPrompt', False), 160)
         self.button(pg, 'Pick games...', 440, 184, command=lambda: self.open_list('export'))
         self.label(pg, 'Game databases', 8, 222, bold=True)
         self.refresh = self.check(pg, 'Download all databases again now (--refresh-dats)', 24, 244, False, 400)
@@ -472,6 +476,9 @@ class App:
         self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 310, bold=True)
         self.work = self.entry(pg, self.get('Workspace', ''), 24, 332, 410)
         self.button(pg, 'Browse...', 440, 330, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
+        self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 368, bold=True)
+        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 390, 410)
+        self.button(pg, 'Browse...', 440, 388, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
 
     def build_missing(self, pg):
         self.label(pg, 'Games you acquire from the missing lists', 8, 8, bold=True)
@@ -559,7 +566,7 @@ class App:
             max_age = 30
         o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
-             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(),
+             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', '')}
         try:
@@ -568,7 +575,60 @@ class App:
         except OSError:
             pass
 
-    def run_args(self, plan=False):
+    def refresh_devices(self):
+        """The device list: the built-in layouts, Generic, and your saved Generic profiles."""
+        from . import export_roms as E
+        names = E.DEVICES + [f"Generic: {p['Name']}" for p in E.read_profiles()]
+        self.device_menu.delete(0, 'end')
+        for n in names:
+            self.device_menu.add_command(label=n, command=self.tk._setit(self.device, n))
+        if self.device.get() not in names:
+            self.device.set('Generic' if self.device.get().startswith('Generic') else 'Onion')
+
+    def generic_ask(self, dest):
+        """Generic export: shows what it will do and asks. The profile name to save; '' when a saved profile fits; None if cancelled."""
+        tk = self.tk
+        self.sync_env()
+        self.open_busy(f'Looking at {dest}...')
+        try:
+            code, out = self.quiet(romtools_cmd() + ['export', '--device', 'Generic', '--destination', dest, '--detect-only',
+                                                     '--source', self.target.get().strip()], 120, env=tool_env())
+        finally:
+            self.close_busy()
+        line = next((l for l in out.splitlines() if l.startswith('PLAN-JSON ')), None)
+        if code or not line:
+            raise ValueError(f'Could not look at {dest}:\n\n{out[-1500:]}')
+        prof = json.loads(line[len('PLAN-JSON '):])
+        if prof.get('Saved'):
+            return ''
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Export: Generic')
+        w.resizable(False, False)
+        w.transient(self.root)
+        w.geometry(f'560x470+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 40}')
+        tk.Label(w, text='This is what the export will do', font=(self.font[0], 12, 'bold'), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
+        tk.Label(w, text='It fits the folders it found on the destination. Go ahead, and these choices are saved under the name below: '
+                 'later exports there use them without asking, and the name appears in the device list.',
+                 font=self.font, fg=THEME['Text'], bg=THEME['Surface'], justify='left', anchor='w', wraplength=528).place(x=16, y=40, width=528)
+        box = self.text(w, 16, 84, 528, 290)
+        self.set_text(box, '\n'.join(prof['Lines']))
+        self.label(w, 'Save as:', 16, 388, 60)
+        name = self.entry(w, prof['Name'], 80, 385, 464)
+        res = {}
+
+        def go():
+            res['name'] = name.get().strip() or prof['Name']
+            w.destroy()
+        self.button(w, 'Go ahead', 344, 426, 100, 30, 'primary', command=go)
+        self.button(w, 'Cancel', 450, 426, 94, 30, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        if os.environ.get('ROMGUI_SNAPSHOT'):
+            return w
+        self.root.wait_window(w)
+        return res.get('name')
+
+    def run_args(self, plan=False, ask=True):
         a = ['update']
         sys_ = self.selected_systems()
         if not sys_:
@@ -604,7 +664,22 @@ class App:
         if self.export.get():
             if not self.export_to.get().strip():
                 raise ValueError('Choose where to export to (Steps tab), or untick Export.')
-            a += ['--export-to', self.export_to.get().strip(), '--device', self.device.get()]
+            dest, dev = self.export_to.get().strip(), self.device.get()
+            a += ['--export-to', dest]
+            if dev.startswith('Generic: '):
+                a += ['--device', 'Generic', '--profile', dev[len('Generic: '):]]
+            elif dev == 'Generic':
+                a += ['--device', 'Generic']
+                if plan or not ask or self.dont_ask.get():
+                    a.append('--no-prompt')
+                else:
+                    name = self.generic_ask(dest)
+                    if name is None:
+                        raise ValueError('')
+                    if name:
+                        a += ['--save-profile', name]
+            else:
+                a += ['--device', dev]
             if self.no_hacks.get():
                 a.append('--no-hacks')
         if self.refresh.get():
@@ -622,8 +697,17 @@ class App:
             b.configure(state='disabled' if busy else 'normal')
         self.btn_stop.configure(state='normal' if busy else 'disabled', fg=THEME['Danger'] if busy else THEME['Muted'])
 
+    def sync_env(self):
+        """The tools find the built-in source folders, Homebrew Downloads and Acquired ROMs in the Game sets folder."""
+        v = self.sets.get().strip()
+        if v:
+            os.environ['ROM_SETS'] = v
+        else:
+            os.environ.pop('ROM_SETS', None)
+
     def start(self, args, what):
         self.save_settings()
+        self.sync_env()
         self.set_text(self.log, '> romtools ' + ' '.join(shlex.quote(x) for x in args) + '\n\n')
         self.show('Log')
         self.runner = Runner(args)
@@ -699,6 +783,7 @@ class App:
             self.set_text(self.log, '\n'.join(lines) + '\n', append=True)
         if not self.runner.running and self.runner.lines.empty():
             self.set_busy(False)
+            self.refresh_devices()   # a Generic export may have saved a profile
             self.prog.place_forget()
             el = int(time.time() - self.progress['Start'])
             took = f' (took {el // 3600}:{el // 60 % 60:02d}:{el % 60:02d})'
@@ -912,7 +997,7 @@ class App:
         try:
             if not self.acq.get().strip():
                 raise ValueError('Choose your acquired-games folder first.')
-            self.start(self.run_args() + ['--add-acquired', '--no-update-check'], 'Add acquired games')
+            self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check'], 'Add acquired games')
         except ValueError as e:
             self.message(str(e), 'Add acquired games')
 
@@ -927,7 +1012,8 @@ class App:
         try:
             args = self.run_args()
         except ValueError as e:
-            self.message(str(e), 'Run')
+            if str(e):
+                self.message(str(e), 'Run')
             return
         ask = messagebox.askyesnocancel('Check for updates', 'Check for updates to these tools first?\n\nThis gets the newest version from GitHub '
                                         f"(git pull in {C.TOOLS_DIR}). If you aren't signed in you'll be asked to sign in or skip.", parent=self.root)
@@ -950,6 +1036,7 @@ class App:
             return
         sys_ = self.selected_systems()
         extra = (['--only', ','.join(sys_)] if len(sys_) < len(SYSTEM_LIST) else []) + (['--workspaces'] if self.wipe_ws.get() else [])
+        self.sync_env()
         self.open_busy(f'Looking at what a wipe of {t} would remove...')
         try:
             _, preview = self.quiet(romtools_cmd() + ['wipe', '--target', t, '--plan'] + extra, env=tool_env())
@@ -973,7 +1060,7 @@ class App:
         self.music.close()
         self.root.destroy()
 
-    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>[|list:<missing or skipped>[:<search>]|bug]] saves a picture of
+    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>[|list:<missing or skipped>[:<search>]|bug|generic:<folder>]] saves a picture of
     # the window (or of the list window, or of the Report a bug box) (Windows) and closes it
     def snapshot(self, spec):
         parts = spec.split('|')
@@ -993,6 +1080,10 @@ class App:
                 lw.search.set(search)
                 lw.refilter()
                 lw.into_list()
+        elif len(parts) > 2 and parts[2].startswith('generic:'):
+            win = self.generic_ask(parts[2][len('generic:'):])
+            win.lift()
+            win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] == 'bug':
             win = self.on_bug()
             win.lift()

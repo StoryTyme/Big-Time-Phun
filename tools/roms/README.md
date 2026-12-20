@@ -32,7 +32,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 |---|---|---|
 | `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
 | `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
 | `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) into `D:\Curated ROMs\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast` and `TurboGrafx-CD`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd). |
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
@@ -40,7 +40,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `D:\Homebrew Downloads\<system>`, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
-| `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera. |
+| `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
 
@@ -92,7 +92,8 @@ py romtools.py update --drop-all --export-to E:\ --device Onion
 ```
 
 Options: `-Only` (any systems), `-Url`/`-UrlFile` (import links first),
-`-ExportTo` with `-Device Onion|Pocket|RetroArch|RetroPie|Batocera` (and `-RetroArchPath`), `-NoBuild`, `-NoHomebrew`, `-NoArt`,
+`-ExportTo` with `-Device Onion|Pocket|RetroArch|RetroPie|Batocera|Generic` (and `-RetroArchPath`; for Generic `-ProfileName`,
+`-SaveProfile`, `-NoPrompt`), `-NoBuild`, `-NoHomebrew`, `-NoArt` (no cover art at all: none fetched or copied),
 `-NoMissing`, `-NoHacks` (export), plus every rule and database switch below.
 In Python they are the same in lower case with dashes (`--only`, `--url-file`,
 `--export-to`, `--no-build`...), here and in every table below.
@@ -110,6 +111,14 @@ the question in advance.
 `-Scan <folders>` sorts folders of mixed games in first (Sort-Sources). The
 individual scripts use the same target when the `ROM_TARGET` environment
 variable is set, and `ROM_WORKSPACE` for the temporary unpacking folder.
+
+**Your game sets in another folder?** The scripts' built-in source folders
+(`NES COMPLETE (U) [!] ROMSET`, `PCERen`, `Playstation` and so on), `Homebrew
+Downloads` and the default `Acquired ROMs` are all looked for in one folder,
+`D:\` unless you say otherwise: set **Game sets folder** on the window's
+**Steps** tab, or the `ROM_SETS` environment variable (for example
+`setx ROM_SETS "C:\Users\you\Downloads\ROM dump"`). Other folders go in
+`sources.txt`, one `<system> <folder>` per line.
 
 Or step by step, each script on its own:
 
@@ -144,7 +153,7 @@ The collection on `D:\` is built with `-DropAll`, so add it to every run:
 
 | Option | What it does |
 |---|---|
-| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
+| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
 | `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
 | `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
@@ -230,16 +239,20 @@ the scripts.
 | Option | What it does |
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
-| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
+| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
 | `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `pce` (agg23's PC Engine core) and `wonderswan` (agg23's WonderSwan core), each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, Nintendo DS, PlayStation and cover art are skipped. Install the cores, the GBA core's `gba_bios.bin` (in `Assets\gba\common`) and the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both), yourself. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
-| `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `atarilynx`, `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
+| `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `atarilynx`, `atari2600`, `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
 | `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx and TurboGrafx-CD. No art: use its scraper. |
+| `-Device Generic` | Any other card, handheld or front end. See [Generic export](#generic-export). |
+| `-ProfileName <name>` | Generic: export with this saved profile, without asking. |
+| `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
+| `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: `D:\Curated ROMs`. |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx and TurboGrafx-CD). |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx, Atari 2600 and TurboGrafx-CD). |
 | `-NoHacks` | Leave out the `Hacks` folders. |
-| `-NoArt` | Don't copy cover art (Onion, RetroArch). |
+| `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
 | `-Plan` | Show what would be copied, the space it needs and the space free. Copy nothing. |
@@ -310,7 +323,37 @@ folders. Their curated folders are `D:\Curated ROMs\Nintendo 64` and
 ROMs are copied as they are (byte order included); every emulator here reads
 all three N64 formats.
 
-## WonderSwan Color, Nintendo DS, PSP, Atari Lynx and TurboGrafx-CD
+### Generic export
+
+For a card or front end that isn't one of the devices above. `-Device Generic`
+looks up to three folders deep on `-Destination` for folders named after
+systems in any of the usual ways (`nes`, `FC`, `Game Boy`, `psx`,
+`Nintendo - Game Boy`...), takes the folder holding most of them as the games
+folder, and then:
+
+- copies each system into the folder it found for it, or a new one named the
+  way the others are (Batocera's names in `roms` when nothing is there yet);
+- leaves ROMs zipped, or unzips them when the folders found hold plain ROMs;
+- unpacks disc games to a `.chd` per disc, or to a folder per game when the
+  folders found hold `.cue` files (or chdman isn't there);
+- puts box art in the picture folder the system folders already use (`Imgs`,
+  `boxart`, `covers`, `images`, `media` or `box2dfront`), or none.
+
+The first time, it lists all that and asks before copying anything (in the
+window, a box with **Go ahead**). Then it saves those choices as a profile
+under a name you can change, in `tools\roms\export-profiles.json` (yours only:
+git ignores it). Later exports to the same place use the profile without
+asking, and in the window each profile is in the device list as
+**Generic: <name>**. `-NoPrompt` (the window's **Generic: don't ask**) skips
+the question and goes with the best guess. If the plan says the card looks
+like Onion, RetroArch, RetroPie, Batocera or a Pocket, that device's own
+option fits it exactly and is the better choice.
+
+To save space, or when your front end doesn't show box art, untick **Cover
+art** in the window (`-NoArt`): no art is downloaded, not even for games you
+add, and none is copied to the device.
+
+## WonderSwan Color, Nintendo DS, PSP, Atari Lynx, Atari 2600 and TurboGrafx-CD
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `D:\Bandai - WonderSwan Color [95 ROMs]`. Original (black and white)
@@ -345,6 +388,15 @@ all three N64 formats.
   (`lynx`); most Lynx emulators need the `lynxboot.img` BIOS. The Pocket has no
   Lynx core (it plays real Lynx cartridges with its adapter), so it is skipped
   there.
+- **Atari 2600** (`A2600`, folder `Atari 2600`): identified against No-Intro's
+  Atari 2600 set; games are `.a26` files (zipped like the rest). Besides the
+  usual rules, tech demos (titles with "Demo") and single chips of a cartridge
+  dumped in pieces (`(Chip 1 of 2)`) are left out, as neither plays as a game.
+  No set is listed yet: add a line such as `A2600 E:\2600` to `sources.txt`
+  (a `.zip` or `.rar` of the set works too), or use `-Source` with
+  `-Only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
+  Batocera (`atari2600`). Not exported to the Pocket: its 2600 core picks the
+  cartridge type from the file extension, which a plain `.a26` doesn't give.
 - **TurboGrafx-CD / PC Engine CD** (`PCECD`, folder `TurboGrafx-CD`): a disc
   system, built by Clean-Discs against Redump's PC Engine CD database. A game is
   a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`.
@@ -390,9 +442,10 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   games left out for their kind, to pick exceptions.
 - **Regions**: tick and order the regions you want; the first is preferred.
 - **Steps**: build, homebrew, cover art, missing lists, export to a device
-  (Onion, Pocket, RetroArch, RetroPie, Batocera) with
+  (Onion, Pocket, RetroArch, RetroPie, Batocera, or Generic and your saved
+  [Generic profiles](#generic-export)) with
   **[Pick games...](#picking-the-games-for-a-device)** for what goes on it,
-  database refresh, temporary folder.
+  database refresh, temporary folder, and the folder holding your game sets.
 - **Missing**: your acquired-games folder, **Add acquired games now** (a quick
   run that only adds them), progress per system since your first list, and
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a

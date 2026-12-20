@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    WSC, NDS, LYNX, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
+    WSC, NDS, LYNX, A2600, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -119,6 +119,7 @@ $Sys = [ordered]@{
     WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
     NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
     LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
+    A2600 = @{ Folder = 'Atari 2600';     Dats = @('Atari - Atari 2600 (Parent'); Ext = '^\.a26$' }
     PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
     PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }

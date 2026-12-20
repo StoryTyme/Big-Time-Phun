@@ -54,7 +54,7 @@
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS,
-    LYNX (Atari Lynx).
+    LYNX (Atari Lynx), A2600 (Atari 2600).
     Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD).
 
 .PARAMETER Plan
@@ -100,8 +100,19 @@
 
 .PARAMETER Device
     The device for -ExportTo: Onion (Onion OS on Miyoo Mini), Pocket (Analogue
-    Pocket), RetroArch (its folder: games, playlists and box art), RetroPie or
-    Batocera. See Get-Help .\Export-Roms.ps1.
+    Pocket), RetroArch (its folder: games, playlists and box art), RetroPie,
+    Batocera, or Generic (fits the folders already there; asks the first time,
+    see -ProfileName and -NoPrompt). See Get-Help .\Export-Roms.ps1.
+
+.PARAMETER ProfileName
+    With -Device Generic: export with this saved profile, without asking.
+
+.PARAMETER SaveProfile
+    With -Device Generic: save what it finds under this name, without asking.
+
+.PARAMETER NoPrompt
+    With -Device Generic: don't ask, go ahead with the best guess (or the
+    profile saved for -ExportTo).
 
 .PARAMETER RetroArchPath
     With -Device RetroArch: where RetroArch will see -ExportTo, if not at the
@@ -117,7 +128,9 @@
     Skip the free homebrew downloads.
 
 .PARAMETER NoArt
-    Skip cover art: no downloads, and none copied to the device.
+    No cover art at all, to save space or when your front end doesn't show it:
+    none downloaded (not even for games added from the acquired folder) and
+    none copied to the device.
 
 .PARAMETER NoMissing
     Skip the missing-games lists (games marked X are then not added either).
@@ -251,7 +264,8 @@ param(
     [string]$Target, [string]$Workspace, [string[]]$Scan = @(),
     [switch]$CheckUpdates, [switch]$NoUpdateCheck,
     [string[]]$Url = @(), [string]$UrlFile,
-    [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera')][string]$Device = '', [string]$RetroArchPath, [switch]$NoHacks,
+    [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
+    [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$Region, [string[]]$RegionOrder = @(),
@@ -274,17 +288,18 @@ Set-DatOptions $PSBoundParameters
 Set-AcquiredOption $PSBoundParameters   # the steps read it too
 $order = Resolve-RegionOrder $PSBoundParameters
 # -AddAcquired: only the missing-games step, which adds what you acquired
+$UserNoArt = $NoArt   # -AddAcquired turns the art step off, but the added games still get art unless asked not to
 if ($AddAcquired) {
     if ($Plan) { throw '-AddAcquired adds games; there is no plan for it (try Find-MissingGames.ps1 -NoAdd to just see the lists)' }
     $NoBuild = $true; $NoHomebrew = $true; $NoArt = $true; $NoMissing = $false
     $Scan = @(); $Url = @(); $UrlFile = $null; $ExportTo = $null; $Device = ''
     Write-Host "Adding the games you acquired (from $(Get-AcquiredWhere)$(if ($SearchAllSources) { ' and, for games marked X, your full sets' })) and updating the missing lists" -ForegroundColor Cyan
 }
-if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, RetroArch, RetroPie or Batocera)' }
+if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, RetroArch, RetroPie, Batocera or Generic)' }
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600' }
 $Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $all = @($Cart.Keys) + @($Disc.Keys)
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
@@ -418,7 +433,7 @@ $built = @($selected | Where-Object { Test-Built $_ })
 if (-not $Plan -and -not $NoArt -and $built.Count) { Invoke-Step "Cover art: $($built -join ', ')" 'Get-CoverArt.ps1' @('-Only', ($built -join ',')) }
 
 # 5. Missing lists (and games marked X)
-if (-not $Plan -and -not $NoMissing -and $built.Count) { Invoke-Step "Missing games: $($built -join ', ')" 'Find-MissingGames.ps1' (@('-Only', ($built -join ',')) + @(if ($SearchAllSources) { '-SearchAllSources' })) }
+if (-not $Plan -and -not $NoMissing -and $built.Count) { Invoke-Step "Missing games: $($built -join ', ')" 'Find-MissingGames.ps1' (@('-Only', ($built -join ',')) + @(if ($SearchAllSources) { '-SearchAllSources' }) + @(if ($UserNoArt) { '-NoArt' })) }
 
 # 6. Export
 if ($ExportTo) {
@@ -427,6 +442,10 @@ if ($ExportTo) {
         $a = @('-Destination', $ExportTo, '-Device', $Device, '-Only', ($ex -join ','))
         if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt) { $a += '-NoArt' }
         if ($Device -eq 'RetroArch' -and $RetroArchPath) { $a += @('-RetroArchPath', $RetroArchPath) }
+        if ($Device -eq 'Generic') {
+            if ($ProfileName) { $a += @('-ProfileName', $ProfileName) }; if ($SaveProfile) { $a += @('-SaveProfile', $SaveProfile) }
+            if ($NoPrompt) { $a += '-NoPrompt' }
+        }
         Invoke-Step "Export to $ExportTo ($Device)" 'Export-Roms.ps1' (@($a) + $planArg)
     }
 }

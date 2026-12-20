@@ -24,7 +24,7 @@ from .common import say, warn
 from .export_roms import device_name
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
-        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx'}
+        'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600'}
 DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD'}
 ALL = list(CART) + list(DISC)
 
@@ -136,11 +136,15 @@ def add_parser(sub):
     p.add_argument('--url-file', help='A text file of such links, one per line.')
     p.add_argument('--export-to', help="A handheld's SD card (drive or folder) to copy the collection to.")
     p.add_argument('--device', default='', type=lambda s: s and device_name(s),
-                   help='Onion, Pocket, RetroArch, RetroPie or Batocera.')
+                   help='Onion, Pocket, RetroArch, RetroPie, Batocera or Generic (fits the folders it finds there).')
+    p.add_argument('--profile', '--profile-name', dest='profile', help='With --device Generic: use this saved export profile.')
+    p.add_argument('--save-profile', metavar='NAME', help="With --device Generic: don't ask; save what it finds as a profile with this name.")
+    p.add_argument('--no-prompt', action='store_true', help="With --device Generic: don't ask; go with the best guess (saved for next time).")
     p.add_argument('--retroarch-path', help='With --device RetroArch: where RetroArch sees --export-to, if not at the same path.')
     p.add_argument('--no-hacks', action='store_true', help='Export: leave out hacks.')
     for step in ('build', 'homebrew', 'art', 'missing'):
-        p.add_argument(f'--no-{step}', action='store_true', help=f'Skip the {step} step.')
+        p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games added from your acquired folder), '
+                       'not copied to a device. Saves space.' if step == 'art' else f'Skip the {step} step.')
     p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
@@ -178,7 +182,7 @@ def run(a):
         also = ' and, for games marked X, your full sets' if a.search_all_sources else ''
         say(f'Adding the games you acquired (from {C.acquired_where()}{also}) and updating the missing lists')
     if export_to and not device:
-        raise SystemExit('--export-to needs --device (Onion, Pocket, RetroArch, RetroPie or Batocera)')
+        raise SystemExit('--export-to needs --device (Onion, Pocket, RetroArch, RetroPie, Batocera or Generic)')
     if device and not export_to:
         raise SystemExit('--device needs --export-to <drive or folder>')
     only = [x.upper() for x in C.split_list(a.only)]
@@ -269,7 +273,8 @@ def run(a):
         steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(done)])
     # 5. Missing lists (and games marked X)
     if not a.plan and not no_missing and done:
-        steps.run(f"Missing games: {', '.join(done)}", 'find-missing', ['--only', ','.join(done)] + (['--search-all-sources'] if a.search_all_sources else []))
+        steps.run(f"Missing games: {', '.join(done)}", 'find-missing', ['--only', ','.join(done)] + (['--search-all-sources'] if a.search_all_sources else [])
+                  + (['--no-art'] if a.no_art else []))
     # 6. Export
     if export_to:
         ex = []
@@ -283,6 +288,9 @@ def run(a):
                 args.append('--no-hacks')
             if no_art:
                 args.append('--no-art')
+            if device == 'Generic':
+                args += (['--profile', a.profile] if a.profile else []) + (['--save-profile', a.save_profile] if a.save_profile else []) \
+                    + (['--no-prompt'] if a.no_prompt else [])
             steps.run(f'Export to {export_to} ({device})', 'export', args + plan)
 
     say('\n##### Done')

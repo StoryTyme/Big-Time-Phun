@@ -35,6 +35,7 @@ SYSTEMS = {
     'WSC': {'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Ext': r'^\.(ws|wsc)$'},
     'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
+    'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by clean-discs
 DISC_SYSTEMS = {

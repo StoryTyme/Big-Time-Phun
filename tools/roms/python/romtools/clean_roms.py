@@ -24,7 +24,8 @@ from .common import I, say, warn
 
 
 def _win(*paths):
-    return list(paths) if C.IS_WINDOWS else []
+    """Default source folders, in the game sets folder (common.SETS_ROOT)."""
+    return C.sets_paths(*paths)
 
 
 # Every system: its databases, folder name, genre lists and default sources. The default sources
@@ -32,42 +33,48 @@ def _win(*paths):
 # tools/roms/sources.txt ("GBA /home/me/roms/gba") or pass --source.
 SYSTEMS = [
     {'Name': 'GBA', 'Kind': 'plain', 'Dats': ['Game Boy Advance (Parent'], 'Folder': 'Game Boy Advance', 'Genres': ['Nintendo - Game Boy Advance'],
-     'Sources': _win(r'D:\GAMEBOY ADVANCE COMPLETE (U) [!] ROMSET', r'D:\Homebrew Downloads\GBA')},
+     'Sources': _win(r'GAMEBOY ADVANCE COMPLETE (U) [!] ROMSET', r'Homebrew Downloads\GBA')},
     {'Name': 'GBC', 'Kind': 'plain', 'Dats': ['Game Boy Color (Parent', 'Game Boy (Parent'], 'Folder': 'Game Boy Color', 'Genres': ['Nintendo - Game Boy Color', 'Nintendo - Game Boy'],
-     'Sources': _win(r'D:\GAMEBOY COLOR COMPLETE (U) [!] ROMSET', r'D:\Homebrew Downloads\GBC')},
+     'Sources': _win(r'GAMEBOY COLOR COMPLETE (U) [!] ROMSET', r'Homebrew Downloads\GBC')},
     {'Name': 'GB', 'Kind': 'plain', 'Dats': ['Game Boy (Parent', 'Game Boy Color (Parent'], 'Folder': 'Game Boy', 'Genres': ['Nintendo - Game Boy', 'Nintendo - Game Boy Color'],
-     'Sources': _win(r'D:\GAMEBOY COMPLETE (U) [!] ROMSET', r'D:\Homebrew Downloads\GB')},
+     'Sources': _win(r'GAMEBOY COMPLETE (U) [!] ROMSET', r'Homebrew Downloads\GB')},
     {'Name': 'NES', 'Kind': 'nes', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Folder': 'NES', 'Genres': ['Nintendo - Nintendo Entertainment System'],
-     'Sources': _win(r'D:\NES COMPLETE (U) [!] ROMSET', r'D:\NES ROMs', r'D:\Homebrew Downloads\NES')},
+     'Sources': _win(r'NES COMPLETE (U) [!] ROMSET', r'NES ROMs', r'Homebrew Downloads\NES')},
     {'Name': 'SNES', 'Kind': 'snes', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Folder': 'SNES', 'Genres': ['Nintendo - Super Nintendo Entertainment System'],
-     'Sources': _win(r'D:\snes9x_SNes_Complete.zip')},
+     'Sources': _win(r'snes9x_SNes_Complete.zip')},
     {'Name': 'MD', 'Kind': 'md', 'Dats': ['Mega Drive - Genesis (Parent', '32X (Parent'], 'Folder': 'Mega Drive', 'Genres': ['Sega - Mega Drive - Genesis', 'Sega - 32X'],
-     'Sources': _win(r'D:\MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar')},
+     'Sources': _win(r'MEGADRIVE_ROMS_FULL_COLLECTION\MEGADRIVE_ROMS_FULL_COLLECTION.part01.rar')},
     # .z64, .v64 and .n64 byte orders are all recognised; copied as they are
     {'Name': 'N64', 'Kind': 'n64', 'Dats': ['Nintendo 64 (BigEndian) (Parent'], 'Folder': 'Nintendo 64', 'Genres': ['Nintendo - Nintendo 64'],
-     'Sources': _win(r'D:\ALL N64 ROMS and EMUs\n64\ROMS.7z')},
+     'Sources': _win(r'ALL N64 ROMS and EMUs\n64\ROMS.7z')},
     # HuCards, SuperGrafx included (tagged "(SuperGrafx)"); copier headers recognised
     {'Name': 'PCE', 'Kind': 'pce', 'Dats': ['PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'], 'Folder': 'TurboGrafx-16',
      'Genres': ['NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx'],
-     'Sources': _win(r'D:\PCERen\USA.rar', r'D:\PCERen\Japan.rar', r'D:\PCERen\Hacks.rar', r'D:\PCERen\NewestTranslations.rar',
-                     r'D:\PCERen\OlderTranslations.rar', r'D:\PCERen\PD.rar')},
+     'Sources': _win(r'PCERen\USA.rar', r'PCERen\Japan.rar', r'PCERen\Hacks.rar', r'PCERen\NewestTranslations.rar',
+                     r'PCERen\OlderTranslations.rar', r'PCERen\PD.rar')},
     # WonderSwan Color, original WonderSwan games included (the Color plays them)
     {'Name': 'WSC', 'Kind': 'plain', 'Ext': '.wsc', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Folder': 'WonderSwan Color',
-     'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan'], 'Sources': _win(r'D:\Bandai - WonderSwan Color [95 ROMs]')},
+     'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan'], 'Sources': _win(r'Bandai - WonderSwan Color [95 ROMs]')},
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     {'Name': 'NDS', 'Kind': 'plain', 'Ext': '.nds', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Folder': 'Nintendo DS',
      'Genres': ['Nintendo - Nintendo DS'], 'Sources': []},
     # Atari Lynx: No-Intro's headerless .lyx set (the commercial games), then its .lnx set (mostly aftermarket);
     # a .lnx file is also checked without its 64-byte LYNX header. Files keep their extension (.lnx or .lyx)
     {'Name': 'LYNX', 'Kind': 'lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Folder': 'Atari Lynx', 'Genres': ['Atari - Lynx'], 'Sources': []},
+    # Atari 2600: No-Intro's set, as .a26 (no header: emulators such as Stella detect the bank switching)
+    # (DropDemos: a file No-Intro doesn't know with "demo" in its title is a homebrew developer's demo, not a game)
+    {'Name': 'A2600', 'Kind': 'plain', 'Ext': '.a26', 'Dats': ['Atari - Atari 2600 (Parent'], 'Folder': 'Atari 2600', 'Genres': ['Atari - 2600'],
+     'Sources': [], 'DropDemos': True},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'plain': ''}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
                            r'tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|'
-                           r'clear water|rotating|remix)\b', I)
+                           r'clear water|rotating|remix|clock|display|kernel)\b', I)
+# One chip of a cartridge dumped in pieces ("128-in-1 Junior Console (Chip 1 of 4)"): not playable on its own
+CHIP_PIECE = re.compile(r'\(Chip \d+ o[fr] \d+\)', I)
 
 
 # ------------------------------------------------------------------ small helpers matching .NET
@@ -910,6 +917,12 @@ class Run:
                     r'^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)', g['Title'], I)):
                 drop(c, 'BIOS, not a game')
                 continue
+            if not c['Match'] and CHIP_PIECE.search(stem(inner)):
+                drop(c, 'one chip of a cartridge dumped in pieces, not playable on its own')
+                continue
+            if not c['Match'] and system.get('DropDemos') and re.search(r'\bdemo\b', re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', stem(inner)), I):
+                drop(c, 'not a game (a demo)')
+                continue
             if not c['Match'] and g['PD']:
                 # the title, and the whole name without its (tags) and [flags]: "Airman (Megaman2) Sound Demo" is a demo, "Pong (MML Hack)" a game
                 if PD_NOT_A_GAME.search(g['Title']) or PD_NOT_A_GAME.search(re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', stem(inner))):
@@ -1194,7 +1207,7 @@ def add_parser(sub):
     p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--source', action='append', default=[], help='Another folder or archive to read (with --only and one system).')
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
-    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default D:\\Acquired ROMs or ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')
+    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, which is D:\\ on Windows; else ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')

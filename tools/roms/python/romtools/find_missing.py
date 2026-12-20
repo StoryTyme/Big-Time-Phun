@@ -32,6 +32,7 @@ SYSTEMS = [
      'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan']},
     {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Genres': ['Nintendo - Nintendo DS']},
     {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent'], 'Genres': ['Atari - Lynx']},
+    {'Name': 'A2600', 'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Genres': ['Atari - 2600']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
@@ -90,7 +91,8 @@ def system(sys_, a, add_args, today):
     in_folder = C.has_acquired_files(sys_['Folder'], disc=bool(sys_.get('Tool')))
     if not a.no_add and (marked or in_folder):
         C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args)
-        C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args())
+        if not a.no_art:
+            C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args())
 
     groups, parent_of, by_key = {}, {}, {}
     for d in sys_['Dats']:
@@ -225,6 +227,7 @@ def add_parser(sub):
     C.add_keep_args(p)
     C.add_region_args(p)
     p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked as acquired.')
+    p.add_argument('--no-art', action='store_true', help="Don't fetch cover art for the games added (saves space).")
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true',

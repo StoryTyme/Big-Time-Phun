@@ -33,6 +33,7 @@ SYS = {
     'WSC': {'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'], 'Ext': r'^\.(ws|wsc)$'},
     'NDS': {'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Ext': r'^\.nds$'},
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
+    'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
     'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
     'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},

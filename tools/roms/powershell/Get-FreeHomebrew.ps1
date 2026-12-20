@@ -10,7 +10,7 @@
     The "Homebrew" rows of each "_missing games.csv" (made by
     Find-MissingGames.ps1) are matched against it by title, and for each match:
 
-    - the original file is saved to D:\Homebrew Downloads\<system>, which
+    - the original file is saved to Homebrew Downloads\<system> in your game sets folder (ROM_SETS, default D:\), which
       Clean-Roms.ps1 also reads as a source;
     - a copy goes into the curated folder under a plain name, zipped;
     - a row is added to that folder's "_cleanup report.csv".

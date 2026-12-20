@@ -68,7 +68,7 @@
     The folder where you put games you acquire from the missing lists, each
     system's in a folder named after it ("PlayStation", "PlayStation 2",
     "Dreamcast"). Remembered for later runs of every script (user environment
-    variable ROM_ACQUIRED). Default: D:\Acquired ROMs. Several folders: give
+    variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS, default D:\). Several folders: give
     them all (comma-separated, or one string separated by ;).
 
 .PARAMETER QuickAdd
@@ -204,11 +204,11 @@ if ($QuickAdd) { $Staging = Join-Path $WorkRoot "discs-quick-add-$PID" }
 $ReportDir = Join-Path $ToolsRoot 'reports'
 
 $Systems = @(
-    @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @('D:\Playstation') }
-    @{ Name = 'PS2'; Dat = 'Sony - PlayStation 2 (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation 2'); Sources = @('D:\PS2 ROMs') }
+    @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @(Join-SetsPath 'Playstation') }
+    @{ Name = 'PS2'; Dat = 'Sony - PlayStation 2 (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation 2'); Sources = @(Join-SetsPath 'PS2 ROMs') }
     @{ Name = 'PSP'; Dat = 'Sony - PlayStation Portable (Redump)'; Out = (Join-Path $CuratedRoot 'PlayStation Portable'); Sources = @() }
     @{ Name = 'SAT'; Dat = 'Sega - Saturn (Redump)';        Out = (Join-Path $CuratedRoot 'Saturn');       Sources = @() }
-    @{ Name = 'DC';  Dat = 'Sega - Dreamcast (Redump)';     Out = (Join-Path $CuratedRoot 'Dreamcast');    Sources = @('D:\Dreamcast ROMs') }
+    @{ Name = 'DC';  Dat = 'Sega - Dreamcast (Redump)';     Out = (Join-Path $CuratedRoot 'Dreamcast');    Sources = @(Join-SetsPath 'Dreamcast ROMs') }
     @{ Name = 'PCECD'; Dat = 'NEC - PC Engine CD & TurboGrafx CD (Redump)'; Out = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Sources = @() }
 )
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }

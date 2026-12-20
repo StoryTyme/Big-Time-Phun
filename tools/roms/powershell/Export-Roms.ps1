@@ -8,7 +8,7 @@
 .DESCRIPTION
     Reads a collection laid out like D:\Curated ROMs (one folder per system:
     NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
-    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx,
+    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600,
     PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) and writes it to -Destination in the layout
     of -Device. Systems not built yet are skipped.
 
@@ -17,7 +17,7 @@
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
             Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic),
-            Roms\LYNX (Atari Lynx), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
+            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
             syscard3.pce in BIOS). ROMs stay zipped: Onion's emulators read .zip. Cover
             art goes to Roms\<system>\Imgs\<game>.png, where Onion shows it.
             PlayStation games are unpacked (see DISC GAMES). Nintendo 64,
@@ -55,7 +55,18 @@
             themselves. ROMs stay zipped; disc games are unpacked. No art: use
             their scrapers.
 
-    DISC GAMES (Onion PlayStation; RetroArch, RetroPie and Batocera)
+    Generic
+            Any other front end or card. Looks on the destination for folders
+            named after systems (nes, FC, Game Boy, psx, Nintendo - Game Boy...)
+            and copies each system into the folder it found, or a new one
+            named the same way; zipped or not, .chd or not, and box art into a
+            picture folder (Imgs, boxart...) as the folders it found do. The
+            first time it lists what it will do and asks, then saves that as a
+            profile (tools\roms\export-profiles.json) that later runs to the
+            same place use without asking. -ProfileName uses a saved profile;
+            -NoPrompt goes ahead with the best guess.
+
+    DISC GAMES (Onion PlayStation; RetroArch, RetroPie, Batocera and Generic)
             Emulators don't read zipped discs, so each game is unpacked: one
             .chd per disc when chdman.exe is found (on PATH or in
             tools\roms\bin), plus an .m3u for a multi-disc game; otherwise a
@@ -70,8 +81,18 @@
     The root of the device's SD card or drive, e.g. E:\ . Required.
 
 .PARAMETER Device
-    The layout to write: Onion, Pocket, RetroArch, RetroPie or Batocera.
-    Required.
+    The layout to write: Onion, Pocket, RetroArch, RetroPie, Batocera or
+    Generic (fits the folders already there; see DESCRIPTION). Required.
+
+.PARAMETER ProfileName
+    With -Device Generic: export with this saved profile, without asking.
+
+.PARAMETER SaveProfile
+    With -Device Generic: don't ask; save what it finds under this name.
+
+.PARAMETER NoPrompt
+    With -Device Generic: don't ask; go ahead with the best guess (or the
+    profile saved for -Destination), and save it as a profile.
 
 .PARAMETER RetroArchPath
     With -Device RetroArch: the folder as RetroArch will see it, when that is
@@ -82,7 +103,7 @@
     The collection to copy from. Default: D:\Curated ROMs.
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), PSP, N64,
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), PSP, N64,
     PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
@@ -96,7 +117,7 @@
     system with picks exports only the games ticked there.
 
 .PARAMETER NoArt
-    Do not copy cover art (Onion, RetroArch).
+    Do not copy cover art (Onion, RetroArch, Generic).
 
 .PARAMETER Force
     Overwrite files already at the destination.
@@ -119,11 +140,14 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Destination,
-    [Parameter(Mandatory = $true)][ValidateSet('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera')][string]$Device,
+    [Parameter(Mandatory = $true)][ValidateSet('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
     [string]$RetroArchPath,
     [string]$Source = $(if ($env:ROM_TARGET) { $env:ROM_TARGET } else { 'D:\Curated ROMs' }),
     [string[]]$Only = @(),
-    [switch]$NoHacks, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan
+    [switch]$NoHacks, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
+    # Generic: use this saved profile / don't ask, save what it finds under this name / don't ask, go with the best guess
+    [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt,
+    [switch]$DetectOnly   # the window: prints the plan as JSON
 )
 
 $ErrorActionPreference = 'Stop'
@@ -161,6 +185,8 @@ $Layout = @(
        Playlist = 'Nintendo - Nintendo DS'; RetroPie = 'nds'; Batocera = 'nds' }
     @{ Name = 'LYNX'; Source = 'Atari Lynx';       Onion = 'Roms\LYNX';       Pocket = $null
        Playlist = 'Atari - Lynx'; RetroPie = 'atarilynx'; Batocera = 'lynx' }
+    @{ Name = 'A2600'; Source = 'Atari 2600';     Onion = 'Roms\ATARI';      Pocket = $null
+       Playlist = 'Atari - 2600'; RetroPie = 'atari2600'; Batocera = 'atari2600' }
     @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null; Disc = $true
        Playlist = 'Sony - PlayStation'; RetroPie = 'psx'; Batocera = 'psx' }
     @{ Name = 'PS2';  Source = 'PlayStation 2';    Onion = $null;             Pocket = $null; Disc = $true
@@ -177,13 +203,19 @@ $Layout = @(
 
 # A system's folder on the destination for the chosen device, or $null when it has none
 function Get-Target ($Sys) {
+    if ($Device -eq 'Generic') {
+        $f = $GenProf.Folders.($Sys.Name)
+        if (-not $f) { return $null }
+        return $(if ($GenProf.Root) { ($GenProf.Root -replace '/', '\') + '\' + $f } else { $f })
+    }
     switch ($Device) {
         'RetroArch' { return "roms\$($Sys.Playlist)" }
         { $_ -in 'RetroPie', 'Batocera' } { return "roms\$($Sys[$Device])" }
         default { return $Sys[$Device] }
     }
 }
-$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$'
+$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$'
+$AllLayout = $Layout   # every system (Generic names folders for all of them)
 
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) {
@@ -195,6 +227,208 @@ if (-not (Test-Path -LiteralPath $Source)) { throw "Source not found: $Source" }
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
 $Destination = (Resolve-Path -LiteralPath $Destination).Path
 $chdman = @((Get-Command chdman.exe -ErrorAction SilentlyContinue).Source, (Join-Path (Split-Path $PSScriptRoot -Parent) 'bin\chdman.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+# ------------------------------------------------------------------ Generic: fit an existing layout
+$ProfilesFile = Join-Path (Split-Path $PSScriptRoot -Parent) 'export-profiles.json'
+# Folder names front ends use for each system, besides the devices' own (compared in lower case, letters and digits only)
+$Aliases = @{
+    NES = @('fc', 'famicom', 'nintendo entertainment system', 'nintendo'); SNES = @('sfc', 'super famicom', 'super nintendo')
+    GB = @('game boy', 'gameboy'); GBC = @('game boy color', 'gameboy color'); GBA = @('game boy advance', 'gameboy advance')
+    MD = @('genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'); '32X' = @('32x', 'sega 32x', 'thirtytwox')
+    N64 = @('n64', 'nintendo 64'); PCE = @('tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'); SGX = @('sgx', 'sgfx', 'supergrafx')
+    WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); LYNX = @('lynx', 'atari lynx')
+    A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
+    PSP = @('psp', 'playstation portable'); SAT = @('saturn', 'sega saturn', 'ss'); DC = @('dc', 'dreamcast', 'sega dreamcast')
+    PCECD = @('pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd')
+}
+$Styles = @('Batocera', 'RetroPie', 'Onion', 'RetroArch')
+$ArtDirs = @('Imgs', 'boxart', 'covers', 'images', 'media', 'box2dfront')
+# folders that are never a system's games
+$NotSystems = @('imgs', 'images', 'media', 'thumbnails', 'bios', 'saves', 'states', 'screenshots', 'cores', 'system volume information')
+
+function Get-NameKey ([string]$Name) { return ($Name.ToLower() -replace '[^a-z0-9]', '') }
+# A system's folder name in one device's style ($null when that device has none)
+function Get-StyleName ($Sys, [string]$Style) {
+    if ($Style -eq 'RetroArch') { return $Sys.Playlist }
+    $v = $Sys[$Style]
+    if ($v) { return ($v -split '[\\/]')[-1] } else { return $null }
+}
+# Folder name key -> systems it can mean, in order of preference (a system's own names first)
+function Get-SystemKeys {
+    $out = @{}
+    foreach ($s in $AllLayout) {
+        $names = @(foreach ($st in 'Batocera', 'RetroArch', 'Onion', 'RetroPie') { Get-StyleName $s $st }) + @($Aliases[$s.Name]) + @($s.Name)
+        foreach ($n in $names) {
+            if (-not $n) { continue }
+            $k = Get-NameKey $n
+            if (-not $out.ContainsKey($k)) { $out[$k] = New-Object System.Collections.Generic.List[string] }
+            if (-not $out[$k].Contains($s.Name)) { $out[$k].Add($s.Name) }
+        }
+    }
+    return $out
+}
+# A device these tools know, from the files at the top of the destination (a hint for the plan)
+function Get-LooksLike ([string]$Dest) {
+    $top = @(Get-ChildItem -LiteralPath $Dest -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.ToLower() })
+    if (($top -contains 'playlists' -and $top -contains 'thumbnails') -or $top -contains 'retroarch.cfg') { return 'RetroArch' }
+    if ($top -contains '.tmp_update' -or $top -contains 'miyoo') { return 'Onion' }
+    if ($top -contains 'assets' -and $top -contains 'cores' -and $top -contains 'platforms') { return 'Pocket' }
+    if ($top -contains 'batocera-boot.conf' -or $top -contains 'batocera') { return 'Batocera' }
+    if ($top -contains 'retropie' -or $top -contains 'retropiemenu') { return 'RetroPie' }
+    return $null
+}
+# What is on the destination, and how our systems best fit it: a profile (without a name)
+function Find-GenericLayout ([string]$Dest) {
+    $keys = Get-SystemKeys
+    $byParent = @{}
+    foreach ($d in @(Get-ChildItem -LiteralPath $Dest -Directory -Recurse -Depth 2 -Force -ErrorAction SilentlyContinue)) {
+        $rel = $d.FullName.Substring($Dest.TrimEnd('\').Length + 1)
+        if (@($rel -split '\\' | Where-Object { $_ -match '^[.$]' -or $NotSystems -contains $_.ToLower() }).Count) { continue }
+        $k = Get-NameKey $d.Name
+        if (-not $keys.ContainsKey($k)) { continue }
+        $parent = Split-Path $d.FullName -Parent
+        if (-not $byParent.ContainsKey($parent)) { $byParent[$parent] = New-Object System.Collections.Generic.List[object] }
+        $byParent[$parent].Add(@{ Path = $d.FullName; Name = $d.Name; Systems = $keys[$k] })
+    }
+    # the games folder: the parent holding the most system folders (on a tie the shallowest, then by name)
+    $root = $null
+    if ($byParent.Count) {
+        $root = @($byParent.Keys | Sort-Object @{ e = { -$byParent[$_].Count } }, @{ e = { ($_ -split '\\').Count } }, @{ e = { $_.ToUpperInvariant() } })[0]
+    }
+    $found = @{}
+    if ($root) {
+        foreach ($c in @($byParent[$root] | Sort-Object @{ e = { $_.Path.ToUpperInvariant() } })) {
+            # a folder goes to the first of its systems that has none yet ('pcengine': PCE, then PC Engine CD)
+            foreach ($s in $c.Systems) { if (-not $found.ContainsKey($s)) { $found[$s] = $c.Name; break } }
+        }
+    } else {
+        $roms = @(Get-ChildItem -LiteralPath $Dest -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'roms' } | Select-Object -First 1)
+        $root = Join-Path $Dest $(if ($roms) { $roms[0].Name } else { 'roms' })
+    }
+    # naming style: the device whose names match the folders found best
+    $best = 'Batocera'; $bestScore = 0
+    foreach ($st in $Styles) {
+        $score = @($AllLayout | Where-Object { $found.ContainsKey($_.Name) -and "$(Get-StyleName $_ $st)".ToLower() -eq $found[$_.Name].ToLower() }).Count
+        if ($score -gt $bestScore) { $best = $st; $bestScore = $score }
+    }
+    $folders = [ordered]@{}
+    foreach ($s in $AllLayout) {
+        $folders[$s.Name] = if ($found.ContainsKey($s.Name)) { $found[$s.Name] } elseif (Get-StyleName $s $best) { Get-StyleName $s $best } else { Get-StyleName $s 'Batocera' }
+    }
+    # zipped or not, discs as .chd or folders, box art: as the folders found hold them
+    $zips = 0; $raw = 0; $chd = 0; $cue = 0; $art = [ordered]@{}
+    foreach ($s in $AllLayout) {
+        if (-not $found.ContainsKey($s.Name)) { continue }
+        foreach ($e in @(Get-ChildItem -LiteralPath (Join-Path $root $found[$s.Name]) -Force -ErrorAction SilentlyContinue)) {
+            $low = $e.Name.ToLower()
+            if ($e.PSIsContainer) {
+                $inside = @(Get-ChildItem -LiteralPath $e.FullName -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.ToLower() })
+                if (@($ArtDirs | Where-Object { $_.ToLower() -eq $low }).Count -and @($inside | Where-Object { $_.EndsWith('.png') }).Count) {
+                    $art[$e.Name] = 1 + $(if ($art.Contains($e.Name)) { $art[$e.Name] } else { 0 })
+                } elseif ($s.Disc -and @($inside | Where-Object { $_ -match '\.(cue|gdi)$' }).Count) { $cue++ }
+            }
+            elseif ($low -match '\.(zip|7z)$') { $zips++ }
+            elseif ($low.EndsWith('.chd')) { $chd++ }
+            elseif ($low -match $RomExt -or $low -match '\.(a26|nds|lnx)$') { $raw++ }
+            elseif ($low -match '\.(cue|gdi)$') { $cue++ }
+        }
+    }
+    $artDir = $null; $artMost = 0
+    foreach ($k in $art.Keys) { if ($art[$k] -gt $artMost) { $artDir = $k; $artMost = $art[$k] } }
+    $order = @($AllLayout | ForEach-Object { $_.Name })
+    return [ordered]@{
+        Destination = $Dest; Root = $(if ($root.TrimEnd('\') -ne $Dest.TrimEnd('\')) { $root.Substring($Dest.TrimEnd('\').Length + 1) -replace '\\', '/' } else { '' })
+        Folders = $folders; Found = @($order | Where-Object { $found.ContainsKey($_) }); Style = $best
+        Unzip = ($raw -gt $zips); Discs = $(if ($cue -gt $chd -or -not $chdman) { 'folder' } else { 'chd' }); Art = $artDir; LooksLike = (Get-LooksLike $Dest)
+    }
+}
+function Read-ExportProfiles {
+    if (-not (Test-Path -LiteralPath $ProfilesFile)) { return @() }
+    try { return @((Get-Content -LiteralPath $ProfilesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Profiles) } catch { return @() }
+}
+function Save-ExportProfile ($Prof) {
+    $all = @(Read-ExportProfiles | Where-Object { $_.Name -ne $Prof.Name }) + @($Prof)
+    $json = ConvertTo-Json @{ Profiles = $all } -Depth 6
+    [IO.File]::WriteAllText($ProfilesFile + '.part', $json, (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath ($ProfilesFile + '.part') -Destination $ProfilesFile -Force
+}
+# A saved profile, by its name or by the destination it was made for
+function Get-ExportProfile ([string]$Name, [string]$Dest) {
+    foreach ($p in Read-ExportProfiles) {
+        if ($Name -and $p.Name -eq $Name) { return $p }
+        if (-not $Name -and $Dest -and $p.Destination -and ([IO.Path]::GetFullPath($p.Destination)).TrimEnd('\') -eq ([IO.Path]::GetFullPath($Dest)).TrimEnd('\')) { return $p }
+    }
+    return $null
+}
+function Get-DefaultProfileName ([string]$Dest) {
+    $base = [IO.Path]::GetFileName($Dest.TrimEnd('\', '/'))
+    if (-not $base) { $base = $Dest.TrimEnd('\', '/') }
+    return "$base ($((Get-Date).ToString('yyyy-MM-dd')))"
+}
+# The plan, as lines for the person to read
+function Get-PlanLines ($Prof, $Systems) {
+    $root = ($Prof.Root -replace '/', '\')
+    $out = New-Object System.Collections.Generic.List[string]
+    if ($Prof.LooksLike) {
+        $a = if ('AEIOU'.Contains($Prof.LooksLike.Substring(0, 1))) { 'an' } else { 'a' }
+        $out.Add("This looks like $a $($Prof.LooksLike) card or folder: -Device $($Prof.LooksLike) fits it exactly.")
+    }
+    $found = @($Prof.Found)
+    $where = if ($root) { Join-Path $Prof.Destination $root } else { $Prof.Destination }
+    if ($found.Count) { $out.Add("Games folder: $where ($($found.Count) system folders there, named like $($Prof.Style))") }
+    else { $out.Add("No system folders found: games go to $where, in folders named like $($Prof.Style)") }
+    foreach ($s in $Systems) {
+        $f = $Prof.Folders.($s.Name)
+        if ($f) { $out.Add(("  {0,-6} -> {1}{2}" -f $s.Name, $(if ($root) { "$root\$f" } else { $f }), $(if ($found -contains $s.Name) { '' } else { '   (new folder)' }))) }
+    }
+    $out.Add('  ROMs: ' + $(if ($Prof.Unzip) { 'unzipped (as the folders found hold them)' } else { 'zipped' + $(if ($found.Count) { ' (as the folders found hold them)' } else { '' }) }))
+    $out.Add('  Disc games: ' + $(if ($Prof.Discs -eq 'chd') { '.chd per disc' } else { 'a folder per game (.cue/.bin)' }))
+    $out.Add('  Box art: ' + $(if ($Prof.Art) { "<system folder>/$($Prof.Art)/<game>.png" } else { 'none (no picture folders found; most front ends fetch their own)' }))
+    return $out
+}
+
+# Generic: the saved profile to use, or the detected layout (asked about, then saved)
+$GenProf = $null
+if ($Device -eq 'Generic') {
+    if ($ProfileName) {
+        $GenProf = Get-ExportProfile -Name $ProfileName
+        if (-not $GenProf) {
+            $names = @(Read-ExportProfiles | ForEach-Object { $_.Name }) -join ', '
+            throw "No export profile named '$ProfileName'. Saved profiles: $(if ($names) { $names } else { 'none yet' })"
+        }
+        Write-Host "Using your export profile '$($GenProf.Name)'"
+    } else {
+        $saved = if ($SaveProfile) { $null } else { Get-ExportProfile -Dest $Destination }
+        if ($saved -and $DetectOnly) {
+            $saved | Add-Member -NotePropertyName Saved -NotePropertyValue $true -Force
+            $saved | Add-Member -NotePropertyName Lines -NotePropertyValue @(Get-PlanLines $saved $AllLayout) -Force
+            Write-Output ('PLAN-JSON ' + (ConvertTo-Json $saved -Depth 6 -Compress)); exit 0
+        }
+        if ($saved) { $GenProf = $saved; Write-Host "Using your export profile '$($saved.Name)' (saved for $Destination; -ProfileName picks another)" }
+        else {
+            $GenProf = Find-GenericLayout $Destination
+            $name = if ($SaveProfile) { $SaveProfile } else { Get-DefaultProfileName $Destination }
+            if ($DetectOnly) {
+                $GenProf['Name'] = $name; $GenProf['Saved'] = $false; $GenProf['Lines'] = @(Get-PlanLines $GenProf $AllLayout)
+                Write-Output ('PLAN-JSON ' + (ConvertTo-Json $GenProf -Depth 6 -Compress)); exit 0
+            }
+            Write-Host ''
+            foreach ($l in (Get-PlanLines $GenProf $Layout)) { Write-Host $l }
+            if (-not $Plan) {
+                if (-not $NoPrompt -and -not $SaveProfile) {
+                    if ([Console]::IsInputRedirected) { throw 'A Generic export asks first: run it in a console, or add -NoPrompt (go with the plan above) or -ProfileName NAME.' }
+                    if ((Read-Host 'Go ahead? [Y/n]').Trim().ToLower().StartsWith('n')) { Write-Host 'Cancelled: nothing was copied.'; exit 1 }
+                    $typed = (Read-Host "Name for these choices, to use them again (Enter for `"$name`")").Trim()
+                    if ($typed) { $name = $typed }
+                }
+                $GenProf['Name'] = $name; $GenProf['Created'] = (Get-Date).ToString('yyyy-MM-dd')
+                Save-ExportProfile $GenProf
+                Write-Host "Saved as export profile '$name' ($ProfilesFile): later exports to $Destination use it without asking."
+            }
+        }
+    }
+    if ($GenProf.Discs -eq 'folder') { $chdman = $null }
+}
 
 # ------------------------------------------------------------------ helpers
 # The ROM inside a zip: the largest entry with a ROM extension
@@ -350,7 +584,7 @@ foreach ($sys in $Layout) {
             try { $to, $mode = Get-DiscPlan $f.FullName $out } catch { Write-Warning "$($f.FullName): $($_.Exception.Message)"; continue }
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'disc'; From = $f.FullName; To = $to; Out = $out; Mode = $mode; Size = $f.Length * 3 })
         }
-        elseif ($Device -eq 'Pocket') {
+        elseif ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip)) {
             # name decided when unzipping; estimate size as twice the zip
             $to = Join-Path $outDir ([IO.Path]::ChangeExtension($rel, $null).TrimEnd('.'))
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'unzip'; From = $f.FullName; To = $to; Size = $f.Length * 2 })
@@ -359,10 +593,11 @@ foreach ($sys in $Layout) {
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'copy'; From = $f.FullName; To = (Join-Path $outDir $rel); Size = $f.Length })
         }
         # Onion shows Roms\<system>\Imgs\<game>.png; RetroArch thumbnails\<playlist>\Named_Boxarts\<label>.png
-        if ($Device -in 'Onion', 'RetroArch' -and -not $NoArt) {
+        $artDir = if ($Device -eq 'Onion') { 'Imgs' } elseif ($GenProf) { $GenProf.Art } else { $null }
+        if (($artDir -or $Device -eq 'RetroArch') -and -not $NoArt) {
             $pic = Join-Path (Join-Path $srcDir 'Cover Art') ([IO.Path]::ChangeExtension($rel, '.png'))
             if (Test-Path -LiteralPath $pic) {
-                $to = if ($Device -eq 'Onion') { Join-Path (Join-Path $outDir 'Imgs') ([IO.Path]::GetFileName($pic)) }
+                $to = if ($artDir) { Join-Path (Join-Path $outDir $artDir) ([IO.Path]::GetFileName($pic)) }
                       else { Join-Path $Destination ("thumbnails\$($sys.Playlist)\Named_Boxarts\" + (Get-ArtLabel $f.BaseName) + '.png') }
                 $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'art'; From = $pic; To = $to; Size = (Get-Item -LiteralPath $pic).Length })
             }
@@ -395,7 +630,7 @@ $todo = @($jobs | Where-Object { -not (Test-Done $_) })
 $need = ($todo | Measure-Object Size -Sum).Sum; if (-not $need) { $need = 0 }
 $free = Get-FreeBytes $Destination
 
-Write-Host "`n$Device layout on $Destination (from $Source)" -ForegroundColor Cyan
+Write-Host "`n$(if ($GenProf -and $GenProf.Name) { "$($GenProf.Name) (Generic)" } else { $Device }) layout on $Destination (from $Source)" -ForegroundColor Cyan
 foreach ($g in ($jobs | Group-Object System)) {
     $new = @($todo | Where-Object { $_.System -eq $g.Name })
     $games = @($g.Group | Where-Object { $_.Kind -ne 'art' }).Count
@@ -431,8 +666,8 @@ foreach ($j in $todo) {
                         if (-not $e) { throw 'no ROM inside' }
                         $bytes = Read-Entry $e
                         $ext = [IO.Path]::GetExtension($e.Name).ToLower()
-                        if ($j.System -eq 'MD') { $bytes = ConvertTo-PlainMd $bytes $ext; $ext = '.bin' }
-                        if ($j.System -in 'PCE', 'SGX') {
+                        if ($j.System -eq 'MD' -and $Device -eq 'Pocket') { $bytes = ConvertTo-PlainMd $bytes $ext; $ext = '.bin' }
+                        if ($j.System -in 'PCE', 'SGX' -and $Device -eq 'Pocket') {
                             # no copier header; SuperGrafx games must be .sgx for the core to run them as such
                             if ($bytes.Length % 8192 -eq 512) { $h = New-Object byte[] ($bytes.Length - 512); [Array]::Copy($bytes, 512, $h, 0, $h.Length); $bytes = $h }
                             $ext = if ($j.System -eq 'SGX') { '.sgx' } else { '.pce' }

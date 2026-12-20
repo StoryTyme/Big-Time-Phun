@@ -6,26 +6,35 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
          files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
-Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX and TurboGrafx-CD to Roms/PCECD; neither device
-runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx or TurboGrafx-CD.
+Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI and TurboGrafx-CD to
+Roms/PCECD; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Atari 2600 (its core
+picks the bank switching from the file extension) or TurboGrafx-CD.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
          at the same path (e.g. /storage/emulated/0/RetroArch on Android).
   RetroPie, Batocera: games to roms/<system> in their folder names (nes, snes, megadrive, psx...); they
          find the games themselves.
-  Disc games for RetroArch, RetroPie and Batocera (and PlayStation for Onion) are unpacked: .chd per disc
+  Generic: any other front end or card. Looks on the destination for folders named after systems (nes, FC,
+         Game Boy, psx, Nintendo - Game Boy...), and copies each system into the folder it found, or a new
+         one named the same way; zipped or not, .chd or not, and box art into a picture folder (Imgs,
+         boxart...) as the folders it found do. The first time it lists what it will do and asks, then
+         saves that as a profile (tools/roms/export-profiles.json) that later runs to the same place use
+         without asking. --profile NAME uses a saved profile; --no-prompt goes ahead with the best guess.
+  Disc games for RetroArch, RetroPie, Batocera and Generic (and PlayStation for Onion) are unpacked: .chd per disc
   when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
   an .m3u.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 import zipfile
@@ -66,6 +75,8 @@ LAYOUT = [
      'Playlist': 'Nintendo - Nintendo DS', 'RetroPie': 'nds', 'Batocera': 'nds'},
     {'Name': 'LYNX', 'Source': 'Atari Lynx', 'Onion': 'Roms/LYNX', 'Pocket': None,
      'Playlist': 'Atari - Lynx', 'RetroPie': 'atarilynx', 'Batocera': 'lynx'},
+    {'Name': 'A2600', 'Source': 'Atari 2600', 'Onion': 'Roms/ATARI', 'Pocket': None,
+     'Playlist': 'Atari - 2600', 'RetroPie': 'atari2600', 'Batocera': 'atari2600'},
     {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
      'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
     {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None, 'Disc': True,
@@ -79,8 +90,182 @@ LAYOUT = [
      'Playlist': 'NEC - PC Engine CD - TurboGrafx-CD', 'RetroPie': 'pcengine', 'Batocera': 'pcenginecd'},
 
 ]
-DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera']
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$', re.I)
+DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
+
+# ------------------------------------------------------------------ Generic: fit an existing layout
+PROFILES_FILE = os.path.join(C.TOOLS_DIR, 'export-profiles.json')
+# Folder names front ends use for each system, besides the devices' own (compared in lower case, letters and digits only)
+ALIASES = {
+    'NES': ['fc', 'famicom', 'nintendo entertainment system', 'nintendo'], 'SNES': ['sfc', 'super famicom', 'super nintendo'],
+    'GB': ['game boy', 'gameboy'], 'GBC': ['game boy color', 'gameboy color'], 'GBA': ['game boy advance', 'gameboy advance'],
+    'MD': ['genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'], '32X': ['32x', 'sega 32x', 'thirtytwox'],
+    'N64': ['n64', 'nintendo 64'], 'PCE': ['tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'], 'SGX': ['sgx', 'sgfx', 'supergrafx'],
+    'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], 'LYNX': ['lynx', 'atari lynx'],
+    'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
+    'PSP': ['psp', 'playstation portable'], 'SAT': ['saturn', 'sega saturn', 'ss'], 'DC': ['dc', 'dreamcast', 'sega dreamcast'],
+    'PCECD': ['pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'],
+}
+STYLES = ['Batocera', 'RetroPie', 'Onion', 'RetroArch']
+ART_DIRS = ['Imgs', 'boxart', 'covers', 'images', 'media', 'box2dfront']
+# folders that are never a system's games
+NOT_SYSTEMS = {'imgs', 'images', 'media', 'thumbnails', 'bios', 'saves', 'states', 'screenshots', 'cores', 'system volume information'}
+
+
+def key_of(name):
+    return re.sub(r'[^a-z0-9]', '', str(name).lower())
+
+
+def style_name(s, style):
+    """A system's folder name in one device's style (None when that device has none)."""
+    if style == 'RetroArch':
+        return s['Playlist']
+    v = s.get(style)
+    return v.split('/')[-1] if v else None
+
+
+def system_keys():
+    """Folder name key -> systems it can mean, in order of preference (a system's own names first)."""
+    out = {}
+    for s in LAYOUT:
+        for n in [style_name(s, st) for st in ('Batocera', 'RetroArch', 'Onion', 'RetroPie')] + ALIASES.get(s['Name'], []) + [s['Name']]:
+            if n:
+                out.setdefault(key_of(n), [])
+                if s['Name'] not in out[key_of(n)]:
+                    out[key_of(n)].append(s['Name'])
+    return out
+
+
+def looks_like(dest):
+    """A device these tools know, from the files at the top of the destination (a hint for the plan)."""
+    top = {n.lower() for n in os.listdir(dest)} if os.path.isdir(dest) else set()
+    if {'playlists', 'thumbnails'} <= top or 'retroarch.cfg' in top:
+        return 'RetroArch'
+    if '.tmp_update' in top or 'miyoo' in top:
+        return 'Onion'
+    if {'assets', 'cores', 'platforms'} <= top:
+        return 'Pocket'
+    if 'batocera-boot.conf' in top or 'batocera' in top:
+        return 'Batocera'
+    if 'retropie' in top or 'retropiemenu' in top:
+        return 'RetroPie'
+    return None
+
+
+def detect(dest, chdman):
+    """What is on the destination, and how our systems best fit it: a profile (without a name)."""
+    keys, cands = system_keys(), []
+    for r, dirs, _ in os.walk(dest):
+        rel = os.path.relpath(r, dest)
+        depth = 0 if rel == '.' else rel.count(os.sep) + 1
+        dirs[:] = [d for d in dirs if not d.startswith(('.', '$')) and d.lower() not in NOT_SYSTEMS]
+        if depth >= 3:
+            dirs[:] = []
+        for d in dirs:
+            if key_of(d) in keys:
+                cands.append((os.path.join(r, d), keys[key_of(d)]))
+    # the games folder: the parent holding the most system folders (on a tie the shallowest, then by name)
+    by_parent = {}
+    for path, systems in cands:
+        by_parent.setdefault(os.path.dirname(path), []).append((path, systems))
+    root = min(by_parent, key=lambda pth: (-len(by_parent[pth]), pth.count(os.sep), pth.upper()), default=None)
+    found = {}
+    if root:
+        for path, systems in sorted(by_parent[root], key=lambda x: x[0].upper()):
+            for s in systems:   # a folder goes to the first of its systems that has none yet ('pcengine': PCE, then PC Engine CD)
+                if s not in found:
+                    found[s] = leaf(path)
+                    break
+    else:
+        top = {n.lower(): n for n in os.listdir(dest)}
+        root = os.path.join(dest, top.get('roms', 'roms'))
+    # naming style: the device whose names match the folders found best
+    score = {st: sum(1 for s in LAYOUT if s['Name'] in found and (style_name(s, st) or '').lower() == found[s['Name']].lower()) for st in STYLES}
+    style = max(STYLES, key=lambda st: score[st]) if any(score.values()) else 'Batocera'
+    folders = {}
+    for s in LAYOUT:
+        folders[s['Name']] = found.get(s['Name']) or style_name(s, style) or style_name(s, 'Batocera')
+    # zipped or not, discs as .chd or folders, box art: as the folders found hold them
+    zips = raw = chd = cue = 0
+    art = {}
+    for s in LAYOUT:
+        if s['Name'] not in found:
+            continue
+        d = os.path.join(root, found[s['Name']])
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        for n in names:
+            low, full = n.lower(), os.path.join(d, n)
+            if os.path.isdir(full):
+                if any(a.lower() == low for a in ART_DIRS) and any(x.lower().endswith('.png') for x in os.listdir(full)):
+                    art[n] = art.get(n, 0) + 1
+                elif s.get('Disc') and any(x.lower().endswith(('.cue', '.gdi')) for x in os.listdir(full)):
+                    cue += 1
+            elif low.endswith(('.zip', '.7z')):
+                zips += 1
+            elif low.endswith('.chd'):
+                chd += 1
+            elif ROM_EXT.search(low) or low.endswith(('.a26', '.nds', '.lnx')):
+                raw += 1
+            elif low.endswith(('.cue', '.gdi')):
+                cue += 1
+    discs = 'folder' if (cue > chd or not chdman) else 'chd'
+    return {'Destination': dest, 'Root': os.path.relpath(root, dest).replace(os.sep, '/') if root != dest else '',
+            'Folders': folders, 'Found': sorted(found, key=[s['Name'] for s in LAYOUT].index), 'Style': style,
+            'Unzip': raw > zips, 'Discs': discs, 'Art': max(art, key=art.get) if art else None, 'LooksLike': looks_like(dest)}
+
+
+def read_profiles():
+    try:
+        with open(PROFILES_FILE, encoding='utf-8-sig') as f:
+            return json.load(f).get('Profiles', [])
+    except (OSError, ValueError):
+        return []
+
+
+def save_profile(prof):
+    profiles = [p for p in read_profiles() if p['Name'].lower() != prof['Name'].lower()] + [prof]
+    with open(PROFILES_FILE + '.part', 'w', encoding='utf-8') as f:
+        json.dump({'Profiles': profiles}, f, indent=2)
+    os.replace(PROFILES_FILE + '.part', PROFILES_FILE)
+
+
+def profile_for(name=None, dest=None):
+    """A saved profile, by its name or by the destination it was made for."""
+    for p in read_profiles():
+        if (name and p['Name'].lower() == name.lower()) or (not name and dest and
+                                                            os.path.normcase(os.path.abspath(p.get('Destination', ''))) == os.path.normcase(os.path.abspath(dest))):
+            return p
+    return None
+
+
+def default_profile_name(dest):
+    base = leaf(dest.rstrip('\\/')) or dest.rstrip('\\/')
+    return f"{base} ({datetime.date.today().isoformat()})"
+
+
+def describe(prof, layout):
+    """The plan, as lines for the person to read."""
+    dest, root = prof['Destination'], os.path.join(*prof['Root'].split('/')) if prof['Root'] else ''
+    out = []
+    if prof.get('LooksLike'):
+        art = 'an' if prof['LooksLike'][0] in 'AEIOU' else 'a'
+        out.append(f"This looks like {art} {prof['LooksLike']} card or folder: --device {prof['LooksLike']} fits it exactly.")
+    found = prof.get('Found', [])
+    if found:
+        out.append(f"Games folder: {os.path.join(dest, root) if root else dest} ({len(found)} system folders there, named like {prof['Style']})")
+    else:
+        out.append(f"No system folders found: games go to {os.path.join(dest, root) if root else dest}, in folders named like {prof['Style']}")
+    for s in layout:
+        f = prof['Folders'].get(s['Name'])
+        if f:
+            out.append(f"  {s['Name']:<6} -> {os.path.join(root, f) if root else f}{'' if s['Name'] in found else '   (new folder)'}")
+    out.append('  ROMs: ' + ('unzipped (as the folders found hold them)' if prof['Unzip'] else 'zipped' + (' (as the folders found hold them)' if found else '')))
+    out.append('  Disc games: ' + ('.chd per disc' if prof['Discs'] == 'chd' else 'a folder per game (.cue/.bin)'))
+    out.append('  Box art: ' + (f"<system folder>/{prof['Art']}/<game>.png" if prof.get('Art') else 'none (no picture folders found; most front ends fetch their own)'))
+    return out
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26)$', re.I)
 
 
 def sega_at(b, at):
@@ -123,8 +308,11 @@ def device_name(s):
     raise argparse.ArgumentTypeError(f"use one of: {', '.join(DEVICES)}")
 
 
-def target_of(s, device):
+def target_of(s, device, prof=None):
     """A system's folder on the destination for a device (/-separated), or None when it has none."""
+    if device == 'Generic':
+        f = prof['Folders'].get(s['Name'])
+        return ((prof['Root'] + '/') if prof['Root'] else '') + f if f else None
     if device == 'RetroArch':
         return 'roms/' + s['Playlist']
     if device in ('RetroPie', 'Batocera'):
@@ -215,18 +403,63 @@ def write_playlist(path, name, items, ours):
     os.replace(path + '.part', path)
 
 
+def generic_profile(a, dest, chdman, layout):
+    """Generic: the saved profile to use, or the detected layout (asked about, then saved). None when cancelled."""
+    if a.profile:
+        prof = profile_for(name=a.profile)
+        if not prof:
+            names = ', '.join(p['Name'] for p in read_profiles()) or 'none yet'
+            raise SystemExit(f"No export profile named '{a.profile}'. Saved profiles: {names}")
+        say(f"Using your export profile '{prof['Name']}'")
+        return prof
+    saved = None if a.save_profile else profile_for(dest=dest)
+    if saved:
+        if a.detect_only:
+            return dict(saved, Saved=True)
+        say(f"Using your export profile '{saved['Name']}' (saved for {dest}; --profile picks another)")
+        return saved
+    prof = detect(dest, chdman)
+    name = a.save_profile or default_profile_name(dest)
+    if a.detect_only:
+        return dict(prof, Name=name, Saved=False)
+    say('')
+    for line in describe(prof, layout):
+        say(line)
+    if a.plan:
+        return prof
+    if not a.no_prompt and not a.save_profile:
+        need = 'A Generic export asks first: run it in a terminal, or add --no-prompt (go with the plan above) or --profile NAME.'
+        if not sys.stdin.isatty():
+            raise SystemExit(need)
+        try:
+            if input('Go ahead? [Y/n] ').strip().lower().startswith('n'):
+                say('Cancelled: nothing was copied.')
+                return None
+            name = input(f'Name for these choices, to use them again (Enter for "{name}"): ').strip() or name
+        except EOFError:
+            raise SystemExit('\n' + need)
+    prof.update(Name=name, Created=datetime.date.today().isoformat())
+    save_profile(prof)
+    say(f"Saved as export profile '{name}' ({PROFILES_FILE}): later exports to {dest} use it without asking.")
+    return prof
+
+
 def add_parser(sub):
     p = sub.add_parser('export', help="Copy the collection to a handheld's SD card, or for RetroArch, RetroPie or Batocera.",
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--destination', required=True, help="The SD card (drive or folder); for RetroArch, its folder (where playlists/ is).")
-    p.add_argument('--device', required=True, type=device_name, help='Onion, Pocket, RetroArch, RetroPie or Batocera.')
+    p.add_argument('--device', required=True, type=device_name, help='Onion, Pocket, RetroArch, RetroPie, Batocera or Generic (any other layout).')
     p.add_argument('--retroarch-path', help='RetroArch: where it will see --destination, if not at the same path (paths in the playlists).')
     p.add_argument('--source', help='The collection (default: the usual one).')
     p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--all-games', action='store_true', help="Copy every game, also where a system's _export picks.csv (the games you picked "
                    'in the window) leaves some out.')
-    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, RetroArch).')
+    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, RetroArch, Generic).')
+    p.add_argument('--profile', '--profile-name', dest='profile', help='Generic: use this saved export profile.')
+    p.add_argument('--save-profile', metavar='NAME', help="Generic: don't ask; save what it finds as a profile with this name.")
+    p.add_argument('--no-prompt', action='store_true', help="Generic: don't ask; go with the best guess (saved as a profile for next time).")
+    p.add_argument('--detect-only', action='store_true', help=argparse.SUPPRESS)   # the window: prints the plan as JSON
     p.add_argument('--force', action='store_true', help='Copy everything again, even files already there.')
     p.add_argument('--plan', action='store_true', help='Only show what would be copied.')
     p.set_defaults(func=run)
@@ -250,11 +483,21 @@ def run(a):
     dest = os.path.abspath(a.destination)
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     chdman = shutil.which('chdman') or next((p for p in (os.path.join(here, 'bin', 'chdman.exe'), os.path.join(here, 'bin', 'chdman')) if os.path.exists(p)), None)
+    prof = None
+    if a.device == 'Generic':
+        prof = generic_profile(a, dest, chdman, layout)
+        if prof is None:
+            return 1
+        if a.detect_only:
+            print('PLAN-JSON ' + json.dumps(dict(prof, Lines=describe(prof, layout))), flush=True)
+            return 0
+        if prof['Discs'] == 'folder':
+            chdman = None
 
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs = []
     for s in layout:
-        target = target_of(s, a.device)
+        target = target_of(s, a.device, prof)
         src_dir = os.path.join(source, s['Source'])
         if not target:
             say(f"  {s['Name']}: skipped, {a.device} has no folder for it")
@@ -290,16 +533,17 @@ def run(a):
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
                              'Mode': mode, 'Size': size * 3})
-            elif a.device == 'Pocket':
+            elif a.device == 'Pocket' or (prof and prof['Unzip']):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
             else:
                 jobs.append({'System': s['Name'], 'Kind': 'copy', 'From': f, 'To': os.path.join(out_dir, rel), 'Size': size})
             # Onion shows Roms/<system>/Imgs/<game>.png; RetroArch thumbnails/<playlist>/Named_Boxarts/<label>.png
-            if a.device in ('Onion', 'RetroArch') and not a.no_art:
+            art_dir = 'Imgs' if a.device == 'Onion' else (prof or {}).get('Art')
+            if (art_dir or a.device == 'RetroArch') and not a.no_art:
                 pic = os.path.join(src_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')
                 if os.path.exists(pic):
-                    to = (os.path.join(out_dir, 'Imgs', leaf(pic)) if a.device == 'Onion' else
+                    to = (os.path.join(out_dir, art_dir, leaf(pic)) if art_dir else
                           os.path.join(dest, 'thumbnails', s['Playlist'], 'Named_Boxarts', art_label(os.path.splitext(leaf(f))[0]) + '.png'))
                     jobs.append({'System': s['Name'], 'Kind': 'art', 'From': pic, 'To': to, 'Size': os.path.getsize(pic)})
 
@@ -321,7 +565,7 @@ def run(a):
     todo = [j for j in jobs if not done(j)]
     need = sum(j['Size'] for j in todo)
     free = shutil.disk_usage(dest).free
-    say(f'\n{a.device} layout on {dest} (from {source})')
+    say(f"\n{prof['Name'] + ' (Generic)' if prof and prof.get('Name') else a.device} layout on {dest} (from {source})")
     for s in layout:
         g = [j for j in jobs if j['System'] == s['Name']]
         if not g:
@@ -330,7 +574,7 @@ def run(a):
         games = sum(1 for j in g if j['Kind'] != 'art')
         art = sum(1 for j in g if j['Kind'] == 'art')
         pics = f', {art} pictures' if art else ''
-        say(f"  {s['Name']:<5} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device).split('/'))}   to copy: {new}")
+        say(f"  {s['Name']:<5} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
     say(f'  needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
@@ -360,9 +604,9 @@ def run(a):
                             raise RuntimeError('no ROM inside')
                         data = z.read(roms[0])
                         ext = ext_of(roms[0].filename).lower()
-                    if j['System'] == 'MD':
+                    if j['System'] == 'MD' and a.device == 'Pocket':
                         data, ext = plain_md(data, ext), '.bin'
-                    if j['System'] in ('PCE', 'SGX'):
+                    if j['System'] in ('PCE', 'SGX') and a.device == 'Pocket':
                         # no copier header; SuperGrafx games must be .sgx for the core to run them as such
                         if len(data) % 8192 == 512:
                             data = data[512:]

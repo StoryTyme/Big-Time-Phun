@@ -109,6 +109,16 @@ CURATED_ROOT = setting('ROM_TARGET', _default_root(r'D:\Curated ROMs', 'Curated'
 WORK_ROOT = setting('ROM_WORKSPACE', r'D:\_rom-cleanup-staging' if IS_WINDOWS else
                     os.path.join(os.path.expanduser('~'), '.cache', 'romtools', 'staging'))
 SOURCES_FILE = os.environ.get('ROM_SOURCES') or os.path.join(TOOLS_DIR, 'sources.txt')
+# The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source folders,
+# Homebrew Downloads and the default Acquired ROMs are in it. Default D:\ on Windows, none elsewhere.
+SETS_ROOT = setting('ROM_SETS', 'D:\\' if IS_WINDOWS else '')
+if re.match(r'^[A-Za-z]:$', SETS_ROOT):
+    SETS_ROOT += '\\'
+
+
+def sets_paths(*names):
+    """Folders in the game sets folder (none when there is no sets folder)."""
+    return [os.path.join(SETS_ROOT, n) for n in names] if SETS_ROOT else []
 
 
 def split_paths(value):
@@ -124,9 +134,9 @@ def split_paths(value):
 
 
 # Where you put games you acquire: one or more folders (the first gets new system folders and imported links)
-ACQUIRED_ROOTS = split_paths(setting('ROM_ACQUIRED', _default_root(r'D:\Acquired ROMs', 'Acquired')))
+ACQUIRED_ROOTS = split_paths(setting('ROM_ACQUIRED', os.path.join(SETS_ROOT, 'Acquired ROMs') if SETS_ROOT else _default_root('', 'Acquired')))
 ACQUIRED_ROOT = ACQUIRED_ROOTS[0]
-HOMEBREW_ROOT = _default_root(r'D:\Homebrew Downloads', 'Homebrew Downloads')
+HOMEBREW_ROOT = os.path.join(SETS_ROOT, 'Homebrew Downloads') if SETS_ROOT else _default_root('', 'Homebrew Downloads')
 ACQUIRED_COLUMN = 'Manually Acquired'
 
 
@@ -327,6 +337,7 @@ DAT_NAMES = [
     'Nintendo - Nintendo DS (Decrypted) (Parent',
     'Atari - Atari Lynx (LYX) (Parent',
     'Atari - Atari Lynx (LNX) (Parent',
+    'Atari - Atari 2600 (Parent',
 ]
 REDUMP_DATS = {
     'Sony - PlayStation': 'http://redump.org/datfile/psx/',
@@ -464,9 +475,9 @@ def iso_system(path):
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 PS1 PS2 PSP SAT DC PCECD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -862,7 +873,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')

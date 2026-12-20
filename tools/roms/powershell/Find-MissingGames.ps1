@@ -41,7 +41,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.
@@ -109,6 +109,9 @@
     Only rebuild the lists; do not look for games marked as acquired (so no
     rescan of the source sets).
 
+.PARAMETER NoArt
+    Don't fetch cover art for the games added from the acquired folder.
+
 .PARAMETER NoZip
     When adding games, copy unzipped ROMs as they are (see Clean-Roms.ps1).
 
@@ -163,7 +166,7 @@ param(
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll,
-    [switch]$NoAdd, [switch]$NoZip,
+    [switch]$NoAdd, [switch]$NoZip, [switch]$NoArt,
     [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
@@ -194,6 +197,7 @@ $Systems = @(
     @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan') }
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Dats = @('Nintendo DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo DS') }
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
+    @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Dats = @('Atari - Atari 2600 (Parent'); Genres = @('Atari - 2600') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Dats = @('PlayStation (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Dats = @('PlayStation 2 (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
@@ -238,7 +242,7 @@ foreach ($sys in $Systems) {
     if (-not $NoAdd -and ($marked -or $inFolder)) {
         $tool = if ($sys.Tool) { $sys.Tool } else { 'Clean-Roms.ps1' }
         & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $tool) -Mode Add -Only $sys.Name @AddArgs
-        & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Get-CoverArt.ps1') -Only $sys.Name @(Get-DatArgs) | Out-Null
+        if (-not $NoArt) { & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Get-CoverArt.ps1') -Only $sys.Name @(Get-DatArgs) | Out-Null }
     }
 
     $groups = @{}; $parentOf = @{}; $byKey = @{}

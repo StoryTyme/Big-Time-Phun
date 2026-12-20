@@ -65,12 +65,13 @@ remembered. Windows needs nothing extra; macOS uses `afplay`; Linux uses
 | | Windows | Linux / macOS | Change it with |
 |---|---|---|---|
 | The finished collection | `D:\Curated ROMs` | `~/ROMs/Curated` | `--target` (remembered) |
-| Games you acquire | `D:\Acquired ROMs` | `~/ROMs/Acquired` | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
-| Homebrew downloads | `D:\Homebrew Downloads` | `~/ROMs/Homebrew Downloads` | |
+| Your game sets (built-in source folders) | `D:\` | none | `ROM_SETS`, or the window's **Game sets folder** |
+| Games you acquire | `Acquired ROMs` in your game sets folder (`D:\Acquired ROMs`) | `~/ROMs/Acquired` | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
+| Homebrew downloads | `Homebrew Downloads` in your game sets folder | `~/ROMs/Homebrew Downloads` | `ROM_SETS` |
 | Temporary unpacking | `D:\_rom-cleanup-staging` | `~/.cache/romtools/staging` | `--workspace` |
 
 Remembered settings use the same names as the PowerShell scripts (`ROM_TARGET`,
-`ROM_ACQUIRED`, `ROM_WORKSPACE`, `ROM_DAT_PATH`, `ROM_KEEP_TITLES`, `ROM_EXTRA_DATS`).
+`ROM_ACQUIRED`, `ROM_WORKSPACE`, `ROM_SETS`, `ROM_DAT_PATH`, `ROM_KEEP_TITLES`, `ROM_EXTRA_DATS`).
 On Windows they are user environment variables, shared with PowerShell. Elsewhere
 they are saved in `~/.config/romtools/settings.json`. An environment variable you
 set yourself always wins.
@@ -127,7 +128,10 @@ Options are the PowerShell switches in lower case with dashes. For example,
 [README](../README.md) explains what each option does. `./romtools.py <command> --help`
 lists the options of one command.
 
-`export --device` takes `Onion`, `Pocket`, `RetroArch`, `RetroPie` or `Batocera`.
+`export --device` takes `Onion`, `Pocket`, `RetroArch`, `RetroPie`, `Batocera` or `Generic`
+(fits the folders already on a card or front end: it asks the first time and saves a
+profile; `--profile-name NAME`, `--save-profile NAME` and `--no-prompt` skip the
+question; see the main README's [Generic export](../README.md#generic-export)).
 RetroArch gets ready playlists and box art (`--destination` is RetroArch's
 folder; add `--retroarch-path /storage/emulated/0/RetroArch` when filling a card
 for another device); RetroPie and Batocera get their own `roms/<system>` folder

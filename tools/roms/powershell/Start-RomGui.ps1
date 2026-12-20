@@ -141,8 +141,8 @@ public class RomGuiRunner {
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
-$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color / WonderSwan'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD / PC Engine CD' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
+$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color / WonderSwan'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD / PC Engine CD' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
@@ -312,16 +312,29 @@ Add-Label $pgSteps 'Steps to run' 8 8 -Bold | Out-Null
 $savedSteps = @(Get-Setting 'Steps' @('Build', 'Homebrew', 'Art', 'Missing'))
 $chkBuild = Add-Check $pgSteps 'Build systems not built yet, add new games (Clean-Roms / Clean-Discs)' 24 30 ($savedSteps -contains 'Build') '' 500
 $chkHomebrew = Add-Check $pgSteps 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)' 24 54 ($savedSteps -contains 'Homebrew') 'Get-FreeHomebrew.ps1: games their authors share for free.' 500
-$chkArt = Add-Check $pgSteps 'Cover art (Get-CoverArt)' 24 78 ($savedSteps -contains 'Art') '' 500
+$chkArt = Add-Check $pgSteps 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)' 24 78 ($savedSteps -contains 'Art') 'Get-CoverArt.ps1. Untick if your front end does not show box art, or to save space: none is downloaded or copied.' 520
 $chkMissing = Add-Check $pgSteps 'Missing-games lists, and add the games you marked X (Find-MissingGames)' 24 102 ($savedSteps -contains 'Missing') '' 500
 Add-Label $pgSteps 'Copy to a device afterwards' 8 136 -Bold | Out-Null
 $chkExport = Add-Check $pgSteps 'Export to:' 24 158 ([bool](Get-Setting 'Export' $false)) 'Export-Roms.ps1: copies the collection in the folders the device expects. Never deletes anything on the card.' 90
-$cmbDevice = New-Object Windows.Forms.ComboBox; $cmbDevice.DropDownStyle = 'DropDownList'; [void]$cmbDevice.Items.AddRange(@('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera'))
-$cmbDevice.Location = New-Object Drawing.Point(116, 158); $cmbDevice.Size = New-Object Drawing.Size(90, 23); $cmbDevice.SelectedItem = Get-Setting 'Device' 'Onion'; $pgSteps.Controls.Add($cmbDevice)
-$tips.SetToolTip($cmbDevice, 'Onion: Onion OS on Miyoo Mini (Roms\FC, SFC, GB, GBC, GBA, MD, THIRTYTWOX, PCE, SGFX, PS). Pocket: Analogue Pocket (Assets\<core>\common).')
-$txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(214, 158); $txtExport.Size = New-Object Drawing.Size(220, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgSteps.Controls.Add($txtExport)
+$cmbDevice = New-Object Windows.Forms.ComboBox; $cmbDevice.DropDownStyle = 'DropDownList'
+$cmbDevice.Location = New-Object Drawing.Point(116, 158); $cmbDevice.Size = New-Object Drawing.Size(140, 23); $pgSteps.Controls.Add($cmbDevice)
+$ExportProfilesFile = Join-Path $ToolsRoot 'export-profiles.json'
+# The device list: the built-in layouts, Generic, and your saved Generic profiles
+function Update-Devices {
+    $keep = if ($cmbDevice.SelectedItem) { "$($cmbDevice.SelectedItem)" } else { Get-Setting 'Device' 'Onion' }
+    $names = @('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')
+    if (Test-Path -LiteralPath $ExportProfilesFile) {
+        try { $names += @((Get-Content -LiteralPath $ExportProfilesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Profiles | ForEach-Object { "Generic: $($_.Name)" }) } catch { }
+    }
+    $cmbDevice.Items.Clear(); [void]$cmbDevice.Items.AddRange([object[]]$names)
+    $cmbDevice.SelectedItem = if ($names -contains $keep) { $keep } elseif ($keep -like 'Generic*') { 'Generic' } else { 'Onion' }
+}
+Update-Devices
+$tips.SetToolTip($cmbDevice, 'Onion: Onion OS on Miyoo Mini (Roms\FC, SFC, GB, GBC, GBA, MD, THIRTYTWOX, PCE, SGFX, PS). Pocket: Analogue Pocket (Assets\<core>\common). Generic: any other card or front end: fits the folders already there, shows you the plan first and saves it as a profile (listed here as Generic: <name>).')
+$txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(262, 158); $txtExport.Size = New-Object Drawing.Size(172, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgSteps.Controls.Add($txtExport)
 $btnExport = Add-Button $pgSteps 'Browse...' 440 156
-$chkNoHacks = Add-Check $pgSteps 'Leave out the Hacks folders when exporting (-NoHacks)' 24 186 ([bool](Get-Setting 'NoHacks' $false)) '' 400
+$chkNoHacks = Add-Check $pgSteps 'Leave out the Hacks folders (-NoHacks)' 24 186 ([bool](Get-Setting 'NoHacks' $false)) '' 240
+$chkDontAsk = Add-Check $pgSteps "Generic: don't ask" 268 186 ([bool](Get-Setting 'GenericNoPrompt' $false)) 'Generic exports go ahead with the best guess (or the profile saved for that place) without showing the plan first.' 160
 $btnPickExport = Add-Button $pgSteps 'Pick games...' 440 184
 $tips.SetToolTip($btnPickExport, 'Choose which games of each system an export copies to the device. Your collection is not changed.')
 Add-Label $pgSteps 'Game databases' 8 222 -Bold | Out-Null
@@ -332,6 +345,10 @@ Add-Label $pgSteps 'Temporary folder for unpacking (blank = default):' 8 310 -Bo
 $txtWork = New-Object Windows.Forms.TextBox; $txtWork.Location = New-Object Drawing.Point(24, 332); $txtWork.Size = New-Object Drawing.Size(410, 23); $txtWork.Text = Get-Setting 'Workspace' ''; $pgSteps.Controls.Add($txtWork)
 $tips.SetToolTip($txtWork, "Default: $WorkRoot. Needs room for your biggest archive unpacked.")
 $btnWork = Add-Button $pgSteps 'Browse...' 440 330
+Add-Label $pgSteps "Folder holding your game sets (blank = $SetsRoot):" 8 368 -Bold | Out-Null
+$txtSets = New-Object Windows.Forms.TextBox; $txtSets.Location = New-Object Drawing.Point(24, 390); $txtSets.Size = New-Object Drawing.Size(410, 23); $txtSets.Text = Get-Setting 'SetsFolder' ''; $pgSteps.Controls.Add($txtSets)
+$tips.SetToolTip($txtSets, 'The built-in source folders, Homebrew Downloads and the default Acquired ROMs are in this folder (ROM_SETS).')
+$btnSets = Add-Button $pgSteps 'Browse...' 440 388
 
 # ---- Missing tab: games acquired from the missing lists, and progress
 $pgMiss = New-Tab 'Missing'
@@ -893,8 +910,8 @@ function Save-Settings {
     $sw = @($catChecks.Keys | Where-Object { $catChecks[$_].Checked }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked }) + @(if ($chkNoZip.Checked) { 'NoZip' })
     $steps = @(if ($chkBuild.Checked) { 'Build' }) + @(if ($chkHomebrew.Checked) { 'Homebrew' }) + @(if ($chkArt.Checked) { 'Art' }) + @(if ($chkMissing.Checked) { 'Missing' })
     $o = [ordered]@{ Sources = @($lstSrc.Items); Target = $txtTarget.Text.Trim(); Systems = @(Get-SelectedSystems); Switches = $sw; RegionOrder = @(Get-RegionOrder)
-        Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked
-        MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
+        Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; GenericNoPrompt = $chkDontAsk.Checked
+        MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
@@ -907,7 +924,48 @@ function ConvertTo-Arg ([string]$A) {
     return '"' + $q + '"'
 }
 
-function Get-RunArgs ([switch]$Plan) {
+# Generic export: shows what it will do and asks. The profile name to save; '' when a saved profile fits; $null if cancelled
+function Show-GenericAsk ([string]$Dest, [string]$Snapshot) {
+    Sync-SetsEnv
+    Open-Busy "Looking at $Dest..."
+    try { $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Export-Roms.ps1'), '-Device', 'Generic', '-Destination', $Dest, '-DetectOnly', '-Source', $txtTarget.Text.Trim()) }
+    finally { Close-Busy }
+    $line = @($out -split "`r?`n" | Where-Object { $_.StartsWith('PLAN-JSON ') })[0]
+    if (-not $line) { throw "Could not look at ${Dest}:`n`n$(if ($out.Length -gt 1500) { $out.Substring($out.Length - 1500) } else { $out })" }
+    $prof = $line.Substring(10) | ConvertFrom-Json
+    if ($prof.Saved) { return '' }
+    $gf = New-Object Windows.Forms.Form
+    $gf.Text = 'Export: Generic'; $gf.Font = $font; $gf.Icon = $form.Icon; $gf.ShowInTaskbar = $false
+    $gf.StartPosition = 'CenterParent'; $gf.FormBorderStyle = 'FixedDialog'; $gf.MaximizeBox = $false; $gf.MinimizeBox = $false
+    $gf.ClientSize = New-Object Drawing.Size(560, 470); $gf.BackColor = $Theme.Surface
+    $head = New-Object Windows.Forms.Label; $head.Text = 'This is what the export will do'; $head.Font = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
+    $head.Location = New-Object Drawing.Point(16, 12); $head.AutoSize = $true; $gf.Controls.Add($head)
+    $intro = Add-Label $gf ('It fits the folders it found on the destination. Go ahead, and these choices are saved under the name below: ' +
+        'later exports there use them without asking, and the name appears in the device list.') 16 42 528
+    $intro.Height = 54
+    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $false; $box.ReadOnly = $true
+    $box.Font = New-Object Drawing.Font('Consolas', 9); $box.Location = New-Object Drawing.Point(16, 100); $box.Size = New-Object Drawing.Size(528, 274)
+    $box.Text = (@($prof.Lines) -join "`r`n"); $gf.Controls.Add($box)
+    Add-Label $gf 'Save as:' 16 391 60 | Out-Null
+    $txtName = New-Object Windows.Forms.TextBox; $txtName.Location = New-Object Drawing.Point(80, 388); $txtName.Size = New-Object Drawing.Size(464, 23); $txtName.Text = $prof.Name; $gf.Controls.Add($txtName)
+    $btnGo = Add-Button $gf 'Go ahead' 344 426 100 30; $btnGo.Tag = 'primary'; $btnGo.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold); $btnGo.DialogResult = 'OK'
+    $btnNo = Add-Button $gf 'Cancel' 450 426 94 30; $btnNo.DialogResult = 'Cancel'
+    $gf.AcceptButton = $btnGo; $gf.CancelButton = $btnNo
+    Set-Dark $gf
+    $head.ForeColor = $Theme.Gold; $intro.ForeColor = $Theme.Text; $box.BackColor = $Theme.Input; $box.ForeColor = $Theme.Text
+    $gf.Add_Shown({ $btnGo.Focus() }.GetNewClosure())
+    if ($Snapshot) {
+        $gf.Add_Shown({ $gf.Refresh(); $bmp = New-Object Drawing.Bitmap($gf.Width, $gf.Height)
+            $gf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $gf.Width, $gf.Height))); $bmp.Save($Snapshot); $gf.Close() }.GetNewClosure())
+    }
+    $res = $gf.ShowDialog($form)
+    $name = $txtName.Text.Trim(); $gf.Dispose()
+    if ($res -ne 'OK') { return $null }
+    if ($name) { return $name } else { return $prof.Name }
+}
+
+# -NoAsk: never show the Generic plan box (Add acquired games exports nothing)
+function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
     $a = New-Object System.Collections.Generic.List[string]
     $sys = @(Get-SelectedSystems)
     if (-not $sys.Count) { throw 'Tick at least one system (Collection tab).' }
@@ -930,7 +988,19 @@ function Get-RunArgs ([switch]$Plan) {
     if (-not $chkMissing.Checked) { $a.Add('-NoMissing') }
     if ($chkExport.Checked) {
         if (-not $txtExport.Text.Trim()) { throw 'Choose where to export to (Steps tab), or untick Export.' }
-        $a.Add('-ExportTo'); $a.Add($txtExport.Text.Trim()); $a.Add('-Device'); $a.Add("$($cmbDevice.SelectedItem)")
+        $dev = "$($cmbDevice.SelectedItem)"
+        $a.Add('-ExportTo'); $a.Add($txtExport.Text.Trim()); $a.Add('-Device')
+        if ($dev -like 'Generic: *') { $a.Add('Generic'); $a.Add('-ProfileName'); $a.Add($dev.Substring(9)) }
+        elseif ($dev -eq 'Generic') {
+            $a.Add('Generic')
+            if ($Plan -or $NoAsk -or $chkDontAsk.Checked) { $a.Add('-NoPrompt') }
+            else {
+                $name = Show-GenericAsk $txtExport.Text.Trim()
+                if ($null -eq $name) { throw '' }   # cancelled: no message
+                if ($name) { $a.Add('-SaveProfile'); $a.Add($name) }
+            }
+        }
+        else { $a.Add($dev) }
         if ($chkNoHacks.Checked) { $a.Add('-NoHacks') }
     }
     if ($chkRefresh.Checked) { $a.Add('-RefreshDats') }
@@ -1005,8 +1075,11 @@ function Invoke-Quiet ([string]$Exe, [string[]]$Arguments) {
     ($o.Result + "`n" + $e.Result).Trim()
 }
 
+# The scripts find the built-in source folders, Homebrew Downloads and Acquired ROMs in the Game sets folder
+function Sync-SetsEnv { $v = $txtSets.Text.Trim(); if ($v) { $env:ROM_SETS = $v } else { Remove-Item Env:ROM_SETS -ErrorAction SilentlyContinue } }
 function Start-Script ([string]$Script, [string[]]$Arguments, [string]$What) {
     Save-Settings
+    Sync-SetsEnv
     $cmd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot $Script)) + $Arguments
     $line = ($cmd | ForEach-Object { ConvertTo-Arg $_ }) -join ' '
     $txtLog.Clear()
@@ -1029,7 +1102,7 @@ $timer.Add_Tick({
         $code = $script:runner.ExitCode
         $status.Text = if ($code -eq 0) { "$($script:runWhat): finished$took." } else { "$($script:runWhat): finished with problems (exit code $code)$took; see the log." }
         Add-Log ''; Add-Log "[$($status.Text)]"
-        Update-TargetStatus; Update-MissingProgress
+        Update-TargetStatus; Update-MissingProgress; Update-Devices
     } else { Update-Progress }
 })
 
@@ -1055,6 +1128,7 @@ $btnRegReset.Add_Click({
 })
 $btnExport.Add_Click({ $f = Select-Folder 'The SD card or drive to copy to' $txtExport.Text; if ($f) { $txtExport.Text = $f; $chkExport.Checked = $true } })
 $btnWork.Add_Click({ $f = Select-Folder 'Temporary folder for unpacking archives' $txtWork.Text; if ($f) { $txtWork.Text = $f } })
+$btnSets.Add_Click({ $f = Select-Folder 'Folder holding your game sets' $txtSets.Text; if ($f) { $txtSets.Text = $f } })
 $btnOpen.Add_Click({ $t = $txtTarget.Text.Trim(); if ($t -and (Test-Path -LiteralPath $t)) { Start-Process explorer.exe -ArgumentList "`"$t`"" } })
 
 # ---- updates: git pull in the folder these tools were opened from; never fatal
@@ -1146,7 +1220,7 @@ $btnAcqOpen.Add_Click({
 })
 $btnAddAcq.Add_Click({ try {
     if (-not $txtAcq.Text.Trim()) { throw 'Choose your acquired-games folder first.' }
-    Start-Script 'Update-Collection.ps1' (@(Get-RunArgs) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
+    Start-Script 'Update-Collection.ps1' (@(Get-RunArgs -NoAsk) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
 $btnPickMissing.Add_Click({ Show-ListWindow 'missing' })
 $btnPickSkipped.Add_Click({ Show-ListWindow 'skipped' })
 $btnPickExport.Add_Click({ Show-ListWindow 'export' })
@@ -1165,7 +1239,7 @@ $btnRun.Add_Click({ try {
     if ($ask -eq 'Cancel') { return }
     if ($ask -eq 'Yes' -and -not (Invoke-UpdateCheck -ForRun)) { return }
     $runArgs += '-NoUpdateCheck'
-    Start-Script 'Update-Collection.ps1' $runArgs 'Run' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Run') } })
+    Start-Script 'Update-Collection.ps1' $runArgs 'Run' } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Run') } } })
 $btnStop.Add_Click({ if ($script:runner) { $script:runner.Kill(); Add-Log '[stopped]' } })
 
 $btnWipe.Add_Click({
@@ -1175,6 +1249,7 @@ $btnWipe.Add_Click({
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Remove-Collection.ps1'), '-Target', $t, '-Plan')
     if ($sys.Count -lt $SystemList.Count) { $a += '-Only'; $a += ($sys -join ',') }
     if ($chkWipeWs.Checked) { $a += '-Workspaces' }
+    Sync-SetsEnv
     Open-Busy "Looking at what a wipe of $t would remove..."
     try { $preview = Invoke-Quiet $PS51 $a } finally { Close-Busy }
     if ($preview -match '^Nothing to wipe') { [void][Windows.Forms.MessageBox]::Show($preview, 'Wipe'); return }
@@ -1285,7 +1360,7 @@ function Show-BugReport ([string]$Snapshot) {
     $bf.Dispose()
 }
 
-# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|list:<missing or skipped>[:<search>]]]
+# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|generic:<folder>|list:<missing or skipped>[:<search>]]]
 # saves a picture of the window and closes it; plan:N presses Plan and takes the picture N seconds in (stopping the
 # plan), busy shows the working popup, list: and bug save a picture of the list window or the Report a bug box instead
 if ($env:ROMGUI_SNAPSHOT) {
@@ -1304,6 +1379,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 1) { $tabs.SelectedIndex = [int]$parts[1] }
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -like 'generic:*') { [void](Show-GenericAsk $parts[2].Substring(8) $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'busy') { Open-Busy 'Looking at what a wipe of D:\Curated ROMs would remove...'; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents() }
         & $shot; Close-Busy; $form.Close()
     })

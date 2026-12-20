@@ -97,12 +97,12 @@ function Get-DatArgs {
 # your own. Logiqx XML (.dat/.xml, or a .zip of them), used to identify and name
 # games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
-$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
+$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
 $SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
 $ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $ToolsRoot 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 PS1 PS2 PSP SAT DC PCECD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\extra\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -202,6 +202,7 @@ $DatNames = @(
     'Nintendo - Nintendo DS (Decrypted) (Parent'
     'Atari - Atari Lynx (LYX) (Parent'
     'Atari - Atari Lynx (LNX) (Parent'
+    'Atari - Atari 2600 (Parent'
 )
 
 # Downloads the databases when they are missing, older than $MaxAgeDays, or -RefreshDats was given
@@ -624,6 +625,12 @@ $WorkRoot = if ($env:ROM_WORKSPACE) { $env:ROM_WORKSPACE.TrimEnd('\') } else { '
 # Your extra source folders, one "SYS path" per line (Sort-Sources.ps1 records its
 # workspaces here). Clean-Roms.ps1 and Clean-Discs.ps1 read them on every run.
 $SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Join-Path $ToolsRoot 'sources.txt' }
+# The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source
+# folders, Homebrew Downloads and the default Acquired ROMs are in it. Default D:\
+$SavedSetsRoot = [Environment]::GetEnvironmentVariable('ROM_SETS', 'User')
+$SetsRoot = $(if ($env:ROM_SETS) { $env:ROM_SETS } elseif ($SavedSetsRoot) { $SavedSetsRoot } else { 'D:\' }).TrimEnd('\')
+if ($SetsRoot -match '^[A-Za-z]:$') { $SetsRoot += '\' }
+function Join-SetsPath ([string[]]$Names) { foreach ($n in $Names) { [IO.Path]::Combine($SetsRoot, $n) } }
 function Get-SourceList {
     if (-not (Test-Path -LiteralPath $SourcesFile)) { return @() }
     @(foreach ($l in [IO.File]::ReadAllLines($SourcesFile)) {
@@ -633,7 +640,7 @@ function Get-SourceList {
 }
 function Set-SourceList ($Entries) {
     $lines = @('# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
+               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
              @($Entries | ForEach-Object { "$($_.System) $($_.Where)" })
     [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
 }
@@ -642,8 +649,9 @@ function Get-ExtraSources ([string]$System) { @(Get-SourceList | Where-Object { 
 # Where you put games you acquire from the missing lists: in a folder named after the system
 # ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. One folder or several
 # (separated by ;). -AcquiredPath sets them and is remembered (user environment variable
-# ROM_ACQUIRED). Default: D:\Acquired ROMs. The first one gets new system folders and imported links.
-$DefaultAcquiredRoot = 'D:\Acquired ROMs'
+# ROM_ACQUIRED). Default: Acquired ROMs in the game sets folder (D:\Acquired ROMs). The first one gets new
+# system folders and imported links.
+$DefaultAcquiredRoot = [IO.Path]::Combine($SetsRoot, 'Acquired ROMs')
 function Split-Paths ([string[]]$Paths) {
     $seen = @{}
     @(foreach ($p in @($Paths | ForEach-Object { "$_" -split ';' })) {
@@ -685,7 +693,7 @@ function Test-AcquiredFiles ([string]$FolderName, [switch]$Disc) {
     return (-not $Disc -and @(Get-LooseAcquired).Count -gt 0)
 }
 # Where Get-FreeHomebrew.ps1 saves what it downloads
-$HomebrewRoot = 'D:\Homebrew Downloads'
+$HomebrewRoot = [IO.Path]::Combine($SetsRoot, 'Homebrew Downloads')
 
 # Reads a CSV that a spreadsheet may have re-saved with ; or tabs between fields.
 # Returns @{ Rows; Delimiter }.
