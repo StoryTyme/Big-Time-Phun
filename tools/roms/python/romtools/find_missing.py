@@ -212,7 +212,7 @@ def add_parser(sub):
     import argparse
     p = sub.add_parser('find-missing', help="List the games each curated folder doesn't have; add the ones you mark.",
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS))
+    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave unlicensed games off the lists.')
     p.add_argument('--drop-homebrew', action='store_true', help='Leave homebrew off the lists.')
     C.add_keep_args(p)

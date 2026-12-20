@@ -42,8 +42,8 @@
           Find-MissingGames.ps1 runs this for you when it sees an X.
 
 .PARAMETER Only
-    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD, N64, PCE (TurboGrafx-16 /
-    PC Engine, SuperGrafx included). Default: all.
+    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
+    PCE (TurboGrafx-16 / PC Engine, SuperGrafx included). Default: all.
     Example: -Only NES,SNES
     Disc systems (PS1, PS2, DC) are built by Clean-Discs.ps1. To run every
     step for every system at once, use Update-Collection.ps1.
@@ -1103,13 +1103,30 @@ function Get-SourceFolder ([string]$Source, [switch]$PerGame) {
         $id = -join ($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($Source.ToLower()))[0..3] | ForEach-Object { $_.ToString('x2') })
         $dest = Join-Path $Staging "per-game\$id"
     } else { $dest = Join-Path $Staging $name }
-    if (-not (Test-Path -LiteralPath (Join-Path $dest '.done'))) {
+    # Unpacked folders are kept for the next run. .done records the archive's size and date and how many
+    # files came out; if any of that no longer matches (a new archive, files gone), it is unpacked again.
+    $marker = Join-Path $dest '.done'
+    $fi = Get-Item -LiteralPath $Source
+    $stamp = "$($fi.Length) $($fi.LastWriteTimeUtc.Ticks)"
+    $ok = $false
+    if (Test-Path -LiteralPath $marker) {
+        $ok = (([IO.File]::ReadAllText($marker).Trim()) -split '\s+' -join ' ') -eq "$stamp $(Get-UnpackedCount $dest)"
+    }
+    if (-not $ok) {
         if (-not $PerGame) { Write-Host "  unpacking $Source (this can take a while)" -ForegroundColor Gray }
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue }
         & $SevenZip x $Source "-o$dest" -y -bso0 -bsp0
         if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $Source" }
-        $null = New-Item -ItemType File (Join-Path $dest '.done')
+        [IO.File]::WriteAllText($marker, "$stamp $(Get-UnpackedCount $dest)")
     }
     return $dest
+}
+
+# Files under an unpacked folder, not counting its .done marker
+function Get-UnpackedCount ([string]$Folder) {
+    $n = [IO.Directory]::GetFiles($Folder, '*', 'AllDirectories').Count
+    if ([IO.File]::Exists((Join-Path $Folder '.done'))) { $n-- }
+    return $n
 }
 
 function New-Dir ([string]$Path) { if ($Path) { $null = [IO.Directory]::CreateDirectory($Path) } }

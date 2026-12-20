@@ -123,7 +123,7 @@ class Steps:
 def add_parser(sub):
     p = sub.add_parser('update', help='Do everything in one go: build, homebrew, art, missing lists, export.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL))
+    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--plan', action='store_true', help='Only plan: write the reports, change nothing.')
     p.add_argument('--target', help='Where the collection is (default D:\\Curated ROMs or ~/ROMs/Curated), this run.')
     p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')

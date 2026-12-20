@@ -35,8 +35,8 @@
     The collection to wipe. Default: D:\Curated ROMs (or ROM_TARGET).
 
 .PARAMETER Only
-    Wipe only these systems' folders: NES, SNES, GB, GBC, GBA, MD, N64, PCE,
-    PS1, PS2, DC. Default: every system folder made by these scripts.
+    Wipe only these systems' folders: NES, SNES, GB, GBC, GBA,
+    MD (Mega Drive / Genesis), N64, PCE, PS1, PS2, DC. Default: every system folder made by these scripts.
 
 .PARAMETER Plan
     Only show what would be deleted.

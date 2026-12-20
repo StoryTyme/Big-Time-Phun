@@ -141,7 +141,7 @@ public class RomGuiRunner {
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
-$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
+$SystemList = [ordered]@{ NES = 'Nintendo Entertainment System'; SNES = 'Super Nintendo Entertainment System'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive / Genesis / 32X'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
 $SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; DC = 'Dreamcast' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'

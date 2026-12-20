@@ -77,7 +77,7 @@ def add_parser(sub):
     p.add_argument('--destination', required=True, help='The SD card (drive or folder).')
     p.add_argument('--device', required=True, type=lambda s: s.capitalize(), choices=['Onion', 'Pocket'])
     p.add_argument('--source', help='The collection (default: the usual one).')
-    p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT))
+    p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion).')
     p.add_argument('--force', action='store_true', help='Copy everything again, even files already there.')

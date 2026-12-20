@@ -39,8 +39,8 @@
     pick up where you left off.
 
 .PARAMETER Only
-    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD, N64, PCE (TurboGrafx-16
-    and SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are
+    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
+    PCE (TurboGrafx-16 and SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.

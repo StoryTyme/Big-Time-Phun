@@ -219,7 +219,7 @@ def add_parser(sub):
     p.add_argument('--url', action='append', default=[], help='Links (several: repeat, or separate with commas or spaces).')
     p.add_argument('--url-file', help='A text file of links, one per line (# for notes).')
     p.add_argument('--only', default='', type=str.upper, choices=[''] + list(SYSTEMS) + list(DISC_SYSTEMS),
-                   help='Every link is a game of this system (skips identifying).')
+                   help='Every link is a game of this system (skips identifying). MD = Mega Drive / Genesis.')
     p.add_argument('--plan', action='store_true', help='Download and identify, but move and add nothing.')
     p.add_argument('--force', action='store_true', help='Import links again even if imported before.')
     C.add_region_args(p)

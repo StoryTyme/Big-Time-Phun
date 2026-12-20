@@ -215,7 +215,7 @@ def system(sys_, parallel):
 def add_parser(sub):
     p = sub.add_parser('cover-art', help='Download box art for the curated folders (libretro-thumbnails).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS))
+    p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--parallel', type=int, default=8, help='How many pictures to download at once (default 8).')
     C.add_dat_args(p)
     p.set_defaults(func=run)

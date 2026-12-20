@@ -51,7 +51,7 @@
 
 .PARAMETER Only
     Systems to do, e.g. -Only N64,PCE. Default: all.
-    Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive and 32X), N64, PCE
+    Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx). Discs: PS1, PS2, DC.
 
 .PARAMETER Plan

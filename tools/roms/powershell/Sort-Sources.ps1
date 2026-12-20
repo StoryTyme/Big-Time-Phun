@@ -44,8 +44,8 @@
     folder given. Keep it on the same drive as the files, so hard links work.
 
 .PARAMETER Only
-    Sort only these systems (NES, SNES, GB, GBC, GBA, MD, N64, PCE, PS1, PS2,
-    DC). Files of other systems are skipped.
+    Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
+    PS1, PS2, DC). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.

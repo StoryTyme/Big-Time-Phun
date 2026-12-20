@@ -22,7 +22,7 @@ def add_parser(sub):
     p = sub.add_parser('wipe', help='Delete the curated folders these tools made (asks first).', description=__doc__,
                        formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--target', help='The collection folder (default: the usual one).')
-    p.add_argument('--only', action='append', default=[], help='Systems to wipe (default all): ' + ' '.join(FOLDERS))
+    p.add_argument('--only', action='append', default=[], help='Systems to wipe (default all): ' + ' '.join(FOLDERS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--plan', action='store_true', help='Only show what would be deleted.')
     p.add_argument('--force', action='store_true', help="Don't ask; delete.")
     p.add_argument('--workspaces', action='store_true', help='Also remove the _rom-workspace folders sort-sources made (links to your files).')

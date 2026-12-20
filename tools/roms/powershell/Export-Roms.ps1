@@ -7,7 +7,7 @@
 
 .DESCRIPTION
     Reads a collection laid out like D:\Curated ROMs (one folder per system:
-    NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive,
+    NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
     Nintendo 64, TurboGrafx-16, PlayStation) and writes it to -Destination in
     the layout of -Device. Systems not built yet are skipped.
 
@@ -49,7 +49,7 @@
     The collection to copy from. Default: D:\Curated ROMs.
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD, 32X, N64, PCE, SGX (SuperGrafx),
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx),
     PS1, PS2, DC. Default: all. (Neither device runs PS2 or Dreamcast games;
     they are listed so -Only accepts them, and are skipped.)
     Example: -Only GBA,SNES

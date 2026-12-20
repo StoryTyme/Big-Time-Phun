@@ -736,14 +736,34 @@ class Run:
             dest = os.path.join(self.staging, 'per-game', ident)
         else:
             dest = os.path.join(self.staging, name)
-        if not os.path.exists(os.path.join(dest, '.done')):
+        # Unpacked folders are kept for the next run. .done records the archive's size and date and how many
+        # files came out; if any of that no longer matches (a new archive, files gone), it is unpacked again.
+        marker = os.path.join(dest, '.done')
+        stamp = f'{os.path.getsize(src)} {mtime_ticks(src)}'
+        try:
+            with open(marker, encoding='utf-8') as f:
+                ok = f.read().split() == f'{stamp} {self.count_files(dest)}'.split()
+        except OSError:
+            ok = False
+        if not ok:
             if not per_game:
                 say(f'  unpacking {src} (this can take a while)')
+            if os.path.isdir(dest):
+                shutil.rmtree(dest, ignore_errors=True)
             r = subprocess.run([self.seven, 'x', src, f'-o{dest}', '-y', '-bso0', '-bsp0'])
             if r.returncode != 0:
                 raise RuntimeError(f'7-Zip could not unpack {src}')
-            open(os.path.join(dest, '.done'), 'w').close()
+            with open(marker, 'w', encoding='utf-8') as f:
+                f.write(f'{stamp} {self.count_files(dest)}')
         return dest
+
+    @staticmethod
+    def count_files(folder):
+        """Files under an unpacked folder, not counting its .done marker."""
+        n = 0
+        for d, _, files in os.walk(folder):
+            n += sum(1 for f in files if not (f == '.done' and d == folder))
+        return n
 
     @staticmethod
     def walk(folder):
@@ -1159,7 +1179,7 @@ def add_parser(sub):
     p = sub.add_parser('clean-roms', help='Build a curated folder per cartridge system (dry run by default).', description=__doc__,
                        formatter_class=__import__('argparse').RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
-    p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS))
+    p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--source', action='append', default=[], help='Another folder or archive to read (with --only and one system).')
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
     p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default D:\\Acquired ROMs or ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')

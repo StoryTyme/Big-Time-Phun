@@ -88,6 +88,15 @@ runs read only new or changed files, so a repeat dry run takes seconds.
 `--no-cache` reads everything again. The main README's
 [Fingerprints](../README.md#fingerprints-faster-repeat-runs) section has the details.
 
+Archive sets (one big zip, 7z or rar) are unpacked into the workspace first, so
+put the workspace on a fast drive: the window's **Steps** tab,
+`update --workspace C:\rom-workspace` for one run, or the `ROM_WORKSPACE`
+environment variable for every command. On a micro SD card, moving only the workspace to an NVMe SSD
+cut a cold dry run of every cartridge system from 34 to 20 minutes, and moving
+the sets there too cut it to 8. The figures are in the main README's
+[Storage speed](../README.md#storage-speed-put-the-workspace-on-a-fast-drive)
+section.
+
 ## Commands
 
 | Command | PowerShell script |

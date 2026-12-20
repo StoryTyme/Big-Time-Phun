@@ -42,7 +42,7 @@
 
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
-    out: NES, SNES, GB, GBC, GBA, MD, N64, PCE, PS1, PS2 or DC.
+    out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, PS1, PS2 or DC.
 
 .PARAMETER Plan
     Download and identify, and show where each game would go, but move and add

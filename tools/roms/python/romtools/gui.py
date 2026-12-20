@@ -37,7 +37,7 @@ SETTINGS_PATH = os.path.join(C.TOOLS_DIR, 'gui-settings.json')
 POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
 ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
 SYSTEM_LIST = {'NES': 'Nintendo Entertainment System', 'SNES': 'Super Nintendo Entertainment System', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
-               'GBA': 'Game Boy Advance', 'MD': 'Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'PS1': 'PlayStation',
+               'GBA': 'Game Boy Advance', 'MD': 'Mega Drive / Genesis / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'PS1': 'PlayStation',
                'PS2': 'PlayStation 2', 'DC': 'Dreamcast'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',

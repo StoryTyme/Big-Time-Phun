@@ -17,8 +17,8 @@
     Art: https://github.com/libretro-thumbnails (used by RetroArch).
 
 .PARAMETER Only
-    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD, N64, PCE (TurboGrafx-16
-    and SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are
+    Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
+    PCE (TurboGrafx-16 and SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
 

@@ -24,7 +24,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 |---|---|---|
 | `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
 | `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/32X, Nintendo 64, TurboGrafx-16/SuperGrafx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
 | `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, Dreamcast) into `D:\Curated ROMs\PlayStation`, `PlayStation 2` and `Dreamcast`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-2-dreamcast). |
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
@@ -136,7 +136,7 @@ The collection on `D:\` is built with `-DropAll`, so add it to every run:
 
 | Option | What it does |
 |---|---|
-| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD, N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), PS1, PS2 and DC (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
+| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), PS1, PS2 and DC (Find-MissingGames, Get-CoverArt; built by Clean-Discs) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
 | `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
 | `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
@@ -225,7 +225,7 @@ the scripts.
 | `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16) and `PS`. Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games become `.chd` if `chdman.exe` is on PATH or in `tools\roms\bin`, otherwise `.cue`/`.bin` folders. Needs 7-Zip to unpack the PlayStation zips (Onion cannot read zipped PlayStation games). |
 | `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis` and `pce` (agg23's PC Engine core), each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, PlayStation and cover art are skipped. Install the cores, and the GBA core's `gba_bios.bin` (in `Assets\gba\common`), yourself. |
 | `-Source <path>` | The collection to copy. Default: `D:\Curated ROMs`. |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD, 32X, N64, PCE, SGX (SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are skipped, and so are PS2 and Dreamcast: neither device runs them. |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), PS1, PS2, DC. Default: all. Systems not built yet are skipped, and so are PS2 and Dreamcast: neither device runs them. |
 | `-NoHacks` | Leave out the `Hacks` folders. |
 | `-NoArt` | Don't copy cover art (Onion). |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
@@ -504,6 +504,51 @@ seconds instead of minutes.
 - Disc systems (`Clean-Discs`) don't use it yet. Discs in archives are quick
   anyway (the archive lists the checksums), but loose disc images are read in
   full on every run.
+- Archive sets (one big zip, 7z or rar) are unpacked into the workspace
+  (`ROM_WORKSPACE`, Python `--workspace`). A dry run leaves them there, so the
+  next run skips unpacking. Each unpacked folder's `.done` file records the
+  archive's size, date and file count; if any of those no longer match (a new
+  archive, files gone), the archive is unpacked again.
+
+## Storage speed: put the workspace on a fast drive
+
+Measured on 2026-12-19 with the Python version: a dry run of all eight
+cartridge systems with `--drop-all --no-cache` (every file read, every archive
+unpacked). The machine had sets on a micro SD card in a USB reader (`D:`) and a
+WD SN560 NVMe SSD (`C:`), 32 GB of RAM.
+
+Raw speed, with Windows' file cache bypassed: the micro SD reads at 86 MB/s and
+writes at **18 MB/s**; the NVMe writes at 1,581 MB/s.
+
+| System (seconds) | Sets and workspace on SD | Sets on SD, workspace on NVMe | Sets and workspace on NVMe |
+|---|---|---|---|
+| SNES (one 3.7 GB zip) | 861 | 634 | 62 |
+| Mega Drive (multi-part rar) | 507 | 370 | 80 |
+| Nintendo 64 (one 4.8 GB 7z) | 406 | 148 | 235 |
+| NES (4,352 loose zips) | 193 | 3\* | 61 |
+| TurboGrafx-16 (six rars) | 51 | 17 | 16 |
+| GB, GBC, GBA (loose zips) | 9\* | 11\* | 36 |
+| **Total** | **34 min** | **20 min** | **8 min** |
+
+\* Already in Windows' memory cache from an earlier read, so not a drive
+measurement. The NVMe's own loose-set times are probably slowed by the virus
+scanner checking freshly copied files on first read.
+
+What it means:
+
+- **Unpacking archives is what's slow**, because everything is written to the
+  workspace first, and SD cards write slowly. Moving only the workspace to an
+  SSD (the window's **Steps** tab, `-Workspace` / `--workspace` with
+  Update-Collection for one run, or the `ROM_WORKSPACE` environment variable for
+  every script) cut the run from 34 to 20 minutes without moving any games.
+- **Keeping the sets on the SSD too** cut it to 8 minutes: 7-Zip reads a big
+  archive slowly from an SD card as well.
+- N64 gains least: unpacking its `.7z` is limited by the processor, not the
+  drive.
+- Repeat runs are fast wherever things are: the fingerprint cache and the kept
+  unpacked folders mean a second dry run takes seconds.
+- Building the collection on the SD card itself (the target) is fine: it
+  writes each game once, and only new games on later runs.
 
 ## Notes
 

@@ -278,7 +278,7 @@ def add_parser(sub):
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--path', action='append', required=True, help='The folder(s) to sort (several: repeat, or separate with ;).')
     p.add_argument('--workspace', help='Where to build the sorted view (default: _rom-workspace in the first folder).')
-    p.add_argument('--only', action='append', default=[], help='Sort only these systems: ' + ' '.join(SYS))
+    p.add_argument('--only', action='append', default=[], help='Sort only these systems: ' + ' '.join(SYS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--plan', action='store_true', help='Show which system each file belongs to; change nothing.')
     p.add_argument('--forget', action='store_true', help="Remove this folder's workspace entries from your sources file.")
     C.add_dat_args(p)
