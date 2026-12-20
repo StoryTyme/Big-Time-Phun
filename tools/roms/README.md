@@ -16,26 +16,28 @@ tools/roms/
 ```
 
 The two versions share the databases, reports, settings and exceptions, so a
-collection built with one can be updated with the other. The examples below
-start in `tools\roms\powershell`.
+collection built with one can be updated with the other. Every example below
+is given both ways: PowerShell (run in `tools\roms\powershell`) and Python (run
+in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 
-| Script | What it does |
-|---|---|
-| `Start-RomGui.ps1` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
-| `Update-Collection.ps1` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/32X, Nintendo 64, TurboGrafx-16/SuperGrafx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
-| `Clean-Discs.ps1` | The same for disc systems (PlayStation, PlayStation 2, Dreamcast) into `D:\Curated ROMs\PlayStation`, `PlayStation 2` and `Dreamcast`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-2-dreamcast). |
-| `Sort-Sources.ps1` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
-| `Remove-Collection.ps1` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
-| `Import-Links.ps1` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
-| `Get-CoverArt.ps1` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
-| `Find-MissingGames.ps1` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
-| `Get-FreeHomebrew.ps1` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `D:\Homebrew Downloads\<system>`, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
-| `Export-Roms.ps1` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket). |
-| `Update-DatSeed.ps1` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
-| `RomDats.ps1` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
+| PowerShell | Python | What it does |
+|---|---|---|
+| `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
+| `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/32X, Nintendo 64, TurboGrafx-16/SuperGrafx) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, Dreamcast) into `D:\Curated ROMs\PlayStation`, `PlayStation 2` and `Dreamcast`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-2-dreamcast). |
+| `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
+| `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
+| `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
+| `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
+| `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
+| `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `D:\Homebrew Downloads\<system>`, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
+| `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket). |
+| `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
+| `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
 
-Full help for any script: `Get-Help .\Clean-Roms.ps1 -Full` (in `powershell.exe`).
+Full help for any script: `Get-Help .\Clean-Roms.ps1 -Full` (in `powershell.exe`),
+or `py romtools.py clean-roms --help`.
 
 
 ## Use the Python version if you can
@@ -74,9 +76,18 @@ powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll       
 powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -ExportTo E:\ -Device Onion
 ```
 
+```sh
+cd tools/roms/python
+py romtools.py update --drop-all --plan      # dry run: changes nothing
+py romtools.py update --drop-all             # build / update everything
+py romtools.py update --drop-all --export-to E:\ --device Onion
+```
+
 Options: `-Only` (any systems), `-Url`/`-UrlFile` (import links first),
 `-ExportTo` with `-Device Onion|Pocket`, `-NoBuild`, `-NoHomebrew`, `-NoArt`,
 `-NoMissing`, `-NoHacks` (export), plus every rule and database switch below.
+In Python they are the same in lower case with dashes (`--only`, `--url-file`,
+`--export-to`, `--no-build`...), here and in every table below.
 A failed step is reported at the end and the others still run.
 `Get-Help .\Update-Collection.ps1 -Full` explains each step.
 
@@ -102,6 +113,16 @@ powershell -ExecutionPolicy Bypass -File .\Get-FreeHomebrew.ps1
 powershell -ExecutionPolicy Bypass -File .\Get-CoverArt.ps1
 powershell -ExecutionPolicy Bypass -File .\Find-MissingGames.ps1
 powershell -ExecutionPolicy Bypass -File .\Export-Roms.ps1 -Destination E:\ -Device Onion -Plan
+```
+
+```sh
+cd tools/roms/python
+py romtools.py clean-roms --drop-all                # dry run: writes ../reports/*.csv
+py romtools.py clean-roms --drop-all --mode copy    # builds D:\Curated ROMs
+py romtools.py free-homebrew --drop-all
+py romtools.py cover-art
+py romtools.py find-missing --drop-all
+py romtools.py export --destination E:\ --device Onion --plan
 ```
 
 Use the same `-Drop`, `-KeepTitle` and `-RegionOrder` switches on every run and
@@ -232,6 +253,12 @@ folders. Their curated folders are `D:\Curated ROMs\Nintendo 64` and
    .\Get-CoverArt.ps1 -Only N64
    .\Find-MissingGames.ps1 -Only N64 -DropAll
    ```
+   ```sh
+   py romtools.py clean-roms --only N64 --drop-all                # dry run: reports/N64.csv
+   py romtools.py clean-roms --only N64 --drop-all --mode copy
+   py romtools.py cover-art --only N64
+   py romtools.py find-missing --only N64 --drop-all
+   ```
    The same with `PCE`.
 
 ROMs are copied as they are (byte order included); every emulator here reads
@@ -246,6 +273,12 @@ shortcut with Kid's face as its icon, run that once with `-CreateShortcut`.
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Start-RomGui.ps1
 ```
+```sh
+py romtools.py gui                     # or double-click python\romtools-gui.pyw
+py romtools.py gui --create-shortcut   # desktop shortcut (Windows)
+```
+
+The Python window has the same tabs and buttons.
 
 The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name and the window takes its shape) with the menu beside it. Tabs:
 
@@ -284,6 +317,12 @@ steps. Your choices are saved in `gui-settings.json` (personal, not committed).
 .\Update-Collection.ps1 -DropAll                     # build / update the collection from it
 ```
 
+```sh
+py romtools.py sort-sources --path "E:\Old ROM dump" --plan
+py romtools.py sort-sources --path "E:\Old ROM dump"
+py romtools.py update --drop-all
+```
+
 Files are identified by checksum (No-Intro and Redump), else by file type.
 The workspace holds hard links, so it takes no space and your files stay put
 (on a drive without hard links, such as exFAT, they are copied). Archives
@@ -307,6 +346,11 @@ To keep the shipped copy current (whoever pushes updates):
 .\Update-DatSeed.ps1 -InstallHook   # once: every git push checks dat-seed first
 ```
 
+```sh
+py romtools.py dat-seed
+py romtools.py dat-seed --install-hook
+```
+
 With the hook, a push stops and says so when `dat-seed` is out of date or not
 committed (`git add tools/roms/dat-seed`, commit, push again). It never
 downloads anything, so a push never waits on a website.
@@ -316,6 +360,11 @@ downloads anything, so a push never waits on a website.
 ```powershell
 .\Remove-Collection.ps1 -Plan              # what a wipe of D:\Curated ROMs would delete
 .\Remove-Collection.ps1 -Only N64,PCE      # wipe two systems (asks first)
+```
+
+```sh
+py romtools.py wipe --plan
+py romtools.py wipe --only N64,PCE
 ```
 
 Only folders with a `_cleanup report.csv` are touched, and in them only the
@@ -340,6 +389,12 @@ options). Systems: `PS1`, `PS2`, `DC`.
    .\Get-CoverArt.ps1 -Only PS2
    .\Find-MissingGames.ps1 -Only PS2 -DropAll
    ```
+   ```sh
+   py romtools.py clean-discs --only PS2 --drop-all                # dry run: reports/PS2.csv
+   py romtools.py clean-discs --only PS2 --drop-all --mode copy
+   py romtools.py cover-art --only PS2
+   py romtools.py find-missing --only PS2 --drop-all
+   ```
 
 - Games are identified by the checksums of their tracks against the
   [Redump](http://redump.org) databases (downloaded and refreshed like the
@@ -362,6 +417,11 @@ options). Systems: `PS1`, `PS2`, `DC`.
 ```powershell
 .\Import-Links.ps1 -Url "https://example.com/game.zip" -Plan      # see where it would go
 .\Import-Links.ps1 -UrlFile .\my-links.txt -DropAll
+```
+
+```sh
+py romtools.py import-links --url "https://example.com/game.zip" --plan
+py romtools.py import-links --url-file my-links.txt --drop-all
 ```
 
 For files you have the right to download (your own backups, free homebrew). For
@@ -391,7 +451,8 @@ switches as Clean-Roms.
    where new system folders and imported links go. A folder on a drive that
    isn't plugged in is skipped with a warning.
 2. Run `Find-MissingGames.ps1`, `Update-Collection.ps1 -AddAcquired` (only
-   this, nothing else), or press **Add acquired games now** in the window. Only
+   this, nothing else; Python: `py romtools.py find-missing --drop-all` or
+   `py romtools.py update --drop-all --add-acquired`), or press **Add acquired games now** in the window. Only
    the acquired folder is read, not your full sets, so this takes seconds. Each
    game you have no version of is identified by checksum and named and copied
    with the same rules (`Clean-Roms.ps1` / `Clean-Discs.ps1 -Mode Add
