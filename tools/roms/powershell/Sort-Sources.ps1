@@ -118,7 +118,7 @@ $Sys = [ordered]@{
     PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
     WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
     NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
-    LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
+    LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     PS1  = @{ Folder = 'PlayStation';      Redump = 'Sony - PlayStation (Redump)' }
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
     PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }

@@ -243,8 +243,9 @@ $Systems = @(
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     @{ Name = 'NDS'; Kind = 'plain'; Ext = '.nds'; Dats = @('Nintendo DS (Decrypted) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo DS'); Genres = @('Nintendo - Nintendo DS')
        Sources = @() }
-    # Atari Lynx: No-Intro's .lnx set (with the 64-byte LYNX header, as emulators want it); .lyx files keep their extension
-    @{ Name = 'LYNX'; Kind = 'plain'; Dats = @('Atari Lynx (LNX) (Parent'); Out = (Join-Path $CuratedRoot 'Atari Lynx'); Genres = @('Atari - Lynx')
+    # Atari Lynx: No-Intro's headerless .lyx set (the commercial games), then its .lnx set (mostly aftermarket);
+    # a .lnx file is also checked without its 64-byte LYNX header. Files keep their extension (.lnx or .lyx)
+    @{ Name = 'LYNX'; Kind = 'lynx'; Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Out = (Join-Path $CuratedRoot 'Atari Lynx'); Genres = @('Atari - Lynx')
        Sources = @() }
 )
 # Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
@@ -382,6 +383,7 @@ public static class RomTool {
         int n = d.Length, off = 0, plen = 0, rom = n;
         byte[] probe = null;
         if (kind == "nes" && n > 16 && d[0] == 0x4E && d[1] == 0x45 && d[2] == 0x53 && d[3] == 0x1A) { off = 16; plen = rom = n - 16; }
+        else if (kind == "lynx" && n > 64 && d[0] == 0x4C && d[1] == 0x59 && d[2] == 0x4E && d[3] == 0x58) { off = 64; plen = rom = n - 64; }
         else if ((kind == "snes" && n % 1024 == 512) || (kind == "pce" && n % 8192 == 512)) { off = 512; plen = rom = n - 512; }
         else if (kind == "n64" && n >= 4096 && (d[0] == 0x37 || d[0] == 0x40)) probe = ToZ64(d);   // 37 80 = .v64, 40 12 = .n64
         else if (kind == "md" && (inner.EndsWith(".smd", StringComparison.OrdinalIgnoreCase) || (n % 16384 == 512 && d[8] == 0xAA && d[9] == 0xBB))) probe = FromSmd(d);
@@ -638,7 +640,7 @@ function Get-PdVersion ([string]$Title) {
 }
 $ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
-$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; plain = '' }
+$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = '' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
 
 function Find-Match ($Db, [string]$Crc, [long]$Size) {

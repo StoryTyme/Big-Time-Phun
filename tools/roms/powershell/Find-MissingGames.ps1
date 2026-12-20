@@ -193,7 +193,7 @@ $Systems = @(
     @{ Name = 'PCE'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-16'); Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx') }
     @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan') }
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Dats = @('Nintendo DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo DS') }
-    @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LNX) (Parent'); Genres = @('Atari - Lynx') }
+    @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
     @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Dats = @('PlayStation (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Dats = @('PlayStation 2 (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }

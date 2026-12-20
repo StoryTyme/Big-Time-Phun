@@ -182,7 +182,7 @@ $Systems = [ordered]@{
     PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
     WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
     NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
-    LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
+    LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by Clean-Discs.ps1
 $DiscSystems = [ordered]@{

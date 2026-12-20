@@ -1,0 +1,49 @@
+Kid-Boffo's ROM Utilities
+=========================
+
+No warranty: these tools are shared free, as they are, in the hope that they
+are useful, but with no warranty of any kind. They are careful by design: they
+never change your original files, and Plan shows what would happen before
+anything does. Still, nobody can promise software is bug-free, so keep a backup
+of anything you would hate to lose. Using them is up to you, at your own risk.
+
+Tools for tidying emulator ROM collections (one clean, well-named copy of each
+game) and copying them to a device: OnionOS (Miyoo Mini), Analogue Pocket,
+RetroArch (with playlists and box art), RetroPie or Batocera. You can pick
+which games go to the device. They never download games: you point them at the
+ROMs you already have.
+
+1. Unzip this whole folder somewhere (not inside the zip).
+
+2. Use the Python version (faster, Windows / Mac / Linux):
+   - Windows: install Python 3 from https://www.python.org/downloads/
+     and tick "Add python.exe to PATH" on the installer's first screen.
+     (Or in a terminal: winget install Python.Python.3.14)
+     Also install 7-Zip (https://www.7-zip.org) for .7z/.rar sets.
+   - Mac / Linux: Python 3 is usually there already; install 7-Zip (p7zip).
+
+3. Open the window:
+   - Windows: double-click  python\romtools-gui.pyw
+   - Mac / Linux: in a terminal, in the python folder:  python3 romtools.py gui
+
+   Pick the folders holding your games, a target folder, press Plan
+   (a dry run that changes nothing), then Run.
+
+No Python? On Windows, double-click powershell\Start-RomGui.cmd instead
+(slower, same features for now).
+
+Full instructions: README.md (open it in any text editor), and
+python\README.md.
+
+Found a bug?
+------------
+Thanks for telling us! Press "Report a bug" at the top of the window: it shows
+the details that help (the tools' version, your system, the end of the log)
+and can open an email or a GitHub issue with them filled in. Or:
+   - Email kid-boffo@proton.me. Say what you did, what happened and what
+     you expected.
+   - GitHub: the project is private, so first email your GitHub user name
+     to kid-boffo@proton.me and ask to be added (no account yet? sign up
+     free at https://github.com/signup). Accept the invitation GitHub emails
+     you, then open an issue at
+     https://github.com/StoryTyme/Big-Time-Phun/issues/new

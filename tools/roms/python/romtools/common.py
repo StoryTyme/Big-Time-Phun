@@ -325,6 +325,7 @@ DAT_NAMES = [
     'Bandai - WonderSwan Color (Parent',
     'Bandai - WonderSwan (Parent',
     'Nintendo - Nintendo DS (Decrypted) (Parent',
+    'Atari - Atari Lynx (LYX) (Parent',
     'Atari - Atari Lynx (LNX) (Parent',
 ]
 REDUMP_DATS = {

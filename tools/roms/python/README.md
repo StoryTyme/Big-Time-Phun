@@ -1,5 +1,12 @@
 # ROM tools in Python (Linux, macOS, Windows)
 
+> **No warranty.** These tools are shared free, as they are, in the hope that
+> they are useful, but with no warranty of any kind. They are careful by design:
+> they never change your original files, and **Plan** shows what would happen
+> before anything does. Still, nobody can promise software is bug-free, so keep
+> a backup of anything you would hate to lose. Using them is up to you, at your
+> own risk. Found a problem? See [Reporting a bug](../README.md#reporting-a-bug).
+
 `romtools` is the Python version of the PowerShell scripts one folder up, and **the
 preferred version from now on**: it is much faster, especially on big sets, and runs
 on Windows, Linux and macOS. New features land here first; we will *try* to keep the

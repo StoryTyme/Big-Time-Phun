@@ -1,5 +1,12 @@
 # ROM tools
 
+> **No warranty.** These tools are shared free, as they are, in the hope that
+> they are useful, but with no warranty of any kind. They are careful by design:
+> they never change your original files, and **Plan** shows what would happen
+> before anything does. Still, nobody can promise software is bug-free, so keep
+> a backup of anything you would hate to lose. Using them is up to you, at your
+> own risk. Found a problem? See [Reporting a bug](#reporting-a-bug).
+
 Tools for tidying emulator ROM collections and copying them to handheld
 devices, in two versions: **Python** (preferred, faster, any system; see
 [Use the Python version if you can](#use-the-python-version-if-you-can)) and the
@@ -13,6 +20,7 @@ tools/roms/
   python/       the same tools in Python (Linux, macOS, Windows)
   assets/ dat/ dat-seed/ reports/                                  shared by both
   keep-titles.txt  extra-dats.txt  sources.txt  gui-settings.json  shared by both
+  START HERE.txt  the quick start, for people given the tools as a zip
 ```
 
 The two versions share the databases, reports, settings and exceptions, so a
@@ -327,9 +335,10 @@ all three N64 formats.
   `-Only PSP`. Each game is one zip holding its `.iso`; PPSSPP (the PSP
   emulator) needs the `.iso` unzipped. Neither device runs PSP.
 - **Atari Lynx** (`LYNX`, folder `Atari Lynx`): identified against No-Intro's
-  LNX set: `.lnx` files, which carry a 64-byte `LYNX` header, the form
-  emulators want. Headerless `.lyx` dumps (No-Intro's LYX set lists the same
-  games) are kept by name with their own extension. No set is listed yet: add a
+  headerless LYX set, which lists the commercial games, then its LNX set
+  (mostly aftermarket games). A `.lnx` file, which carries a 64-byte `LYNX`
+  header, is also checked without the header, so `.lnx` and `.lyx` copies of a
+  game both match; each keeps its own extension. No set is listed yet: add a
   line such as `LYNX E:\Lynx` to `sources.txt`, use `-Source` with
   `-Only LYNX`, or let Sort-Sources find them (by `.lnx`/`.lyx`). Exports to
   Onion's `Roms\LYNX`, RetroArch, RetroPie (`atarilynx`) and Batocera
@@ -673,6 +682,23 @@ What it means:
   unpacked folders mean a second dry run takes seconds.
 - Building the collection on the SD card itself (the target) is fine: it
   writes each game once, and only new games on later runs.
+
+## Reporting a bug
+
+Something not working right? Thanks for telling us. Say what you did, what
+happened and what you expected; the tools' version and the end of the log help
+a lot.
+
+- **In the window**: press **Report a bug** (top right). It shows those details
+  and can open an email or a GitHub issue with them filled in (they are copied
+  to your clipboard too). Look them over before sending: they can show your
+  folder names.
+- **By email**: write to [kid-boffo@proton.me](mailto:kid-boffo@proton.me).
+- **On GitHub**: the project is private, so ask for access first. Email your
+  GitHub user name to kid-boffo@proton.me and ask to be added (no account yet?
+  [sign up](https://github.com/signup), it's free). Accept the invitation
+  GitHub emails you, then open an issue at
+  [github.com/StoryTyme/Big-Time-Phun/issues](https://github.com/StoryTyme/Big-Time-Phun/issues/new).
 
 ## Notes
 

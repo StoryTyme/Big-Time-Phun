@@ -280,6 +280,7 @@ class App:
         self.button(panel, 'Open target', 446, 524, 118, 34, command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
         self.btn_music = self.button(panel, '', 360, 10, 70, 28, command=self.on_music)
+        self.button(panel, 'Report a bug', 268, 10, 86, 28, command=self.on_bug)
         self.show_music()
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
@@ -287,6 +288,10 @@ class App:
         self.status.place(x=12, y=574, width=552)
         self.show('Collection')
         self.update_target_status()
+
+    def on_bug(self):
+        from . import bugreport
+        return bugreport.show(self)
 
     def show_music(self):
         if not self.music.available:
@@ -496,7 +501,13 @@ class App:
             return
         ours = sorted(n for n in os.listdir(t) if os.path.exists(os.path.join(t, n, '_cleanup report.csv')))
         if ours:
-            self.lbl_target.configure(text=f"Collection found ({len(ours)} systems: {', '.join(ours)}). New games are added; missing systems are built.", fg=THEME['Info'])
+            shown = []
+            for name in ours:   # as many names as fit on the two lines
+                if shown and len(', '.join(shown + [name])) > 80:
+                    break
+                shown.append(name)
+            more = f' and {len(ours) - len(shown)} more' if len(shown) < len(ours) else ''
+            self.lbl_target.configure(text=f"Collection found ({len(ours)} systems: {', '.join(shown)}{more}). New games are added; missing systems are built.", fg=THEME['Info'])
         else:
             self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).', fg=THEME['Good'])
 
@@ -962,13 +973,15 @@ class App:
         self.music.close()
         self.root.destroy()
 
-    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>[|list:<missing or skipped>[:<search>]]] saves a picture of
-    # the window (or of the list window) (Windows) and closes it
+    # For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab name>[|list:<missing or skipped>[:<search>]|bug]] saves a picture of
+    # the window (or of the list window, or of the Report a bug box) (Windows) and closes it
     def snapshot(self, spec):
         parts = spec.split('|')
         if len(parts) > 1:
             self.show(parts[1])
         win = self.root
+        win.lift()
+        win.attributes('-topmost', True)
         if len(parts) > 2 and parts[2].startswith('list:'):
             mode, _, search = parts[2][5:].partition(':')
             from .listwin import ListWindow
@@ -980,6 +993,10 @@ class App:
                 lw.search.set(search)
                 lw.refilter()
                 lw.into_list()
+        elif len(parts) > 2 and parts[2] == 'bug':
+            win = self.on_bug()
+            win.lift()
+            win.attributes('-topmost', True)
         self.root.update()
         time.sleep(0.5)
         self.root.update()

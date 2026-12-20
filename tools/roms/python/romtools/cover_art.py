@@ -33,7 +33,7 @@ SYSTEMS = [
     {'Name': 'WSC', 'Folder': 'WonderSwan Color', 'Repos': ['Bandai_-_WonderSwan_Color', 'Bandai_-_WonderSwan'],
      'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent']},
     {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Repos': ['Nintendo_-_Nintendo_DS'], 'Dats': ['Nintendo DS (Decrypted) (Parent']},
-    {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Repos': ['Atari_-_Lynx'], 'Dats': ['Atari Lynx (LNX) (Parent']},
+    {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Repos': ['Atari_-_Lynx'], 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Repos': ['Sony_-_PlayStation_Portable'], 'Dats': ['PlayStation Portable (Redump)'], 'Discs': True},

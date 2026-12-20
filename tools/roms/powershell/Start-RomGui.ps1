@@ -421,6 +421,9 @@ $btnMusic.Add_Click({
     Show-Music
 })
 $tips.SetToolTip($btnMusic, 'Turn the background music off or on. Remembered for next time.')
+$btnBug = Add-Button $panel 'Report a bug' 268 10 86 28
+$btnBug.Add_Click({ Show-BugReport })
+$tips.SetToolTip($btnBug, 'Tell us about something that went wrong: by email, or as a GitHub issue.')
 Show-Music
 $tips.SetToolTip($btnUpdate, 'Get the newest version of these tools from GitHub (git pull). Asks you to sign in if needed.')
 # progress: a thin bar (filled when the work can be counted, a moving block when not) over the status line
@@ -877,7 +880,12 @@ function Update-TargetStatus {
     if (-not $t) { $lblTarget.Text = 'Choose a target folder.'; return }
     if (-not (Test-Path -LiteralPath $t)) { $lblTarget.Text = 'New folder: a new collection will be built there.'; $lblTarget.ForeColor = $Theme.Good; return }
     $ours = @(Get-ChildItem -LiteralPath $t -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '_cleanup report.csv') })
-    if ($ours.Count) { $lblTarget.Text = "Collection found ($($ours.Count) systems: $(($ours | ForEach-Object { $_.Name }) -join ', ')). New games are added; missing systems are built."; $lblTarget.ForeColor = $Theme.Info }
+    if ($ours.Count) {
+        $shown = @()   # as many names as fit on the two lines
+        foreach ($o in $ours) { if ($shown.Count -and (($shown + $o.Name) -join ', ').Length -gt 80) { break }; $shown += $o.Name }
+        $more = if ($shown.Count -lt $ours.Count) { " and $($ours.Count - $shown.Count) more" } else { '' }
+        $lblTarget.Text = "Collection found ($($ours.Count) systems: $($shown -join ', ')$more). New games are added; missing systems are built."; $lblTarget.ForeColor = $Theme.Info
+    }
     else { $lblTarget.Text = 'No collection made by these scripts here yet: one will be built (other files are left alone).'; $lblTarget.ForeColor = $Theme.Good }
 }
 
@@ -1187,9 +1195,99 @@ $form.Add_FormClosing({
 })
 
 Update-TargetStatus
-# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|list:<missing or skipped>[:<search>]]]
+# ------------------------------------------------------------------ Report a bug (the Python window has the same box)
+$BugEmail = 'kid-boffo@proton.me'
+$IssuesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/issues/new'
+$BugTemplate = "What I did:`n`n`nWhat happened:`n`n`nWhat I expected:`n`n`n"
+# The commit these tools are at: from git in a cloned copy, else version.txt in a shared zip
+function Get-ToolsVersion {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git -and (Test-Path -LiteralPath (Join-Path (Split-Path (Split-Path $ToolsRoot)) '.git'))) {
+        try { $v = & $git.Source -C $ToolsRoot log -1 '--format=%h (%cs)' 2>$null; if ($LASTEXITCODE -eq 0 -and $v) { return "$v".Trim() } } catch { }
+    }
+    $f = Join-Path $ToolsRoot 'version.txt'
+    if (Test-Path -LiteralPath $f) { $v = @(Get-Content -LiteralPath $f -TotalCount 1); if ($v -and $v[0].Trim()) { return $v[0].Trim() } }
+    return 'unknown'
+}
+# What a report should say about this copy, and the end of the log
+function Get-BugDetails ([int]$Lines = 40) {
+    $out = @("Kid-Boffo's ROM Utilities, PowerShell version", "Tools version: $script:toolsVersion",
+             "System: $([Environment]::OSVersion.VersionString)", "PowerShell: $($PSVersionTable.PSVersion)")
+    $log = @($txtLog.Text.TrimEnd() -split "`r?`n")
+    if ($Lines -gt 0 -and $txtLog.Text.Trim()) {
+        $log = @($log | Select-Object -Last $Lines)
+        $out += @('', "Last $($log.Count) lines of the log:") + $log
+    }
+    return ($out -join "`n")
+}
+# The longest link (fewest log lines dropped) that fits in $Limit characters
+function Get-BugLink ([string]$Start, [string]$TitleName, [string]$Title, [int]$Limit) {
+    $n = 40
+    while ($true) {
+        $body = $BugTemplate + "---`n" + (Get-BugDetails $n)
+        $url = $Start + $TitleName + '=' + [Uri]::EscapeDataString($Title) + '&body=' + [Uri]::EscapeDataString($body)
+        if ($url.Length -le $Limit -or $n -eq 0) { return $url }
+        $n = [Math]::Max(0, $n - 5)
+    }
+}
+function Copy-BugDetails {
+    try { [Windows.Forms.Clipboard]::SetText($script:bug.Full); $script:bug.Note.Text = 'The details are on your clipboard.' }
+    catch { $script:bug.Note.Text = 'Could not use the clipboard: select the details and copy them.' }
+}
+function Show-BugReport ([string]$Snapshot) {
+    if (-not $script:toolsVersion) { $script:toolsVersion = Get-ToolsVersion }
+    $full = Get-BugDetails
+    $bf = New-Object Windows.Forms.Form
+    $bf.Text = 'Report a bug'; $bf.Font = $font; $bf.Icon = $form.Icon; $bf.ShowInTaskbar = $false
+    $bf.StartPosition = 'CenterParent'; $bf.FormBorderStyle = 'FixedDialog'; $bf.MaximizeBox = $false; $bf.MinimizeBox = $false
+    $bf.ClientSize = New-Object Drawing.Size(520, 430); $bf.BackColor = $Theme.Surface; $bf.KeyPreview = $true
+    $head = New-Object Windows.Forms.Label; $head.Text = 'Report a bug'; $head.Font = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
+    $head.Location = New-Object Drawing.Point(16, 12); $head.AutoSize = $true; $bf.Controls.Add($head)
+    $intro = Add-Label $bf ('Something not working right? Thanks for telling us. Say what you did, what happened and what you expected. ' +
+        'The details below help us find it; look them over first, as they can show your folder names.') 16 42 488
+    $intro.Height = 52
+    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $false; $box.ReadOnly = $true
+    $box.Font = New-Object Drawing.Font('Consolas', 8.5); $box.Location = New-Object Drawing.Point(16, 100); $box.Size = New-Object Drawing.Size(488, 188)
+    $box.Text = $full -replace "`n", "`r`n"; $bf.Controls.Add($box)
+    $btnMail = Add-Button $bf "Email $BugEmail" 16 298 200 30; $btnMail.Tag = 'primary'; $btnMail.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
+    $btnCopy = Add-Button $bf 'Copy details' 222 298 110 30
+    $btnIssue = Add-Button $bf 'Open a GitHub issue' 338 298 166 30
+    $note = Add-Label $bf '' 16 336 488
+    $access = Add-Label $bf ("GitHub issues need access, as the project is private: email your GitHub user name to $BugEmail " +
+        'to be added, then accept the invitation GitHub sends you.') 16 358 488
+    $access.Height = 34
+    $btnClose = Add-Button $bf 'Close' 414 394 90 28
+    Set-Dark $bf
+    $head.ForeColor = $Theme.Gold; $intro.ForeColor = $Theme.Text; $note.ForeColor = $Theme.Good; $box.BackColor = $Theme.Input; $box.ForeColor = $Theme.Text
+    $script:bug = @{ Form = $bf; Note = $note; Box = $box; Mail = $btnMail; Full = ($full -replace "`n", "`r`n") }
+    $btnCopy.Add_Click({ Copy-BugDetails })
+    $btnMail.Add_Click({
+        Copy-BugDetails
+        $url = Get-BugLink "mailto:$($BugEmail)?" 'subject' 'ROM Utilities bug: ' 1900
+        try { Start-Process $url; $script:bug.Note.Text = 'Your email program should open. The full details are on your clipboard too.' }
+        catch { $script:bug.Note.ForeColor = $Theme.Gold; $script:bug.Note.Text = "No email program opened: write to $BugEmail. The details are on your clipboard." }
+    })
+    $btnIssue.Add_Click({
+        Copy-BugDetails
+        try { Start-Process (Get-BugLink "$($IssuesUrl)?" 'title' 'Bug: ' 7000); $script:bug.Note.Text = 'GitHub should open in your browser. The details are on your clipboard too.' }
+        catch { $script:bug.Note.Text = "Open $IssuesUrl in your browser." }
+    })
+    $btnClose.Add_Click({ $script:bug.Form.Close() })
+    $bf.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:bug.Form.Close() } })
+    if ($Snapshot) {
+        $bf.Show(); $bf.TopMost = $true; $box.SelectionLength = 0; $bf.ActiveControl = $btnMail
+        [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($bf.Width, $bf.Height); $bf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $bf.Width, $bf.Height))); $bmp.Save($Snapshot)
+        $bf.Close(); $bf.Dispose(); return
+    }
+    $bf.Add_Shown({ $script:bug.Box.SelectionLength = 0; $script:bug.Form.ActiveControl = $script:bug.Mail })
+    [void]$bf.ShowDialog($form)
+    $bf.Dispose()
+}
+
+# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|list:<missing or skipped>[:<search>]]]
 # saves a picture of the window and closes it; plan:N presses Plan and takes the picture N seconds in (stopping the
-# plan), busy shows the working popup, list: saves a picture of the list window instead
+# plan), busy shows the working popup, list: and bug save a picture of the list window or the Report a bug box instead
 if ($env:ROMGUI_SNAPSHOT) {
     $form.Add_Shown({
         $parts = $env:ROMGUI_SNAPSHOT -split '\|'
@@ -1205,6 +1303,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         }
         if ($parts.Count -gt 1) { $tabs.SelectedIndex = [int]$parts[1] }
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'busy') { Open-Busy 'Looking at what a wipe of D:\Curated ROMs would remove...'; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents() }
         & $shot; Close-Busy; $form.Close()
     })

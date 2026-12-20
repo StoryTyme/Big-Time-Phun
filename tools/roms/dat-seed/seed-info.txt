@@ -15,6 +15,7 @@
 2026-12-19T14:11:56Z	genre\Sega - 32X.dat
 2026-12-19T14:11:56Z	genre\Sega - Mega Drive - Genesis.dat
 2026-12-20T11:08:58Z	pc - Atari - Atari Lynx (LNX) (Parent-Clone) (20261111-013953).dat
+2026-12-20T11:26:58Z	pc - Atari - Atari Lynx (LYX) (Parent-Clone) (20261111-013953).dat
 2026-12-20T11:08:58Z	pc - Bandai - WonderSwan (Parent-Clone) (20261107-104737).dat
 2026-12-20T11:08:58Z	pc - Bandai - WonderSwan Color (Parent-Clone) (20261107-104737).dat
 2026-12-20T11:08:58Z	pc - NEC - PC Engine - TurboGrafx-16 (Parent-Clone) (20261121-040955).dat
