@@ -89,6 +89,11 @@
 .PARAMETER NoHacks
     Leave out the "Hacks" folders.
 
+.PARAMETER AllGames
+    Copy every game, also where a system's "_export picks.csv" (the games you
+    picked in the window with Pick games...) leaves some out. Without it, a
+    system with picks exports only the games ticked there.
+
 .PARAMETER NoArt
     Do not copy cover art (Onion, RetroArch).
 
@@ -117,10 +122,11 @@ param(
     [string]$RetroArchPath,
     [string]$Source = $(if ($env:ROM_TARGET) { $env:ROM_TARGET } else { 'D:\Curated ROMs' }),
     [string[]]$Only = @(),
-    [switch]$NoHacks, [switch]$NoArt, [switch]$Force, [switch]$Plan
+    [switch]$NoHacks, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\RomDats.ps1"   # Read-ExportPicks, Import-AnyCsv
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
@@ -325,6 +331,12 @@ foreach ($sys in $Layout) {
         $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.Name -notlike '_*' -and
         -not ($NoHacks -and $_.FullName -like "$srcDir\Hacks\*") })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
+    $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir }
+    if ($null -ne $picks) {
+        $before = $files.Count
+        $files = @($files | Where-Object { Test-ExportPicked $picks $_.FullName.Substring($srcDir.Length + 1) })
+        Write-Host "  $($sys.Name): $($files.Count) of $before games picked ($ExportPicksFile; -AllGames ignores it)"
+    }
 
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($srcDir.Length + 1)

@@ -158,3 +158,72 @@ def matches(row, terms):
     if hay is None:
         hay = row['_hay'] = ' '.join((row['Game'], row['Region'], row['Type'], row['Name'], row['Info'])).lower()
     return all(t in hay for t in terms)
+
+
+# ------------------------------------------------------------------ games to export
+# '<system folder>/_export picks.csv': which games an export copies to a device. One row per game (its path in
+# the folder, with /), Export = X to copy it; the row '*' says what to do with games added later. No file: all.
+PICKS_FILE = '_export picks.csv'
+LATER = '*'
+
+
+def export_files(folder):
+    """The games an export would copy from a system folder, as paths relative to it (with /)."""
+    out = []
+    for r, dirs, fs in os.walk(folder):
+        rel_dir = os.path.relpath(r, folder)
+        if rel_dir.split(os.sep)[0] == 'Cover Art':
+            dirs[:] = []
+            continue
+        dirs.sort(key=str.upper)
+        out += [os.path.relpath(os.path.join(r, f), folder).replace(os.sep, '/') for f in sorted(fs, key=str.upper) if not f.startswith('_')]
+    return out
+
+
+def read_picks(folder):
+    """{lower-case path: True/False, '*': True/False} from a system's picks file, or None when it has none."""
+    path = os.path.join(folder, PICKS_FILE)
+    if not os.path.exists(path):
+        return None
+    rows, _ = C.read_any_csv(path)
+    return {(r.get('File') or '').replace('\\', '/').strip().lower(): bool(X.match(r.get('Export') or '')) for r in rows if r.get('File')}
+
+
+def picked(picks, rel):
+    """True when a game (path relative to its system folder) is to be exported."""
+    if picks is None:
+        return True
+    rel = rel.replace('\\', '/').lower()
+    return picks[rel] if rel in picks else picks.get(LATER, True)
+
+
+def load_export(folder):
+    """The folder's games as rows: Key (lower-case path), Game, Region (from the build report), Type (Game, Hack,
+    32X, SuperGrafx), Name (the path), Checked (to be exported). Returns (rows, export games added later)."""
+    regions = {}
+    report = os.path.join(folder, REPORT_FILE)
+    if os.path.exists(report):
+        for r in C.read_csv(report):
+            if r.get('Output'):
+                regions[os.path.basename(r['Output'].replace('\\', '/')).lower()] = r.get('Region') or ''
+    picks = read_picks(folder)
+    out = []
+    for rel in export_files(folder):
+        leaf = rel.rsplit('/', 1)[-1]
+        kind = 'Hack' if rel.split('/')[0] == 'Hacks' else '32X' if re.search(r'\(32X\)', leaf, I) else \
+            'SuperGrafx' if re.search(r'\(SuperGrafx\)', leaf, I) else 'Game'
+        out.append({'Key': rel.lower(), 'Game': os.path.splitext(leaf)[0], 'Region': regions.get(leaf.lower(), ''), 'Type': kind,
+                    'Name': rel, 'Info': '', 'Checked': picked(picks, rel)})
+    return out, (picks.get(LATER, True) if picks is not None else True)
+
+
+def save_picks(folder, rows, later):
+    """Writes the picks file; with every game ticked and games added later exported, removes it (exports all)."""
+    path = os.path.join(folder, PICKS_FILE)
+    if later and all(r['Checked'] for r in rows):
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    data = [{'File': LATER, 'Export': 'X' if later else ''}] + [{'File': r['Name'], 'Export': 'X' if r['Checked'] else ''} for r in rows]
+    C.write_csv(path + '.part', data, ['File', 'Export'])
+    os.replace(path + '.part', path)

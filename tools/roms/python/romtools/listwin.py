@@ -27,7 +27,18 @@ MODES = {
         'info': 'Why it was skipped',
         'none': "No collection built in this target yet: run a build first.",
     },
+    'export': {
+        'title': 'Games to export: choose what goes on the device',
+        'head': 'Tick the games you want on your device',
+        'help': ("Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, "
+                 "RetroPie, Batocera). Saved in the system folder as _export picks.csv. To pick from nothing, clear the "
+                 "search and press Untick shown. Ticking everything again goes back to exporting all."),
+        'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'],
+        'info': 'File',
+        'none': "No collection built in this target yet: run a build first.",
+    },
 }
+LATER_CHOICES = ['Go to the device too', 'Stay off the device']
 
 
 class ListWindow:
@@ -50,6 +61,13 @@ class ListWindow:
         f = app.font
         tk.Label(w, text=self.m['head'], font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
         tk.Label(w, text=self.m['help'], font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
+        self.later = tk.StringVar(value=LATER_CHOICES[0])
+        self.later_orig = True
+        if mode == 'export':
+            row = tk.Frame(w, bg=T['Back'])
+            row.pack(fill='x', padx=12, pady=(6, 0))
+            tk.Label(row, text='Games added to the collection later:', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+            self.menu(row, self.later, LATER_CHOICES, lambda *_: self.update_status()).pack(side='left', padx=6)
 
         bar = tk.Frame(w, bg=T['Back'])
         bar.pack(fill='x', padx=12, pady=(8, 4))
@@ -86,7 +104,7 @@ class ListWindow:
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
         tv.column('#0', width=36, minwidth=36, stretch=False)
         for c, text, width, stretch in (('game', 'Game', 300, True), ('region', 'Region', 130, False),
-                                        ('type', 'Type' if mode == 'missing' else 'You have it?', 100, False), ('info', self.m['info'], 300, True)):
+                                        ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 300, True)):
             tv.heading(c, text=text, command=lambda c=c: self.sort_by(c))
             tv.column(c, width=width, stretch=stretch, anchor='w')
         sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
@@ -145,7 +163,11 @@ class ListWindow:
         self.folder = os.path.join(self.target, name)
         self.exceptions = P.read_exceptions(C.O.keep_title_file)
         try:
-            self.rows = P.load_missing(self.folder) if self.mode == 'missing' else P.load_skipped(self.folder, self.exceptions)
+            if self.mode == 'export':
+                self.rows, self.later_orig = P.load_export(self.folder)
+                self.later.set(LATER_CHOICES[0 if self.later_orig else 1])
+            else:
+                self.rows = P.load_missing(self.folder) if self.mode == 'missing' else P.load_skipped(self.folder, self.exceptions)
         except (OSError, ValueError) as e:
             self.app.message(f'Could not read the list for {name}: {e}', self.m['title'], 'error')
             self.rows = []
@@ -164,10 +186,17 @@ class ListWindow:
         self.refilter()
 
     def values(self, r):
-        return (r['Game'], r['Region'], r['Type'], r['Name'] if self.mode == 'missing' else r['Info'])
+        return (r['Game'], r['Region'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
 
     def tags(self, r):
         return ('locked',) if r['Key'] in self.locked else ('on',) if self.state[r['Key']] else ()
+
+    def later_on(self):
+        return self.later.get() == LATER_CHOICES[0]
+
+    def dirty(self):
+        """How many changes are not saved yet."""
+        return len(self.changes()) + (1 if self.mode == 'export' and self.later_on() != self.later_orig else 0)
 
     def changes(self):
         return [k for k, v in self.state.items() if v != self.orig.get(k)]
@@ -225,7 +254,7 @@ class ListWindow:
         if col == 'tick':
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
-            field = {'game': 'Game', 'region': 'Region', 'type': 'Type', 'info': 'Name' if self.mode == 'missing' else 'Info'}[col]
+            field = {'game': 'Game', 'region': 'Region', 'type': 'Type', 'info': 'Info' if self.mode == 'skipped' else 'Name'}[col]
             key = lambda iid: (self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
         self.sort = (col, rev)
@@ -280,7 +309,7 @@ class ListWindow:
 
     def update_status(self):
         ticked = sum(1 for v in self.state.values() if v)
-        changed = len(self.changes())
+        changed = self.dirty()
         s = f'Showing {len(self.visible)} of {len(self.rows)}   |   {ticked} ticked'
         if changed:
             s += f'   |   {changed} change{"s" if changed != 1 else ""} not saved'
@@ -289,10 +318,13 @@ class ListWindow:
     # ------------------------------------------------------------------ saving
     def save(self):
         ch = self.changes()
-        if not ch:
+        if not self.dirty():
             return True
         try:
-            if self.mode == 'missing':
+            if self.mode == 'export':
+                P.save_picks(self.folder, [dict(r, Checked=self.state[r['Key']]) for r in self.rows], self.later_on())
+                self.later_orig = self.later_on()
+            elif self.mode == 'missing':
                 P.save_missing(self.folder, {k for k, v in self.state.items() if v})
             else:
                 rows = {r['Key']: r for r in self.rows}
@@ -311,7 +343,7 @@ class ListWindow:
 
     def ask_save(self):
         """True to go on (saved or not wanted), False to stay."""
-        if not self.changes():
+        if not self.dirty():
             return True
         from tkinter import messagebox
         ans = messagebox.askyesnocancel(self.m['title'], f'Save your changes to {os.path.basename(self.folder)} first?', parent=self.w)
@@ -333,8 +365,13 @@ class ListWindow:
         newly = [k for k in self.changes() if self.state[k]]
         if not self.save():
             return
-        what = 'marked X in the missing list' if self.mode == 'missing' else 'on your exceptions list'
-        self.status.configure(text=f'Saved: {sum(1 for v in self.state.values() if v)} ticked, {what}.', fg=self.app.theme['Good'])
+        ticked = sum(1 for v in self.state.values() if v)
+        if self.mode == 'export':
+            msg = (f'Saved: all {ticked} games are exported.' if ticked == len(self.rows) and self.later_on()
+                   else f'Saved: {ticked} of {len(self.rows)} games go to the device.')
+        else:
+            msg = f"Saved: {ticked} ticked, {'marked X in the missing list' if self.mode == 'missing' else 'on your exceptions list'}."
+        self.status.configure(text=msg, fg=self.app.theme['Good'])
         if self.mode == 'missing' and newly and not (self.app.runner and self.app.runner.running) and self.app.acq.get().strip():
             from tkinter import messagebox
             if messagebox.askyesno(self.m['title'], f'Add the games you ticked from your acquired folders now?\n\n'

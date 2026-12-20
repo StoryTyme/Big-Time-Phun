@@ -320,7 +320,9 @@ $cmbDevice.Location = New-Object Drawing.Point(116, 158); $cmbDevice.Size = New-
 $tips.SetToolTip($cmbDevice, 'Onion: Onion OS on Miyoo Mini (Roms\FC, SFC, GB, GBC, GBA, MD, THIRTYTWOX, PCE, SGFX, PS). Pocket: Analogue Pocket (Assets\<core>\common).')
 $txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(214, 158); $txtExport.Size = New-Object Drawing.Size(220, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgSteps.Controls.Add($txtExport)
 $btnExport = Add-Button $pgSteps 'Browse...' 440 156
-$chkNoHacks = Add-Check $pgSteps 'Leave out the Hacks folders when exporting (-NoHacks)' 24 186 ([bool](Get-Setting 'NoHacks' $false)) '' 500
+$chkNoHacks = Add-Check $pgSteps 'Leave out the Hacks folders when exporting (-NoHacks)' 24 186 ([bool](Get-Setting 'NoHacks' $false)) '' 400
+$btnPickExport = Add-Button $pgSteps 'Pick games...' 440 184
+$tips.SetToolTip($btnPickExport, 'Choose which games of each system an export copies to the device. Your collection is not changed.')
 Add-Label $pgSteps 'Game databases' 8 222 -Bold | Out-Null
 $chkRefresh = Add-Check $pgSteps 'Download all databases again now (-RefreshDats)' 24 244 $false 'Otherwise they are downloaded again when older than the days below.' 400
 Add-Label $pgSteps 'Refresh databases older than (days):' 24 274 230 | Out-Null
@@ -493,7 +495,12 @@ $ListModes = @{
         Help = 'Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked game goes on your exceptions list, which applies to every system, and is kept from the next run: added to the folder if it is in your sets, listed as missing if not.'
         Filters = @('Everything', 'In your sets', 'Missing'); TypeHead = 'You have it?'; Info = 'Why it was skipped'
         None = 'No collection built in this target yet: run a build first.' }
+    export = @{ Title = 'Games to export: choose what goes on the device'; Head = 'Tick the games you want on your device'
+        Help = 'Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, RetroPie, Batocera). Saved in the system folder as _export picks.csv. To pick from nothing, clear the search and press Untick shown. Ticking everything again goes back to exporting all.'
+        Filters = @('All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'); TypeHead = 'Type'; Info = 'File'
+        None = 'No collection built in this target yet: run a build first.' }
 }
+$LaterChoices = @('Go to the device too', 'Stay off the device')
 # skip reasons an exception overrides: the kinds of game (not bad dumps, other versions, -Drop switches...)
 $SkipKindRe = '^(left out \()?(board|puzzle|quiz|racing|educational|sports|multi-pack)'
 
@@ -575,6 +582,31 @@ function Read-SkippedRows ([string]$Folder, [string[]]$Exceptions) {
         New-ListRow $_ $v.Game ($v.Regions -join ', ') $(if ($v.Have) { 'In your sets' } else { 'Missing' }) $v.Game $why $on
     } | Sort-Object { $_.Game.ToUpperInvariant() }, Key)
 }
+# The games an export would copy from a system folder: rows ticked when they are to be exported
+function Read-ExportRows ([string]$Folder) {
+    $regions = @{}
+    $report = Join-Path $Folder '_cleanup report.csv'
+    if (Test-Path -LiteralPath $report) { foreach ($r in (Import-AnyCsv $report).Rows) { if ($r.Output) { $regions[[IO.Path]::GetFileName([string]$r.Output).ToLowerInvariant()] = [string]$r.Region } } }
+    $picks = Read-ExportPicks $Folder
+    $script:lw.LaterOrig = if ($null -ne $picks -and $picks.ContainsKey('*')) { $picks['*'] } else { $true }
+    $files = @(Get-ChildItem -LiteralPath $Folder -Recurse -File | Where-Object { $_.FullName -notlike "$Folder\Cover Art\*" -and $_.Name -notlike '_*' })
+    @($files | ForEach-Object { $_.FullName.Substring($Folder.Length + 1).Replace('\', '/') } | Sort-Object { $_.ToUpperInvariant() } | ForEach-Object {
+        $leaf = ($_ -split '/')[-1]
+        $kind = if (($_ -split '/')[0] -eq 'Hacks') { 'Hack' } elseif ($leaf -match '\(32X\)') { '32X' } elseif ($leaf -match '\(SuperGrafx\)') { 'SuperGrafx' } else { 'Game' }
+        New-ListRow $_.ToLowerInvariant() ([IO.Path]::GetFileNameWithoutExtension($leaf)) ([string]$regions[$leaf.ToLowerInvariant()]) $kind $_ '' (Test-ExportPicked $picks $_)
+    })
+}
+# Writes the picks file; with every game ticked and games added later exported, removes it (exports all)
+function Save-ExportPicks ([string]$Folder, $Rows, [bool]$Later) {
+    $path = Join-Path $Folder $ExportPicksFile
+    if ($Later -and -not @($Rows | Where-Object { -not $_.Checked }).Count) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }; return }
+    $data = @([pscustomobject]@{ File = '*'; Export = $(if ($Later) { 'X' } else { '' }) }) + @($Rows | ForEach-Object { [pscustomobject]@{ File = $_.Name; Export = $(if ($_.Checked) { 'X' } else { '' }) } })
+    $data | Export-Csv -LiteralPath "$path.part" -NoTypeInformation -Encoding UTF8
+    Move-Item -LiteralPath "$path.part" -Destination $path -Force
+}
+function Get-ListLaterOn { return ($script:lw.Mode -eq 'export' -and [string]$script:lw.Later.SelectedItem -eq $LaterChoices[0]) }
+function Get-ListDirty { @(Get-ListChanges).Count + $(if ($script:lw.Mode -eq 'export' -and (Get-ListLaterOn) -ne $script:lw.LaterOrig) { 1 } else { 0 }) }
+
 # Adds titles to your exceptions file and takes others (exact lines, case ignored) out of it
 function Save-Exceptions ([string[]]$Add, [string[]]$Remove) {
     if (-not (Test-Path -LiteralPath $KeepTitleFile)) {
@@ -591,7 +623,7 @@ function Save-Exceptions ([string[]]$Add, [string[]]$Remove) {
 
 function Update-ListStatus {
     $lw = $script:lw
-    $ticked = @($lw.Rows | Where-Object { $_.Checked }).Count; $changed = @(Get-ListChanges).Count
+    $ticked = @($lw.Rows | Where-Object { $_.Checked }).Count; $changed = Get-ListDirty
     $s = "Showing $($lw.View.Items.Count) of $($lw.Rows.Count)   |   $ticked ticked"
     if ($changed) { $s += "   |   $changed change$(if ($changed -ne 1) { 's' }) not saved" }
     $lw.Status.Text = $s; $lw.Status.ForeColor = if ($changed) { $Theme.Gold } else { $Theme.Muted }
@@ -603,7 +635,10 @@ function Import-ListRows ([string]$Name) {
     $lw = $script:lw
     $lw.Folder = Join-Path $lw.Target $Name
     $lw.Exceptions = @(Read-Exceptions)
-    try { $lw.Rows = @(if ($lw.Mode -eq 'missing') { Read-MissingRows $lw.Folder } else { Read-SkippedRows $lw.Folder $lw.Exceptions }) }
+    try {
+        $lw.Rows = @(switch ($lw.Mode) { 'missing' { Read-MissingRows $lw.Folder } 'export' { Read-ExportRows $lw.Folder } default { Read-SkippedRows $lw.Folder $lw.Exceptions } })
+        if ($lw.Mode -eq 'export') { $lw.Later.SelectedIndex = $(if ($lw.LaterOrig) { 0 } else { 1 }) }
+    }
     catch { [void][Windows.Forms.MessageBox]::Show("Could not read the list for ${Name}: $($_.Exception.Message)", $lw.M.Title); $lw.Rows = @() }
     $exact = @{}; foreach ($e in $lw.Exceptions) { $exact[$e.ToLowerInvariant()] = $true }
     $lw.Locked = New-Object Collections.Generic.HashSet[string]
@@ -611,7 +646,7 @@ function Import-ListRows ([string]$Name) {
     foreach ($r in $lw.Rows) {
         if ($lw.Mode -eq 'skipped' -and $r.Checked -and -not $exact.ContainsKey($r.Key)) { [void]$lw.Locked.Add($r.Key) }
         $lw.Orig[$r.Key] = $r.Checked
-        $info = if ($lw.Mode -eq 'missing') { $r.Name } else { $r.Info }
+        $info = if ($lw.Mode -eq 'skipped') { $r.Info } else { $r.Name }
         $it = [Windows.Forms.ListViewItem]::new([string[]]@([string]$r.Game, [string]$r.Region, [string]$r.Type, [string]$info))
         $it.Tag = $r; $it.Checked = $r.Checked; $r.Item = $it; Set-ListItemLook $r
     }
@@ -661,9 +696,10 @@ function Set-ListRows ($Rows, [bool]$On) {
 }
 function Save-ListChanges {
     $lw = $script:lw; $ch = @(Get-ListChanges)
-    if (-not $ch.Count) { return $true }
+    if (-not (Get-ListDirty)) { return $true }
     try {
-        if ($lw.Mode -eq 'missing') {
+        if ($lw.Mode -eq 'export') { Save-ExportPicks $lw.Folder $lw.Rows (Get-ListLaterOn); $lw.LaterOrig = Get-ListLaterOn }
+        elseif ($lw.Mode -eq 'missing') {
             $set = New-Object Collections.Generic.HashSet[string]; foreach ($r in $lw.Rows) { if ($r.Checked) { [void]$set.Add($r.Key) } }
             Save-MissingMarks $lw.Folder $set
         } else { Save-Exceptions @($ch | Where-Object { $_.Checked } | ForEach-Object { $_.Game }) @($ch | Where-Object { -not $_.Checked } | ForEach-Object { $_.Game }) }
@@ -677,7 +713,7 @@ function Save-ListChanges {
 # True to go on (saved, or not wanted), false to stay
 function Confirm-ListSave {
     $lw = $script:lw
-    if (-not @(Get-ListChanges).Count) { return $true }
+    if (-not (Get-ListDirty)) { return $true }
     $a = [Windows.Forms.MessageBox]::Show("Save your changes to $(Split-Path $lw.Folder -Leaf) first?", $lw.M.Title, 'YesNoCancel', 'Question')
     if ($a -eq 'Cancel') { return $false }
     if ($a -eq 'Yes') { return (Save-ListChanges) }
@@ -701,6 +737,13 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $help = New-Object Windows.Forms.Label; $help.Text = $m.Help; $help.Location = New-Object Drawing.Point(12, 34); $help.Size = New-Object Drawing.Size(876, 34)
     $help.Anchor = 'Top, Left, Right'; $lf.Controls.Add($help)
     $y = 76
+    $cmbLater = New-Object Windows.Forms.ComboBox; $cmbLater.DropDownStyle = 'DropDownList'; [void]$cmbLater.Items.AddRange($LaterChoices); $cmbLater.SelectedIndex = 0
+    if ($Mode -eq 'export') {
+        $l = New-Object Windows.Forms.Label; $l.Text = 'Games added to the collection later:'; $l.Location = New-Object Drawing.Point(12, ($y + 4)); $l.AutoSize = $true; $lf.Controls.Add($l)
+        $cmbLater.Location = New-Object Drawing.Point(220, $y); $cmbLater.Width = 160; $lf.Controls.Add($cmbLater)
+        $y += 32; $lf.ClientSize = New-Object Drawing.Size(900, 652)
+    }
+    $lw.Later = $cmbLater
     $l = New-Object Windows.Forms.Label; $l.Text = 'System'; $l.Location = New-Object Drawing.Point(12, ($y + 4)); $l.AutoSize = $true; $lf.Controls.Add($l)
     $cmbSys = New-Object Windows.Forms.ComboBox; $cmbSys.DropDownStyle = 'DropDownList'; $cmbSys.Location = New-Object Drawing.Point(62, $y); $cmbSys.Width = 150
     [void]$cmbSys.Items.AddRange($folders); $lf.Controls.Add($cmbSys)
@@ -731,9 +774,10 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $lf.Controls.Add($v)
     $fit = { $w = $script:lw.View.ClientSize.Width - 330 - 130 - 100; if ($w -gt 120) { $script:lw.View.Columns[3].Width = $w } }
 
-    $status = New-Object Windows.Forms.Label; $status.Location = New-Object Drawing.Point(12, 578); $status.Size = New-Object Drawing.Size(500, 30); $status.TextAlign = 'MiddleLeft'
+    $fy = $lf.ClientSize.Height - 42
+    $status = New-Object Windows.Forms.Label; $status.Location = New-Object Drawing.Point(12, $fy); $status.Size = New-Object Drawing.Size(500, 30); $status.TextAlign = 'MiddleLeft'
     $status.Anchor = 'Bottom, Left, Right'; $lf.Controls.Add($status)
-    $mk = { param($Text, $X, $W) $b = New-Object Windows.Forms.Button; $b.Text = $Text; $b.Location = New-Object Drawing.Point($X, 578); $b.Size = New-Object Drawing.Size($W, 30); $b.Anchor = 'Bottom, Right'; $lf.Controls.Add($b); $b }
+    $mk = { param($Text, $X, $W) $b = New-Object Windows.Forms.Button; $b.Text = $Text; $b.Location = New-Object Drawing.Point($X, $fy); $b.Size = New-Object Drawing.Size($W, 30); $b.Anchor = 'Bottom, Right'; $lf.Controls.Add($b); $b }
     $btnTick = & $mk 'Tick shown' 520 100
     $btnUntick = & $mk 'Untick shown' 626 100
     $btnSave = & $mk 'Save' 732 76; $btnSave.Tag = 'primary'
@@ -755,6 +799,7 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $btnClear.Add_Click({ $script:lw.Search.Text = ''; Update-ListView; $script:lw.Search.Focus() })
     $cmbKind.Add_SelectedIndexChanged({ if ($script:lw.Rows) { Update-ListView } })
     $cmbShow.Add_SelectedIndexChanged({ if ($script:lw.Rows) { Update-ListView } })
+    $cmbLater.Add_SelectedIndexChanged({ if ($script:lw.Rows) { Update-ListStatus } })
     $v.Add_ItemCheck({
         if ($script:lw.Busy) { return }
         $r = $script:lw.View.Items[$_.Index].Tag
@@ -768,7 +813,7 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     })
     $v.Add_ColumnClick({
         $lw = $script:lw; $c = $_.Column
-        $field = @('Game', 'Region', 'Type', $(if ($lw.Mode -eq 'missing') { 'Name' } else { 'Info' }))[$c]
+        $field = @('Game', 'Region', 'Type', $(if ($lw.Mode -eq 'skipped') { 'Info' } else { 'Name' }))[$c]
         $desc = $lw.SortCol -eq $c -and -not $lw.SortDesc
         $sorted = @($lw.Order | Sort-Object -Property @{ Expression = { ([string]$_.$field).ToUpperInvariant() }; Descending = $desc }, @{ Expression = { $_.Game.ToUpperInvariant() }; Descending = $false })
         $lw.Order = New-Object Collections.Generic.List[object]; foreach ($r in $sorted) { $lw.Order.Add($r) }
@@ -781,8 +826,10 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $btnSave.Add_Click({
         $lw = $script:lw; $newly = @(Get-ListChanges | Where-Object { $_.Checked }).Count
         if (-not (Save-ListChanges)) { return }
-        $what = if ($lw.Mode -eq 'missing') { 'marked X in the missing list' } else { 'on your exceptions list' }
-        $lw.Status.Text = "Saved: $(@($lw.Rows | Where-Object { $_.Checked }).Count) ticked, $what."; $lw.Status.ForeColor = $Theme.Good
+        $ticked = @($lw.Rows | Where-Object { $_.Checked }).Count
+        if ($lw.Mode -eq 'export') { $lw.Status.Text = $(if ($ticked -eq $lw.Rows.Count -and (Get-ListLaterOn)) { "Saved: all $ticked games are exported." } else { "Saved: $ticked of $($lw.Rows.Count) games go to the device." }) }
+        else { $lw.Status.Text = "Saved: $ticked ticked, $(if ($lw.Mode -eq 'missing') { 'marked X in the missing list' } else { 'on your exceptions list' })." }
+        $lw.Status.ForeColor = $Theme.Good
         if ($lw.Mode -eq 'missing' -and $newly -and -not ($script:runner -and $script:runner.Running) -and $txtAcq.Text.Trim()) {
             $a = [Windows.Forms.MessageBox]::Show("Add the games you ticked from your acquired folders now?`n`nOnly games whose files are there are added; the rest stay ticked for later.", $lw.M.Title, 'YesNo', 'Question')
             if ($a -eq 'Yes') { $lw.AddNow = $true; $lw.Form.Close() }
@@ -1093,6 +1140,7 @@ $btnAddAcq.Add_Click({ try {
     Start-Script 'Update-Collection.ps1' (@(Get-RunArgs) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
 $btnPickMissing.Add_Click({ Show-ListWindow 'missing' })
 $btnPickSkipped.Add_Click({ Show-ListWindow 'skipped' })
+$btnPickExport.Add_Click({ Show-ListWindow 'export' })
 $btnOpenLists.Add_Click({
     $t = $txtTarget.Text.Trim()
     $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'Open a missing-games list'; $d.Filter = 'Missing-games lists|_missing games.csv|All CSV files|*.csv'

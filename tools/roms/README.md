@@ -232,10 +232,31 @@ the scripts.
 | `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, PS1, PS2, PSP, SAT (Saturn), DC. Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast). |
 | `-NoHacks` | Leave out the `Hacks` folders. |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch). |
+| `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
 | `-Plan` | Show what would be copied, the space it needs and the space free. Copy nothing. |
 
 Export-Roms never deletes anything on the card, and checks for free space first.
+
+#### Picking the games for a device
+
+A full collection doesn't always fit on a handheld, and you may only want your
+favourites there. **Pick games...** on the Steps tab opens the
+[list window](#ticking-games-in-a-list) on a system's games, all ticked at
+first. Untick what should stay off the device, or clear the search and press
+**Untick shown** to start from nothing and tick only the ones you want.
+**Games added to the collection later** says whether new games go to the device
+too, or stay off until you tick them.
+
+- Your collection is not changed: the picks only decide what Export-Roms
+  copies, for every device, also as the Export step of a full run.
+- They are saved per system in its folder as `_export picks.csv` (one row per
+  game, `X` in **Export** to copy it; the `*` row is for games added later).
+  Ticking everything again (with new games going to the device) removes the
+  file, so the system exports in full again.
+- Unticking a game already on the card doesn't delete it there; Export-Roms
+  never deletes anything. Remove it from the card yourself.
+- `-AllGames` (Python: `--all-games`) ignores the picks for one export.
 
 #### Disc games on a device
 
@@ -339,8 +360,9 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   games left out for their kind, to pick exceptions.
 - **Regions**: tick and order the regions you want; the first is preferred.
 - **Steps**: build, homebrew, cover art, missing lists, export to a device
-  (Onion, Pocket, RetroArch, RetroPie, Batocera), database refresh, temporary
-  folder.
+  (Onion, Pocket, RetroArch, RetroPie, Batocera) with
+  **[Pick games...](#picking-the-games-for-a-device)** for what goes on it,
+  database refresh, temporary folder.
 - **Missing**: your acquired-games folder, **Add acquired games now** (a quick
   run that only adds them), progress per system since your first list, and
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
@@ -369,6 +391,7 @@ list to tick:
 
 | Opened with | Shows | A tick means |
 | --- | --- | --- |
+| **Pick games...** (Steps tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](#picking-the-games-for-a-device). |
 | **Choose games to add...** (Missing tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Missing tab, in your full sets), **Add acquired games now** adds it. After saving new ticks the window offers to run that straight away. |
 | **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`). Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 

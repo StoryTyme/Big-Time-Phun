@@ -691,6 +691,26 @@ function Import-AnyCsv ([string]$Path) {
     return @{ Rows = @(Import-Csv -LiteralPath $Path -Delimiter $delim -Encoding UTF8); Delimiter = $delim }
 }
 
+# "<system folder>\_export picks.csv": which games an export copies to a device (the window's Pick games...).
+# One row per game (its path in the folder, with /), Export = X to copy it; the row "*" is for games added
+# later. No file: every game. Returns a hashtable of lower-case path -> $true/$false, or $null.
+$ExportPicksFile = '_export picks.csv'
+function Read-ExportPicks ([string]$Folder) {
+    $path = Join-Path $Folder $ExportPicksFile
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $p = @{}
+    foreach ($r in (Import-AnyCsv $path).Rows) { if ($r.File) { $p[([string]$r.File).Replace('\', '/').Trim().ToLowerInvariant()] = ([string]$r.Export -match '^\s*x\s*$') } }
+    return $p
+}
+# True when a game (path relative to its system folder) is to be exported
+function Test-ExportPicked ($Picks, [string]$Rel) {
+    if ($null -eq $Picks) { return $true }
+    $k = $Rel.Replace('\', '/').ToLowerInvariant()
+    if ($Picks.ContainsKey($k)) { return $Picks[$k] }
+    if ($Picks.ContainsKey('*')) { return $Picks['*'] }
+    return $true
+}
+
 # No-Intro names of the rows marked acquired in a "_missing games.csv"
 function Get-AcquiredNames ([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return @() }

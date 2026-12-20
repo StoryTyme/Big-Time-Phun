@@ -15,7 +15,8 @@
         "_cover art report.csv";
       - "_cleanup report.csv", "_missing games.csv",
         "_missing games (skipped).csv" and the progress files
-        "_missing games history.csv" and "_acquired games.csv";
+        "_missing games history.csv" and "_acquired games.csv", and
+        "_export picks.csv" (the games you picked for exports);
 
     then removes folders left empty ("Hacks", "Cover Art", the system folder).
     Anything else (files you added yourself, folders of other tools) is left
@@ -76,7 +77,7 @@ if (-not (Test-Path -LiteralPath $Target)) { Write-Host "Nothing to wipe: $Targe
 
 function Join-Rel ([string]$A, [string]$B) { if ($A) { Join-Path $A $B } else { $B } }
 
-$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv'
+$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv'
 $delete = New-Object System.Collections.Generic.List[string]
 $systems = @()
 foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {

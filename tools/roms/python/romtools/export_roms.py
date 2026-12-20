@@ -30,6 +30,7 @@ import uuid
 import zipfile
 
 from . import common as C
+from . import picklists as P
 from .common import say, warn
 from .clean_roms import ext_of, leaf
 
@@ -218,6 +219,8 @@ def add_parser(sub):
     p.add_argument('--source', help='The collection (default: the usual one).')
     p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
+    p.add_argument('--all-games', action='store_true', help="Copy every game, also where a system's _export picks.csv (the games you picked "
+                   'in the window) leaves some out.')
     p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, RetroArch).')
     p.add_argument('--force', action='store_true', help='Copy everything again, even files already there.')
     p.add_argument('--plan', action='store_true', help='Only show what would be copied.')
@@ -266,6 +269,11 @@ def run(a):
             files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_')]
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]
+        picks = None if a.all_games else P.read_picks(src_dir)
+        if picks is not None:
+            before = len(files)
+            files = [f for f in files if P.picked(picks, os.path.relpath(f, src_dir))]
+            say(f"  {s['Name']}: {len(files)} of {before} games picked ({P.PICKS_FILE}; --all-games ignores it)")
         for f in files:
             rel = os.path.relpath(f, src_dir)
             size = os.path.getsize(f)
