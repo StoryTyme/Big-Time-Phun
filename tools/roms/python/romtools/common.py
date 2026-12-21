@@ -709,6 +709,92 @@ def to_key(title):
     return re.sub(r'[\W_]', '', t.replace('&', 'and')).lower()
 
 
+
+# ------------------------------------------------------------------ top games (experimental)
+# top-games writes one ranking per system to the folder in ROM_TOP_RANKS and runs the build steps with it: they then
+# keep only the best-rated games they find (top_pick). Without ROM_TOP_RANKS nothing changes.
+def top_key(title):
+    """to_key, with accents dropped (Pok\u00e9mon and Pokemon are the same game)."""
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(title or ''))
+    return to_key(''.join(ch for ch in t if not unicodedata.combining(ch)))
+
+
+_top_cache = {}
+
+
+def top_ranks(system):
+    """The ranking top-games wrote for a system: {'N': how many to keep, 'Keys': {title key: rank}, 'Sets': {set: rank}},
+    or None when this is not a top-games run."""
+    d = os.environ.get('ROM_TOP_RANKS')
+    if not d:
+        return None
+    if system not in _top_cache:
+        # "N<tab>how many", then "K<tab>title key<tab>rank" and "S<tab>arcade set<tab>rank" lines
+        t = {'N': 0, 'Keys': {}, 'Sets': {}}   # no ratings for this system: nothing is a top game
+        try:
+            with open(os.path.join(d, f'{system}.tsv'), encoding='utf-8') as f:
+                for line in f:
+                    p = line.rstrip('\r\n').split('\t')
+                    if p[0] == 'N':
+                        t['N'] = int(p[1])
+                    elif p[0] == 'K' and len(p) > 2:
+                        t['Keys'].setdefault(p[1], int(p[2]))
+                    elif p[0] == 'S' and len(p) > 2:
+                        t['Sets'].setdefault(p[1], int(p[2]))
+        except (OSError, ValueError):
+            pass
+        _top_cache[system] = t
+    return _top_cache[system]
+
+
+def top_rank(system, names):
+    """The best rank of a game known by these names (titles; 'set:<name>' for arcade sets), or None."""
+    t = top_ranks(system)
+    best = None
+    for n in names:
+        if not n:
+            continue
+        r = t['Sets'].get(n[4:].lower()) if n.startswith('set:') else t['Keys'].get(top_key(n))
+        if r is not None and (best is None or r < best):
+            best = r
+    return best
+
+
+def top_pick(system, items, names_of, drop):
+    """Keeps the N best-ranked items (a top-games run), dropping the others with the reason; returns the kept ones.
+    Outside a top-games run, returns the items unchanged."""
+    t = top_ranks(system)
+    if t is None:
+        return items
+    ranked = []
+    for it in items:
+        r = top_rank(system, names_of(it))
+        if r is None:
+            drop(it, 'not a top game (no rating found for it)')
+        else:
+            ranked.append((r, it))
+    ranked.sort(key=lambda x: x[0])
+    kept, used = [], set()
+    for r, it in ranked:
+        if r in used:
+            drop(it, f'another version of top game #{r} is kept')
+        elif len(kept) >= t['N']:
+            drop(it, f"not in the top {t['N']} (rated #{r})")
+        else:
+            used.add(r)
+            kept.append(it)
+    try:   # what was kept: "rank<tab>a name" lines, for top-games' list
+        with open(os.path.join(os.environ['ROM_TOP_RANKS'], f'{system}.picked.tsv'), 'w', encoding='utf-8', newline='\n') as f:
+            ids = {id(x) for x in kept}
+            for r, it in ranked:
+                if id(it) in ids:
+                    n = re.sub(r'[\t\r\n]', ' ', next((n for n in names_of(it) if n), ''))
+                    f.write(f'{r}\t{n}\n')
+    except OSError:
+        pass
+    return kept
+
 # ------------------------------------------------------------------ regions
 PAL_COUNTRIES = ('Europe|Australia|Germany|France|Spain|Italy|UK|United Kingdom|Sweden|Netherlands|Scandinavia|Denmark|Finland|'
                  'Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand|Russia')

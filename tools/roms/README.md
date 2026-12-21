@@ -42,6 +42,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
+| `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
 
@@ -560,6 +561,10 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   run that only adds them), progress per system since your first list, and
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
+- **Top games** (*experimental, needs internet*): a separate collection of
+  only the best-rated games of each system, in a folder you don't mind having
+  cleared and rebuilt. **Rating keys...** explains the optional free keys (with
+  links) and saves them. See [Top games (experimental)](#top-games-experimental).
 - **Log**: the output of the run, with the exact command at the top.
 
 While something runs, a bar and the line under the buttons show the elapsed
@@ -632,6 +637,9 @@ carts) are kept only when No-Intro knows them by checksum.
 The recorded folders are in `sources.txt` (personal); `-Forget` removes them.
 
 ## Without internet
+
+**Top games (experimental) is the exception:** it needs internet for its
+ratings and has no offline copy. See [Top games (experimental)](#top-games-experimental).
 
 The scripts download their game databases (No-Intro, Redump, genres) and
 refresh them every 30 days. A copy ships with the tools in `dat-seed`, so a
@@ -864,6 +872,129 @@ then says how far you've come, e.g. *+13 games since your first list on
 2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
 2026-12-12*. The **Missing** tab shows the same for every system, so you can
 pick up where you left off.
+## Top games (experimental)
+
+> **Experimental. Needs internet.** Use it **only on a folder you don't mind
+> having cleared completely and built again**: never your main collection, not a
+> micro SD card you play from, and not a collection you have put work into.
+> Every top-games build deletes what the previous one wrote in its folder.
+
+Top games builds a separate collection of only the best-rated games of each
+system, from the sets you already have. It never downloads games; it downloads
+*ratings*.
+
+**In the window:** the **Top games** tab. Choose a new or empty folder, pick
+how many games of each system (25, 50, 100, 250 or 500; the tab shows how many
+rated games each ticked system has), whether your rules apply, and press
+**Plan top games** (changes nothing) or **Build top games**. The systems are
+the ones ticked on the **Collection** tab.
+
+**On the command line:**
+
+```powershell
+.\Get-TopGames.ps1 -Target "C:\Top games" -Top 50 -DropAll -Plan    # rankings and what would be kept
+.\Get-TopGames.ps1 -Target "C:\Top games" -Top 50 -DropAll          # build
+.\Get-TopGames.ps1 -KeysHelp                                        # how to get the optional keys
+```
+
+```sh
+py romtools.py top-games --target "C:\Top games" --top 50 --drop-all --plan
+py romtools.py top-games --target "C:\Top games" --top 50 --drop-all
+py romtools.py top-games --keys-help
+```
+
+`--top` takes any number; when a system has fewer rated games than that, it
+says so and keeps every rated game you have.
+
+**How games are ranked.**
+
+- **Where the ratings come from:**
+  - [LaunchBox Games Database](https://gamesdb.launchbox-app.com) community
+    ratings: always used, no key needed. It's a download of about 110 MB,
+    refreshed every `-MaxAgeDays`.
+  - [IGDB](https://www.igdb.com) critic and user ratings, and
+    [RAWG](https://rawg.io) user ratings: used too when you have added their
+    free keys.
+- **Votes count:** a rating is weighed by how many people gave it. A game
+  rated 5 stars by ten people doesn't beat a classic rated 4.7 by a thousand.
+  Where several sources rate a game, their votes are pooled.
+- **Which version:** the usual rules choose it (your region order, plain
+  names, zipped). Then the best-rated *N* games of each system **that you
+  have** are kept.
+
+**Your rules.** By default the rule switches you give apply. For example,
+`-DropAll` leaves out a top-rated puzzle game such as Tetris. `-IgnoreRules`
+(window: untick **Apply my rules**) lets the ratings alone decide.
+
+Hacks are left out unless you add `-IncludeHacks`. Even then, a hack only
+counts when it is rated under its own name.
+
+**What you get.** One folder per system, as in your main collection, with
+cover art and a `_cleanup report.csv`. You can export it to a device with
+`Export-Roms.ps1 -Source <folder>`.
+
+Each system folder also gets `_top games.csv`. It lists the ranking down to
+the last game kept, with each source's rating and number of votes, and what
+became of each game:
+
+- in the collection (the file name);
+- not in your sets;
+- left out by a rule (which one);
+- in your sets, not kept (another version, or below the cut).
+
+The best-rated games you don't have are a good shopping list.
+
+**The folder.** It must be new, empty, or one top-games made before, which is
+marked by `_top games collection.txt`. That file lists what the build wrote,
+and the next build deletes exactly that first. Top games refuses:
+
+- your main collection, a folder inside it, or a folder that holds it;
+- a whole drive (`E:\`);
+- any other folder that already has files in it.
+
+### Rating keys (optional)
+
+Nothing stops without them; a run says which sources it used. Both are free.
+
+- **IGDB** (run by Twitch):
+  1. Sign in at [dev.twitch.tv](https://dev.twitch.tv/login). Twitch asks you
+     to turn on two-factor authentication first.
+  2. In [your applications](https://dev.twitch.tv/console/apps), press
+     **Register Your Application**: any name, OAuth Redirect URL
+     `http://localhost`, category *Application Integration*, client type
+     *Confidential*.
+  3. Open the app (**Manage**). Copy the **Client ID**, then press **New
+     Secret** and copy the **Client Secret**.
+  4. More help: [IGDB: getting started](https://api-docs.igdb.com/#account-creation).
+- **RAWG:**
+  1. Make an account at [rawg.io](https://rawg.io/signup).
+  2. Press **Get API Key** on the [API page](https://rawg.io/apidocs).
+
+Where to put them: in the window's **Top games** tab, **Rating keys...** (it
+has the same steps and links). Or set them as user environment variables:
+
+```powershell
+setx IGDB_CLIENT_ID "your client id"
+setx IGDB_CLIENT_SECRET "your client secret"
+setx RAWG_API_KEY "your key"
+```
+
+(Linux / macOS: `export` the same names in your shell profile.) They are your
+own: never put them in the tools folder or share them.
+
+| Option (PowerShell / Python) | What it does |
+|---|---|
+| `-Target` / `--target` | The folder for the top games (see above). The window remembers its choice. |
+| `-Top` / `--top` | How many games of each system. Default 50. |
+| `-Only` / `--only` | These systems only. |
+| `-Plan` / `--plan` | Show the rankings and what would be kept; write nothing in the folder (the plans go to `reports\top games plan`). |
+| `-IgnoreRules` / `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |
+| `-IncludeHacks` / `--include-hacks` | Hacks rated under their own name can make the list. |
+| `-NoArt` / `--no-art` | No cover art. |
+| `-KeysHelp` / `--keys-help` | How to get the keys, and where to put them. |
+
+It also takes the usual rule, region and database switches.
+
 ## Fingerprints: faster repeat runs
 
 Games are identified by their contents, and a zip lists the checksum of each

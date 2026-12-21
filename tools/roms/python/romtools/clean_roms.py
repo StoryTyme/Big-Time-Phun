@@ -1073,6 +1073,16 @@ class Run:
                     left.append(item)
             plan = left
 
+        # A top-games run (experimental): only the best-rated games are kept. A hack is known only by its own name.
+        def top_names(item):
+            c = item['C']
+            if item['Hack']:
+                h = c['Good']['HackName']
+                return [f"{c['Title']}: {h}", f"{c['Title']} {h}"] if h else []
+            return [c['Title'], c['Good']['Title'] if c.get('Good') else '',
+                    re.sub(r'\s*\(.*$', '', c['Match']['Name']) if c['Match'] else '']
+        plan = C.top_pick(system['Name'], plan, top_names, lambda item, why: drop(item['C'], why))
+
         # Names
         taken = set()
         for item in sorted(plan, key=lambda i: (i['C']['Rank'], sort_key(i['C']['Source']))):

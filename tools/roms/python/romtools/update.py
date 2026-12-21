@@ -48,6 +48,27 @@ def accepted_options(command):
     return set(sp._option_string_actions) if sp else set()
 
 
+def rule_switches(a, order, categories=True):
+    """The rule and database switches every step is given (the ones it takes). categories=False leaves out the
+    category, multi-pack and exception rules (top-games --ignore-rules)."""
+    common = []
+    if categories:
+        for c in C.CATEGORIES:
+            if getattr(a, f'drop_{c.lower()}'):
+                common.append(f'--drop-{c.lower()}')
+        if a.drop_all:
+            common.append('--drop-all')
+        if a.drop_multipacks:
+            common.append('--drop-multipacks')
+        common += ['--keep-title-file', C.O.keep_title_file]
+    common += ['--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days),
+               '--extra-dat-file', C.O.extra_dat_file, '--region-order', ','.join(order)]
+    for flag in ('drop_hacks', 'drop_translations', 'drop_prototypes', 'drop_unlicensed', 'drop_homebrew', 'no_zip'):
+        if getattr(a, flag, False):
+            common.append('--' + flag.replace('_', '-'))
+    return common
+
+
 def update_tools():
     """git pull in the folder these tools were opened from. Never fatal."""
     say('\n##### Checking for updates')
@@ -206,20 +227,7 @@ def run(a):
             raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(ALL)}")
     selected = [s for s in ALL if s in only] if only else ALL
 
-    common = []
-    for c in C.CATEGORIES:
-        if getattr(a, f'drop_{c.lower()}'):
-            common.append(f'--drop-{c.lower()}')
-    if a.drop_all:
-        common.append('--drop-all')
-    if a.drop_multipacks:
-        common.append('--drop-multipacks')
-    common += ['--keep-title-file', C.O.keep_title_file, '--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days),
-               '--extra-dat-file', C.O.extra_dat_file, '--region-order', ','.join(order)]
-    for flag in ('drop_hacks', 'drop_translations', 'drop_prototypes', 'drop_unlicensed', 'drop_homebrew', 'no_zip'):
-        if getattr(a, flag):
-            common.append('--' + flag.replace('_', '-'))
-    steps = Steps(common, a.refresh_dats)
+    steps = Steps(rule_switches(a, order), a.refresh_dats)
     plan = ['--plan'] if a.plan else []
     prune = ['--delete-left-out'] if a.delete_left_out else []
 

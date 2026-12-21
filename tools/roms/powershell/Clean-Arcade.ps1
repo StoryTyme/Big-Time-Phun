@@ -43,6 +43,9 @@
     and -DropHomebrew leave out those versions; the -Drop<category> switches and -DropAll work as
     in Clean-Roms.ps1.
 
+.PARAMETER ReportDir
+    Where to write the plan reports. Default: tools\roms\reports.
+
 .EXAMPLE
     .\Clean-Arcade.ps1 -DropAll
     .\Clean-Arcade.ps1 -Mode Copy -DropAll
@@ -56,7 +59,7 @@ param(
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
-    [string[]]$ExtraDat = @(), [string]$ExtraDatFile
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -73,7 +76,7 @@ $MamePath = 'metadata/mame2003-plus.xml'
 $CatverUrl = "https://raw.githubusercontent.com/$MameRepo/master/metadata/catver.ini"
 $FbneoUrl = 'https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML,%20Arcade%20only).dat'
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
-$ReportDir = Join-Path $ToolsRoot 'reports'
+$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
 
 # catver.ini genres -> the rule categories (by the genre names $Categories knows)
 $GenreMap = @(
@@ -538,7 +541,7 @@ function Select-Game ($Members, $Dbs, $Catver, $Genres) {
     $srcs = [string[]]@($best.Own | ForEach-Object { [ArcadeTool]::Find($_.Crc, $_.Size)[0] } | Select-Object -Unique)
     [Array]::Sort($srcs, [StringComparer]::Ordinal)
     $row.Sources = $srcs -join '; '
-    $row._game = $g; $row._own = $best.Own
+    $row._game = $g; $row._own = $best.Own; $row._bios = $best.Bios
     if ($best.Bios) { $script:BiosNeeded[$g.Emu][$best.Bios.Name] = $best.Bios }
     if ($g.Emu -eq 'MAME' -and $g.SampleOf) { $script:SamplesNeeded[$g.SampleOf.ToLower()] = $true }
 }
@@ -629,6 +632,19 @@ foreach ($grp in $groups.Values) {
     $sorted[$min] = $grp
 }
 foreach ($grp in $sorted.Values) { Select-Game $grp.ToArray() $dbs $catver $genres }
+# A top-games run (experimental): only the best-rated games are kept; BIOS sets and samples only for those
+if ($null -ne (Get-TopRanks 'ARCADE')) {
+    $topKept = Select-TopGames 'ARCADE' @($Rows | Where-Object { $_.Action -eq 'kept' -and $null -ne $_._game }) {
+        param($r) "set:$($r._game.Name)"; $(if ($r._game.CloneOf) { "set:$($r._game.CloneOf)" } else { '' }); $r.Game
+    } { param($r, $why) $r.Action = 'left out'; $r.Reason = $why; $r.Output = ''; $r.Sources = ''; $r.Emulator = ''; $r.Set = ''; $r._game = $null }
+    $BiosNeeded = @{ FBNeo = @{}; MAME = @{} }
+    $SamplesNeeded = @{}
+    foreach ($r in $topKept) {
+        $g = $r._game
+        if ($r._bios) { $BiosNeeded[$g.Emu][$r._bios.Name] = $r._bios }
+        if ($g.Emu -eq 'MAME' -and $g.SampleOf) { $SamplesNeeded[$g.SampleOf.ToLower()] = $true }
+    }
+}
 
 $kept = @($Rows | Where-Object { $_.Action -eq 'kept' })
 foreach ($emu in 'FBNeo', 'MAME') {

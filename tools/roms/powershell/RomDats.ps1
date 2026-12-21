@@ -419,6 +419,142 @@ function ConvertTo-Key ([string]$Title) {
     return (($t -replace '&', 'and' -replace '[^\p{L}\p{N}]', '').ToLowerInvariant())
 }
 
+# ------------------------------------------------------------------ top games (experimental)
+# Top games: where each system's games are in each ratings source: LaunchBox platforms, IGDB platform ids, RAWG platform names
+$TopSources = [ordered]@{
+    NES = @(@('Nintendo Entertainment System'), @(18), @('NES'))
+    SNES = @(@('Super Nintendo Entertainment System'), @(19), @('SNES'))
+    GB = @(@('Nintendo Game Boy'), @(33), @('Game Boy'))
+    GBC = @(@('Nintendo Game Boy Color'), @(22), @('Game Boy Color'))
+    GBA = @(@('Nintendo Game Boy Advance'), @(24), @('Game Boy Advance'))
+    MD = @(@('Sega Genesis', 'Sega 32X'), @(29, 30), @('Genesis', 'SEGA 32X'))
+    N64 = @(@('Nintendo 64'), @(4), @('Nintendo 64'))
+    PCE = @(@('NEC TurboGrafx-16', 'PC Engine SuperGrafx'), @(86, 128), @())
+    WSC = @(@('WonderSwan Color', 'WonderSwan'), @(123, 57), @())
+    NDS = @(@('Nintendo DS'), @(20), @('Nintendo DS'))
+    LYNX = @(@('Atari Lynx'), @(61), @('Atari Lynx'))
+    A2600 = @(@('Atari 2600'), @(59), @('Atari 2600'))
+    GG = @(@('Sega Game Gear'), @(35), @('Game Gear'))
+    C64 = @(@('Commodore 64'), @(15), @())
+    VB = @(@('Nintendo Virtual Boy'), @(87), @())
+    NGP = @(@('SNK Neo Geo Pocket Color', 'SNK Neo Geo Pocket'), @(120, 119), @())
+    PS1 = @(@('Sony Playstation'), @(7), @('PlayStation'))
+    PS2 = @(@('Sony Playstation 2'), @(8), @('PlayStation 2'))
+    PSP = @(@('Sony PSP'), @(38), @('PSP'))
+    SAT = @(@('Sega Saturn'), @(32), @('SEGA Saturn'))
+    DC = @(@('Sega Dreamcast'), @(23), @('Dreamcast'))
+    PCECD = @(@('NEC TurboGrafx-CD'), @(150), @())
+    ARCADE = @(@('Arcade'), @(52), @())
+}
+
+# How many games LaunchBox rates for each system (for the window), from Get-TopGames' ratings file: a hashtable, $null
+# before the first download, or $false with -CachedOnly when they have not been counted yet. Counting takes a few
+# seconds, once per download: the counts are kept next to the ratings.
+$script:TopCountsCache = $null
+function Get-TopRatedCounts ([switch]$IncludeHacks, [switch]$CachedOnly) {
+    $p = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-ratings-3.tsv'
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    $stamp = "$((Get-Item -LiteralPath $p).LastWriteTimeUtc.Ticks)"
+    $side = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-counts-3.tsv'
+    $col = if ($IncludeHacks) { 2 } else { 1 }
+    if (-not $script:TopCountsCache -or $script:TopCountsCache.Stamp -ne $stamp) {
+        $script:TopCountsCache = $null
+        if (Test-Path -LiteralPath $side) {
+            $lines = [IO.File]::ReadAllLines($side)
+            if ($lines.Count -and $lines[0] -eq $stamp) {
+                $c = @{ Stamp = $stamp; Rows = @{} }
+                foreach ($l in $lines[1..($lines.Count - 1)]) { $f = $l.Split("`t"); if ($f.Count -ge 3) { $c.Rows[$f[0]] = @(0, [int]$f[1], [int]$f[2]) } }
+                $script:TopCountsCache = $c
+            }
+        }
+    }
+    if (-not $script:TopCountsCache) {
+        if ($CachedOnly) { return $false }
+        $plain = @{}; $hacks = @{}
+        foreach ($line in [IO.File]::ReadAllLines($p, [Text.Encoding]::UTF8)) {
+            if (-not $line.StartsWith("G`t")) { continue }
+            $f = $line.Split("`t")
+            if ($f[5] -eq 'DLC') { continue }
+            $k = ConvertTo-TopKey $f[2]
+            if (-not $hacks.ContainsKey($f[1])) { $hacks[$f[1]] = New-Object System.Collections.Generic.HashSet[string]; $plain[$f[1]] = New-Object System.Collections.Generic.HashSet[string] }
+            [void]$hacks[$f[1]].Add($k)
+            if ($f[5] -ne 'ROM Hack') { [void]$plain[$f[1]].Add($k) }
+        }
+        $c = @{ Stamp = $stamp; Rows = @{} }; $out = New-Object System.Collections.Generic.List[string]; $out.Add($stamp)
+        foreach ($s in $TopSources.Keys) {
+            $a = New-Object System.Collections.Generic.HashSet[string]; $b = New-Object System.Collections.Generic.HashSet[string]
+            foreach ($pl in $TopSources[$s][0]) { if ($plain.ContainsKey($pl)) { $a.UnionWith($plain[$pl]); $b.UnionWith($hacks[$pl]) } }
+            $c.Rows[$s] = @(0, $a.Count, $b.Count); $out.Add("$s`t$($a.Count)`t$($b.Count)")
+        }
+        try { [IO.File]::WriteAllLines($side, [string[]]$out) } catch { }
+        $script:TopCountsCache = $c
+    }
+    $r = @{}
+    foreach ($s in $script:TopCountsCache.Rows.Keys) { $r[$s] = $script:TopCountsCache.Rows[$s][$col] }
+    return $r
+}
+
+# Get-TopGames.ps1 writes one ranking per system to the folder in ROM_TOP_RANKS and runs the build scripts with it:
+# they then keep only the best-rated games they find (Select-TopGames). Without ROM_TOP_RANKS nothing changes.
+# A ranking file: "N<tab>how many", then "K<tab>title key<tab>rank" and "S<tab>arcade set<tab>rank" lines.
+function ConvertTo-TopKey ([string]$Title) {
+    # ConvertTo-Key, with accents dropped (Pokemon with or without its accent is the same game)
+    $n = "$Title".Normalize([Text.NormalizationForm]::FormKD)
+    $sb = New-Object Text.StringBuilder
+    foreach ($ch in $n.ToCharArray()) { if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne 'NonSpacingMark') { [void]$sb.Append($ch) } }
+    return (ConvertTo-Key $sb.ToString())
+}
+$script:TopCache = @{}
+function Get-TopRanks ([string]$System) {
+    if (-not $env:ROM_TOP_RANKS) { return $null }
+    if (-not $script:TopCache.ContainsKey($System)) {
+        $t = @{ N = 0; Keys = @{}; Sets = @{} }
+        $p = Join-Path $env:ROM_TOP_RANKS "$System.tsv"
+        if (Test-Path -LiteralPath $p) {   # no file: no ratings for this system, so nothing is a top game
+            foreach ($line in [IO.File]::ReadAllLines($p, [Text.Encoding]::UTF8)) {
+                $f = $line.Split("`t")
+                if ($f[0] -eq 'N') { $t.N = [int]$f[1] }
+                elseif ($f[0] -eq 'K' -and -not $t.Keys.ContainsKey($f[1])) { $t.Keys[$f[1]] = [int]$f[2] }
+                elseif ($f[0] -eq 'S' -and -not $t.Sets.ContainsKey($f[1])) { $t.Sets[$f[1]] = [int]$f[2] }
+            }
+        }
+        $script:TopCache[$System] = $t
+    }
+    return $script:TopCache[$System]
+}
+# The best rank of a game known by these names (titles; 'set:<name>' for arcade sets), or $null
+function Get-TopRank ([string]$System, [string[]]$Names) {
+    $t = Get-TopRanks $System; $best = $null
+    foreach ($n in $Names) {
+        if (-not $n) { continue }
+        $r = $null
+        if ($n.StartsWith('set:')) { $k = $n.Substring(4).ToLowerInvariant(); if ($t.Sets.ContainsKey($k)) { $r = $t.Sets[$k] } }
+        else { $k = ConvertTo-TopKey $n; if ($k -and $t.Keys.ContainsKey($k)) { $r = $t.Keys[$k] } }
+        if ($null -ne $r -and ($null -eq $best -or $r -lt $best)) { $best = $r }
+    }
+    return $best
+}
+# Keeps the N best-ranked items (a top-games run), dropping the others with the reason (& $Drop item why); returns
+# the kept ones. Outside a top-games run, returns the items unchanged. Writes "<System>.picked.tsv" (rank, a name).
+# (unusual variable names: the callbacks run inside this function and see its variables)
+function Select-TopGames ([string]$TopSystem, $TopItems, [scriptblock]$TopNamesOf, [scriptblock]$TopOnDrop) {
+    $topT = Get-TopRanks $TopSystem
+    if ($null -eq $topT) { return ,@($TopItems) }
+    $topRanked = New-Object System.Collections.Generic.List[object]
+    foreach ($topIt in @($TopItems)) {
+        $topR = Get-TopRank $TopSystem @(& $TopNamesOf $topIt)
+        if ($null -eq $topR) { & $TopOnDrop $topIt 'not a top game (no rating found for it)' } else { $topRanked.Add(@{ R = $topR; I = $topIt; N = $topRanked.Count }) }
+    }
+    $topKept = New-Object System.Collections.Generic.List[object]; $topUsed = @{}; $topPicked = New-Object System.Collections.Generic.List[string]
+    foreach ($topX in @($topRanked | Sort-Object { $_.R }, { $_.N })) {
+        if ($topUsed.ContainsKey($topX.R)) { & $TopOnDrop $topX.I "another version of top game #$($topX.R) is kept" }
+        elseif ($topKept.Count -ge $topT.N) { & $TopOnDrop $topX.I "not in the top $($topT.N) (rated #$($topX.R))" }
+        else { $topUsed[$topX.R] = $true; $topKept.Add($topX.I); $topPicked.Add("$($topX.R)`t$(@(& $TopNamesOf $topX.I | Where-Object { $_ })[0])") }
+    }
+    try { [IO.File]::WriteAllLines((Join-Path $env:ROM_TOP_RANKS "$TopSystem.picked.tsv"), [string[]]$topPicked, (New-Object Text.UTF8Encoding $false)) } catch { }
+    return ,$topKept.ToArray()
+}
+
 # Kinds of game a script leaves out only when given -Drop<Name> (or -DropAll).
 # Keep: titles kept even then (more exceptions, for every kind, in $NotBoardWords).
 # Genres are libretro-database names. Title words are only used for games that

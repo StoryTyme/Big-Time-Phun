@@ -126,6 +126,7 @@ section.
 | `free-homebrew` | `Get-FreeHomebrew.ps1` |
 | `cover-art` | `Get-CoverArt.ps1` |
 | `export` | `Export-Roms.ps1` |
+| `top-games` (experimental, needs internet: see the main README's [Top games](../README.md#top-games-experimental)) | `Get-TopGames.ps1` |
 | `wipe` | `Remove-Collection.ps1` |
 | `dat-seed` | `Update-DatSeed.ps1` |
 

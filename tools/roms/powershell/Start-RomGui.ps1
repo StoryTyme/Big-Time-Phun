@@ -449,6 +449,195 @@ function Update-MissingProgress {
     $txtProgress.Text = $lines -join "`r`n"
 }
 
+# ---- Top games tab (experimental): a separate collection of the best-rated games, by Get-TopGames.ps1
+$pgTop = New-Tab 'Top games'
+$lblTopHead = Add-Label $pgTop 'Top games  (EXPERIMENTAL, needs internet)' 8 8 -Bold
+$l = Add-Label $pgTop ("Builds a separate collection of only the best-rated games of each system ticked on the Collection tab, from your sets. " +
+    "Use it ONLY on a folder you don't mind having cleared completely and built again: never your main collection, a micro SD card you use, " +
+    "or a collection you've put work into. Every build deletes what the last one wrote.") 8 30 530; $l.Height = 64
+Add-Label $pgTop 'Folder for the top games' 8 100 -Bold | Out-Null
+$txtTop = New-Object Windows.Forms.TextBox; $txtTop.Location = New-Object Drawing.Point(8, 120); $txtTop.Size = New-Object Drawing.Size(420, 23); $txtTop.Text = Get-Setting 'TopTarget' ''; $pgTop.Controls.Add($txtTop)
+$btnTopBrowse = Add-Button $pgTop 'Browse...' 436 118
+$lblTopTarget = Add-Label $pgTop '' 8 148 530; $lblTopTarget.Height = 34
+Add-Label $pgTop 'How many games of each system' 8 184 -Bold | Out-Null
+$topRadios = [ordered]@{}
+$savedTop = [int](Get-Setting 'TopSize' 50)
+$i = 0
+foreach ($n in 25, 50, 100, 250, 500) {
+    $r = New-Object Windows.Forms.RadioButton; $r.Text = "Top $n"; $r.Tag = $n; $r.Location = New-Object Drawing.Point((8 + 92 * $i), 204); $r.Size = New-Object Drawing.Size(88, 22)
+    $r.Checked = ($n -eq $savedTop); $pgTop.Controls.Add($r); $topRadios["$n"] = $r; $i++
+}
+if (-not @($topRadios.Values | Where-Object { $_.Checked }).Count) { $topRadios['50'].Checked = $true }
+$lblTopKnown = Add-Label $pgTop '' 8 230 530; $lblTopKnown.Height = 54
+$chkTopRules = Add-Check $pgTop 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide' 8 288 ([bool](Get-Setting 'TopRules' $true)) 'Off: -IgnoreRules. The best-rated games are kept whatever their kind (sports, puzzle...).' 530
+$chkTopHacks = Add-Check $pgTop 'Include hacks (only those rated under their own name)' 8 310 ([bool](Get-Setting 'TopHacks' $false)) '-IncludeHacks' 530
+Add-Label $pgTop 'Rating sources' 8 340 -Bold | Out-Null
+$lblTopKeys = Add-Label $pgTop '' 8 360 420; $lblTopKeys.Height = 34
+$btnTopKeys = Add-Button $pgTop 'Rating keys...' 436 358 100
+$tips.SetToolTip($btnTopKeys, 'How to get the optional IGDB and RAWG keys (free), and where to put them.')
+$btnTopPlan = Add-Button $pgTop 'Plan top games' 8 400 130 30
+$tips.SetToolTip($btnTopPlan, 'The rankings, and what would be kept: nothing is written in the folder.')
+$btnTopRun = Add-Button $pgTop 'Build top games' 146 400 140 30; $btnTopRun.Tag = 'primary'
+$btnTopOpen = Add-Button $pgTop 'Open folder' 294 400 110 30
+
+function Get-TopSize { foreach ($n in $topRadios.Keys) { if ($topRadios[$n].Checked) { return [int]$n } }; return 50 }
+function Get-SavedKey ([string]$Name) { $v = [Environment]::GetEnvironmentVariable($Name); if (-not $v) { $v = [Environment]::GetEnvironmentVariable($Name, 'User') }; "$v".Trim() }
+function Test-UnderFolder ([string]$Path, [string]$Root) {
+    if (-not $Path -or -not $Root) { return $false }
+    try { $p = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/'); $r = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/') } catch { return $false }
+    return ($p -ieq $r -or $p.StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase))
+}
+# Why the folder can't hold the top games, or ''
+function Get-TopProblem ([string]$T) {
+    if (-not $T) { return 'Choose a new or empty folder for the top games (Browse...).' }
+    try { $root = Test-DriveRoot $T } catch { return "This is not a folder path: $T" }
+    if ($root) { return "A whole drive can't be used: choose a new folder on it, such as $(Join-Path ($T.TrimEnd('\', '/') + '\') 'Top games')." }
+    $main = $txtTarget.Text.Trim()
+    if ($main -and -not (Test-DriveRoot $main) -and ((Test-UnderFolder $T $main) -or (Test-UnderFolder $main $T))) {
+        return 'This is (or is inside, or holds) your main collection (Collection tab). The top games need a folder of their own.'
+    }
+    if ((Test-Path -LiteralPath $T -PathType Container) -and @(Get-ChildItem -LiteralPath $T -Force | Select-Object -First 1).Count -and
+        -not (Test-Path -LiteralPath (Join-Path $T '_top games collection.txt'))) {
+        return 'This folder is not empty and was not made by top games: choose a new or empty one (it is cleared on every build).'
+    }
+    return ''
+}
+function Update-TopInfo {
+    $t = $txtTop.Text.Trim()
+    $why = Get-TopProblem $t
+    if ($why) { $lblTopTarget.Text = $why; $lblTopTarget.ForeColor = $Theme.Danger }
+    else {
+        $made = Test-Path -LiteralPath (Join-Path $t '_top games collection.txt')
+        $where = try { " On $(Get-DriveText $t)." } catch { '' }
+        $lblTopTarget.Text = $(if ($made) { 'Made by top games before: the next build clears it first.' } else { 'New or empty: the top games will be built here.' }) + $where
+        $lblTopTarget.ForeColor = if ($made) { $Theme.Info } else { $Theme.Good }
+    }
+    if (-not $script:Busy) { foreach ($b in $btnTopPlan, $btnTopRun) { Set-ButtonOn $b (-not $why) } }
+    # counting takes a few seconds once per ratings download: only when the tab is shown
+    $counts = try { Get-TopRatedCounts -IncludeHacks:$chkTopHacks.Checked -CachedOnly } catch { $null }
+    if ($counts -is [bool] -and $tabs.SelectedTab -eq $pgTop) {
+        $lblTopKnown.Text = 'Counting the rated games of each system (once per ratings download)...'; $lblTopKnown.Refresh()
+        $form.Cursor = 'WaitCursor'
+        try { $counts = Get-TopRatedCounts -IncludeHacks:$chkTopHacks.Checked } catch { $counts = $null } finally { $form.Cursor = 'Default' }
+    }
+    $n = Get-TopSize
+    if ($counts -is [bool]) { $lblTopKnown.Text = 'How many rated games each system has shows here.' }
+    elseif ($null -eq $counts) { $lblTopKnown.Text = 'How many rated games each system has shows here after the first plan or build (the ratings download is about 110 MB).' }
+    else {
+        $sys = @(Get-SelectedSystems)
+        $parts = @($sys | ForEach-Object { "$_ $(([int]$counts[$_]).ToString('N0', [Globalization.CultureInfo]::InvariantCulture))" })
+        $few = @($sys | Where-Object { [int]$counts[$_] -lt $n })
+        $lblTopKnown.Text = 'Rated games known (LaunchBox): ' + ($parts -join ', ') + '.' + $(if ($few.Count) { " Fewer than ${n}: $($few -join ', ') (all the rated ones you have are kept)." } else { '' })
+    }
+    $lblTopKnown.ForeColor = $Theme.Muted
+    $lblTopKeys.Text = 'LaunchBox Games Database: always (no key).  IGDB: ' + $(if ((Get-SavedKey 'IGDB_CLIENT_ID') -and (Get-SavedKey 'IGDB_CLIENT_SECRET')) { 'key set' } else { 'no key' }) +
+                       '.  RAWG: ' + $(if (Get-SavedKey 'RAWG_API_KEY') { 'key set' } else { 'no key' }) + '.  Keys are optional and free.'
+}
+function Get-TopArgs ([switch]$Plan) {
+    $t = $txtTop.Text.Trim()
+    $why = Get-TopProblem $t; if ($why) { throw $why }
+    $sys = @(Get-SelectedSystems); if (-not $sys.Count) { throw 'Tick at least one system (Collection tab).' }
+    $a = New-Object System.Collections.Generic.List[string]
+    $a.Add('-Target'); $a.Add($t); $a.Add('-Top'); $a.Add("$(Get-TopSize)")
+    if ($sys.Count -lt $SystemList.Count) { $a.Add('-Only'); $a.Add($sys -join ',') }
+    if ($Plan) { $a.Add('-Plan') }
+    if ($chkTopRules.Checked) {
+        if (@($catChecks.Values | Where-Object { -not $_.Checked }).Count -eq 0) { $a.Add('-DropAll') }
+        else { foreach ($k in $catChecks.Keys) { if ($catChecks[$k].Checked) { $a.Add("-$k") } } }
+        if ($txtKeep.Text.Trim()) { $a.Add('-KeepTitle'); $a.Add($txtKeep.Text.Trim()) }
+    } else { $a.Add('-IgnoreRules') }
+    foreach ($k in $otherChecks.Keys) { if ($otherChecks[$k].Checked -and $k -ne 'DropHacks') { $a.Add("-$k") } }
+    if ($chkTopHacks.Checked) { $a.Add('-IncludeHacks') }
+    if ($chkNoZip.Checked) { $a.Add('-NoZip') }
+    if ($txtWork.Text.Trim()) { $a.Add('-Workspace'); $a.Add($txtWork.Text.Trim()) }
+    $order = @(Get-RegionOrder); if (-not $order.Count) { throw 'Tick at least one region (Regions tab).' }
+    $a.Add('-RegionOrder'); $a.Add($order -join ',')
+    return , $a.ToArray()
+}
+function Start-TopGames ([switch]$Plan) {
+    try { $a = Get-TopArgs -Plan:$Plan } catch { [void][Windows.Forms.MessageBox]::Show($form, $_.Exception.Message, 'Top games'); return }
+    if (-not $Plan) {
+        $msg = "Build the top $(Get-TopSize) games of each system in`n`n$($txtTop.Text.Trim())`n`nEverything the last top-games build wrote there is deleted first. " +
+               "This is an experimental feature: use a folder you don't mind clearing."
+        if ([Windows.Forms.MessageBox]::Show($form, $msg, 'Build top games (experimental)', 'OKCancel', 'Warning') -ne 'OK') { return }
+    }
+    Start-Script 'Get-TopGames.ps1' $a $(if ($Plan) { 'Plan top games' } else { 'Build top games' })
+}
+
+# How to get the IGDB and RAWG keys (links), and boxes to save them as user environment variables
+function Show-TopKeys ([string]$Snapshot) {
+    $kf = New-Object Windows.Forms.Form
+    $kf.Text = 'Rating keys (optional)'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
+    $kf.StartPosition = 'CenterParent'; $kf.FormBorderStyle = 'FixedDialog'; $kf.MaximizeBox = $false; $kf.MinimizeBox = $false
+    $kf.ClientSize = New-Object Drawing.Size(600, 560); $kf.BackColor = $Theme.Surface; $kf.KeyPreview = $true
+    $script:ky = 12
+    $text = {
+        param([string]$s, [bool]$bold = $false, $fg = $Theme.Text)
+        $lb = New-Object Windows.Forms.Label; $lb.Text = $s; $lb.ForeColor = $fg; $lb.Location = New-Object Drawing.Point(16, $script:ky)
+        $lb.MaximumSize = New-Object Drawing.Size(568, 0); $lb.AutoSize = $true
+        if ($bold) { $lb.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold); $lb.ForeColor = $Theme.Gold }
+        $kf.Controls.Add($lb); $script:ky += $lb.PreferredHeight + 6; $lb
+    }
+    $link = {
+        param([string]$label, [string]$url)
+        $ll = New-Object Windows.Forms.LinkLabel; $ll.Text = "$label  ($url)"; $ll.Tag = $url; $ll.Location = New-Object Drawing.Point(28, $script:ky); $ll.AutoSize = $true
+        $ll.LinkColor = $Theme.Info; $ll.ActiveLinkColor = $Theme.Gold; $ll.VisitedLinkColor = $Theme.Info; $ll.LinkBehavior = 'HoverUnderline'
+        $ll.Add_LinkClicked({ Start-Process $this.Tag })
+        $kf.Controls.Add($ll); $script:ky += $ll.PreferredHeight + 6
+    }
+    & $text 'Without keys, top games uses the LaunchBox Games Database (no key needed). IGDB and RAWG make the ranking better; each needs a free key. A run never stops without them.' $false $Theme.Muted | Out-Null
+    & $text 'IGDB (critic and user ratings, run by Twitch)' $true | Out-Null
+    & $text '1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).' | Out-Null
+    & $link 'Twitch developer sign-in' 'https://dev.twitch.tv/login'
+    & $text '2. Register an application: any name, OAuth Redirect URL http://localhost, category Application Integration, client type Confidential. 3. Open it (Manage): copy the Client ID; press New Secret and copy the secret.' | Out-Null
+    & $link 'Twitch developer console: your applications' 'https://dev.twitch.tv/console/apps'
+    & $link 'IGDB: getting started' 'https://api-docs.igdb.com/#account-creation'
+    & $text 'RAWG (user ratings)' $true | Out-Null
+    & $text '1. Make a free account. 2. Press "Get API Key" on the API page (for what it is for, e.g. "personal ROM collection tool").' | Out-Null
+    & $link 'RAWG sign-up' 'https://rawg.io/signup'
+    & $link 'RAWG API page' 'https://rawg.io/apidocs'
+    & $text 'Paste them here. They are saved as your own settings (user environment variables IGDB_CLIENT_ID, IGDB_CLIENT_SECRET, RAWG_API_KEY), never in the tools folder: keep them to yourself.' $false $Theme.Muted | Out-Null
+    $boxes = [ordered]@{}
+    foreach ($row in @(@('IGDB_CLIENT_ID', 'IGDB Client ID', $false), @('IGDB_CLIENT_SECRET', 'IGDB Client Secret', $true), @('RAWG_API_KEY', 'RAWG key', $true))) {
+        $lb = New-Object Windows.Forms.Label; $lb.Text = $row[1]; $lb.ForeColor = $Theme.Text; $lb.Location = New-Object Drawing.Point(16, ($script:ky + 3)); $lb.Size = New-Object Drawing.Size(150, 18); $kf.Controls.Add($lb)
+        $tb = New-Object Windows.Forms.TextBox; $tb.Location = New-Object Drawing.Point(170, $script:ky); $tb.Size = New-Object Drawing.Size(414, 23); $tb.Text = Get-SavedKey $row[0]
+        $tb.BackColor = $Theme.Input; $tb.ForeColor = $Theme.Text; $tb.BorderStyle = 'FixedSingle'; if ($row[2]) { $tb.UseSystemPasswordChar = $true }
+        $kf.Controls.Add($tb); $boxes[$row[0]] = $tb; $script:ky += 30
+    }
+    $btnSave = New-Object Windows.Forms.Button; $btnSave.Text = 'Save'; $btnSave.Tag = 'primary'; $btnSave.Location = New-Object Drawing.Point(400, ($script:ky + 6)); $btnSave.Size = New-Object Drawing.Size(90, 28)
+    $btnCancel = New-Object Windows.Forms.Button; $btnCancel.Text = 'Cancel'; $btnCancel.Location = New-Object Drawing.Point(496, ($script:ky + 6)); $btnCancel.Size = New-Object Drawing.Size(90, 28)
+    $kf.Controls.Add($btnSave); $kf.Controls.Add($btnCancel)
+    $kf.ClientSize = New-Object Drawing.Size(600, ($script:ky + 48))
+    Set-Dark $kf
+    $script:topKeys = @{ Form = $kf; Boxes = $boxes }
+    $btnSave.Add_Click({
+        foreach ($name in $script:topKeys.Boxes.Keys) {
+            $val = $script:topKeys.Boxes[$name].Text.Trim()
+            if ($val -ne "$([Environment]::GetEnvironmentVariable($name, 'User'))") { [Environment]::SetEnvironmentVariable($name, $(if ($val) { $val } else { $null }), 'User') }
+            [Environment]::SetEnvironmentVariable($name, $(if ($val) { $val } else { $null }), 'Process')
+        }
+        $script:topKeys.Form.Close(); Update-TopInfo
+    })
+    $btnCancel.Add_Click({ $script:topKeys.Form.Close() })
+    $kf.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:topKeys.Form.Close() } })
+    if ($Snapshot) {
+        $kf.Show(); $kf.TopMost = $true; $kf.ActiveControl = $btnCancel
+        [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($kf.Width, $kf.Height); $kf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $kf.Width, $kf.Height))); $bmp.Save($Snapshot)
+        $kf.Close(); $kf.Dispose(); return
+    }
+    [void]$kf.ShowDialog($form)
+    $kf.Dispose()
+}
+$btnTopBrowse.Add_Click({ $p = Select-Folder 'A new or empty folder for the top games' $txtTop.Text.Trim(); if ($p) { $txtTop.Text = $p } })
+$txtTop.Add_TextChanged({ Update-TopInfo })
+foreach ($r in $topRadios.Values) { $r.Add_CheckedChanged({ if ($this.Checked) { Update-TopInfo } }) }
+$chkTopHacks.Add_CheckedChanged({ Update-TopInfo })
+$btnTopKeys.Add_Click({ Show-TopKeys })
+$btnTopPlan.Add_Click({ Start-TopGames -Plan })
+$btnTopRun.Add_Click({ Start-TopGames })
+$btnTopOpen.Add_Click({ $t = $txtTop.Text.Trim(); if ($t -and (Test-Path -LiteralPath $t)) { Start-Process explorer.exe -ArgumentList "`"$t`"" } })
+
 # ---- Log tab
 $pgLog = New-Tab 'Log'
 $txtLog = New-Object Windows.Forms.TextBox; $txtLog.Multiline = $true; $txtLog.ScrollBars = 'Both'; $txtLog.WordWrap = $false; $txtLog.ReadOnly = $true
@@ -508,17 +697,17 @@ $tabButtons = @()
 $x = 10
 foreach ($page in $tabs.TabPages) {
     $b = New-Object Windows.Forms.Button; $b.Text = $page.Text; $b.Tag = $page
-    $b.Location = New-Object Drawing.Point($x, 44); $b.Size = New-Object Drawing.Size(88, 30)
+    $b.Location = New-Object Drawing.Point($x, 44); $b.Size = New-Object Drawing.Size(78, 30); $b.Padding = New-Object Windows.Forms.Padding(0)
     $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 0; $b.Cursor = 'Hand'
     $b.Add_Click({ $tabs.SelectedTab = $this.Tag })
-    $panel.Controls.Add($b); $tabButtons += $b; $x += 92
+    $panel.Controls.Add($b); $tabButtons += $b; $x += 79
 }
 function Update-TabButtons {
     foreach ($b in $tabButtons) {
         $on = $tabs.SelectedTab -eq $b.Tag
         $b.BackColor = if ($on) { $Theme.Input } else { $Theme.Back }
         $b.ForeColor = if ($on) { $Theme.Gold } else { $Theme.Muted }
-        $b.Font = New-Object Drawing.Font('Segoe UI', 9.5, $(if ($on) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular }))
+        $b.Font = New-Object Drawing.Font('Segoe UI', 9, $(if ($on) { [Drawing.FontStyle]::Bold } else { [Drawing.FontStyle]::Regular }))
     }
 }
 $tabs.Add_SelectedIndexChanged({ Update-TabButtons })
@@ -529,6 +718,7 @@ function Set-Dark ($Control) {
             'TabPage'   { $c.BackColor = $Theme.Surface; $c.ForeColor = $Theme.Text }
             'Label'     { if ($c.Font.Bold) { $c.ForeColor = $Theme.Gold } elseif ($c.ForeColor -ne $Theme.Info -and $c.ForeColor -ne $Theme.Good) { $c.ForeColor = $Theme.Muted } }
             'CheckBox'  { $c.ForeColor = $Theme.Text; $c.BackColor = [Drawing.Color]::Transparent }
+            'RadioButton' { $c.ForeColor = $Theme.Text; $c.BackColor = [Drawing.Color]::Transparent }
             'TextBox'   { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
             'ListBox'   { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
             'CheckedListBox' { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
@@ -554,6 +744,7 @@ $title.ForeColor = $Theme.Blue
 $form.Add_Shown({ Update-TabButtons })
 $txtLog.BackColor = [Drawing.Color]::FromArgb(8, 10, 18); $txtLog.ForeColor = [Drawing.Color]::FromArgb(205, 214, 235)
 $status.ForeColor = $Theme.Muted; $prog.BackColor = $Theme.Border; $progFill.BackColor = $Theme.Gold
+$lblTopHead.ForeColor = $Theme.Danger   # experimental: a warning
 Update-TabButtons
 $tips.BackColor = $Theme.Surface; $tips.ForeColor = $Theme.Text
 
@@ -1010,7 +1201,7 @@ function Save-Settings {
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; NoDeviceArt = $chkNoDevArt.Checked
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
-        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
+        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
@@ -1126,9 +1317,9 @@ $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 function Add-Log ([string]$Line) { $txtLog.AppendText($Line + "`r`n") }
 function Set-Busy ([bool]$Busy) {
     $script:Busy = $Busy
-    foreach ($b in @($btnUpdate, $btnAddAcq, $btnPlan, $btnRun, $btnWipe)) { Set-ButtonOn $b (-not $Busy) }
+    foreach ($b in @($btnUpdate, $btnAddAcq, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun)) { Set-ButtonOn $b (-not $Busy) }
     $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted }
-    if (-not $Busy) { Update-TargetStatus }   # Plan, Run, Wipe and Add stay off without a target
+    if (-not $Busy) { Update-TargetStatus; Update-TopInfo }   # Plan, Run, Wipe and Add stay off without a target
 }
 
 # ---- what a run is doing, read from its output
@@ -1378,7 +1569,7 @@ $btnOpenLists.Add_Click({
     if ($t -and (Test-Path -LiteralPath $t)) { $d.InitialDirectory = $t }
     if ($d.ShowDialog() -eq 'OK') { Start-Process -FilePath $d.FileName }
 })
-$tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $pgMiss) { Update-MissingProgress } })
+$tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $pgMiss) { Update-MissingProgress }; if ($tabs.SelectedTab -eq $pgTop) { Update-TopInfo } })
 
 $btnPlan.Add_Click({ try { Start-Script 'Update-Collection.ps1' (@(Get-RunArgs -Plan) + '-NoUpdateCheck') 'Plan' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Plan') } })
 $btnRun.Add_Click({ try {
@@ -1418,6 +1609,7 @@ $form.Add_FormClosing({
 })
 
 Update-TargetStatus
+Update-TopInfo
 # ------------------------------------------------------------------ Report a bug (the Python window has the same box)
 $BugEmail = 'kid-boffo@proton.me'
 $IssuesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/issues/new'
@@ -1527,6 +1719,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 1) { $tabs.SelectedIndex = [int]$parts[1] }
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'topkeys') { Show-TopKeys $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -like 'generic:*') { [void](Show-GenericAsk $parts[2].Substring(8) $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'busy') { Open-Busy 'Looking at what a wipe of the target would remove...'; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents() }
         & $shot; Close-Busy; $form.Close()

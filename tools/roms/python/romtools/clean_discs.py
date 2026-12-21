@@ -432,6 +432,15 @@ class Run:
                 seen_disc[d] = c['Unit']['Path']
                 kept.append(c)
 
+        # A top-games run (experimental): only the best-rated games are kept (all discs of a game together)
+        if C.top_ranks(system['Name']) is not None:
+            by_game = {}
+            for c in kept:
+                by_game.setdefault(C.to_key(title_of(c)), []).append(c)
+            picked = C.top_pick(system['Name'], list(by_game.values()), lambda g: [title_of(g[0])],
+                                lambda g, why: [drop(c, why) for c in g])
+            kept = [c for g in picked for c in g]
+
         # Names: one zip per game, holding every disc
         for c in kept:
             e = c['Entry']

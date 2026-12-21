@@ -204,6 +204,9 @@
 .PARAMETER RefreshDats
     Download all the databases again now, whatever their age.
 
+.PARAMETER ReportDir
+    Where to write the plan reports. Default: tools\roms\reports.
+
 .EXAMPLE
     .\Clean-Roms.ps1
     Dry run for every system; read tools\roms\reports\*.csv before copying.
@@ -226,7 +229,7 @@ param(
     [switch]$DropMultiPacks, [switch]$DropAll,
     [switch]$NoZip, [switch]$NoCache,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
-    [string[]]$ExtraDat = @(), [string]$ExtraDatFile
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -242,7 +245,7 @@ if ($QuickAdd) { $Staging = Join-Path $WorkRoot "quick-add-$PID" }
 if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
 $Unpacked = New-Object System.Collections.Generic.List[string]   # the folders this run unpacked to (removed after a copy or add)
 $PerGameOf = @{}   # a per-game unpack folder -> the archive it came from (for -AddSource)
-$ReportDir = Join-Path $ToolsRoot 'reports'
+$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
 $Systems = @(
@@ -1027,6 +1030,17 @@ function Invoke-System ($System) {
         })
     }
 
+    # A top-games run (experimental): only the best-rated games are kept. A hack is known only by its own name.
+    if ($null -ne (Get-TopRanks $System.Name)) {
+        $topNames = {
+            param($item)
+            $c = $item.C
+            if ($item.Hack) { $h = $c.Good.HackName; if ($h) { "$($c.Title): $h"; "$($c.Title) $h" } }
+            else { $c.Title; $(if ($c.Good) { $c.Good.Title } else { '' }); $(if ($c.Match) { $c.Match.Name -replace '\s*\(.*$', '' } else { '' }) }
+        }
+        $plan = Select-TopGames $System.Name $plan $topNames { param($item, $why) & $drop $item.C $why }   # an array, as one object
+    }
+
     # Names
     $taken = @{}
     foreach ($item in @($plan | Sort-Object { $_.C.Rank }, { $_.C.Source })) {
@@ -1276,7 +1290,7 @@ if ($Mode -eq 'Add') {
 }
 Update-Dats
 # the fingerprints of earlier runs (see Get-Candidate)
-$Fingerprints = [FpCache]::new((Join-Path $ReportDir 'fingerprints.tsv'), [bool](-not $NoCache))
+$Fingerprints = [FpCache]::new((Join-Path (Join-Path $ToolsRoot 'reports') 'fingerprints.tsv'), [bool](-not $NoCache))
 foreach ($s in $Systems) { Invoke-System $s }
 # unpacked sets are removed after a copy or add (only this run's: the workspace also holds other tools' folders)
 if ($Mode -ne 'Plan') {

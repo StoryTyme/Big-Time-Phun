@@ -391,7 +391,29 @@ class Plan:
         self.samples_needed = set()
         for members in sorted(groups.values(), key=lambda m: min(g.name for g in m)):
             self.choose(members, dbs, catver, genres, idx)
+        if C.top_ranks('ARCADE') is not None:
+            self.keep_top()
         return self
+
+    def keep_top(self):
+        """A top-games run (experimental): only the best-rated games are kept; BIOS sets and samples only for those."""
+        def names(r):
+            g = r['_game']
+            return [f'set:{g.name}', f'set:{g.cloneof}' if g.cloneof else '', r['Game']]
+
+        def drop(r, why):
+            r.update({'Action': 'left out', 'Reason': why, 'Output': '', 'Sources': '', 'Emulator': '', 'Set': ''})
+            r['_game'] = None
+
+        kept = C.top_pick('ARCADE', [r for r in self.rows if r['Action'] == 'kept' and r.get('_game')], names, drop)
+        self.bios_needed = {'FBNeo': {}, 'MAME': {}}
+        self.samples_needed = set()
+        for r in kept:
+            g = r['_game']
+            if r.get('_bios'):
+                self.bios_needed[g.emu][r['_bios'].name] = r['_bios']
+            if g.emu == 'MAME' and g.sampleof:
+                self.samples_needed.add(g.sampleof.lower())
 
     def choose(self, members, dbs, catver, genres, idx):
         a = self.a
@@ -453,7 +475,7 @@ class Plan:
                     'Reason': g.desc + (f' [{g.comment}]' if g.comment else ''),
                     'Output': os.path.join(folder, g.name + '.zip'),
                     'Sources': '; '.join(sorted({idx.find(r[2], r[1])[0] for r in own}))})
-        row['_game'], row['_own'] = g, own
+        row['_game'], row['_own'], row['_bios'] = g, own, bios
         if bios:
             self.bios_needed[g.emu][bios.name] = bios
         if g.emu == 'MAME' and g.sampleof:

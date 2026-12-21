@@ -209,12 +209,13 @@ class App:
                            activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', bd=0, highlightthickness=1,
                            highlightbackground=THEME['Border'], cursor='hand2', command=command)
         b.place(x=x, y=y, width=w, height=h)
+        b.primary = kind == 'primary'
         return b
 
     def enable(self, b, on):
-        """Turn a button on or off; the gold Run button greys out too, so off looks off."""
+        """Turn a button on or off; a gold button greys out too, so off looks off."""
         b.configure(state='normal' if on else 'disabled')
-        if b is getattr(self, 'btn_run', None):
+        if getattr(b, 'primary', False):
             b.configure(bg=THEME['Gold'] if on else THEME['Input'])
 
     def check(self, parent, text, x, y, value, w=500):
@@ -269,18 +270,19 @@ class App:
         host = tk.Frame(panel, bg=THEME['Surface'])
         host.place(x=10, y=78, width=554, height=438)
         self.pages, self.tab_buttons = {}, {}
-        for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Steps', 'Missing', 'Log']):
+        for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Steps', 'Missing', 'Top games', 'Log']):
             f = tk.Frame(host, bg=THEME['Surface'])
             f.place(x=0, y=0, width=554, height=438)
             self.pages[name] = f
             b = tk.Button(panel, text=name, relief='flat', bd=0, cursor='hand2', command=lambda n=name: self.show(n))
-            b.place(x=10 + 92 * i, y=44, width=88, height=30)
+            b.place(x=10 + 79 * i, y=44, width=76, height=30)
             self.tab_buttons[name] = b
         self.build_collection(self.pages['Collection'])
         self.build_rules(self.pages['Rules'])
         self.build_regions(self.pages['Regions'])
         self.build_steps(self.pages['Steps'])
         self.build_missing(self.pages['Missing'])
+        self.build_top(self.pages['Top games'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 430, THEME['Log'], THEME['LogText'])
         self.btn_plan = self.button(panel, 'Plan', 10, 524, 100, 34, command=self.on_plan)
         self.btn_run = self.button(panel, 'Run', 116, 524, 100, 34, 'primary', command=self.on_run)
@@ -330,6 +332,8 @@ class App:
                         activebackground=THEME['Input'], activeforeground=THEME['Gold'], font=(self.font[0], 10, 'bold' if on else 'normal'))
         if name == 'Missing':
             self.update_missing_progress()
+        if name == 'Top games':
+            self.update_top_info()
 
     def build_collection(self, pg):
         self.label(pg, 'Sources to scan', 8, 8, bold=True)
@@ -693,6 +697,204 @@ class App:
                       '  _missing games history.csv (every run)', '  _acquired games.csv (each game)']
         self.set_text(self.txt_progress, '\n'.join(lines))
 
+    # ------------------------------------------------------------------ top games (experimental)
+    def build_top(self, pg):
+        from . import top_games as T
+        self.label(pg, 'Top games  (EXPERIMENTAL, needs internet)', 8, 8, bold=True).configure(fg=THEME['Danger'])
+        self.label(pg, "Builds a separate collection of only the best-rated games of each system ticked on the Collection tab, "
+                       "from your sets. Use it ONLY on a folder you don't mind having cleared completely and built again: "
+                       "never your main collection, a micro SD card you use, or a collection you've put work into. "
+                       "Every build deletes what the last one wrote.", 8, 30).configure(wraplength=512, justify='left')
+        self.label(pg, 'Folder for the top games', 8, 104, bold=True)
+        self.top_target = self.entry(pg, self.get('TopTarget', ''), 8, 124, 420)
+        self.top_target.trace_add('write', lambda *_: self.update_top_info())
+        self.button(pg, 'Browse...', 436, 122, command=lambda: self._browse(self.top_target, 'A new or empty folder for the top games'))
+        self.lbl_top_target = self.label(pg, '', 8, 150)
+        self.lbl_top_target.configure(wraplength=512, justify='left')
+        self.label(pg, 'How many games of each system', 8, 186, bold=True)
+        self.top_size = self.tk.IntVar(value=int(self.get('TopSize', 50) or 50))
+        for i, n in enumerate(T.SIZES):
+            self.tk.Radiobutton(pg, text=f'Top {n}', value=n, variable=self.top_size, font=self.font, fg=THEME['Text'], bg=THEME['Surface'],
+                                activebackground=THEME['Surface'], activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0,
+                                highlightthickness=0, command=self.update_top_info).place(x=8 + 92 * i, y=206, width=90, height=22)
+        self.lbl_top_known = self.label(pg, '', 8, 230)
+        self.lbl_top_known.configure(wraplength=512, justify='left', fg=THEME['Muted'])
+        self.top_rules = self.check(pg, 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide',
+                                    8, 290, self.get('TopRules', True), 536)
+        self.top_hacks = self.check(pg, 'Include hacks (only those rated under their own name)', 8, 312, self.get('TopHacks', False), 536)
+        self.label(pg, 'Rating sources', 8, 342, bold=True)
+        self.lbl_top_keys = self.label(pg, '', 8, 362, 420)
+        self.lbl_top_keys.configure(wraplength=416, justify='left')
+        self.button(pg, 'Rating keys...', 436, 360, 100, command=self.on_top_keys)
+        self.btn_top_plan = self.button(pg, 'Plan top games', 8, 400, 130, 30, command=lambda: self.on_top(True))
+        self.btn_top_run = self.button(pg, 'Build top games', 146, 400, 140, 30, 'primary', command=lambda: self.on_top(False))
+        self.button(pg, 'Open folder', 294, 400, 110, 30, command=self.on_top_open)
+
+    def top_problem(self, t):
+        """Why the folder can't hold the top games, or ''."""
+        from . import top_games as T
+        if not t:
+            return 'Choose a new or empty folder for the top games (Browse...).'
+        if C.is_drive_root(t):
+            return f"A whole drive can't be used: choose a new folder on it, such as {os.path.join(t.rstrip(chr(92) + '/') + os.sep, 'Top games')}."
+        main = self.target.get().strip()
+        if main and not C.is_drive_root(main) and (C.under(t, main) or C.under(main, t)):
+            return 'This is (or is inside, or holds) your main collection (Collection tab). The top games need a folder of their own.'
+        if os.path.isdir(t) and os.listdir(t) and not os.path.exists(os.path.join(t, T.MARKER)):
+            return 'This folder is not empty and was not made by top games: choose a new or empty one (it is cleared on every build).'
+        return ''
+
+    def update_top_info(self):
+        from . import top_games as T
+        if not hasattr(self, 'lbl_top_known'):
+            return
+        t = self.top_target.get().strip()
+        why = self.top_problem(t)
+        if why:
+            self.lbl_top_target.configure(text=why, fg=THEME['Danger'])
+        else:
+            made = os.path.exists(os.path.join(t, T.MARKER))
+            where = ''
+            try:
+                where = ' On ' + C.drive_text(t) + '.'
+            except Exception:
+                pass
+            self.lbl_top_target.configure(text=('Made by top games before: the next build clears it first.' if made else
+                                                'New or empty: the top games will be built here.') + where, fg=THEME['Info'] if made else THEME['Good'])
+        if not getattr(self, 'busy', False):
+            for b in (self.btn_top_plan, self.btn_top_run):
+                self.enable(b, not why)
+        counts = T.rated_counts(include_hacks=self.top_hacks.get())
+        n = self.top_size.get()
+        if counts is None:
+            self.lbl_top_known.configure(text='How many rated games each system has shows here after the first plan or build '
+                                              '(the ratings download is about 110 MB).')
+        else:
+            parts = [f"{s} {counts.get(s, 0):,}" for s in self.selected_systems()]
+            few = [s for s in self.selected_systems() if counts.get(s, 0) < n]
+            self.lbl_top_known.configure(text='Rated games known (LaunchBox): ' + ', '.join(parts) + '.'
+                                         + (f" Fewer than {n}: {', '.join(few)} (all the rated ones you have are kept)." if few else ''))
+        k = T.keys()
+        self.lbl_top_keys.configure(text='LaunchBox Games Database: always (no key).  IGDB: '
+                                         + ('key set' if k['igdb_id'] and k['igdb_secret'] else 'no key') + '.  RAWG: '
+                                         + ('key set' if k['rawg'] else 'no key') + '.  Keys are optional and free.')
+
+    def on_top(self, plan):
+        t = self.top_target.get().strip()
+        why = self.top_problem(t)
+        if why:
+            self.message(why, 'Top games')
+            return
+        sys_ = self.selected_systems()
+        if not sys_:
+            self.message('Tick at least one system (Collection tab).', 'Top games')
+            return
+        if not plan:
+            from tkinter import messagebox
+            if not messagebox.askokcancel('Build top games (experimental)',
+                                          f'Build the top {self.top_size.get()} games of each system in\n\n{t}\n\n'
+                                          'Everything the last top-games build wrote there is deleted first. This is an '
+                                          'experimental feature: use a folder you don\'t mind clearing.', parent=self.root):
+                return
+        a = ['top-games', '--target', t, '--top', str(self.top_size.get())]
+        if len(sys_) < len(SYSTEM_LIST):
+            a += ['--only', ','.join(sys_)]
+        if plan:
+            a.append('--plan')
+        if self.top_rules.get():
+            if all(v.get() for v in self.cat_vars.values()):
+                a.append('--drop-all')
+            else:
+                a += [flag(k) for k, v in self.cat_vars.items() if v.get()]
+            for kk in [x.strip() for x in self.keep.get().split(',') if x.strip()]:
+                a += ['--keep-title', kk]
+        else:
+            a.append('--ignore-rules')
+        a += [flag(k) for k, v in self.other_vars.items() if v.get() and k != 'DropHacks']
+        if self.top_hacks.get():
+            a.append('--include-hacks')
+        if self.no_zip.get():
+            a.append('--no-zip')
+        if self.work.get().strip():
+            a += ['--workspace', self.work.get().strip()]
+        order = self.region_order()
+        if order:
+            a += ['--region-order', ','.join(order)]
+        self.start(a, 'Plan top games' if plan else 'Build top games')
+
+    def on_top_open(self):
+        t = self.top_target.get().strip()
+        if t and os.path.isdir(t):
+            open_path(t)
+
+    def on_top_keys(self):
+        """How to get the IGDB and RAWG keys (links), and boxes to save them as user settings."""
+        import webbrowser
+        from . import top_games as T
+        tk = self.tk
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Rating keys (optional)')
+        w.resizable(False, False)
+        w.transient(self.root)
+        w.geometry(f'600x548+{self.panel.winfo_rootx() - 20}+{self.panel.winfo_rooty() - 20}')
+        y = [12]
+
+        def text(s, bold=False, fg=THEME['Text'], h=None):
+            lb = tk.Label(w, text=s, font=self.bold if bold else self.font, fg=fg, bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568)
+            lb.place(x=16, y=y[0], width=568)
+            w.update_idletasks()
+            y[0] += (h or lb.winfo_reqheight()) + 4
+            return lb
+
+        def link(label, url):
+            lb = text(label + '  \u2197', fg=THEME['Info'])
+            lb.configure(cursor='hand2')
+            lb.bind('<Button-1>', lambda e: webbrowser.open(url))
+
+        text('Without keys, top games uses the LaunchBox Games Database (no key needed). IGDB and RAWG make the ranking '
+             'better; each needs a free key. A run never stops without them.', fg=THEME['Muted'])
+        text('IGDB (critic and user ratings, run by Twitch)', bold=True)
+        text('1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).')
+        link('Twitch developer sign-in', 'https://dev.twitch.tv/login')
+        text('2. Register an application: any name, OAuth Redirect URL http://localhost, category Application Integration, '
+             'client type Confidential. 3. Open it (Manage): copy the Client ID; press New Secret and copy the secret.')
+        link('Twitch developer console: your applications', 'https://dev.twitch.tv/console/apps')
+        link('IGDB: getting started', 'https://api-docs.igdb.com/#account-creation')
+        text('RAWG (user ratings)', bold=True)
+        text('1. Make a free account. 2. Press "Get API Key" on the API page (for what it is for, e.g. "personal ROM collection tool").')
+        link('RAWG sign-up', 'https://rawg.io/signup')
+        link('RAWG API page', 'https://rawg.io/apidocs')
+        text('Paste them here. They are saved as your own settings (user environment variables IGDB_CLIENT_ID, '
+             'IGDB_CLIENT_SECRET, RAWG_API_KEY), never in the tools folder: keep them to yourself.', fg=THEME['Muted'])
+        k = T.keys()
+        boxes = {}
+        for name, label, val, secret in (('IGDB_CLIENT_ID', 'IGDB Client ID', k['igdb_id'], False),
+                                         ('IGDB_CLIENT_SECRET', 'IGDB Client Secret', k['igdb_secret'], True),
+                                         ('RAWG_API_KEY', 'RAWG key', k['rawg'], True)):
+            tk.Label(w, text=label, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y[0] + 2, width=150)
+            v = self.entry(w, val, 170, y[0], 414)
+            if secret:
+                w.winfo_children()[-1].configure(show='\u2022')
+            boxes[name] = v
+            y[0] += 30
+
+        def save():
+            for name, v in boxes.items():
+                val = v.get().strip()
+                if val != (C.get_saved(name) or ''):
+                    C.set_saved(name, val)
+                if val:
+                    os.environ[name] = val
+                else:
+                    os.environ.pop(name, None)
+            w.destroy()
+            self.update_top_info()
+        self.button(w, 'Save', 400, y[0] + 6, 90, 28, 'primary', command=save)
+        self.button(w, 'Cancel', 496, y[0] + 6, 90, 28, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        return w
+
     def save_settings(self):
         sw = [k for k, v in self.cat_vars.items() if v.get()] + [k for k, v in self.other_vars.items() if v.get()] + (['NoZip'] if self.no_zip.get() else []) \
             + (['DeleteLeftOut'] if self.delete_left_out.get() else [])
@@ -706,7 +908,9 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
-             'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', '')}
+             'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', ''),
+             'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
+             'TopHacks': self.top_hacks.get()}
         try:
             with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)
@@ -848,7 +1052,7 @@ class App:
     # ------------------------------------------------------------------ running
     def set_busy(self, busy):
         self.busy = busy
-        for b in (self.btn_update, self.btn_add_acq, self.btn_plan, self.btn_run, self.btn_wipe):
+        for b in (self.btn_update, self.btn_add_acq, self.btn_plan, self.btn_run, self.btn_wipe, self.btn_top_plan, self.btn_top_run):
             self.enable(b, not busy)
         if not busy:
             self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
@@ -1239,6 +1443,10 @@ class App:
                 lw.into_list()
         elif len(parts) > 2 and parts[2].startswith('generic:'):
             win = self.generic_ask(parts[2][len('generic:'):])
+            win.lift()
+            win.attributes('-topmost', True)
+        elif len(parts) > 2 and parts[2] == 'topkeys':
+            win = self.on_top_keys()
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] == 'bug':

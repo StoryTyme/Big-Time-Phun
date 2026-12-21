@@ -179,6 +179,9 @@
     Your list of extra databases: one "SYS link-or-path" per line. Default:
     tools\roms\extra-dats.txt. A path you give is remembered (ROM_EXTRA_DATS).
 
+.PARAMETER ReportDir
+    Where to write the plan reports. Default: tools\roms\reports.
+
 .EXAMPLE
     .\Clean-Discs.ps1 -Only PS2 -DropAll
     Dry run for PlayStation 2: read tools\roms\reports\PS2.csv to see what
@@ -211,7 +214,7 @@ param(
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
-    [string[]]$ExtraDat = @(), [string]$ExtraDatFile
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -224,7 +227,7 @@ $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $Staging = Join-Path $WorkRoot 'discs'
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "discs-quick-add-$PID" }
 if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
-$ReportDir = Join-Path $ToolsRoot 'reports'
+$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
 
 $Systems = @(
     @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @(Join-SetsPath 'Playstation') }
@@ -825,6 +828,20 @@ function Invoke-System ($System) {
             $seenDisc[$d] = $c.Unit.Path
             $kept.Add($c)
         }
+    }
+
+    # A top-games run (experimental): only the best-rated games are kept (all discs of a game together)
+    if ($null -ne (Get-TopRanks $System.Name)) {
+        $titleOf = { param($c) if ($c.Entry) { $c.Entry.Title } else { [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '' } }
+        $byGame = [ordered]@{}
+        foreach ($c in $kept) {
+            $k = ConvertTo-Key (& $titleOf $c)
+            if (-not $byGame.Contains($k)) { $byGame[$k] = New-Object System.Collections.Generic.List[object] }
+            $byGame[$k].Add($c)
+        }
+        $picked = Select-TopGames $System.Name @($byGame.Values | ForEach-Object { ,($_.ToArray()) }) { param($g) & $titleOf $g[0] } { param($g, $why) foreach ($c in $g) { & $drop $c $why } }
+        $kept = New-Object System.Collections.Generic.List[object]
+        foreach ($g in $picked) { foreach ($c in $g) { $kept.Add($c) } }
     }
 
     # Names: one zip per game, holding every disc
