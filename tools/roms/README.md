@@ -604,6 +604,9 @@ The workspace holds hard links, so it takes no space and your files stay put
 mixing systems, zips holding many games, and ROM packs burned to an `.iso`
 (folders of zipped games rather than a game disc) are unpacked into it. Bad dumps,
 overdumps, trainers, sound rips and emulators in GoodTools sets are skipped.
+Files in a GoodTools *NonGood* set (`NonGoodNES` and the like: the files
+GoodTools could not identify, mostly unlabelled hacks, translations and pirate
+carts) are kept only when No-Intro knows them by checksum.
 The recorded folders are in `sources.txt` (personal); `-Forget` removes them.
 
 ## Without internet

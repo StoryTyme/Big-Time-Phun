@@ -29,6 +29,18 @@ IS_MAC = sys.platform == 'darwin'
 I = re.IGNORECASE
 
 
+# Game names hold characters the Windows code page lacks: printing one must never stop a run. Output that goes to
+# a file or the GUI (not a console) is UTF-8, which the GUI reads.
+for _s in (sys.stdout, sys.stderr):
+    try:
+        if _s.isatty():
+            _s.reconfigure(errors='replace')
+        else:
+            _s.reconfigure(encoding='utf-8', errors='replace')
+    except (AttributeError, ValueError, OSError):
+        pass
+
+
 def warn(msg):
     print(f'WARNING: {msg}', file=sys.stderr, flush=True)
 

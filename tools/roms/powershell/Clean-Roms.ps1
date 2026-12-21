@@ -17,6 +17,8 @@
     - keeps prototypes, unlicensed games and homebrew when nothing else exists;
     - puts fan hacks in a "Hacks" folder;
     - drops bad dumps, overdumps and translations to other languages;
+    - drops files from GoodTools NonGood sets (NonGoodNES...) unless No-Intro
+      knows them by checksum: they are unidentified hacks and pirate carts;
     - joins SNES cartridges stored as separate chip files into one ROM;
 
     Nothing is left out for its kind unless you ask: build the collection your
@@ -951,7 +953,8 @@ function Invoke-System ($System) {
 
     # Same ROM data twice (e.g. in both NES folders): keep one
     $seen = @{}
-    $unique = foreach ($c in @($cands | Sort-Object { Get-Score $_ }, { Get-OrdinalKey $_.Source })) {
+    # (a copy outside a NonGood set first: the NonGood one may be left out as unverified)
+    $unique = foreach ($c in @($cands | Sort-Object { $_.Source -match '[\\/]NonGood[^\\/]*[\\/]' }, { Get-Score $_ }, { Get-OrdinalKey $_.Source })) {
         $id = if ($c.Match) { "m:$($c.Match.Name)" } else { "c:$($c.Crc)" }
         if ($seen.ContainsKey($id)) { & $drop $c "identical copy of $([IO.Path]::GetFileName($seen[$id]))"; continue }
         $seen[$id] = $c.Source; $c
@@ -963,6 +966,9 @@ function Invoke-System ($System) {
         foreach ($c in $all) {
             $g = $c.Good
             if (-not $c.Match -and ($g.Bad -or $g.Overdump)) { & $drop $c $(if ($g.Bad) { 'bad dump' } else { 'overdump' }); continue }
+            # GoodTools' NonGood sets are the files it could not identify: unlabelled hacks, translations, pirate carts
+            # and bad dumps. Only those No-Intro knows by checksum are kept.
+            if (-not $c.Match -and $c.Source -match '[\\/]NonGood[^\\/]*[\\/]') { & $drop $c 'unverified: in a NonGood set, and not in No-Intro'; continue }
             if ($DropUnlicensed -and $c.Unl -and -not (Test-Homebrew $c)) { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
             if ($DropHomebrew -and (Test-Homebrew $c)) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
             if (-not $c.Match -and $g.Hack -and -not $g.Translation) {
@@ -1056,6 +1062,11 @@ function Invoke-System ($System) {
         $taken["$dir|$name".ToLower()] = $true
         # Plain ROM files are stored zipped (every emulator these sets are for reads .zip)
         $outExt = if (-not $NoZip -and $c.Ext -match $ZipExt) { '.zip' } else { $c.Ext }
+        # a whole game in a loose file under a chip name (shvc-pt-0.u1): stored as <name>.sfc etc., zipped like the rest
+        $romExt = if ($System.Ext) { $System.Ext } else { $DefaultExt[$System.Kind] }
+        if ($romExt -and -not $c.ContainsKey('Entry') -and -not $c.ContainsKey('Join') -and $c.Ext -notmatch $ZipExt -and $c.Ext -notmatch '^\.(zip|7z|rar)$' -and ($c.Match -or $c.RomHeader)) {
+            $outExt = if ($NoZip) { $romExt } else { '.zip' }
+        }
         $out = Join-Path $dir ($name + $outExt)
         $report.Add([pscustomobject]@{ Join = $(if ($c.ContainsKey('Join')) { $c.Join } else { '' }); Action = $(if ($item.Hack) { 'kept (hack)' } elseif ($c.ContainsKey('Translated')) { 'kept (translation)' } else { 'kept' })
             Reason = ''; Source = $c.Source; Output = $out; NoIntro = $(if ($c.Match) { $c.Match.Name } else { '' }); Region = (@($c.Regions) -join ', ')
@@ -1193,6 +1204,10 @@ function Copy-Kept ($r) {
     } elseif ($r.Output.EndsWith('.zip') -and $r.Source -match $ZipExt) {
         $entry = [IO.Path]::GetFileNameWithoutExtension($r.Output) + [IO.Path]::GetExtension($r.Source).ToLower()
         [RomTool]::WriteZip($r.Output, $entry, [IO.File]::ReadAllBytes($r.Source))
+    } elseif ($r.Output.EndsWith('.zip') -and $r.Source -notmatch '\.(zip|7z|rar)$') {
+        # a whole game under a chip name: zipped as <name>.sfc etc.
+        $ext = $(if ($System.Ext) { $System.Ext } else { $DefaultExt[$System.Kind] })
+        [RomTool]::WriteZip($r.Output, ([IO.Path]::GetFileNameWithoutExtension($r.Output) + $ext), [IO.File]::ReadAllBytes($r.Source))
     } else { Copy-Item -LiteralPath $r.Source -Destination $r.Output }
 }
 

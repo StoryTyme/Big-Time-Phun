@@ -295,6 +295,9 @@ def safe_name(name):
     return n
 
 
+# A GoodTools NonGood set (NonGoodNES, NonGoodNES2...): the files GoodTools could not identify
+NONGOOD = re.compile(r'[\\/]NonGood[^\\/]*[\\/]', I)
+
 _BRACKET_RULES = [
     (r'^!', 'verified'), (r'^b\d*', 'bad'), (r'^o\d*', 'overdump'), (r'^x$', 'bad'),
     (r'^T([+-])\s?([A-Za-z]{2,4})', 'trans'), (r'^tr\s', 'tr'), (r'^h', 'patched'),
@@ -831,6 +834,10 @@ class Run:
         elif r['Output'].endswith('.zip') and ZIP_EXT.search(r['Source']):
             with open(r['Source'], 'rb') as f:
                 write_zip(r['Output'], out_stem + ext_of(r['Source']).lower(), f.read())
+        elif r['Output'].endswith('.zip') and not re.search(r'\.(zip|7z|rar)$', r['Source'], I):
+            # a whole game under a chip name: zipped as <name>.sfc etc.
+            with open(r['Source'], 'rb') as f:
+                write_zip(r['Output'], out_stem + (system.get('Ext') or DEFAULT_EXT[system['Kind']]), f.read())
         else:
             if os.path.exists(r['Output']):
                 raise FileExistsError(r['Output'])
@@ -965,9 +972,10 @@ class Run:
             kept_cands.append(c)
         cands = kept_cands
 
-        # Same ROM data twice (e.g. in both NES folders): keep one
+        # Same ROM data twice (e.g. in both NES folders): keep one (a copy outside a NonGood set first: the NonGood
+        # one may be left out as unverified)
         seen, unique = {}, []
-        for c in sorted(cands, key=lambda c: (score(c), ordinal_key(c['Source']))):
+        for c in sorted(cands, key=lambda c: (bool(NONGOOD.search(c['Source'])), score(c), ordinal_key(c['Source']))):
             ident = ('m:' + c['Match']['Name'] if c['Match'] else 'c:' + c['Crc']).lower()
             if ident in seen:
                 drop(c, f'identical copy of {leaf(seen[ident])}')
@@ -985,6 +993,11 @@ class Run:
                 g = c['Good']
                 if not c['Match'] and (g['Bad'] or g['Overdump']):
                     drop(c, 'bad dump' if g['Bad'] else 'overdump')
+                    continue
+                if not c['Match'] and NONGOOD.search(c['Source']):
+                    # GoodTools' NonGood sets are the files it could not identify: unlabelled hacks, translations,
+                    # pirate carts and bad dumps. Only those No-Intro knows by checksum are kept.
+                    drop(c, 'unverified: in a NonGood set, and not in No-Intro')
                     continue
                 if a.drop_unlicensed and c['Unl'] and not is_homebrew(c):
                     drop(c, 'unlicensed (--drop-unlicensed)')
@@ -1112,6 +1125,11 @@ class Run:
             taken.add(f'{d}|{nm}'.lower())
             # Plain ROM files are stored zipped (every emulator these sets are for reads .zip)
             out_ext = '.zip' if not a.no_zip and ZIP_EXT.search(c['Ext']) else c['Ext']
+            # a whole game in a loose file under a chip name (shvc-pt-0.u1): stored as <name>.sfc etc., zipped like the rest
+            rom_ext = system.get('Ext') or DEFAULT_EXT[system['Kind']]
+            if (rom_ext and 'Entry' not in c and 'Join' not in c and not ZIP_EXT.search(c['Ext'])
+                    and not re.match(r'^\.(zip|7z|rar)$', c['Ext'], I) and (c['Match'] or c.get('RomHeader'))):
+                out_ext = rom_ext if a.no_zip else '.zip'
             entry = ''
             if 'Entry' in c and 'Join' not in c and (c['EntryCount'] > 1 or not ZIP_EXT.search(ext_of(c['Inner']).lower())):
                 entry = str(c['Entry'])
