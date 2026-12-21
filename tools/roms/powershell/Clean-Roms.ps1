@@ -240,6 +240,7 @@ $Staging = $WorkRoot
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "quick-add-$PID" }
 if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
 $Unpacked = New-Object System.Collections.Generic.List[string]   # the folders this run unpacked to (removed after a copy or add)
+$PerGameOf = @{}   # a per-game unpack folder -> the archive it came from (for -AddSource)
 $ReportDir = Join-Path $ToolsRoot 'reports'
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
@@ -1112,9 +1113,16 @@ function Invoke-System ($System) {
         # -AddSource: everything kept from those files or folders, hacks included (an archive's files are read
         # from the folder it was unpacked to)
         $addDirs = @($AddRoots) + @($AddRoots | Where-Object { $_ -match '(?i)\.(7z|rar|zip)$' -and (Test-Path -LiteralPath $_ -PathType Leaf) } | ForEach-Object { Get-SourceFolder $_ })
+        $perGameRoot = Join-Path $Staging 'per-game'
         $isAdded = {
             param($r)
-            foreach ($a in $addDirs) { if ($r.Source -eq $a -or $r.Source.StartsWith($a + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+            $src = $r.Source
+            # a game unpacked from one .7z of a source folder (GoodNES's NESMerge): judged by that archive
+            if ($src.StartsWith($perGameRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                $pg = Join-Path $perGameRoot ($src.Substring($perGameRoot.Length + 1) -split '\\')[0]
+                if ($PerGameOf.ContainsKey($pg)) { $src = $PerGameOf[$pg] }
+            }
+            foreach ($a in $addDirs) { if ($src -eq $a -or $src.StartsWith($a + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true } }
             return $false
         }
         # the acquired folder: games the collection has no version of (any region) yet
@@ -1221,6 +1229,7 @@ function Get-SourceFolder ([string]$Source, [switch]$PerGame) {
         $md5 = [Security.Cryptography.MD5]::Create()
         $id = -join ($md5.ComputeHash([Text.Encoding]::UTF8.GetBytes($Source.ToLower()))[0..3] | ForEach-Object { $_.ToString('x2') })
         $dest = Join-Path $Staging "per-game\$id"
+        $script:PerGameOf[$dest] = $Source
         if (-not $Unpacked.Contains((Join-Path $Staging 'per-game'))) { $Unpacked.Add((Join-Path $Staging 'per-game')) }
     } else {
         # named after the archive, and told apart by its path: two sets may both be called ROMs.rar / ROMS.7z

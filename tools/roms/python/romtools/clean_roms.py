@@ -760,6 +760,7 @@ class Run:
         self.add_roots = []
         self.seven = None
         self.unpacked = set()   # the folders this run unpacked to (removed after a copy or add)
+        self.per_game_of = {}   # a per-game unpack folder -> the archive it came from (for --add-source)
 
     # A folder of ROMs for a source: the folder itself, or an archive unpacked once
     def source_folder(self, src, per_game=False):
@@ -774,6 +775,7 @@ class Run:
         if per_game:
             # one game's .7z/.rar inside a source folder: its own folder, told apart by path (as Clean-Roms.ps1 names it)
             dest = os.path.join(self.staging, 'per-game', ident)
+            self.per_game_of[os.path.normcase(dest)] = src
             self.unpacked.add(os.path.join(self.staging, 'per-game'))
         else:
             # named after the archive, and told apart by its path: two sets may both be called ROMs.rar / ROMS.7z
@@ -1189,8 +1191,15 @@ class Run:
         # from the folder it was unpacked to)
         add_dirs = [self.source_folder(x) if os.path.isfile(x) and re.search(r'\.(7z|rar|zip)$', x, I) else x for x in self.add_roots]
 
+        per_game_root = os.path.join(self.staging, 'per-game')
+
         def is_added(r):
-            return any(C.under(r['Source'], root) for root in self.add_roots + add_dirs)
+            src = r['Source']
+            # a game unpacked from one .7z of a source folder (GoodNES's NESMerge): judged by that archive
+            if C.under(src, per_game_root):
+                pg = os.path.join(per_game_root, os.path.relpath(src, per_game_root).split(os.sep)[0])
+                src = self.per_game_of.get(os.path.normcase(pg), src)
+            return any(C.under(src, root) for root in self.add_roots + add_dirs)
 
         # the acquired folder: games the collection has no version of (any region) yet
         have_parents = set()
