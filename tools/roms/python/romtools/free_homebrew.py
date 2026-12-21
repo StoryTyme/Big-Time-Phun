@@ -81,8 +81,14 @@ def add_parser(sub):
 
 
 def run(a):
+    C.require_target()
     C.apply_keep_options(a)
     C.apply_dat_options(a)
+    if not C.SETS_ROOT or not os.path.isdir(C.SETS_ROOT):
+        say('Free homebrew is saved in Homebrew Downloads in your game sets folder, and ' +
+            (f'{C.SETS_ROOT} is not there (is the drive attached?)' if C.SETS_ROOT else 'none is chosen') +
+            ': choose one in the window (or set ROM_SETS). Skipped.')
+        return 0
     hub = hub_index()
     if hub is None:
         return 0

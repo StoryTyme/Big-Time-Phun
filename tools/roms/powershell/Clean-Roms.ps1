@@ -3,7 +3,7 @@
 <#
 .SYNOPSIS
     Makes clean copies of ROM sets: one version of each game, plain names,
-    sorted into D:\Curated ROMs\<system>. The original sets are only read.
+    sorted into <target>\<system>. The original sets are only read.
 
 .DESCRIPTION
     Every ROM is identified by checksum against the No-Intro databases. For each
@@ -32,8 +32,8 @@
 
     Edit $Systems below for your own folders. A source can be a folder, or an
     archive (zip, rar, 7z) of ROMs, which is unpacked with 7-Zip (must be
-    installed) into D:\_rom-cleanup-staging. Every system also reads
-    D:\Acquired ROMs\<system folder name>, for games you acquire later.
+    installed) into the workspace (ROM_WORKSPACE). Every system also reads
+    <acquired folder>\<system folder name>, for games you acquire later.
 
 .PARAMETER Mode
     Plan  (default) Decide everything and write the reports to tools\roms\reports;
@@ -69,7 +69,7 @@
     folder named after the system (e.g. "Game Boy"), or loose at the top.
     With -Mode Add, every game in it that the collection doesn't have is added,
     marked X or not. Remembered for later runs of every script (user
-    environment variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS, default D:\). Several folders: give
+    environment variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS; none until you choose one). Several folders: give
     them all (comma-separated, or one string separated by ;).
 
 .PARAMETER QuickAdd
@@ -230,6 +230,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-AcquiredOption $PSBoundParameters
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
@@ -292,7 +293,7 @@ $Systems = @(
     @{ Name = 'NGP'; Kind = 'plain'; Ext = '.ngc'; Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Out = (Join-Path $CuratedRoot 'Neo Geo Pocket'); Genres = @('SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket')
        Sources = @() }
 )
-# Every system also reads D:\Acquired ROMs\<its folder name>, for games acquired later
+# Every system also reads <acquired folder>\<its folder name>, for games acquired later
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) }
 # ...and the extra sources in your sources file (tools\roms\sources.txt; Sort-Sources.ps1 adds to it)
 foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-ExtraSources $s.Name) }
@@ -318,7 +319,7 @@ if ($AddRoots.Count) {
 # folder in it, and loose files at its top ("<folder>\*": top level only)
 if ($QuickAdd) {
     if ($Mode -ne 'Add') { throw '-QuickAdd needs -Mode Add' }
-    foreach ($s in $Systems) { $s.Sources = @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) + @("$AcquiredRoot\*") + @($AddRoots) }
+    foreach ($s in $Systems) { $s.Sources = @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) + @($(if ($AcquiredRoot) { "$AcquiredRoot\*" })) + @($AddRoots) }
 }
 
 if (-not ('RomTool' -as [type])) {
@@ -590,7 +591,7 @@ function Read-GoodName ([string]$Base, [string]$Folder) {
     $title = if ($i -gt 0) { $Base.Substring(0, $i).Trim() } else { $Base.Trim() }
     # Loose files such as "GhengisKhan.nes": put the spaces back (not for Homebrew Hub
     # downloads, which are already named by their real title, e.g. "GbBBS95")
-    $fromHub = $Folder -and ($Folder + '\').StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase)
+    $fromHub = $Folder -and $HomebrewRoot -and ($Folder + '\').StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase)
     if (-not $fromHub -and $title -notmatch '\s' -and $title -cmatch '\p{Ll}\p{Lu}') { $title = $title -creplace '(?<=\p{Ll})(?=\p{Lu})', ' ' }
     $info = @{ Title = $title; Regions = @(); Bad = $false; Overdump = $false; Hack = $false; Translation = $null
                Proto = $false; Pirate = $false; Trained = $false; Alt = $false; Verified = $false; Unl = $false; HackName = ''; Patched = $false; PD = $false }
@@ -828,7 +829,7 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
 # ------------------------------------------------------------------ choosing
 # Homebrew: an (Aftermarket) or WonderWitch No-Intro entry, or a file from Get-FreeHomebrew.ps1
 function Test-Homebrew ($c) {
-    return (($c.Match -and $c.Match.Name -match '\((Aftermarket|WonderWitch)\)') -or $c.Source.StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase))
+    return (($c.Match -and $c.Match.Name -match '\((Aftermarket|WonderWitch)\)') -or ($HomebrewRoot -and $c.Source.StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase)))
 }
 
 function Get-Score ($c) {
@@ -1273,7 +1274,6 @@ if ($Mode -eq 'Copy') {
 if ($Mode -eq 'Add') {
     $Systems = @($Systems | Where-Object { Test-Path -LiteralPath (Join-Path $_.Out '_cleanup report.csv') })
 }
-foreach ($s in $Systems) { New-Dir (Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf)) }
 Update-Dats
 # the fingerprints of earlier runs (see Get-Candidate)
 $Fingerprints = [FpCache]::new((Join-Path $ReportDir 'fingerprints.tsv'), [bool](-not $NoCache))

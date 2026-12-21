@@ -851,7 +851,7 @@ class Run:
         say(f"\n=== {system['Name']}")
         wanted = []
         acq_folders = C.acquired_folders(system['Folder'])
-        acq_folder = ', '.join(acq_folders)
+        acq_folder = ', '.join(acq_folders) or C.acquired_where()
         if self.mode == 'add':
             wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
             has_acq = C.has_acquired_files(system['Folder'], disc=not a.quick_add)   # loose files are read only with --quick-add
@@ -1349,7 +1349,7 @@ def add_parser(sub):
     p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--source', action='append', default=[], help='Another folder or archive to read (with --only and one system).')
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
-    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, which is D:\\ on Windows; else ~/ROMs/Acquired); several: repeat it, or separate with ;. Remembered.')
+    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, if you have one; only read, never created); several: repeat it, or separate with ;. Remembered.')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
     p.add_argument('--list-found', action='store_true', help="With --mode add (not --quick-add): list the games your sets have that the folder "
                    "doesn't, in its '_found games.csv', even when nothing is marked (find-missing shows them as 'In your sets').")
@@ -1371,6 +1371,7 @@ def add_parser(sub):
 
 
 def run(a):
+    C.require_target()
     C.apply_acquired_option(a)
     C.apply_keep_options(a)
     C.apply_dat_options(a)
@@ -1419,8 +1420,6 @@ def run(a):
                 raise SystemExit(f"{s['Out']} already exists. Remove it first.")
     if r.mode == 'add':
         systems = [s for s in systems if os.path.exists(os.path.join(s['Out'], '_cleanup report.csv'))]
-    for s in systems:
-        C.mkdir(C.acquired_folder(s['Folder']))
     C.update_dats()
     for s in systems:
         r.system(s)

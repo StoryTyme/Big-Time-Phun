@@ -4,7 +4,7 @@
 .SYNOPSIS
     Makes clean copies of your disc game sets (PlayStation, PlayStation 2,
     PSP, Saturn, Dreamcast, TurboGrafx-CD): one version of each game, plain names, one .zip per game, in
-    D:\Curated ROMs\<system>. Your originals are only read, never changed.
+    <target>\<system>. Your originals are only read, never changed.
 
 .DESCRIPTION
     The disc counterpart of Clean-Roms.ps1, with the same rules and switches.
@@ -12,13 +12,14 @@
     to check a plan first.
 
     WHERE IT READS
-      PS1  D:\Playstation          -> D:\Curated ROMs\PlayStation
-      PS2  D:\PS2 ROMs             -> D:\Curated ROMs\PlayStation 2
-      PSP  (none yet)              -> D:\Curated ROMs\PlayStation Portable
-      SAT  (none yet)              -> D:\Curated ROMs\Saturn
-      DC   D:\Dreamcast ROMs       -> D:\Curated ROMs\Dreamcast
-      PCECD (none yet)             -> D:\Curated ROMs\TurboGrafx-CD
-    plus D:\Acquired ROMs\<system folder> for each, and any -Source you give.
+      PS1   <sets>\Playstation      -> <target>\PlayStation
+      PS2   <sets>\PS2 ROMs         -> <target>\PlayStation 2
+      PSP   (none yet)              -> <target>\PlayStation Portable
+      SAT   (none yet)              -> <target>\Saturn
+      DC    <sets>\Dreamcast ROMs   -> <target>\Dreamcast
+      PCECD (none yet)              -> <target>\TurboGrafx-CD
+    plus <acquired folder>\<system folder> for each, and any -Source you give.
+    (<sets> is your game sets folder, <target> the collection folder you chose)
     Change the folders in the $Systems table near the top of this script.
 
     WHAT COUNTS AS A GAME
@@ -76,7 +77,7 @@
     The folder where you put games you acquire from the missing lists, each
     system's in a folder named after it ("PlayStation", "PlayStation 2",
     "Dreamcast"). Remembered for later runs of every script (user environment
-    variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS, default D:\). Several folders: give
+    variable ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder (ROM_SETS; none until you choose one). Several folders: give
     them all (comma-separated, or one string separated by ;).
 
 .PARAMETER DeleteLeftOut
@@ -185,11 +186,11 @@
 
 .EXAMPLE
     .\Clean-Discs.ps1 -Only DC -DropAll -Mode Copy
-    Build D:\Curated ROMs\Dreamcast.
+    Build <target>\Dreamcast.
 
 .EXAMPLE
     .\Clean-Discs.ps1 -Only PS1 -DropAll -Mode Add
-    Add new discs you put in D:\Playstation to the existing PlayStation folder.
+    Add new discs you put in <sets>\Playstation to the existing PlayStation folder.
 
 .EXAMPLE
     .\Clean-Discs.ps1 -Only PS2 -Source "E:\Old PS2 backups" -DropAll
@@ -197,7 +198,7 @@
 
 .NOTES
     Needs 7-Zip (C:\Program Files\7-Zip). Run in Windows PowerShell
-    (powershell.exe). Temporary files go to D:\_rom-cleanup-staging\discs and
+    (powershell.exe). Temporary files go to discs in the workspace (ROM_WORKSPACE) and
     are removed afterwards.
 #>
 param(
@@ -214,6 +215,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-AcquiredOption $PSBoundParameters
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
@@ -979,6 +981,5 @@ function New-GameZip ([string]$Zip, $Discs) {
 # ------------------------------------------------------------------ main
 if ($Mode -eq 'Copy') { foreach ($s in $Systems) { if (Test-Path -LiteralPath $s.Out) { throw "$($s.Out) already exists. Remove it first, or use -Mode Add." } } }
 if ($Mode -eq 'Add') { $Systems = @($Systems | Where-Object { Test-Path -LiteralPath (Join-Path $_.Out '_cleanup report.csv') }) }
-foreach ($s in $Systems) { $null = [IO.Directory]::CreateDirectory((Join-Path $AcquiredRoot (Split-Path $s.Out -Leaf))) }
 foreach ($s in $Systems) { Invoke-System $s }
 if ($Mode -ne 'Plan' -and (Test-Path -LiteralPath $Staging)) { Remove-Item -LiteralPath $Staging -Recurse -Force }

@@ -253,6 +253,7 @@ def add_parser(sub):
 
 
 def run(a):
+    C.require_target()
     C.apply_dat_options(a)
     only = [x.upper() for x in C.split_list(a.only)]
     for s in SYSTEMS:

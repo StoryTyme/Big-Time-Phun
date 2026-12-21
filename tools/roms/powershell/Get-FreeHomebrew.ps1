@@ -10,7 +10,7 @@
     The "Homebrew" rows of each "_missing games.csv" (made by
     Find-MissingGames.ps1) are matched against it by title, and for each match:
 
-    - the original file is saved to Homebrew Downloads\<system> in your game sets folder (ROM_SETS, default D:\), which
+    - the original file is saved to Homebrew Downloads\<system> in your game sets folder (ROM_SETS; none until you choose one), which
       Clean-Roms.ps1 also reads as a source;
     - a copy goes into the curated folder under a plain name, zipped;
     - a row is added to that folder's "_cleanup report.csv".
@@ -106,9 +106,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 $Downloads = $HomebrewRoot
+if (-not $SetsRoot -or -not (Test-Path -LiteralPath $SetsRoot)) {
+    Write-Host ("Free homebrew is saved in Homebrew Downloads in your game sets folder, and " +
+        $(if ($SetsRoot) { "$SetsRoot is not there (is the drive attached?)" } else { 'none is chosen' }) + ': choose one in the window (or set ROM_SETS). Skipped.')
+    return
+}
 $HubApi = 'https://hh3.gbdev.io/api/search'
 $HubFiles = 'https://hh3.gbdev.io/static'
 $HubIndex = Join-Path $DatDir 'homebrewhub.json'

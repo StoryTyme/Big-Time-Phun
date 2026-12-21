@@ -34,7 +34,7 @@ def add_parser(sub):
 
 
 def run(a):
-    target = os.path.abspath(a.target or C.CURATED_ROOT).rstrip('\\/')
+    target = C.require_target(a.target)
     only = [x.upper() for x in C.split_list(a.only)]
     for o in only:
         if o not in FOLDERS:

@@ -211,6 +211,12 @@ class App:
         b.place(x=x, y=y, width=w, height=h)
         return b
 
+    def enable(self, b, on):
+        """Turn a button on or off; the gold Run button greys out too, so off looks off."""
+        b.configure(state='normal' if on else 'disabled')
+        if b is getattr(self, 'btn_run', None):
+            b.configure(bg=THEME['Gold'] if on else THEME['Input'])
+
     def check(self, parent, text, x, y, value, w=500):
         v = self.tk.BooleanVar(value=bool(value))
         c = self.tk.Checkbutton(parent, text=text, variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'],
@@ -335,7 +341,7 @@ class App:
         self.button(pg, 'Add folder...', 436, 48, command=self.on_add_source)
         self.button(pg, 'Remove', 436, 80, command=lambda: self.lst_src.curselection() and self.lst_src.delete(self.lst_src.curselection()[0]))
         self.label(pg, 'Target (the finished collection)', 8, 142, bold=True)
-        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 162, 420)
+        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 162, 420)   # no default drive: empty until chosen
         self.target.trace_add('write', lambda *_: self.update_target_status())
         self.button(pg, 'Browse...', 436, 160, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
         self.lbl_target = self.label(pg, '', 8, 190)
@@ -614,23 +620,39 @@ class App:
 
     def update_target_status(self):
         t = self.target.get().strip()
+        ok = bool(t) and not C.is_drive_root(t)
+        self.target_ok = ok
+        if not getattr(self, 'busy', False):
+            for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_add_acq')]:
+                if b is not None:
+                    self.enable(b, ok)
         if not t:
-            self.lbl_target.configure(text='Choose a target folder.', fg=THEME['Muted'])
+            self.lbl_target.configure(text='Choose where your collection goes (Browse...): a folder on the drive or card you want. '
+                                           'Plan and Run stay off until you do.', fg=THEME['Danger'])
             return
+        if not ok:
+            self.lbl_target.configure(text=f"A whole drive can't be the target: choose or make a folder on it, such as "
+                                           f"{os.path.join(t.rstrip(chr(92) + '/') + os.sep, 'Curated ROMs')}.", fg=THEME['Danger'])
+            return
+        where = ''
+        try:
+            where = ' On ' + C.drive_text(t) + '.'
+        except Exception:
+            pass
         if not os.path.isdir(t):
-            self.lbl_target.configure(text='New folder: a new collection will be built there.', fg=THEME['Good'])
+            self.lbl_target.configure(text='New folder: a new collection will be built there.' + where, fg=THEME['Good'])
             return
         ours = sorted(n for n in os.listdir(t) if os.path.exists(os.path.join(t, n, '_cleanup report.csv')))
         if ours:
             shown = []
             for name in ours:   # as many names as fit on the two lines
-                if shown and len(', '.join(shown + [name])) > 80:
+                if shown and len(', '.join(shown + [name])) > 40:
                     break
                 shown.append(name)
             more = f' and {len(ours) - len(shown)} more' if len(shown) < len(ours) else ''
-            self.lbl_target.configure(text=f"Collection found ({len(ours)} systems: {', '.join(shown)}{more}). New games are added; missing systems are built.", fg=THEME['Info'])
+            self.lbl_target.configure(text=f"Collection found ({len(ours)} systems: {', '.join(shown)}{more}). New games are added; missing systems are built.{where}", fg=THEME['Info'])
         else:
-            self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).', fg=THEME['Good'])
+            self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).' + where, fg=THEME['Good'])
 
     def update_missing_progress(self):
         t = self.target.get().strip()
@@ -755,7 +777,9 @@ class App:
             a.append('--plan')
         t = self.target.get().strip()
         if not t:
-            raise ValueError('Choose a target folder (Collection tab).')
+            raise ValueError('Choose where your collection goes (Collection tab: Target).')
+        if C.is_drive_root(t):
+            raise ValueError(f"A whole drive ({t}) can't be the target: choose a folder on it (Collection tab: Target).")
         a += ['--target', t]
         if self.work.get().strip():
             a += ['--workspace', self.work.get().strip()]
@@ -823,8 +847,11 @@ class App:
 
     # ------------------------------------------------------------------ running
     def set_busy(self, busy):
+        self.busy = busy
         for b in (self.btn_update, self.btn_add_acq, self.btn_plan, self.btn_run, self.btn_wipe):
-            b.configure(state='disabled' if busy else 'normal')
+            self.enable(b, not busy)
+        if not busy:
+            self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
         self.btn_stop.configure(state='normal' if busy else 'disabled', fg=THEME['Danger'] if busy else THEME['Muted'])
 
     def sync_env(self):

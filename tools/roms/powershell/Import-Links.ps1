@@ -10,7 +10,7 @@
     backups or homebrew its authors share. It fetches only the links you give.
 
     For each link (from -Url and/or -UrlFile) it:
-      1. downloads it to D:\_rom-cleanup-staging\links (a link that gives a web
+      1. downloads it to links in the workspace (a link that gives a web
          page instead of a file is reported and skipped);
       2. cartridge games: unpacks 7z/rar files and zips holding several games
          (a zip holding one game is kept as it is). Disc games (an archive
@@ -19,9 +19,9 @@
          databases of every system and your extra databases, else by file
          type (.gdi means Dreamcast; a disc image of unknown system needs
          -Only PS1, PS2 or DC);
-      4. files it under D:\Acquired ROMs\<system>\Links <date and time>\, or
-         D:\Acquired ROMs\_unsorted when it cannot tell the system;
-      5. adds the new games to D:\Curated ROMs\<system> with Clean-Roms.ps1 or
+      4. files it under <acquired folder>\<system>\Links <date and time>\, or
+         <acquired folder>\_unsorted when it cannot tell the system;
+      5. adds the new games to <target>\<system> with Clean-Roms.ps1 or
          Clean-Discs.ps1 -Mode Add, so they get the same choice of version,
          names, zipping and rules as the rest; then fetches their cover art and
          refreshes the system's missing list. A system not built yet is left
@@ -30,8 +30,8 @@
     Every link is logged in tools\roms\reports\link-imports.csv. Links already
     imported are skipped next time unless you add -Force.
 
-    Use the same rule switches you build the collection with (for
-    D:\Curated ROMs: -DropAll); they are passed on to the steps above.
+    Use the same rule switches you build the collection with (e.g.
+    -DropAll); they are passed on to the steps above.
 
 .PARAMETER Url
     One or more links, e.g. -Url "https://example.com/a.zip","https://example.com/b.gb".
@@ -166,6 +166,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # stops when no collection folder is chosen (no default drive)
+if (-not $AcquiredRoot -or -not (Test-Path -LiteralPath $AcquiredRoot)) {
+    Write-Host ("Downloads are filed in your acquired games folder, and " + $(if ($AcquiredRoot) { "$AcquiredRoot is not there (is the drive attached?)" } else { Get-AcquiredWhere }) +
+        '. Choose an existing one in the window (Missing tab), or set ROM_ACQUIRED.') -ForegroundColor Red
+    exit 1
+}
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 $RegionOrder = Resolve-RegionOrder $PSBoundParameters
@@ -453,7 +459,7 @@ foreach ($sys in $placed.Keys) {
         continue
     }
     if ($isDisc) {
-        # Clean-Discs reads D:\Acquired ROMs\<system> every time, so the batch folder is already a source
+        # Clean-Discs reads <acquired folder>\<system> every time, so the batch folder is already a source
         $discPass = @($pass | Where-Object { $_ -notin '-DropHacks', '-DropTranslations' })
         & $PS51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Clean-Discs.ps1') -Mode Add -Only $sys @discPass
     } else {

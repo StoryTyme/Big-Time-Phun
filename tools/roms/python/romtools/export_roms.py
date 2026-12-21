@@ -616,7 +616,7 @@ def run(a):
         say(f"Device '{a.device_profile}': {a.device} at {a.destination}")
     if not a.destination or not a.device:
         raise SystemExit('Say where to copy to: --destination and --device, or --device-profile NAME (a saved device).')
-    source = a.source or C.CURATED_ROOT
+    source = C.require_target(a.source, announce=False)
     layout = LAYOUT
     only = C.split_list(a.only)
     if only:

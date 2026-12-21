@@ -26,14 +26,15 @@
     Before deleting it shows what it would remove and asks you to type YES,
     unless you give -Force. -Plan only shows it.
 
-    Your original ROM sets, D:\Acquired ROMs, the databases, your exceptions
+    Your original ROM sets, <acquired folder>, the databases, your exceptions
     and settings files are never touched. With -Workspaces it also removes the
     sorted views Sort-Sources.ps1 made (the _rom-workspace folders recorded in
     your sources file, which hold links to your files, not the files) and
     forgets them as sources.
 
 .PARAMETER Target
-    The collection to wipe. Default: D:\Curated ROMs (or ROM_TARGET).
+    The collection to wipe. Default: your target (the window's choice, or
+    ROM_TARGET); none chosen: nothing is done. A whole drive is refused.
 
 .PARAMETER Only
     Wipe only these systems' folders: NES, SNES, GB, GBC, GBA,
@@ -50,7 +51,7 @@
 
 .EXAMPLE
     .\Remove-Collection.ps1 -Plan
-    See what a wipe of D:\Curated ROMs would delete.
+    See what a wipe of <target> would delete.
 
 .EXAMPLE
     .\Remove-Collection.ps1 -Only N64,PCE
@@ -68,8 +69,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
-if (-not $Target) { $Target = $CuratedRoot }
-$Target = [IO.Path]::GetFullPath($Target).TrimEnd('\')
+$Target = Assert-Target $Target   # stops when none is chosen; never a whole drive
 $Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if (-not $Folders.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Folders.Keys -join ', ')" } }

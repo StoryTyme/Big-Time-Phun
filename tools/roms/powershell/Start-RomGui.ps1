@@ -253,11 +253,11 @@ foreach ($s in @(Get-Setting 'Sources' @())) { if ($s) { [void]$lstSrc.Items.Add
 $pgColl.Controls.Add($lstSrc)
 $btnAddSrc = Add-Button $pgColl 'Add folder...' 436 48
 $btnDelSrc = Add-Button $pgColl 'Remove' 436 80
-$tips.SetToolTip($lstSrc, 'Leave empty to use only the sources already set up (your ROM sets, D:\Acquired ROMs and earlier scans).')
+$tips.SetToolTip($lstSrc, 'Leave empty to use only the sources already set up (your ROM sets, your acquired folder and earlier scans).')
 
 Add-Label $pgColl 'Target (the finished collection)' 8 142 -Bold | Out-Null
 $txtTarget = New-Object Windows.Forms.TextBox; $txtTarget.Location = New-Object Drawing.Point(8, 162); $txtTarget.Size = New-Object Drawing.Size(420, 23)
-$txtTarget.Text = Get-Setting 'Target' $CuratedRoot
+$txtTarget.Text = Get-Setting 'Target' $CuratedRoot   # no default drive: empty until chosen
 $pgColl.Controls.Add($txtTarget)
 $btnTarget = Add-Button $pgColl 'Browse...' 436 160
 $lblTarget = Add-Label $pgColl '' 8 190
@@ -277,7 +277,7 @@ $chkWipeWs = Add-Check $pgColl 'Wipe also removes scan workspaces (and forgets t
 # ---- Rules tab
 $pgRules = New-Tab 'Rules'
 Add-Label $pgRules 'Leave out these kinds of games (nothing is left out unless ticked)' 8 8 -Bold | Out-Null
-$chkAll = Add-Check $pgRules 'All categories (-DropAll)' 8 30 $false 'Ticks every category below, as -DropAll. Your collection on D:\ is built with this.' 300
+$chkAll = Add-Check $pgRules 'All categories (-DropAll)' 8 30 $false 'Ticks every category below, as -DropAll. Use the same choice on every run.' 300
 $catChecks = [ordered]@{}; $y = 56
 $savedSw = @(Get-Setting 'Switches' @('DropBoard', 'DropPuzzle', 'DropQuiz', 'DropRacing', 'DropEducational', 'DropSports', 'DropHardware', 'DropMultiPacks'))
 foreach ($k in $CategorySwitches.Keys) { $catChecks[$k] = Add-Check $pgRules "$($CategorySwitches[$k])  (-$k)" 24 $y ($savedSw -contains $k) "-$k" 500; $y += 20 }
@@ -973,18 +973,34 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
 function Get-SelectedSystems { $keys = @($SystemList.Keys); @(for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { if ($lstSys.GetItemChecked($i)) { $keys[$i] } }) }
 function Get-RegionOrder { @(for ($i = 0; $i -lt $lstReg.Items.Count; $i++) { if ($lstReg.GetItemChecked($i)) { $lstReg.Items[$i] } }) }
 
+# Turns a button on or off; the gold Run button greys out too, so off looks off
+function Set-ButtonOn ($B, [bool]$On) {
+    $B.Enabled = $On
+    if ($B.Tag -eq 'primary') { $B.BackColor = if ($On) { $Theme.Gold } else { $Theme.Input }; $B.FlatAppearance.BorderColor = if ($On) { $Theme.Gold } else { $Theme.Border } }
+}
 function Update-TargetStatus {
     $t = $txtTarget.Text.Trim()
-    if (-not $t) { $lblTarget.Text = 'Choose a target folder.'; return }
-    if (-not (Test-Path -LiteralPath $t)) { $lblTarget.Text = 'New folder: a new collection will be built there.'; $lblTarget.ForeColor = $Theme.Good; return }
+    $ok = [bool]$t
+    if ($ok) { try { $ok = -not (Test-DriveRoot $t) } catch { $ok = $false } }
+    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnAddAcq)) { if ($b) { Set-ButtonOn $b $ok } } }
+    if (-not $t) {
+        $lblTarget.Text = 'Choose where your collection goes (Browse...): a folder on the drive or card you want. Plan and Run stay off until you do.'
+        $lblTarget.ForeColor = $Theme.Danger; return
+    }
+    if (-not $ok) {
+        $lblTarget.Text = "A whole drive can't be the target: choose or make a folder on it, such as $(Join-Path ($t.TrimEnd('\', '/') + '\') 'Curated ROMs')."
+        $lblTarget.ForeColor = $Theme.Danger; return
+    }
+    $where = try { " On $(Get-DriveText $t)." } catch { '' }
+    if (-not (Test-Path -LiteralPath $t)) { $lblTarget.Text = "New folder: a new collection will be built there.$where"; $lblTarget.ForeColor = $Theme.Good; return }
     $ours = @(Get-ChildItem -LiteralPath $t -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '_cleanup report.csv') })
     if ($ours.Count) {
         $shown = @()   # as many names as fit on the two lines
-        foreach ($o in $ours) { if ($shown.Count -and (($shown + $o.Name) -join ', ').Length -gt 80) { break }; $shown += $o.Name }
+        foreach ($o in $ours) { if ($shown.Count -and (($shown + $o.Name) -join ', ').Length -gt 40) { break }; $shown += $o.Name }
         $more = if ($shown.Count -lt $ours.Count) { " and $($ours.Count - $shown.Count) more" } else { '' }
-        $lblTarget.Text = "Collection found ($($ours.Count) systems: $($shown -join ', ')$more). New games are added; missing systems are built."; $lblTarget.ForeColor = $Theme.Info
+        $lblTarget.Text = "Collection found ($($ours.Count) systems: $($shown -join ', ')$more). New games are added; missing systems are built.$where"; $lblTarget.ForeColor = $Theme.Info
     }
-    else { $lblTarget.Text = 'No collection made by these scripts here yet: one will be built (other files are left alone).'; $lblTarget.ForeColor = $Theme.Good }
+    else { $lblTarget.Text = "No collection made by these scripts here yet: one will be built (other files are left alone).$where"; $lblTarget.ForeColor = $Theme.Good }
 }
 
 function Save-Settings {
@@ -1053,7 +1069,8 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
     if (-not $sys.Count) { throw 'Tick at least one system (Collection tab).' }
     if ($sys.Count -lt $SystemList.Count) { $a.Add('-Only'); $a.Add($sys -join ',') }
     if ($Plan) { $a.Add('-Plan') }
-    $t = $txtTarget.Text.Trim(); if (-not $t) { throw 'Choose a target folder (Collection tab).' }
+    $t = $txtTarget.Text.Trim(); if (-not $t) { throw 'Choose where your collection goes (Collection tab: Target).' }
+    if (Test-DriveRoot $t) { throw "A whole drive ($t) can't be the target: choose a folder on it (Collection tab: Target)." }
     $a.Add('-Target'); $a.Add($t)
     if ($txtWork.Text.Trim()) { $a.Add('-Workspace'); $a.Add($txtWork.Text.Trim()) }
     if ($lstSrc.Items.Count) { $a.Add('-Scan'); $a.Add((@($lstSrc.Items) -join ';')) }
@@ -1107,7 +1124,12 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
 $runner = $null
 $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 function Add-Log ([string]$Line) { $txtLog.AppendText($Line + "`r`n") }
-function Set-Busy ([bool]$Busy) { $btnUpdate.Enabled = -not $Busy; $btnAddAcq.Enabled = -not $Busy; $btnPlan.Enabled = -not $Busy; $btnRun.Enabled = -not $Busy; $btnWipe.Enabled = -not $Busy; $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted } }
+function Set-Busy ([bool]$Busy) {
+    $script:Busy = $Busy
+    foreach ($b in @($btnUpdate, $btnAddAcq, $btnPlan, $btnRun, $btnWipe)) { Set-ButtonOn $b (-not $Busy) }
+    $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted }
+    if (-not $Busy) { Update-TargetStatus }   # Plan, Run, Wipe and Add stay off without a target
+}
 
 # ---- what a run is doing, read from its output
 $progress = @{}
@@ -1506,7 +1528,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -like 'generic:*') { [void](Show-GenericAsk $parts[2].Substring(8) $parts[0]); $form.Close(); return }
-        if ($parts.Count -gt 2 -and $parts[2] -eq 'busy') { Open-Busy 'Looking at what a wipe of D:\Curated ROMs would remove...'; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents() }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'busy') { Open-Busy 'Looking at what a wipe of the target would remove...'; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents() }
         & $shot; Close-Busy; $form.Close()
     })
 }

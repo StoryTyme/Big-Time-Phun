@@ -6,7 +6,7 @@
     for RetroArch, RetroPie or Batocera, in the folders that device expects.
 
 .DESCRIPTION
-    Reads a collection laid out like D:\Curated ROMs (one folder per system:
+    Reads a collection made by these tools (one folder per system:
     NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
     Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear,
     Commodore 64, Virtual Boy, Neo Geo Pocket, PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Arcade) and writes it to
@@ -122,7 +122,8 @@
     List the saved devices and stop.
 
 .PARAMETER Source
-    The collection to copy from. Default: D:\Curated ROMs.
+    The collection to copy from. Default: your target (the window's choice,
+    or ROM_TARGET).
 
 .PARAMETER Only
     Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600),
@@ -171,7 +172,7 @@ param(
     [ValidateSet('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
     [string]$DeviceProfile, [string]$SaveDevice, [switch]$ListDevices,
     [string]$RetroArchPath,
-    [string]$Source = $(if ($env:ROM_TARGET) { $env:ROM_TARGET } else { 'D:\Curated ROMs' }),
+    [string]$Source,
     [string[]]$Only = @(),
     [switch]$NoHacks, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
     # Generic: use this saved profile / don't ask, save what it finds under this name / don't ask, go with the best guess
@@ -296,6 +297,7 @@ if ($Only) {
     foreach ($o in $Only) { if ($o -notin $names) { throw "-Only: unknown system '$o'. Use: $($names -join ', ')" } }
     $Layout = @($Layout | Where-Object { $Only -contains $_.Name })
 }
+$Source = Assert-Target $Source -Quiet   # the collection: -Source, ROM_TARGET or the window's choice
 if (-not (Test-Path -LiteralPath $Source)) { throw "Source not found: $Source" }
 if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
 $Destination = (Resolve-Path -LiteralPath $Destination).Path

@@ -549,6 +549,7 @@ def add_parser(sub):
 
 
 def run(a):
+    C.require_target()
     C.apply_acquired_option(a)
     C.apply_keep_options(a)
     C.apply_dat_options(a)

@@ -59,6 +59,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-DatOptions $PSBoundParameters
 
 $Systems = @(

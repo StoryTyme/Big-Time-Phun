@@ -45,8 +45,8 @@
     -NoZip) and the database switches (-DatPath, -MaxAgeDays, -RefreshDats,
     -ExtraDat, -ExtraDatFile) mean the same as in the other scripts and are
     passed to every step that takes them. See Get-Help .\Clean-Roms.ps1 -Full
-    for what each one does. Use the same ones every time: the collection on D:\
-    is built with -DropAll.
+    for what each one does. Use the same ones every time (if your collection
+    is built with -DropAll, pass it on every run).
 
     A step that fails is reported at the end; the others still run.
 
@@ -72,14 +72,17 @@
     first; a run from another program, such as the GUI, does not.)
 
 .PARAMETER Target
-    Where the finished collection is written: one folder per system. Default:
-    D:\Curated ROMs (or the ROM_TARGET environment variable). A folder that
+    Where the finished collection is written: one folder per system. There is
+    no default drive: give a folder (not a whole drive; E:\ is refused), or
+    choose one in the window, which remembers it, or set ROM_TARGET. Without
+    one nothing is done. Each run starts by naming the target and its drive
+    (removable or internal, label, free space). A folder that
     already holds a collection made by these scripts is updated; systems not
     in it yet are built there.
 
 .PARAMETER Workspace
-    Temporary folder for unpacking archives. Default: D:\_rom-cleanup-staging
-    (or ROM_WORKSPACE). Put it on a drive with room for your biggest archive
+    Temporary folder for unpacking archives. Default: the window's Workspace,
+    else ROM_WORKSPACE, else romtools\workspace in %LOCALAPPDATA%. Put it on a drive with room for your biggest archive
     unpacked (the N64 set needs about 8 GB).
 
 .PARAMETER Scan
@@ -156,7 +159,8 @@
     in a folder named after each system ("Game Boy", "PlayStation 2"...) or,
     for cartridge games, loose at the top. Only this folder is read when adding
     them. Remembered (user environment variable ROM_ACQUIRED). Default:
-    D:\Acquired ROMs.
+    Acquired ROMs in your game sets folder, if you have one. Only read, never
+    created.
 
 .PARAMETER SearchAllSources
     Games marked X that aren't in the acquired folder: look for them in the
@@ -304,6 +308,7 @@ $ErrorActionPreference = 'Stop'
 if ($Target) { $env:ROM_TARGET = [IO.Path]::GetFullPath($Target) }
 if ($Workspace) { $env:ROM_WORKSPACE = [IO.Path]::GetFullPath($Workspace) }
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # sets ROM_TARGET for the steps; stops when no collection folder is chosen (no default drive)
 # Check the options once here (this also saves -KeepTitle and -ExtraDat to their files)
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters

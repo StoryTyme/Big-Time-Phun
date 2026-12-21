@@ -129,7 +129,7 @@ def add_parser(sub):
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--plan', action='store_true', help='Only plan: write the reports, change nothing.')
-    p.add_argument('--target', help='Where the collection is (default D:\\Curated ROMs or ~/ROMs/Curated), this run.')
+    p.add_argument('--target', help='Where the collection is (a folder, not a whole drive). Needed until you choose one in the window or set ROM_TARGET.')
     p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')
     p.add_argument('--scan', action='append', default=[], help='Folders of games to sort into your sources first.')
     p.add_argument('--check-updates', action='store_true', help='Update these tools first (git pull), without asking.')
@@ -167,9 +167,7 @@ def add_parser(sub):
 
 def run(a):
     # For this run and every step it starts (the steps read these)
-    if a.target:
-        os.environ['ROM_TARGET'] = os.path.abspath(a.target)
-        C.CURATED_ROOT = os.environ['ROM_TARGET'].rstrip('\\/')
+    C.require_target(a.target)   # stops when none is chosen; sets ROM_TARGET for the steps
     if a.workspace:
         os.environ['ROM_WORKSPACE'] = os.path.abspath(a.workspace)
         C.WORK_ROOT = os.environ['ROM_WORKSPACE'].rstrip('\\/')

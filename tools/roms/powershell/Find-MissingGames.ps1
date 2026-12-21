@@ -19,7 +19,7 @@
     have, are left off. Those go to "_missing games (skipped).csv" with the reason.
 
     Adding games you acquire: put them in your acquired folder (see
-    -AcquiredPath; default D:\Acquired ROMs), in a folder named after the system
+    -AcquiredPath; default Acquired ROMs in your game sets folder), in a folder named after the system
     ("Game Boy", "PlayStation 2"...) or, for cartridge games, loose at the top.
     The next run looks only there (not in your full sets, so it takes seconds),
     identifies each game by checksum, copies the ones you have no version of
@@ -126,7 +126,7 @@
 .PARAMETER AcquiredPath
     Your acquired folder: where you put games you get from the missing lists.
     Remembered for later runs of every script (user environment variable
-    ROM_ACQUIRED). Default: D:\Acquired ROMs. Several folders: give them all
+    ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder. Several folders: give them all
     (comma-separated, or one string separated by ;).
 
 .PARAMETER SearchAllSources
@@ -182,6 +182,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+$null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 Set-AcquiredOption $PSBoundParameters

@@ -248,6 +248,10 @@ def add_parser(sub):
 
 
 def run(a):
+    C.require_target()
+    if not C.ACQUIRED_ROOT or not os.path.isdir(C.ACQUIRED_ROOT):
+        raise SystemExit(f"Downloads are filed in your acquired games folder, and {C.acquired_where() if not C.ACQUIRED_ROOT else C.ACQUIRED_ROOT + ' is not there (is the drive attached?)'}. "
+                         'Choose an existing one in the window (Missing tab), or set ROM_ACQUIRED.')
     C.apply_keep_options(a)
     C.apply_dat_options(a)
     order = C.apply_region_options(a)

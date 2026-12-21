@@ -64,11 +64,17 @@ remembered. Windows needs nothing extra; macOS uses `afplay`; Linux uses
 
 | | Windows | Linux / macOS | Change it with |
 |---|---|---|---|
-| The finished collection | `D:\Curated ROMs` | `~/ROMs/Curated` | `--target` (remembered) |
-| Your game sets (built-in source folders) | `D:\` | none | `ROM_SETS`, or the window's **Game sets folder** |
-| Games you acquire | `Acquired ROMs` in your game sets folder (`D:\Acquired ROMs`) | `~/ROMs/Acquired` | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
-| Homebrew downloads | `Homebrew Downloads` in your game sets folder | `~/ROMs/Homebrew Downloads` | `ROM_SETS` |
-| Temporary unpacking | `D:\_rom-cleanup-staging` | `~/.cache/romtools/staging` | `--workspace` |
+| The finished collection | none: you choose it | none: you choose it | the window's **Target** (remembered), `--target`, or `ROM_TARGET` |
+| Your game sets (built-in source folders) | none | none | `ROM_SETS`, or the window's **Game sets folder** |
+| Games you acquire | `Acquired ROMs` in your game sets folder, if any | the same | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
+| Homebrew downloads | `Homebrew Downloads` in your game sets folder | the same | `ROM_SETS` |
+| Temporary unpacking | `%LOCALAPPDATA%\romtools\workspace` | `~/.cache/romtools/staging` | `--workspace`, or the window's **Workspace** |
+
+No drive is ever assumed. A command that needs the collection and has none stops
+and says how to choose one, without creating anything; a whole drive (`E:\`, `/`)
+is refused as a target. Every run starts by naming the target and its drive
+(removable or internal, label, free space). The game sets and acquired folders
+are only read, never created.
 
 Remembered settings use the same names as the PowerShell scripts (`ROM_TARGET`,
 `ROM_ACQUIRED`, `ROM_WORKSPACE`, `ROM_SETS`, `ROM_DAT_PATH`, `ROM_KEEP_TITLES`, `ROM_EXTRA_DATS`).

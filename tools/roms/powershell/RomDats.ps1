@@ -638,20 +638,69 @@ function Get-TagReason ([string[]]$Tags, [string]$Title) {
 }
 # The column of "_missing games.csv" where you mark games you have acquired with an X
 $AcquiredColumn = 'Manually Acquired'
-# Where the finished collection is written: one folder per system. Set ROM_TARGET
-# (Update-Collection.ps1 -Target, or the GUI) to write somewhere else.
-$CuratedRoot = if ($env:ROM_TARGET) { $env:ROM_TARGET.TrimEnd('\') } else { 'D:\Curated ROMs' }
-# Temporary folder for unpacking archives (ROM_WORKSPACE, or Update-Collection.ps1 -Workspace)
-$WorkRoot = if ($env:ROM_WORKSPACE) { $env:ROM_WORKSPACE.TrimEnd('\') } else { 'D:\_rom-cleanup-staging' }
+# A choice the window saved (tools\roms\gui-settings.json), so the scripts use it too; else $null
+function Get-GuiSaved ([string]$Name) {
+    $f = Join-Path $ToolsRoot 'gui-settings.json'
+    try { $v = (Get-Content -LiteralPath $f -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).$Name } catch { return $null }
+    if ($v -is [string] -and $v.Trim()) { return $v.Trim().TrimEnd('\', '/') }
+    return $null
+}
+# Where the finished collection is written: one folder per system (ROM_TARGET, Update-Collection.ps1 -Target,
+# or the window's choice). There is no default: no drive is assumed, and a script that needs one stops until
+# you choose (Assert-Target).
+$CuratedRoot = if ($env:ROM_TARGET) { $env:ROM_TARGET.TrimEnd('\') } else { [string](Get-GuiSaved 'Target') }
+# Temporary folder for unpacking archives (ROM_WORKSPACE, Update-Collection.ps1 -Workspace, or the window's
+# choice): by default in your own app data folder, never on another drive
+$WorkRoot = if ($env:ROM_WORKSPACE) { $env:ROM_WORKSPACE.TrimEnd('\') } elseif (Get-GuiSaved 'Workspace') { Get-GuiSaved 'Workspace' } else { Join-Path $env:LOCALAPPDATA 'romtools\workspace' }
+# True for a whole drive or share (D:\, E:, \\server\share): never a collection folder
+function Test-DriveRoot ([string]$Path) {
+    $p = "$Path".Trim()
+    if ($p -match '^[A-Za-z]:[\\/]?$') { return $true }
+    $full = [IO.Path]::GetFullPath($p).TrimEnd('\', '/')
+    return ($full -eq [IO.Path]::GetPathRoot($full).TrimEnd('\', '/'))
+}
+# Which drive a folder is on, for the run summary: "drive D: 'ROMS' (removable, 73 GB free of 120 GB)"
+function Get-DriveText ([string]$Path) {
+    $root = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Path))
+    try {
+        $d = New-Object IO.DriveInfo $root
+        $kind = @{ Removable = 'removable'; Fixed = 'internal'; Network = 'network'; CDRom = 'CD/DVD'; Ram = 'RAM disk' }["$($d.DriveType)"]
+        $label = if ($d.IsReady) { $d.VolumeLabel } else { '' }
+        $space = if ($d.IsReady) { '{0:N0} GB free of {1:N0} GB' -f ($d.AvailableFreeSpace / 1e9), ($d.TotalSize / 1e9) } else { '' }
+    } catch { $kind = ''; $label = ''; $space = '' }
+    $extra = @($kind, $space | Where-Object { $_ }) -join ', '
+    "drive $($root.TrimEnd('\'))$(if ($label) { " '$label'" })$(if ($extra) { " ($extra)" })"
+}
+$NoTargetText = "No collection folder chosen, so nothing was done. Choose one in the window (Collection tab: Target; it is " +
+                "remembered), or run Update-Collection.ps1 -Target <folder>, or set ROM_TARGET. A folder, not a whole drive."
+# The collection folder, or stop: there is no default drive. A whole drive is refused. Says once per run where it
+# is ("Target: E:\Curated ROMs on drive E: 'ROMS' (removable, ...)") so a wrong pick shows.
+function Assert-Target ([string]$Path, [switch]$Quiet) {
+    $t = if ($Path) { $Path.Trim() } else { "$script:CuratedRoot".Trim() }
+    if (-not $t) { Write-Host $NoTargetText -ForegroundColor Red; exit 1 }
+    if (Test-DriveRoot $t) {
+        if ($t -match '^[A-Za-z]:$') { $t += '\' }
+        Write-Host "The collection folder can't be a whole drive ($t): choose a folder on it, such as $(Join-Path ($t.TrimEnd('\', '/') + '\') 'Curated ROMs')." -ForegroundColor Red
+        exit 1
+    }
+    $t = [IO.Path]::GetFullPath($t).TrimEnd('\')
+    $script:CuratedRoot = $t; $env:ROM_TARGET = $t
+    if (-not $Quiet -and -not $env:ROMTOOLS_TARGET_SHOWN) {
+        Write-Host "Target: $t on $(Get-DriveText $t)" -ForegroundColor Cyan
+        $env:ROMTOOLS_TARGET_SHOWN = '1'   # the steps a run starts don't say it again
+    }
+    return $t
+}
 # Your extra source folders, one "SYS path" per line (Sort-Sources.ps1 records its
 # workspaces here). Clean-Roms.ps1 and Clean-Discs.ps1 read them on every run.
 $SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Join-Path $ToolsRoot 'sources.txt' }
 # The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source
-# folders, Homebrew Downloads and the default Acquired ROMs are in it. Default D:\
+# folders, Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.
 $SavedSetsRoot = [Environment]::GetEnvironmentVariable('ROM_SETS', 'User')
-$SetsRoot = $(if ($env:ROM_SETS) { $env:ROM_SETS } elseif ($SavedSetsRoot) { $SavedSetsRoot } else { 'D:\' }).TrimEnd('\')
+$SetsRoot = ([string]$(if ($env:ROM_SETS) { $env:ROM_SETS } elseif ($SavedSetsRoot) { $SavedSetsRoot } else { Get-GuiSaved 'SetsFolder' })).TrimEnd('\')
 if ($SetsRoot -match '^[A-Za-z]:$') { $SetsRoot += '\' }
-function Join-SetsPath ([string[]]$Names) { foreach ($n in $Names) { [IO.Path]::Combine($SetsRoot, $n) } }
+# Folders in the game sets folder (none when there is no sets folder)
+function Join-SetsPath ([string[]]$Names) { if ($SetsRoot) { foreach ($n in $Names) { [IO.Path]::Combine($SetsRoot, $n) } } }
 function Get-SourceList {
     if (-not (Test-Path -LiteralPath $SourcesFile)) { return @() }
     @(foreach ($l in [IO.File]::ReadAllLines($SourcesFile)) {
@@ -670,9 +719,9 @@ function Get-ExtraSources ([string]$System) { @(Get-SourceList | Where-Object { 
 # Where you put games you acquire from the missing lists: in a folder named after the system
 # ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. One folder or several
 # (separated by ;). -AcquiredPath sets them and is remembered (user environment variable
-# ROM_ACQUIRED). Default: Acquired ROMs in the game sets folder (D:\Acquired ROMs). The first one gets new
-# system folders and imported links.
-$DefaultAcquiredRoot = [IO.Path]::Combine($SetsRoot, 'Acquired ROMs')
+# ROM_ACQUIRED). Default: Acquired ROMs in the game sets folder; none without one. Only read, never made;
+# imported links are filed in the first one.
+$DefaultAcquiredRoot = if ($SetsRoot) { [IO.Path]::Combine($SetsRoot, 'Acquired ROMs') } else { '' }
 function Split-Paths ([string[]]$Paths) {
     $seen = @{}
     @(foreach ($p in @($Paths | ForEach-Object { "$_" -split ';' })) {
@@ -681,14 +730,14 @@ function Split-Paths ([string[]]$Paths) {
     })
 }
 $SavedAcquiredRoot = [Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User')
-$AcquiredRoots = @(Split-Paths $(if ($env:ROM_ACQUIRED) { $env:ROM_ACQUIRED } elseif ($SavedAcquiredRoot) { $SavedAcquiredRoot } else { $DefaultAcquiredRoot }))
-$AcquiredRoot = $AcquiredRoots[0]
+$AcquiredRoots = @(Split-Paths $(if ($env:ROM_ACQUIRED) { $env:ROM_ACQUIRED } elseif ($SavedAcquiredRoot) { $SavedAcquiredRoot } elseif (Get-GuiSaved 'Acquired') { Get-GuiSaved 'Acquired' } else { $DefaultAcquiredRoot }))
+$AcquiredRoot = if ($AcquiredRoots.Count) { $AcquiredRoots[0] } else { '' }
 function Set-AcquiredOption ($Bound) {
     if (-not $Bound['AcquiredPath']) { return }
     $new = @(Split-Paths $Bound['AcquiredPath'] | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') })
     if (-not $new.Count) { return }
-    $null = [IO.Directory]::CreateDirectory($new[0])
-    foreach ($p in @($new | Select-Object -Skip 1)) { if (-not (Test-Path -LiteralPath $p)) { Write-Warning "Acquired folder not found (is the drive attached?): $p" } }
+    # only read, never made: a missing one is usually a drive that isn't attached
+    foreach ($p in $new) { if (-not (Test-Path -LiteralPath $p)) { Write-Warning "Acquired folder not found (is the drive attached?): $p" } }
     $text = $new -join ';'
     if ($text -ne (@(Split-Paths ([string][Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User'))) -join ';')) {
         [Environment]::SetEnvironmentVariable('ROM_ACQUIRED', $text, 'User')
@@ -697,7 +746,7 @@ function Set-AcquiredOption ($Bound) {
     $script:AcquiredRoots = $new; $script:AcquiredRoot = $new[0]; $env:ROM_ACQUIRED = $text   # scripts run from this one use it too
 }
 # All the acquired folders, for messages
-function Get-AcquiredWhere { $script:AcquiredRoots -join ', ' }
+function Get-AcquiredWhere { if ($script:AcquiredRoots.Count) { $script:AcquiredRoots -join ', ' } else { 'your acquired games folder (none chosen yet: -AcquiredPath, or the window)' } }
 # One system's folder in every acquired folder
 function Get-AcquiredFolder ([string]$FolderName) { foreach ($r in $script:AcquiredRoots) { Join-Path $r $FolderName } }
 # Loose files at the top of the acquired folders: cartridge games (64 MB at most, the biggest cartridge)
@@ -714,7 +763,7 @@ function Test-AcquiredFiles ([string]$FolderName, [switch]$Disc) {
     return (-not $Disc -and @(Get-LooseAcquired).Count -gt 0)
 }
 # Where Get-FreeHomebrew.ps1 saves what it downloads
-$HomebrewRoot = [IO.Path]::Combine($SetsRoot, 'Homebrew Downloads')
+$HomebrewRoot = if ($SetsRoot) { [IO.Path]::Combine($SetsRoot, 'Homebrew Downloads') } else { '' }
 
 # Reads a CSV that a spreadsheet may have re-saved with ; or tabs between fields.
 # Returns @{ Rows; Delimiter }.

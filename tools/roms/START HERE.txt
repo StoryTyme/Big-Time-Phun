@@ -26,8 +26,11 @@ ROMs you already have.
    - Windows: double-click  python\romtools-gui.pyw
    - Mac / Linux: in a terminal, in the python folder:  python3 romtools.py gui
 
-   Pick the folders holding your games, a target folder, press Plan
-   (a dry run that changes nothing), then Run.
+   Pick the folders holding your games, then choose where your collection
+   goes: Collection tab, Target, Browse. Nothing is assumed: Plan and Run
+   stay greyed out until you choose. Pick a folder on the drive or SD card
+   you want (E:\Curated ROMs, not just E:\). Check the drive shown under
+   the Target box, press Plan (a dry run that changes nothing), then Run.
 
 No Python? On Windows, double-click powershell\Start-RomGui.cmd instead
 (slower, same features for now).

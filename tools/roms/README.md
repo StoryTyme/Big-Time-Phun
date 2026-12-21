@@ -32,15 +32,15 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 |---|---|---|
 | `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
 | `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear, Commodore 64) into `D:\Curated ROMs\<system>`: one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
-| `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) into `D:\Curated ROMs\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast` and `TurboGrafx-CD`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd). |
-| `Clean-Arcade.ps1` | `clean-arcade` | Builds the arcade games from your MAME sets (any MAME version) into `D:\Curated ROMs\Arcade\FBNeo` and `Arcade\MAME 2003-Plus`, for the two arcade emulators handhelds and RetroArch run, BIOS sets and sound samples included. See [Arcade](#arcade-finalburn-neo-and-mame-2003-plus). |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear, Commodore 64) into `<target>\<system>` (the collection folder you choose): one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) into `<target>\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast` and `TurboGrafx-CD`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd). |
+| `Clean-Arcade.ps1` | `clean-arcade` | Builds the arcade games from your MAME sets (any MAME version) into `<target>\Arcade\FBNeo` and `Arcade\MAME 2003-Plus`, for the two arcade emulators handhelds and RetroArch run, BIOS sets and sound samples included. See [Arcade](#arcade-finalburn-neo-and-mame-2003-plus). |
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
 | `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
-| `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `D:\Homebrew Downloads\<system>`, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
+| `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
@@ -76,21 +76,40 @@ with dashes: `Update-Collection.ps1 -DropAll -Plan` is
 
 ## Quick start
 
+**First, choose where your collection goes.** The tools never assume a drive:
+until you choose a collection folder (the *target*), nothing is built and the
+window's **Plan** and **Run** stay greyed out.
+
+- In the window: **Collection** tab, **Target**, **Browse...**. It is remembered,
+  and the command line uses it too.
+- On the command line: `-Target "E:\Curated ROMs"` (Python: `--target`), or set
+  the `ROM_TARGET` environment variable. A command that needs a target and has
+  none stops and says so, without creating anything.
+- Choose a **folder**, not a whole drive: `E:\` is refused, `E:\Curated ROMs` is fine.
+- Every run starts by saying where it writes and what that drive is, so a wrong
+  pick is easy to spot: `Target: E:\Curated ROMs on drive E: 'ROMS' (removable, 73 GB free of 120 GB)`.
+  The window shows the same under the Target box.
+
+Your **game sets folder** and **acquired folder** (below) are only read: the
+tools never create them.
+
 The whole workflow in one command:
 
 ```powershell
 cd tools\roms\powershell
-powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -Plan   # dry run: changes nothing
-powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll         # build / update everything
-powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -DropAll -ExportTo E:\ -Device Onion
+powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -Target "E:\Curated ROMs" -DropAll -Plan   # dry run: changes nothing
+powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -Target "E:\Curated ROMs" -DropAll         # build / update everything
+powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -Target "E:\Curated ROMs" -DropAll -ExportTo F:\ -Device Onion
 ```
 
 ```sh
 cd tools/roms/python
-py romtools.py update --drop-all --plan      # dry run: changes nothing
-py romtools.py update --drop-all             # build / update everything
-py romtools.py update --drop-all --export-to E:\ --device Onion
+py romtools.py update --target "E:\Curated ROMs" --drop-all --plan      # dry run: changes nothing
+py romtools.py update --target "E:\Curated ROMs" --drop-all             # build / update everything
+py romtools.py update --target "E:\Curated ROMs" --drop-all --export-to F:\ --device Onion
 ```
+
+Once the window has saved a target, `-Target` can be left out.
 
 Options: `-Only` (any systems), `-Url`/`-UrlFile` (import links first),
 `-ExportTo` with `-Device Onion|Pocket|RetroArch|RetroPie|Batocera|Generic` (and `-RetroArchPath`; for Generic `-ProfileName`,
@@ -107,17 +126,20 @@ Each run of `Update-Collection.ps1` first asks whether to check for updates
 way) it says why and carries on. `-CheckUpdates` / `-NoUpdateCheck` answer
 the question in advance.
 
-`-Target <folder>` writes the collection somewhere other than
-`D:\Curated ROMs` (a folder already holding one is added to), and
+`-Target <folder>` says where the collection is (a folder already holding one
+is added to; a whole drive is refused), and
 `-Scan <folders>` sorts folders of mixed games in first (Sort-Sources). The
-individual scripts use the same target when the `ROM_TARGET` environment
-variable is set, and `ROM_WORKSPACE` for the temporary unpacking folder.
+individual scripts use the target the window saved, or the `ROM_TARGET`
+environment variable, and stop if there is none. `ROM_WORKSPACE` (or the
+window's **Workspace** box) sets the temporary unpacking folder; by default it
+is `romtools\workspace` in your own app data folder (`%LOCALAPPDATA%`; Linux and
+macOS: `~/.cache/romtools`), never another drive.
 
 **Your game sets in another folder?** The scripts' built-in source folders
 (`NES COMPLETE (U) [!] ROMSET`, `PCERen`, `Playstation` and so on), `Homebrew
 Downloads` and the default `Acquired ROMs` are all looked for in one folder,
-`D:\` unless you say otherwise: set **Game sets folder** on the window's
-**Steps** tab, or the `ROM_SETS` environment variable (for example
+your **game sets folder**. There is none until you set one: set **Game sets
+folder** on the window's **Steps** tab, or the `ROM_SETS` environment variable (for example
 `setx ROM_SETS "C:\Users\you\Downloads\ROM dump"`). Other folders go in
 `sources.txt`, one `<system> <folder>` per line.
 
@@ -126,26 +148,26 @@ Or step by step, each script on its own:
 ```powershell
 cd tools\roms\powershell
 powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes ..\reports\*.csv
-powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1 -Mode Copy   # builds D:\Curated ROMs
+powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1 -Mode Copy   # builds the target (ROM_TARGET, or the window's)
 powershell -ExecutionPolicy Bypass -File .\Get-FreeHomebrew.ps1
 powershell -ExecutionPolicy Bypass -File .\Get-CoverArt.ps1
 powershell -ExecutionPolicy Bypass -File .\Find-MissingGames.ps1
-powershell -ExecutionPolicy Bypass -File .\Export-Roms.ps1 -Destination E:\ -Device Onion -Plan
+powershell -ExecutionPolicy Bypass -File .\Export-Roms.ps1 -Destination F:\ -Device Onion -Plan
 ```
 
 ```sh
 cd tools/roms/python
 py romtools.py clean-roms --drop-all                # dry run: writes ../reports/*.csv
-py romtools.py clean-roms --drop-all --mode copy    # builds D:\Curated ROMs
+py romtools.py clean-roms --drop-all --mode copy    # builds the target (ROM_TARGET, or the window's)
 py romtools.py free-homebrew --drop-all
 py romtools.py cover-art
 py romtools.py find-missing --drop-all
-py romtools.py export --destination E:\ --device Onion --plan
+py romtools.py export --destination F:\ --device Onion --plan
 ```
 
 Use the same `-Drop`, `-KeepTitle` and `-RegionOrder` switches on every run and
 every script, or the scripts will disagree about what belongs in the collection.
-The collection on `D:\` is built with `-DropAll`, so add it to every run:
+If your collection is built with `-DropAll`, add it to every run:
 `Find-MissingGames.ps1 -DropAll`, `Clean-Roms.ps1 -DropAll` and so on.
 
 ## Options
@@ -204,7 +226,7 @@ the scripts.
 | Option | What it does |
 |---|---|
 | `-Mode Plan` | Default. Dry run: writes `reports\<system>.csv` saying what would be kept, renamed or dropped, and why. Copies nothing. |
-| `-Mode Copy` | Builds `D:\Curated ROMs\<system>`. Refuses to write into a system folder that already exists: rename or delete it first. |
+| `-Mode Copy` | Builds `<target>\<system>`. Refuses to write into a system folder that already exists: rename or delete it first. |
 | `-Source <path>` | Read ROMs from this folder or archive too, this run only, for the one system given with `-Only`: `-Only N64 -Source "E:\My N64 set"`. To read it every time, add it to that system's `Sources` in `$Systems`. |
 | `-Mode Add` | Adds the games marked X in **Manually Acquired** to the existing folders. Normally run for you by Find-MissingGames. |
 | `-ListFound` | With `-Mode Add`: write `_found games.csv`, the missing games your sets hold, even when none is marked. Find-MissingGames uses it with `-SearchAllSources` for the **Where** column. |
@@ -265,7 +287,7 @@ your region order decides.
 | `-ProfileName <name>` | Generic: export with this saved profile, without asking. |
 | `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
-| `-Source <path>` | The collection to copy. Default: `D:\Curated ROMs`. |
+| `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
 | `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx, Atari 2600, Virtual Boy, Neo Geo Pocket and TurboGrafx-CD). |
 | `-NoHacks` | Leave out the `Hacks` folders. |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
@@ -349,12 +371,12 @@ RetroPie and Batocera each disc game is unpacked:
 ## Loading a new collection (Nintendo 64, TurboGrafx-16)
 
 Both systems are ready: databases, genres, cover art, missing lists and export
-folders. Their curated folders are `D:\Curated ROMs\Nintendo 64` and
-`D:\Curated ROMs\TurboGrafx-16` (SuperGrafx games go there too, tagged
+folders. Their curated folders are `<target>\Nintendo 64` and
+`<target>\TurboGrafx-16` (SuperGrafx games go there too, tagged
 "(SuperGrafx)").
 
-1. The sources are set to your sets: `D:\ALL N64 ROMS and EMUs\n64\ROMS.7z` and,
-   from `D:\PCERen`, the USA, Japan, Hacks, translation and PD archives (not
+1. The sources are set to your sets, in your game sets folder: `ALL N64 ROMS and EMUs\n64\ROMS.7z` and,
+   from `PCERen`, the USA, Japan, Hacks, translation and PD archives (not
    BadDumps, OverDumps, Trained or SoundRips). Change them in `Clean-Roms.ps1`'s
    `$Systems`, or add another with `-Source`. Loose ROMs, zips, or
    one big zip/7z/rar archive all work. N64 ROMs in any byte order (`.z64`,
@@ -414,7 +436,7 @@ Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn
 
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
-  `D:\Bandai - WonderSwan Color [95 ROMs]`. Original (black and white)
+  `Bandai - WonderSwan Color [95 ROMs]` in your game sets folder. Original (black and white)
   WonderSwan games belong in the same folder, as the Color plays them; they
   count in its missing list too. No-Intro's WonderWitch titles (programs made
   with Bandai's own homebrew kit) count as homebrew, so `-DropHomebrew` leaves
@@ -643,8 +665,8 @@ RetroArch run well:
 
 | Folder | Emulator |
 |---|---|
-| `D:\Curated ROMs\Arcade\FBNeo` | FinalBurn Neo |
-| `D:\Curated ROMs\Arcade\MAME 2003-Plus` | MAME 2003-Plus (with its sound samples in `samples`) |
+| `<target>\Arcade\FBNeo` | FinalBurn Neo |
+| `<target>\Arcade\MAME 2003-Plus` | MAME 2003-Plus (with its sound samples in `samples`) |
 
 ```powershell
 .\Clean-Arcade.ps1 -DropAll                 # plan: reports\ARCADE.csv says what would be built and why
@@ -690,7 +712,7 @@ py romtools.py clean-arcade --drop-all --mode copy
 ## Starting fresh
 
 ```powershell
-.\Remove-Collection.ps1 -Plan              # what a wipe of D:\Curated ROMs would delete
+.\Remove-Collection.ps1 -Plan              # what a wipe of the target would delete
 .\Remove-Collection.ps1 -Only N64,PCE      # wipe two systems (asks first)
 ```
 
@@ -711,7 +733,7 @@ with the same switches (`-Mode Plan|Copy|Add`, `-Only PS2,DC`, `-Source`,
 `-Region`, `-RegionOrder`, the `-Drop` switches, `-KeepTitle`, the database
 options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD).
 
-1. Put the games in `D:\Playstation`, `D:\PS2 ROMs` and `D:\Dreamcast ROMs` (or `-Source`). A game
+1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, (PSP) a `.cso`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
    (Alcohol 120%) or `.ccd` + `.img` (CloneCD); loose or in folders. PSP, Saturn and TurboGrafx-CD
@@ -779,29 +801,30 @@ py romtools.py import-links --url-file my-links.txt --drop-all
 
 For files you have the right to download (your own backups, free homebrew). For
 each link it downloads the file, unpacks it, identifies each ROM by checksum
-(else by file type) and puts it in `D:\Acquired ROMs\<system>\Links <date>`.
+(else by file type) and puts it in `<acquired folder>\<system>\Links <date>`. Your acquired folder must already exist (it is never created).
 Then it adds the new games to the curated folder with Clean-Roms (or
 Clean-Discs), fetches their art and updates the missing list. Disc games stay
 whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
 can't be told needs `-Only PS2`, `-Only SAT`, `-Only DC` or `-Only PCECD`. Files it can't place go to
-`D:\Acquired ROMs\_unsorted`. Links already imported are skipped (log:
+`<acquired folder>\_unsorted`. Links already imported are skipped (log:
 `reports\link-imports.csv`) unless you add `-Force`. It takes the same rule
 switches as Clean-Roms.
 
 ## Adding games you acquire
 
-1. Put the game in your **acquired folder** (default `D:\Acquired ROMs`; choose
-   another with `-AcquiredPath` or on the window's **Missing** tab, and it is
-   remembered). Put it in a folder named after the system, e.g.
-   `D:\Acquired ROMs\SNES` or `D:\Acquired ROMs\PlayStation 2`. Cartridge games
+1. Put the game in your **acquired folder** (default `Acquired ROMs` in your game
+   sets folder, if you have one; choose another with `-AcquiredPath` or on the
+   window's **Missing** tab, and it is remembered). The tools only read it, so
+   make the folder yourself. Put each game in a folder named after the system, e.g.
+   `<acquired folder>\SNES` or `<acquired folder>\PlayStation 2`. Cartridge games
    can also go loose at the top. Loose files are used only when their checksum
    says which system they belong to.
 
    **Several acquired folders** (another drive, a download folder) work too:
-   `-AcquiredPath "D:\Acquired ROMs","E:\Got these"`, or one string separated
+   `-AcquiredPath "E:\Acquired ROMs","F:\Got these"`, or one string separated
    by `;` (Python: repeat `--acquired-path`, or use `;`). On the Missing tab,
    **Add folder...** adds one to the list. All of them are read; the first is
-   where new system folders and imported links go. A folder on a drive that
+   where imported links go. A folder on a drive that
    isn't plugged in is skipped with a warning.
 2. Run `Find-MissingGames.ps1`, `Update-Collection.ps1 -AddAcquired` (only
    this, nothing else; Python: `py romtools.py find-missing --drop-all` or

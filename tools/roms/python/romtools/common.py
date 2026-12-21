@@ -109,21 +109,33 @@ def setting(name, default):
     return v.rstrip('\\/') if v else default
 
 
-def _default_root(windows_path, other):
-    return windows_path if IS_WINDOWS else os.path.join(os.path.expanduser('~'), 'ROMs', other)
+def gui_saved(name):
+    """A choice saved by the window (tools/roms/gui-settings.json), so the command line uses it too; else None."""
+    import json
+    try:
+        with open(os.path.join(TOOLS_DIR, 'gui-settings.json'), encoding='utf-8-sig') as f:
+            v = json.load(f).get(name)
+    except (OSError, ValueError, AttributeError):
+        return None
+    return v.strip().rstrip('\\/') if isinstance(v, str) and v.strip() else None
 
 
 # ------------------------------------------------------------------ paths
 DEFAULT_DAT_DIR = os.path.join(TOOLS_DIR, 'dat')
 SEED_DIR = os.path.join(TOOLS_DIR, 'dat-seed')
 REPORT_DIR = os.path.join(TOOLS_DIR, 'reports')
-CURATED_ROOT = setting('ROM_TARGET', _default_root(r'D:\Curated ROMs', 'Curated'))
-WORK_ROOT = setting('ROM_WORKSPACE', r'D:\_rom-cleanup-staging' if IS_WINDOWS else
-                    os.path.join(os.path.expanduser('~'), '.cache', 'romtools', 'staging'))
+# Where the collection is written (ROM_TARGET, --target, or the window's choice). There is no default: no drive
+# is assumed, and a command that needs one stops until you choose (require_target).
+CURATED_ROOT = setting('ROM_TARGET', gui_saved('Target') or '')
+# Temporary folder for unpacking archives (ROM_WORKSPACE, --workspace, or the window's choice): by default in your
+# own app data folder, never on another drive
+WORK_ROOT = setting('ROM_WORKSPACE', gui_saved('Workspace') or (
+    os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'romtools', 'workspace') if IS_WINDOWS else
+    os.path.join(os.path.expanduser('~'), '.cache', 'romtools', 'staging')))
 SOURCES_FILE = os.environ.get('ROM_SOURCES') or os.path.join(TOOLS_DIR, 'sources.txt')
 # The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source folders,
-# Homebrew Downloads and the default Acquired ROMs are in it. Default D:\ on Windows, none elsewhere.
-SETS_ROOT = setting('ROM_SETS', 'D:\\' if IS_WINDOWS else '')
+# Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.
+SETS_ROOT = setting('ROM_SETS', gui_saved('SetsFolder') or '')
 if re.match(r'^[A-Za-z]:$', SETS_ROOT):
     SETS_ROOT += '\\'
 
@@ -146,9 +158,73 @@ def split_paths(value):
 
 
 # Where you put games you acquire: one or more folders (the first gets new system folders and imported links)
-ACQUIRED_ROOTS = split_paths(setting('ROM_ACQUIRED', os.path.join(SETS_ROOT, 'Acquired ROMs') if SETS_ROOT else _default_root('', 'Acquired')))
-ACQUIRED_ROOT = ACQUIRED_ROOTS[0]
-HOMEBREW_ROOT = os.path.join(SETS_ROOT, 'Homebrew Downloads') if SETS_ROOT else _default_root('', 'Homebrew Downloads')
+# (only read, never made: none when there is no sets folder and none was chosen)
+ACQUIRED_ROOTS = split_paths(setting('ROM_ACQUIRED', gui_saved('Acquired') or (os.path.join(SETS_ROOT, 'Acquired ROMs') if SETS_ROOT else '')))
+ACQUIRED_ROOT = ACQUIRED_ROOTS[0] if ACQUIRED_ROOTS else ''
+HOMEBREW_ROOT = os.path.join(SETS_ROOT, 'Homebrew Downloads') if SETS_ROOT else ''
+
+
+def is_drive_root(path):
+    """True for a whole drive or share (D:\\, E:, /, \\\\server\\share): never a collection folder."""
+    p = str(path or '').strip()
+    if re.match(r'^[A-Za-z]:[\\/]?$', p):
+        return True
+    a = os.path.abspath(p)
+    return os.path.dirname(a.rstrip('\\/') or a) == a.rstrip('\\/') or os.path.dirname(a) == a
+
+
+def drive_text(path):
+    """Which drive a folder is on, for the run summary: "drive D: 'ROMS' (removable, 73 GB free of 120 GB)"."""
+    a = os.path.abspath(path)
+    probe = a
+    while not os.path.exists(probe) and os.path.dirname(probe) != probe:
+        probe = os.path.dirname(probe)
+    anchor = os.path.splitdrive(a)[0] + os.sep if IS_WINDOWS else probe
+    if not IS_WINDOWS:
+        while anchor != os.path.dirname(anchor) and not os.path.ismount(anchor):
+            anchor = os.path.dirname(anchor)
+    kind, label = '', ''
+    if IS_WINDOWS:
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            kind = {2: 'removable', 3: 'internal', 4: 'network', 5: 'CD/DVD', 6: 'RAM disk'}.get(k32.GetDriveTypeW(ctypes.c_wchar_p(anchor)), '')
+            buf = ctypes.create_unicode_buffer(261)
+            if k32.GetVolumeInformationW(ctypes.c_wchar_p(anchor), buf, 261, None, None, None, None, 0):
+                label = buf.value
+        except (OSError, AttributeError, ValueError):
+            pass
+    try:
+        u = shutil.disk_usage(probe)
+        space = f'{u.free / 1e9:,.0f} GB free of {u.total / 1e9:,.0f} GB'
+    except OSError:
+        space = ''
+    name = f"drive {anchor.rstrip(chr(92))}" if IS_WINDOWS else anchor
+    extra = ', '.join(x for x in (kind, space) if x)
+    return name + (f" '{label}'" if label else '') + (f' ({extra})' if extra else '')
+
+
+NO_TARGET = ("No collection folder chosen, so nothing was done. Choose one in the window (Collection tab: Target; it is "
+             "remembered), or run update --target <folder>, or set ROM_TARGET. A folder, not a whole drive.")
+
+
+def require_target(target=None, announce=True):
+    """The collection folder, or stop: there is no default drive. A whole drive is refused. Says once per run where
+    it is (\"Target: D:\\Curated ROMs on drive D: 'ROMS' (removable, ...)\") so a wrong pick shows."""
+    global CURATED_ROOT
+    t = (target or CURATED_ROOT or '').strip()
+    if not t:
+        raise SystemExit(NO_TARGET)
+    if is_drive_root(t):
+        raise SystemExit(f"The collection folder can't be a whole drive ({t}): choose a folder on it, such as "
+                         f"{os.path.join(t.rstrip(chr(92) + '/') + os.sep, 'Curated ROMs')}.")
+    t = os.path.abspath(t).rstrip('\\/')
+    CURATED_ROOT = t
+    os.environ['ROM_TARGET'] = t
+    if announce and not os.environ.get('ROMTOOLS_TARGET_SHOWN'):
+        say(f'Target: {t} on {drive_text(t)}')
+        os.environ['ROMTOOLS_TARGET_SHOWN'] = '1'   # the steps a run starts don't say it again
+    return t
 ACQUIRED_COLUMN = 'Manually Acquired'
 
 
@@ -187,6 +263,8 @@ def same_path(a, b):
 
 def under(path, root):
     """True when path is inside root (or is root), case ignored on Windows."""
+    if not root or not path:
+        return False   # no folder (e.g. no sets folder chosen) holds nothing
     p = os.path.normcase(os.path.abspath(path))
     r = os.path.normcase(os.path.abspath(root)).rstrip('\\/')
     return p == r or p.startswith(r + os.sep)
@@ -925,8 +1003,7 @@ def apply_acquired_option(a):
     new = [os.path.abspath(p).rstrip('\\/') for p in split_paths(getattr(a, 'acquired_path', None))]
     if not new:
         return
-    mkdir(new[0])
-    for p in new[1:]:
+    for p in new:   # only read, never made: a missing one is usually a drive that isn't attached
         if not os.path.isdir(p):
             warn(f'Acquired folder not found (is the drive attached?): {p}')
     saved = split_paths(get_saved('ROM_ACQUIRED'))
@@ -937,18 +1014,13 @@ def apply_acquired_option(a):
     os.environ['ROM_ACQUIRED'] = ';'.join(new)      # scripts run from this one use it too
 
 
-def acquired_folder(folder_name):
-    """One system's folder in the first acquired folder (where new folders are made)."""
-    return os.path.join(ACQUIRED_ROOT, folder_name)
-
-
 def acquired_folders(folder_name):
     """One system's folder in every acquired folder."""
     return [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS]
 
 
 def acquired_where():
-    return ', '.join(ACQUIRED_ROOTS)
+    return ', '.join(ACQUIRED_ROOTS) or 'your acquired games folder (none chosen yet: --acquired-path, or the window)'
 
 
 _NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)

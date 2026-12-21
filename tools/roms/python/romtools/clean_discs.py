@@ -648,6 +648,7 @@ def add_parser(sub):
 
 
 def run(a):
+    C.require_target()
     C.apply_acquired_option(a)
     C.apply_keep_options(a)
     C.apply_dat_options(a)
@@ -682,8 +683,6 @@ def run(a):
                 raise SystemExit(f"{s['Out']} already exists. Remove it first, or use --mode add.")
     if r.mode == 'add':
         systems = [s for s in systems if os.path.exists(os.path.join(s['Out'], '_cleanup report.csv'))]
-    for s in systems:
-        C.mkdir(C.acquired_folder(s['Folder']))
     for s in systems:
         r.system(s)
     if r.mode != 'plan' and os.path.isdir(r.staging):
