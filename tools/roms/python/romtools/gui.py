@@ -40,6 +40,8 @@ SETTINGS_PATH = os.path.join(C.TOOLS_DIR, 'gui-settings.json')
 NOT_SAVED = '(not saved)'   # the saved-devices list when none is picked
 POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
 ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
+CUSTOM_PICTURE = os.path.join(C.TOOLS_DIR, 'custom-picture.png')   # the picture you picked for the window (not in git)
+PICTURE_MAX = (2000, 1200)   # a picked picture is stored no bigger than this
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
@@ -173,10 +175,14 @@ class App:
                 self.poster = tk.PhotoImage(file=POSTER)
             except tk.TclError:
                 pass
-        pic_w = self.poster.width() if self.poster else 0
+        # the picture keeps Kid's poster space, so a picked picture never moves the menu
+        self.pic_w = pic_w = self.poster.width() if self.poster else 396
         root.geometry(f'{pic_w + 574}x600')
-        if self.poster:
-            tk.Label(root, image=self.poster, bd=0, bg='black').place(x=0, y=0, width=pic_w, height=600)
+        self.pic_label = tk.Label(root, bd=0, bg='black')
+        self.pic_label.place(x=0, y=0, width=pic_w, height=600)
+        self.custom_picture = bool(self.get('CustomPicture', False))
+        self.pic_img = None
+        self.show_picture()
         self.panel = panel = tk.Frame(root, bg=THEME['Back'])
         panel.place(x=pic_w, y=0, width=574, height=600)
         tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
@@ -296,12 +302,143 @@ class App:
         self.btn_music = self.button(panel, '', 334, 10, 96, 28, command=self.on_music)
         self.button(panel, 'Report a bug', 244, 10, 84, 28, command=self.on_bug)
         self.show_music()
+        # the picture's own button, in its corner (right-clicking the picture opens the same menu)
+        self.btn_picture = self.button(self.root, '\u270e', self.pic_w - 34, 566, 26, 26, command=self.picture_menu)
+        self.btn_picture.configure(font=('Segoe UI Symbol', 10) if C.IS_WINDOWS else (self.font[0], 11))
+        self.hover_tip(self.btn_picture, "Change the picture: your own, or Kid-Boffo's poster")
+        self.pic_label.bind('<Button-3>', lambda e: self.picture_menu(e.x_root, e.y_root))
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
         self.status.place(x=12, y=574, width=552)
         self.show('Collection')
         self.update_target_status()
+
+    def hover_tip(self, widget, text):
+        """A small note that shows while the mouse is over the widget."""
+        tk, box = self.tk, {}
+
+        def show(_e):
+            t = box['t'] = tk.Toplevel(self.root)
+            t.wm_overrideredirect(True)
+            tk.Label(t, text=text, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], bd=1, relief='solid', padx=6, pady=2).pack()
+            t.update_idletasks()
+            t.wm_geometry(f'+{widget.winfo_rootx()}+{widget.winfo_rooty() - t.winfo_height() - 4}')
+
+        def hide(_e):
+            if box.get('t'):
+                box.pop('t').destroy()
+        widget.bind('<Enter>', show, add='+')
+        widget.bind('<Leave>', hide, add='+')
+        widget.bind('<ButtonPress>', hide, add='+')
+
+    # ------------------------------------------------------------------ the window's picture
+    @staticmethod
+    def pillow():
+        try:
+            from PIL import Image, ImageTk
+            return Image, ImageTk
+        except ImportError:
+            return None, None
+
+    def load_custom_picture(self):
+        """The picked picture fitted into the poster's space (its own shape kept), or None."""
+        w, h = self.pic_w, 600
+        Image, ImageTk = self.pillow()
+        try:
+            if Image:
+                with Image.open(CUSTOM_PICTURE) as im:
+                    im = im.convert('RGB')
+                    k = min(w / im.width, h / im.height)
+                    return ImageTk.PhotoImage(im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS))
+            # without Pillow: Tk reads PNG and GIF, and scales by whole steps only
+            img = self.tk.PhotoImage(file=CUSTOM_PICTURE)
+            shrink = max(1, int(max(-(-img.width() // w), -(-img.height() // h))))
+            if shrink > 1:
+                return img.subsample(shrink)
+            grow = int(min(w // img.width(), h // img.height()))
+            return img.zoom(grow) if grow > 1 else img
+        except Exception:
+            return None
+
+    def show_picture(self):
+        img = self.load_custom_picture() if self.custom_picture and os.path.exists(CUSTOM_PICTURE) else None
+        self.pic_img = img or self.poster
+        self.pic_label.configure(image=self.pic_img if self.pic_img else '')
+
+    def picture_menu(self, x=None, y=None):
+        m = self.tk.Menu(self.root, tearoff=0, bg=THEME['Surface'], fg=THEME['Text'], activebackground=THEME['Input'],
+                         activeforeground=THEME['Gold'], disabledforeground=THEME['Muted'], font=self.font)
+        m.add_command(label='Choose a picture...', command=self.on_choose_picture)
+        m.add_command(label="Kid-Boffo's poster (default)", command=self.on_default_picture,
+                      state='normal' if self.custom_picture else 'disabled')
+        if x is None:
+            b = self.btn_picture
+            x, y = b.winfo_rootx() - 150, b.winfo_rooty() - 48
+        try:
+            m.tk_popup(x, y)
+        finally:
+            m.grab_release()
+
+    def save_custom_picture(self, src):
+        """Copies the picture to custom-picture.png (as PNG, no bigger than PICTURE_MAX). False if it can't be read."""
+        tmp = CUSTOM_PICTURE + '.new'
+        Image, _ = self.pillow()
+        try:
+            if Image:
+                with Image.open(src) as im:
+                    im = im.convert('RGBA' if 'A' in im.getbands() else 'RGB')
+                    im.thumbnail(PICTURE_MAX, Image.LANCZOS)
+                    im.save(tmp, 'PNG')
+            else:
+                try:
+                    img = self.tk.PhotoImage(file=src)   # PNG and GIF
+                    k = max(-(-img.width() // PICTURE_MAX[0]), -(-img.height() // PICTURE_MAX[1]))
+                    (img.subsample(k) if k > 1 else img).write(tmp, format='png')
+                except Exception:
+                    if not C.IS_WINDOWS:
+                        raise
+                    # Windows reads JPG, BMP and more itself: convert with it
+                    ps = ('Add-Type -AssemblyName System.Drawing; $i = [Drawing.Image]::FromFile($env:ROMPIC_IN); '
+                          f'$k = [Math]::Min(1.0, [Math]::Min({PICTURE_MAX[1]}.0 / $i.Height, {PICTURE_MAX[0]}.0 / $i.Width)); '
+                          '$b = New-Object Drawing.Bitmap($i, [int][Math]::Max(1, $i.Width * $k), [int][Math]::Max(1, $i.Height * $k)); '
+                          '$b.Save($env:ROMPIC_OUT, [Drawing.Imaging.ImageFormat]::Png)')
+                    r = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', ps], capture_output=True, timeout=60,
+                                       env=dict(os.environ, ROMPIC_IN=src, ROMPIC_OUT=tmp), creationflags=0x08000000)
+                    if r.returncode or not os.path.exists(tmp):
+                        raise OSError('not a picture')
+            os.replace(tmp, CUSTOM_PICTURE)
+            return True
+        except Exception:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            return False
+
+    def on_choose_picture(self):
+        from tkinter import filedialog
+        f = filedialog.askopenfilename(parent=self.root, title='A picture for the window',
+                                       filetypes=[('Pictures', '*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff'), ('All files', '*.*')])
+        if not f:
+            return
+        if not self.save_custom_picture(f):
+            extra = '' if self.pillow()[0] or C.IS_WINDOWS else \
+                '\n\nWithout Pillow this window reads PNG and GIF only. For JPG and others: pip install pillow'
+            self.message(f'That file could not be read as a picture:\n{f}{extra}', 'Picture', 'warning')
+            return
+        self.custom_picture = True
+        self.show_picture()
+        self.save_settings()
+
+    def on_default_picture(self):
+        self.custom_picture = False
+        try:
+            os.remove(CUSTOM_PICTURE)
+        except OSError:
+            pass
+        self.show_picture()
+        self.save_settings()
 
     def on_bug(self):
         from . import bugreport
@@ -1119,7 +1256,7 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
-             'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', ''),
+             'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),

@@ -571,6 +571,17 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   them. See [Top games (experimental)](#top-games-experimental).
 - **Log**: the output of the run, with the exact command at the top.
 
+The pencil button (**✎**, in the poster's bottom corner; or right-click the
+poster) puts your own picture on that side of the window: **Choose a
+picture...** takes a PNG, JPG, GIF, BMP or TIFF, fitted to the poster's space
+with its own shape kept, so the menu never moves. A copy is kept as
+`custom-picture.png` in the tools folder (personal, not committed), so moving or
+deleting the original doesn't matter. **Kid-Boffo's poster (default)** brings
+the kid back. The window's icon is always the kid. The Python window reads
+PNG and GIF on its own (on Windows also JPG and BMP, converted for it), and
+fits them in whole steps; with Pillow (`pip install pillow`) it reads every
+format and fits them exactly.
+
 While something runs, a bar and the line under the buttons show the elapsed
 time, the step and what it is doing (for example `GBA: identified 400 of 946
 files`); it says "still working" if a step has been quiet for a while, as

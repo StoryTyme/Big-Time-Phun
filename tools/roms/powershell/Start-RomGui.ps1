@@ -199,7 +199,10 @@ $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
 # the picture keeps its own shape at the window's height; the menu sits beside it
 $cover = if (Test-Path -LiteralPath $CoverPath) { [Drawing.Image]::FromFile($CoverPath) } else { $null }
-$picWidth = if ($cover) { [int][Math]::Round(600 * $cover.Width / $cover.Height) } else { 400 }
+$picWidth = if ($cover) { [int][Math]::Round(600 * $cover.Width / $cover.Height) } else { 396 }
+# the picture you picked for the window (not in git); it keeps Kid's poster space, so the menu never moves
+$CustomPicturePath = Join-Path $ToolsRoot 'custom-picture.png'
+$script:customPicture = [bool](Get-Setting 'CustomPicture' $false)
 $form.ClientSize = New-Object Drawing.Size(($picWidth + 574), 600)
 $form.BackColor = [Drawing.Color]::FromArgb(24, 24, 32)
 $tips = New-Object Windows.Forms.ToolTip
@@ -211,8 +214,37 @@ $pic.Location = New-Object Drawing.Point(0, 0)
 $pic.Size = New-Object Drawing.Size($picWidth, 600)
 $pic.SizeMode = 'Zoom'
 $pic.BackColor = [Drawing.Color]::Black
-if ($cover) { $pic.Image = $cover }
 $form.Controls.Add($pic)
+# A picture read into memory, so its file is never locked; $null if it can't be read
+function Read-Picture ([string]$Path) {
+    try { $ms = New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes($Path)); return [Drawing.Image]::FromStream($ms) } catch { return $null }
+}
+function Show-Picture {
+    $img = $null
+    if ($script:customPicture -and (Test-Path -LiteralPath $CustomPicturePath)) { $img = Read-Picture $CustomPicturePath }
+    $old = $pic.Image
+    $pic.Image = if ($img) { $img } else { $cover }
+    if ($old -and $old -ne $cover -and $old -ne $pic.Image) { $old.Dispose() }
+}
+# Copies the picture to custom-picture.png (as PNG, no bigger than 2000 x 1200); $false if it can't be read
+function Save-CustomPicture ([string]$Source) {
+    $tmp = "$CustomPicturePath.new"
+    try {
+        $img = Read-Picture $Source
+        if (-not $img) { return $false }
+        $k = [Math]::Min(1.0, [Math]::Min(1200.0 / $img.Height, 2000.0 / $img.Width))
+        $w = [Math]::Max(1, [int]($img.Width * $k)); $h = [Math]::Max(1, [int]($img.Height * $k))
+        $bmp = New-Object Drawing.Bitmap($w, $h)
+        $g = [Drawing.Graphics]::FromImage($bmp); $g.InterpolationMode = 'HighQualityBicubic'; $g.DrawImage($img, 0, 0, $w, $h); $g.Dispose()
+        $bmp.Save($tmp, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose(); $img.Dispose()
+        Move-Item -LiteralPath $tmp -Destination $CustomPicturePath -Force
+        return $true
+    } catch {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+}
+Show-Picture
 
 $panel = New-Object Windows.Forms.Panel
 $panel.Location = New-Object Drawing.Point($picWidth, 0)
@@ -888,6 +920,28 @@ $btnMusic.Add_Click({
 })
 $tips.SetToolTip($btnMusic, 'Background music: click to turn it off or on. Remembered for next time.')
 $btnBug = Add-Button $panel 'Report a bug' 240 10 92 28
+# the picture's own button, in its corner (right-clicking the picture opens the same menu)
+$picMenu = New-Object Windows.Forms.ContextMenuStrip
+$miPicChoose = $picMenu.Items.Add('Choose a picture...')
+$miPicDefault = $picMenu.Items.Add("Kid-Boffo's poster (default)")
+$picMenu.Add_Opening({ $miPicDefault.Enabled = $script:customPicture })
+$miPicChoose.Add_Click({
+    $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'A picture for the window'
+    $d.Filter = 'Pictures|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff|All files|*.*'
+    if ($d.ShowDialog($form) -ne 'OK') { return }
+    if (-not (Save-CustomPicture $d.FileName)) { [void][Windows.Forms.MessageBox]::Show("That file could not be read as a picture:`n$($d.FileName)", 'Picture', 'OK', 'Warning'); return }
+    $script:customPicture = $true; Show-Picture; Save-Settings
+})
+$miPicDefault.Add_Click({
+    $script:customPicture = $false; Show-Picture
+    Remove-Item -LiteralPath $CustomPicturePath -Force -ErrorAction SilentlyContinue
+    Save-Settings
+})
+$pic.ContextMenuStrip = $picMenu
+$btnPicture = Add-Button $pic ([string][char]0x270E) ($picWidth - 34) 566 26 26   # the classic pencil
+$btnPicture.Font = New-Object Drawing.Font('Segoe UI Symbol', 10); $btnPicture.Padding = New-Object Windows.Forms.Padding(0)
+$btnPicture.Add_Click({ $picMenu.Show($btnPicture, (New-Object Drawing.Point($btnPicture.Width, 0)), [Windows.Forms.ToolStripDropDownDirection]::AboveLeft) })
+$tips.SetToolTip($btnPicture, "Change the picture: your own, or Kid-Boffo's poster")
 $btnBug.Add_Click({ Show-BugReport })
 $tips.SetToolTip($btnBug, 'Tell us about something that went wrong: by email, or as a GitHub issue.')
 Show-Music
@@ -945,6 +999,7 @@ function Set-Dark ($Control) {
 $panel.BackColor = $Theme.Back
 $tabs.BackColor = $Theme.Back; $tabHost.BackColor = $Theme.Surface
 Set-Dark $panel
+Set-Dark $pic   # the Picture... button
 Show-Music   # its colours, over the dark theme's
 $title.ForeColor = $Theme.Blue
 $form.Add_Shown({ Update-TabButtons })
@@ -1408,7 +1463,7 @@ function Save-Settings {
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
-        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
+        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 

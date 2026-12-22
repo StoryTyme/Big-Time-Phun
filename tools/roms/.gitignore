@@ -8,6 +8,9 @@ extra-dats.txt
 sources.txt
 # your GUI choices, and your Generic export profiles
 gui-settings.json
+# the picture you picked for the window
+custom-picture.png
+custom-picture.png.new
 export-profiles.json
 devices.json
 __pycache__/

@@ -7,6 +7,14 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.2.0 (2026-12-22)
+
+- The pencil button in the poster's corner (or right-click the poster) puts your own picture on the
+  window; **Kid-Boffo's poster (default)** brings the kid back. The icon is always the kid. The
+  picture is copied to `custom-picture.png` (not in git), and both windows show the same one.
+- The Python window uses Pillow for it when installed (every format, an exact fit); without it, PNG
+  and GIF (and on Windows JPG and BMP), fitted in whole steps.
+
 ## 1.1.0 (2026-12-22)
 
 - Check for updates (the window, and the update question before a run) says which version you had and
