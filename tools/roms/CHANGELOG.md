@@ -1,0 +1,27 @@
+# Changelog
+
+Kid-Boffo's ROM Utilities. The version is in the `VERSION` file, which both the Python and the
+PowerShell tools read; the window title, `--version` and bug reports show it. Each release has a git
+tag named `roms-v<version>`.
+
+Numbering: the last number goes up for fixes, the middle one for new features, the first one for
+changes that need you to redo something (renamed options, files in a new format).
+
+## 1.0.0 (2026-12-22)
+
+The first numbered release, covering everything so far:
+
+- Build and update a curated collection from No-Intro, Redump and arcade sets: one best copy of
+  each game (USA, then Japan, then Europe), with rules that leave out categories such as sports,
+  hacks, betas, demos and unlicensed games.
+- Systems: NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Genesis / Mega Drive /
+  32X, Nintendo 64, TurboGrafx-16, WonderSwan (Color), Nintendo DS, Atari Lynx, Atari 2600, Game
+  Gear, Commodore 64, Virtual Boy, Neo Geo Pocket (Color), PlayStation, PlayStation 2, PSP, Saturn,
+  Dreamcast, TurboGrafx-CD and arcade (FinalBurn Neo, MAME 2003-Plus).
+- Missing games lists, with progress tracking and the games you acquire added from your folders.
+- Export to devices (RetroArch, RetroPie, Batocera and a generic layout), with saved devices and
+  their own game picks.
+- Cover art, fingerprints for faster repeat runs, importing from links, sorting any folder of games.
+- The window (Python and PowerShell), with background music and a Report a bug button.
+- Top games (experimental): a separate collection of the best-rated games per system, from
+  LaunchBox, IGDB, RAWG, Progetto-SNAPS (arcade) and RetroAchievements ratings.

@@ -7,6 +7,7 @@ import sys
 import urllib.parse
 import webbrowser
 
+from . import __version__
 from . import common as C
 
 BUG_EMAIL = 'kid-boffo@proton.me'
@@ -18,20 +19,20 @@ ACCESS_NOTE = ('GitHub issues need access, as the project is private: email your
 
 
 def tools_version():
-    """The commit these tools are at: from git in a cloned copy, else version.txt in a shared zip."""
+    """The version and commit of these tools: from git in a cloned copy, else version.txt in a shared zip."""
     git = shutil.which('git')
     if git and os.path.isdir(os.path.join(os.path.dirname(os.path.dirname(C.TOOLS_DIR)), '.git')):
         try:
-            r = subprocess.run([git, '-C', C.TOOLS_DIR, 'log', '-1', '--format=%h (%cs)'], capture_output=True, text=True, timeout=10)
+            r = subprocess.run([git, '-C', C.TOOLS_DIR, 'log', '-1', '--format=%h %cs'], capture_output=True, text=True, timeout=10)
             if r.returncode == 0 and r.stdout.strip():
-                return r.stdout.strip()
+                return f'{__version__} ({r.stdout.strip()})'
         except (OSError, subprocess.SubprocessError):
             pass
     try:
         with open(os.path.join(C.TOOLS_DIR, 'version.txt'), encoding='utf-8-sig') as f:
-            return f.readline().strip() or 'unknown'
+            return f.readline().strip() or __version__
     except OSError:
-        return 'unknown'
+        return __version__
 
 
 def details(log_text, lines=LOG_LINES):

@@ -141,6 +141,10 @@ public class RomGuiRunner {
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
+# The version of these tools, in tools/roms/VERSION (the Python tools read the same file)
+$script:ToolsVer = '0.0.0'
+$verFile = Join-Path $ToolsRoot 'VERSION'
+if (Test-Path -LiteralPath $verFile) { $v = @(Get-Content -LiteralPath $verFile -TotalCount 1); if ($v -and $v[0].Trim()) { $script:ToolsVer = $v[0].Trim() } }
 $SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Genesis / Mega Drive / 32X'
     N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'
     C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'
@@ -182,7 +186,7 @@ $Theme = @{
 # ------------------------------------------------------------------ window
 $font = New-Object Drawing.Font('Segoe UI', 9)
 $form = New-Object Windows.Forms.Form
-$form.Text = 'Kid-Boffo''s ROM Utilities'
+$form.Text = "Kid-Boffo's ROM Utilities $script:ToolsVer"
 $IconPath = Join-Path $ToolsRoot 'assets\kc_1.ico'   # made by -CreateShortcut
 if (Test-Path -LiteralPath $IconPath) { $form.Icon = New-Object Drawing.Icon($IconPath) }
 $form.Font = $font
@@ -1813,15 +1817,15 @@ Update-TopInfo
 $BugEmail = 'kid-boffo@proton.me'
 $IssuesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/issues/new'
 $BugTemplate = "What I did:`n`n`nWhat happened:`n`n`nWhat I expected:`n`n`n"
-# The commit these tools are at: from git in a cloned copy, else version.txt in a shared zip
+# The version and commit of these tools: from git in a cloned copy, else version.txt in a shared zip
 function Get-ToolsVersion {
     $git = Get-Command git -ErrorAction SilentlyContinue
     if ($git -and (Test-Path -LiteralPath (Join-Path (Split-Path (Split-Path $ToolsRoot)) '.git'))) {
-        try { $v = & $git.Source -C $ToolsRoot log -1 '--format=%h (%cs)' 2>$null; if ($LASTEXITCODE -eq 0 -and $v) { return "$v".Trim() } } catch { }
+        try { $v = & $git.Source -C $ToolsRoot log -1 '--format=%h %cs' 2>$null; if ($LASTEXITCODE -eq 0 -and $v) { return "$script:ToolsVer ($("$v".Trim()))" } } catch { }
     }
     $f = Join-Path $ToolsRoot 'version.txt'
     if (Test-Path -LiteralPath $f) { $v = @(Get-Content -LiteralPath $f -TotalCount 1); if ($v -and $v[0].Trim()) { return $v[0].Trim() } }
-    return 'unknown'
+    return $script:ToolsVer
 }
 # What a report should say about this copy, and the end of the log
 function Get-BugDetails ([int]$Lines = 40) {

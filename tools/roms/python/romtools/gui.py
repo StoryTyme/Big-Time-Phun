@@ -28,6 +28,7 @@ import sys
 import threading
 import time
 
+from . import __version__
 from . import common as C
 from . import picklists as P
 from .music import Music
@@ -153,7 +154,7 @@ class App:
         except (OSError, ValueError):
             pass
         self.root = root = tk.Tk()
-        root.title(TITLE)
+        root.title(f'{TITLE} {__version__}')
         root.resizable(False, False)
         root.configure(bg=THEME['Back'])
         self.font = ('Segoe UI', 9) if C.IS_WINDOWS else ('TkDefaultFont', 9)

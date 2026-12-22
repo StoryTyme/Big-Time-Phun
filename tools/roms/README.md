@@ -1164,6 +1164,12 @@ What it means:
 - Building the collection on the SD card itself (the target) is fine: it
   writes each game once, and only new games on later runs.
 
+## Versions
+
+The version is in the `VERSION` file next to this README; the window title and `--version` show it.
+[CHANGELOG.md](CHANGELOG.md) says what each version changed. Each release has a git tag named
+`roms-v<version>` (for example `roms-v1.0.0`).
+
 ## Reporting a bug
 
 Something not working right? Thanks for telling us. Say what you did, what
