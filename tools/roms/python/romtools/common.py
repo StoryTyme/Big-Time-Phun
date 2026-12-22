@@ -730,8 +730,9 @@ def top_ranks(system):
     if not d:
         return None
     if system not in _top_cache:
-        # "N<tab>how many", then "K<tab>title key<tab>rank" and "S<tab>arcade set<tab>rank" lines
-        t = {'N': 0, 'Keys': {}, 'Sets': {}}   # no ratings for this system: nothing is a top game
+        # "N<tab>how many", "L<tab>last rank above the quality cut" (none: all count), then
+        # "K<tab>title key<tab>rank", "S<tab>arcade set<tab>rank" and "X<tab>title key<tab>why it is not ranked" lines
+        t = {'N': 0, 'Last': None, 'Keys': {}, 'Sets': {}, 'Out': {}}   # no ratings for this system: nothing is a top game
         try:
             with open(os.path.join(d, f'{system}.tsv'), encoding='utf-8') as f:
                 for line in f:
@@ -742,6 +743,10 @@ def top_ranks(system):
                         t['Keys'].setdefault(p[1], int(p[2]))
                     elif p[0] == 'S' and len(p) > 2:
                         t['Sets'].setdefault(p[1], int(p[2]))
+                    elif p[0] == 'L':
+                        t['Last'] = int(p[1])
+                    elif p[0] == 'X' and len(p) > 2:
+                        t['Out'].setdefault(p[1], p[2])
         except (OSError, ValueError):
             pass
         _top_cache[system] = t
@@ -769,9 +774,13 @@ def top_pick(system, items, names_of, drop):
         return items
     ranked = []
     for it in items:
-        r = top_rank(system, names_of(it))
+        names = names_of(it)
+        r = top_rank(system, names)
         if r is None:
-            drop(it, 'not a top game (no rating found for it)')
+            why = next((t['Out'][top_key(n)] for n in names if n and not n.startswith('set:') and top_key(n) in t['Out']), None)
+            drop(it, f'not ranked: {why}' if why else 'not a top game (no rating found for it)')
+        elif t['Last'] is not None and r > t['Last']:
+            drop(it, f"rated in this system's bottom third (#{r})")
         else:
             ranked.append((r, it))
     ranked.sort(key=lambda x: x[0])
@@ -1025,14 +1034,27 @@ def pack_contents(title):
 # are rated as the console games, so top-games doesn't rank them
 MULTI_MACHINES = {'playch10', 'megatech', 'megaplay', 'nss'}
 _compilation_re = re.compile(r'\b\d+\s*-?\s*in\s*-?\s*(1|one)\b|\b(collection|compilation|anthology)\b|'
-                             r'\b(double|twin|combo|triple|dual|value|mega)\s*-?\s*pack\b|\b(\d+|two|three|four)\s+games?\b|\bgames?\s+pack\b', I)
+                             r'\b(double|twin|combo|triple|dual|value|mega)\s*-?\s*pack\b|\b(\d+|two|three|four)\s+games?\b|\bgames?\s+pack\b|'
+                             r'\b(\d+|two|three|four)\s*-?\s*paks?\b', I)
+# One game each, though they look like (or a source files them as) packs, compilations or bundles: top-games ranks
+# them like any other game
+TOP_SINGLE_GAMES = ('Kirby Super Star', 'Super Mario Advance 4: Super Mario Bros. 3', 'Bubble Bobble also featuring Rainbow Islands',
+                    'Sonic & Knuckles / Sonic the Hedgehog 3', 'Sonic & Knuckles / Sonic the Hedgehog 2', 'Sonic 3 & Knuckles')
+_single_keys = set()
+
+
+def top_single(title):
+    """One of TOP_SINGLE_GAMES."""
+    if not _single_keys:
+        _single_keys.update(top_key(n) for n in TOP_SINGLE_GAMES)
+    return top_key(title) in _single_keys
 
 
 def is_compilation(title):
-    """A pack or compilation of several games ('4-in-1 Funpak', 'Sonic Mega Collection', 'A + B'): top-games
-    doesn't rank them, nor use their ratings."""
+    """A pack or compilation of several games ('4-in-1 Funpak', 'Sonic Mega Collection', 'A + B', '2 Pak Special'):
+    top-games doesn't rank them, nor use their ratings. Not the games of TOP_SINGLE_GAMES."""
     t = str(title or '')
-    return bool(_compilation_re.search(t)) or bool(pack_contents(t))
+    return (bool(_compilation_re.search(t)) or bool(pack_contents(t))) and not top_single(t)
 
 
 def board_reason(genres, names, title):

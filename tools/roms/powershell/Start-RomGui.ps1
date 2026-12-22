@@ -411,8 +411,29 @@ $chkSearchAll = Add-Check $pgMiss 'Also search the full sets: for games marked X
 $btnAddAcq = Add-Button $pgMiss 'Add acquired games now' 8 134 190 30
 $tips.SetToolTip($btnAddAcq, 'Only this: add what is in the folder and what you marked X, then update the missing lists and their cover art. No build, homebrew or export.')
 Add-Label $pgMiss 'Progress since your first missing list' 8 180 -Bold | Out-Null
-$txtProgress = New-Object Windows.Forms.TextBox; $txtProgress.Multiline = $true; $txtProgress.ReadOnly = $true; $txtProgress.ScrollBars = 'Vertical'; $txtProgress.WordWrap = $false
-$txtProgress.Font = New-Object Drawing.Font('Consolas', 8.5); $txtProgress.Location = New-Object Drawing.Point(8, 202); $txtProgress.Size = New-Object Drawing.Size(530, 196); $pgMiss.Controls.Add($txtProgress)
+# one row per system; DataGridView, so the colours can be the window's own
+$gridProgress = New-Object Windows.Forms.DataGridView
+$gridProgress.Location = New-Object Drawing.Point(8, 202); $gridProgress.Size = New-Object Drawing.Size(530, 160)
+$gridProgress.ReadOnly = $true; $gridProgress.AllowUserToAddRows = $false; $gridProgress.AllowUserToDeleteRows = $false; $gridProgress.AllowUserToResizeRows = $false
+$gridProgress.AllowUserToResizeColumns = $false; $gridProgress.AllowUserToOrderColumns = $false; $gridProgress.RowHeadersVisible = $false; $gridProgress.MultiSelect = $false
+$gridProgress.SelectionMode = 'FullRowSelect'; $gridProgress.BorderStyle = 'FixedSingle'; $gridProgress.CellBorderStyle = 'None'; $gridProgress.EnableHeadersVisualStyles = $false
+$gridProgress.ColumnHeadersBorderStyle = 'None'; $gridProgress.ColumnHeadersHeightSizeMode = 'DisableResizing'; $gridProgress.ColumnHeadersHeight = 24
+$gridProgress.RowTemplate.Height = 20; $gridProgress.ScrollBars = 'Vertical'; $gridProgress.TabStop = $false
+$gridProgress.BackgroundColor = $Theme.Input; $gridProgress.GridColor = $Theme.Border
+$gridProgress.DefaultCellStyle.BackColor = $Theme.Input; $gridProgress.DefaultCellStyle.ForeColor = $Theme.Text
+$gridProgress.DefaultCellStyle.SelectionBackColor = $Theme.Input; $gridProgress.DefaultCellStyle.SelectionForeColor = $Theme.Text
+$gridProgress.AlternatingRowsDefaultCellStyle.BackColor = $Theme.Surface; $gridProgress.AlternatingRowsDefaultCellStyle.SelectionBackColor = $Theme.Surface
+$gridProgress.ColumnHeadersDefaultCellStyle.BackColor = $Theme.Surface; $gridProgress.ColumnHeadersDefaultCellStyle.ForeColor = $Theme.Gold
+$gridProgress.ColumnHeadersDefaultCellStyle.SelectionBackColor = $Theme.Surface
+$gridProgress.ColumnHeadersDefaultCellStyle.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
+foreach ($c in @(@('System', 132, 'MiddleLeft'), @('Have', 54, 'MiddleRight'), @('Missing', 60, 'MiddleRight'), @('Gained', 58, 'MiddleRight'),
+                 @('First list', 84, 'MiddleCenter'), @('Got', 44, 'MiddleRight'), @('Marked X', 80, 'MiddleRight'))) {
+    $col = New-Object Windows.Forms.DataGridViewTextBoxColumn; $col.HeaderText = $c[0]; $col.Width = $c[1]; $col.SortMode = 'NotSortable'
+    $col.DefaultCellStyle.Alignment = $c[2]; $col.HeaderCell.Style.Alignment = $c[2]; [void]$gridProgress.Columns.Add($col)
+}
+$gridProgress.Add_SelectionChanged({ $this.ClearSelection() })
+$pgMiss.Controls.Add($gridProgress)
+$lblProgress = Add-Label $pgMiss '' 8 366 530; $lblProgress.Height = 34
 $btnPickMissing = Add-Button $pgMiss 'Choose games to add...' 8 404 170; $btnPickMissing.Tag = 'primary'
 $tips.SetToolTip($btnPickMissing, 'See a system''s missing games, search them, and tick the ones to add from your acquired folders (the X in its list).')
 $btnOpenLists = Add-Button $pgMiss 'Open a list as a file...' 186 404 160
@@ -421,32 +442,43 @@ $tips.SetToolTip($btnOpenLists, 'Open a system''s "_missing games.csv" (put an X
 # One line per system: from "_missing games history.csv", "_acquired games.csv" and the list's X marks
 function Update-MissingProgress {
     $t = $txtTarget.Text.Trim()
-    $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add(('{0,-20} {1,5} {2,7} {3,-20} {4,5}  {5}' -f 'System', 'Have', 'Missing', 'Since first list', 'Got', 'Marked X'))
+    $rows = New-Object System.Collections.Generic.List[object]; $notes = New-Object System.Collections.Generic.List[string]
+    $inv = [Globalization.CultureInfo]::InvariantCulture
     $any = $false
     if ($t -and (Test-Path -LiteralPath $t)) {
         foreach ($d in @(Get-ChildItem -LiteralPath $t -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '_cleanup report.csv') } | Sort-Object Name)) {
             $any = $true
             $hp = Join-Path $d.FullName '_missing games history.csv'
-            if (-not (Test-Path -LiteralPath $hp)) { $lines.Add(('{0,-20} {1}' -f $d.Name, $(if (Test-Path -LiteralPath (Join-Path $d.FullName '_missing games.csv')) { '(tracked from the next run with the Missing step)' } else { '(no missing list yet: run with the Missing step)' }))); continue }
+            if (-not (Test-Path -LiteralPath $hp)) {
+                $has = Test-Path -LiteralPath (Join-Path $d.FullName '_missing games.csv')
+                $rows.Add(@($d.Name, '-', '-', '-', $(if ($has) { 'next run' } else { 'no list yet' }), '-', '-'))
+                if (-not $notes.Contains($(if ($has) { 'next run' } else { 'no list' }))) { $notes.Add($(if ($has) { 'next run' } else { 'no list' })) }
+                continue
+            }
             try {
                 $h = @(Import-Csv -LiteralPath $hp); $first = $h[0]; $last = $h[-1]
                 $gain = [int]$last.Have - [int]$first.Have
-                $since = '{0:+#;-#;0} since {1}' -f $gain, $first.Date.Substring(0, 10)
                 $ap = Join-Path $d.FullName '_acquired games.csv'; $acq = if (Test-Path -LiteralPath $ap) { @(Import-Csv -LiteralPath $ap).Count } else { 0 }
-                $mk = "$($last.Marked)"
-                $lp = Join-Path $d.FullName '_missing games.csv'
-                if ([int]$last.Marked -and (Test-Path -LiteralPath $lp)) {
-                    $oldest = @((Import-AnyCsv $lp).Rows | ForEach-Object { "$($_.'Marked on')" } | Where-Object { $_ } | Sort-Object)[0]
-                    if ($oldest) { $mk += " (since $oldest)" }
-                }
-                $lines.Add(('{0,-20} {1,5} {2,7} {3,-20} {4,5}  {5}' -f $d.Name, $last.Have, $last.Missing, $since, $acq, $mk))
-            } catch { $lines.Add(('{0,-20} {1}' -f $d.Name, "(could not read its history: $($_.Exception.Message))")) }
+                $mk = if ("$($last.Marked)") { "$($last.Marked)" } else { '0' }
+                $rows.Add(@($d.Name, ([int]$last.Have).ToString('N0', $inv), ([int]$last.Missing).ToString('N0', $inv), ($(if ($gain -gt 0) { '+' } else { '' }) + $gain.ToString('N0', $inv)),
+                            $first.Date.Substring(0, 10), $acq.ToString('N0', $inv), $mk))
+            } catch { $rows.Add(@($d.Name, '-', '-', '-', 'unreadable', '-', '-')); $notes.Add("$($d.Name): could not read its history ($($_.Exception.Message))") }
         }
     }
-    if (-not $any) { $lines.Add(''); $lines.Add('No collection in the target yet.') }
-    else { $lines.Add(''); $lines.Add("Got: games acquired since the first list. Each system folder has the details:"); $lines.Add("_missing games history.csv (every run) and _acquired games.csv (each game).") }
-    $txtProgress.Text = $lines -join "`r`n"
+    $gridProgress.Rows.Clear()
+    foreach ($r in $rows) {
+        $i = $gridProgress.Rows.Add([object[]]$r)
+        if ($r[1] -eq '-') { $gridProgress.Rows[$i].DefaultCellStyle.ForeColor = $Theme.Muted }
+    }
+    $gridProgress.ClearSelection()
+    if (-not $any) { $lblProgress.Text = 'No collection in the target yet.' }
+    else {
+        $text = 'Gained: since the first list. Got: added from your acquired folders. Marked X: ticked, still to add.'
+        if ($notes.Contains('no list')) { $text += ' No list yet: run with the Missing step.' }
+        if ($notes.Contains('next run')) { $text += ' Next run: tracked from the next run with the Missing step.' }
+        foreach ($n in @($notes | Where-Object { $_.Contains(':') } | Sort-Object)) { $text += " $n." }
+        $lblProgress.Text = $text
+    }
 }
 
 # ---- Top games tab (experimental): a separate collection of the best-rated games, by Get-TopGames.ps1
@@ -468,14 +500,23 @@ foreach ($n in 25, 50, 100, 250, 500) {
     $r.Checked = ($n -eq $savedTop); $pgTop.Controls.Add($r); $topRadios["$n"] = $r; $i++
 }
 if (-not @($topRadios.Values | Where-Object { $_.Checked }).Count) { $topRadios['50'].Checked = $true }
-$lblTopKnown = Add-Label $pgTop '' 8 230 530; $lblTopKnown.Height = 54
+# how many rated games each system has: a short hint here, the table in the "Rated games..." window
+$btnTopKnown = Add-Button $pgTop 'Rated games...' 8 234 120
+$tips.SetToolTip($btnTopKnown, 'A table of each system: its rated games, and from the last plan how many were ranked and can be kept.')
+$lblTopKnown = Add-Label $pgTop '' 136 236 400; $lblTopKnown.Height = 34
 $chkTopRules = Add-Check $pgTop 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide' 8 288 ([bool](Get-Setting 'TopRules' $true)) 'Off: -IgnoreRules. The best-rated games are kept whatever their kind (sports, puzzle...).' 530
 $chkTopHacks = Add-Check $pgTop 'Include hacks (rated under their own name)' 8 310 ([bool](Get-Setting 'TopHacks' $false)) '-IncludeHacks' 270
-$chkTopUnl = Add-Check $pgTop 'Leave out unlicensed games' 286 310 ([bool](Get-Setting 'TopUnlicensed' $false)) '-DropUnlicensed: bootlegs, unofficial carts and arcade bootlegs are neither ranked nor kept.' 250
-Add-Label $pgTop 'Rating sources' 8 340 -Bold | Out-Null
-$lblTopKeys = Add-Label $pgTop '' 8 360 420; $lblTopKeys.Height = 34
-$btnTopKeys = Add-Button $pgTop 'Rating keys...' 436 358 100
-$tips.SetToolTip($btnTopKeys, 'How to get the optional IGDB and RAWG keys (free), and where to put them.')
+# what is left out: chosen in the "Leave out..." window, summed up here
+$savedLeave = Get-Setting 'TopLeaveOut' $null
+$script:topLeft = @{ Kinds = @(if ($null -eq $savedLeave) { 'education', 'casino' } else { "$savedLeave" -split ',' | Where-Object { @('education', 'casino', 'quiz', 'board') -contains $_ } })
+                     Homebrew = [bool](Get-Setting 'TopHomebrew' $false); Unlicensed = [bool](Get-Setting 'TopUnlicensed' $false)
+                     Fill = [bool](Get-Setting 'TopFill' $false); MinVotes = "$(Get-Setting 'TopMinVotes' '')" }
+$btnTopLeft = Add-Button $pgTop 'Leave out...' 436 308 100
+$tips.SetToolTip($btnTopLeft, 'Kinds of games never ranked (educational, casino...), homebrew, unlicensed games, the vote minimum, and the quality cut.')
+$lblTopLeft = Add-Label $pgTop '' 8 334 420; $lblTopLeft.Height = 34
+$lblTopKeys = Add-Label $pgTop '' 8 374 420; $lblTopKeys.Height = 20
+$btnTopKeys = Add-Button $pgTop 'Rating keys...' 436 370 100
+$tips.SetToolTip($btnTopKeys, 'How to get the optional IGDB, RAWG and RetroAchievements keys (free), and where to put them.')
 $btnTopPlan = Add-Button $pgTop 'Plan top games' 8 400 130 30
 $tips.SetToolTip($btnTopPlan, 'The rankings, and what would be kept: nothing is written in the folder.')
 $btnTopRun = Add-Button $pgTop 'Build top games' 146 400 140 30; $btnTopRun.Tag = 'primary'
@@ -522,17 +563,161 @@ function Update-TopInfo {
         try { $counts = Get-TopRatedCounts -IncludeHacks:$chkTopHacks.Checked } catch { $counts = $null } finally { $form.Cursor = 'Default' }
     }
     $n = Get-TopSize
-    if ($counts -is [bool]) { $lblTopKnown.Text = 'How many rated games each system has shows here.' }
-    elseif ($null -eq $counts) { $lblTopKnown.Text = 'How many rated games each system has shows here after the first plan or build (the ratings download is about 110 MB).' }
+    $script:topCounts = if ($counts -is [bool]) { $null } else { $counts }
+    if ($counts -is [bool]) { $lblTopKnown.Text = "Need help choosing how many? See each system's rated games." }
+    elseif ($null -eq $counts) { $lblTopKnown.Text = 'How many rated games each system has shows after the first plan or build (the ratings download is about 110 MB).' }
     else {
-        $sys = @(Get-SelectedSystems)
-        $parts = @($sys | ForEach-Object { "$_ $(([int]$counts[$_]).ToString('N0', [Globalization.CultureInfo]::InvariantCulture))" })
-        $few = @($sys | Where-Object { [int]$counts[$_] -lt $n })
-        $lblTopKnown.Text = 'Rated games known (LaunchBox): ' + ($parts -join ', ') + '.' + $(if ($few.Count) { " Fewer than ${n}: $($few -join ', ') (all the rated ones you have are kept)." } else { '' })
+        $few = @(Get-SelectedSystems | Where-Object { $c = (Get-TopKnownRow $_)[3]; $null -ne $c -and $c -lt $n })
+        $lblTopKnown.Text = if ($few.Count) { "Need help choosing how many? Some systems have fewer than $n games that can be kept: $($few -join ', ')." } else { "Need help choosing how many? See each system's rated games." }
     }
     $lblTopKnown.ForeColor = $Theme.Muted
-    $lblTopKeys.Text = 'LaunchBox Games Database: always (no key).  IGDB: ' + $(if ((Get-SavedKey 'IGDB_CLIENT_ID') -and (Get-SavedKey 'IGDB_CLIENT_SECRET')) { 'key set' } else { 'no key' }) +
-                       '.  RAWG: ' + $(if (Get-SavedKey 'RAWG_API_KEY') { 'key set' } else { 'no key' }) + '.  Keys are optional and free.'
+    $lblTopKeys.Text = 'Ratings: LaunchBox.  IGDB: ' + $(if ((Get-SavedKey 'IGDB_CLIENT_ID') -and (Get-SavedKey 'IGDB_CLIENT_SECRET')) { 'key set' } else { 'no key' }) +
+                       '.  RAWG: ' + $(if (Get-SavedKey 'RAWG_API_KEY') { 'key set' } else { 'no key' }) +
+                       '.  RetroAch.: ' + $(if (Get-SavedKey 'RA_API_KEY') { 'key set' } else { 'no key' }) + '.'
+    $lblTopLeft.Text = Get-TopLeftText; $lblTopLeft.ForeColor = $Theme.Muted
+}
+# The Leave out... choices in a sentence
+function Get-TopLeftText {
+    $s = $script:topLeft
+    $names = [ordered]@{ education = 'educational'; casino = 'casino'; quiz = 'quiz'; board = 'board' }
+    $kinds = @($names.Keys | Where-Object { $s.Kinds -contains $_ } | ForEach-Object { $names[$_] })
+    $parts = New-Object System.Collections.Generic.List[string]; $parts.Add('packs')
+    if ($kinds.Count) { $parts.Add(($kinds -join ', ') + ' games') }
+    if ($s.Homebrew) { $parts.Add('homebrew') }
+    if ($s.Unlicensed) { $parts.Add('unlicensed games') }
+    $mv = $s.MinVotes.Trim()
+    if ($mv -ne '0') { $parts.Add('games with too few votes' + $(if ($mv) { " (under $mv)" } else { '' })) }
+    $head = if ($parts.Count -gt 1) { ($parts[0..($parts.Count - 2)] -join ', ') + ' and ' + $parts[$parts.Count - 1] } else { $parts[0] }
+    'Left out: ' + $head + '. ' + $(if ($s.Fill) { 'Fills up to the top N.' } else { "And each system's bottom-rated third." })
+}
+# What top games leaves out: kinds of games (by LaunchBox's genres), homebrew, unlicensed games, games with too few
+# votes, and each system's bottom-rated third
+function Show-TopLeft ([string]$Snapshot) {
+    $lf = New-Object Windows.Forms.Form
+    $lf.Text = 'Top games: what is left out'; $lf.Font = $font; $lf.Icon = $form.Icon; $lf.ShowInTaskbar = $false
+    $lf.StartPosition = 'CenterParent'; $lf.FormBorderStyle = 'FixedDialog'; $lf.MaximizeBox = $false; $lf.MinimizeBox = $false
+    $lf.ClientSize = New-Object Drawing.Size(560, 460); $lf.BackColor = $Theme.Surface; $lf.KeyPreview = $true
+    $script:ly = 12
+    $text = {
+        param([string]$s, [bool]$bold = $false, $fg = $Theme.Text)
+        $lb = New-Object Windows.Forms.Label; $lb.Text = $s; $lb.ForeColor = $fg; $lb.Location = New-Object Drawing.Point(16, $script:ly)
+        $lb.MaximumSize = New-Object Drawing.Size(528, 0); $lb.AutoSize = $true
+        if ($bold) { $lb.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold); $lb.ForeColor = $Theme.Gold }
+        $lf.Controls.Add($lb); $script:ly += $lb.PreferredHeight + 4
+    }
+    $box = { param([string]$label, [bool]$on) $c = Add-Check $lf $label 16 $script:ly $on '' 528; $script:ly += 24; $c }
+    $s = $script:topLeft
+    & $text 'Packs and compilations are never ranked: their games are, on their own.' $false $Theme.Muted
+    & $text "Kinds of games (by the LaunchBox Games Database's genres)" $true
+    $kinds = [ordered]@{}
+    foreach ($row in @(@('education', 'Educational games (learning, typing, drawing...)'), @('casino', 'Casino games (pachinko, slots, poker, blackjack...)'),
+                       @('quiz', 'Quiz and trivia games'), @('board', 'Board games (chess, mahjong, shogi, Monopoly...)'))) {
+        $kinds[$row[0]] = & $box $row[1] ($s.Kinds -contains $row[0])
+    }
+    & $text 'Made outside the usual way' $true
+    $homebrew = & $box 'Homebrew (made by fans or small makers, often long after the system)' $s.Homebrew
+    $unl = & $box 'Unlicensed games (bootlegs, unofficial carts, arcade bootlegs)' $s.Unlicensed
+    & $text 'Too few votes' $true
+    & $text 'A game rated by only a few people is not ranked. Empty: the bar is set per system (about 20 votes on big systems, 3 on small ones like the WonderSwan; 30 on the C64, or 20 for games IGDB knows). 0: no minimum.' $false $Theme.Muted
+    $lb = New-Object Windows.Forms.Label; $lb.Text = 'Minimum votes'; $lb.ForeColor = $Theme.Text; $lb.Location = New-Object Drawing.Point(16, ($script:ly + 3)); $lb.Size = New-Object Drawing.Size(120, 18); $lf.Controls.Add($lb)
+    $mv = New-Object Windows.Forms.TextBox; $mv.Location = New-Object Drawing.Point(140, $script:ly); $mv.Size = New-Object Drawing.Size(80, 23); $mv.Text = $s.MinVotes
+    $mv.BackColor = $Theme.Input; $mv.ForeColor = $Theme.Text; $mv.BorderStyle = 'FixedSingle'; $lf.Controls.Add($mv); $script:ly += 32
+    & $text 'Quality cut' $true
+    $fill = & $box "Fill up to the top N with each system's bottom-rated third too" $s.Fill
+    & $text 'Off: the bottom-rated third of each system is left out (that is where the shovelware is), so a system can get fewer.' $false $Theme.Muted
+    $btnOk = New-Object Windows.Forms.Button; $btnOk.Text = 'OK'; $btnOk.Tag = 'primary'; $btnOk.Location = New-Object Drawing.Point(360, ($script:ly + 8)); $btnOk.Size = New-Object Drawing.Size(90, 28)
+    $btnCancel = New-Object Windows.Forms.Button; $btnCancel.Text = 'Cancel'; $btnCancel.Location = New-Object Drawing.Point(456, ($script:ly + 8)); $btnCancel.Size = New-Object Drawing.Size(90, 28)
+    $lf.Controls.Add($btnOk); $lf.Controls.Add($btnCancel)
+    $lf.ClientSize = New-Object Drawing.Size(560, ($script:ly + 48))
+    Set-Dark $lf
+    $script:topLeftForm = @{ Form = $lf; Kinds = $kinds; Homebrew = $homebrew; Unlicensed = $unl; Fill = $fill; MinVotes = $mv }
+    $btnOk.Add_Click({
+        $f = $script:topLeftForm
+        $m = $f.MinVotes.Text.Trim()
+        if ($m -and $m -notmatch '^\d+$') { [void][Windows.Forms.MessageBox]::Show($f.Form, 'Minimum votes: a number (0 or more), or empty for the per-system bar.', 'Top games'); return }
+        $script:topLeft = @{ Kinds = @($f.Kinds.Keys | Where-Object { $f.Kinds[$_].Checked }); Homebrew = $f.Homebrew.Checked; Unlicensed = $f.Unlicensed.Checked
+                             Fill = $f.Fill.Checked; MinVotes = $m }
+        $f.Form.Close(); Update-TopInfo
+    })
+    $btnCancel.Add_Click({ $script:topLeftForm.Form.Close() })
+    $lf.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:topLeftForm.Form.Close() } })
+    if ($Snapshot) {
+        $lf.Show(); $lf.TopMost = $true; $lf.ActiveControl = $btnCancel
+        [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($lf.Width, $lf.Height); $lf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $lf.Width, $lf.Height))); $bmp.Save($Snapshot)
+        $lf.Close(); $lf.Dispose(); return
+    }
+    [void]$lf.ShowDialog($form)
+    $lf.Dispose()
+}
+function Get-TopRanksDir { Join-Path $(if ($txtWork.Text.Trim()) { $txtWork.Text.Trim() } else { $WorkRoot }) 'top-games\ranks' }
+# @(rated games, ranked by the last plan or build, above the quality cut there, how many can be kept) for a
+# system; the last plan's numbers are $null when it didn't do that system
+function Get-TopKnownRow ([string]$Sys) {
+    $rated = if ($script:topCounts) { [int]$script:topCounts[$Sys] } else { 0 }
+    $ranked = $null; $above = $null
+    $f = Join-Path (Get-TopRanksDir) "$Sys.tsv"
+    if (Test-Path -LiteralPath $f) {
+        $max = 0
+        foreach ($line in [IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8)) {
+            $p = $line.Split("`t")
+            if (($p[0] -eq 'K' -or $p[0] -eq 'S') -and $p.Count -gt 2 -and $p[2] -match '^\d+$') { if ([int]$p[2] -gt $max) { $max = [int]$p[2] } }
+            elseif ($p[0] -eq 'L' -and $p.Count -gt 1 -and $p[1] -match '^\d+$') { $above = [int]$p[1] }
+        }
+        $ranked = $max; if ($null -eq $above) { $above = $ranked }
+    }
+    return @($rated, $ranked, $above, $above)
+}
+# A table of each system's rated games (LaunchBox) and, from the last plan or build, how many were ranked and how many
+# can be kept (above the quality cut: not in the bottom third): to choose how many games to ask for
+function Show-TopKnown ([string]$Snapshot) {
+    $n = Get-TopSize; $picked = @(Get-SelectedSystems); $inv = [Globalization.CultureInfo]::InvariantCulture
+    $kf = New-Object Windows.Forms.Form
+    $kf.Text = 'Top games: rated games of each system'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
+    $kf.StartPosition = 'CenterParent'; $kf.FormBorderStyle = 'FixedDialog'; $kf.MaximizeBox = $false; $kf.MinimizeBox = $false
+    $kf.BackColor = $Theme.Surface; $kf.KeyPreview = $true
+    $note = { param([string]$s, [int]$y) $lb = New-Object Windows.Forms.Label; $lb.Text = $s; $lb.ForeColor = $Theme.Muted; $lb.Location = New-Object Drawing.Point(16, $y)
+              $lb.MaximumSize = New-Object Drawing.Size(560, 0); $lb.AutoSize = $true; $kf.Controls.Add($lb); $lb }
+    $top = & $note "How many games each system can give. Asking for Top ${n}: a system with fewer gives all it can. Systems not ticked on the Collection tab are greyed." 12
+    $y = 12 + $top.PreferredHeight + 8
+    $cols = @(@('System', 16, 220, 'Left'), @('Rated games', 236, 100, 'Right'), @('Ranked', 336, 80, 'Right'), @('Can be kept', 416, 90, 'Right'), @("Top $n", 506, 70, 'Right'))
+    $cell = {
+        param([string]$s, $c, [int]$y, $fg, $bg, [bool]$bold = $false)
+        $lb = New-Object Windows.Forms.Label; $lb.Text = $s; $lb.ForeColor = $fg; $lb.BackColor = $bg; $lb.AutoSize = $false
+        $lb.Location = New-Object Drawing.Point($c[1], $y); $lb.Size = New-Object Drawing.Size($c[2], 22); $lb.Padding = New-Object Windows.Forms.Padding(6, 0, 6, 0)
+        $lb.TextAlign = if ($c[3] -eq 'Left') { 'MiddleLeft' } else { 'MiddleRight' }
+        if ($bold) { $lb.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold) }
+        $lb.Tag = $fg; $kf.Controls.Add($lb)
+    }
+    foreach ($c in $cols) { & $cell $c[0] $c $y $Theme.Gold $Theme.Input $true }
+    $y += 24; $r = 0
+    foreach ($s in $SystemList.Keys) {
+        $row = Get-TopKnownRow $s; $on = $picked -contains $s
+        $fg = if ($on) { $Theme.Text } else { $Theme.Muted }; $bg = if ($r % 2) { $Theme.Back } else { $Theme.Surface }
+        $status = if ($null -eq $row[3]) { '-' } elseif ($row[3] -ge $n) { 'full' } else { "only $($row[3].ToString('N0', $inv))" }
+        $vals = @("$($SystemList[$s]) ($s)", $(if ($script:topCounts) { $row[0].ToString('N0', $inv) } else { '-' }),
+                  $(if ($null -eq $row[1]) { '-' } else { $row[1].ToString('N0', $inv) }), $(if ($null -eq $row[2]) { '-' } else { $row[2].ToString('N0', $inv) }), $status)
+        for ($i = 0; $i -lt 5; $i++) { & $cell $vals[$i] $cols[$i] $y $(if ($i -eq 4 -and $on -and $status -like 'only*') { $Theme.Danger } else { $fg }) $bg }
+        $y += 22; $r++
+    }
+    $foot = & $note ('Rated games: rated by the LaunchBox Games Database (hacks ' + $(if ($chkTopHacks.Checked) { 'included' } else { 'not counted' }) +
+                     "). Ranked, Can be kept and Top N come from the last plan or build (`"-`": not done yet): ranked games have enough votes; all but the bottom-rated third can be kept (all of them with `"Fill`" in Leave out...). Plan top games to bring them up to date.") ($y + 8)
+    $y += 8 + $foot.PreferredHeight + 8
+    $btnClose = New-Object Windows.Forms.Button; $btnClose.Text = 'Close'; $btnClose.Location = New-Object Drawing.Point(486, $y); $btnClose.Size = New-Object Drawing.Size(90, 28)
+    $kf.Controls.Add($btnClose); $kf.CancelButton = $btnClose
+    $kf.ClientSize = New-Object Drawing.Size(592, ($y + 40))
+    Set-Dark $kf
+    foreach ($c in $kf.Controls) { if ($c -is [Windows.Forms.Label] -and $c.Tag -is [Drawing.Color]) { $c.ForeColor = $c.Tag } }   # the table's own colours
+    $script:topKnownForm = $kf
+    $btnClose.Add_Click({ $script:topKnownForm.Close() })
+    if ($Snapshot) {
+        $kf.Show(); $kf.TopMost = $true
+        [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($kf.Width, $kf.Height); $kf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $kf.Width, $kf.Height))); $bmp.Save($Snapshot)
+        $kf.Close(); $kf.Dispose(); return
+    }
+    [void]$kf.ShowDialog($form)
+    $kf.Dispose()
 }
 function Get-TopArgs ([switch]$Plan) {
     $t = $txtTop.Text.Trim()
@@ -549,7 +734,12 @@ function Get-TopArgs ([switch]$Plan) {
     } else { $a.Add('-IgnoreRules') }
     foreach ($k in $otherChecks.Keys) { if ($otherChecks[$k].Checked -and $k -ne 'DropHacks') { $a.Add("-$k") } }
     if ($chkTopHacks.Checked) { $a.Add('-IncludeHacks') }
-    if ($chkTopUnl.Checked -and -not $a.Contains('-DropUnlicensed')) { $a.Add('-DropUnlicensed') }
+    $s = $script:topLeft
+    $a.Add('-LeaveOut'); $a.Add($(if ($s.Kinds.Count) { @('education', 'casino', 'quiz', 'board' | Where-Object { $s.Kinds -contains $_ }) -join ',' } else { 'none' }))
+    if ($s.Unlicensed -and -not $a.Contains('-DropUnlicensed')) { $a.Add('-DropUnlicensed') }
+    if ($s.Homebrew -and -not $a.Contains('-DropHomebrew')) { $a.Add('-DropHomebrew') }
+    if ($s.MinVotes.Trim()) { $a.Add('-MinVotes'); $a.Add($s.MinVotes.Trim()) }
+    if ($s.Fill) { $a.Add('-Fill') }
     if ($chkNoZip.Checked) { $a.Add('-NoZip') }
     if ($txtWork.Text.Trim()) { $a.Add('-Workspace'); $a.Add($txtWork.Text.Trim()) }
     $order = @(Get-RegionOrder); if (-not $order.Count) { throw 'Tick at least one region (Regions tab).' }
@@ -587,7 +777,7 @@ function Show-TopKeys ([string]$Snapshot) {
         $ll.Add_LinkClicked({ Start-Process $this.Tag })
         $kf.Controls.Add($ll); $script:ky += $ll.PreferredHeight + 6
     }
-    & $text 'Without keys, top games uses the LaunchBox Games Database (no key needed). IGDB and RAWG make the ranking better; each needs a free key. A run never stops without them.' $false $Theme.Muted | Out-Null
+    & $text 'Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS; no key needed). IGDB, RAWG and RetroAchievements make the ranking better; each needs a free key. A run never stops without them.' $false $Theme.Muted | Out-Null
     & $text 'IGDB (critic and user ratings, run by Twitch)' $true | Out-Null
     & $text '1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).' | Out-Null
     & $link 'Twitch developer sign-in' 'https://dev.twitch.tv/login'
@@ -598,9 +788,13 @@ function Show-TopKeys ([string]$Snapshot) {
     & $text '1. Make a free account. 2. Press "Get API Key" on the API page (for what it is for, e.g. "personal ROM collection tool").' | Out-Null
     & $link 'RAWG sign-up' 'https://rawg.io/signup'
     & $link 'RAWG API page' 'https://rawg.io/apidocs'
-    & $text 'Paste them here. They are saved as your own settings (user environment variables IGDB_CLIENT_ID, IGDB_CLIENT_SECRET, RAWG_API_KEY), never in the tools folder: keep them to yourself.' $false $Theme.Muted | Out-Null
+    & $text 'RetroAchievements (how many people play a game: vouches for games rated by too few people)' $true | Out-Null
+    & $text '1. Make a free account (Sign up; confirm your email). 2. In your settings (control panel), copy the Web API Key.' | Out-Null
+    & $link 'RetroAchievements' 'https://retroachievements.org'
+    & $link 'RetroAchievements settings (Web API Key)' 'https://retroachievements.org/controlpanel.php'
+    & $text 'Paste them here. They are saved as your own settings (user environment variables IGDB_CLIENT_ID, IGDB_CLIENT_SECRET, RAWG_API_KEY, RA_API_KEY), never in the tools folder: keep them to yourself.' $false $Theme.Muted | Out-Null
     $boxes = [ordered]@{}
-    foreach ($row in @(@('IGDB_CLIENT_ID', 'IGDB Client ID', $false), @('IGDB_CLIENT_SECRET', 'IGDB Client Secret', $true), @('RAWG_API_KEY', 'RAWG key', $true))) {
+    foreach ($row in @(@('IGDB_CLIENT_ID', 'IGDB Client ID', $false), @('IGDB_CLIENT_SECRET', 'IGDB Client Secret', $true), @('RAWG_API_KEY', 'RAWG key', $true), @('RA_API_KEY', 'RetroAchievements key', $true))) {
         $lb = New-Object Windows.Forms.Label; $lb.Text = $row[1]; $lb.ForeColor = $Theme.Text; $lb.Location = New-Object Drawing.Point(16, ($script:ky + 3)); $lb.Size = New-Object Drawing.Size(150, 18); $kf.Controls.Add($lb)
         $tb = New-Object Windows.Forms.TextBox; $tb.Location = New-Object Drawing.Point(170, $script:ky); $tb.Size = New-Object Drawing.Size(414, 23); $tb.Text = Get-SavedKey $row[0]
         $tb.BackColor = $Theme.Input; $tb.ForeColor = $Theme.Text; $tb.BorderStyle = 'FixedSingle'; if ($row[2]) { $tb.UseSystemPasswordChar = $true }
@@ -636,6 +830,8 @@ $txtTop.Add_TextChanged({ Update-TopInfo })
 foreach ($r in $topRadios.Values) { $r.Add_CheckedChanged({ if ($this.Checked) { Update-TopInfo } }) }
 $chkTopHacks.Add_CheckedChanged({ Update-TopInfo })
 $btnTopKeys.Add_Click({ Show-TopKeys })
+$btnTopLeft.Add_Click({ Show-TopLeft })
+$btnTopKnown.Add_Click({ Show-TopKnown })
 $btnTopPlan.Add_Click({ Start-TopGames -Plan })
 $btnTopRun.Add_Click({ Start-TopGames })
 $btnTopOpen.Add_Click({ $t = $txtTop.Text.Trim(); if ($t -and (Test-Path -LiteralPath $t)) { Start-Process explorer.exe -ArgumentList "`"$t`"" } })
@@ -1203,7 +1399,8 @@ function Save-Settings {
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; NoDeviceArt = $chkNoDevArt.Checked
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
-        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $chkTopUnl.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
+        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
+        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
@@ -1722,6 +1919,8 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'topkeys') { Show-TopKeys $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'topleft') { Show-TopLeft $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'topknown') { Show-TopKnown $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -like 'generic:*') { [void](Show-GenericAsk $parts[2].Substring(8) $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'busy') { Open-Busy 'Looking at what a wipe of the target would remove...'; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents() }
         & $shot; Close-Busy; $form.Close()

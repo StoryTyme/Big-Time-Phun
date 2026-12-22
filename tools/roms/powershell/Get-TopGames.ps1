@@ -14,7 +14,12 @@
          - LaunchBox Games Database community ratings: always, no key needed;
          - IGDB (critic and user ratings): when IGDB_CLIENT_ID and
            IGDB_CLIENT_SECRET are set;
-         - RAWG (user ratings): when RAWG_API_KEY is set.
+         - RAWG (user ratings): when RAWG_API_KEY is set;
+         - arcade games: Progetto-SNAPS' bestgames.ini (AntoPISA's scores of
+           about 3,500 arcade games, no key needed);
+         - RetroAchievements (how many people play a game there): when
+           RA_API_KEY is set. It vouches for games rated by too few people:
+           one at least 1,000 people play there is ranked anyway.
          The keys are optional: without them, LaunchBox alone is used.
          -KeysHelp says how to get them (free).
       2. Each system's games are ranked. Ratings are weighted by how many
@@ -36,10 +41,25 @@
     rated under its own name); unlicensed games with -DropUnlicensed.
 
     IGDB and RAWG rate a game, not one system's version of it, so their
-    ratings only count on the system a game first came out on (ports don't
-    borrow the original's rating). Packs and compilations, and the console
-    games of multi-game arcade boards (PlayChoice-10 and the like), are not
-    ranked.
+    ratings only count on the system a game first came out on, and only when
+    it came out nowhere else at about the same time (ports and versions made
+    alongside don't borrow the original's rating). RAWG's only count for games
+    on one family of systems.
+
+    Not ranked (so never kept):
+      - packs and compilations (their games are ranked on their own), and the
+        console games of multi-game arcade boards (PlayChoice-10 and the like);
+      - -LeaveOut kinds of games, by LaunchBox's genres: educational and casino
+        games by default (quiz and board games too, when asked);
+      - with -DropHomebrew / -DropUnlicensed, homebrew / unlicensed games (arcade games: by catver.ini's genres too);
+      - games rated by too few people: the bar is set per system (about 20
+        votes on big systems, 3 on small ones like the WonderSwan; 30 on the
+        C64, whose ratings were stuffed, or 20 for games IGDB also knows), or
+        -MinVotes.
+    The bottom third of each system's ranked games is left out (the quality
+    cut), so a system can get fewer than -Top; -Fill fills up to -Top anyway
+    (still only ranked games). Each system's "_top games.csv" and the build reports
+    say why a game was left out.
 
     The folder (-Target) must be new, empty, or one Get-TopGames made before:
     a rebuild deletes everything it wrote there last time first. It is refused
@@ -68,6 +88,22 @@
 .PARAMETER DropUnlicensed
     Leave out unlicensed games (bootlegs, unofficial carts, arcade bootlegs): they are neither ranked nor kept.
 
+.PARAMETER DropHomebrew
+    Leave out homebrew (games made by fans or small makers, often long after the system): they are neither ranked nor kept.
+
+.PARAMETER LeaveOut
+    Kinds of games never ranked, by LaunchBox's genres: education (learning, typing, drawing), casino (pachinko,
+    slots, poker, blackjack), quiz (quiz and trivia), board (chess, mahjong, shogi, Monopoly); or none.
+    Default: education,casino. Packs and compilations are never ranked.
+
+.PARAMETER MinVotes
+    Games rated by fewer people are not ranked. Default: set per system (the votes of its 300th most-voted game,
+    3 to 20; C64 30, or 20 for games IGDB knows). 0: no minimum.
+
+.PARAMETER Fill
+    Fill up to -Top with games in the system's bottom third too (by default the bottom third of each system is
+    left out, so a system can get fewer).
+
 .PARAMETER NoArt
     No cover art.
 
@@ -91,6 +127,7 @@
 param(
     [string]$Target, [int]$Top = 50, [string[]]$Only = @(), [switch]$Plan,
     [switch]$IgnoreRules, [switch]$IncludeHacks, [switch]$NoArt, [switch]$KeysHelp, [string]$Workspace,
+    [string[]]$LeaveOut, [int]$MinVotes = -1, [switch]$Fill,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -122,16 +159,26 @@ RAWG (user ratings):
   2. Get your key at https://rawg.io/apidocs ("Get API Key"; it asks what it's for: e.g. "personal ROM
      collection tool").
 
+RetroAchievements (how many people play a game; vouches for games rated by too few people):
+  1. Make a free account at https://retroachievements.org ("Sign up"; confirm your email).
+  2. Open your settings, https://retroachievements.org/settings (or the control panel,
+     https://retroachievements.org/controlpanel.php): copy the "Web API Key".
+
 Where to put them (they are personal: never put them in the tools folder or share them):
   - In the window: Top games tab, "Rating keys...": paste them and press Save.
   - Or as user environment variables (Windows: in a terminal, then open a new one):
         setx IGDB_CLIENT_ID "your client id"
         setx IGDB_CLIENT_SECRET "your client secret"
         setx RAWG_API_KEY "your key"
+        setx RA_API_KEY "your web API key"
     Linux / macOS: export the same names in your shell profile (~/.bashrc, ~/.zshrc).
 '@
 if ($KeysHelp) { Write-Host $KeysHelpText; return }
 if ($Top -lt 1) { throw '-Top: give a number of games, 1 or more.' }
+$leave = if ($PSBoundParameters.ContainsKey('LeaveOut')) { @($LeaveOut -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -and $_ -ne 'none' }) } else { @('education', 'casino') }
+foreach ($x in $leave) { if (@('education', 'casino', 'quiz', 'board') -notcontains $x) { throw "-LeaveOut: unknown kind '$x'. Use: education, casino, quiz, board, or none" } }
+if ($IgnoreRules) { $leave = @() }
+if ($PSBoundParameters.ContainsKey('MinVotes') -and $MinVotes -lt 0) { throw '-MinVotes: give 0 or more.' }
 
 if ($Workspace) { $env:ROM_WORKSPACE = [IO.Path]::GetFullPath($Workspace) }
 . "$PSScriptRoot\RomDats.ps1"
@@ -142,8 +189,43 @@ $PriorVotes = 25
 $FirstGrace = 183 * 86400
 $IgdbTwins = @{ NES = @(99, 51); SNES = @(58); N64 = @(416) }   # Famicom, Famicom Disk System, Super Famicom, 64DD
 $IgdbNotGames = @(1, 2, 3, 5, 6, 7, 13, 14)   # game types: DLC, expansion, bundle, mod, episode, season, pack, update
-# IGDB files these as bundles, but they are one game: they are rated (and count as out first) like any other
-$NotPacks = @('Kirby Super Star', 'Super Mario Advance 4: Super Mario Bros. 3')
+# Kinds of games -LeaveOut can leave out (education and casino by default), by LaunchBox's genres
+$Kinds = [ordered]@{ education = 'educational'; casino = 'casino'; quiz = 'quiz or trivia'; board = 'board' }
+$DefaultLeaveOut = @('education', 'casino')
+$GenreKinds = @{ 'Education' = 'education'; 'Casino' = 'casino'; 'Quiz' = 'quiz'; 'Board Game' = 'board' }
+# Games rated by too few people aren't ranked: a system's bar is the votes of its 300th most-voted game, at least
+# $MinVotesLow and at most $MinVotesHigh (big systems need about 20 votes, small ones like the WonderSwan 3).
+# The C64's LaunchBox ratings were stuffed (dozens of obscure games, most starting with a digit, rated near 5 by
+# 20-29 people), so it needs 30; a game IGDB also lists on the C64 needs only $MinVotesIgdb's 20 (IGDB knows the
+# real classics with that few votes, Wizard of Wor or Defender of the Crown, and none of the stuffed ones). Without
+# an IGDB key every C64 game needs 30.
+$MinVotesRank = 300; $MinVotesLow = 3; $MinVotesHigh = 20
+$MinVotesSystem = @{ C64 = 30 }
+$MinVotesIgdb = @{ C64 = 20 }
+# Homebrew that stays even with -DropHomebrew (the user's choice: well-loved games made long after their system)
+$TopHomebrewKept = @('Assembloids')
+# Arcade games: catver.ini's genres (the one Clean-Arcade uses) say what kind a set is, too
+$CatverUrl = 'https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/catver.ini'
+$CatverKinds = @(@('^(Casino|Slot Machine|Gambling|Medal Game)\b', 'casino'), @('^Quiz\b', 'quiz'), @('^(Tabletop|Board Game)\b', 'board'))
+$CatverPack = '^MultiGame / Compilation\b'
+# Progetto-SNAPS' bestgames.ini: AntoPISA's scores of arcade games (0 to 100, in bands of 10), refreshed with each
+# MAME release. One person's opinion, so it weighs as $SnapsVotes votes in the score: a nudge. It doesn't count
+# towards the votes a game needs to be ranked ($MinVotesRank): those are people's votes.
+# No license is given for it, so it is downloaded to dat\ratings, never shipped.
+$SnapsUrl = 'https://raw.githubusercontent.com/AntoPISA/MAME_SupportFiles/main/bestgames.ini/bestgames.ini'
+$SnapsVotes = 10
+$SourceNames = @('LaunchBox', 'IGDB', 'RAWG', 'SNAPS')
+# RetroAchievements: how many people play a game there (with its achievements). A game rated by too few people, but
+# rated above the system's quality cut, is ranked anyway when at least $RaMinPlayers play it there.
+# RetroAchievements' own system numbers; the run checks them against its list of systems (the word given here must
+# be in the name) and leaves out any that doesn't match.
+$RaMinPlayers = 1000
+$RaConsoles = @{ NES = @(7, 'NES'); SNES = @(3, 'SNES'); GB = @(4, 'Game Boy'); GBC = @(6, 'Game Boy Color'); GBA = @(5, 'Game Boy Advance')
+    MD = @(1, 'Genesis'); N64 = @(2, 'Nintendo 64'); PCE = @(8, 'PC Engine'); WSC = @(53, 'WonderSwan'); NDS = @(18, 'DS'); LYNX = @(13, 'Lynx')
+    A2600 = @(25, '2600'); GG = @(15, 'Game Gear'); VB = @(28, 'Virtual Boy'); NGP = @(14, 'Neo Geo Pocket'); PS1 = @(12, 'PlayStation')
+    PS2 = @(21, 'PlayStation 2'); PSP = @(41, 'PlayStation Portable'); SAT = @(39, 'Saturn'); DC = @(40, 'Dreamcast'); PCECD = @(76, 'PC Engine CD')
+    ARCADE = @(27, 'Arcade') }
+$RaApi = 'https://retroachievements.org/API/'
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 $Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
@@ -158,12 +240,14 @@ foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system
 $selected = if ($Only) { @($all | Where-Object { $Only -contains $_ }) } else { $all }
 
 function Get-Saved ([string]$Name) { $v = [Environment]::GetEnvironmentVariable($Name); if (-not $v) { $v = [Environment]::GetEnvironmentVariable($Name, 'User') }; "$v".Trim() }
-$Keys = @{ IgdbId = Get-Saved 'IGDB_CLIENT_ID'; IgdbSecret = Get-Saved 'IGDB_CLIENT_SECRET'; Rawg = Get-Saved 'RAWG_API_KEY' }
+$Keys = @{ IgdbId = Get-Saved 'IGDB_CLIENT_ID'; IgdbSecret = Get-Saved 'IGDB_CLIENT_SECRET'; Rawg = Get-Saved 'RAWG_API_KEY'; Ra = Get-Saved 'RA_API_KEY' }
 function Get-KeysBlurb {
     $out = @('Ratings: LaunchBox Games Database (community ratings, no key needed)')
     $out += $(if ($Keys.IgdbId -and $Keys.IgdbSecret) { '         IGDB: used' } else { '         IGDB: not used (no key: set IGDB_CLIENT_ID and IGDB_CLIENT_SECRET)' })
     $out += $(if ($Keys.Rawg) { '         RAWG: used' } else { '         RAWG: not used (no key: set RAWG_API_KEY)' })
-    if (-not ($Keys.IgdbId -and $Keys.IgdbSecret -and $Keys.Rawg)) {
+    $out += "         Arcade: Progetto-SNAPS' bestgames.ini too (no key needed)"
+    $out += $(if ($Keys.Ra) { '         RetroAchievements: used (vouches for games rated by too few people)' } else { '         RetroAchievements: not used (no key: set RA_API_KEY)' })
+    if (-not ($Keys.IgdbId -and $Keys.IgdbSecret -and $Keys.Rawg -and $Keys.Ra)) {
         $out += '         Optional and free; more sources rank better. How: Get-TopGames.ps1 -KeysHelp, or "Rating keys..." in the window.'
     }
     if ($script:LimitNotes) {
@@ -211,11 +295,15 @@ $order = Resolve-RegionOrder $PSBoundParameters
 Write-Host "*** Get-TopGames is EXPERIMENTAL and needs internet. Use it only on a folder you don't mind having cleared and built again." -ForegroundColor Yellow
 Write-Host ("Top games: $T on $(Get-DriveText $T); the best $Top of each system" + $(if ($IgnoreRules) { '; ratings only (-IgnoreRules)' } else { '; your rules apply' }) +
             $(if ($IncludeHacks) { '; hacks can make the list' } else { '' })) -ForegroundColor Cyan
+$left = @($Kinds.Keys | Where-Object { $leave -contains $_ } | ForEach-Object { $Kinds[$_] }) + @(if ($DropHomebrew) { 'homebrew' }) + @(if ($DropUnlicensed) { 'unlicensed' })
+Write-Host ('Not ranked: packs and compilations' + (($left | ForEach-Object { ", $_ games" }) -join '') +
+            $(if ($MinVotes -lt 0) { ', games rated by too few people (the bar is set per system)' } elseif ($MinVotes) { ", games rated by fewer than $MinVotes people" } else { '' }) +
+            $(if ($Fill) { '.' } else { ". Each system's bottom-rated third is left out too (-Fill: fill up to the top N anyway)." }))
 Write-Host (Get-KeysBlurb)
 
 # ------------------------------------------------------------------ ratings
-# A ratings file: "G<tab>platform<tab>name<tab>rating 0-5<tab>votes<tab>release type<tab>other names (separated by U+001F)"
-# and "M<tab>arcade set<tab>name" lines; IGDB and RAWG files: "name<tab>rating<tab>votes<tab>other names".
+# A ratings file: "G<tab>platform<tab>name<tab>rating 0-5<tab>votes<tab>release type<tab>other names<tab>genres" (lists
+# separated by U+001F) and "M<tab>arcade set<tab>name" lines; IGDB and RAWG files: "name<tab>rating<tab>votes<tab>other names<tab>tag".
 $RatingsDir = Join-Path $DatDir 'ratings'
 $null = [IO.Directory]::CreateDirectory($RatingsDir)
 $Sep = [char]0x1f
@@ -228,7 +316,7 @@ function ConvertTo-ShortNumber ([double]$N) {
 
 function ConvertTo-Field ([string]$s) { ("$s" -replace "[`t`r`n$Sep]", ' ') }
 
-if (-not ('TopGamesLaunchBox' -as [type])) {
+if (-not ('TopGamesLaunchBox2' -as [type])) {
     Add-Type -ReferencedAssemblies System.Xml, System.IO.Compression, System.IO.Compression.FileSystem -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -237,7 +325,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
-public static class TopGamesLaunchBox {
+public static class TopGamesLaunchBox2 {
     static string Clean(string s) { return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ').Replace('\u001f', ' '); }
     static Dictionary<string, string> Fields(XmlReader r) {
         var f = new Dictionary<string, string>();
@@ -271,7 +359,9 @@ public static class TopGamesLaunchBox {
                         string vc = Get(f, "CommunityRatingCount");
                         if (vc == "") votes = 0;
                         else if (!int.TryParse(vc, NumberStyles.Integer, CultureInfo.InvariantCulture, out votes)) continue;
-                        games[Get(f, "DatabaseID")] = new[] { p, Get(f, "Name"), rating.ToString("R", CultureInfo.InvariantCulture), votes.ToString(CultureInfo.InvariantCulture), Get(f, "ReleaseType") };
+                        var genres = new List<string>();
+                        foreach (var x in Get(f, "Genres").Split(';')) { string y = x.Trim(); if (y != "") genres.Add(Clean(y)); }
+                        games[Get(f, "DatabaseID")] = new[] { p, Get(f, "Name"), rating.ToString("R", CultureInfo.InvariantCulture), votes.ToString(CultureInfo.InvariantCulture), Get(f, "ReleaseType"), string.Join("\u001f", genres) };
                     } else if (r.Name == "GameAlternateName") {
                         var f = Fields(r);
                         string id = Get(f, "DatabaseID");
@@ -297,7 +387,7 @@ public static class TopGamesLaunchBox {
                 List<string> l;
                 var others = new List<string>();
                 if (alts.TryGetValue(kv.Key, out l)) foreach (var a in l) if (a != "") others.Add(Clean(a));
-                w.WriteLine("G\t" + Clean(g[0]) + "\t" + Clean(g[1]) + "\t" + g[2] + "\t" + g[3] + "\t" + Clean(g[4]) + "\t" + string.Join("\u001f", others));
+                w.WriteLine("G\t" + Clean(g[0]) + "\t" + Clean(g[1]) + "\t" + g[2] + "\t" + g[3] + "\t" + Clean(g[4]) + "\t" + string.Join("\u001f", others) + "\t" + g[5]);
             }
             foreach (var kv in mame) w.WriteLine("M\t" + Clean(kv.Key) + "\t" + Clean(kv.Value));
         }
@@ -307,13 +397,21 @@ public static class TopGamesLaunchBox {
 '@
 }
 
+# Deletes the older versions of a ratings file (e.g. igdb-NES-2.tsv once igdb-NES-3.tsv is written)
+function Remove-OldRatings ([string]$Name) {
+    if ($Name -notmatch '^(.*-)(\d+)(\.tsv)$') { return }
+    $stem = $Matches[1]; $ver = [int]$Matches[2]
+    foreach ($f in @(Get-ChildItem -LiteralPath $RatingsDir -File -ErrorAction SilentlyContinue)) {
+        if ($f.Name -match ('^' + [regex]::Escape($stem) + '(\d+)\.tsv$') -and [int]$Matches[1] -lt $ver) { try { Remove-Item -LiteralPath $f.FullName -Force } catch { } }
+    }
+}
+
 function Test-RatingStale ([string]$Path) { $RefreshDats -or -not (Test-Path -LiteralPath $Path) -or (Get-Item -LiteralPath $Path).LastWriteTime -lt (Get-Date).AddDays(-$MaxAgeDays) }
 
-# @{ Platforms = @{ platform = list of @(name, rating, votes, others[], kind) }; Mame = ordered @{ set = name } }
 # No LaunchBox ratings yet: copy the ones shipped with the tools (tools\roms\dat-seed), dated as when they were packed,
 # so a download replaces them once they are out of date and the internet works
 function Restore-SeedRatings ([string]$TPath) {
-    $rel = 'ratings\launchbox-ratings-3.tsv'
+    $rel = 'ratings\launchbox-ratings-4.tsv'
     $src = Join-Path $SeedDir $rel
     if ((Test-Path -LiteralPath $TPath) -or -not (Test-Path -LiteralPath $src)) { return }
     Copy-Item -LiteralPath $src -Destination $TPath
@@ -322,12 +420,12 @@ function Restore-SeedRatings ([string]$TPath) {
     Write-Host "  using the LaunchBox ratings shipped with the tools (packed $((Get-Item -LiteralPath $TPath).LastWriteTime.ToString('yyyy-MM-dd'))); newer ones are downloaded when they are out of date and the internet works."
 }
 
-# @{ Platforms = @{ platform = list of @(name, rating, votes, others[], kind) }; Mame = ordered @{ set = name } }
+# @{ Platforms = @{ platform = list of @(name, rating, votes, others[], kind, genres[]) }; Mame = ordered @{ set = name } }
 # From the LaunchBox Games Database: a 110 MB download, read once per download into a small ratings file (the one
 # shipped with the tools when there is none yet). Without internet, the ratings already there are used.
 function Get-LaunchBox {
     $zpath = Join-Path $RatingsDir 'launchbox-metadata.zip'
-    $tpath = Join-Path $RatingsDir 'launchbox-ratings-3.tsv'
+    $tpath = Join-Path $RatingsDir 'launchbox-ratings-4.tsv'
     Restore-SeedRatings $tpath
     $mtime = { param($p) if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p).LastWriteTimeUtc } else { $null } }
     $zipNewer = (& $mtime $zpath) -and (& $mtime $tpath) -and (& $mtime $zpath) -gt (& $mtime $tpath).AddSeconds(1)
@@ -348,8 +446,9 @@ function Get-LaunchBox {
         if ((Test-Path -LiteralPath $zpath) -and (-not (Test-Path -LiteralPath $tpath) -or (& $mtime $tpath) -lt (& $mtime $zpath).AddSeconds(-1))) {
             Write-Host '  reading the LaunchBox ratings (a minute or so, once per download)...'
             $want = [string[]]@($Sources.Values | ForEach-Object { $_[0] } | ForEach-Object { $_ })
-            [void][TopGamesLaunchBox]::Write($zpath, $tpath, $want)
+            [void][TopGamesLaunchBox2]::Write($zpath, $tpath, $want)
             (Get-Item -LiteralPath $tpath).LastWriteTimeUtc = (& $mtime $zpath)   # as old as the download it was read from
+            Remove-OldRatings (Split-Path $tpath -Leaf)
         }
     }
     $lb = @{ Platforms = @{}; Mame = [ordered]@{} }
@@ -358,15 +457,17 @@ function Get-LaunchBox {
         if ($f[0] -eq 'G') {
             if (-not $lb.Platforms.ContainsKey($f[1])) { $lb.Platforms[$f[1]] = New-Object System.Collections.Generic.List[object] }
             $others = if ($f[6]) { $f[6].Split($Sep) } else { @() }
-            $lb.Platforms[$f[1]].Add(@($f[2], [double]::Parse($f[3], $Inv), [int]$f[4], $others, $f[5]))
+            $genres = if ($f.Count -gt 7 -and $f[7]) { $f[7].Split($Sep) } else { @() }
+            $lb.Platforms[$f[1]].Add(@($f[2], [double]::Parse($f[3], $Inv), [int]$f[4], $others, $f[5], $genres))
         } elseif ($f[0] -eq 'M') { $lb.Mame[$f[1]] = $f[2] }
     }
     return $lb
 }
 
 # An IGDB or RAWG ratings file: "name<tab>rating<tab>votes<tab>other names<tab>tag" lines. The tag says whether the
-# rating counts on this system: IGDB "first" (came out here first), "later" (a port or later release), "pack" (a
-# bundle, add-on and the like); RAWG "one" (on one family of systems only) or "many".
+# rating counts on this system: IGDB "first" (came out here first, and only here then), "shared" (came out on other
+# systems at about the same time), "later" (a port or later release), "pack" (a bundle, add-on and the like); RAWG
+# "one" (on one family of systems only) or "many".
 function Read-Entries ([string]$Path) {
     @(foreach ($line in [IO.File]::ReadAllLines($Path, [Text.Encoding]::UTF8)) {
         $f = $line.Split("`t")
@@ -382,7 +483,7 @@ function Write-Entries ([string]$Path, $Entries) {
 # IGDB and RAWG: the sources out of requests this run, and what each system got instead (for the summary)
 $script:OutOfRequests = @{}
 $script:Unreachable = @{}   # sources that could not be reached this run: not asked again
-$script:LimitNotes = [ordered]@{ IGDB = New-Object System.Collections.Generic.List[string]; RAWG = New-Object System.Collections.Generic.List[string] }
+$script:LimitNotes = [ordered]@{ IGDB = New-Object System.Collections.Generic.List[string]; RAWG = New-Object System.Collections.Generic.List[string]; RetroAchievements = New-Object System.Collections.Generic.List[string] }
 # JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait; when it persists,
 # or the source says its allowance is used up, the error message starts with OUT-OF-REQUESTS|
 function Invoke-RatingRequest ([hashtable]$Request) {
@@ -427,7 +528,7 @@ function Get-OutOfRequestsRatings ([string]$Source, [string]$System, [string]$Pa
 $script:IgdbToken = $null
 function Get-Igdb ([string]$System) {
     if (-not ($Keys.IgdbId -and $Keys.IgdbSecret) -or -not $Sources[$System][1].Count) { return @() }
-    $path = Join-Path $RatingsDir "igdb-$System-2.tsv"
+    $path = Join-Path $RatingsDir "igdb-$System-3.tsv"
     if (-not (Test-RatingStale $path)) { return Read-Entries $path }
     if ($script:OutOfRequests['IGDB']) { return Get-OutOfRequestsRatings 'IGDB' $System $path $null '' }
     if ($script:Unreachable['IGDB']) { if (Test-Path -LiteralPath $path) { return Read-Entries $path } else { return @() } }
@@ -461,19 +562,24 @@ function Get-Igdb ([string]$System) {
         if ($old) { return Read-Entries $path } else { return @() }
     }
     Write-Entries $path $out
+    Remove-OldRatings (Split-Path $path -Leaf)
     return Read-Entries $path
 }
 
 # Whether an IGDB game's rating counts on the system with these platform ids: 'first' when it came out there first
-# (or about then), 'later' for a port or later release, 'pack' for a bundle, add-on and the like
+# (or about then) and nowhere else then, 'shared' when it came out on other systems at about the same time too (the
+# rating is of all of them: a handheld version of a console game is often another game), 'later' for a port or later
+# release, 'pack' for a bundle, add-on and the like
 function Get-IgdbTag ($R, $Group) {
     $gt = $R.game_type; if ($gt -is [Management.Automation.PSCustomObject]) { $gt = $gt.id }
     if ($null -ne $gt -and $IgdbNotGames -contains [int]$gt) { return 'pack' }
     $dates = @(foreach ($d in @($R.release_dates)) { if ($d -and $d.date) { ,@([int]$d.platform, [long]$d.date) } })
     if (-not $dates.Count) { return 'first' }   # no dates: nothing says it came out elsewhere first
-    $here = @(foreach ($d in $dates) { if ($Group -contains $d[0]) { $d[1] } })
-    $min = [long]::MaxValue; foreach ($d in $dates) { if ($d[1] -lt $min) { $min = $d[1] } }
-    if ($here.Count -and ($here | Measure-Object -Minimum).Minimum -le $min + $FirstGrace) { 'first' } else { 'later' }
+    $min = [long]::MaxValue; $hereMin = [long]::MaxValue
+    foreach ($d in $dates) { if ($d[1] -lt $min) { $min = $d[1] }; if ($Group -contains $d[0] -and $d[1] -lt $hereMin) { $hereMin = $d[1] } }
+    if ($hereMin -eq [long]::MaxValue -or $hereMin -gt $min + $FirstGrace) { return 'later' }
+    foreach ($d in $dates) { if ($Group -notcontains $d[0] -and $d[1] -le $hereMin + $FirstGrace) { return 'shared' } }
+    'first'
 }
 
 $script:RawgPlatforms = $null
@@ -520,9 +626,150 @@ function Get-Rawg ([string]$System) {
     return Read-Entries $path
 }
 
-# The ranking of a system, best first. Each source's entries are joined by title (other names too); a game's score is
-# all its votes pooled with $PriorVotes votes of the system's average. Entries of one source are never joined to each
-# other (two games can share another name); a name a game is known by first (its own before other names) stays with it.
+# @{ arcade set = rating 0-5 } from Progetto-SNAPS' bestgames.ini (cached in dat\ratings), or @{} when it can't be had.
+# A band "[80 to 90 (Very Good)]" rates its sets 4.25 (85 of 100).
+function Get-Snaps {
+    $path = Join-Path $RatingsDir 'bestgames.ini'
+    if ((Test-RatingStale $path) -and -not $script:Unreachable['SNAPS']) {
+        try {
+            $null = [IO.Directory]::CreateDirectory($RatingsDir)
+            $r = Invoke-WebRequest -UseBasicParsing -Uri $SnapsUrl -UserAgent 'rom-tools/1.0 (top-games)' -TimeoutSec 60
+            $text = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
+            if (-not $text.Contains('[90 to 100')) { throw 'not a bestgames.ini' }
+            [IO.File]::WriteAllText("$path.part", $text, (New-Object Text.UTF8Encoding($false)))
+            Move-Item -LiteralPath "$path.part" -Destination $path -Force
+        } catch {
+            $script:Unreachable['SNAPS'] = $true
+            Write-Warning ("Progetto-SNAPS' bestgames.ini could not be downloaded ($($_.Exception.Message)); carrying on " +
+                           $(if (Test-Path -LiteralPath $path) { "with the saved copy from $((Get-Item -LiteralPath $path).LastWriteTime.ToString('yyyy-MM-dd'))." } else { 'without it.' }))
+        }
+    }
+    $out = @{}; $band = $null
+    if (Test-Path -LiteralPath $path) {
+        foreach ($line in [IO.File]::ReadAllLines($path, [Text.Encoding]::UTF8)) {
+            $line = $line.Trim()
+            if ($line -match '^\[(\d+) to (\d+)\b') { $band = ([int]$Matches[1] + 5) / 20 }
+            elseif ($line.StartsWith('[')) { $band = $null }
+            elseif ($null -ne $band -and $line -and -not $line.StartsWith(';')) { $k = $line.ToLowerInvariant(); if (-not $out.ContainsKey($k)) { $out[$k] = [double]$band } }
+        }
+    }
+    return $out
+}
+
+# @{ title key = how many people play the game on RetroAchievements } for the title keys in $Wanted, or @{} without a
+# key or on failure. The system's game list (games with achievements) is kept in ra-<system>-1.tsv and each game's
+# players in ra-players-1.tsv, both for -MaxAgeDays: only games not asked about lately are asked.
+$script:RaConsoleNames = $null
+function Get-RaPlayers ([string]$System, [string[]]$Wanted) {
+    $res = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
+    if (-not $Keys.Ra -or -not $RaConsoles.ContainsKey($System) -or -not $Wanted.Count -or $script:Unreachable['RetroAchievements']) { return $res }
+    $key = [Uri]::EscapeDataString($Keys.Ra)
+    $null = [IO.Directory]::CreateDirectory($RatingsDir)
+    $lpath = Join-Path $RatingsDir "ra-$System-1.tsv"; $ppath = Join-Path $RatingsDir 'ra-players-1.tsv'
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    try {
+        if ((Test-RatingStale $lpath) -and -not $script:OutOfRequests['RetroAchievements']) {
+            if ($null -eq $script:RaConsoleNames) {
+                $script:RaConsoleNames = @{}
+                foreach ($c in @(Invoke-RatingRequest @{ Uri = "${RaApi}API_GetConsoleIDs.php?y=$key" })) { $script:RaConsoleNames[[int]$c.ID] = "$($c.Name)" }
+            }
+            $cid = [int]$RaConsoles[$System][0]; $word = $RaConsoles[$System][1]
+            $name = "$($script:RaConsoleNames[$cid])"
+            if ($name.IndexOf($word, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                Write-Warning "RetroAchievements: its system $cid is `"$(if ($name) { $name } else { 'not listed' })`", not ${System}'s; $System is done without it."
+                return $res
+            }
+            $sb = New-Object Text.StringBuilder
+            foreach ($r in @(Invoke-RatingRequest @{ Uri = "${RaApi}API_GetGameList.php?y=$key&i=$cid&f=1" })) {
+                $title = "$($r.Title)"
+                if ($title -and -not $title.StartsWith('~')) { [void]$sb.Append((ConvertTo-Field $title) + "`t" + [int]$r.ID + "`n") }   # "~Hack~ ...": not the game itself
+            }
+            [IO.File]::WriteAllText($lpath, $sb.ToString(), $utf8)
+        }
+    } catch {
+        $m = $_.Exception.Message
+        if ($m -like 'OUT-OF-REQUESTS|*') { $script:OutOfRequests['RetroAchievements'] = $true; Write-Warning "RetroAchievements has no requests left for now ($($m.Substring(16))). Carrying on with what is saved." }
+        else {
+            if ($_.Exception -is [Net.WebException] -and -not $_.Exception.Response) { $script:Unreachable['RetroAchievements'] = $true }
+            Write-Warning ("RetroAchievements could not be read for $System ($m); carrying on " + $(if (Test-Path -LiteralPath $lpath) { 'with the saved copy.' } else { 'without it. Check the key (Get-TopGames.ps1 -KeysHelp).' }))
+        }
+    }
+    if (-not (Test-Path -LiteralPath $lpath)) { return $res }
+    $ids = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
+    foreach ($line in [IO.File]::ReadAllLines($lpath, [Text.Encoding]::UTF8)) {
+        $p = $line.Split("`t")
+        if ($p.Count -eq 2 -and $p[1] -match '^\d+$') { $kk = ConvertTo-TopKey $p[0]; if (-not $ids.ContainsKey($kk)) { $ids[$kk] = [int]$p[1] } }
+    }
+    $known = @{}   # game id -> @(players, when asked)
+    if (Test-Path -LiteralPath $ppath) {
+        foreach ($line in [IO.File]::ReadAllLines($ppath, [Text.Encoding]::UTF8)) {
+            $p = $line.Split("`t")
+            if ($p.Count -eq 3 -and $p[0] -match '^\d+$' -and $p[1] -match '^\d+$' -and $p[2] -match '^\d+$') { $known[[int]$p[0]] = @([long]$p[1], [long]$p[2]) }
+        }
+    }
+    $now = [long][Math]::Floor(([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
+    $askSet = New-Object System.Collections.Generic.SortedSet[int]
+    foreach ($kk in $Wanted) { if ($ids.ContainsKey($kk)) { $id = $ids[$kk]; if (-not $known.ContainsKey($id) -or $now - $known[$id][1] -gt $MaxAgeDays * 86400) { [void]$askSet.Add($id) } } }
+    $ask = @($askSet); $asked = 0
+    try {
+        foreach ($gid in $ask) {
+            if ($script:OutOfRequests['RetroAchievements'] -or $script:Unreachable['RetroAchievements']) { break }
+            $r = @(Invoke-RatingRequest @{ Uri = "${RaApi}API_GetGameExtended.php?y=$key&i=$gid" })[0]
+            $known[$gid] = @([long]("0$($r.NumDistinctPlayers)"), $now)
+            $asked++
+            Start-Sleep -Milliseconds 250   # be gentle: their limit allows bursts, not floods
+        }
+    } catch {
+        $m = $_.Exception.Message
+        if ($m -like 'OUT-OF-REQUESTS|*') {
+            $script:OutOfRequests['RetroAchievements'] = $true
+            $script:LimitNotes['RetroAchievements'].Add("$System ($asked of $($ask.Count) games asked)")
+            Write-Warning "RetroAchievements has no requests left for now ($($m.Substring(16))). Carrying on with what is saved."
+        } else {
+            if ($_.Exception -is [Net.WebException] -and -not $_.Exception.Response) { $script:Unreachable['RetroAchievements'] = $true }
+            Write-Warning "RetroAchievements players could not be read for $System ($m); carrying on with what is saved."
+        }
+    }
+    if ($asked) {
+        $sb = New-Object Text.StringBuilder
+        foreach ($gid in @($known.Keys | Sort-Object)) { [void]$sb.Append("$gid`t$($known[$gid][0])`t$($known[$gid][1])`n") }
+        [IO.File]::WriteAllText("$ppath.part", $sb.ToString(), $utf8)
+        Move-Item -LiteralPath "$ppath.part" -Destination $ppath -Force
+    }
+    foreach ($kk in $Wanted) { if ($ids.ContainsKey($kk) -and $known.ContainsKey($ids[$kk])) { $res[$kk] = $known[$ids[$kk]][0] } }
+    return $res
+}
+
+# @{ arcade set = catver.ini genre }: the file Clean-Arcade uses (downloaded when missing or old)
+function Get-Catver {
+    $dir = Join-Path $DatDir 'arcade'; $null = [IO.Directory]::CreateDirectory($dir)
+    $path = Join-Path $dir 'catver.ini'
+    if (Test-RatingStale $path) {
+        Write-Host '  downloading the arcade genres (catver.ini)' -ForegroundColor Gray
+        try { Invoke-WebRequest -UseBasicParsing $CatverUrl -OutFile "$path.part"; Move-Item -LiteralPath "$path.part" -Destination $path -Force }
+        catch {
+            if (Test-Path -LiteralPath "$path.part") { Remove-Item -LiteralPath "$path.part" }
+            Write-Warning "  could not download the arcade genres (catver.ini): $($_.Exception.Message)$(if (Test-Path -LiteralPath $path) { ' (using the copy from before)' })"
+        }
+    }
+    $out = @{}
+    if (Test-Path -LiteralPath $path) {
+        foreach ($line in [IO.File]::ReadAllLines($path, [Text.Encoding]::GetEncoding(28591))) {
+            if ($line.Contains('=') -and -not $line.StartsWith('[') -and -not $line.StartsWith(';')) {
+                $k, $v = $line.Split('=', 2)
+                $out[$k.Trim().ToLower()] = $v.Replace('* Mature *', '').Trim()
+            }
+        }
+    }
+    return $out
+}
+
+# The ranking of a system: @{ Games = best first; Out = @{ title key = why it is not ranked }; Last = the last rank rated
+# above the quality cut ($null with -Fill); MinVotes = the votes a game needs; Cut = the lowest score kept (the
+# system's bottom third is left out) }.
+# Each source's entries are joined by title (other names too); a game's score is all its votes pooled with $PriorVotes
+# votes of the system's average. Entries of one source are never joined to each other (two games can share another
+# name); a name a game is known by first (its own before other names) stays with it.
 function Get-Ranking ([string]$System, $Lb) {
     $games = New-Object System.Collections.Generic.List[object]
     # keys compare exactly, as in Python (a plain table would make 'gross' and the German spelling with a sharp s one key)
@@ -541,7 +788,7 @@ function Get-Ranking ([string]$System, $Lb) {
             $g = $null
             foreach ($x in $found) { if ($null -ne $x -and $null -eq $x[$source]) { $g = $x; break } }
             if ($null -eq $g) {
-                $g = @{ Title = $e[0]; LaunchBox = $null; IGDB = $null; RAWG = $null; TKeys = New-Object System.Collections.Generic.HashSet[string]; TSets = New-Object System.Collections.Generic.HashSet[string] }
+                $g = @{ Title = $e[0]; LaunchBox = $null; IGDB = $null; RAWG = $null; SNAPS = $null; TKeys = New-Object System.Collections.Generic.HashSet[string]; TSets = New-Object System.Collections.Generic.HashSet[string] }
                 $games.Add($g)
             }
             $g[$source] = @($e[1], $e[2])
@@ -550,41 +797,83 @@ function Get-Ranking ([string]$System, $Lb) {
             foreach ($o in $okeys) { if ($o) { [void]$g.TKeys.Add($o); if (-not $other.ContainsKey($o)) { $other[$o] = $g } } }
         }
     }
-    # Not ranked, from any source: packs and compilations (by their names, and the ones IGDB calls bundles, e.g.
-    # 'Super Mario Bros. / Duck Hunt', unless a real game has that name too), and in arcades the console games of
-    # multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games.
-    # LaunchBox rates hacks and add-ons too: hacks only with -IncludeHacks, unlicensed games not with
-    # -DropUnlicensed, add-ons never.
-    $notPackKeys = New-Object System.Collections.Generic.HashSet[string]   # (variable names ignore case: not $notPacks)
-    foreach ($n in $NotPacks) { [void]$notPackKeys.Add((ConvertTo-TopKey $n)) }
+    # Not ranked, from any source (a game left out by one source's data is left out whichever source rates it):
+    #  - packs and compilations (by their names; the ones IGDB calls bundles or LaunchBox files as compilations,
+    #    unless a real game has that name too; never $TopSingleGames), and in arcades the console games of
+    #    multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games;
+    #  - the kinds of game in -LeaveOut (educational, casino...), by LaunchBox's genres (IGDB's and RAWG's are too
+    #    loose: IGDB calls Banjo-Kazooie a quiz and Final Fantasy VIII a card game), and for arcade sets catver.ini's
+    #    (its "MultiGame / Compilation" sets are packs);
+    #  - homebrew and unlicensed games when asked, by LaunchBox's release type on this system (unless another
+    #    game of that name was released the usual way); hacks unless asked for, add-ons never.
+    $lbe = @(foreach ($p in $Sources[$System][0]) { if ($Lb.Platforms.ContainsKey($p)) { foreach ($e in $Lb.Platforms[$p]) { ,$e } } })
     $ig = @(foreach ($e in @(Get-Igdb $System)) {
-        if ($e[4] -eq 'pack' -and $notPackKeys.Contains((ConvertTo-TopKey $e[0]))) { ,@($e[0], $e[1], $e[2], $e[3], 'first') } else { ,$e } })
+        if ($e[4] -eq 'pack' -and (Test-TopSingle $e[0])) { ,@($e[0], $e[1], $e[2], $e[3], 'first') } else { ,$e } })
+    $rw = @(Get-Rawg $System)
+    $out = New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal)
+    $setOut = { param($k, $why) if (-not $out.Contains($k)) { $out[$k] = $why } }
     $packs = New-Object System.Collections.Generic.HashSet[string]
     foreach ($e in $ig) { if ($e[4] -eq 'pack') { [void]$packs.Add((ConvertTo-TopKey $e[0])) } }
     foreach ($e in $ig) { if ($e[4] -ne 'pack') { [void]$packs.Remove((ConvertTo-TopKey $e[0])) } }
-    if ($System -eq 'ARCADE') {
+    foreach ($e in $lbe) { if ($e[5] -contains 'Compilation') { [void]$packs.Add((ConvertTo-TopKey $e[0])) } }
+    $arcade = $System -eq 'ARCADE'
+    $cv = if ($arcade) { Get-Catver } else { @{} }
+    $mameSets = [string[]]@($Lb.Mame.Keys); [Array]::Sort($mameSets, [StringComparer]::Ordinal)
+    if ($arcade) {
         $board = New-Object System.Collections.Generic.HashSet[string]; $plain = New-Object System.Collections.Generic.HashSet[string]
-        foreach ($s in $Lb.Mame.Keys) { if ($s -cmatch '^(pc|nss|mp|mt)_') { [void]$board.Add((ConvertTo-TopKey $Lb.Mame[$s])) } else { [void]$plain.Add((ConvertTo-TopKey $Lb.Mame[$s])) } }
+        foreach ($s in $Lb.Mame.Keys) { if ($s -cmatch '^(pc|nss|mp|mt)_' -or "$($cv[$s.ToLower()])" -cmatch $CatverPack) { [void]$board.Add((ConvertTo-TopKey $Lb.Mame[$s])) } else { [void]$plain.Add((ConvertTo-TopKey $Lb.Mame[$s])) } }
         $board.ExceptWith($plain); $packs.UnionWith($board)
     }
-    $single = { param($e) -not (Test-Compilation $e[0]) -and -not $packs.Contains((ConvertTo-TopKey $e[0])) }
-    $lbEntries = @(foreach ($p in $Sources[$System][0]) { if ($Lb.Platforms.ContainsKey($p)) { foreach ($e in $Lb.Platforms[$p]) {
-        if ($e[4] -ne 'DLC' -and ($IncludeHacks -or $e[4] -ne 'ROM Hack') -and (-not $DropUnlicensed -or $e[4] -ne 'Unlicensed') -and (& $single $e)) { ,@($e[0], $e[1], $e[2], $e[3]) } } } })
-    & $add 'LaunchBox' $lbEntries
+    foreach ($e in @($lbe) + @($ig) + @($rw)) {
+        $kk = ConvertTo-TopKey $e[0]
+        if ($kk -and (Test-TopSingle $e[0])) { [void]$packs.Remove($kk); continue }
+        if ($kk -and (Test-Compilation $e[0])) { & $setOut $kk 'a pack or compilation' }
+    }
+    foreach ($e in $lbe) {
+        $kk = ConvertTo-TopKey $e[0]
+        foreach ($genre in $e[5]) {
+            $kind = $GenreKinds[$genre]
+            if ($kk -and $kind -and $leave -contains $kind -and -not (Test-TopSingle $e[0])) { & $setOut $kk "$($Kinds[$kind]) game (LaunchBox genre: $genre)" }
+        }
+    }
+    if ($arcade) {
+        foreach ($s in $mameSets) {
+            $genre = "$($cv[$s.ToLower()])"; $kind = $null
+            foreach ($ck in $CatverKinds) { if ($genre -cmatch $ck[0]) { $kind = $ck[1]; break } }
+            $kk = ConvertTo-TopKey $Lb.Mame[$s]
+            if ($kk -and $kind -and $leave -contains $kind -and -not (Test-TopSingle $Lb.Mame[$s])) { & $setOut $kk "$($Kinds[$kind]) game (catver.ini: $genre)" }
+        }
+    }
+    $packList = [string[]]@($packs); [Array]::Sort($packList, [StringComparer]::Ordinal)
+    foreach ($kk in $packList) { & $setOut $kk 'a pack or compilation' }
+    $flagged = @(@(if ($DropHomebrew) { 'Homebrew' }) + @(if ($DropUnlicensed) { 'Unlicensed' }))
+    $keptHomebrew = New-Object System.Collections.Generic.HashSet[string]; foreach ($n in $TopHomebrewKept) { [void]$keptHomebrew.Add((ConvertTo-TopKey $n)) }
+    $isFlagged = { param($e) $flagged -contains $e[4] -and -not ($e[4] -eq 'Homebrew' -and $keptHomebrew.Contains((ConvertTo-TopKey $e[0]))) }
+    $plainKeys = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($e in $lbe) { if ($flagged -notcontains $e[4]) { [void]$plainKeys.Add((ConvertTo-TopKey $e[0])) } }
+    foreach ($e in $lbe) {
+        $kk = ConvertTo-TopKey $e[0]
+        if ((& $isFlagged $e) -and $kk -and -not $plainKeys.Contains($kk)) { & $setOut $kk $e[4].ToLowerInvariant() }
+    }
+    $ok = { param($e) -not $out.Contains((ConvertTo-TopKey $e[0])) -and -not (Test-Compilation $e[0]) }
+    & $add 'LaunchBox' @(foreach ($e in $lbe) {
+        if ($e[4] -ne 'DLC' -and ($IncludeHacks -or $e[4] -ne 'ROM Hack') -and -not (& $isFlagged $e) -and (& $ok $e)) { ,@($e[0], $e[1], $e[2], $e[3]) } })
     $ratedHere = New-Object System.Collections.Generic.HashSet[string]   # the games LaunchBox rates on this system
     foreach ($kk in $own.Keys) { [void]$ratedHere.Add($kk) }; foreach ($kk in $other.Keys) { [void]$ratedHere.Add($kk) }
-    # IGDB and RAWG rate a game, not this system's version: only games that came out here first count. RAWG has no
-    # dates per system and lists some games on systems they never came out on: it only adds to games LaunchBox or
-    # IGDB rate here, follows IGDB where IGDB knows the game (not when IGDB also lists a later release of that name,
-    # whose rating RAWG's is), else counts games on one family of systems only.
+    # IGDB and RAWG rate a game, not this system's version: only games that came out here first, and nowhere else then,
+    # count. RAWG has one rating for all the systems a game is on, no dates per system, and lists some games on systems
+    # they never came out on: it only counts for games on one family of systems (Nintendo, Sega, Sony...) that
+    # LaunchBox or IGDB rate here, and not when IGDB lists a later or shared release of that name.
     $first = New-Object System.Collections.Generic.HashSet[string]; $later = New-Object System.Collections.Generic.HashSet[string]
     foreach ($e in $ig) { if ($e[4] -eq 'first') { [void]$first.Add((ConvertTo-TopKey $e[0])) } else { [void]$later.Add((ConvertTo-TopKey $e[0])) } }
-    & $add 'IGDB' @(foreach ($e in $ig) { if ($e[4] -eq 'first' -and (& $single $e)) { ,@($e[0], $e[1], $e[2], $e[3]) } })
-    & $add 'RAWG' @(foreach ($e in @(Get-Rawg $System)) {
+    & $add 'IGDB' @(foreach ($e in $ig) { if ($e[4] -eq 'first' -and (& $ok $e)) { ,@($e[0], $e[1], $e[2], $e[3]) } })
+    & $add 'RAWG' @(foreach ($e in $rw) {
         $kk = ConvertTo-TopKey $e[0]
-        $counts = if ($first.Contains($kk)) { -not $later.Contains($kk) } else { -not $later.Contains($kk) -and $e[4] -eq 'one' -and $ratedHere.Contains($kk) }
-        if ($counts -and (& $single $e)) { ,@($e[0], $e[1], $e[2], $e[3]) } })
-    if ($System -eq 'ARCADE') {
+        if ((& $ok $e) -and $e[4] -eq 'one' -and -not $later.Contains($kk) -and ($first.Contains($kk) -or $ratedHere.Contains($kk))) { ,@($e[0], $e[1], $e[2], $e[3]) } })
+    # Progetto-SNAPS: by arcade set, named as LaunchBox names it (a set LaunchBox doesn't know is left out)
+    if ($arcade) {
+        $sn = Get-Snaps
+        & $add 'SNAPS' @(foreach ($s in $mameSets) { if ($sn.ContainsKey($s.ToLower()) -and (& $ok @($Lb.Mame[$s]))) { ,@($Lb.Mame[$s], $sn[$s.ToLower()], $SnapsVotes, @()) } })
         foreach ($s in $Lb.Mame.Keys) {
             $k = ConvertTo-TopKey $Lb.Mame[$s]
             $g = $own[$k]; if ($null -eq $g) { $g = $other[$k] }
@@ -593,16 +882,60 @@ function Get-Ranking ([string]$System, $Lb) {
     }
     # added up one by one, as the Python version does; IGDB and RAWG ratings are kept to 4 decimals so both agree
     $total = 0; $sum = 0.0
-    foreach ($g in $games) { foreach ($s in 'LaunchBox', 'IGDB', 'RAWG') { if ($g[$s]) { $sum += $g[$s][0] * $g[$s][1]; $total += $g[$s][1] } } }
+    foreach ($g in $games) { foreach ($s in $SourceNames) { if ($g[$s]) { $sum += $g[$s][0] * $g[$s][1]; $total += $g[$s][1] } } }
     $mean = if ($total) { $sum / $total } else { 3.0 }
     foreach ($g in $games) {
         $v = 0; $rv = 0.0
-        foreach ($s in 'LaunchBox', 'IGDB', 'RAWG') { if ($g[$s]) { $rv += $g[$s][0] * $g[$s][1]; $v += $g[$s][1] } }
+        foreach ($s in $SourceNames) { if ($g[$s]) { $rv += $g[$s][0] * $g[$s][1]; $v += $g[$s][1] } }
         $g.Votes = $v
+        $g.People = $v - $(if ($g.SNAPS) { $g.SNAPS[1] } else { 0 })   # the votes of people (not Progetto-SNAPS)
         $g.Score = ($rv + $PriorVotes * $mean) / ($v + $PriorVotes)
         $g.Order = [BitConverter]::ToString([Text.Encoding]::BigEndianUnicode.GetBytes($g.Title.ToLowerInvariant()))
     }
-    return @($games | Sort-Object @{ Expression = { $_.Score }; Descending = $true }, @{ Expression = { $_.Votes }; Descending = $true }, @{ Expression = { $_.Order } })
+    $sorted = @($games | Sort-Object @{ Expression = { $_.Score }; Descending = $true }, @{ Expression = { $_.Votes }; Descending = $true }, @{ Expression = { $_.Order } })
+    # too few votes: not ranked (the bar depends on the system, see $MinVotesRank)
+    $mv = $MinVotes; $igdbBar = $null
+    if ($mv -lt 0) {
+        if ($MinVotesIgdb.ContainsKey($System)) { $igdbBar = $MinVotesIgdb[$System] }
+        $votes = @($sorted | ForEach-Object { [int]$_.People } | Sort-Object -Descending)
+        $nth = if ($votes.Count -ge $MinVotesRank) { $votes[$MinVotesRank - 1] } else { 0 }
+        $mv = if ($MinVotesSystem.ContainsKey($System)) { $MinVotesSystem[$System] } else { [Math]::Max($MinVotesLow, [Math]::Min($MinVotesHigh, $nth)) }
+    }
+    # RetroAchievements vouches for a game rated by too few people when many play it there: it is ranked anyway when
+    # rated above the quality cut of the others (no use asking about games that could never be kept)
+    $igKeys = New-Object System.Collections.Generic.HashSet[string]
+    if ($null -ne $igdbBar) {
+        foreach ($e in $ig) { [void]$igKeys.Add((ConvertTo-TopKey $e[0])); foreach ($o in $e[3]) { [void]$igKeys.Add((ConvertTo-TopKey $o)) } }
+        [void]$igKeys.Remove('')
+    }
+    foreach ($g in $sorted) {   # each game's bar: the system's, or $MinVotesIgdb's for games IGDB knows
+        $g.Bar = $mv
+        if ($null -ne $igdbBar) { foreach ($kk in $g.TKeys) { if ($igKeys.Contains($kk)) { $g.Bar = $igdbBar; break } } }
+    }
+    $scores = [double[]]@($sorted | Where-Object { $_.People -ge $_.Bar } | ForEach-Object { $_.Score }); [Array]::Sort($scores)
+    $firstCut = if ($scores.Count) { $scores[[Math]::Floor($scores.Count / 3)] } else { 0.0 }
+    $under = @($sorted | Where-Object { $_.People -lt $_.Bar -and $_.Score -ge $firstCut })
+    $wantSet = New-Object System.Collections.Generic.HashSet[string]; foreach ($g in $under) { foreach ($kk in $g.TKeys) { [void]$wantSet.Add($kk) } }
+    $want = [string[]]@($wantSet); [Array]::Sort($want, [StringComparer]::Ordinal)
+    $players = Get-RaPlayers $System $want
+    foreach ($g in $under) {
+        $n = 0; foreach ($kk in $g.TKeys) { if ($players.ContainsKey($kk) -and $players[$kk] -gt $n) { $n = $players[$kk] } }
+        if ($n -ge $RaMinPlayers) { $g.RA = $n }
+    }
+    $ranked = @($sorted | Where-Object { $_.People -ge $_.Bar -or $_.RA })
+    foreach ($g in $sorted) {
+        if ($g.People -lt $g.Bar -and -not $g.RA) {
+            $why = "too few votes ($($g.People); $System needs $($g.Bar)" + $(if ($null -ne $igdbBar -and $g.Bar -ne $igdbBar) { ", or $igdbBar for games IGDB knows)" } else { ')' })
+            $ks = [string[]]@($g.TKeys); [Array]::Sort($ks, [StringComparer]::Ordinal)
+            foreach ($kk in $ks) { & $setOut $kk $why }
+        }
+    }
+    # the quality cut: the bottom third of the ranked games is left out (the score a third of the way up is the
+    # lowest kept), so the shovelware goes and the okay-to-good games stay
+    $scores = [double[]]@($ranked | ForEach-Object { $_.Score }); [Array]::Sort($scores)
+    $cut = if ($scores.Count) { $scores[[Math]::Floor($scores.Count / 3)] } else { 0.0 }
+    $last = if ($Fill) { $null } else { @($ranked | Where-Object { $_.Score -ge $cut }).Count }
+    return @{ Games = $ranked; Out = $out; Last = $last; MinVotes = $mv; MinVotesIgdb = $igdbBar; Cut = $cut }
 }
 
 Write-Host "`n##### Ratings" -ForegroundColor Magenta
@@ -611,20 +944,39 @@ $ranksDir = Join-Path $WorkRoot 'top-games\ranks'
 if (Test-Path -LiteralPath $ranksDir) { Remove-Item -LiteralPath $ranksDir -Recurse -Force }
 $null = [IO.Directory]::CreateDirectory($ranksDir)
 $rankings = @{}
+$short = New-Object System.Collections.Generic.List[string]   # systems that can't give -Top games
 foreach ($s in $selected) {
-    $r = @(Get-Ranking $s $lb)
+    $res = Get-Ranking $s $lb
+    $r = @($res.Games)
     $rankings[$s] = $r
     $lines = New-Object System.Collections.Generic.List[string]; $lines.Add("N`t$Top")
+    if ($null -ne $res.Last) { $lines.Add("L`t$($res.Last)") }
     $seenK = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); $seenS = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
     for ($i = 0; $i -lt $r.Count; $i++) {
-        foreach ($k in $r[$i].TKeys) { if (-not $seenK.ContainsKey($k)) { $seenK[$k] = $true; $lines.Add("K`t$k`t$($i + 1)") } }
-        foreach ($k in $r[$i].TSets) { if (-not $seenS.ContainsKey($k)) { $seenS[$k] = $true; $lines.Add("S`t$k`t$($i + 1)") } }
+        $ks = [string[]]@($r[$i].TKeys); [Array]::Sort($ks, [StringComparer]::Ordinal)
+        foreach ($k in $ks) { if (-not $seenK.ContainsKey($k)) { $seenK[$k] = $true; $lines.Add("K`t$k`t$($i + 1)") } }
+        $ss = [string[]]@($r[$i].TSets); [Array]::Sort($ss, [StringComparer]::Ordinal)
+        foreach ($k in $ss) { if (-not $seenS.ContainsKey($k)) { $seenS[$k] = $true; $lines.Add("S`t$k`t$($i + 1)") } }
     }
+    $xs = [string[]]@($res.Out.Keys); [Array]::Sort($xs, [StringComparer]::Ordinal)
+    foreach ($k in $xs) { if (-not $seenK.ContainsKey($k)) { $lines.Add("X`t$k`t$(ConvertTo-Field $res.Out[$k])") } }
     [IO.File]::WriteAllText((Join-Path $ranksDir "$s.tsv"), ($lines -join "`n") + "`n", $Utf8)
-    $note = if ($Top -gt $r.Count) { " (asked for ${Top}: every rated game you have is kept)" } else { '' }
+    $usable = if ($null -eq $res.Last) { $r.Count } else { $res.Last }
+    $note = ''
+    if ($Top -gt $usable) {
+        $short.Add("$s $($usable.ToString('N0', $Inv))")
+        $note = if ($usable -lt $r.Count) { " (fewer than ${Top}: the rest are in the bottom third; -Fill adds them)" } else { " (fewer than ${Top}: only $($usable.ToString('N0', $Inv)) rated games with enough votes)" }
+    }
     $best = (@($r | Select-Object -First 3 | ForEach-Object { $_.Title })) -join ', '
-    Write-Host ("  ${s}: $($r.Count.ToString('N0', $Inv)) rated games known$note" + $(if ($best) { "; best: $best" } else { '' }))
+    $mvText = "at least $($res.MinVotes) votes" + $(if ($res.MinVotesIgdb -and $Keys.IgdbId -and $Keys.IgdbSecret) { ", $($res.MinVotesIgdb) for games IGDB knows" } else { '' })
+    Write-Host ("  ${s}: $($r.Count.ToString('N0', $Inv)) rated games ranked ($mvText)" +
+                $(if ($null -eq $res.Last) { '' } else { ", $($usable.ToString('N0', $Inv)) above the quality cut ($($res.Cut.ToString('0.00', $Inv)))" }) + $note +
+                $(if ($best) { "; best: $best" } else { '' }))
     if (-not $r.Count) { Write-Warning "${s}: no ratings found, so no $s games will be kept." }
+}
+if ($short.Count) {
+    Write-Host ("  Fewer than $Top games can be kept on: $($short -join ', '). The rest are rated too low or by too few people" +
+                $(if ($Fill) { '.' } else { ' (-Fill adds the low-rated ones).' }))
 }
 
 # ------------------------------------------------------------------ the build
@@ -744,8 +1096,11 @@ function Write-TopList ([string]$Sys, $Ranking) {
         elseif ($found.Count) { $st = 'in your sets, not kept (another version, or below the cut)' }
         else { $st = 'not in your sets' }
         $fmt = { param($x) if ($x) { "$($x[0].ToString('0.00', $Inv)) ($($x[1]) votes)" } else { '' } }
-        $rows.Add([pscustomobject][ordered]@{ Rank = $i; Game = $g.Title; Score = $g.Score.ToString('0.00', $Inv); LaunchBox = & $fmt $g.LaunchBox
-                                             IGDB = & $fmt $g.IGDB; RAWG = & $fmt $g.RAWG; Status = $st })
+        $row = [ordered]@{ Rank = $i; Game = $g.Title; Score = $g.Score.ToString('0.00', $Inv); LaunchBox = & $fmt $g.LaunchBox; IGDB = & $fmt $g.IGDB; RAWG = & $fmt $g.RAWG }
+        if ($Sys -eq 'ARCADE') { $row['Progetto-SNAPS'] = if ($g.SNAPS) { $b = [Math]::Round($g.SNAPS[0] * 20); "$($b - 5)-$($b + 5) of 100" } else { '' } }
+        $row['RetroAchievements'] = if ($g.RA) { "$($g.RA.ToString('N0', $Inv)) players (vouched)" } else { '' }
+        $row['Status'] = $st
+        $rows.Add([pscustomobject]$row)
         if ($have -ge $picked.Count -and $i -ge $lastPicked) { break }
     }
     $rows | Export-Csv -LiteralPath (Join-Path $d '_top games.csv') -NoTypeInformation -Encoding UTF8

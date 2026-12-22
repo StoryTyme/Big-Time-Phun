@@ -614,7 +614,9 @@ class App:
         self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 104, self.get('SearchAll', False), 520)
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 134, 190, 30, command=self.on_add_acquired)
         self.label(pg, 'Progress since your first missing list', 8, 180, bold=True)
-        self.txt_progress = self.text(pg, 8, 202, 538, 196)
+        self.tbl_progress = self.progress_table(pg, 8, 202, 538, 160)
+        self.lbl_progress = self.label(pg, '', 8, 366, 538)
+        self.lbl_progress.configure(wraplength=536, justify='left')
         self.button(pg, 'Choose games to add...', 8, 404, 170, kind='primary', command=lambda: self.open_list('missing'))
         self.button(pg, 'Open a list as a file...', 186, 404, 160, command=self.on_open_list)
 
@@ -658,10 +660,37 @@ class App:
         else:
             self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).' + where, fg=THEME['Good'])
 
+    PROGRESS_COLUMNS = (('System', 132, 'w'), ('Have', 54, 'e'), ('Missing', 60, 'e'), ('Gained', 58, 'e'), ('First list', 84, 'center'),
+                        ('Got', 44, 'e'), ('Marked X', 90, 'e'))
+
+    def progress_table(self, parent, x, y, w, h):
+        """The Missing tab's progress table: one row per system."""
+        ttk = self.ttk
+        style = ttk.Style(self.root)
+        if 'clam' in style.theme_names():
+            style.theme_use('clam')
+        style.configure('Progress.Treeview', background=THEME['Input'], fieldbackground=THEME['Input'], foreground=THEME['Text'],
+                        bordercolor=THEME['Border'], lightcolor=THEME['Input'], darkcolor=THEME['Input'], rowheight=20, font=self.font)
+        style.map('Progress.Treeview', background=[('selected', THEME['Border'])], foreground=[('selected', THEME['Text'])])
+        style.configure('Progress.Treeview.Heading', background=THEME['Surface'], foreground=THEME['Gold'], bordercolor=THEME['Border'],
+                        lightcolor=THEME['Surface'], darkcolor=THEME['Surface'], relief='flat', font=self.bold)
+        style.map('Progress.Treeview.Heading', background=[('active', THEME['Surface'])])
+        cols = [c[0] for c in self.PROGRESS_COLUMNS]
+        tv = ttk.Treeview(parent, columns=cols, show='headings', style='Progress.Treeview', selectmode='none')
+        for name, width, anchor in self.PROGRESS_COLUMNS:
+            tv.heading(name, text=name, anchor=anchor)
+            tv.column(name, width=width, minwidth=width, anchor=anchor, stretch=False)
+        tv.tag_configure('odd', background=THEME['Surface'])
+        tv.tag_configure('none', foreground=THEME['Muted'])
+        sb = self.tk.Scrollbar(parent, command=tv.yview)
+        tv.configure(yscrollcommand=sb.set)
+        tv.place(x=x, y=y, width=w - 14, height=h)
+        sb.place(x=x + w - 14, y=y, width=14, height=h)
+        return tv
+
     def update_missing_progress(self):
         t = self.target.get().strip()
-        fmt = '{0:<20} {1:>5} {2:>7} {3:<20} {4:>5}  {5}'
-        lines = [fmt.format('System', 'Have', 'Missing', 'Since first list', 'Got', 'Marked X')]
+        rows, notes = [], set()
         found = False
         if t and os.path.isdir(t):
             for name in sorted(os.listdir(t), key=str.upper):
@@ -672,30 +701,36 @@ class App:
                 hp = os.path.join(d, '_missing games history.csv')
                 if not os.path.exists(hp):
                     has_list = os.path.exists(os.path.join(d, '_missing games.csv'))
-                    lines.append(f"{name:<20} " + ('(tracked from the next run with the Missing step)' if has_list else '(no missing list yet: run with the Missing step)'))
+                    rows.append((name, '-', '-', '-', 'next run' if has_list else 'no list yet', '-', '-'))
+                    notes.add('next run' if has_list else 'no list')
                     continue
                 try:
                     h = C.read_csv(hp)
                     first, last = h[0], h[-1]
                     gain = int(last['Have']) - int(first['Have'])
-                    since = f"{'+' if gain > 0 else ''}{gain} since {first['Date'][:10]}"
                     ap = os.path.join(d, '_acquired games.csv')
                     got = len(C.read_csv(ap)) if os.path.exists(ap) else 0
                     mk = str(last.get('Marked', ''))
-                    lp = os.path.join(d, '_missing games.csv')
-                    if mk.isdigit() and int(mk) and os.path.exists(lp):
-                        dates = sorted(r.get('Marked on') for r in C.read_any_csv(lp)[0] if r.get('Marked on'))
-                        if dates:
-                            mk += f' (since {dates[0]})'
-                    lines.append(fmt.format(name, last['Have'], last['Missing'], since, got, mk))
+                    rows.append((name, f"{int(last['Have']):,}", f"{int(last['Missing']):,}", f"{'+' if gain > 0 else ''}{gain:,}",
+                                 first['Date'][:10], f'{got:,}', mk or '0'))
                 except Exception as e:
-                    lines.append(f'{name:<20} (could not read its history: {e})')
+                    rows.append((name, '-', '-', '-', 'unreadable', '-', '-'))
+                    notes.add(f'{name}: could not read its history ({e})')
+        tv = self.tbl_progress
+        tv.delete(*tv.get_children())
+        for i, r in enumerate(rows):
+            tags = (['odd'] if i % 2 else []) + (['none'] if r[1] == '-' else [])
+            tv.insert('', 'end', values=r, tags=tags)
         if not found:
-            lines += ['', 'No collection in the target yet.']
+            text = 'No collection in the target yet.'
         else:
-            lines += ['', 'Got: games acquired since the first list.', 'Details in each system folder:',
-                      '  _missing games history.csv (every run)', '  _acquired games.csv (each game)']
-        self.set_text(self.txt_progress, '\n'.join(lines))
+            text = 'Gained: since the first list. Got: added from your acquired folders. Marked X: ticked, still to add.'
+            if 'no list' in notes:
+                text += ' No list yet: run with the Missing step.'
+            if 'next run' in notes:
+                text += ' Next run: tracked from the next run with the Missing step.'
+            text += ' ' + ' '.join(sorted(n + '.' for n in notes if ':' in n))
+        self.lbl_progress.configure(text=text)
 
     # ------------------------------------------------------------------ top games (experimental)
     def build_top(self, pg):
@@ -717,19 +752,27 @@ class App:
             self.tk.Radiobutton(pg, text=f'Top {n}', value=n, variable=self.top_size, font=self.font, fg=THEME['Text'], bg=THEME['Surface'],
                                 activebackground=THEME['Surface'], activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0,
                                 highlightthickness=0, command=self.update_top_info).place(x=8 + 92 * i, y=206, width=90, height=22)
-        self.lbl_top_known = self.label(pg, '', 8, 230)
-        self.lbl_top_known.configure(wraplength=512, justify='left', fg=THEME['Muted'])
+        # how many rated games each system has: a short hint here, the table in the "Rated games..." window
+        self.button(pg, 'Rated games...', 8, 234, 120, command=self.on_top_known)
+        self.lbl_top_known = self.label(pg, '', 136, 232, 400)
+        self.lbl_top_known.configure(wraplength=396, justify='left', fg=THEME['Muted'])
         self.top_rules = self.check(pg, 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide',
                                     8, 290, self.get('TopRules', True), 536)
-        self.top_hacks = self.check(pg, 'Include hacks (rated under their own name)', 8, 312, self.get('TopHacks', False), 270)
-        self.top_unl = self.check(pg, 'Leave out unlicensed games', 286, 312, self.get('TopUnlicensed', False), 250)
-        self.label(pg, 'Rating sources', 8, 342, bold=True)
-        self.lbl_top_keys = self.label(pg, '', 8, 362, 420)
+        self.top_hacks = self.check(pg, 'Include hacks (rated under their own name)', 8, 312, self.get('TopHacks', False), 300)
+        # what is left out: chosen in the "Leave out..." window, summed up here
+        kinds = self.get('TopLeaveOut', None)
+        self.top_left = {'Kinds': set(T.DEFAULT_LEAVE_OUT if kinds is None else [x for x in str(kinds).split(',') if x in T.KINDS]),
+                         'Homebrew': bool(self.get('TopHomebrew', False)), 'Unlicensed': bool(self.get('TopUnlicensed', False)),
+                         'Fill': bool(self.get('TopFill', False)), 'MinVotes': str(self.get('TopMinVotes', '') or '')}
+        self.button(pg, 'Leave out...', 436, 310, 100, command=self.on_top_left)
+        self.lbl_top_left = self.label(pg, '', 8, 336, 420)
+        self.lbl_top_left.configure(wraplength=416, justify='left', fg=THEME['Muted'])
+        self.lbl_top_keys = self.label(pg, '', 8, 376, 420)
         self.lbl_top_keys.configure(wraplength=416, justify='left')
-        self.button(pg, 'Rating keys...', 436, 360, 100, command=self.on_top_keys)
-        self.btn_top_plan = self.button(pg, 'Plan top games', 8, 400, 130, 30, command=lambda: self.on_top(True))
-        self.btn_top_run = self.button(pg, 'Build top games', 146, 400, 140, 30, 'primary', command=lambda: self.on_top(False))
-        self.button(pg, 'Open folder', 294, 400, 110, 30, command=self.on_top_open)
+        self.button(pg, 'Rating keys...', 436, 372, 100, command=self.on_top_keys)
+        self.btn_top_plan = self.button(pg, 'Plan top games', 8, 404, 130, 30, command=lambda: self.on_top(True))
+        self.btn_top_run = self.button(pg, 'Build top games', 146, 404, 140, 30, 'primary', command=lambda: self.on_top(False))
+        self.button(pg, 'Open folder', 294, 404, 110, 30, command=self.on_top_open)
 
     def top_problem(self, t):
         """Why the folder can't hold the top games, or ''."""
@@ -768,19 +811,169 @@ class App:
         counts = T.rated_counts(include_hacks=self.top_hacks.get())
         n = self.top_size.get()
         if counts is None:
-            self.lbl_top_known.configure(text='How many rated games each system has shows here after the first plan or build '
+            self.lbl_top_known.configure(text='How many rated games each system has shows after the first plan or build '
                                               '(the ratings download is about 110 MB).')
         else:
-            parts = [f"{s} {counts.get(s, 0):,}" for s in self.selected_systems()]
-            few = [s for s in self.selected_systems() if counts.get(s, 0) < n]
-            self.lbl_top_known.configure(text='Rated games known (LaunchBox): ' + ', '.join(parts) + '.'
-                                         + (f" Fewer than {n}: {', '.join(few)} (all the rated ones you have are kept)." if few else ''))
+            few = [s for s in self.selected_systems() if (self.top_known_row(s, counts)[3] or 0) < n and self.top_known_row(s, counts)[3] is not None]
+            self.lbl_top_known.configure(text=f"Need help choosing how many? Some systems have fewer than {n} games that can be "
+                                              f"kept: {', '.join(few)}." if few else
+                                              "Need help choosing how many? See each system's rated games.")
         k = T.keys()
-        self.lbl_top_keys.configure(text='LaunchBox Games Database: always (no key).  IGDB: '
+        self.lbl_top_keys.configure(text='Ratings: LaunchBox.  IGDB: '
                                          + ('key set' if k['igdb_id'] and k['igdb_secret'] else 'no key') + '.  RAWG: '
-                                         + ('key set' if k['rawg'] else 'no key') + '.  Keys are optional and free.')
+                                         + ('key set' if k['rawg'] else 'no key') + '.  RetroAch.: '
+                                         + ('key set' if k['ra'] else 'no key') + '.')
+        self.lbl_top_left.configure(text=self.top_left_text())
+
+    def top_ranks_dir(self):
+        return os.path.join(self.work.get().strip() or C.WORK_ROOT, 'top-games', 'ranks')
+
+    def top_known_row(self, sys_, counts):
+        """(rated games, ranked by the last plan or build, above the quality cut there, how many can be kept) for a
+        system; the last plan's numbers are None when it didn't do that system."""
+        rated, ranked, above = (counts or {}).get(sys_, 0), None, None
+        try:
+            with open(os.path.join(self.top_ranks_dir(), f'{sys_}.tsv'), encoding='utf-8') as f:
+                ranks = []
+                for line in f:
+                    p = line.rstrip('\r\n').split('\t')
+                    if p[0] in ('K', 'S') and len(p) > 2 and p[2].isdigit():
+                        ranks.append(int(p[2]))
+                    elif p[0] == 'L' and len(p) > 1 and p[1].isdigit():
+                        above = int(p[1])
+                ranked = max(ranks or [0])
+                if above is None:
+                    above = ranked
+        except OSError:
+            pass
+        return rated, ranked, above, above
+
+    def on_top_known(self):
+        """A table of each system's rated games (LaunchBox) and, from the last plan or build, how many were ranked and how
+        many can be kept (above the quality cut: not in the bottom third): to choose how many games to ask for."""
+        from . import top_games as T
+        tk = self.tk
+        counts = T.rated_counts(include_hacks=self.top_hacks.get())
+        n = self.top_size.get()
+        picked = set(self.selected_systems())
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Top games: rated games of each system')
+        w.resizable(False, False)
+        w.transient(self.root)
+        tk.Label(w, text=f'How many games each system can give. Asking for Top {n}: a system with fewer gives all it can. '
+                         'Systems not ticked on the Collection tab are greyed.', font=self.font, fg=THEME['Muted'],
+                 bg=THEME['Surface'], justify='left', anchor='w', wraplength=560).grid(row=0, column=0, columnspan=5, sticky='w', padx=16, pady=(12, 8))
+        heads = ('System', 'Rated games', 'Ranked', 'Can be kept', f'Top {n}')
+        for c, h in enumerate(heads):
+            tk.Label(w, text=h, font=self.bold, fg=THEME['Gold'], bg=THEME['Input'], anchor='w' if c == 0 else 'e',
+                     padx=8, pady=3).grid(row=1, column=c, sticky='we', padx=(16 if c == 0 else 0, 16 if c == len(heads) - 1 else 0))
+        for r, s in enumerate(SYSTEM_LIST, 2):
+            rated, ranked, above, can = self.top_known_row(s, counts)
+            on = s in picked
+            fg = THEME['Text'] if on else THEME['Muted']
+            if can is None:
+                status = '-'
+            elif can >= n:
+                status = 'full'
+            else:
+                status = f'only {can:,}'
+            vals = (f'{SYSTEM_LIST[s]} ({s})', f'{rated:,}' if counts is not None else '-', '-' if ranked is None else f'{ranked:,}',
+                    '-' if above is None else f'{above:,}', status)
+            bg = THEME['Surface'] if r % 2 else THEME['Back']
+            for c, v in enumerate(vals):
+                col = THEME['Danger'] if c == 4 and on and status.startswith('only') else fg
+                tk.Label(w, text=v, font=self.font, fg=col, bg=bg, anchor='w' if c == 0 else 'e', padx=8, pady=1).grid(
+                    row=r, column=c, sticky='we', padx=(16 if c == 0 else 0, 16 if c == len(heads) - 1 else 0))
+        last = len(SYSTEM_LIST) + 2
+        tk.Label(w, text='Rated games: rated by the LaunchBox Games Database (hacks ' + ('included' if self.top_hacks.get() else 'not counted') +
+                         '). Ranked, Can be kept and Top N come from the last plan or build ("-": not done yet): ranked games have enough '
+                         'votes; all but the bottom-rated third can be kept (all of them with "Fill" in Leave out...). '
+                         'Plan top games to bring them up to date.', font=self.font, fg=THEME['Muted'], bg=THEME['Surface'],
+                 justify='left', anchor='w', wraplength=560).grid(row=last, column=0, columnspan=5, sticky='w', padx=16, pady=(8, 4))
+        b = self.tk.Button(w, text='Close', font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'],
+                           activeforeground=THEME['Text'], relief='flat', bd=0, highlightthickness=1, highlightbackground=THEME['Border'],
+                           cursor='hand2', command=w.destroy, width=10)
+        b.grid(row=last + 1, column=4, sticky='e', padx=16, pady=(4, 12), ipady=3)
+        for c, mw in enumerate((200, 90, 80, 90, 80)):
+            w.grid_columnconfigure(c, minsize=mw)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.update_idletasks()
+        w.geometry(f'+{self.panel.winfo_rootx() - 40}+{max(0, self.panel.winfo_rooty() - 40)}')
+        w.grab_set()
+        return w
+
+    def top_left_text(self):
+        """The Leave out... choices in a sentence."""
+        from . import top_games as T
+        s = self.top_left
+        kinds = [{'education': 'educational', 'casino': 'casino', 'quiz': 'quiz', 'board': 'board'}[x] for x in T.KINDS if x in s['Kinds']]
+        parts = ['packs'] + ([', '.join(kinds) + ' games'] if kinds else []) + (['homebrew'] if s['Homebrew'] else []) \
+            + (['unlicensed games'] if s['Unlicensed'] else [])
+        mv = s['MinVotes'].strip()
+        parts.append('games with too few votes' + ('' if not mv else f' (under {mv})') if mv != '0' else '')
+        parts = [x for x in parts if x]
+        return ('Left out: ' + ', '.join(parts[:-1]) + (' and ' if len(parts) > 1 else '') + parts[-1] + '. '
+                + ('Fills up to the top N.' if s['Fill'] else "And each system's bottom-rated third."))
+
+    def on_top_left(self):
+        """What top games leaves out: kinds of games (by LaunchBox's genres), homebrew, unlicensed games, games with too
+        few votes, and each system's bottom-rated third."""
+        from . import top_games as T
+        tk = self.tk
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Top games: what is left out')
+        w.resizable(False, False)
+        w.transient(self.root)
+        w.geometry(f'560x466+{self.panel.winfo_rootx() - 3}+{self.panel.winfo_rooty() + 20}')
+        y = [12]
+
+        def text(s, bold=False, fg=THEME['Text']):
+            lb = tk.Label(w, text=s, font=self.bold if bold else self.font, fg=fg, bg=THEME['Surface'], justify='left', anchor='nw', wraplength=528)
+            lb.place(x=16, y=y[0], width=528)
+            w.update_idletasks()
+            y[0] += lb.winfo_reqheight() + 4
+
+        def box(label, value):
+            v = self.check(w, label, 16, y[0], value, 528)
+            y[0] += 24
+            return v
+        s = self.top_left
+        text('Packs and compilations are never ranked: their games are, on their own.', fg=THEME['Muted'])
+        text('Kinds of games (by the LaunchBox Games Database\'s genres)', bold=True)
+        labels = {'education': 'Educational games (learning, typing, drawing...)', 'casino': 'Casino games (pachinko, slots, poker, blackjack...)',
+                  'quiz': 'Quiz and trivia games', 'board': 'Board games (chess, mahjong, shogi, Monopoly...)'}
+        kinds = {kk: box(labels[kk], kk in s['Kinds']) for kk in T.KINDS}
+        text('Made outside the usual way', bold=True)
+        homebrew = box('Homebrew (made by fans or small makers, often long after the system)', s['Homebrew'])
+        unl = box('Unlicensed games (bootlegs, unofficial carts, arcade bootlegs)', s['Unlicensed'])
+        text('Too few votes', bold=True)
+        text(f'A game rated by only a few people is not ranked. Empty: the bar is set per system (about {T.MIN_VOTES_HIGH} votes on big '
+             f'systems, {T.MIN_VOTES_LOW} on small ones like the WonderSwan; 30 on the C64, or 20 for games IGDB knows). 0: no minimum.', fg=THEME['Muted'])
+        tk.Label(w, text='Minimum votes', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y[0] + 2, width=120)
+        mv = self.entry(w, s['MinVotes'], 140, y[0], 80)
+        y[0] += 32
+        text('Quality cut', bold=True)
+        fill = box("Fill up to the top N with each system's bottom-rated third too", s['Fill'])
+        text('Off: the bottom-rated third of each system is left out (that is where the shovelware is), so a system can get fewer.',
+             fg=THEME['Muted'])
+
+        def save():
+            m = mv.get().strip()
+            if m and not m.isdigit():
+                self.message('Minimum votes: a number (0 or more), or empty for the per-system bar.', 'Top games')
+                return
+            s['Kinds'] = {kk for kk, v in kinds.items() if v.get()}
+            s['Homebrew'], s['Unlicensed'], s['Fill'], s['MinVotes'] = homebrew.get(), unl.get(), fill.get(), m
+            w.destroy()
+            self.update_top_info()
+        self.button(w, 'OK', 360, y[0] + 8, 90, 28, 'primary', command=save)
+        self.button(w, 'Cancel', 456, y[0] + 8, 90, 28, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        return w
 
     def on_top(self, plan):
+        from . import top_games as T
         t = self.top_target.get().strip()
         why = self.top_problem(t)
         if why:
@@ -814,8 +1007,16 @@ class App:
         a += [flag(k) for k, v in self.other_vars.items() if v.get() and k != 'DropHacks']
         if self.top_hacks.get():
             a.append('--include-hacks')
-        if self.top_unl.get() and '--drop-unlicensed' not in a:
+        s = self.top_left
+        a += ['--leave-out', ','.join(kk for kk in T.KINDS if kk in s['Kinds']) or 'none']
+        if s['Unlicensed'] and '--drop-unlicensed' not in a:
             a.append('--drop-unlicensed')
+        if s['Homebrew'] and '--drop-homebrew' not in a:
+            a.append('--drop-homebrew')
+        if s['MinVotes'].strip():
+            a += ['--min-votes', s['MinVotes'].strip()]
+        if s['Fill']:
+            a.append('--fill')
         if self.no_zip.get():
             a.append('--no-zip')
         if self.work.get().strip():
@@ -839,7 +1040,7 @@ class App:
         w.title('Rating keys (optional)')
         w.resizable(False, False)
         w.transient(self.root)
-        w.geometry(f'600x548+{self.panel.winfo_rootx() - 20}+{self.panel.winfo_rooty() - 20}')
+        w.geometry(f'600x690+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 90)}')
         y = [12]
 
         def text(s, bold=False, fg=THEME['Text'], h=None):
@@ -854,8 +1055,8 @@ class App:
             lb.configure(cursor='hand2')
             lb.bind('<Button-1>', lambda e: webbrowser.open(url))
 
-        text('Without keys, top games uses the LaunchBox Games Database (no key needed). IGDB and RAWG make the ranking '
-             'better; each needs a free key. A run never stops without them.', fg=THEME['Muted'])
+        text('Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS; no key needed). '
+             'IGDB, RAWG and RetroAchievements make the ranking better; each needs a free key. A run never stops without them.', fg=THEME['Muted'])
         text('IGDB (critic and user ratings, run by Twitch)', bold=True)
         text('1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).')
         link('Twitch developer sign-in', 'https://dev.twitch.tv/login')
@@ -867,13 +1068,18 @@ class App:
         text('1. Make a free account. 2. Press "Get API Key" on the API page (for what it is for, e.g. "personal ROM collection tool").')
         link('RAWG sign-up', 'https://rawg.io/signup')
         link('RAWG API page', 'https://rawg.io/apidocs')
+        text('RetroAchievements (how many people play a game: vouches for games rated by too few people)', bold=True)
+        text('1. Make a free account (Sign up; confirm your email). 2. In your settings (control panel), copy the Web API Key.')
+        link('RetroAchievements', 'https://retroachievements.org')
+        link('RetroAchievements settings (Web API Key)', 'https://retroachievements.org/controlpanel.php')
         text('Paste them here. They are saved as your own settings (user environment variables IGDB_CLIENT_ID, '
-             'IGDB_CLIENT_SECRET, RAWG_API_KEY), never in the tools folder: keep them to yourself.', fg=THEME['Muted'])
+             'IGDB_CLIENT_SECRET, RAWG_API_KEY, RA_API_KEY), never in the tools folder: keep them to yourself.', fg=THEME['Muted'])
         k = T.keys()
         boxes = {}
         for name, label, val, secret in (('IGDB_CLIENT_ID', 'IGDB Client ID', k['igdb_id'], False),
                                          ('IGDB_CLIENT_SECRET', 'IGDB Client Secret', k['igdb_secret'], True),
-                                         ('RAWG_API_KEY', 'RAWG key', k['rawg'], True)):
+                                         ('RAWG_API_KEY', 'RAWG key', k['rawg'], True),
+                                         ('RA_API_KEY', 'RetroAchievements key', k['ra'], True)):
             tk.Label(w, text=label, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y[0] + 2, width=150)
             v = self.entry(w, val, 170, y[0], 414)
             if secret:
@@ -913,7 +1119,9 @@ class App:
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', ''),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
-             'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_unl.get()}
+             'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
+             'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
+             'TopFill': self.top_left['Fill'], 'TopMinVotes': self.top_left['MinVotes']}
         try:
             with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)
@@ -1446,6 +1654,14 @@ class App:
                 lw.into_list()
         elif len(parts) > 2 and parts[2].startswith('generic:'):
             win = self.generic_ask(parts[2][len('generic:'):])
+            win.lift()
+            win.attributes('-topmost', True)
+        elif len(parts) > 2 and parts[2] == 'topleft':
+            win = self.on_top_left()
+            win.lift()
+            win.attributes('-topmost', True)
+        elif len(parts) > 2 and parts[2] == 'topknown':
+            win = self.on_top_known()
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] == 'topkeys':

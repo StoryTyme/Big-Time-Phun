@@ -102,9 +102,9 @@ def run(a):
             if n.lower().endswith('.dat'):
                 src['genre\\' + n] = os.path.join(g, n)
     # and the LaunchBox ratings top-games reads (the IGDB and RAWG ones are not shipped: their terms forbid passing them on)
-    r = os.path.join(root, 'ratings', 'launchbox-ratings-3.tsv')
+    r = os.path.join(root, 'ratings', 'launchbox-ratings-4.tsv')
     if os.path.isfile(r):
-        src['ratings\\launchbox-ratings-3.tsv'] = r
+        src['ratings\\launchbox-ratings-4.tsv'] = r
     if not src:
         raise SystemExit(f'No databases in {root}. Run any of the commands once (with internet) first.')
     seed = C.SEED_DIR

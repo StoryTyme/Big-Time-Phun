@@ -105,8 +105,8 @@ foreach ($f in @(Get-ChildItem -LiteralPath $root -File -Filter 'pc - *.dat') + 
     $src[$f.FullName.Substring($root.Length + 1)] = $f
 }
 # and the LaunchBox ratings Get-TopGames reads (the IGDB and RAWG ones are not shipped: their terms forbid passing them on)
-$ratings = Join-Path $root 'ratings\launchbox-ratings-3.tsv'
-if (Test-Path -LiteralPath $ratings) { $src['ratings\launchbox-ratings-3.tsv'] = Get-Item -LiteralPath $ratings }
+$ratings = Join-Path $root 'ratings\launchbox-ratings-4.tsv'
+if (Test-Path -LiteralPath $ratings) { $src['ratings\launchbox-ratings-4.tsv'] = Get-Item -LiteralPath $ratings }
 if (-not $src.Count) { throw "No databases in $root. Run any of the scripts once (with internet) first." }
 
 $null = [IO.Directory]::CreateDirectory($SeedDir)

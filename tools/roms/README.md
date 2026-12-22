@@ -563,8 +563,12 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   system's missing games. **Open a list as a file...** opens the CSV itself.
 - **Top games** (*experimental, needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
-  cleared and rebuilt. **Rating keys...** explains the optional free keys (with
-  links) and saves them. See [Top games (experimental)](#top-games-experimental).
+  cleared and rebuilt. **Rated games...** shows a table of each system: its
+  rated games and, from the last plan, how many were ranked and how many can
+  be kept, to help choose how many to ask for. **Leave out...** chooses what is never ranked
+  (educational and casino games, homebrew...) and the vote minimum.
+  **Rating keys...** explains the optional free keys (with links) and saves
+  them. See [Top games (experimental)](#top-games-experimental).
 - **Log**: the output of the run, with the exact command at the top.
 
 While something runs, a bar and the line under the buttons show the elapsed
@@ -919,6 +923,22 @@ says so and keeps every rated game you have.
     [RAWG](https://rawg.io) user ratings: used too when you have added their
     free keys. Their ratings are not shipped: their terms don't allow passing
     them on.
+  - Arcade games: [Progetto-SNAPS](https://www.progettosnaps.net/bestgames/)'
+    `bestgames.ini`, AntoPISA's scores (0 to 100) of about 3,500 arcade
+    games. No key needed. It is one person's opinion, so it counts as 10
+    votes in the score: it nudges the ranking, but doesn't count towards
+    the votes a game needs to be ranked (those are people's). It comes with
+    no license, so it is downloaded to `dat\ratings`, never shipped. The
+    arcade genres (`catver.ini`, the one the arcade step uses) also decide
+    the kinds `-LeaveOut` leaves out (casino, quiz, mahjong and other
+    tabletop games), and its "MultiGame / Compilation" sets count as packs.
+  - [RetroAchievements](https://retroachievements.org): how many people play
+    a game there. Used when you have added its free key. It doesn't rate
+    games: it vouches for them. A game rated by too few people, but above
+    the system's quality cut, is ranked anyway when 1,000 or more
+    people play it on RetroAchievements. Only those games are looked up (one
+    request each, then saved for `-MaxAgeDays`). Its hack, homebrew and
+    unlicensed sets never count.
 - **Caching:** every source's ratings are saved in `dat\ratings` and reused
   for `-MaxAgeDays` (30 days), so runs in between ask IGDB and RAWG nothing.
 - **When a source runs out of requests** (IGDB allows 4 a second; RAWG's free
@@ -933,19 +953,50 @@ says so and keeps every rated game you have.
   first came out on (or within about six months of it; Famicom and Super
   Famicom releases count as NES and SNES). A port doesn't borrow the
   original's rating: DOOM's PC rating doesn't rank the SNES or Game Boy Advance
-  version. IGDB has separate entries for some ports, rated on their own, and
-  those count. RAWG has no dates per system, so it only adds to games LaunchBox
-  or IGDB rate on that system, and follows IGDB's dates where IGDB knows the
-  game. LaunchBox rates each system's version separately anyway.
-- **Not ranked:** packs and compilations (2-in-1 carts, "Collection",
-  "Super Mario Bros. / Duck Hunt" and the bundles IGDB lists), and the console
-  games of multi-game arcade boards (PlayChoice-10, Nintendo Super System, Mega
-  Play, Mega-Tech), which are rated as the console games. Their games count on
-  their own. Kirby Super Star and Super Mario Advance 4 are one game each, so
-  they are ranked even though IGDB calls them bundles.
+  version. Nor does a version made alongside others: when a game came out on
+  other systems within those six months too (Call of Duty 4 on the DS and on
+  consoles), IGDB's rating is of the big version, so it doesn't count. IGDB
+  has separate entries for some ports, rated on their own, and those count.
+  RAWG has no dates per system, so it only counts for games on one family of
+  systems (Nintendo, Sega, Sony...) that LaunchBox or IGDB rate on that
+  system, and never for a port or shared release IGDB knows of. LaunchBox
+  rates each system's version separately anyway.
+- **Not ranked** (so never kept; their games' `_top games.csv` line says why):
+  - packs and compilations (2-in-1 carts, "Collection", "2 Pak Special",
+    "Super Mario Bros. / Duck Hunt", the bundles IGDB lists and the games
+    LaunchBox files as compilations), and the console games of multi-game
+    arcade boards (PlayChoice-10, Nintendo Super System, Mega Play,
+    Mega-Tech), which are rated as the console games. Their games count on
+    their own. These are one game each, so they are ranked: Kirby Super Star,
+    Super Mario Advance 4, Bubble Bobble also featuring Rainbow Islands,
+    Sonic 3 & Knuckles (and the two Sonic & Knuckles lock-on pairings);
+  - kinds of games, by the LaunchBox genres: educational and casino games
+    (pachinko, slots, poker...) by default; `-LeaveOut` (window: **Leave
+    out...**) chooses among education, casino, quiz and board. Only
+    LaunchBox's genres are used: IGDB's and RAWG's are too loose (IGDB files
+    Banjo-Kazooie as a quiz game);
+  - with `-DropHomebrew` / `-DropUnlicensed`, homebrew and unlicensed games
+    (by LaunchBox's release type on that system). Assembloids (C64) stays
+    either way;
+  - games rated by too few people. The bar is set per system: the votes of
+    its 300th most-voted game, at least 3 and at most 20 (so about 20 on big
+    systems, 3 on small ones like the WonderSwan). The C64 needs 30: its
+    LaunchBox ratings were stuffed (dozens of obscure games, most starting
+    with a digit, rated near 5 by 20 to 29 people). A C64 game IGDB also
+    knows needs only 20: IGDB lists the real classics with that few votes
+    (Wizard of Wor, Defender of the Crown) and none of the stuffed ones.
+    Without an IGDB key every C64 game needs 30. `-MinVotes` sets the bar
+    yourself (0: no minimum).
 - **Votes count:** a rating is weighed by how many people gave it. A game
   rated 5 stars by ten people doesn't beat a classic rated 4.7 by a thousand.
   Where several sources rate a game, their votes are pooled.
+- **Quality cut:** the bottom-rated third of each system's ranked games is
+  left out. That is where the shovelware is; the okay-to-good games stay. So
+  a small system can get fewer than the top *N* rather than filling up with
+  weak games: the run names the systems that come up short and why, and the
+  **Rated games...** window shows it before you build. `-Fill` fills up to
+  *N* anyway, still only with ranked games (never packs, the left-out kinds,
+  or games rated by too few people).
 - **Which version:** the usual rules choose it (your region order, plain
   names, zipped). Then the best-rated *N* games of each system **that you
   have** are kept.
@@ -955,9 +1006,10 @@ says so and keeps every rated game you have.
 (window: untick **Apply my rules**) lets the ratings alone decide.
 
 Hacks are left out unless you add `-IncludeHacks`. Even then, a hack only
-counts when it is rated under its own name. `-DropUnlicensed` (window: **Leave
-out unlicensed games**) leaves out bootlegs, unofficial carts and arcade
-bootlegs: they are neither ranked nor kept.
+counts when it is rated under its own name. In the window, **Leave out...**
+holds the other choices of what is left out: kinds of games, homebrew,
+unlicensed games (bootlegs, unofficial carts and arcade bootlegs), the vote
+minimum and the quality cut. The line under it sums them up.
 
 **What you get.** One folder per system, as in your main collection, with
 cover art and a `_cleanup report.csv`. You can export it to a device with
@@ -970,6 +1022,9 @@ became of each game:
 - in the collection (the file name);
 - not in your sets;
 - left out by a rule (which one);
+- not ranked (why: a pack, an educational game, too few votes...);
+- vouched for by RetroAchievements (how many play it there);
+- rated in the system's bottom third (the quality cut);
 - in your sets, not kept (another version, or below the cut).
 
 The best-rated games you don't have are a good shopping list.
@@ -984,7 +1039,7 @@ and the next build deletes exactly that first. Top games refuses:
 
 ### Rating keys (optional)
 
-Nothing stops without them; a run says which sources it used. Both are free.
+Nothing stops without them; a run says which sources it used. All are free.
 
 - **IGDB** (run by Twitch):
   1. Sign in at [dev.twitch.tv](https://dev.twitch.tv/login). Twitch asks you
@@ -999,6 +1054,11 @@ Nothing stops without them; a run says which sources it used. Both are free.
 - **RAWG:**
   1. Make an account at [rawg.io](https://rawg.io/signup).
   2. Press **Get API Key** on the [API page](https://rawg.io/apidocs).
+- **RetroAchievements:**
+  1. Make an account at [retroachievements.org](https://retroachievements.org)
+     (**Sign up**) and confirm your email.
+  2. Open your settings ([control panel](https://retroachievements.org/controlpanel.php))
+     and copy the **Web API Key**.
 
 Where to put them: in the window's **Top games** tab, **Rating keys...** (it
 has the same steps and links). Or set them as user environment variables:
@@ -1007,6 +1067,7 @@ has the same steps and links). Or set them as user environment variables:
 setx IGDB_CLIENT_ID "your client id"
 setx IGDB_CLIENT_SECRET "your client secret"
 setx RAWG_API_KEY "your key"
+setx RA_API_KEY "your web API key"
 ```
 
 (Linux / macOS: `export` the same names in your shell profile.) They are your
@@ -1021,6 +1082,10 @@ own: never put them in the tools folder or share them.
 | `-IgnoreRules` / `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |
 | `-IncludeHacks` / `--include-hacks` | Hacks rated under their own name can make the list. |
 | `-DropUnlicensed` / `--drop-unlicensed` | Leave out unlicensed games (bootlegs, unofficial carts): neither ranked nor kept. |
+| `-DropHomebrew` / `--drop-homebrew` | Leave out homebrew (games made by fans or small makers, often long after the system): neither ranked nor kept. |
+| `-LeaveOut` / `--leave-out` | Kinds of games never ranked, by LaunchBox's genres: any of `education`, `casino`, `quiz`, `board`, or `none`. Default `education,casino`. `-IgnoreRules` makes it `none`. |
+| `-MinVotes` / `--min-votes` | Games rated by fewer people are not ranked. Default: set per system (3 to 20; C64 30, or 20 for games IGDB knows). 0: no minimum. |
+| `-Fill` / `--fill` | Fill up to `-Top` with each system's bottom-rated third too. |
 | `-NoArt` / `--no-art` | No cover art. |
 | `-KeysHelp` / `--keys-help` | How to get the keys, and where to put them. |
 

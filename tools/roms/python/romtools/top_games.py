@@ -7,7 +7,10 @@ How it works:
   1. Ratings are downloaded (needs internet) and kept for --max-age-days:
        - LaunchBox Games Database community ratings: always, no key needed;
        - IGDB (critic and user ratings): when IGDB_CLIENT_ID and IGDB_CLIENT_SECRET are set;
-       - RAWG (user ratings): when RAWG_API_KEY is set.
+       - RAWG (user ratings): when RAWG_API_KEY is set;
+       - arcade games: Progetto-SNAPS' bestgames.ini (AntoPISA's scores of about 3,500 arcade games, no key needed);
+       - RetroAchievements (how many people play a game there): when RA_API_KEY is set. It vouches for games
+         rated by too few people: one at least RA_MIN_PLAYERS people play there is ranked anyway.
      The keys are optional: without them, LaunchBox alone is used. --keys-help says how to get them (free).
   2. Each system's games are ranked. Ratings are weighted by how many people voted, so a game rated 5 stars by
      ten people doesn't beat a classic rated 4.7 by a thousand; where several sources rate a game, they are pooled.
@@ -17,8 +20,19 @@ How it works:
      game kept, with each game's ratings and whether it is in the collection, not in your sets, or left out by a rule.
 
 The rules: by default the rule switches you give apply (e.g. --drop-all leaves out sports games even when they are
-top-rated). --ignore-rules leaves out the category, multi-pack and exception rules: the ratings alone decide.
-Hacks are left out unless --include-hacks (a hack only counts when it is rated under its own name).
+top-rated). --ignore-rules leaves out the category, multi-pack and exception rules and --leave-out: the ratings
+alone decide. Hacks are left out unless --include-hacks (a hack only counts when it is rated under its own name).
+
+Not ranked (so never kept):
+  - packs and compilations (their games are ranked on their own), and the console games of multi-game arcade boards;
+  - --leave-out kinds of games, by LaunchBox's genres (and for arcade games, catver.ini's): educational and casino
+    games by default (quiz, board too);
+  - with --drop-homebrew / --drop-unlicensed, homebrew / unlicensed games;
+  - games rated by too few people: the bar is set per system (about 20 votes on big systems, 3 on small ones like
+    the WonderSwan; 30 on the C64, whose ratings were stuffed, or 20 for games IGDB also knows), or --min-votes.
+The bottom third of each system's ranked games is left out (the quality cut), so a system can get fewer than
+--top; --fill fills up to --top anyway (still only ranked games). Each system's "_top games.csv" and the build reports say why
+a game was left out.
 
 The folder (--target) must be new, empty, or one top-games made before: a rebuild deletes everything it wrote there
 last time first. It is refused when it is (or is inside, or holds) your main collection, or a whole drive.
@@ -47,9 +61,48 @@ PRIOR_VOTES = 25                  # how many votes of the system's average a rat
 FIRST_GRACE = 183 * 86400
 IGDB_TWINS = {'NES': [99, 51], 'SNES': [58], 'N64': [416]}   # Famicom, Famicom Disk System, Super Famicom, 64DD
 IGDB_NOT_GAMES = {1, 2, 3, 5, 6, 7, 13, 14}   # game types: DLC, expansion, bundle, mod, episode, season, pack, update
-# IGDB files these as bundles, but they are one game: they are rated (and count as out first) like any other
-NOT_PACKS = ('Kirby Super Star', 'Super Mario Advance 4: Super Mario Bros. 3')
 USER_AGENT = 'rom-tools/1.0 (top-games)'
+# Kinds of games --leave-out can leave out (education and casino by default), by LaunchBox's genres.
+# A compilation is never ranked (its games are, on their own), so that genre always counts.
+KINDS = {'education': 'educational', 'casino': 'casino', 'quiz': 'quiz or trivia', 'board': 'board'}
+KINDS_HELP = {'education': 'learning, typing, drawing', 'casino': 'pachinko, slots, poker, blackjack', 'quiz': 'quiz and trivia',
+              'board': 'chess, mahjong, shogi, Monopoly'}
+DEFAULT_LEAVE_OUT = ('education', 'casino')
+GENRE_KINDS = {'Education': 'education', 'Casino': 'casino', 'Quiz': 'quiz', 'Board Game': 'board'}
+# Games rated by too few people aren't ranked: a system's bar is the votes of its 300th most-voted game, at least
+# MIN_VOTES_LOW and at most MIN_VOTES_HIGH (big systems need about 20 votes, small ones like the WonderSwan 3).
+# The C64's LaunchBox ratings were stuffed (dozens of obscure games, most starting with a digit, rated near 5 by
+# 20-29 people), so it needs 30; a game IGDB also lists on the C64 needs only MIN_VOTES_IGDB's 20 (IGDB knows the
+# real classics with that few votes, Wizard of Wor or Defender of the Crown, and none of the stuffed ones). Without
+# an IGDB key every C64 game needs 30.
+MIN_VOTES_RANK, MIN_VOTES_LOW, MIN_VOTES_HIGH = 300, 3, 20
+MIN_VOTES_SYSTEM = {'C64': 30}
+MIN_VOTES_IGDB = {'C64': 20}
+# Homebrew that stays even with --drop-homebrew (the user's choice: well-loved games made long after their system)
+TOP_HOMEBREW_KEPT = ('Assembloids',)
+# Arcade games: catver.ini's genres (the one clean-arcade uses) say what kind a set is, too
+CATVER_KINDS = ((re.compile(r'^(Casino|Slot Machine|Gambling|Medal Game)\b'), 'casino'), (re.compile(r'^Quiz\b'), 'quiz'),
+                (re.compile(r'^(Tabletop|Board Game)\b'), 'board'))
+CATVER_PACK = re.compile(r'^MultiGame / Compilation\b')
+# Progetto-SNAPS' bestgames.ini: AntoPISA's scores of arcade games (0 to 100, in bands of 10), refreshed with each
+# MAME release. One person's opinion, so it weighs as SNAPS_VOTES votes in the score: a nudge. It doesn't count
+# towards the votes a game needs to be ranked (MIN_VOTES_RANK): those are people's votes.
+# No license is given for it, so it is downloaded to dat\ratings, never shipped.
+SNAPS_URL = 'https://raw.githubusercontent.com/AntoPISA/MAME_SupportFiles/main/bestgames.ini/bestgames.ini'
+SNAPS_VOTES = 10
+SOURCE_NAMES = ('LaunchBox', 'IGDB', 'RAWG', 'SNAPS')
+# RetroAchievements: how many people play a game there (with its achievements). A game rated by too few people, but
+# rated above the system's quality cut, is ranked anyway when at least RA_MIN_PLAYERS play it there.
+# RetroAchievements' own system numbers; the run checks them against its list of systems (the word given here must
+# be in the name) and leaves out any that doesn't match.
+RA_MIN_PLAYERS = 1000
+RA_CONSOLES = {'NES': (7, 'NES'), 'SNES': (3, 'SNES'), 'GB': (4, 'Game Boy'), 'GBC': (6, 'Game Boy Color'),
+               'GBA': (5, 'Game Boy Advance'), 'MD': (1, 'Genesis'), 'N64': (2, 'Nintendo 64'), 'PCE': (8, 'PC Engine'),
+               'WSC': (53, 'WonderSwan'), 'NDS': (18, 'DS'), 'LYNX': (13, 'Lynx'), 'A2600': (25, '2600'),
+               'GG': (15, 'Game Gear'), 'VB': (28, 'Virtual Boy'), 'NGP': (14, 'Neo Geo Pocket'), 'PS1': (12, 'PlayStation'),
+               'PS2': (21, 'PlayStation 2'), 'PSP': (41, 'PlayStation Portable'), 'SAT': (39, 'Saturn'), 'DC': (40, 'Dreamcast'),
+               'PCECD': (76, 'PC Engine CD'), 'ARCADE': (27, 'Arcade')}
+RA_API = 'https://retroachievements.org/API/'
 
 # Where each system's games are in each source. IGDB: platform ids; RAWG: platform names (looked up).
 SOURCES = {
@@ -97,19 +150,25 @@ RAWG (user ratings):
   2. Get your key at https://rawg.io/apidocs ("Get API Key"; it asks what it's for: e.g. "personal ROM
      collection tool").
 
+RetroAchievements (how many people play a game; vouches for games rated by too few people):
+  1. Make a free account at https://retroachievements.org ("Sign up"; confirm your email).
+  2. Open your settings, https://retroachievements.org/settings (or the control panel,
+     https://retroachievements.org/controlpanel.php): copy the "Web API Key".
+
 Where to put them (they are personal: never put them in the tools folder or share them):
   - In the window: Top games tab, "Rating keys...": paste them and press Save.
   - Or as user environment variables (Windows: in a terminal, then open a new one):
         setx IGDB_CLIENT_ID "your client id"
         setx IGDB_CLIENT_SECRET "your client secret"
         setx RAWG_API_KEY "your key"
+        setx RA_API_KEY "your web API key"
     Linux / macOS: export the same names in your shell profile (~/.bashrc, ~/.zshrc).
 """
 
 
 def keys():
     return {'igdb_id': C.setting('IGDB_CLIENT_ID', ''), 'igdb_secret': C.setting('IGDB_CLIENT_SECRET', ''),
-            'rawg': C.setting('RAWG_API_KEY', '')}
+            'rawg': C.setting('RAWG_API_KEY', ''), 'ra': C.setting('RA_API_KEY', '')}
 
 
 def keys_blurb(k):
@@ -118,7 +177,10 @@ def keys_blurb(k):
     out.append('         IGDB: used' if k['igdb_id'] and k['igdb_secret'] else
                '         IGDB: not used (no key: set IGDB_CLIENT_ID and IGDB_CLIENT_SECRET)')
     out.append('         RAWG: used' if k['rawg'] else '         RAWG: not used (no key: set RAWG_API_KEY)')
-    if not (k['igdb_id'] and k['igdb_secret'] and k['rawg']):
+    out.append("         Arcade: Progetto-SNAPS' bestgames.ini too (no key needed)")
+    out.append('         RetroAchievements: used (vouches for games rated by too few people)' if k.get('ra') else
+               '         RetroAchievements: not used (no key: set RA_API_KEY)')
+    if not (k['igdb_id'] and k['igdb_secret'] and k['rawg'] and k.get('ra')):
         out.append('         Optional and free; more sources rank better. How: top-games --keys-help, or "Rating keys..." in the window.')
     for s, notes in LIMIT_NOTES.items():
         if notes:
@@ -139,7 +201,7 @@ class OutOfRequests(Exception):
 # IGDB and RAWG: the sources out of requests this run, and what each system got instead (for the summary)
 OUT_OF_REQUESTS = set()
 UNREACHABLE = set()   # sources that could not be reached this run: not asked again
-LIMIT_NOTES = {'IGDB': [], 'RAWG': []}
+LIMIT_NOTES = {'IGDB': [], 'RAWG': [], 'RetroAchievements': []}
 
 
 def _get_json(url, data=None, headers=None, timeout=60):
@@ -184,8 +246,9 @@ def _num(x):
 
 def read_entries(path):
     """An IGDB or RAWG ratings file: "name<tab>rating<tab>votes<tab>other names<tab>tag" lines. The tag says whether the
-    rating counts on this system: IGDB "first" (came out here first), "later" (a port or later release), "pack" (a
-    bundle, add-on and the like); RAWG "one" (on one family of systems only) or "many"."""
+    rating counts on this system: IGDB "first" (came out here first, and only here then), "shared" (came out on other
+    systems at about the same time), "later" (a port or later release), "pack" (a bundle, add-on and the like); RAWG
+    "one" (on one family of systems only) or "many"."""
     out = []
     with open(path, encoding='utf-8') as f:
         for line in f:
@@ -198,24 +261,38 @@ def read_entries(path):
 def write_entries(path, entries):
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         for e in entries:
-            f.write(f"{_field(e[0])}\t{_num(e[1])}\t{int(e[2])}\t{SEP.join(_field(x) for x in e[3])}\t{e[4] if len(e) > 4 else ''}\n")
+            f.write(f"{_field(e[0])}\t{_num(e[1])}\t{int(e[2])}\t{SEP.join(_field(x) for x in e[3])}\t{e[4]}\n")
 
 
 def read_launchbox(tpath):
-    """The ratings file: "G<tab>platform<tab>name<tab>rating<tab>votes<tab>release type<tab>other names" and
+    """The ratings file: "G<tab>platform<tab>name<tab>rating<tab>votes<tab>release type<tab>other names<tab>genres" and
     "M<tab>arcade set<tab>name" lines."""
     out = {'Platforms': {}, 'Mame': {}}
     with open(tpath, encoding='utf-8') as f:
         for line in f:
             p = line.rstrip('\r\n').split('\t')
             if p[0] == 'G' and len(p) >= 7:
-                out['Platforms'].setdefault(p[1], []).append([p[2], float(p[3]), int(p[4]), p[6].split(SEP) if p[6] else [], p[5]])
+                out['Platforms'].setdefault(p[1], []).append([p[2], float(p[3]), int(p[4]), p[6].split(SEP) if p[6] else [], p[5],
+                                                              p[7].split(SEP) if len(p) > 7 and p[7] else []])
             elif p[0] == 'M' and len(p) >= 3:
                 out['Mame'][p[1]] = p[2]
     return out
 
 
-SEED_RATINGS = os.path.join('ratings', 'launchbox-ratings-3.tsv')   # shipped in tools/roms/dat-seed (dat-seed command)
+LB_FILE = 'launchbox-ratings-4.tsv'
+SEED_RATINGS = os.path.join('ratings', LB_FILE)   # shipped in tools/roms/dat-seed (dat-seed command)
+
+
+def _drop_old(d, pattern):
+    """Deletes the older versions of a ratings file (e.g. igdb-NES-2.tsv once igdb-NES-3.tsv is written)."""
+    m = re.match(r'^(.*-)(\d+)(\.tsv)$', pattern)
+    for n in os.listdir(d) if os.path.isdir(d) else []:
+        mm = re.match('^' + re.escape(m.group(1)) + r'(\d+)' + re.escape(m.group(3)) + '$', n)
+        if mm and int(mm.group(1)) < int(m.group(2)):
+            try:
+                os.remove(os.path.join(d, n))
+            except OSError:
+                pass
 
 
 def _restore_seed_ratings(tpath):
@@ -233,13 +310,13 @@ def _restore_seed_ratings(tpath):
 
 
 def launchbox(days):
-    """{'Platforms': {platform: [[name, rating 0-5, votes, [other names], release type]]}, 'Mame': {set: name}} from the LaunchBox
+    """{'Platforms': {platform: [[name, rating 0-5, votes, [other names], release type, [genres]]]}, 'Mame': {set: name}} from the LaunchBox
     Games Database: a 110 MB download, read once per download into a small ratings file (the one shipped with the
     tools when there is none yet). Without internet, the ratings already there are used."""
     d = ratings_dir()
     C.mkdir(d)
     zpath = os.path.join(d, 'launchbox-metadata.zip')
-    jpath = os.path.join(d, 'launchbox-ratings-3.tsv')
+    jpath = os.path.join(d, LB_FILE)
     _restore_seed_ratings(jpath)
     zip_newer = os.path.exists(zpath) and os.path.exists(jpath) and os.path.getmtime(zpath) > os.path.getmtime(jpath) + 1
     if os.path.exists(jpath) and not zip_newer and not C.stale(jpath, days):
@@ -268,7 +345,8 @@ def launchbox(days):
                     if p in wanted and el.findtext('CommunityRating'):
                         try:
                             games[el.findtext('DatabaseID') or ''] = [p, el.findtext('Name') or '', float(el.findtext('CommunityRating')),
-                                                                      int(el.findtext('CommunityRatingCount') or 0), el.findtext('ReleaseType') or '']
+                                                                      int(el.findtext('CommunityRatingCount') or 0), el.findtext('ReleaseType') or '',
+                                                                      [x.strip() for x in (el.findtext('Genres') or '').split(';') if x.strip()]]
                         except ValueError:
                             pass
                     el.clear()
@@ -284,13 +362,14 @@ def launchbox(days):
                     mame[(el.findtext('FileName') or '').lower()] = el.findtext('Name') or ''
                     el.clear()
     with open(jpath, 'w', encoding='utf-8', newline='\n') as f:
-        for gid, (p, name, rating, votes, kind) in games.items():
+        for gid, (p, name, rating, votes, kind, genres) in games.items():
             others = SEP.join(_field(a) for a in alts.get(gid, []) if a)
-            f.write(f'G\t{_field(p)}\t{_field(name)}\t{_num(rating)}\t{votes}\t{_field(kind)}\t{others}\n')
+            f.write(f'G\t{_field(p)}\t{_field(name)}\t{_num(rating)}\t{votes}\t{_field(kind)}\t{others}\t{SEP.join(_field(x) for x in genres)}\n')
         for s, name in mame.items():
             f.write(f'M\t{_field(s)}\t{_field(name)}\n')
     zt = os.path.getmtime(zpath)
     os.utime(jpath, (zt, zt))   # as old as the download it was read from
+    _drop_old(d, LB_FILE)
     return read_launchbox(jpath)
 
 
@@ -313,10 +392,10 @@ def _out_of_requests(source, system, path, partial, why=''):
 
 
 def igdb(system, k, days):
-    """[[name, rating 0-5, votes, [other names]]] for a system from IGDB (cached), or [] without keys or on failure."""
+    """[[name, rating 0-5, votes, [other names], tag]] for a system from IGDB (cached), or [] without keys or on failure."""
     if not (k['igdb_id'] and k['igdb_secret']) or not SOURCES[system][1]:
         return []
-    path = os.path.join(ratings_dir(), f'igdb-{system}-2.tsv')
+    path = os.path.join(ratings_dir(), f'igdb-{system}-3.tsv')
     if not C.stale(path, days):
         return read_entries(path)
     if 'IGDB' in OUT_OF_REQUESTS:
@@ -356,6 +435,7 @@ def igdb(system, k, days):
         return read_entries(path) if old else []
     C.mkdir(ratings_dir())
     write_entries(path, out)
+    _drop_old(ratings_dir(), os.path.basename(path))
     return read_entries(path)
 
 
@@ -364,7 +444,9 @@ igdb.token = None
 
 def igdb_tag(r, group):
     """Whether an IGDB game's rating counts on the system with these platform ids: 'first' when it came out there first
-    (or about then), 'later' for a port or later release, 'pack' for a bundle, add-on and the like."""
+    (or about then) and nowhere else then, 'shared' when it came out on other systems at about the same time too (the
+    rating is of all of them: a handheld version of a console game is often another game), 'later' for a port or later
+    release, 'pack' for a bundle, add-on and the like."""
     gt = r.get('game_type')
     if isinstance(gt, dict):
         gt = gt.get('id')
@@ -374,11 +456,13 @@ def igdb_tag(r, group):
     if not dates:
         return 'first'   # no dates: nothing says it came out elsewhere first
     here = [d for p, d in dates if p in group]
-    return 'first' if here and min(here) <= min(d for _, d in dates) + FIRST_GRACE else 'later'
+    if not here or min(here) > min(d for _, d in dates) + FIRST_GRACE:
+        return 'later'
+    return 'shared' if any(p not in group and d <= min(here) + FIRST_GRACE for p, d in dates) else 'first'
 
 
 def rawg(system, k, days):
-    """[[name, rating 0-5, votes, []]] for a system from RAWG (cached), or [] without a key, platform or on failure."""
+    """[[name, rating 0-5, votes, [], tag]] for a system from RAWG (cached), or [] without a key, platform or on failure."""
     if not k['rawg'] or not SOURCES[system][2]:
         return []
     path = os.path.join(ratings_dir(), f'rawg-{system}-2.tsv')
@@ -421,19 +505,146 @@ def rawg(system, k, days):
         return read_entries(path) if old else []
     C.mkdir(ratings_dir())
     write_entries(path, out)
+    _drop_old(ratings_dir(), os.path.basename(path))
     return read_entries(path)
 
 
 rawg.platforms = None
 
 
-def rank(system, lb, k, days, hacks=False, unlicensed=True):
-    """The ranking of a system: [{'Title', 'Score', 'LaunchBox', 'IGDB', 'RAWG', 'Keys', 'Sets'}], best first.
+def snaps(days):
+    """{arcade set: rating 0-5} from Progetto-SNAPS' bestgames.ini (cached in dat\\ratings), or {} when it can't be had.
+    A band "[80 to 90 (Very Good)]" rates its sets 4.25 (85 of 100)."""
+    path = os.path.join(ratings_dir(), 'bestgames.ini')
+    if C.stale(path, days) and 'SNAPS' not in UNREACHABLE:
+        try:
+            C.mkdir(ratings_dir())
+            req = urllib.request.Request(SNAPS_URL, headers={'User-Agent': USER_AGENT})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            if b'[90 to 100' not in data:
+                raise ValueError('not a bestgames.ini')
+            with open(path + '.part', 'wb') as f:
+                f.write(data)
+            os.replace(path + '.part', path)
+        except (OSError, ValueError) as e:
+            UNREACHABLE.add('SNAPS')
+            warn(f"Progetto-SNAPS' bestgames.ini could not be downloaded ({e}); carrying on " +
+                 (f'with the saved copy from {C.file_date(path)}.' if os.path.exists(path) else 'without it.'))
+    out, band = {}, None
+    if os.path.exists(path):
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                line = line.strip()
+                m = re.match(r'^\[(\d+) to (\d+)\b', line)
+                if m:
+                    band = (int(m.group(1)) + 5) / 20
+                elif line.startswith('['):
+                    band = None
+                elif band is not None and line and not line.startswith(';'):
+                    out.setdefault(line.lower(), band)
+    return out
+
+
+def ra_players(system, k, days, wanted):
+    """{title key: how many people play the game on RetroAchievements} for the title keys in wanted, or {} without a
+    key or on failure. The system's game list (games with achievements) is kept in ra-<system>-1.tsv and each
+    game's players in ra-players-1.tsv, both for --max-age-days: only games not asked about lately are asked."""
+    if not k.get('ra') or system not in RA_CONSOLES or not wanted or 'RetroAchievements' in UNREACHABLE:
+        return {}
+    key = urllib.parse.quote(k['ra'])
+    d = ratings_dir()
+    C.mkdir(d)
+    lpath = os.path.join(d, f'ra-{system}-1.tsv')
+    ppath = os.path.join(d, 'ra-players-1.tsv')
+    try:
+        if C.stale(lpath, days) and 'RetroAchievements' not in OUT_OF_REQUESTS:
+            if ra_players.consoles is None:
+                ra_players.consoles = {int(c.get('ID') or 0): str(c.get('Name') or '') for c in _get_json(f'{RA_API}API_GetConsoleIDs.php?y={key}')}
+            cid, word = RA_CONSOLES[system]
+            name = ra_players.consoles.get(cid, '')
+            if word.lower() not in name.lower():
+                warn(f"RetroAchievements: its system {cid} is \"{name or 'not listed'}\", not {system}'s; {system} is done without it.")
+                return {}
+            rows = _get_json(f'{RA_API}API_GetGameList.php?y={key}&i={cid}&f=1')
+            with open(lpath, 'w', encoding='utf-8', newline='\n') as f:
+                for r in rows:
+                    title = str(r.get('Title') or '')
+                    if title and not title.startswith('~'):   # "~Hack~ ...", "~Homebrew~ ...": not the game itself
+                        f.write(f"{_field(title)}\t{int(r.get('ID') or 0)}\n")
+    except OutOfRequests as e:
+        OUT_OF_REQUESTS.add('RetroAchievements')
+        warn(f'RetroAchievements has no requests left for now ({e}). Carrying on with what is saved.')
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+            UNREACHABLE.add('RetroAchievements')
+        warn(f'RetroAchievements could not be read for {system} ({e}); carrying on ' +
+             ('with the saved copy.' if os.path.exists(lpath) else 'without it. Check the key (top-games --keys-help).'))
+    if not os.path.exists(lpath):
+        return {}
+    ids = {}
+    with open(lpath, encoding='utf-8') as f:
+        for line in f:
+            p = line.rstrip('\r\n').split('\t')
+            if len(p) == 2 and p[1].isdigit():
+                ids.setdefault(C.top_key(p[0]), int(p[1]))
+    known = {}   # game id -> (players, when asked)
+    if os.path.exists(ppath):
+        with open(ppath, encoding='utf-8') as f:
+            for line in f:
+                p = line.rstrip('\r\n').split('\t')
+                if len(p) == 3 and p[0].isdigit() and p[1].isdigit() and p[2].isdigit():
+                    known[int(p[0])] = (int(p[1]), int(p[2]))
+    now = int(time.time())
+    ask = sorted({ids[kk] for kk in wanted if kk in ids and (ids[kk] not in known or now - known[ids[kk]][1] > days * 86400)})
+    asked = 0
+    try:
+        for gid in ask:
+            if 'RetroAchievements' in OUT_OF_REQUESTS or 'RetroAchievements' in UNREACHABLE:
+                break
+            r = _get_json(f'{RA_API}API_GetGameExtended.php?y={key}&i={gid}')
+            known[gid] = (int(r.get('NumDistinctPlayers') or 0), now)
+            asked += 1
+            time.sleep(0.25)   # be gentle: their limit allows bursts, not floods
+    except OutOfRequests as e:
+        OUT_OF_REQUESTS.add('RetroAchievements')
+        LIMIT_NOTES['RetroAchievements'].append(f'{system} ({asked} of {len(ask)} games asked)')
+        warn(f'RetroAchievements has no requests left for now ({e}). Carrying on with what is saved.')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+            UNREACHABLE.add('RetroAchievements')
+        warn(f'RetroAchievements players could not be read for {system} ({e}); carrying on with what is saved.')
+    if asked:
+        with open(ppath + '.part', 'w', encoding='utf-8', newline='\n') as f:
+            for gid in sorted(known):
+                f.write(f'{gid}\t{known[gid][0]}\t{known[gid][1]}\n')
+        os.replace(ppath + '.part', ppath)
+    return {kk: known[ids[kk]][0] for kk in wanted if kk in ids and ids[kk] in known}
+
+
+ra_players.consoles = None
+
+
+def catver(days):
+    """{arcade set: catver.ini genre}: the file clean-arcade uses (downloaded when missing or old)."""
+    from . import clean_arcade as A
+    folder = os.path.join(C.O.dat_dir, 'arcade')
+    C.mkdir(folder)
+    path = os.path.join(folder, 'catver.ini')
+    A._fetch(A.CATVER_URL, path, 'the arcade genres (catver.ini)')
+    return A.read_catver(path)
+
+
+def rank(system, lb, k, days, hacks=False, unlicensed=True, homebrew=True, leave_out=DEFAULT_LEAVE_OUT, min_votes=None, fill=False):
+    """The ranking of a system: {'Games': [{'Title', 'Score', 'Votes', 'LaunchBox', 'IGDB', 'RAWG', 'Keys', 'Sets'}] best
+    first, 'Out': {title key: why it is not ranked}, 'Last': the last rank above the quality cut (None with fill),
+    'MinVotes': the votes a game needs, 'Cut': the lowest score kept (the system's bottom third is left out)}.
     Each source's entries are joined by title (other names too); a game's score is all its votes pooled with
     PRIOR_VOTES votes of the system's average, so a few enthusiastic votes don't outrank a well-loved classic.
     Entries of one source are never joined to each other (two games can share another name); a name a game is
     known by first (its own name before other names) stays with it."""
     games, own, other = [], {}, {}
+    arcade = system == 'ARCADE'
 
     def add(source, entries):
         best = {}
@@ -446,7 +657,7 @@ def rank(system, lb, k, days, hacks=False, unlicensed=True):
             found = [own.get(kk), other.get(kk)] + [own.get(o) for o in okeys] + [other.get(o) for o in okeys]
             g = next((x for x in found if x is not None and x[source] is None), None)
             if g is None:
-                g = {'Title': name, 'LaunchBox': None, 'IGDB': None, 'RAWG': None, 'Keys': set(), 'Sets': set()}
+                g = {'Title': name, 'LaunchBox': None, 'IGDB': None, 'RAWG': None, 'SNAPS': None, 'Keys': set(), 'Sets': set()}
                 games.append(g)
             g[source] = (rating, votes)
             g['Keys'].add(kk)
@@ -456,40 +667,78 @@ def rank(system, lb, k, days, hacks=False, unlicensed=True):
                     g['Keys'].add(o)
                     other.setdefault(o, g)
 
-    # Not ranked, from any source: packs and compilations (by their names, and the ones IGDB calls bundles, e.g.
-    # 'Super Mario Bros. / Duck Hunt', unless a real game has that name too), and in arcades the console games of
-    # multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games.
-    # LaunchBox rates hacks and add-ons too: hacks only with --include-hacks, unlicensed games not with
-    # --drop-unlicensed, add-ons never.
-    not_packs = {C.top_key(n) for n in NOT_PACKS}
-    ig = [e[:4] + ['first'] if e[4] == 'pack' and C.top_key(e[0]) in not_packs else e for e in igdb(system, k, days)]
+    # Not ranked, from any source (a game left out by one source's data is left out whichever source rates it):
+    #  - packs and compilations (by their names; the ones IGDB calls bundles or LaunchBox files as compilations,
+    #    unless a real game has that name too; never C.TOP_SINGLE_GAMES), and in arcades the console games of
+    #    multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games;
+    #  - the kinds of game in leave_out (educational, casino...), by LaunchBox's genres (IGDB's and RAWG's are too
+    #    loose: IGDB calls Banjo-Kazooie a quiz and Final Fantasy VIII a card game), and for arcade sets catver.ini's
+    #    (its "MultiGame / Compilation" sets are packs);
+    #  - homebrew and unlicensed games when asked, by LaunchBox's release type on this system (unless another
+    #    game of that name was released the usual way); hacks unless asked for, add-ons never.
+    lbe = [e for p in SOURCES[system][0] for e in lb['Platforms'].get(p, [])]
+    ig = [e[:4] + ['first'] if e[4] == 'pack' and C.top_single(e[0]) else e for e in igdb(system, k, days)]
+    rw = rawg(system, k, days)
+    out = {}
     packs = {C.top_key(e[0]) for e in ig if e[4] == 'pack'} - {C.top_key(e[0]) for e in ig if e[4] != 'pack'}
-    if system == 'ARCADE':
+    packs |= {C.top_key(e[0]) for e in lbe if 'Compilation' in e[5]}
+    cv = catver(days) if arcade else {}
+    if arcade:
         multi = re.compile(r'^(pc|nss|mp|mt)_')
-        packs |= ({C.top_key(n) for s, n in lb['Mame'].items() if multi.match(s)} -
-                  {C.top_key(n) for s, n in lb['Mame'].items() if not multi.match(s)})
+        packs |= ({C.top_key(n) for s, n in lb['Mame'].items() if multi.match(s) or CATVER_PACK.match(cv.get(s.lower(), ''))} -
+                  {C.top_key(n) for s, n in lb['Mame'].items() if not (multi.match(s) or CATVER_PACK.match(cv.get(s.lower(), '')))})
+    for e in lbe + ig + rw:
+        kk = C.top_key(e[0])
+        if kk and C.top_single(e[0]):
+            packs.discard(kk)
+            continue
+        if kk and C.is_compilation(e[0]):
+            out.setdefault(kk, 'a pack or compilation')
+    for e in lbe:
+        kk = C.top_key(e[0])
+        for genre in e[5]:
+            kind = GENRE_KINDS.get(genre)
+            if kk and kind in leave_out and not C.top_single(e[0]):
+                out.setdefault(kk, f'{KINDS[kind]} game (LaunchBox genre: {genre})')
+    for s in sorted(lb['Mame']) if arcade else []:
+        genre = cv.get(s.lower(), '')
+        kind = next((kd for rx, kd in CATVER_KINDS if rx.match(genre)), None)
+        kk = C.top_key(lb['Mame'][s])
+        if kk and kind in leave_out and not C.top_single(lb['Mame'][s]):
+            out.setdefault(kk, f'{KINDS[kind]} game (catver.ini: {genre})')
+    for kk in sorted(packs):
+        out.setdefault(kk, 'a pack or compilation')
+    flagged = {t for t, on in (('Homebrew', not homebrew), ('Unlicensed', not unlicensed)) if on}
+    kept_homebrew = {C.top_key(n) for n in TOP_HOMEBREW_KEPT}
 
-    def single(e):
-        return not C.is_compilation(e[0]) and C.top_key(e[0]) not in packs
-    lb_entries = [e[:4] for p in SOURCES[system][0] for e in lb['Platforms'].get(p, [])
-                  if e[4] != 'DLC' and (hacks or e[4] != 'ROM Hack') and (unlicensed or e[4] != 'Unlicensed') and single(e)]
-    add('LaunchBox', lb_entries)
+    def is_flagged(e):
+        return e[4] in flagged and not (e[4] == 'Homebrew' and C.top_key(e[0]) in kept_homebrew)
+    plain = {C.top_key(e[0]) for e in lbe if e[4] not in flagged}
+    for e in lbe:
+        kk = C.top_key(e[0])
+        if is_flagged(e) and kk and kk not in plain:
+            out.setdefault(kk, e[4].lower())
+
+    def ok(e):
+        return C.top_key(e[0]) not in out and not C.is_compilation(e[0])
+    add('LaunchBox', [e[:4] for e in lbe if e[4] != 'DLC' and (hacks or e[4] != 'ROM Hack') and not is_flagged(e) and ok(e)])
     rated_here = set(own) | set(other)   # the games LaunchBox rates on this system
-    # IGDB and RAWG rate a game, not this system's version: only games that came out here first count. RAWG has no
-    # dates per system and lists some games on systems they never came out on: it only adds to games LaunchBox or
-    # IGDB rate here, follows IGDB where IGDB knows the game (not when IGDB also lists a later release of that name,
-    # whose rating RAWG's is), else counts games on one family of systems only.
+    # IGDB and RAWG rate a game, not this system's version: only games that came out here first, and nowhere else then,
+    # count. RAWG has one rating for all the systems a game is on, no dates per system, and lists some games on systems
+    # they never came out on: it only counts for games on one family of systems (Nintendo, Sega, Sony...) that
+    # LaunchBox or IGDB rate here, and not when IGDB lists a later or shared release of that name.
     first = {C.top_key(e[0]) for e in ig if e[4] == 'first'}
     later = {C.top_key(e[0]) for e in ig if e[4] != 'first'}
-    add('IGDB', [e[:4] for e in ig if e[4] == 'first' and single(e)])
+    add('IGDB', [e[:4] for e in ig if e[4] == 'first' and ok(e)])
 
     def rawg_counts(e):
         kk = C.top_key(e[0])
-        if kk in first:
-            return kk not in later
-        return kk not in later and e[4] == 'one' and kk in rated_here
-    add('RAWG', [e[:4] for e in rawg(system, k, days) if single(e) and rawg_counts(e)])
-    if system == 'ARCADE':
+        return e[4] == 'one' and kk not in later and (kk in first or kk in rated_here)
+    add('RAWG', [e[:4] for e in rw if ok(e) and rawg_counts(e)])
+    # Progetto-SNAPS: by arcade set, named as LaunchBox names it (a set LaunchBox doesn't know is left out)
+    if arcade:
+        sn = snaps(days)
+        add('SNAPS', [[lb['Mame'][s], sn[s.lower()], SNAPS_VOTES, []] for s in sorted(lb['Mame']) if s.lower() in sn and ok([lb['Mame'][s]])])
         for s, name in lb['Mame'].items():
             g = own.get(C.top_key(name)) or other.get(C.top_key(name))
             if g:
@@ -498,26 +747,64 @@ def rank(system, lb, k, days, hacks=False, unlicensed=True):
     # differently); ratings from IGDB and RAWG are kept to 4 decimals for the same reason
     total, rsum = 0, 0.0
     for g in games:
-        for s in ('LaunchBox', 'IGDB', 'RAWG'):
+        for s in SOURCE_NAMES:
             if g[s]:
                 rsum += g[s][0] * g[s][1]
                 total += g[s][1]
     mean = rsum / total if total else 3.0
     for g in games:
         v, rv = 0, 0.0
-        for s in ('LaunchBox', 'IGDB', 'RAWG'):
+        for s in SOURCE_NAMES:
             if g[s]:
                 rv += g[s][0] * g[s][1]
                 v += g[s][1]
         g['Votes'] = v
+        g['People'] = v - (g['SNAPS'][1] if g['SNAPS'] else 0)   # the votes of people (not Progetto-SNAPS)
         g['Score'] = (rv + PRIOR_VOTES * mean) / (v + PRIOR_VOTES)
     games.sort(key=lambda g: (-g['Score'], -g['Votes'], g['Title'].lower()))
-    return games
+    # too few votes: not ranked (the bar depends on the system, see MIN_VOTES_RANK and MIN_VOTES_IGDB)
+    igdb_bar = None
+    if min_votes is None:
+        votes = sorted((g['People'] for g in games), reverse=True)
+        min_votes = MIN_VOTES_SYSTEM.get(system) or max(MIN_VOTES_LOW, min(MIN_VOTES_HIGH, votes[MIN_VOTES_RANK - 1] if len(votes) >= MIN_VOTES_RANK else 0))
+        igdb_bar = MIN_VOTES_IGDB.get(system)
+    ig_keys = set()
+    if igdb_bar is not None:
+        for e in ig:
+            ig_keys.add(C.top_key(e[0]))
+            ig_keys.update(C.top_key(o) for o in e[3])
+        ig_keys.discard('')
+
+    def bar(g):
+        return igdb_bar if igdb_bar is not None and g['Keys'] & ig_keys else min_votes
+    # RetroAchievements vouches for a game rated by too few people when many play it there: it is ranked anyway when
+    # rated above the quality cut of the others (no use asking about games that could never be kept)
+    scores = sorted(g['Score'] for g in games if g['People'] >= bar(g))
+    first_cut = scores[len(scores) // 3] if scores else 0.0
+    under = [g for g in games if g['People'] < bar(g) and g['Score'] >= first_cut]
+    players = ra_players(system, k, days, sorted({kk for g in under for kk in g['Keys']}))
+    for g in under:
+        n = max([players[kk] for kk in g['Keys'] if kk in players] or [0])
+        if n >= RA_MIN_PLAYERS:
+            g['RA'] = n
+    ranked = [g for g in games if g['People'] >= bar(g) or g.get('RA')]
+    for g in games:
+        if g['People'] < bar(g) and not g.get('RA'):
+            why = f"too few votes ({g['People']}; {system} needs {bar(g)}" + \
+                (f", or {igdb_bar} for games IGDB knows)" if igdb_bar is not None and bar(g) != igdb_bar else ')')
+            for kk in sorted(g['Keys']):
+                out.setdefault(kk, why)
+    # the quality cut: the bottom third of the ranked games is left out (the score a third of the way up is the
+    # lowest kept), so the shovelware goes and the okay-to-good games stay
+    scores = sorted(g['Score'] for g in ranked)
+    cut = scores[len(scores) // 3] if scores else 0.0
+    last = None if fill else sum(1 for g in ranked if g['Score'] >= cut)
+    return {'Games': ranked, 'Out': out, 'Last': last, 'MinVotes': min_votes, 'MinVotesIgdb': igdb_bar, 'Cut': cut}
 
 
 def rated_counts(include_hacks=False):
     """How many games LaunchBox rates for each system (for the window), or None before the first download."""
-    p = os.path.join(C.O.dat_dir or C.DEFAULT_DAT_DIR, 'ratings', 'launchbox-ratings-3.tsv')
+    p = os.path.join(C.O.dat_dir or C.DEFAULT_DAT_DIR, 'ratings', LB_FILE)
     if not os.path.exists(p):
         return None
     key = (p, os.path.getmtime(p), include_hacks)
@@ -637,10 +924,16 @@ def write_list(t, sys_, ranking, top, ranks_dir):
         rows.append({'Rank': i, 'Game': g['Title'], 'Score': f"{g['Score']:.2f}",
                      'LaunchBox': f"{g['LaunchBox'][0]:.2f} ({g['LaunchBox'][1]} votes)" if g['LaunchBox'] else '',
                      'IGDB': f"{g['IGDB'][0]:.2f} ({g['IGDB'][1]} votes)" if g['IGDB'] else '',
-                     'RAWG': f"{g['RAWG'][0]:.2f} ({g['RAWG'][1]} votes)" if g['RAWG'] else '', 'Status': st})
+                     'RAWG': f"{g['RAWG'][0]:.2f} ({g['RAWG'][1]} votes)" if g['RAWG'] else '',
+                     'Progetto-SNAPS': f"{round(g['SNAPS'][0] * 20) - 5}-{round(g['SNAPS'][0] * 20) + 5} of 100" if g['SNAPS'] else '',
+                     'RetroAchievements': f"{g['RA']:,} players (vouched)" if g.get('RA') else '', 'Status': st})
         if have >= len(picked) and i >= max(picked or [0]):
             break
-    C.write_csv(os.path.join(d, '_top games.csv'), rows, ['Rank', 'Game', 'Score', 'LaunchBox', 'IGDB', 'RAWG', 'Status'])
+    cols = ['Rank', 'Game', 'Score', 'LaunchBox', 'IGDB', 'RAWG'] + (['Progetto-SNAPS'] if sys_ == 'ARCADE' else []) + ['RetroAchievements', 'Status']
+    for r in rows:
+        if sys_ != 'ARCADE':
+            del r['Progetto-SNAPS']
+    C.write_csv(os.path.join(d, '_top games.csv'), rows, cols)
     return have, sum(1 for r in rows if r['Status'] == 'not in your sets')
 
 
@@ -658,9 +951,18 @@ def add_parser(sub):
     p.add_argument('--no-art', action='store_true', help='No cover art.')
     p.add_argument('--keys-help', action='store_true', help='How to get the optional IGDB and RAWG keys (free), and where to put them.')
     p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')
+    p.add_argument('--leave-out', metavar='KINDS',
+                   help='Kinds of games never ranked, by LaunchBox\'s genres: ' + ', '.join(f'{k} ({v})' for k, v in KINDS_HELP.items()) +
+                   f'; or none. Default: {",".join(DEFAULT_LEAVE_OUT)}. Packs and compilations are never ranked.')
+    p.add_argument('--min-votes', type=int, metavar='N', help='Games rated by fewer people are not ranked. Default: set per system '
+                   f'(the votes of its {MIN_VOTES_RANK}th most-voted game, {MIN_VOTES_LOW} to {MIN_VOTES_HIGH}; C64 30, or 20 for games IGDB knows). 0: no minimum.')
+    p.add_argument('--fill', action='store_true', help="Fill up to --top with games in the system's bottom third too "
+                   '(by default the bottom third of each system is left out, so a system can get fewer).')
     C.add_region_args(p)
-    for flag in ('translations', 'prototypes', 'homebrew'):
+    for flag in ('translations', 'prototypes'):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
+    p.add_argument('--drop-homebrew', action='store_true',
+                   help='Leave out homebrew (games made by fans or small makers, often long after the system); they are not ranked either.')
     p.add_argument('--drop-unlicensed', action='store_true',
                    help='Leave out unlicensed games (bootlegs, unofficial carts, arcade bootlegs); they are not ranked either.')
     C.add_keep_args(p)
@@ -681,6 +983,14 @@ def run(a):
         if o not in ALL:
             raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(ALL)}")
     selected = [s for s in ALL if s in only] if only else ALL
+    leave_out = DEFAULT_LEAVE_OUT if a.leave_out is None else tuple(x.lower() for x in C.split_list([a.leave_out]) if x.lower() != 'none')
+    for x in leave_out:
+        if x not in KINDS:
+            raise SystemExit(f"--leave-out: unknown kind '{x}'. Use: {', '.join(KINDS)}, or none")
+    if a.ignore_rules:
+        leave_out = ()
+    if a.min_votes is not None and a.min_votes < 0:
+        raise SystemExit('--min-votes: give 0 or more.')
     t = check_target(a.target or C.setting('ROM_TOP_TARGET', C.gui_saved('TopTarget') or ''))
     if a.workspace:
         os.environ['ROM_WORKSPACE'] = os.path.abspath(a.workspace)
@@ -692,6 +1002,11 @@ def run(a):
     say(f'Top games: {t} on {C.drive_text(t)}; the best {a.top} of each system'
         + ('; ratings only (--ignore-rules)' if a.ignore_rules else '; your rules apply')
         + ('; hacks can make the list' if a.include_hacks else ''))
+    left = [KINDS[x] for x in leave_out] + (['homebrew'] if a.drop_homebrew else []) + (['unlicensed'] if a.drop_unlicensed else [])
+    say('Not ranked: packs and compilations' + ''.join(f', {x} games' for x in left)
+        + (', games rated by too few people (the bar is set per system)' if a.min_votes is None else
+           f', games rated by fewer than {a.min_votes} people' if a.min_votes else '')
+        + ('.' if a.fill else ". Each system's bottom-rated third is left out too (--fill: fill up to the top N anyway)."))
     k = keys()
     say(keys_blurb(k))
 
@@ -701,12 +1016,16 @@ def run(a):
     shutil.rmtree(ranks_dir, ignore_errors=True)
     C.mkdir(ranks_dir)
     rankings = {}
+    short = []   # systems that can't give --top games
     for s in selected:
-        r = rank(s, lb, k, a.max_age_days, a.include_hacks, not a.drop_unlicensed)
+        res = rank(s, lb, k, a.max_age_days, a.include_hacks, not a.drop_unlicensed, not a.drop_homebrew, leave_out, a.min_votes, a.fill)
+        r = res['Games']
         rankings[s] = r
         keys_, sets = {}, {}
         with open(os.path.join(ranks_dir, f'{s}.tsv'), 'w', encoding='utf-8', newline='\n') as f:
             f.write(f'N\t{a.top}\n')
+            if res['Last'] is not None:
+                f.write(f"L\t{res['Last']}\n")
             for i, g in enumerate(r, 1):
                 for kk in sorted(g['Keys']):
                     if kk not in keys_:
@@ -716,11 +1035,25 @@ def run(a):
                     if st not in sets:
                         sets[st] = i
                         f.write(f'S\t{_field(st)}\t{i}\n')
-        note = f' (asked for {a.top}: every rated game you have is kept)' if a.top > len(r) else ''
+            for kk in sorted(res['Out']):
+                if kk not in keys_:
+                    f.write(f"X\t{_field(kk)}\t{_field(res['Out'][kk])}\n")
+        usable = len(r) if res['Last'] is None else res['Last']
+        note = ''
+        if a.top > usable:
+            short.append(f'{s} {usable:,}')
+            note = (f' (fewer than {a.top}: the rest are in the bottom third; --fill adds them)' if usable < len(r) else
+                    f' (fewer than {a.top}: only {usable:,} rated games with enough votes)')
         best = ', '.join(g['Title'] for g in r[:3])
-        say(f'  {s}: {len(r):,} rated games known{note}' + (f'; best: {best}' if best else ''))
+        mv = f"at least {res['MinVotes']} votes" + (f", {res['MinVotesIgdb']} for games IGDB knows" if res.get('MinVotesIgdb') and k['igdb_id'] and k['igdb_secret'] else '')
+        say(f"  {s}: {len(r):,} rated games ranked ({mv})"
+            + ('' if res['Last'] is None else f", {usable:,} above the quality cut ({res['Cut']:.2f})") + note
+            + (f'; best: {best}' if best else ''))
         if not r:
             warn(f'{s}: no ratings found, so no {s} games will be kept.')
+    if short:
+        say(f"  Fewer than {a.top} games can be kept on: {', '.join(short)}. The rest are rated too low or by too few people"
+            + ('.' if a.fill else ' (--fill adds the low-rated ones).'))
 
     # the build steps keep only the ranked games (common.top_pick), in this folder
     os.environ['ROM_TOP_RANKS'] = ranks_dir
