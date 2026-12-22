@@ -1170,6 +1170,12 @@ The version is in the `VERSION` file next to this README; the window title and `
 [CHANGELOG.md](CHANGELOG.md) says what each version changed. Each release has a git tag named
 `roms-v<version>` (for example `roms-v1.0.0`).
 
+Each release is also on the [releases page](https://github.com/StoryTyme/Big-Time-Phun/releases)
+(needs access to the project), with two zips: the full one, and a lite one without the bundled
+databases in `dat-seed` (it needs internet on the first run to download them). Check for updates in the window, or the update
+question before a run, tells you which version you had and which you have now. A copy from a zip
+cannot update itself: get the newer zip from the releases page.
+
 ## Reporting a bug
 
 Something not working right? Thanks for telling us. Say what you did, what

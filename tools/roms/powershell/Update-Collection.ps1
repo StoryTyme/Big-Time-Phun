@@ -387,13 +387,20 @@ function Invoke-Step ([string]$Title, [string]$Script, [string[]]$Arguments = @(
 $planArg = if ($Plan) { @('-Plan') } else { @() }
 $prune = if ($DeleteLeftOut) { @('-DeleteLeftOut') } else { @() }
 
+# The version of these tools, in tools/roms/VERSION
+function Get-ToolsVer {
+    $f = Join-Path (Split-Path $PSScriptRoot -Parent) 'VERSION'
+    if (Test-Path -LiteralPath $f) { $v = @(Get-Content -LiteralPath $f -TotalCount 1); if ($v -and $v[0].Trim()) { return $v[0].Trim() } }
+    return '0.0.0'
+}
 # Updates: git pull in the folder these scripts were opened from. Never fatal.
 function Update-Tools {
     Write-Host "`n##### Checking for updates" -ForegroundColor Magenta
     $git = Get-Command git.exe -ErrorAction SilentlyContinue
     if (-not $git) { Write-Warning 'Could not check for updates: git is not installed (https://git-scm.com). Carrying on with the version you have.'; return }
     $top = @(& $git.Source -C $PSScriptRoot rev-parse --show-toplevel 2>$null)[0]
-    if ($LASTEXITCODE -or -not $top) { Write-Warning "Could not check for updates: $PSScriptRoot is not in a git clone. Carrying on with the version you have."; return }
+    if ($LASTEXITCODE -or -not $top) { Write-Warning "Could not check for updates: this copy ($(Get-ToolsVer)) came from a zip, so it cannot update itself. Newer versions: https://github.com/StoryTyme/Big-Time-Phun/releases (needs access to the project). Carrying on with the version you have."; return }
+    $old = Get-ToolsVer
     # no password prompts: a run must not hang waiting for a sign-in
     $psi = New-Object Diagnostics.ProcessStartInfo($git.Source, "-C `"$top`" pull --ff-only")
     $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
@@ -402,7 +409,14 @@ function Update-Tools {
     $outTask = $proc.StandardOutput.ReadToEndAsync(); $errTask = $proc.StandardError.ReadToEndAsync()
     if (-not $proc.WaitForExit(90000)) { try { $proc.Kill() } catch { }; Write-Warning 'Could not check for updates: git pull took too long (no network?). Carrying on with the version you have.'; return }
     $out = ($outTask.Result + "`n" + $errTask.Result).Trim()
-    if ($proc.ExitCode -eq 0) { Write-Host "  $($out -replace "`n", "`n  ")"; return }
+    if ($proc.ExitCode -eq 0) {
+        Write-Host "  $($out -replace "`n", "`n  ")"
+        $new = Get-ToolsVer
+        if ($out -match 'Already up to date') { Write-Host "  You have the newest version ($old)." }
+        elseif ($new -ne $old) { Write-Host "  Updated from $old to $new (CHANGELOG.md says what is new)." }
+        else { Write-Host "  Updated (still ${new}: changes made since that version, not released yet)." }
+        return
+    }
     $why = switch -Regex ($out) {
         'Authentication failed|could not read Username|terminal prompts disabled|Permission denied|403|401' { 'you are not signed in to GitHub, or have no access to the repository'; break }
         'Could not resolve host|unable to access|Connection (timed out|refused)|Failed to connect' { 'GitHub could not be reached (no network?)'; break }

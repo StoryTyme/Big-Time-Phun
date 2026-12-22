@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 
-from . import common as C
+from . import common as C, read_version
 from .common import say, warn
 from .export_roms import device_name
 
@@ -80,10 +80,12 @@ def update_tools():
     r = subprocess.run([git, '-C', here, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
     top = r.stdout.strip()
     if r.returncode or not top:
-        warn(f'Could not check for updates: {here} is not in a git clone. Carrying on with the version you have.')
+        warn(f'Could not check for updates: this copy ({read_version()}) came from a zip, so it cannot update itself. '
+             'Newer versions: https://github.com/StoryTyme/Big-Time-Phun/releases (needs access to the project). Carrying on with the version you have.')
         return
     # no password prompts: a run must not hang waiting for a sign-in
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never')
+    old = read_version()
     try:
         r = subprocess.run([git, '-C', top, 'pull', '--ff-only'], capture_output=True, text=True, env=env, timeout=90)
     except subprocess.TimeoutExpired:
@@ -92,6 +94,10 @@ def update_tools():
     out = (r.stdout + '\n' + r.stderr).strip()
     if r.returncode == 0:
         say('  ' + out.replace('\n', '\n  '))
+        new = read_version()
+        say(f'  You have the newest version ({old}).' if 'Already up to date' in out else
+            f'  Updated from {old} to {new} (CHANGELOG.md says what is new).' if new != old else
+            f'  Updated (still {new}: changes made since that version, not released yet).')
         return
     rules = [
         (r'Authentication failed|could not read Username|terminal prompts disabled|Permission denied|403|401',

@@ -5,7 +5,7 @@ reports, missing lists, exceptions), so either version can work on one collectio
 import os as _os
 
 
-def _read_version():
+def read_version():
     """The version in tools/roms/VERSION, which both the Python and the PowerShell tools read."""
     try:
         with open(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), 'VERSION'),
@@ -15,4 +15,4 @@ def _read_version():
         return '0.0.0'
 
 
-__version__ = _read_version()
+__version__ = read_version()

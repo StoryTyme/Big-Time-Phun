@@ -28,12 +28,13 @@ import sys
 import threading
 import time
 
-from . import __version__
+from . import __version__, read_version
 from . import common as C
 from . import picklists as P
 from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
+RELEASES_URL = 'https://github.com/StoryTyme/Big-Time-Phun/releases'
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(C.TOOLS_DIR, 'gui-settings.json')
 NOT_SAVED = '(not saved)'   # the saved-devices list when none is picked
@@ -1456,7 +1457,8 @@ class App:
         try:
             code, top = self.quiet([git, '-C', HERE, 'rev-parse', '--show-toplevel'], 15, env)
             if code:
-                return warn(f'{HERE} is not in a git clone')
+                return warn(f'this copy came from a zip, so it cannot update itself (you have {read_version()}).\n\n'
+                            f'Newer versions are on {RELEASES_URL} (needs access to the project)')
             root = top.split('\n')[0].strip()
             remote = self.quiet([git, '-C', root, 'config', '--get', 'remote.origin.url'], 15, env)[1].strip()
             if not remote:
@@ -1493,11 +1495,15 @@ class App:
                 self.open_busy('Checking the GitHub sign-in...')
             self.status.configure(text='Getting updates...')
             self.open_busy('Getting the newest version (git pull)...')
+            old = read_version()
             code, text = self.quiet([git, '-C', root, 'pull', '--ff-only'], 120, env)
             self.close_busy()
             if code == 0:
-                msg = ('You already have the newest version.' if 'Already up to date' in text else
-                       'Updated:\n\n' + '\n'.join(text.split('\n')[-12:]) + '\n\nClose and reopen this window to use the new version of the window itself.')
+                new = read_version()
+                head = (f'Updated from {old} to {new}. CHANGELOG.md says what is new.' if new != old else
+                        f'Updated (still {new}: changes made since that version, not released yet).')
+                msg = (f'You already have the newest version ({old}).' if 'Already up to date' in text else
+                       head + '\n\n' + '\n'.join(text.split('\n')[-12:]) + '\n\nClose and reopen this window to use the new version of the window itself.')
                 messagebox.showinfo('Check for updates', msg, parent=self.root)
                 self.status.configure(text='Up to date.')
             else:

@@ -142,9 +142,13 @@ $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
 # The version of these tools, in tools/roms/VERSION (the Python tools read the same file)
-$script:ToolsVer = '0.0.0'
-$verFile = Join-Path $ToolsRoot 'VERSION'
-if (Test-Path -LiteralPath $verFile) { $v = @(Get-Content -LiteralPath $verFile -TotalCount 1); if ($v -and $v[0].Trim()) { $script:ToolsVer = $v[0].Trim() } }
+function Get-VersionFile {
+    $f = Join-Path $ToolsRoot 'VERSION'
+    if (Test-Path -LiteralPath $f) { $v = @(Get-Content -LiteralPath $f -TotalCount 1); if ($v -and $v[0].Trim()) { return $v[0].Trim() } }
+    return '0.0.0'
+}
+$script:ToolsVer = Get-VersionFile
+$ReleasesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/releases'
 $SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Genesis / Mega Drive / 32X'
     N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'
     C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'
@@ -1706,7 +1710,7 @@ function Invoke-UpdateCheck ([switch]$ForRun) {
     Open-Busy 'Checking for updates on GitHub...'; $status.Text = 'Checking for updates...'
     try {
         $top = Invoke-Git "-C `"$PSScriptRoot`" rev-parse --show-toplevel" 15
-        if ($top.Code) { & $warn "$PSScriptRoot is not in a git clone"; return $true }
+        if ($top.Code) { & $warn "this copy came from a zip, so it cannot update itself (you have $(Get-VersionFile)).`n`nNewer versions are on $ReleasesUrl (needs access to the project)"; return $true }
         $root = ($top.Text -split "`n")[0].Trim()
         $remote = (Invoke-Git "-C `"$root`" config --get remote.origin.url" 15).Text.Trim()
         if (-not $remote) { & $warn 'this copy of the tools has no GitHub remote to pull from'; return $true }
@@ -1731,11 +1735,14 @@ function Invoke-UpdateCheck ([switch]$ForRun) {
         }
         # 2. pull
         $status.Text = 'Getting updates...'; Open-Busy 'Getting the newest version (git pull)...'
+        $old = Get-VersionFile
         $pull = Invoke-Git "-C `"$root`" pull --ff-only" 120
         Close-Busy
         if ($pull.Code -eq 0) {
-            $txt = if ($pull.Text -match 'Already up to date') { 'You already have the newest version.' }
-                   else { "Updated:`n`n$(@($pull.Text -split "`n" | Select-Object -Last 12) -join "`n")`n`nClose and reopen this window to use the new version of the window itself." }
+            $new = Get-VersionFile
+            $head = if ($new -ne $old) { "Updated from $old to $new. CHANGELOG.md says what is new." } else { "Updated (still ${new}: changes made since that version, not released yet)." }
+            $txt = if ($pull.Text -match 'Already up to date') { "You already have the newest version ($old)." }
+                   else { "$head`n`n$(@($pull.Text -split "`n" | Select-Object -Last 12) -join "`n")`n`nClose and reopen this window to use the new version of the window itself." }
             [void][Windows.Forms.MessageBox]::Show($txt, 'Check for updates', 'OK', 'Information')
             $status.Text = 'Up to date.'
         } else {

@@ -7,6 +7,14 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.1.0 (2026-12-22)
+
+- Check for updates (the window, and the update question before a run) says which version you had and
+  which you have now ("Updated from 1.0.0 to 1.1.0"), or that you already have the newest one.
+- A copy from a zip says it cannot update itself and points to the releases page.
+- Releases are on GitHub: https://github.com/StoryTyme/Big-Time-Phun/releases (needs access to the
+  project), with the full and lite zips attached.
+
 ## 1.0.0 (2026-12-22)
 
 The first numbered release, covering everything so far:
