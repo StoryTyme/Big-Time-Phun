@@ -941,7 +941,8 @@ says so and keeps every rated game you have.
   "Super Mario Bros. / Duck Hunt" and the bundles IGDB lists), and the console
   games of multi-game arcade boards (PlayChoice-10, Nintendo Super System, Mega
   Play, Mega-Tech), which are rated as the console games. Their games count on
-  their own.
+  their own. Kirby Super Star and Super Mario Advance 4 are one game each, so
+  they are ranked even though IGDB calls them bundles.
 - **Votes count:** a rating is weighed by how many people gave it. A game
   rated 5 stars by ten people doesn't beat a classic rated 4.7 by a thousand.
   Where several sources rate a game, their votes are pooled.

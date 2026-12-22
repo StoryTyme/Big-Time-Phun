@@ -142,6 +142,8 @@ $PriorVotes = 25
 $FirstGrace = 183 * 86400
 $IgdbTwins = @{ NES = @(99, 51); SNES = @(58); N64 = @(416) }   # Famicom, Famicom Disk System, Super Famicom, 64DD
 $IgdbNotGames = @(1, 2, 3, 5, 6, 7, 13, 14)   # game types: DLC, expansion, bundle, mod, episode, season, pack, update
+# IGDB files these as bundles, but they are one game: they are rated (and count as out first) like any other
+$NotPacks = @('Kirby Super Star', 'Super Mario Advance 4: Super Mario Bros. 3')
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 $Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
@@ -553,7 +555,10 @@ function Get-Ranking ([string]$System, $Lb) {
     # multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games.
     # LaunchBox rates hacks and add-ons too: hacks only with -IncludeHacks, unlicensed games not with
     # -DropUnlicensed, add-ons never.
-    $ig = @(Get-Igdb $System)
+    $notPackKeys = New-Object System.Collections.Generic.HashSet[string]   # (variable names ignore case: not $notPacks)
+    foreach ($n in $NotPacks) { [void]$notPackKeys.Add((ConvertTo-TopKey $n)) }
+    $ig = @(foreach ($e in @(Get-Igdb $System)) {
+        if ($e[4] -eq 'pack' -and $notPackKeys.Contains((ConvertTo-TopKey $e[0]))) { ,@($e[0], $e[1], $e[2], $e[3], 'first') } else { ,$e } })
     $packs = New-Object System.Collections.Generic.HashSet[string]
     foreach ($e in $ig) { if ($e[4] -eq 'pack') { [void]$packs.Add((ConvertTo-TopKey $e[0])) } }
     foreach ($e in $ig) { if ($e[4] -ne 'pack') { [void]$packs.Remove((ConvertTo-TopKey $e[0])) } }

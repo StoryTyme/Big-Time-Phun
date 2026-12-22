@@ -47,6 +47,8 @@ PRIOR_VOTES = 25                  # how many votes of the system's average a rat
 FIRST_GRACE = 183 * 86400
 IGDB_TWINS = {'NES': [99, 51], 'SNES': [58], 'N64': [416]}   # Famicom, Famicom Disk System, Super Famicom, 64DD
 IGDB_NOT_GAMES = {1, 2, 3, 5, 6, 7, 13, 14}   # game types: DLC, expansion, bundle, mod, episode, season, pack, update
+# IGDB files these as bundles, but they are one game: they are rated (and count as out first) like any other
+NOT_PACKS = ('Kirby Super Star', 'Super Mario Advance 4: Super Mario Bros. 3')
 USER_AGENT = 'rom-tools/1.0 (top-games)'
 
 # Where each system's games are in each source. IGDB: platform ids; RAWG: platform names (looked up).
@@ -459,7 +461,8 @@ def rank(system, lb, k, days, hacks=False, unlicensed=True):
     # multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games.
     # LaunchBox rates hacks and add-ons too: hacks only with --include-hacks, unlicensed games not with
     # --drop-unlicensed, add-ons never.
-    ig = igdb(system, k, days)
+    not_packs = {C.top_key(n) for n in NOT_PACKS}
+    ig = [e[:4] + ['first'] if e[4] == 'pack' and C.top_key(e[0]) in not_packs else e for e in igdb(system, k, days)]
     packs = {C.top_key(e[0]) for e in ig if e[4] == 'pack'} - {C.top_key(e[0]) for e in ig if e[4] != 'pack'}
     if system == 'ARCADE':
         multi = re.compile(r'^(pc|nss|mp|mt)_')
