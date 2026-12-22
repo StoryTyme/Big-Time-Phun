@@ -1,4 +1,4 @@
-"""dat-seed: refreshes the copy of the game databases shipped with the tools (tools/roms/dat-seed), so a
+"""dat-seed: refreshes the copy of the game databases (and the LaunchBox ratings top-games uses) shipped with the tools (tools/roms/dat-seed), so a
 first run works without internet (the Python port of Update-DatSeed.ps1).
 
   --check         exit 1 if dat-seed has changes git hasn't committed (for a pre-push hook)
@@ -101,6 +101,10 @@ def run(a):
         for n in os.listdir(g):
             if n.lower().endswith('.dat'):
                 src['genre\\' + n] = os.path.join(g, n)
+    # and the LaunchBox ratings top-games reads (the IGDB and RAWG ones are not shipped: their terms forbid passing them on)
+    r = os.path.join(root, 'ratings', 'launchbox-ratings-3.tsv')
+    if os.path.isfile(r):
+        src['ratings\\launchbox-ratings-3.tsv'] = r
     if not src:
         raise SystemExit(f'No databases in {root}. Run any of the commands once (with internet) first.')
     seed = C.SEED_DIR
@@ -132,7 +136,7 @@ def run(a):
     shipped = []
     for r_, _, fs in os.walk(seed):
         for n in fs:
-            if n.lower().endswith('.dat'):
+            if n.lower().endswith(('.dat', '.tsv')):
                 shipped.append('\\'.join(os.path.relpath(os.path.join(r_, n), seed).split(os.sep)))
     for rel in shipped:
         k = C.dat_key(rel).lower()

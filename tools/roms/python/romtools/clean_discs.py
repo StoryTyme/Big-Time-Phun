@@ -437,7 +437,8 @@ class Run:
             by_game = {}
             for c in kept:
                 by_game.setdefault(C.to_key(title_of(c)), []).append(c)
-            picked = C.top_pick(system['Name'], list(by_game.values()), lambda g: [title_of(g[0])],
+            picked = C.top_pick(system['Name'], list(by_game.values()),
+                                lambda g: [] if C.is_compilation(title_of(g[0])) else [title_of(g[0])],
                                 lambda g, why: [drop(c, why) for c in g])
             kept = [c for g in picked for c in g]
 

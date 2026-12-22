@@ -399,6 +399,8 @@ class Plan:
         """A top-games run (experimental): only the best-rated games are kept; BIOS sets and samples only for those."""
         def names(r):
             g = r['_game']
+            if r.get('_bios') is not None and r['_bios'].name in C.MULTI_MACHINES:
+                return []   # a console game on an arcade board (PlayChoice-10 and the like): rated as the console game
             return [f'set:{g.name}', f'set:{g.cloneof}' if g.cloneof else '', r['Game']]
 
         def drop(r, why):

@@ -43,7 +43,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
 | `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
-| `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
+| `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases (and top-games' LaunchBox ratings) shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
 
 Full help for any script: `Get-Help .\Clean-Roms.ps1 -Full` (in `powershell.exe`),
@@ -638,8 +638,9 @@ The recorded folders are in `sources.txt` (personal); `-Forget` removes them.
 
 ## Without internet
 
-**Top games (experimental) is the exception:** it needs internet for its
-ratings and has no offline copy. See [Top games (experimental)](#top-games-experimental).
+**Top games (experimental)** still needs internet to build (cover art) and
+for the IGDB and RAWG ratings, but its LaunchBox ratings ship in `dat-seed`
+too. See [Top games (experimental)](#top-games-experimental).
 
 The scripts download their game databases (No-Intro, Redump, genres) and
 refresh them every 30 days. A copy ships with the tools in `dat-seed`, so a
@@ -911,10 +912,36 @@ says so and keeps every rated game you have.
 - **Where the ratings come from:**
   - [LaunchBox Games Database](https://gamesdb.launchbox-app.com) community
     ratings: always used, no key needed. It's a download of about 110 MB,
-    refreshed every `-MaxAgeDays`.
+    refreshed every `-MaxAgeDays`. A copy of its ratings ships with the tools
+    (`dat-seed`, refreshed by `Update-DatSeed.ps1`), so a first run doesn't
+    need the download, and a run without internet uses the ratings it has.
   - [IGDB](https://www.igdb.com) critic and user ratings, and
     [RAWG](https://rawg.io) user ratings: used too when you have added their
-    free keys.
+    free keys. Their ratings are not shipped: their terms don't allow passing
+    them on.
+- **Caching:** every source's ratings are saved in `dat\ratings` and reused
+  for `-MaxAgeDays` (30 days), so runs in between ask IGDB and RAWG nothing.
+- **When a source runs out of requests** (IGDB allows 4 a second; RAWG's free
+  plan has a monthly allowance), the run waits briefly and retries. If it is
+  still refused, it carries on with what it has: the ratings fetched before it
+  stopped, else the saved copy, else none for that system. That source is not
+  asked again in that run, and the end of the run lists the systems it
+  affected. A source that can't be reached at all is skipped the same way.
+  Run top-games again later to fill them in.
+- **Each system's own version:** IGDB and RAWG rate a *game*, not one
+  system's version of it, so their ratings only count on the system a game
+  first came out on (or within about six months of it; Famicom and Super
+  Famicom releases count as NES and SNES). A port doesn't borrow the
+  original's rating: DOOM's PC rating doesn't rank the SNES or Game Boy Advance
+  version. IGDB has separate entries for some ports, rated on their own, and
+  those count. RAWG has no dates per system, so it only adds to games LaunchBox
+  or IGDB rate on that system, and follows IGDB's dates where IGDB knows the
+  game. LaunchBox rates each system's version separately anyway.
+- **Not ranked:** packs and compilations (2-in-1 carts, "Collection",
+  "Super Mario Bros. / Duck Hunt" and the bundles IGDB lists), and the console
+  games of multi-game arcade boards (PlayChoice-10, Nintendo Super System, Mega
+  Play, Mega-Tech), which are rated as the console games. Their games count on
+  their own.
 - **Votes count:** a rating is weighed by how many people gave it. A game
   rated 5 stars by ten people doesn't beat a classic rated 4.7 by a thousand.
   Where several sources rate a game, their votes are pooled.
@@ -927,7 +954,9 @@ says so and keeps every rated game you have.
 (window: untick **Apply my rules**) lets the ratings alone decide.
 
 Hacks are left out unless you add `-IncludeHacks`. Even then, a hack only
-counts when it is rated under its own name.
+counts when it is rated under its own name. `-DropUnlicensed` (window: **Leave
+out unlicensed games**) leaves out bootlegs, unofficial carts and arcade
+bootlegs: they are neither ranked nor kept.
 
 **What you get.** One folder per system, as in your main collection, with
 cover art and a `_cleanup report.csv`. You can export it to a device with
@@ -990,6 +1019,7 @@ own: never put them in the tools folder or share them.
 | `-Plan` / `--plan` | Show the rankings and what would be kept; write nothing in the folder (the plans go to `reports\top games plan`). |
 | `-IgnoreRules` / `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |
 | `-IncludeHacks` / `--include-hacks` | Hacks rated under their own name can make the list. |
+| `-DropUnlicensed` / `--drop-unlicensed` | Leave out unlicensed games (bootlegs, unofficial carts): neither ranked nor kept. |
 | `-NoArt` / `--no-art` | No cover art. |
 | `-KeysHelp` / `--keys-help` | How to get the keys, and where to put them. |
 

@@ -635,7 +635,9 @@ foreach ($grp in $sorted.Values) { Select-Game $grp.ToArray() $dbs $catver $genr
 # A top-games run (experimental): only the best-rated games are kept; BIOS sets and samples only for those
 if ($null -ne (Get-TopRanks 'ARCADE')) {
     $topKept = Select-TopGames 'ARCADE' @($Rows | Where-Object { $_.Action -eq 'kept' -and $null -ne $_._game }) {
-        param($r) "set:$($r._game.Name)"; $(if ($r._game.CloneOf) { "set:$($r._game.CloneOf)" } else { '' }); $r.Game
+        param($r)
+        if ($r._bios -and $MultiMachines -contains $r._bios.Name) { return }   # a console game on an arcade board (PlayChoice-10 and the like)
+        "set:$($r._game.Name)"; $(if ($r._game.CloneOf) { "set:$($r._game.CloneOf)" } else { '' }); $r.Game
     } { param($r, $why) $r.Action = 'left out'; $r.Reason = $why; $r.Output = ''; $r.Sources = ''; $r.Emulator = ''; $r.Set = ''; $r._game = $null }
     $BiosNeeded = @{ FBNeo = @{}; MAME = @{} }
     $SamplesNeeded = @{}

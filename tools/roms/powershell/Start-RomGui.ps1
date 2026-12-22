@@ -470,7 +470,8 @@ foreach ($n in 25, 50, 100, 250, 500) {
 if (-not @($topRadios.Values | Where-Object { $_.Checked }).Count) { $topRadios['50'].Checked = $true }
 $lblTopKnown = Add-Label $pgTop '' 8 230 530; $lblTopKnown.Height = 54
 $chkTopRules = Add-Check $pgTop 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide' 8 288 ([bool](Get-Setting 'TopRules' $true)) 'Off: -IgnoreRules. The best-rated games are kept whatever their kind (sports, puzzle...).' 530
-$chkTopHacks = Add-Check $pgTop 'Include hacks (only those rated under their own name)' 8 310 ([bool](Get-Setting 'TopHacks' $false)) '-IncludeHacks' 530
+$chkTopHacks = Add-Check $pgTop 'Include hacks (rated under their own name)' 8 310 ([bool](Get-Setting 'TopHacks' $false)) '-IncludeHacks' 270
+$chkTopUnl = Add-Check $pgTop 'Leave out unlicensed games' 286 310 ([bool](Get-Setting 'TopUnlicensed' $false)) '-DropUnlicensed: bootlegs, unofficial carts and arcade bootlegs are neither ranked nor kept.' 250
 Add-Label $pgTop 'Rating sources' 8 340 -Bold | Out-Null
 $lblTopKeys = Add-Label $pgTop '' 8 360 420; $lblTopKeys.Height = 34
 $btnTopKeys = Add-Button $pgTop 'Rating keys...' 436 358 100
@@ -548,6 +549,7 @@ function Get-TopArgs ([switch]$Plan) {
     } else { $a.Add('-IgnoreRules') }
     foreach ($k in $otherChecks.Keys) { if ($otherChecks[$k].Checked -and $k -ne 'DropHacks') { $a.Add("-$k") } }
     if ($chkTopHacks.Checked) { $a.Add('-IncludeHacks') }
+    if ($chkTopUnl.Checked -and -not $a.Contains('-DropUnlicensed')) { $a.Add('-DropUnlicensed') }
     if ($chkNoZip.Checked) { $a.Add('-NoZip') }
     if ($txtWork.Text.Trim()) { $a.Add('-Workspace'); $a.Add($txtWork.Text.Trim()) }
     $order = @(Get-RegionOrder); if (-not $order.Count) { throw 'Tick at least one region (Regions tab).' }
@@ -1201,7 +1203,7 @@ function Save-Settings {
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; NoDeviceArt = $chkNoDevArt.Checked
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
-        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
+        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $chkTopUnl.Checked; MusicMuted = $script:musicMuted; ListSystem = $script:listSystem }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 

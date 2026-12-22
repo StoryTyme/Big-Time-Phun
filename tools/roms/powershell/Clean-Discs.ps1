@@ -839,7 +839,7 @@ function Invoke-System ($System) {
             if (-not $byGame.Contains($k)) { $byGame[$k] = New-Object System.Collections.Generic.List[object] }
             $byGame[$k].Add($c)
         }
-        $picked = Select-TopGames $System.Name @($byGame.Values | ForEach-Object { ,($_.ToArray()) }) { param($g) & $titleOf $g[0] } { param($g, $why) foreach ($c in $g) { & $drop $c $why } }
+        $picked = Select-TopGames $System.Name @($byGame.Values | ForEach-Object { ,($_.ToArray()) }) { param($g) $t = & $titleOf $g[0]; if (-not (Test-Compilation $t)) { $t } } { param($g, $why) foreach ($c in $g) { & $drop $c $why } }
         $kept = New-Object System.Collections.Generic.List[object]
         foreach ($g in $picked) { foreach ($c in $g) { $kept.Add($c) } }
     }

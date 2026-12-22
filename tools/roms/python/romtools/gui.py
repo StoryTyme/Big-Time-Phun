@@ -721,7 +721,8 @@ class App:
         self.lbl_top_known.configure(wraplength=512, justify='left', fg=THEME['Muted'])
         self.top_rules = self.check(pg, 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide',
                                     8, 290, self.get('TopRules', True), 536)
-        self.top_hacks = self.check(pg, 'Include hacks (only those rated under their own name)', 8, 312, self.get('TopHacks', False), 536)
+        self.top_hacks = self.check(pg, 'Include hacks (rated under their own name)', 8, 312, self.get('TopHacks', False), 270)
+        self.top_unl = self.check(pg, 'Leave out unlicensed games', 286, 312, self.get('TopUnlicensed', False), 250)
         self.label(pg, 'Rating sources', 8, 342, bold=True)
         self.lbl_top_keys = self.label(pg, '', 8, 362, 420)
         self.lbl_top_keys.configure(wraplength=416, justify='left')
@@ -813,6 +814,8 @@ class App:
         a += [flag(k) for k, v in self.other_vars.items() if v.get() and k != 'DropHacks']
         if self.top_hacks.get():
             a.append('--include-hacks')
+        if self.top_unl.get() and '--drop-unlicensed' not in a:
+            a.append('--drop-unlicensed')
         if self.no_zip.get():
             a.append('--no-zip')
         if self.work.get().strip():
@@ -910,7 +913,7 @@ class App:
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'MusicMuted': self.muted, 'ListSystem': self.settings.get('ListSystem', ''),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
-             'TopHacks': self.top_hacks.get()}
+             'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_unl.get()}
         try:
             with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)

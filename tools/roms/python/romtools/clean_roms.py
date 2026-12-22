@@ -1079,6 +1079,8 @@ class Run:
             if item['Hack']:
                 h = c['Good']['HackName']
                 return [f"{c['Title']}: {h}", f"{c['Title']} {h}"] if h else []
+            if C.is_compilation(c['Title']):
+                return []   # a pack of games is not ranked: its games are, on their own
             return [c['Title'], c['Good']['Title'] if c.get('Good') else '',
                     re.sub(r'\s*\(.*$', '', c['Match']['Name']) if c['Match'] else '']
         plan = C.top_pick(system['Name'], plan, top_names, lambda item, why: drop(item['C'], why))

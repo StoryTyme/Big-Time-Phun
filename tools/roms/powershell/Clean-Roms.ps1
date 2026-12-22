@@ -1036,6 +1036,7 @@ function Invoke-System ($System) {
             param($item)
             $c = $item.C
             if ($item.Hack) { $h = $c.Good.HackName; if ($h) { "$($c.Title): $h"; "$($c.Title) $h" } }
+            elseif (Test-Compilation $c.Title) { }   # a pack of games is not ranked: its games are, on their own
             else { $c.Title; $(if ($c.Good) { $c.Good.Title } else { '' }); $(if ($c.Match) { $c.Match.Name -replace '\s*\(.*$', '' } else { '' }) }
         }
         $plan = Select-TopGames $System.Name $plan $topNames { param($item, $why) & $drop $item.C $why }   # an array, as one object

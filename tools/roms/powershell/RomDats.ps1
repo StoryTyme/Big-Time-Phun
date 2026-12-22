@@ -455,7 +455,7 @@ function Get-TopRatedCounts ([switch]$IncludeHacks, [switch]$CachedOnly) {
     $p = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-ratings-3.tsv'
     if (-not (Test-Path -LiteralPath $p)) { return $null }
     $stamp = "$((Get-Item -LiteralPath $p).LastWriteTimeUtc.Ticks)"
-    $side = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-counts-3.tsv'
+    $side = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-counts-4.tsv'
     $col = if ($IncludeHacks) { 2 } else { 1 }
     if (-not $script:TopCountsCache -or $script:TopCountsCache.Stamp -ne $stamp) {
         $script:TopCountsCache = $null
@@ -474,7 +474,7 @@ function Get-TopRatedCounts ([switch]$IncludeHacks, [switch]$CachedOnly) {
         foreach ($line in [IO.File]::ReadAllLines($p, [Text.Encoding]::UTF8)) {
             if (-not $line.StartsWith("G`t")) { continue }
             $f = $line.Split("`t")
-            if ($f[5] -eq 'DLC') { continue }
+            if ($f[5] -eq 'DLC' -or (Test-Compilation $f[2])) { continue }
             $k = ConvertTo-TopKey $f[2]
             if (-not $hacks.ContainsKey($f[1])) { $hacks[$f[1]] = New-Object System.Collections.Generic.HashSet[string]; $plain[$f[1]] = New-Object System.Collections.Generic.HashSet[string] }
             [void]$hacks[$f[1]].Add($k)
@@ -508,7 +508,7 @@ $script:TopCache = @{}
 function Get-TopRanks ([string]$System) {
     if (-not $env:ROM_TOP_RANKS) { return $null }
     if (-not $script:TopCache.ContainsKey($System)) {
-        $t = @{ N = 0; Keys = @{}; Sets = @{} }
+        $t = @{ N = 0; Keys = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); Sets = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)) }   # keys compare exactly, as in Python
         $p = Join-Path $env:ROM_TOP_RANKS "$System.tsv"
         if (Test-Path -LiteralPath $p) {   # no file: no ratings for this system, so nothing is a top game
             foreach ($line in [IO.File]::ReadAllLines($p, [Text.Encoding]::UTF8)) {
@@ -551,7 +551,7 @@ function Select-TopGames ([string]$TopSystem, $TopItems, [scriptblock]$TopNamesO
         elseif ($topKept.Count -ge $topT.N) { & $TopOnDrop $topX.I "not in the top $($topT.N) (rated #$($topX.R))" }
         else { $topUsed[$topX.R] = $true; $topKept.Add($topX.I); $topPicked.Add("$($topX.R)`t$(@(& $TopNamesOf $topX.I | Where-Object { $_ })[0])") }
     }
-    try { [IO.File]::WriteAllLines((Join-Path $env:ROM_TOP_RANKS "$TopSystem.picked.tsv"), [string[]]$topPicked, (New-Object Text.UTF8Encoding $false)) } catch { }
+    try { [IO.File]::WriteAllText((Join-Path $env:ROM_TOP_RANKS "$TopSystem.picked.tsv"), $(if ($topPicked.Count) { ($topPicked -join "`n") + "`n" } else { '' }), (New-Object Text.UTF8Encoding $false)) } catch { }
     return ,$topKept.ToArray()
 }
 
@@ -746,6 +746,15 @@ function Get-PackContents ([string]$Title) {
     if ((Test-KeepTitle $Title) -and -not @($parts | Where-Object { Test-KeepTitle $_ }).Count) { return @() }
     return $parts
 }
+
+# Arcade boards that play console games (PlayChoice-10, Mega-Tech, Mega Play, Nintendo Super System): their games
+# are rated as the console games, so Get-TopGames doesn't rank them
+$MultiMachines = @('playch10', 'megatech', 'megaplay', 'nss')
+$CompilationRegex = New-Object regex ('\b\d+\s*-?\s*in\s*-?\s*(1|one)\b|\b(collection|compilation|anthology)\b|' +
+    '\b(double|twin|combo|triple|dual|value|mega)\s*-?\s*pack\b|\b(\d+|two|three|four)\s+games?\b|\bgames?\s+pack\b'), 'IgnoreCase'
+# A pack or compilation of several games ("4-in-1 Funpak", "Sonic Mega Collection", "A + B"): Get-TopGames doesn't
+# rank them, nor use their ratings
+function Test-Compilation ([string]$Title) { $CompilationRegex.IsMatch("$Title") -or @(Get-PackContents "$Title").Count -gt 0 }
 
 # Why a game is left out, e.g. "racing (genre: Racing)", or $null to keep it.
 # $Names: its No-Intro names. Only the categories being dropped count.

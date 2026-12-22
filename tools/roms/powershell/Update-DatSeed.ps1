@@ -4,6 +4,7 @@
 .SYNOPSIS
     Refreshes the copy of the game databases shipped with these tools
     (tools\roms\dat-seed), so someone without internet can still use them.
+    The LaunchBox ratings Get-TopGames reads are shipped too.
 
 .DESCRIPTION
     The scripts identify games with databases they download (No-Intro for
@@ -103,6 +104,9 @@ $src = @{}
 foreach ($f in @(Get-ChildItem -LiteralPath $root -File -Filter 'pc - *.dat') + @(if (Test-Path -LiteralPath (Join-Path $root 'genre')) { Get-ChildItem -LiteralPath (Join-Path $root 'genre') -File -Filter '*.dat' })) {
     $src[$f.FullName.Substring($root.Length + 1)] = $f
 }
+# and the LaunchBox ratings Get-TopGames reads (the IGDB and RAWG ones are not shipped: their terms forbid passing them on)
+$ratings = Join-Path $root 'ratings\launchbox-ratings-3.tsv'
+if (Test-Path -LiteralPath $ratings) { $src['ratings\launchbox-ratings-3.tsv'] = Get-Item -LiteralPath $ratings }
 if (-not $src.Count) { throw "No databases in $root. Run any of the scripts once (with internet) first." }
 
 $null = [IO.Directory]::CreateDirectory($SeedDir)
@@ -128,7 +132,7 @@ foreach ($rel in ($src.Keys | Sort-Object)) {
     Write-Host "  $what  $rel"
 }
 # a database replaced by a newer one: drop the old copy (others stay, even if you no longer have them)
-foreach ($f in @(Get-ChildItem -LiteralPath $SeedDir -Recurse -File -Filter '*.dat')) {
+foreach ($f in @(Get-ChildItem -LiteralPath $SeedDir -Recurse -File | Where-Object { $_.Extension -in '.dat', '.tsv' })) {
     $rel = $f.FullName.Substring($SeedDir.Length + 1)
     $k = Get-DatKey $rel
     if (-not $src.ContainsKey($rel) -and $keys.ContainsKey($k)) { Remove-Item -LiteralPath $f.FullName; $removed++; Write-Host "  removed  $rel (replaced by $($keys[$k]))" }
@@ -139,7 +143,7 @@ $old = Get-SeedInfo
 $lines = New-Object System.Collections.Generic.List[string]
 $lines.Add('# Databases shipped with the tools, for use without internet; refreshed by Update-DatSeed.ps1.')
 $lines.Add('# <date of the file, UTC><TAB><path>')
-foreach ($f in @(Get-ChildItem -LiteralPath $SeedDir -Recurse -File -Filter '*.dat' | Sort-Object FullName)) {
+foreach ($f in @(Get-ChildItem -LiteralPath $SeedDir -Recurse -File | Where-Object { $_.Extension -in '.dat', '.tsv' } | Sort-Object FullName)) {
     $rel = $f.FullName.Substring($SeedDir.Length + 1)
     $when = if ($src.ContainsKey($rel)) { $src[$rel].LastWriteTimeUtc } elseif ($old[$rel]) { $old[$rel] } else { $f.LastWriteTimeUtc }
     $lines.Add("$($when.ToString('yyyy-MM-ddTHH:mm:ssZ'))`t$rel")

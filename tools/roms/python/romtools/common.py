@@ -1021,6 +1021,20 @@ def pack_contents(title):
     return parts
 
 
+# Arcade boards that play console games (PlayChoice-10, Mega-Tech, Mega Play, Nintendo Super System): their games
+# are rated as the console games, so top-games doesn't rank them
+MULTI_MACHINES = {'playch10', 'megatech', 'megaplay', 'nss'}
+_compilation_re = re.compile(r'\b\d+\s*-?\s*in\s*-?\s*(1|one)\b|\b(collection|compilation|anthology)\b|'
+                             r'\b(double|twin|combo|triple|dual|value|mega)\s*-?\s*pack\b|\b(\d+|two|three|four)\s+games?\b|\bgames?\s+pack\b', I)
+
+
+def is_compilation(title):
+    """A pack or compilation of several games ('4-in-1 Funpak', 'Sonic Mega Collection', 'A + B'): top-games
+    doesn't rank them, nor use their ratings."""
+    t = str(title or '')
+    return bool(_compilation_re.search(t)) or bool(pack_contents(t))
+
+
 def board_reason(genres, names, title):
     """Why a game is left out, e.g. 'racing (genre: Racing)', or None to keep it."""
     if _not_board_re.search(title or ''):

@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -41,6 +42,11 @@ from .update import ALL, ARC, CART, DISC, Steps, rule_switches
 MARKER = '_top games collection.txt'
 SIZES = [25, 50, 100, 250, 500]   # the window's choices; the command line takes any number
 PRIOR_VOTES = 25                  # how many votes of the system's average a rating is weighed against
+# IGDB and RAWG rate a game, not one system's version of it: a game's rating counts on a system only when it came out
+# there first (or within FIRST_GRACE of its first release). The Japanese twins of a system count as the same system.
+FIRST_GRACE = 183 * 86400
+IGDB_TWINS = {'NES': [99, 51], 'SNES': [58], 'N64': [416]}   # Famicom, Famicom Disk System, Super Famicom, 64DD
+IGDB_NOT_GAMES = {1, 2, 3, 5, 6, 7, 13, 14}   # game types: DLC, expansion, bundle, mod, episode, season, pack, update
 USER_AGENT = 'rom-tools/1.0 (top-games)'
 
 # Where each system's games are in each source. IGDB: platform ids; RAWG: platform names (looked up).
@@ -112,6 +118,10 @@ def keys_blurb(k):
     out.append('         RAWG: used' if k['rawg'] else '         RAWG: not used (no key: set RAWG_API_KEY)')
     if not (k['igdb_id'] and k['igdb_secret'] and k['rawg']):
         out.append('         Optional and free; more sources rank better. How: top-games --keys-help, or "Rating keys..." in the window.')
+    for s, notes in LIMIT_NOTES.items():
+        if notes:
+            out.append(f'         {s} ran out of requests during this run, so these systems used what was there: {"; ".join(notes)}. '
+                       'Run top-games again later to fill them in.')
     return '\n'.join(out)
 
 
@@ -120,10 +130,41 @@ def ratings_dir():
     return os.path.join(C.O.dat_dir, 'ratings')
 
 
+class OutOfRequests(Exception):
+    """A rating source says no more requests are allowed for now (too many a second, or the monthly allowance used)."""
+
+
+# IGDB and RAWG: the sources out of requests this run, and what each system got instead (for the summary)
+OUT_OF_REQUESTS = set()
+UNREACHABLE = set()   # sources that could not be reached this run: not asked again
+LIMIT_NOTES = {'IGDB': [], 'RAWG': []}
+
+
 def _get_json(url, data=None, headers=None, timeout=60):
+    """JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait; when it
+    persists, or the source says its allowance is used up, OutOfRequests is raised."""
     req = urllib.request.Request(url, data=data, headers=dict({'User-Agent': USER_AGENT}, **(headers or {})))
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode('utf-8'))
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            try:
+                body = e.read().decode('utf-8', 'replace')[:300]
+            except Exception:
+                body = ''
+            if e.code == 429:
+                try:
+                    wait = float(e.headers.get('Retry-After') or 0)
+                except ValueError:
+                    wait = 0
+                if attempt < 3 and wait <= 10:
+                    time.sleep(max(wait, 2 ** attempt))
+                    continue
+                raise OutOfRequests(f'HTTP 429, too many requests{": " + body.strip() if body.strip() else ""}')
+            if e.code in (401, 403) and re.search(r'limit|quota|exceed', body, re.I):
+                raise OutOfRequests(f'HTTP {e.code}: {body.strip()}')
+            raise
 
 
 SEP = '\x1f'   # between other names in a ratings file
@@ -140,20 +181,22 @@ def _num(x):
 
 
 def read_entries(path):
-    """An IGDB or RAWG ratings file: "name<tab>rating<tab>votes<tab>other names" lines."""
+    """An IGDB or RAWG ratings file: "name<tab>rating<tab>votes<tab>other names<tab>tag" lines. The tag says whether the
+    rating counts on this system: IGDB "first" (came out here first), "later" (a port or later release), "pack" (a
+    bundle, add-on and the like); RAWG "one" (on one family of systems only) or "many"."""
     out = []
     with open(path, encoding='utf-8') as f:
         for line in f:
             p = line.rstrip('\r\n').split('\t')
             if len(p) >= 3:
-                out.append([p[0], float(p[1]), int(p[2]), p[3].split(SEP) if len(p) > 3 and p[3] else []])
+                out.append([p[0], round(float(p[1]), 4), int(p[2]), p[3].split(SEP) if len(p) > 3 and p[3] else [], p[4] if len(p) > 4 else ''])
     return out
 
 
 def write_entries(path, entries):
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         for e in entries:
-            f.write(f"{_field(e[0])}\t{_num(e[1])}\t{int(e[2])}\t{SEP.join(_field(x) for x in e[3])}\n")
+            f.write(f"{_field(e[0])}\t{_num(e[1])}\t{int(e[2])}\t{SEP.join(_field(x) for x in e[3])}\t{e[4] if len(e) > 4 else ''}\n")
 
 
 def read_launchbox(tpath):
@@ -170,23 +213,46 @@ def read_launchbox(tpath):
     return out
 
 
+SEED_RATINGS = os.path.join('ratings', 'launchbox-ratings-3.tsv')   # shipped in tools/roms/dat-seed (dat-seed command)
+
+
+def _restore_seed_ratings(tpath):
+    """No LaunchBox ratings yet: copy the ones shipped with the tools, dated as when they were packed, so a download
+    replaces them once they are out of date and the internet works."""
+    src = os.path.join(C.SEED_DIR, SEED_RATINGS)
+    if os.path.exists(tpath) or not os.path.exists(src):
+        return
+    shutil.copyfile(src, tpath)
+    when = C.seed_info().get(SEED_RATINGS)
+    if when:
+        os.utime(tpath, (when.timestamp(), when.timestamp()))
+    say(f'  using the LaunchBox ratings shipped with the tools (packed {C.file_date(tpath)}); newer ones are downloaded when '
+        'they are out of date and the internet works.')
+
+
 def launchbox(days):
     """{'Platforms': {platform: [[name, rating 0-5, votes, [other names], release type]]}, 'Mame': {set: name}} from the LaunchBox
-    Games Database (a 110 MB download, read once per refresh into a small file)."""
+    Games Database: a 110 MB download, read once per download into a small ratings file (the one shipped with the
+    tools when there is none yet). Without internet, the ratings already there are used."""
     d = ratings_dir()
     C.mkdir(d)
     zpath = os.path.join(d, 'launchbox-metadata.zip')
     jpath = os.path.join(d, 'launchbox-ratings-3.tsv')
+    _restore_seed_ratings(jpath)
+    zip_newer = os.path.exists(zpath) and os.path.exists(jpath) and os.path.getmtime(zpath) > os.path.getmtime(jpath) + 1
+    if os.path.exists(jpath) and not zip_newer and not C.stale(jpath, days):
+        return read_launchbox(jpath)
     if C.stale(zpath, days):
         say('  downloading the LaunchBox Games Database (about 110 MB)...')
         try:
             C.download('https://gamesdb.launchbox-app.com/Metadata.zip', zpath + '.part', USER_AGENT, timeout=600)
             os.replace(zpath + '.part', zpath)
         except OSError as e:
-            if not os.path.exists(zpath):
-                raise RuntimeError(f'Could not download the LaunchBox ratings ({e}). top-games needs internet.')
-            warn(f'Could not refresh the LaunchBox ratings ({e}); using the copy from {C.file_date(zpath)}')
-    if os.path.exists(jpath) and os.path.getmtime(jpath) >= os.path.getmtime(zpath):
+            if not os.path.exists(zpath) and not os.path.exists(jpath):
+                raise RuntimeError(f'Could not download the LaunchBox ratings ({e}). top-games needs internet the first time.')
+            have = zpath if os.path.exists(zpath) and (not os.path.exists(jpath) or os.path.getmtime(zpath) > os.path.getmtime(jpath)) else jpath
+            warn(f'Could not refresh the LaunchBox ratings ({e}); using the ones from {C.file_date(have)}.')
+    if not os.path.exists(zpath) or (os.path.exists(jpath) and os.path.getmtime(jpath) >= os.path.getmtime(zpath) - 1):
         return read_launchbox(jpath)
     say('  reading the LaunchBox ratings (a minute or so, once per download)...')
     import xml.etree.ElementTree as ET
@@ -221,38 +287,71 @@ def launchbox(days):
             f.write(f'G\t{_field(p)}\t{_field(name)}\t{_num(rating)}\t{votes}\t{_field(kind)}\t{others}\n')
         for s, name in mame.items():
             f.write(f'M\t{_field(s)}\t{_field(name)}\n')
+    zt = os.path.getmtime(zpath)
+    os.utime(jpath, (zt, zt))   # as old as the download it was read from
     return read_launchbox(jpath)
+
+
+def _out_of_requests(source, system, path, partial, why=''):
+    """The ratings a system gets once a source is out of requests: what this run got before it stopped, else the
+    last saved copy (even an old one), else none. Noted for the summary; a partial list is not saved."""
+    if why:
+        OUT_OF_REQUESTS.add(source)
+        warn(f'{source} has no requests left for now ({why}). Carrying on with the ratings already fetched; '
+             f'run top-games again later to fill in the rest.')
+    old = read_entries(path) if os.path.exists(path) else []
+    if partial and len(partial) >= len(old):
+        LIMIT_NOTES[source].append(f'{system} (only the first {len(partial)} ratings)')
+        return partial
+    if old:
+        LIMIT_NOTES[source].append(f'{system} (the saved copy from {C.file_date(path)})')
+        return old
+    LIMIT_NOTES[source].append(f'{system} (none)')
+    return []
 
 
 def igdb(system, k, days):
     """[[name, rating 0-5, votes, [other names]]] for a system from IGDB (cached), or [] without keys or on failure."""
     if not (k['igdb_id'] and k['igdb_secret']) or not SOURCES[system][1]:
         return []
-    path = os.path.join(ratings_dir(), f'igdb-{system}.tsv')
+    path = os.path.join(ratings_dir(), f'igdb-{system}-2.tsv')
     if not C.stale(path, days):
         return read_entries(path)
+    if 'IGDB' in OUT_OF_REQUESTS:
+        return _out_of_requests('IGDB', system, path, None)
+    if 'IGDB' in UNREACHABLE:
+        return read_entries(path) if os.path.exists(path) else []
+    out = []
     try:
         if not igdb.token:
             t = _get_json('https://id.twitch.tv/oauth2/token', data=urllib.parse.urlencode(
                 {'client_id': k['igdb_id'], 'client_secret': k['igdb_secret'], 'grant_type': 'client_credentials'}).encode())
             igdb.token = t['access_token']
-        out = []
-        ids = ','.join(str(i) for i in SOURCES[system][1])
+        group = set(SOURCES[system][1]) | set(IGDB_TWINS.get(system, []))
+        ids = ','.join(str(i) for i in SOURCES[system][1] + IGDB_TWINS.get(system, []))
         for page in range(6):   # the 3000 most-rated games
-            body = (f'fields name,total_rating,total_rating_count,alternative_names.name; '
+            body = (f'fields name,total_rating,total_rating_count,alternative_names.name,game_type,release_dates.platform,release_dates.date; '
                     f'where platforms = ({ids}) & total_rating_count > 0; sort total_rating_count desc; limit 500; offset {page * 500};')
             rows = _get_json('https://api.igdb.com/v4/games', data=body.encode(),
                              headers={'Client-ID': k['igdb_id'], 'Authorization': f'Bearer {igdb.token}', 'Accept': 'application/json'})
             for r in rows:
                 if r.get('total_rating') is not None:
-                    out.append([r.get('name', ''), r['total_rating'] / 20.0, int(r.get('total_rating_count') or 0),
-                                [x.get('name', '') for x in r.get('alternative_names') or []]])
+                    out.append([r.get('name', ''), round(r['total_rating'] / 20.0, 4), int(r.get('total_rating_count') or 0),
+                                [x.get('name', '') for x in r.get('alternative_names') or []], igdb_tag(r, group)])
             time.sleep(0.3)   # IGDB allows 4 requests a second
             if len(rows) < 500:
                 break
+    except OutOfRequests as e:
+        return _out_of_requests('IGDB', system, path, out, str(e))
     except (OSError, ValueError, KeyError) as e:
-        warn(f'IGDB ratings for {system} could not be read ({e}); carrying on without them. Check the keys (top-games --keys-help).')
-        return []
+        old = os.path.exists(path)
+        down = isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError)
+        if down:
+            UNREACHABLE.add('IGDB')
+        warn(f'IGDB ratings for {system} could not be read ({e}); carrying on ' + (f'with the saved copy from {C.file_date(path)}.' if old else
+             'without them.') + (' IGDB is not asked again in this run (saved copies are still used).' if down else
+                                 ' Check the keys (top-games --keys-help).'))
+        return read_entries(path) if old else []
     C.mkdir(ratings_dir())
     write_entries(path, out)
     return read_entries(path)
@@ -261,14 +360,34 @@ def igdb(system, k, days):
 igdb.token = None
 
 
+def igdb_tag(r, group):
+    """Whether an IGDB game's rating counts on the system with these platform ids: 'first' when it came out there first
+    (or about then), 'later' for a port or later release, 'pack' for a bundle, add-on and the like."""
+    gt = r.get('game_type')
+    if isinstance(gt, dict):
+        gt = gt.get('id')
+    if gt in IGDB_NOT_GAMES:
+        return 'pack'
+    dates = [(d.get('platform'), d['date']) for d in r.get('release_dates') or [] if d.get('date')]
+    if not dates:
+        return 'first'   # no dates: nothing says it came out elsewhere first
+    here = [d for p, d in dates if p in group]
+    return 'first' if here and min(here) <= min(d for _, d in dates) + FIRST_GRACE else 'later'
+
+
 def rawg(system, k, days):
     """[[name, rating 0-5, votes, []]] for a system from RAWG (cached), or [] without a key, platform or on failure."""
     if not k['rawg'] or not SOURCES[system][2]:
         return []
-    path = os.path.join(ratings_dir(), f'rawg-{system}.tsv')
+    path = os.path.join(ratings_dir(), f'rawg-{system}-2.tsv')
     if not C.stale(path, days):
         return read_entries(path)
+    if 'RAWG' in OUT_OF_REQUESTS:
+        return _out_of_requests('RAWG', system, path, None)
+    if 'RAWG' in UNREACHABLE:
+        return read_entries(path) if os.path.exists(path) else []
     key = urllib.parse.quote(k['rawg'])
+    out = []
     try:
         if rawg.platforms is None:
             rawg.platforms, url = {}, f'https://api.rawg.io/api/platforms?key={key}&page_size=50'
@@ -279,17 +398,25 @@ def rawg(system, k, days):
         ids = [str(rawg.platforms[n.lower()]) for n in SOURCES[system][2] if n.lower() in rawg.platforms]
         if not ids:
             return []
-        out = []
         for page in range(1, 16):   # the 600 most-added games
             d = _get_json(f"https://api.rawg.io/api/games?key={key}&platforms={','.join(ids)}&ordering=-added&page_size=40&page={page}")
             for r in d.get('results', []):
                 if r.get('ratings_count'):
-                    out.append([r.get('name', ''), float(r.get('rating') or 0), int(r['ratings_count']), []])
+                    fams = {(x.get('platform') or {}).get('id') for x in r.get('parent_platforms') or []}
+                    out.append([r.get('name', ''), float(r.get('rating') or 0), int(r['ratings_count']), [], 'one' if len(fams) <= 1 else 'many'])
             if not d.get('next'):
                 break
+    except OutOfRequests as e:
+        return _out_of_requests('RAWG', system, path, out, str(e))
     except (OSError, ValueError, KeyError) as e:
-        warn(f'RAWG ratings for {system} could not be read ({e}); carrying on without them. Check the key (top-games --keys-help).')
-        return []
+        old = os.path.exists(path)
+        down = isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError)
+        if down:
+            UNREACHABLE.add('RAWG')
+        warn(f'RAWG ratings for {system} could not be read ({e}); carrying on ' + (f'with the saved copy from {C.file_date(path)}.' if old else
+             'without them.') + (' RAWG is not asked again in this run (saved copies are still used).' if down else
+                                 ' Check the key (top-games --keys-help).'))
+        return read_entries(path) if old else []
     C.mkdir(ratings_dir())
     write_entries(path, out)
     return read_entries(path)
@@ -298,7 +425,7 @@ def rawg(system, k, days):
 rawg.platforms = None
 
 
-def rank(system, lb, k, days, hacks=False):
+def rank(system, lb, k, days, hacks=False, unlicensed=True):
     """The ranking of a system: [{'Title', 'Score', 'LaunchBox', 'IGDB', 'RAWG', 'Keys', 'Sets'}], best first.
     Each source's entries are joined by title (other names too); a game's score is all its votes pooled with
     PRIOR_VOTES votes of the system's average, so a few enthusiastic votes don't outrank a well-loved classic.
@@ -327,24 +454,60 @@ def rank(system, lb, k, days, hacks=False):
                     g['Keys'].add(o)
                     other.setdefault(o, g)
 
-    # LaunchBox rates hacks and add-ons too: hacks only with --include-hacks, add-ons never
+    # Not ranked, from any source: packs and compilations (by their names, and the ones IGDB calls bundles, e.g.
+    # 'Super Mario Bros. / Duck Hunt', unless a real game has that name too), and in arcades the console games of
+    # multi-game boards (PlayChoice-10 and the like: sets pc_, nss_, mp_, mt_), rated as the console games.
+    # LaunchBox rates hacks and add-ons too: hacks only with --include-hacks, unlicensed games not with
+    # --drop-unlicensed, add-ons never.
+    ig = igdb(system, k, days)
+    packs = {C.top_key(e[0]) for e in ig if e[4] == 'pack'} - {C.top_key(e[0]) for e in ig if e[4] != 'pack'}
+    if system == 'ARCADE':
+        multi = re.compile(r'^(pc|nss|mp|mt)_')
+        packs |= ({C.top_key(n) for s, n in lb['Mame'].items() if multi.match(s)} -
+                  {C.top_key(n) for s, n in lb['Mame'].items() if not multi.match(s)})
+
+    def single(e):
+        return not C.is_compilation(e[0]) and C.top_key(e[0]) not in packs
     lb_entries = [e[:4] for p in SOURCES[system][0] for e in lb['Platforms'].get(p, [])
-                  if e[4] != 'DLC' and (hacks or e[4] != 'ROM Hack')]
+                  if e[4] != 'DLC' and (hacks or e[4] != 'ROM Hack') and (unlicensed or e[4] != 'Unlicensed') and single(e)]
     add('LaunchBox', lb_entries)
-    add('IGDB', igdb(system, k, days))
-    add('RAWG', rawg(system, k, days))
+    rated_here = set(own) | set(other)   # the games LaunchBox rates on this system
+    # IGDB and RAWG rate a game, not this system's version: only games that came out here first count. RAWG has no
+    # dates per system and lists some games on systems they never came out on: it only adds to games LaunchBox or
+    # IGDB rate here, follows IGDB where IGDB knows the game (not when IGDB also lists a later release of that name,
+    # whose rating RAWG's is), else counts games on one family of systems only.
+    first = {C.top_key(e[0]) for e in ig if e[4] == 'first'}
+    later = {C.top_key(e[0]) for e in ig if e[4] != 'first'}
+    add('IGDB', [e[:4] for e in ig if e[4] == 'first' and single(e)])
+
+    def rawg_counts(e):
+        kk = C.top_key(e[0])
+        if kk in first:
+            return kk not in later
+        return kk not in later and e[4] == 'one' and kk in rated_here
+    add('RAWG', [e[:4] for e in rawg(system, k, days) if single(e) and rawg_counts(e)])
     if system == 'ARCADE':
         for s, name in lb['Mame'].items():
             g = own.get(C.top_key(name)) or other.get(C.top_key(name))
             if g:
                 g['Sets'].add(s)
-    votes = [(r, v) for g in games for r, v in (g[s] for s in ('LaunchBox', 'IGDB', 'RAWG') if g[s])]
-    total = sum(v for _, v in votes)
-    mean = sum(r * v for r, v in votes) / total if total else 3.0
+    # added up one by one on purpose (sum() adds floats more exactly, so the PowerShell version would break ties
+    # differently); ratings from IGDB and RAWG are kept to 4 decimals for the same reason
+    total, rsum = 0, 0.0
     for g in games:
-        got = [g[s] for s in ('LaunchBox', 'IGDB', 'RAWG') if g[s]]
-        g['Votes'] = sum(v for _, v in got)
-        g['Score'] = (sum(r * v for r, v in got) + PRIOR_VOTES * mean) / (g['Votes'] + PRIOR_VOTES)
+        for s in ('LaunchBox', 'IGDB', 'RAWG'):
+            if g[s]:
+                rsum += g[s][0] * g[s][1]
+                total += g[s][1]
+    mean = rsum / total if total else 3.0
+    for g in games:
+        v, rv = 0, 0.0
+        for s in ('LaunchBox', 'IGDB', 'RAWG'):
+            if g[s]:
+                rv += g[s][0] * g[s][1]
+                v += g[s][1]
+        g['Votes'] = v
+        g['Score'] = (rv + PRIOR_VOTES * mean) / (v + PRIOR_VOTES)
     games.sort(key=lambda g: (-g['Score'], -g['Votes'], g['Title'].lower()))
     return games
 
@@ -362,7 +525,7 @@ def rated_counts(include_hacks=False):
     except (OSError, ValueError):
         return None
     out = {s: len({C.top_key(e[0]) for pl in v[0] for e in lb['Platforms'].get(pl, [])
-                   if e[4] != 'DLC' and (include_hacks or e[4] != 'ROM Hack')}) for s, v in SOURCES.items()}
+                   if e[4] != 'DLC' and (include_hacks or e[4] != 'ROM Hack') and not C.is_compilation(e[0])}) for s, v in SOURCES.items()}
     rated_counts.cache = (key, out)
     return out
 
@@ -493,8 +656,10 @@ def add_parser(sub):
     p.add_argument('--keys-help', action='store_true', help='How to get the optional IGDB and RAWG keys (free), and where to put them.')
     p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')
     C.add_region_args(p)
-    for flag in ('translations', 'prototypes', 'unlicensed', 'homebrew'):
+    for flag in ('translations', 'prototypes', 'homebrew'):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
+    p.add_argument('--drop-unlicensed', action='store_true',
+                   help='Leave out unlicensed games (bootlegs, unofficial carts, arcade bootlegs); they are not ranked either.')
     C.add_keep_args(p)
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
     C.add_dat_args(p)
@@ -534,7 +699,7 @@ def run(a):
     C.mkdir(ranks_dir)
     rankings = {}
     for s in selected:
-        r = rank(s, lb, k, a.max_age_days, a.include_hacks)
+        r = rank(s, lb, k, a.max_age_days, a.include_hacks, not a.drop_unlicensed)
         rankings[s] = r
         keys_, sets = {}, {}
         with open(os.path.join(ranks_dir, f'{s}.tsv'), 'w', encoding='utf-8', newline='\n') as f:
