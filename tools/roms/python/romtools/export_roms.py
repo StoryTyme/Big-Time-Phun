@@ -672,8 +672,11 @@ def run(a):
                 dirs[:] = []
                 continue
             dirs.sort(key=str.upper)
-            # (--no-hacks: also the ROM hacks add-hacks patched into the system folder itself)
+            # (--no-hacks: also the ROM hacks add-hacks patched into the system folder itself, and MSU-1 hacks' own folders)
             patched = hack_files(r) if a.no_hacks else set()
+            if r == src_dir and patched:
+                own = {f.split('/')[0] for f in patched if '/' in f}
+                dirs[:] = [x for x in dirs if x.lower() not in own]
             files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_') and f.lower() not in patched]
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]

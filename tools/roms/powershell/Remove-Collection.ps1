@@ -121,7 +121,11 @@ foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
     if (Test-Path -LiteralPath $hackList) {
         foreach ($h in @(Import-Csv -LiteralPath $hackList)) {
             if (-not $h.File) { continue }
-            foreach ($f in @((Join-Path $dir.FullName $h.File), (Join-Path $dir.FullName "Cover Art\$([IO.Path]::GetFileNameWithoutExtension($h.File)).png"))) {
+            if ($h.File.Contains('/')) {   # an MSU-1 hack's own folder: the game and its audio
+                $own = Join-Path $dir.FullName ($h.File.Split('/')[0])
+                if (Test-Path -LiteralPath $own -PathType Container) { foreach ($x in @(Get-ChildItem -LiteralPath $own -Recurse -File -Force)) { if ($games.Add($x.FullName)) { $delete.Add($x.FullName) } } }
+            }
+            foreach ($f in @((Join-Path $dir.FullName ($h.File -replace '/', '\')), (Join-Path $dir.FullName "Cover Art\$([IO.Path]::GetFileNameWithoutExtension($h.File)).png"))) {
                 if ((Test-Path -LiteralPath $f -PathType Leaf) -and $games.Add($f)) { $delete.Add($f) }
             }
         }

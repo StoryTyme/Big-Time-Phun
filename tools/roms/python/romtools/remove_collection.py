@@ -90,6 +90,11 @@ def run(a):
                 add(os.path.join(d, sub, 'Cover Art', n + '.png'))   # the arcade's: Arcade/<emulator>/Cover Art
         # the ROM hacks add-hacks patched into the folder (listed in its _hacks.csv), and their cover art
         for f in hacks_in(d):
+            if '/' in f:   # an MSU-1 hack's own folder: the game and its audio
+                top = os.path.join(d, f.split('/')[0])
+                for r, _, fs in os.walk(top):
+                    for x in fs:
+                        add(os.path.join(r, x))
             add(os.path.join(d, f))
             add(os.path.join(d, 'Cover Art', os.path.splitext(f)[0] + '.png'))
         for f in OUR_FILES + [f for f in os.listdir(d) if re.match(r'_export picks \(.+\)\.csv$', f, re.I)]:   # each device's picks too

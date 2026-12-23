@@ -7,6 +7,20 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.5.0 (2026-12-22)
+
+- ROM hacks for **disc games**: PlayStation, PS2, PSP, Saturn, Dreamcast and TurboGrafx-CD games kept
+  as zips are patched (PPF, xdelta, IPS, UPS, BPS...), file to file so big discs need no big memory.
+  The hack is a new zip beside its base, its files and the names in its `.cue` / `.gdi` / `.m3u`
+  renamed after the hack; a hack with a patch per disc becomes one zip. The base is found by the
+  patch's own checks, the file name xdelta keeps, or the checksums and Redump names in the readme.
+- **RUP** (NINJA 2.0) patches, found and checked by their MD5s, and **bsdiff** patches (unchecked: their
+  base comes from the readme or your choice).
+- **MSU-1** hacks: an SNES hack whose `.pcm` music is beside its patch gets its own folder,
+  `SNES\<hack>\`, with the game unzipped and the `.msu` and `.pcm` files named like it. Wipe and an
+  export with no hacks handle these folders.
+- RetroArch soft-patching is not used: hacks are always patched copies, so they work everywhere.
+
 ## 1.4.0 (2026-12-22)
 
 - ROM hacks: **xdelta** patches (`.xdelta`, `.vcdiff`), including the LZMA compression xdelta3 uses by

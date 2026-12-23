@@ -38,7 +38,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
-| `Add-RomHacks.ps1` | `add-hacks` | Patches your own copies of games with ROM hacks (`.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, loose or in a `.zip`/`.7z`/`.rar`) and puts each in its system's folder, named after the hack. Finds the game each hack was made for by itself. See [Adding ROM hacks](#adding-rom-hacks). |
+| `Add-RomHacks.ps1` | `add-hacks` | Patches your own copies of games with ROM hacks (`.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup`, `.bdf`, loose or in a `.zip`/`.7z`/`.rar`), cartridge and disc games alike, and puts each in its system's folder, named after the hack. Finds the game each hack was made for by itself. See [Adding ROM hacks](#adding-rom-hacks). |
 | `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
@@ -917,50 +917,68 @@ hack whose game wasn't found. **Add ticked** adds them.
 
 - **Formats**: IPS (and IPS32, and EBP, which is IPS with notes), UPS, BPS,
   xdelta (including the LZMA compression xdelta3 uses by default), APS (the
-  Game Boy Advance and Nintendo 64 kinds) and PPF (1.0, 2.0 and 3.0): between
-  them nearly every hack on the usual hack sites. Nothing else to install.
-  xdelta patches made with DJW compression (`-S djw`, rare), RUP and bsdiff
-  patches are listed as *not supported yet*. Cartridge systems only: PPF and
-  xdelta patches for disc games (PlayStation...) are not applied yet.
+  Game Boy Advance and Nintendo 64 kinds), PPF (1.0, 2.0 and 3.0), RUP
+  (NINJA 2.0) and bsdiff: between them nearly every hack on the usual hack
+  sites. Nothing else to install. xdelta patches made with DJW compression
+  (`-S djw`, rare) are listed as *not supported yet*.
+- **Disc games** (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD) are
+  patched from the zips the disc build keeps: the hack becomes a new zip beside
+  its base, holding the patched track and the disc's other files, all renamed
+  after the hack (the names inside its `.cue`, `.gdi` and `.m3u` too, so an
+  export that unpacks it doesn't clash with the base). A hack with one patch
+  per disc (`Disc 1.ppf`, `Disc 2.ppf`...) becomes one zip. The disc is patched
+  when it is added, from file to file, so a 4 GB PS2 game needs no 4 GB of
+  memory (PPF, IPS and xdelta; the other formats up to 1 GB a track). Games
+  kept as `.chd` or `.cso` can't be patched: rebuild that system with zips
+  to patch them.
+- **MSU-1 hacks** (SNES hacks with CD-quality music): when the `.pcm` tracks
+  (and a `.msu` file) are beside the patch, or in a folder next to it, the hack
+  gets its own folder, `SNES\<hack>\`, holding the game unzipped (the emulator
+  looks for the music beside it), `<hack>.msu` (an empty one when the download
+  has none) and `<hack>-1.pcm`, `<hack>-2.pcm`... A music pack downloaded
+  separately: put its `.pcm` files beside the patch before adding it.
 - **Finding the base**, in your collection first, then your acquired folders,
   then your game sets:
   - UPS and BPS patches hold the checksum of the game they were made for.
   - APS patches for the GBA hold its size and a checksum of every part they
     change; N64 ones its cartridge id and header checksum; PPF 2.0 and 3.0 a
     piece of the game (and 2.0 its size). Each is matched against your games.
+  - RUP patches hold the MD5 of the game they were made for.
   - xdelta patches usually hold the name of the file they were made from
-    (often its No-Intro name), which is looked up.
-  - Otherwise (IPS, PPF 1.0, the rest), a checksum or a No-Intro name in the
-    hack's readme.
+    (often its No-Intro or Redump name), which is looked up.
+  - Otherwise (IPS, PPF 1.0, bsdiff, the rest), a checksum or a No-Intro or
+    Redump name in the hack's readme.
 
   Failing that, choose it (`-Base`/`--base`: a file, or a game's name in your
-  collection). SNES copier headers, NES iNES headers and N64 byte orders are
+  collection; for a disc game, its zip). SNES copier headers, NES iNES headers and N64 byte orders are
   added, taken off or changed as the patch needs.
 - **Checked**: a hack is only added when the base (and, for most formats, the
-  result) matches the checksums in the patch. IPS, PPF 1.0 and xdelta patches
-  made without checksums (`-n`) can't be checked, so play such a hack once to
-  be sure (the window and the log say so).
+  result) matches the checksums in the patch. IPS, PPF 1.0, bsdiff and xdelta
+  patches made without checksums (`-n`) can't be checked, so play such a hack
+  once to be sure (the window and the log say so).
 - **Names**: `<hack title> (v<version>) (Hack)`, such as
   `Rex Run Plus (v1.1) (Hack).zip`. The title comes from the patch's notes, its
   readme (`Title:`, `Hack name:`, `Version:`) or its file name; change it with
   `-Title`/`-HackVersion` or in the window.
 - **Where they go**: into the system folder itself, next to the games (the
   build's own fan hacks stay in `Hacks`). `_hacks.csv` in that folder lists
-  each one with its base, patch and checksums. A second copy of the same hack
+  each one with its base, patch and checksums (an MSU-1 hack as
+  `<hack>/<hack>.sfc`). A second copy of the same hack
   (the same patch in another archive) is added once. Running it again skips
   hacks already added (`-Replace`/`--replace` makes them again).
 - **The rest of the tools know them**: cover art gives a hack its base game's
-  picture, an export with **no hacks** leaves them out, and a wipe removes them.
+  picture, an export with **no hacks** leaves them out (MSU-1 folders too), and
+  a wipe removes them.
   RetroArch gets them as ordinary games (patched copies, not soft-patching), so
   they work in every core and on every device.
 
 | Option (PowerShell / Python) | What it does |
 |---|---|
 | `-Plan` / `--plan` | Show what would be done and write the plan (`reports\hacks-plan.csv`). Change nothing. |
-| `-Base` / `--base` | The game the hack is for: a file (ROM or zip), or a game's name in your collection. For one patch. |
+| `-Base` / `--base` | The game the hack is for: a file (ROM or zip; for a disc game its zip, or `zip|entry` for one of its tracks), or a game's name in your collection. For one patch. |
 | `-System` / `--system` | The base's system, when `-Base` is a file outside your collection that the databases don't know. |
 | `-Title`, `-HackVersion` / `--title`, `--hack-version` | The hack's title and version. For one patch. |
-| `-NoZip` / `--no-zip` | Write the patched game as it is instead of zipping it. |
+| `-NoZip` / `--no-zip` | Write the patched game as it is instead of zipping it (cartridge games; disc games are always zipped). |
 | `-Replace` / `--replace` | Make a hack again when it is already in the collection. |
 | `-ApplyPlan <file>` / `--apply-plan` | Add the ticked rows (`Use` = 1) of a plan file, with their titles and bases (what the window does). |
 | plus | `-Target`, `-AcquiredPath`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`. |

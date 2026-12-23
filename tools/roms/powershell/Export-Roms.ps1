@@ -710,10 +710,17 @@ foreach ($sys in $Layout) {
     # (-NoHacks: also the ROM hacks Add-RomHacks.ps1 patched into the system folder itself, listed in its _hacks.csv)
     $patched = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
     $hackList = Join-Path $srcDir '_hacks.csv'
-    if ($NoHacks -and (Test-Path -LiteralPath $hackList)) { foreach ($h in @(Import-Csv -LiteralPath $hackList)) { if ($h.File) { [void]$patched.Add((Join-Path $srcDir $h.File)) } } }
+    $ownDirs = New-Object System.Collections.Generic.List[string]   # (and MSU-1 hacks' own folders)
+    if ($NoHacks -and (Test-Path -LiteralPath $hackList)) {
+        foreach ($h in @(Import-Csv -LiteralPath $hackList)) {
+            if (-not $h.File) { continue }
+            if ($h.File.Contains('/')) { $ownDirs.Add((Join-Path $srcDir ($h.File.Split('/')[0])) + '\') } else { [void]$patched.Add((Join-Path $srcDir $h.File)) }
+        }
+    }
     $files = @(Get-ChildItem -LiteralPath $srcDir -Recurse -File | Where-Object {
+        $fn = $_.FullName
         $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' -and
-        -not ($NoHacks -and ($_.FullName -like "$srcDir\Hacks\*" -or $patched.Contains($_.FullName))) })
+        -not ($NoHacks -and ($_.FullName -like "$srcDir\Hacks\*" -or $patched.Contains($_.FullName) -or @($ownDirs | Where-Object { $fn.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count)) })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
     $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir $DeviceProfile }
     if ($null -ne $picks) {

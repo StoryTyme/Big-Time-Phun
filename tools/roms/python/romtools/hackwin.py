@@ -8,8 +8,10 @@ from .hacks import PLAN_COLUMNS
 HELP = ("Each patch and the game it was made for (its base). A ticked hack is patched onto a copy of its base (your files are "
         "never changed) and put in that system's folder, named after the hack. Double-click a title or version to change it. "
         "A hack that needs a game you don't have, or an IPS patch whose base is unknown, can be given one: select it and press "
-        "Choose base ROM. Most patches are checked against their base; the status says when one can't be (IPS, and some xdelta "
-        "and PPF patches), so check those games play.")
+        "Choose base ROM (for a disc game, its zip in your collection). Most patches are checked against their base; the status "
+        "says when one can't be (IPS, bsdiff, and some xdelta and PPF patches), so check those games play. Disc games are patched "
+        "when added, into a new zip beside the base. An SNES hack with MSU-1 audio beside its patch goes in its own folder with "
+        "its .msu and .pcm files.")
 
 
 def tickable(r):
@@ -24,7 +26,7 @@ class HackWindow:
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.rows = [dict(r) for r in C.read_csv(plan_file)] if os.path.exists(plan_file) else []
         if not self.rows:
-            app.message('No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .aps or .ppf files, often inside a .zip or .7z.', 'ROM hacks')
+            app.message('No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .ppf, .aps, .rup or .bdf files, often inside a .zip or .7z.', 'ROM hacks')
             return
         self.added = False
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
@@ -195,8 +197,10 @@ class HackWindow:
             return
         f = os.path.normpath(f)
         r.update(Base=f, BaseName=os.path.splitext(os.path.basename(f))[0], Form='', Use='1',
-                 Status='base you chose: ' + ('checked against the patch when added' if r.get('Format') in ('UPS', 'BPS') else
-                                              'IPS patches hold no checksums, so check the game plays'))
+                 Status='base you chose: ' + ('checked against the patch when added' if r.get('Format') in ('UPS', 'BPS', 'RUP', 'APS', 'APS-N64') else
+                                              f"{r.get('Format') or 'IPS'} patches hold no checksums, so check the game plays"
+                                              if r.get('Format') in ('IPS', 'IPS32', 'bsdiff', '') else
+                                              'checked against the patch when added, if the patch holds a checksum'))
         self.fill()
 
     # ------------------------------------------------------------------ done

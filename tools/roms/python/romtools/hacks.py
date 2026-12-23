@@ -1,15 +1,21 @@
 """add-hacks: patches your own copies of games with ROM hacks and adds them to your collection
 (the Python port of Add-RomHacks.ps1).
 
-Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf), an archive holding patches (.zip, .7z, .rar) or a folder of
+Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf, .rup, .bdf), an archive holding patches (.zip, .7z, .rar) or a folder of
 them. For each patch it finds the game the hack was made for (its base) in your collection, your
 acquired-games folders or your game sets, patches a copy (your files are never changed), checks the
 result when the patch holds checksums, and puts it in that system's folder, named after the hack:
 "<hack title> (v<version>) (Hack)". Each system folder's '_hacks.csv' lists the hacks added to it.
 
 Formats: IPS (with IPS32 and EBP), UPS, BPS, xdelta (with xdelta3's LZMA compression), APS (GBA and
-N64) and PPF. RUP and bsdiff patches, and xdelta patches compressed with DJW, are recognised and
-listed, but not applied yet. Cartridge systems only.
+N64), PPF, RUP (NINJA 2) and bsdiff. xdelta patches compressed with DJW are listed, not applied.
+
+Disc games (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD) are patched from the zips the
+disc build keeps: the hack is a new zip beside its base, with the patched track and the rest of the
+disc's files renamed after the hack. Games kept as .chd or .cso can't be patched.
+
+An SNES hack with MSU-1 audio (.pcm tracks, and a .msu file, beside its patch) goes in its own folder,
+SNES\\<hack>\\, with the game unzipped and the audio files named like it.
 
   --plan                 only show what would be done (and write the plan file the window reads)
   --apply-plan <file>    do what a plan file says (the window writes one after you tick and edit)
@@ -27,11 +33,12 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import clean_discs as D
 from . import clean_roms as R
 from .common import I, say, warn
 
-SUPPORTED = ('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF')
-LATER = {'RUP': 'RUP (NINJA)', 'bsdiff': 'bsdiff'}
+SUPPORTED = ('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF', 'RUP', 'bsdiff')
+LATER = {}
 PATCH_EXT = re.compile(r'\.(ips|ips32|ebp|ups|bps|xdelta|vcdiff|xd|delta|ppf|aps|rup|bdf|bsdiff)$', I)
 README_EXT = re.compile(r'\.(txt|nfo|md|diz)$', I)
 ARCHIVE_EXT = re.compile(r'\.(zip|7z|rar)$', I)
@@ -40,6 +47,11 @@ HACK_COLUMNS = ['File', 'Title', 'Version', 'Base', 'BaseCrc', 'Patch', 'Format'
 PLAN_COLUMNS = ['Id', 'Use', 'Title', 'Version', 'System', 'Base', 'BaseName', 'Form', 'Format', 'Status', 'Output', 'Patch', 'PatchFile', 'Readme']
 SYSTEMS = {s['Name']: s for s in R.SYSTEMS}
 MAX_PATCH = 128 * 1024 * 1024
+DISCS = {s['Name']: s for s in D.SYSTEMS}
+DISC_EXT = re.compile(r'\.(bin|iso|img)$', I)
+DISC_MEM = 1 << 30          # bigger disc files are patched only by the formats that can go file to file
+STREAMED = ('PPF', 'IPS', 'IPS32', 'xdelta')
+MSU_EXT = re.compile(r'\.(msu|pcm)$', I)
 
 
 class PatchError(Exception):
@@ -303,6 +315,15 @@ def vcdiff_info(d):
 
 
 def apply_vcdiff(src, d):
+    out = bytearray()
+    vcdiff_run(lambda p, n: src[p:p + n], len(src), d, out.extend, lambda p, n: bytes(out[p:p + n]))
+    return bytes(out)
+
+
+def vcdiff_run(read_src, src_len, d, emit, read_out):
+    """Decodes an xdelta patch window by window: read_src(pos, n) gives the base's bytes, emit(bytes) takes each
+    window's output (checked against its Adler-32 first) and read_out(pos, n) reads back what was written (so a disc
+    can be patched from file to file)."""
     import lzma
     h, p = _vc_header(d)
     sec = h['Secondary']
@@ -327,20 +348,21 @@ def apply_vcdiff(src, d):
             raise PatchError('the patch is damaged (a compressed part is the wrong size)')
         return out
 
-    out = bytearray()
+    written = 0
     for w in _vc_windows(d, p):
         if w['Delta'] & ~7:
             raise PatchError('the patch is damaged (unknown window flags)')
         if w['Ind'] & 1:
-            if w['SrcPos'] + w['SrcLen'] > len(src):
+            if w['SrcPos'] + w['SrcLen'] > src_len:
                 raise PatchError('this is not the game the patch was made for (it is too small)')
-            seg = src[w['SrcPos']:w['SrcPos'] + w['SrcLen']]
+            seg = read_src(w['SrcPos'], w['SrcLen'])
         elif w['Ind'] & 2:
-            seg = bytes(out[w['SrcPos']:w['SrcPos'] + w['SrcLen']])
+            seg = read_out(w['SrcPos'], w['SrcLen'])
         else:
             seg = b''
         data, inst, addr = section(w, 'Data', 1), section(w, 'Inst', 2), section(w, 'Addr', 4)
-        slen, start = len(seg), len(out)
+        slen = len(seg)
+        win = bytearray()
         dp = ip = ap = 0
         near, nxt, same = [0] * 4, 0, [0] * 768
         while ip < len(inst):
@@ -352,13 +374,13 @@ def apply_vcdiff(src, d):
                 if size == 0:
                     size, ip = _vc_int(inst, ip)
                 if typ == 1:     # ADD
-                    out += data[dp:dp + size]
+                    win += data[dp:dp + size]
                     dp += size
                 elif typ == 2:   # RUN
-                    out += data[dp:dp + 1] * size
+                    win += data[dp:dp + 1] * size
                     dp += 1
                 else:            # COPY
-                    here = slen + len(out) - start
+                    here = slen + len(win)
                     if mode == 0:
                         a, ap = _vc_int(addr, ap)
                     elif mode == 1:
@@ -374,16 +396,20 @@ def apply_vcdiff(src, d):
                     nxt = (nxt + 1) % 4
                     same[a % 768] = a
                     if a + size <= slen:
-                        out += seg[a:a + size]
+                        win += seg[a:a + size]
+                    elif a >= slen and a + size <= here:
+                        win += win[a - slen:a - slen + size]
                     else:
                         for i in range(size):   # from the window being written: may overlap what it writes
                             x = a + i
-                            out.append(seg[x] if x < slen else out[start + x - slen])
-        if len(out) - start != w['TgtLen']:
+                            win.append(seg[x] if x < slen else win[x - slen])
+        if len(win) != w['TgtLen']:
             raise PatchError('the patch is damaged (a window is the wrong size)')
-        if w['Adler'] is not None and (zlib.adler32(bytes(out[start:])) & 0xFFFFFFFF) != w['Adler']:
+        if w['Adler'] is not None and (zlib.adler32(bytes(win)) & 0xFFFFFFFF) != w['Adler']:
             raise PatchError('this is not the game the patch was made for (checksum)')
-    return bytes(out)
+        emit(bytes(win))
+        written += len(win)
+    return written
 
 
 # ------------------------------------------------------------------ APS: Game Boy Advance ("APS1") and Nintendo 64 ("APS10")
@@ -530,6 +556,167 @@ def apply_ppf(src, d):
     return bytes(out)
 
 
+# ------------------------------------------------------------------ RUP (NINJA 2.0)
+def _rup_num(d, p):
+    """A RUP number: a byte saying how many bytes follow, then those bytes, little-endian."""
+    if p >= len(d):
+        raise PatchError('the patch ends too early (damaged?)')
+    n = d[p]
+    if p + 1 + n > len(d):
+        raise PatchError('the patch ends too early (damaged?)')
+    return int.from_bytes(d[p + 1:p + 1 + n], 'little'), p + 1 + n
+
+
+def _rup_text(b):
+    b = b.split(b'\0')[0]
+    for enc in ('utf-8', 'cp1252'):
+        try:
+            return b.decode(enc).strip()
+        except UnicodeDecodeError:
+            continue
+    return ''
+
+
+def rup_info(d):
+    """A RUP patch: its title, version and author, and each file it patches (sizes, MD5s before and after, XOR records)."""
+    if len(d) < 0x801 or not d.startswith(b'NINJA2'):
+        raise PatchError('the patch is damaged (not a RUP header)')
+    info = {'Author': _rup_text(d[0x07:0x5B]), 'Version': _rup_text(d[0x5B:0x66]), 'Title': _rup_text(d[0x66:0x166]), 'Files': []}
+    p, cur = 0x800, None
+    while True:
+        if p >= len(d):
+            raise PatchError('the patch ends too early (damaged?)')
+        cmd = d[p]
+        p += 1
+        if cmd == 0:
+            break
+        if cmd == 1:
+            n, p = _rup_num(d, p)
+            name = _rup_text(d[p:p + n])
+            p += n
+            if p + 1 > len(d):
+                raise PatchError('the patch ends too early (damaged?)')
+            p += 1   # the ROM type (not needed: RUP patches whole files)
+            ss, p = _rup_num(d, p)
+            ts, p = _rup_num(d, p)
+            if p + 32 > len(d):
+                raise PatchError('the patch ends too early (damaged?)')
+            cur = {'Name': name, 'SrcSize': ss, 'DstSize': ts, 'SrcMd5': d[p:p + 16].hex(), 'DstMd5': d[p + 16:p + 32].hex(), 'Mode': '',
+                   'Overflow': b'', 'Records': []}
+            p += 32
+            if ss != ts:
+                cur['Mode'] = chr(d[p]) if p < len(d) else ''
+                p += 1
+                if cur['Mode'] not in ('A', 'M'):
+                    raise PatchError('the patch is damaged (unknown RUP overflow mode)')
+                n, p = _rup_num(d, p)
+                cur['Overflow'] = d[p:p + n]
+                p += n
+            info['Files'].append(cur)
+        elif cmd == 2:
+            if cur is None:
+                raise PatchError('the patch is damaged (a RUP record before any file)')
+            off, p = _rup_num(d, p)
+            n, p = _rup_num(d, p)
+            if p + n > len(d):
+                raise PatchError('the patch ends too early (damaged?)')
+            cur['Records'].append((off, p, n))
+            p += n
+        else:
+            raise PatchError('the patch is damaged (unknown RUP command)')
+    if not info['Files']:
+        raise PatchError('the patch is damaged (it patches no file)')
+    info['SrcMd5s'] = {f['SrcMd5'] for f in info['Files']}
+    return info
+
+
+def _xor(a, b):
+    n = len(a)
+    return (int.from_bytes(a, 'little') ^ int.from_bytes(b, 'little')).to_bytes(n, 'little') if n else b''
+
+
+def apply_rup(src, d):
+    info = rup_info(d)
+    m = hashlib.md5(src).hexdigest()
+    f = next((f for f in info['Files'] if f['SrcMd5'] == m), None)
+    if not f:
+        if any(f['DstMd5'] == m for f in info['Files']):
+            raise PatchError('this game already has the hack (its checksum is the patched one)')
+        raise PatchError('this is not the game the patch was made for (checksum)')
+    n = f['DstSize']
+    out = bytearray(src[:n].ljust(n, b'\0'))
+    for off, p, ln in f['Records']:
+        ln = max(0, min(ln, n - off))
+        if ln:
+            old = src[off:off + ln].ljust(ln, b'\0')
+            out[off:off + ln] = _xor(old, d[p:p + ln])
+    if f['Mode'] == 'A':
+        a = f['SrcSize']
+        tail = bytes(x ^ 0xFF for x in f['Overflow'])[:max(0, n - a)]
+        out[a:a + len(tail)] = tail
+    out = bytes(out)
+    if hashlib.md5(out).hexdigest() != f['DstMd5']:
+        raise PatchError('the patched game is not what the patch says it should be (checksum)')
+    return out
+
+
+# ------------------------------------------------------------------ bsdiff (BSDIFF40)
+def _offtin(b):
+    v = int.from_bytes(b[:8], 'little') & ((1 << 63) - 1)
+    return -v if b[7] & 0x80 else v
+
+
+def bsdiff_info(d):
+    if len(d) < 32 or not d.startswith(b'BSDIFF40'):
+        raise PatchError('the patch is damaged (not a bsdiff header)')
+    cl, dl, n = _offtin(d[8:16]), _offtin(d[16:24]), _offtin(d[24:32])
+    if cl < 0 or dl < 0 or n < 0 or 32 + cl + dl > len(d):
+        raise PatchError('the patch is damaged (its sizes do not add up)')
+    return {'CtrlLen': cl, 'DiffLen': dl, 'DstSize': n}
+
+
+def _add_bytes(a, b):
+    """Byte-wise (a + b) mod 256, all at once."""
+    n = len(a)
+    if not n:
+        return b''
+    x, y = int.from_bytes(a, 'little'), int.from_bytes(b, 'little')
+    lo, hi = int.from_bytes(b'\x7f' * n, 'little'), int.from_bytes(b'\x80' * n, 'little')
+    return (((x & lo) + (y & lo)) ^ ((x ^ y) & hi)).to_bytes(n, 'little')
+
+
+def apply_bsdiff(src, d):
+    import bz2
+    info = bsdiff_info(d)
+    cl, dl, n = info['CtrlLen'], info['DiffLen'], info['DstSize']
+    try:
+        ctrl, diff, extra = bz2.decompress(d[32:32 + cl]), bz2.decompress(d[32 + cl:32 + cl + dl]), bz2.decompress(d[32 + cl + dl:])
+    except (OSError, ValueError) as e:
+        raise PatchError(f'the patch is damaged ({e})')
+    out = bytearray(n)
+    op = oldp = cp = dp = ep = 0
+    while op < n:
+        if cp + 24 > len(ctrl):
+            raise PatchError('the patch is damaged (it ends too early)')
+        x, y, z = _offtin(ctrl[cp:cp + 8]), _offtin(ctrl[cp + 8:cp + 16]), _offtin(ctrl[cp + 16:cp + 24])
+        cp += 24
+        if x < 0 or y < 0 or op + x > n or dp + x > len(diff):
+            raise PatchError('the patch is damaged (a step does not add up)')
+        lo, hi = max(oldp, 0), min(oldp + x, len(src))
+        old = (b'\0' * (lo - oldp) + src[lo:hi]).ljust(x, b'\0') if hi > lo else b'\0' * x
+        out[op:op + x] = _add_bytes(diff[dp:dp + x], old)
+        dp += x
+        op += x
+        oldp += x
+        if op + y > n or ep + y > len(extra):
+            raise PatchError('the patch is damaged (a step does not add up)')
+        out[op:op + y] = extra[ep:ep + y]
+        ep += y
+        op += y
+        oldp += z
+    return bytes(out)
+
+
 def apply_patch(fmt, src, d):
     if fmt in ('IPS', 'IPS32'):
         return apply_ips(src, d)
@@ -545,6 +732,10 @@ def apply_patch(fmt, src, d):
         return apply_aps_n64(src, d)
     if fmt == 'PPF':
         return apply_ppf(src, d)
+    if fmt == 'RUP':
+        return apply_rup(src, d)
+    if fmt == 'bsdiff':
+        return apply_bsdiff(src, d)
     raise PatchError(f'{fmt} patches are not supported yet')
 
 
@@ -641,17 +832,18 @@ def _text(path):
 
 
 def _unpack(archive, dest):
-    """Unpacks an archive's patches and text files (not the rest, which can be big: music packs...)."""
+    """Unpacks an archive's patches, text files and MSU-1 audio (.msu, .pcm), not the rest."""
     C.mkdir(dest)
     if archive.lower().endswith('.zip'):
         try:
             with zipfile.ZipFile(archive) as z:
                 for info in z.infolist():
                     n = info.filename
-                    if info.is_dir() or not (PATCH_EXT.search(n) or README_EXT.search(n) or re.search(r'(^|/)readme[^/]*$', n, I)):
+                    audio = bool(MSU_EXT.search(n))
+                    if info.is_dir() or not (PATCH_EXT.search(n) or README_EXT.search(n) or audio or re.search(r'(^|/)readme[^/]*$', n, I)):
                         continue
                     parts = [p for p in re.split(r'[\\/]', n) if p not in ('', '.', '..')]
-                    if not parts or info.file_size > MAX_PATCH:
+                    if not parts or (info.file_size > MAX_PATCH and not audio):
                         continue
                     to = os.path.join(dest, *parts)
                     C.mkdir(os.path.dirname(to))
@@ -666,7 +858,7 @@ def _unpack(archive, dest):
         warn(f'{archive}: 7-Zip is needed to read .7z and .rar archives (https://www.7-zip.org)')
         return False
     pats = ['-ir!*.' + e for e in ('ips', 'ips32', 'ebp', 'ups', 'bps', 'xdelta', 'vcdiff', 'xd', 'delta', 'ppf', 'aps', 'rup', 'bdf', 'bsdiff',
-                                   'txt', 'nfo', 'md', 'diz')] + ['-ir!readme*']
+                                   'txt', 'nfo', 'md', 'diz', 'msu', 'pcm')] + ['-ir!readme*']
     r = subprocess.run([tool, 'x', '-y', '-bso0', '-bsp0', f'-o{dest}', archive] + pats, capture_output=True,
                        creationflags=0x08000000 if C.IS_WINDOWS else 0)
     if r.returncode not in (0, 1):
@@ -798,6 +990,20 @@ def hack_title(item, text, notes=None, meta=''):
 
 
 # ------------------------------------------------------------------ finding the base
+_NAMED = re.compile(r'([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|France|Spain|Italy|Korea|Brazil|Asia|Australia)[^)\n]*\)'
+                    r'(?:\s*\([^)\n]*\))*)', I)
+
+
+def _names_in(text):
+    """Game names like "Super Mario World (USA)" in a readme, and each shorter by its first words ("Patch DIG (World)" -> "DIG (World)")."""
+    for m in _NAMED.finditer(text or ''):
+        name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '',
+                      m.group(1).strip(), flags=I)
+        name = re.sub(r'^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', name, flags=I).strip(' -')
+        words = name.split(' ')
+        yield [' '.join(words[i:]) for i in range(len(words))]
+
+
 def _hashes(text):
     t = text or ''
     crcs = {m.lower() for m in re.findall(r'crc[\s-]?(?:32)?[^0-9a-f\n]{0,12}([0-9a-f]{8})\b', t, I)}
@@ -812,6 +1018,8 @@ class Finder:
     def __init__(self):
         self.systems = [s for s in R.SYSTEMS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
         self._coll, self._acq, self._sets, self._dat = None, None, {}, None
+        self.disc_systems = [s for s in D.SYSTEMS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
+        self._discs, self._ddat = None, None
 
     @staticmethod
     def _entries(sysname, path, where, noi=''):
@@ -898,6 +1106,133 @@ class Finder:
                                     by[k] = e
             self._dat = by
         return self._dat
+
+    # ---- disc games: each a zip in the system folder holding its tracks (.bin / .iso), as the disc build keeps them
+    def discs(self):
+        """Every .bin / .iso / .img track in your disc collection's zips (by the zips' own lists: nothing is unpacked)."""
+        if self._discs is None:
+            self._discs = []
+            for s in self.disc_systems:
+                folder = os.path.join(C.CURATED_ROOT, s['Folder'])
+                ours = hack_files(folder)
+                for n in sorted(os.listdir(folder)):
+                    p = os.path.join(folder, n)
+                    if n.startswith('_') or n.lower() in ours or not n.lower().endswith('.zip') or not os.path.isfile(p):
+                        continue
+                    try:
+                        es = R.zip_entries(p)
+                    except (OSError, ValueError, IndexError):
+                        continue
+                    self._discs += [{'System': s['Name'], 'Path': p, 'Entry': i, 'Inner': R.leaf(name), 'Size': size, 'Crc': (crc or '').lower(),
+                                     'NoIntro': R.stem(n), 'Where': 'your collection', 'Disc': True}
+                                    for i, (name, size, crc) in enumerate(es) if DISC_EXT.search(name)]
+        return self._discs
+
+    def disc_dats(self):
+        """The Redump databases' tracks: by CRC32 / MD5 / SHA-1, 'name:<track file>' and 'game:<game>' (a list of its tracks)."""
+        if self._ddat is None:
+            by = {}
+            for s in self.disc_systems:
+                f = C.find_dat(s['Dat'])
+                if not f:
+                    continue
+                try:
+                    root = C.parse_dat(f)
+                except Exception as e:
+                    warn(f'Could not read database {f}: {e}')
+                    continue
+                for g in root.findall('game'):
+                    game = g.get('name', '')
+                    for rom in g.findall('rom'):
+                        e = {'System': s['Name'], 'Game': game, 'Name': rom.get('name', ''), 'Crc': (rom.get('crc') or '').lower(),
+                             'Size': int(rom.get('size') or 0)}
+                        if not DISC_EXT.search(e['Name']):
+                            continue
+                        for k in [(rom.get(x) or '').lower() for x in ('crc', 'md5', 'sha1')] + ['name:' + e['Name'].lower()]:
+                            if k and k not in by:
+                                by[k] = e
+                        by.setdefault('game:' + game.lower(), []).append(e)
+            self._ddat = by
+        return self._ddat
+
+    def find_disc(self, fmt, info, text):
+        """A disc track to patch: by the checksum in the patch, the readme's checksums or Redump names, the file name an xdelta
+        patch keeps, or the PPF patch's own check. (candidate, Redump track, how, status when none)."""
+        if not self.disc_systems:
+            return None, None, '', ''
+        by_crc = {}
+        for c in self.discs():
+            if c['Crc']:
+                by_crc.setdefault(c['Crc'], c)
+        named, named_how = None, ''
+        test = (lambda c: ppf_test(info, self.read_head(c, info['BlockAt'] + 1024), head=True)) if fmt == 'PPF' and info.get('Block') is not None else None
+
+        def ours(e):
+            return by_crc.get(e['Crc']) if e and e['Crc'] else None
+
+        if fmt in ('UPS', 'BPS'):
+            k = format(info['SrcCrc'], '08x')
+            c = by_crc.get(k)
+            if c and c['Size'] == info['SrcSize']:
+                return c, self.disc_dats().get(k), 'the checksum in the patch', ''
+            named, named_how = self.disc_dats().get(k), 'the checksum in the patch'
+        if fmt == 'RUP':
+            for f in info['Files']:
+                e = self.disc_dats().get(f['SrcMd5'])
+                if ours(e):
+                    return ours(e), e, 'the checksum in the patch', ''
+                named, named_how = named or e, named_how or ('the checksum in the patch' if e else '')
+        crcs, md5s, sha1s = _hashes(text)
+        for h in sorted(crcs):
+            if h in by_crc:
+                return by_crc[h], self.disc_dats().get(h), 'the checksum in its readme', ''
+        if crcs or md5s or sha1s:
+            for h in sorted(md5s) + sorted(sha1s) + sorted(crcs):
+                e = self.disc_dats().get(h)
+                if ours(e):
+                    return ours(e), e, 'the checksum in its readme', ''
+                if e and not named:
+                    named, named_how = e, 'the checksum in its readme'
+        for tries in _names_in(text):
+            tracks = next((self.disc_dats()['game:' + n.lower()] for n in tries if 'game:' + n.lower() in self.disc_dats()), None)
+            if not tracks:
+                continue
+            have = [(t, ours(t)) for t in tracks if ours(t)]
+            if test:
+                have = [x for x in have if test(x[1])]
+            if have:
+                t, c = max(have, key=lambda x: x[0]['Size'])   # the data track, the one patches change
+                return c, t, 'the game named in its readme', ''
+            if not named:
+                named, named_how = max(tracks, key=lambda t: t['Size']), 'the game named in its readme'
+        if fmt == 'xdelta' and info.get('SrcName'):
+            n = info['SrcName'].lower()
+            e = self.disc_dats().get('name:' + n)
+            c = ours(e) or next((c for c in self.discs() if c['Inner'].lower() == n), None)
+            if c:
+                return c, e or self.disc_dats().get(c['Crc']), 'the file name in the patch', ''
+            if e and not named:
+                named, named_how = e, 'the file name in the patch'
+        if test:
+            size = info.get('SrcSize')
+            for c in self.discs():
+                if size and c['Size'] != size:
+                    continue
+                try:
+                    if test(c):
+                        return c, self.disc_dats().get(c['Crc']), 'the check in the patch', ''
+                except (OSError, zipfile.BadZipFile, KeyError, IndexError):
+                    continue
+        if named:
+            return None, named, named_how, (f"needs {named['Game']} (named by {named_how}; not in your disc collection as a .bin or .iso in a zip: "
+                                            'games kept as .chd or .cso can\'t be patched)')
+        return None, None, '', ''
+
+    @staticmethod
+    def extract(c, to):
+        """Unpacks one track of a disc zip to a file (a disc can be bigger than memory)."""
+        with zipfile.ZipFile(c['Path']) as z, z.open(z.infolist()[c['Entry']]) as fi, open(to, 'wb') as fo:
+            shutil.copyfileobj(fi, fo, 1 << 20)
 
     @staticmethod
     def read(c):
@@ -1008,6 +1343,25 @@ class Finder:
             return hit + (dat,)
         return None, None, None, dat
 
+    def find_md5(self, files):
+        """A base for a RUP patch, by the MD5 and size of a file it patches: (candidate, form, data, dat entry) or (None, None, None, dat entry)."""
+        dat = None
+        for f in files:
+            want = {'md5': {f['SrcMd5']}}
+            hit = self.match(self.collection(), want, f['SrcSize']) or self.match(self.acquired(), want, f['SrcSize'])
+            dat = dat or self.dats().get(f['SrcMd5'])
+            if not hit:
+                e = self.dats().get(f['SrcMd5'])
+                systems = [e['System']] if e else sorted({x['System'] for k, x in self.dats().items()
+                                                          if not k.startswith('name:') and x['Size'] in self.sizes(f['SrcSize'])})
+                for sysname in systems:
+                    hit = self.match(self.sets(sysname), want, f['SrcSize'])
+                    if hit:
+                        break
+            if hit:
+                return hit + (self.dats().get(f['SrcMd5']),)
+        return None, None, None, dat
+
     def find_readme(self, text):
         """A base from a readme's checksums or No-Intro names: (candidate, form or '', data, dat entry, how)."""
         crcs, md5s, sha1s = _hashes(text)
@@ -1029,13 +1383,9 @@ class Finder:
                     return None, '', None, e, 'the checksum in its readme'
         # names like "Super Mario World (USA)" in the readme
         dats = None
-        for m in re.finditer(r'([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|France|Spain|Italy|Korea|Brazil|Asia|Australia)[^)\n]*\)'
-                             r'(?:\s*\([^)\n]*\))*)', text or '', I):
-            name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt)$', '', m.group(1).strip(), flags=I)
-            name = re.sub(r'^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', name, flags=I).strip(' -')
+        for tries in _names_in(text):
             dats = dats or self.dats()
-            words = name.split(' ')
-            e = next((dats['name:' + ' '.join(words[i:]).lower()] for i in range(len(words)) if 'name:' + ' '.join(words[i:]).lower() in dats), None)
+            e = next((dats['name:' + n.lower()] for n in tries if 'name:' + n.lower() in dats), None)
             if e:
                 c = self.by_name(e['System'], e['Name'])
                 if c:
@@ -1094,6 +1444,11 @@ def read_patch(path):
         info.update(ppf_info(d))
         if info['Block'] is not None:
             info['Test'] = lambda x, i=info: ppf_test(i, x)
+    elif fmt == 'RUP':
+        info.update(rup_info(d))
+        info['Notes'] = {'title': info['Title']} if info['Title'] else None
+    elif fmt == 'bsdiff':
+        info.update(bsdiff_info(d))
     return info
 
 
@@ -1132,9 +1487,10 @@ def find_base(fmt, info, text, finder):
     elif fmt == 'APS-N64':
         st = (f"needs the Nintendo 64 game it was made for (cartridge {info['CartId'].decode('latin-1')}), which none of your folders has "
               '(choose its base)' if info['N64'] else 'choose its base: this APS patch names no game')
+    elif fmt == 'bsdiff':
+        st = 'choose its base: a bsdiff patch holds no checksums and its readme names no game this tool knows'
     else:
-        st = ('choose its base: this PPF patch names no game this tool can find (PPF is mostly for disc games, which this tool does not '
-              'patch yet)')
+        st = 'choose its base: this PPF patch names no game this tool can find in your games'
     return None, '', None, None, '', st
 
 
@@ -1158,6 +1514,8 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
     fmt = info['Format']
     row['Format'] = fmt
     t, v = hack_title(item, text, info.get('Notes'), info.get('Meta', ''))
+    if fmt == 'RUP' and not v and info.get('Version'):
+        v = re.sub(r'^v(er(sion)?)?\.?\s*', '', info['Version'], flags=I)
     row['Title'], row['Version'] = title or t, (version if version is not None else v)
     if fmt not in SUPPORTED:
         row['Status'] = f'not supported yet: {LATER.get(fmt, fmt)} patch'
@@ -1169,6 +1527,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
 
     # the base
     cand, form, data, dat, how = None, '', None, None, ''
+    miss = None   # (system, base name, status) when no cartridge game is it
     if base:
         try:
             cand = base_candidate(base, system, finder)
@@ -1178,6 +1537,8 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         if not cand:
             row['Status'] = f'base not usable: {base}'
             return row
+        if cand.get('Disc'):
+            return plan_disc(row, cand, None, 'the base you chose', info)
         data = finder.read(cand)
         form = form_wanted
         how = 'the base you chose'
@@ -1185,27 +1546,38 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         cand, form, data, dat = finder.find_crc(info['SrcCrc'], info['SrcSize'])
         how = 'the checksum in the patch'
         if not cand:
-            row['System'] = dat['System'] if dat else ''
-            row['BaseName'] = dat['Name'] if dat else ''
-            row['Status'] = (f"needs {dat['Name']} (not in your collection, acquired folders or sets)" if dat else
-                             f"needs the game it was made for: a {info['SrcSize']:,}-byte ROM with CRC32 {info['SrcCrc']:08X}, which none of your "
-                             "folders has (choose its base)")
-            return row
+            miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
+                    f"needs {dat['Name']} (not in your collection, acquired folders or sets)" if dat else
+                    f"needs the game it was made for: a {info['SrcSize']:,}-byte ROM with CRC32 {info['SrcCrc']:08X}, which none of your "
+                    "folders has (choose its base)")
+    elif fmt == 'RUP':
+        cand, form, data, dat = finder.find_md5(info['Files'])
+        how = 'the checksum in the patch'
+        if not cand:
+            f = info['Files'][0]
+            miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
+                    f"needs {dat['Name']} (not in your collection, acquired folders or sets)" if dat else
+                    f"needs the game it was made for: a {f['SrcSize']:,}-byte ROM with MD5 {f['SrcMd5']}, which none of your "
+                    "folders has (choose its base)")
     elif fmt not in ('IPS', 'IPS32'):
         cand, form, data, dat, how, st = find_base(fmt, info, text, finder)
         if not cand:
-            row['System'] = dat['System'] if dat else ''
-            row['BaseName'] = dat['Name'] if dat else ''
-            row['Status'] = st
-            return row
+            miss = (dat['System'] if dat else '', dat['Name'] if dat else '', st)
     else:
         cand, form, data, dat, how = finder.find_readme(text)
         if not cand:
-            row['System'] = dat['System'] if dat else ''
-            row['BaseName'] = dat['Name'] if dat else ''
-            row['Status'] = (f"needs {dat['Name']} (named by {how}; not in your collection, acquired folders or sets)" if dat else
-                             'choose its base: an IPS patch holds no checksums and its readme names no game this tool knows')
-            return row
+            miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
+                    f"needs {dat['Name']} (named by {how}; not in your collection, acquired folders or sets)" if dat else
+                    'choose its base: an IPS patch holds no checksums and its readme names no game this tool knows')
+    if miss:
+        # not a cartridge game you have: a disc game?
+        dc, de, dhow, dst = finder.find_disc(fmt, info, text) if fmt not in ('APS', 'APS-N64') else (None, None, '', '')
+        if dc:
+            return plan_disc(row, dc, de, dhow, info)
+        if de and not miss[1]:
+            miss = (de['System'], de['Game'], dst)
+        row['System'], row['BaseName'], row['Status'] = miss
+        return row
     sysname = cand['System']
     row['System'] = sysname
     row['Base'] = cand['Path'] + (f"|{cand['Entry']}" if cand['Entry'] is not None else '')
@@ -1215,12 +1587,17 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
     # apply
     fs = n64_forms(data) if kind == 'n64' and fmt == 'APS-N64' else forms(kind, data)
     test = info.get('Test')
-    checked = fmt in ('UPS', 'BPS') or test is not None or (fmt == 'xdelta' and info.get('Checked'))
+    checked = fmt in ('UPS', 'BPS', 'RUP') or test is not None or (fmt == 'xdelta' and info.get('Checked'))
     wrong = f"{row['BaseName']} is not the game the patch was made for (checksum)"
     out = None
     try:
         if fmt in ('UPS', 'BPS'):
             pick = [(f, d) for f, d in fs if len(d) == info['SrcSize'] and crc32(d) == info['SrcCrc']]
+            if not pick:
+                raise PatchError(wrong)
+            form, fd = pick[0]
+        elif fmt == 'RUP':
+            pick = sorted([(f, d) for f, d in fs if hashlib.md5(d).hexdigest() in info['SrcMd5s']], key=lambda x: x[0] != form_wanted)
             if not pick:
                 raise PatchError(wrong)
             form, fd = pick[0]
@@ -1257,6 +1634,11 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         row['Note'] = 'the patched game has no valid SNES header: check the base and header (see the readme)'
     row['Output'] = out_name(row['Title'], row['Version']) + ext
     row['Form'] = form
+    msu = msu_files(item) if kind == 'snes' else None
+    if msu:
+        row['_msu'] = msu
+        row['MsuNote'] = (f"MSU-1 audio: {len(msu['Tracks'])} .pcm track{'s' if len(msu['Tracks']) != 1 else ''}"
+                       + ('' if msu['Msu'] else ' (no .msu file: an empty one is made)') + f"; goes in its own folder, SNES\\{R.stem(row['Output'])}")
     row['_data'], row['_ext'], row['_crc'] = out, ext, crc32(out)
     row['_patchcrc'], row['_basecrc'] = crc32(info['Data']), crc32(data)
     nocheck = 'IPS patches hold no checksums' if fmt in ('IPS', 'IPS32') else f"this {fmt.replace('-N64', '')} patch holds no checksums"
@@ -1264,8 +1646,73 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
                      + (f" ({form} copy of the base)" if form != 'as-is' else ''))
     if row.get('Note'):
         row['Status'] += f"; {row['Note']}"
+    if row.get('MsuNote'):
+        row['Status'] += f"; {row.pop('MsuNote')}"
     row['Use'] = '1'
     return row
+
+
+def plan_disc(row, cand, dat, how, info):
+    """A plan row for a disc game's patch. The disc is patched when it is added (it can be gigabytes), so only what can be
+    checked without unpacking it is checked here: the track's CRC32 (UPS, BPS) and PPF's block."""
+    fmt = info['Format']
+    row['System'] = cand['System']
+    row['Base'] = f"{cand['Path']}|{cand['Entry']}"
+    row['BaseName'] = (dat['Game'] if dat else '') or cand['NoIntro']
+    wrong = f"{row['BaseName']} is not the game the patch was made for (checksum)"
+    if fmt in ('APS', 'APS-N64'):
+        row['Status'] = 'not used: APS patches are for cartridge games'
+        return row
+    if fmt not in STREAMED and cand['Size'] > DISC_MEM:
+        row['Status'] = f"not used: {cand['Inner']} is too big to patch with a {fmt} patch ({cand['Size'] / 1048576:,.0f} MB)"
+        return row
+    if fmt in ('UPS', 'BPS') and (cand['Crc'] != format(info['SrcCrc'], '08x') or cand['Size'] != info['SrcSize']):
+        row['Status'] = f'not used: {wrong}'
+        return row
+    if fmt == 'PPF' and info.get('Block') is not None:
+        if (info['SrcSize'] and cand['Size'] != info['SrcSize']) or not ppf_test(info, Finder.read_head(cand, info['BlockAt'] + 1024), head=True):
+            row['Status'] = f'not used: {wrong}'
+            return row
+    if fmt == 'xdelta' and info['SrcMin'] > cand['Size']:
+        row['Status'] = f"not used: {row['BaseName']} is not the game the patch was made for (it is too small)"
+        return row
+    checked = fmt in ('UPS', 'BPS', 'RUP') or (fmt == 'xdelta' and info.get('Checked')) or (fmt == 'PPF' and info.get('Block') is not None)
+    row['Output'] = out_name(row['Title'], row['Version']) + '.zip'
+    row['Form'] = ''
+    row['_disc'] = {'Cand': cand, 'Info': info}
+    row['_patchcrc'], row['_basecrc'] = crc32(info['Data']), int(cand['Crc'] or '0', 16)
+    nocheck = 'IPS patches hold no checksums' if fmt in ('IPS', 'IPS32') else f'this {fmt} patch holds no checksums'
+    row['Status'] = (f"ready (disc game: {cand['Inner']} is patched when it is added"
+                     + ('' if checked else f'; base from {how}; {nocheck}, so check the game plays') + ')')
+    row['Use'] = '1'
+    return row
+
+
+def msu_files(item):
+    """An MSU-1 hack's audio beside its patch (in its folder or the folders in it): {'Msu': the .msu file or None,
+    'Tracks': [(track number, .pcm file)]}, or None. Tracks named like the .msu file (or the patch) come first."""
+    d = item.get('Dir') or os.path.dirname(item['File'])
+    found = []
+    try:
+        for n in sorted(os.listdir(d), key=str.lower):
+            p = os.path.join(d, n)
+            if os.path.isdir(p):
+                found += [os.path.join(p, f) for f in sorted(os.listdir(p), key=str.lower) if MSU_EXT.search(f)]
+            elif MSU_EXT.search(n):
+                found.append(p)
+    except OSError:
+        return None
+    msus = [f for f in found if f.lower().endswith('.msu')]
+    pcms = [(int(m.group(1)), f, R.leaf(f)[:m.start()].lower()) for f in found for m in [re.search(r'-(\d+)\.pcm$', R.leaf(f), I)] if m]
+    if not pcms:
+        return None   # (a .msu alone is data for a video hack: still needs its tracks)
+    stem = R.stem(R.leaf(item['File'])).lower()
+    msu = sorted(msus, key=lambda f: (R.stem(R.leaf(f)).lower() != stem, f.lower()))[0] if msus else None
+    prefix = R.stem(R.leaf(msu)).lower() if msu else stem
+    tracks = {}
+    for n, f, pre in sorted(pcms, key=lambda x: (x[2] != prefix, x[1].lower())):
+        tracks.setdefault(n, f)
+    return {'Msu': msu, 'Tracks': sorted(tracks.items())}
 
 
 def identify(data, finder):
@@ -1289,6 +1736,20 @@ def identify(data, finder):
 def base_candidate(base, system, finder):
     """A base you named: 'file', 'file.zip|entry', or a game name in your collection."""
     path, _, entry = base.partition('|')
+    dsys = system if system in DISCS else None
+    if os.path.isfile(path) and not dsys:
+        dsys = next((s['Name'] for s in D.SYSTEMS if C.under(path, os.path.join(C.CURATED_ROOT, s['Folder']))), None)
+    if os.path.isfile(path) and dsys:
+        if not path.lower().endswith('.zip'):
+            raise PatchError(f'{R.leaf(path)}: a disc game is patched from its zip (.chd and .cso games can\'t be patched)')
+        es = [(i, e) for i, e in enumerate(R.zip_entries(path)) if DISC_EXT.search(e[0])]
+        if entry:
+            es = [x for x in es if x[0] == int(entry)]
+        if not es:
+            raise PatchError(f'{R.leaf(path)} holds no .bin, .iso or .img track to patch')
+        i, (name, size, crc) = max(es, key=lambda x: x[1][1])
+        return {'System': dsys, 'Path': path, 'Entry': i, 'Inner': R.leaf(name), 'Size': size, 'Crc': (crc or '').lower(),
+                'NoIntro': R.stem(R.leaf(path)), 'Where': 'the base you chose', 'Disc': True}
     if os.path.isfile(path):
         sysname = system
         for s in R.SYSTEMS:
@@ -1315,11 +1776,14 @@ def base_candidate(base, system, finder):
     for c in finder.collection():
         if (c['NoIntro'].lower() == base.lower() or R.stem(R.leaf(c['Path'])).lower() == base.lower()) and (not system or c['System'] == system):
             return c
-    return None
+    same = [c for c in finder.discs() if c['NoIntro'].lower() == base.lower() and (not system or c['System'] == system)]
+    return max(same, key=lambda c: c['Size']) if same else None
 
 
 def place(row, zip_it, replace):
     """Writes a planned hack into its system folder and records it. Returns what happened."""
+    if row.get('_msu'):
+        return place_msu(row, replace)
     folder = os.path.join(C.CURATED_ROOT, SYSTEMS[row['System']]['Folder'])
     stem = R.stem(row['Output'])
     path = os.path.join(folder, stem + ('.zip' if zip_it else row['_ext']))
@@ -1338,10 +1802,168 @@ def place(row, zip_it, replace):
         with open(tmp, 'wb') as f:
             f.write(row['_data'])
     os.replace(tmp, path)
-    write_hack(folder, {'File': R.leaf(path), 'Title': row['Title'], 'Version': row['Version'], 'Base': row['BaseName'],
-                        'BaseCrc': format(row['_basecrc'], '08x'), 'Patch': row['Patch'], 'Format': row['Format'],
-                        'PatchCrc': format(row['_patchcrc'], '08x'), 'Crc': format(row['_crc'], '08x'), 'Added': time.strftime('%Y-%m-%d')})
+    write_hack(folder, _record(row, R.leaf(path), format(row['_basecrc'], '08x'), format(row['_crc'], '08x')))
     return f"added: {os.path.join(SYSTEMS[row['System']]['Folder'], R.leaf(path))}"
+
+
+def _record(row, file, base_crc, crc):
+    return {'File': file, 'Title': row['Title'], 'Version': row['Version'], 'Base': row['BaseName'], 'BaseCrc': base_crc, 'Patch': row['Patch'],
+            'Format': row['Format'], 'PatchCrc': format(row['_patchcrc'], '08x'), 'Crc': crc, 'Added': time.strftime('%Y-%m-%d')}
+
+
+def place_msu(row, replace):
+    """An MSU-1 hack: its own folder in the SNES folder, holding the game (not zipped: the emulator looks for the audio
+    beside it), its .msu file and its .pcm tracks, all named like the game."""
+    folder = os.path.join(C.CURATED_ROOT, SYSTEMS[row['System']]['Folder'])
+    stem = R.stem(row['Output'])
+    sub = os.path.join(folder, stem)
+    rel = f"{stem}/{stem}{row['_ext']}"
+    if os.path.exists(sub):
+        if rel.lower() not in hack_files(folder):
+            return f'skipped: {stem} is already in {folder} and is not a hack this tool added'
+        if not replace:
+            return f'already there: {stem}\\ (--replace to make it again)'
+    tmp = sub + '.tmp'
+    if os.path.exists(tmp):
+        shutil.rmtree(tmp, ignore_errors=True)
+    C.mkdir(tmp)
+    with open(os.path.join(tmp, stem + row['_ext']), 'wb') as f:
+        f.write(row['_data'])
+    msu = row['_msu']
+    if msu['Msu']:
+        shutil.copyfile(msu['Msu'], os.path.join(tmp, stem + '.msu'))
+    else:
+        open(os.path.join(tmp, stem + '.msu'), 'wb').close()   # empty: it tells the emulator the game has MSU-1 audio
+    for n, f in msu['Tracks']:
+        shutil.copyfile(f, os.path.join(tmp, f'{stem}-{n}.pcm'))
+    if os.path.exists(sub):
+        shutil.rmtree(sub)
+    os.replace(tmp, sub)
+    write_hack(folder, _record(row, rel, format(row['_basecrc'], '08x'), format(row['_crc'], '08x')))
+    return f"added: {os.path.join(SYSTEMS[row['System']]['Folder'], stem)}\\ (the game, its .msu file and {len(msu['Tracks'])} .pcm tracks)"
+
+
+def patch_disc_track(row, work, n):
+    """Patches one track of a disc into a file in work: (file, CRC32). PPF and IPS write into a copy of the track, xdelta
+    reads the track and writes the new one window by window; the other formats are patched in memory."""
+    out = os.path.join(work, f'{n}.bin')
+    try:
+        return _patch_disc_track(row, out, os.path.join(work, f'{n}.src'))
+    except BaseException:
+        if os.path.exists(out):
+            os.remove(out)
+        raise
+
+
+def _patch_disc_track(row, out, src):
+    c, info = row['_disc']['Cand'], row['_disc']['Info']
+    fmt, d = info['Format'], info['Data']
+    if fmt in ('PPF', 'IPS', 'IPS32'):
+        Finder.extract(c, out)
+        with open(out, 'r+b') as f:
+            if fmt == 'PPF':
+                if info['Block'] is not None:
+                    f.seek(info['BlockAt'])
+                    if f.read(1024) != info['Block']:
+                        raise PatchError('this is not the game the patch was made for (checksum)')
+                for off, b in ppf_records(d, info):
+                    f.seek(off)
+                    f.write(b)
+            else:
+                recs, truncate, _ = ips_records(d)
+                for off, b in recs:
+                    f.seek(off)
+                    f.write(bytes([b[1]]) * b[0] if isinstance(b, tuple) else b)
+                if truncate is not None and truncate < os.path.getsize(out):
+                    f.truncate(truncate)
+    elif fmt == 'xdelta':
+        Finder.extract(c, src)
+        try:
+            with open(src, 'rb') as fs, open(out, 'w+b') as fo:
+                def read_src(p, k):
+                    fs.seek(p)
+                    return fs.read(k)
+
+                def read_out(p, k):
+                    here = fo.tell()
+                    fo.seek(p)
+                    b = fo.read(k)
+                    fo.seek(here)
+                    return b
+                vcdiff_run(read_src, os.path.getsize(src), d, fo.write, read_out)
+        finally:
+            os.remove(src)
+    else:
+        b = apply_patch(fmt, Finder.read(c), d)
+        with open(out, 'wb') as f:
+            f.write(b)
+    crc = 0
+    with open(out, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 22), b''):
+            crc = zlib.crc32(chunk, crc)
+    return out, crc & 0xFFFFFFFF
+
+
+def place_disc(group, replace):
+    """A disc hack: a copy of the base's zip with its patched tracks, its files (and the names in its .cue / .gdi / .m3u)
+    renamed after the hack. group: the plan rows for one hack (one per disc it patches)."""
+    r0 = group[0]
+    base = r0['_disc']['Cand']
+    folder = os.path.join(C.CURATED_ROOT, DISCS[r0['System']]['Folder'])
+    stem = R.stem(r0['Output'])
+    path = os.path.join(folder, stem + '.zip')
+    if any(r['_disc']['Cand']['Path'] != base['Path'] for r in group):
+        return 'not used: its patches are for different games'
+    if os.path.exists(path):
+        if R.leaf(path).lower() not in hack_files(folder):
+            return f'skipped: {R.leaf(path)} is already in {folder} and is not a hack this tool added'
+        if not replace:
+            return f'already there: {R.leaf(path)} (--replace to make it again)'
+    work = os.path.join(C.WORK_ROOT, 'hacks-discs')
+    C.mkdir(work)
+    done, tmp = {}, path + '.tmp'
+    try:
+        for n, r in enumerate(group):
+            say(f"  patching {r['_disc']['Cand']['Inner']} ({r['_disc']['Cand']['Size'] / 1048576:,.0f} MB)...")
+            done[r['_disc']['Cand']['Entry']] = patch_disc_track(r, work, n)
+        old = base['NoIntro']
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        with zipfile.ZipFile(base['Path']) as zin, zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as zout:
+            for i, zi in enumerate(zin.infolist()):
+                if zi.is_dir():
+                    continue
+                name = zi.filename
+                new = stem + name[len(old):] if name.lower().startswith(old.lower()) else name
+                if i in done:
+                    zout.write(done[i][0], new)
+                elif re.search(r'\.(cue|gdi|m3u)$', name, I):
+                    zout.writestr(new, zin.read(zi).decode('latin-1').replace(old, stem).encode('latin-1'))
+                else:
+                    zo = zipfile.ZipInfo(new, zi.date_time)
+                    zo.compress_type = zipfile.ZIP_DEFLATED
+                    with zin.open(zi) as fi, zout.open(zo, 'w', force_zip64=zi.file_size > 0x7FFFFFFF) as fo:
+                        shutil.copyfileobj(fi, fo, 1 << 20)
+        os.replace(tmp, path)
+    except PatchError as e:
+        return f'not used: {e}'
+    finally:
+        for f, _ in done.values():
+            if os.path.exists(f):
+                os.remove(f)
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        try:
+            os.rmdir(work)
+        except OSError:
+            pass
+    rec = _record(r0, R.leaf(path), ' '.join(format(r['_basecrc'], '08x') for r in group), ' '.join(format(done_crc, '08x') for _, done_crc in done.values()))
+    if len(group) > 1:
+        rec['Patch'] = ' + '.join(r['Patch'] for r in group)
+        rec['Format'] = ' + '.join(dict.fromkeys(r['Format'] for r in group))
+        rec['PatchCrc'] = ' '.join(format(r['_patchcrc'], '08x') for r in group)
+    write_hack(folder, rec)
+    return f"added: {os.path.join(DISCS[r0['System']]['Folder'], R.leaf(path))}"
 
 
 def dedupe(rows):
@@ -1350,7 +1972,8 @@ def dedupe(rows):
     groups = {}
     for r in rows:
         if r['Use'] == '1':
-            groups.setdefault((r['System'], r['Output'].lower()), []).append(r)
+            # (a disc hack's patches, one per disc of the game, all go in one zip: copies only when for the same track)
+            groups.setdefault((r['System'], r['Output'].lower(), r['Base'].lower() if r.get('_disc') else ''), []).append(r)
     for same in groups.values():
         best = min(same, key=lambda r: (r['Format'] in ('IPS', 'IPS32'), bool(r.get('Note')), int(r.get('Id') or 0)))
         for r in same:
@@ -1361,14 +1984,14 @@ def dedupe(rows):
 
 # ------------------------------------------------------------------ the command
 def add_parser(sub):
-    p = sub.add_parser('add-hacks', help='Patch your own copies of games with ROM hacks (IPS, UPS, BPS) and add them to the collection.',
+    p = sub.add_parser('add-hacks', help='Patch your own copies of games with ROM hacks (IPS, BPS, xdelta, PPF...) and add them to the collection.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('path', nargs='*', help='Patches, archives holding them (.zip, .7z, .rar) or folders of them.')
     p.add_argument('--plan', action='store_true', help='Only show what would be done (and write the plan file).')
     p.add_argument('--plan-file', help='Where --plan writes its list (default tools/roms/reports/hacks-plan.csv).')
     p.add_argument('--apply-plan', metavar='FILE', help="Do what a plan file says: its ticked rows (Use = 1), with their titles and bases.")
     p.add_argument('--base', help='The game the hack is for: a file (zip or ROM), or a game name in your collection. For one patch.')
-    p.add_argument('--system', type=str.upper, choices=sorted(SYSTEMS), help='The base\'s system, when --base is a file outside your collection.')
+    p.add_argument('--system', type=str.upper, choices=sorted(SYSTEMS) + sorted(DISCS), help='The base\'s system, when --base is a file outside your collection.')
     p.add_argument('--title', help="The hack's title (default: from its notes, readme or file name). For one patch.")
     p.add_argument('--hack-version', dest='hack_version', help="The hack's version (default: from its readme or file name). For one patch.")
     p.add_argument('--no-zip', action='store_true', help='Write the patched game as it is instead of zipping it.')
@@ -1394,7 +2017,7 @@ def run(a):
     C.apply_dat_options(a)
     plan_file = a.plan_file or os.path.join(C.REPORT_DIR, 'hacks-plan.csv')
     finder = Finder()
-    if not finder.systems:
+    if not finder.systems and not finder.disc_systems:
         raise SystemExit(f'No built system folders in {C.CURATED_ROOT}: build the collection first (a hack goes in its system\'s folder).')
     say('##### ROM hacks')
     if a.apply_plan:
@@ -1431,10 +2054,18 @@ def run(a):
 
 def finish_rows(rows, a):
     added = 0
+    discs = {}
     for r in rows:
         if r['Use'] == '1' and '_data' in r:
             r['Status'] = place(r, not a.no_zip, a.replace)
             added += r['Status'].startswith('added')
+        elif r['Use'] == '1' and r.get('_disc'):
+            discs.setdefault((r['System'], r['Output'].lower(), r['_disc']['Cand']['Path'].lower()), []).append(r)
+    for group in discs.values():
+        st = place_disc(group, a.replace)
+        for r in group:
+            r['Status'] = st
+        added += st.startswith('added')
     show(rows)
     say(f'\n{added} hack{"s" if added != 1 else ""} added.')
     return 0 if all(r['Use'] != '1' or r['Status'].startswith(('added', 'already')) for r in rows) else 1

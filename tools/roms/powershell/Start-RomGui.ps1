@@ -1426,8 +1426,8 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
 
 # ---- ROM hacks: the hacks a scan found (Add-RomHacks.ps1 -Plan), to tick, retitle, give a base, and add
 $HackPlanColumns = @('Id', 'Use', 'Title', 'Version', 'System', 'Base', 'BaseName', 'Form', 'Format', 'Status', 'Output', 'Patch', 'PatchFile', 'Readme')
-$NoPatchesText = 'No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .aps or .ppf files, often inside a .zip or .7z.'
-$HackHelp = "Each patch and the game it was made for (its base). A ticked hack is patched onto a copy of its base (your files are never changed) and put in that system's folder, named after the hack. Double-click a title or version to change it. A hack that needs a game you don't have, or an IPS patch whose base is unknown, can be given one: select it and press Choose base ROM. Most patches are checked against their base; the status says when one can't be (IPS, and some xdelta and PPF patches), so check those games play."
+$NoPatchesText = 'No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .ppf, .aps, .rup or .bdf files, often inside a .zip or .7z.'
+$HackHelp = "Each patch and the game it was made for (its base). A ticked hack is patched onto a copy of its base (your files are never changed) and put in that system's folder, named after the hack. Double-click a title or version to change it. A hack that needs a game you don't have, or an IPS patch whose base is unknown, can be given one: select it and press Choose base ROM (for a disc game, its zip in your collection). Most patches are checked against their base; the status says when one can't be (IPS, bsdiff, and some xdelta and PPF patches), so check those games play. Disc games are patched when added, into a new zip beside the base. An SNES hack with MSU-1 audio beside its patch goes in its own folder with its .msu and .pcm files."
 # A hack with a base and a format this tool applies; another copy of the same hack, or one already added, starts unticked
 function Test-HackTickable ($R) { [bool]$R.Base -and $R.Status -notmatch '^(not supported|not used: another copy|not used: the patch)' }
 function Update-HackStatus {
@@ -1473,7 +1473,7 @@ function Edit-HackField ([string]$Field) {
 }
 function Set-HackBase ($R, [string]$File) {
     $R.Base = $File; $R.BaseName = [IO.Path]::GetFileNameWithoutExtension($File); $R.Form = ''; $R.Use = '1'
-    $R.Status = 'base you chose: ' + $(if ($R.Format -in 'UPS', 'BPS') { 'checked against the patch when added' } else { 'IPS patches hold no checksums, so check the game plays' })
+    $R.Status = 'base you chose: ' + $(if ($R.Format -in 'UPS', 'BPS', 'RUP', 'APS', 'APS-N64') { 'checked against the patch when added' } elseif ($R.Format -in 'IPS', 'IPS32', 'bsdiff', '') { "$(if ($R.Format) { $R.Format } else { 'IPS' }) patches hold no checksums, so check the game plays" } else { 'checked against the patch when added, if the patch holds a checksum' })
 }
 # Writes the edited plan (reports\hacks-apply.csv) that Add-RomHacks.ps1 -ApplyPlan reads
 function Save-HackApply {
@@ -1625,7 +1625,7 @@ function Start-HackScan ([bool]$Folder) {
     if ($Folder) { $p = Select-Folder 'A folder of ROM hacks (patches, or archives holding them)' $start }
     else {
         $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'A ROM hack: its patch, or the archive it came in'
-        $d.Filter = 'ROM hacks|*.ips;*.bps;*.ups;*.ebp;*.xdelta;*.vcdiff;*.aps;*.ppf;*.zip;*.7z;*.rar|All files|*.*'
+        $d.Filter = 'ROM hacks|*.ips;*.bps;*.ups;*.ebp;*.xdelta;*.vcdiff;*.aps;*.ppf;*.rup;*.bdf;*.bsdiff;*.zip;*.7z;*.rar|All files|*.*'
         if (Test-Path -LiteralPath $start) { $d.InitialDirectory = $start }
         if ($d.ShowDialog($form) -eq 'OK') { $p = $d.FileName }
     }

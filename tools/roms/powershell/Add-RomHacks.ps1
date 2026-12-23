@@ -6,7 +6,7 @@
     collection, named after the hack.
 
 .DESCRIPTION
-    Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf), an archive
+    Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf, .rup, .bdf), an archive
     holding patches (.zip, .7z, .rar) or a folder of them. For each patch it
     finds the game the hack was made for (its base) in your collection, your
     acquired-games folders or your game sets, patches a copy (your files are
@@ -21,9 +21,18 @@
     taken off as the patch needs.
 
     Formats: IPS (with IPS32 and EBP), UPS, BPS, xdelta (with xdelta3's LZMA
-    compression), APS (GBA and N64) and PPF. RUP and bsdiff patches, and xdelta
-    patches compressed with DJW, are recognised and listed, but not applied
-    yet. Cartridge systems only. The same as 'romtools add-hacks' in the Python version.
+    compression), APS (GBA and N64), PPF, RUP (NINJA 2) and bsdiff. xdelta
+    patches compressed with DJW are listed, not applied.
+
+    Disc games (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD) are
+    patched from the zips the disc build keeps: the hack is a new zip beside
+    its base, with the patched track and the rest of the disc's files renamed
+    after the hack. Games kept as .chd or .cso can't be patched.
+
+    An SNES hack with MSU-1 audio (.pcm tracks, and a .msu file, beside its
+    patch) goes in its own folder, SNES\<hack>\, with the game unzipped and
+    the audio files named like it. The same as 'romtools add-hacks' in the
+    Python version.
 
 .PARAMETER Path
     Patches, archives holding them, or folders of them.
@@ -40,8 +49,8 @@
     bases (the window writes one after you tick and edit).
 
 .PARAMETER Base
-    The game the hack is for: a file (zip or ROM), or a game's name in your
-    collection. For one patch.
+    The game the hack is for: a file (zip or ROM; for a disc game its zip,
+    optionally 'zip|entry'), or a game's name in your collection. For one patch.
 
 .PARAMETER System
     The base's system, when -Base is a file outside your collection.
@@ -80,8 +89,8 @@ Set-DatOptions $PSBoundParameters
 Set-AcquiredOption $PSBoundParameters
 [void](Assert-Target $Target)   # (none given: the chosen collection folder)
 
-$Supported = @('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF')
-$Later = @{ RUP = 'RUP (NINJA)'; bsdiff = 'bsdiff' }
+$Supported = @('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF', 'RUP', 'bsdiff')
+$Later = @{}
 $PatchExtRx = '\.(ips|ips32|ebp|ups|bps|xdelta|vcdiff|xd|delta|ppf|aps|rup|bdf|bsdiff)$'
 $ReadmeExtRx = '\.(txt|nfo|md|diz)$'
 $ArchiveExtRx = '\.(zip|7z|rar)$'
@@ -115,7 +124,21 @@ $HackSystems = @(
     @{ Name = 'NGP'; Kind = 'plain'; Ext = '.ngc'; Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Folder = 'Neo Geo Pocket'; Sources = @() }
 )
 $SystemOf = @{}; foreach ($s in $HackSystems) { $SystemOf[$s.Name] = $s }
-if ($System -and -not $SystemOf.ContainsKey($System.ToUpper())) { throw "-System: unknown system '$System'. Use: $(($HackSystems | ForEach-Object Name | Sort-Object) -join ' ')" }
+# The disc systems, as Clean-Discs.ps1 builds them: each game a zip of its tracks (.bin / .iso) in the system folder
+$DiscSystems = @(
+    @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)'; Folder = 'PlayStation' }
+    @{ Name = 'PS2'; Dat = 'Sony - PlayStation 2 (Redump)'; Folder = 'PlayStation 2' }
+    @{ Name = 'PSP'; Dat = 'Sony - PlayStation Portable (Redump)'; Folder = 'PlayStation Portable' }
+    @{ Name = 'SAT'; Dat = 'Sega - Saturn (Redump)'; Folder = 'Saturn' }
+    @{ Name = 'DC'; Dat = 'Sega - Dreamcast (Redump)'; Folder = 'Dreamcast' }
+    @{ Name = 'PCECD'; Dat = 'NEC - PC Engine CD & TurboGrafx CD (Redump)'; Folder = 'TurboGrafx-CD' }
+)
+$DiscOf = @{}; foreach ($s in $DiscSystems) { $DiscOf[$s.Name] = $s }
+$DiscExtRx = '\.(bin|iso|img)$'
+$DiscMem = 1GB          # bigger disc files are patched only by the formats that can go file to file
+$Streamed = @('PPF', 'IPS', 'IPS32', 'xdelta')
+$MsuExtRx = '\.(msu|pcm)$'
+if ($System -and -not ($SystemOf.ContainsKey($System.ToUpper()) -or $DiscOf.ContainsKey($System.ToUpper()))) { throw "-System: unknown system '$System'. Use: $((@($HackSystems | ForEach-Object Name | Sort-Object) + @($DiscSystems | ForEach-Object Name | Sort-Object)) -join ' ')" }
 if ($System) { $System = $System.ToUpper() }
 
 if (-not ('RomHack' -as [type])) {
@@ -665,6 +688,75 @@ public static class RomPatch2 {
         }
         return o.ToArray();
     }
+    // xdelta from file to file (a disc can be bigger than memory): the base read where each window says, the new file written
+    // window by window, each window checked against its Adler-32 before it is written
+    static byte[] ReadAt(FileStream f, long pos, int n) {
+        f.Seek(pos, SeekOrigin.Begin);
+        var b = new byte[n]; int got = 0, k;
+        while (got < n && (k = f.Read(b, got, n - got)) > 0) got += k;
+        if (got < n) throw new PatchError("the patch is damaged (it reads past the end)");
+        return b;
+    }
+    public static long ApplyVcdiffFile(string srcPath, byte[] d, string outPath) {
+        int sec; byte[] app; int p = VcHeader(d, out sec, out app);
+        if (sec != -1 && sec != 2) throw new PatchError("this xdelta patch is compressed with " + (sec == 1 ? "DJW" : sec == 16 ? "FGK" : "method " + sec) + ", which this tool does not read yet (only LZMA, xdelta's usual one)");
+        var dec = new XzLzma2[3];
+        var tab = Table();
+        long written = 0;
+        using (var fs = new FileStream(srcPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
+        using (var fo = new FileStream(outPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 1 << 20)) {
+            long srcLen = fs.Length;
+            foreach (var w in VcWindows(d, p)) {
+                if ((w.Delta & ~7) != 0) throw new PatchError("the patch is damaged (unknown window flags)");
+                byte[] seg;
+                if ((w.Ind & 1) != 0) {
+                    if (w.SrcPos + w.SrcLen > srcLen) throw new PatchError("this is not the game the patch was made for (it is too small)");
+                    seg = ReadAt(fs, w.SrcPos, (int)w.SrcLen);
+                } else if ((w.Ind & 2) != 0) { seg = ReadAt(fo, w.SrcPos, (int)w.SrcLen); fo.Seek(0, SeekOrigin.End); }
+                else seg = new byte[0];
+                byte[][] part = new byte[3][];
+                int[] at = { w.DataAt, w.InstAt, w.AddrAt }, ln = { w.DataLen, w.InstLen, w.AddrLen };
+                for (int k = 0; k < 3; k++) {
+                    if ((w.Delta & (1 << k)) == 0) { part[k] = new byte[ln[k]]; Array.Copy(d, at[k], part[k], 0, ln[k]); continue; }
+                    if (sec == -1) throw new PatchError("the patch is damaged (a compressed part, but no compression named)");
+                    int q = at[k]; long n = VcInt(d, ref q);
+                    if (dec[k] == null) dec[k] = new XzLzma2();
+                    part[k] = dec[k].Decode(d, q, at[k] + ln[k] - q, n);
+                }
+                byte[] data = part[0], inst = part[1], addr = part[2];
+                long slen = seg.Length;
+                var win = new byte[w.TgtLen]; int wn = 0;
+                int dp = 0, ip = 0, ap = 0, nxt = 0;
+                long[] near = new long[4], same = new long[768];
+                try {
+                    while (ip < inst.Length) {
+                        int[] e = tab[inst[ip++]];
+                        for (int h = 0; h < 2; h++) {
+                            int typ = e[h * 3], size = e[h * 3 + 1], mode = e[h * 3 + 2];
+                            if (typ == 0) continue;
+                            if (size == 0) size = (int)VcInt(inst, ref ip);
+                            if (typ == 1) { Array.Copy(data, dp, win, wn, size); wn += size; dp += size; }
+                            else if (typ == 2) { byte b = data[dp++]; for (int i = 0; i < size; i++) win[wn++] = b; }
+                            else {
+                                long here = slen + wn, a;
+                                if (mode == 0) a = VcInt(addr, ref ap);
+                                else if (mode == 1) a = here - VcInt(addr, ref ap);
+                                else if (mode < 6) a = near[mode - 2] + VcInt(addr, ref ap);
+                                else a = same[(mode - 6) * 256 + addr[ap++]];
+                                near[nxt] = a; nxt = (nxt + 1) % 4; same[a % 768] = a;
+                                for (int i = 0; i < size; i++) { long x = a + i; win[wn++] = x < slen ? seg[x] : win[x - slen]; }
+                            }
+                        }
+                    }
+                } catch (IndexOutOfRangeException) { throw new PatchError("the patch is damaged (a window is the wrong size)"); }
+                catch (ArgumentException) { throw new PatchError("the patch is damaged (a window is the wrong size)"); }
+                if (wn != w.TgtLen) throw new PatchError("the patch is damaged (a window is the wrong size)");
+                if (w.Adler >= 0 && Adler32(win, 0, wn) != (uint)w.Adler) throw new PatchError("this is not the game the patch was made for (checksum)");
+                fo.Write(win, 0, wn); written += wn;
+            }
+        }
+        return written;
+    }
     // ---- APS
     const int Block = 0x10000;
     public static PatchInfo ApsGbaInfo(byte[] d) {
@@ -769,6 +861,320 @@ public static class RomPatch2 {
     }
     public static byte[] SwapV64(byte[] d) { int n = d.Length - d.Length % 2; byte[] o = new byte[n]; for (int i = 0; i < n; i += 2) { o[i] = d[i + 1]; o[i + 1] = d[i]; } return o; }
 }
+// ---- phase 3: RUP (NINJA 2), bsdiff (with a bzip2 decoder), disc games patched from file to file
+public class RupFile { public string Name = "", SrcMd5 = "", DstMd5 = ""; public long SrcSize, DstSize; public char Mode = ' '; public int OverAt, OverLen; public List<long[]> Records = new List<long[]>(); }
+public class RupPatch { public string Title = "", Version = "", Author = ""; public List<RupFile> Files = new List<RupFile>(); }
+public static class BZip2 {
+    class Bits {
+        byte[] d; long pos, end;
+        public Bits(byte[] d, int off, int len) { this.d = d; pos = (long)off * 8; end = (long)(off + len) * 8; }
+        public int Bit() {
+            if (pos >= end) throw new PatchError("the patch is damaged (its bzip2 data ends too early)");
+            int b = (d[pos >> 3] >> (7 - (int)(pos & 7))) & 1; pos++; return b;
+        }
+        public int Get(int n) { int v = 0; for (int i = 0; i < n; i++) v = (v << 1) | Bit(); return v; }
+        public void Align() { pos = (pos + 7) & ~7L; }
+        public long Left { get { return end - pos; } }
+    }
+    static uint[] crcTable;
+    static uint BlockCrc(byte[] b) {
+        if (crcTable == null) {
+            var t = new uint[256];
+            for (uint i = 0; i < 256; i++) { uint c = i << 24; for (int k = 0; k < 8; k++) c = (c & 0x80000000) != 0 ? (c << 1) ^ 0x04C11DB7 : c << 1; t[i] = c; }
+            crcTable = t;
+        }
+        uint r = 0xFFFFFFFF;
+        foreach (byte x in b) r = (r << 8) ^ crcTable[((r >> 24) ^ x) & 0xFF];
+        return ~r;
+    }
+    static PatchError Bad() { return new PatchError("the patch is damaged (its bzip2 data is not valid)"); }
+    public static byte[] Decode(byte[] d, int off, int len) {
+        var bits = new Bits(d, off, len);
+        var output = new MemoryStream();
+        bool first = true;
+        while (true) {
+            if (!first) { bits.Align(); if (bits.Left < 32) break; }
+            if (bits.Get(8) != 'B' || bits.Get(8) != 'Z' || bits.Get(8) != 'h') { if (first) throw Bad(); break; }
+            int level = bits.Get(8) - '0';
+            if (level < 1 || level > 9) throw Bad();
+            first = false;
+            uint combined = 0;
+            while (true) {
+                long magic = (long)(((ulong)(uint)bits.Get(24) << 24) | (ulong)(uint)bits.Get(24));
+                uint crc = ((uint)bits.Get(16) << 16) | (uint)bits.Get(16);
+                if (magic == 0x177245385090L) { if (crc != combined) throw Bad(); break; }
+                if (magic != 0x314159265359L) throw Bad();
+                byte[] block = Block(bits, level * 100000);
+                uint bc = BlockCrc(block);
+                if (bc != crc) throw new PatchError("the patch is damaged (bzip2 checksum)");
+                combined = ((combined << 1) | (combined >> 31)) ^ bc;
+                output.Write(block, 0, block.Length);
+            }
+        }
+        return output.ToArray();
+    }
+    static int Sym(Bits bits, int[] count, int[] sorted) {   // canonical Huffman, one bit at a time
+        int code = 0, first = 0, index = 0;
+        for (int len = 1; len <= 20; len++) {
+            code |= bits.Bit();
+            int cnt = count[len];
+            if (code - first < cnt) return sorted[index + code - first];
+            index += cnt; first += cnt; first <<= 1; code <<= 1;
+        }
+        throw Bad();
+    }
+    static byte[] Block(Bits bits, int maxBlock) {
+        if (bits.Bit() != 0) throw new PatchError("the patch uses old randomised bzip2 blocks, which this tool does not read");
+        int origPtr = bits.Get(24);
+        int used16 = bits.Get(16), nInUse = 0;
+        var seqToUnseq = new byte[256];
+        for (int i = 0; i < 16; i++) if ((used16 & (0x8000 >> i)) != 0) { int m = bits.Get(16); for (int j = 0; j < 16; j++) if ((m & (0x8000 >> j)) != 0) seqToUnseq[nInUse++] = (byte)(i * 16 + j); }
+        if (nInUse == 0) throw Bad();
+        int alphaSize = nInUse + 2;
+        int nGroups = bits.Get(3), nSelectors = bits.Get(15);
+        if (nGroups < 2 || nGroups > 6 || nSelectors < 1) throw Bad();
+        var pos = new byte[nGroups]; for (int i = 0; i < nGroups; i++) pos[i] = (byte)i;
+        var selectors = new byte[nSelectors];
+        for (int i = 0; i < nSelectors; i++) {
+            int j = 0;
+            while (bits.Bit() == 1) { j++; if (j >= nGroups) throw Bad(); }
+            byte tmp = pos[j]; while (j > 0) { pos[j] = pos[j - 1]; j--; } pos[0] = tmp; selectors[i] = tmp;
+        }
+        var counts = new int[nGroups][]; var sorts = new int[nGroups][];
+        for (int t = 0; t < nGroups; t++) {
+            var lens = new int[alphaSize]; int curr = bits.Get(5);
+            for (int i = 0; i < alphaSize; i++) {
+                while (true) {
+                    if (curr < 1 || curr > 20) throw Bad();
+                    if (bits.Bit() == 0) break;
+                    if (bits.Bit() == 0) curr++; else curr--;
+                }
+                lens[i] = curr;
+            }
+            counts[t] = new int[21]; foreach (int l in lens) counts[t][l]++;
+            var sorted = new List<int>(); for (int l = 1; l <= 20; l++) for (int i = 0; i < alphaSize; i++) if (lens[i] == l) sorted.Add(i);
+            sorts[t] = sorted.ToArray();
+        }
+        var tt = new int[maxBlock]; var unzftab = new int[256]; int nblock = 0;
+        var mtf = new byte[256]; for (int i = 0; i < 256; i++) mtf[i] = (byte)i;
+        int eob = nInUse + 1, groupNo = -1, groupPos = 0, es = 0, nrun = 1; bool inRun = false;
+        int[] cnt = null, srt = null;
+        while (true) {
+            if (groupPos == 0) { groupNo++; if (groupNo >= nSelectors) throw Bad(); groupPos = 50; cnt = counts[selectors[groupNo]]; srt = sorts[selectors[groupNo]]; }
+            groupPos--;
+            int sym = Sym(bits, cnt, srt);
+            if (sym <= 1) {   // RUNA, RUNB: a run of the byte at the front, its length in bijective base 2
+                if (!inRun) { inRun = true; es = 0; nrun = 1; }
+                es += (sym + 1) * nrun; nrun <<= 1;
+                if (es > maxBlock) throw Bad();
+                continue;
+            }
+            if (inRun) {
+                inRun = false;
+                byte uc = seqToUnseq[mtf[0]];
+                if (nblock + es > maxBlock) throw Bad();
+                unzftab[uc] += es; while (es-- > 0) tt[nblock++] = uc;
+            }
+            if (sym == eob) break;
+            int idx = sym - 1; byte v = mtf[idx]; Array.Copy(mtf, 0, mtf, 1, idx); mtf[0] = v;
+            byte bb = seqToUnseq[v];
+            if (nblock >= maxBlock) throw Bad();
+            unzftab[bb]++; tt[nblock++] = bb;
+        }
+        if (origPtr >= nblock) throw Bad();
+        var cftab = new int[257]; for (int i = 0; i < 256; i++) cftab[i + 1] = cftab[i] + unzftab[i];
+        var T = new int[nblock]; for (int i = 0; i < nblock; i++) T[cftab[tt[i]]++] = i;
+        var o = new MemoryStream(nblock + 1024);
+        int tPos = T[origPtr], last = -1, run = 0;
+        for (int k = 0; k < nblock; k++) {
+            int b = tt[tPos]; tPos = T[tPos];
+            if (run == 4) { for (int r = 0; r < b; r++) o.WriteByte((byte)last); run = 0; last = -1; continue; }
+            o.WriteByte((byte)b);
+            if (b == last) run++; else { last = b; run = 1; }
+        }
+        return o.ToArray();
+    }
+}
+public static class RomPatch3 {
+    // ---- RUP
+    static long RupNum(byte[] d, ref int p) {
+        if (p >= d.Length) throw new PatchError("the patch ends too early (damaged?)");
+        int n = d[p];
+        if (p + 1 + n > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+        long v = 0; for (int i = 0; i < n && i < 8; i++) v |= (long)d[p + 1 + i] << (8 * i);
+        p += 1 + n; return v;
+    }
+    static string RupText(byte[] d, int off, int len) {
+        int n = 0; while (n < len && off + n < d.Length && d[off + n] != 0) n++;
+        try { return new UTF8Encoding(false, true).GetString(d, off, n).Trim(); } catch (DecoderFallbackException) { }
+        try { return Encoding.GetEncoding(1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback).GetString(d, off, n).Trim(); } catch (DecoderFallbackException) { }
+        return "";
+    }
+    public static RupPatch ReadRup(byte[] d) {
+        if (d.Length < 0x801 || Encoding.ASCII.GetString(d, 0, 6) != "NINJA2") throw new PatchError("the patch is damaged (not a RUP header)");
+        var r = new RupPatch(); r.Author = RupText(d, 0x07, 84); r.Version = RupText(d, 0x5B, 11); r.Title = RupText(d, 0x66, 256);
+        int p = 0x800; RupFile cur = null;
+        while (true) {
+            if (p >= d.Length) throw new PatchError("the patch ends too early (damaged?)");
+            int cmd = d[p++];
+            if (cmd == 0) break;
+            if (cmd == 1) {
+                int n = (int)RupNum(d, ref p); var f = new RupFile(); f.Name = RupText(d, p, n); p += n;
+                if (p + 1 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                p++;   // the ROM type (not needed: RUP patches whole files)
+                f.SrcSize = RupNum(d, ref p); f.DstSize = RupNum(d, ref p);
+                if (p + 32 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                f.SrcMd5 = RomHack.Hex(RomHack.Slice(d, p, 16)); f.DstMd5 = RomHack.Hex(RomHack.Slice(d, p + 16, 16)); p += 32;
+                if (f.SrcSize != f.DstSize) {
+                    f.Mode = p < d.Length ? (char)d[p] : ' '; p++;
+                    if (f.Mode != 'A' && f.Mode != 'M') throw new PatchError("the patch is damaged (unknown RUP overflow mode)");
+                    int on = (int)RupNum(d, ref p); f.OverAt = p; f.OverLen = Math.Max(0, Math.Min(on, d.Length - p)); p += on;
+                }
+                r.Files.Add(f); cur = f;
+            } else if (cmd == 2) {
+                if (cur == null) throw new PatchError("the patch is damaged (a RUP record before any file)");
+                long off = RupNum(d, ref p); int n = (int)RupNum(d, ref p);
+                if (p + n > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                cur.Records.Add(new long[] { off, p, n }); p += n;
+            } else throw new PatchError("the patch is damaged (unknown RUP command)");
+        }
+        if (r.Files.Count == 0) throw new PatchError("the patch is damaged (it patches no file)");
+        return r;
+    }
+    public static byte[] ApplyRup(byte[] src, byte[] d) {
+        var r = ReadRup(d); string m = RomHack.Md5(src); RupFile f = null;
+        foreach (var x in r.Files) if (x.SrcMd5 == m) { f = x; break; }
+        if (f == null) {
+            foreach (var x in r.Files) if (x.DstMd5 == m) throw new PatchError("this game already has the hack (its checksum is the patched one)");
+            throw new PatchError("this is not the game the patch was made for (checksum)");
+        }
+        int n = (int)f.DstSize; var o = new byte[n]; Array.Copy(src, o, Math.Min(n, src.Length));
+        foreach (var rec in f.Records) {
+            long off = rec[0]; int p = (int)rec[1], ln = (int)Math.Max(0, Math.Min(rec[2], n - off));
+            for (int i = 0; i < ln; i++) { long at = off + i; o[at] = (byte)((at < src.Length ? src[at] : 0) ^ d[p + i]); }
+        }
+        if (f.Mode == 'A') { long a = f.SrcSize; for (int i = 0; i < f.OverLen && a + i < n; i++) o[a + i] = (byte)(d[f.OverAt + i] ^ 0xFF); }
+        if (RomHack.Md5(o) != f.DstMd5) throw new PatchError("the patched game is not what the patch says it should be (checksum)");
+        return o;
+    }
+    // ---- bsdiff (BSDIFF40)
+    static long Offtin(byte[] b, int p) { long v = 0; for (int i = 0; i < 8; i++) v |= (long)b[p + i] << (8 * i); long m = v & long.MaxValue; return (b[p + 7] & 0x80) != 0 ? -m : m; }
+    public static long[] BsdiffInfo(byte[] d) {
+        if (d.Length < 32 || Encoding.ASCII.GetString(d, 0, 8) != "BSDIFF40") throw new PatchError("the patch is damaged (not a bsdiff header)");
+        long cl = Offtin(d, 8), dl = Offtin(d, 16), n = Offtin(d, 24);
+        if (cl < 0 || dl < 0 || n < 0 || 32 + cl + dl > d.Length) throw new PatchError("the patch is damaged (its sizes do not add up)");
+        return new long[] { cl, dl, n };
+    }
+    public static byte[] ApplyBsdiff(byte[] src, byte[] d) {
+        var info = BsdiffInfo(d); int cl = (int)info[0], dl = (int)info[1]; long n = info[2];
+        byte[] ctrl = BZip2.Decode(d, 32, cl), diff = BZip2.Decode(d, 32 + cl, dl), extra = BZip2.Decode(d, 32 + cl + dl, d.Length - 32 - cl - dl);
+        var o = new byte[n]; long op = 0, oldp = 0; int cp = 0, dp = 0, ep = 0;
+        while (op < n) {
+            if (cp + 24 > ctrl.Length) throw new PatchError("the patch is damaged (it ends too early)");
+            long x = Offtin(ctrl, cp), y = Offtin(ctrl, cp + 8), z = Offtin(ctrl, cp + 16); cp += 24;
+            if (x < 0 || y < 0 || op + x > n || dp + x > diff.Length) throw new PatchError("the patch is damaged (a step does not add up)");
+            for (long i = 0; i < x; i++) { long q = oldp + i; o[op + i] = (byte)(diff[dp + i] + (q >= 0 && q < src.Length ? src[q] : 0)); }
+            dp += (int)x; op += x; oldp += x;
+            if (op + y > n || ep + y > extra.Length) throw new PatchError("the patch is damaged (a step does not add up)");
+            Array.Copy(extra, ep, o, op, y); ep += (int)y; op += y; oldp += z;
+        }
+        return o;
+    }
+    // ---- disc games
+    public static void ExtractEntry(string zip, int index, string to) {
+        using (var a = ZipFile.OpenRead(zip)) using (var s = a.Entries[index].Open()) using (var f = File.Create(to)) s.CopyTo(f, 1 << 20);
+    }
+    public static uint FileCrc(string path) {
+            uint[] t = new uint[256];
+        for (uint i = 0; i < 256; i++) { uint c = i; for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1; t[i] = c; }
+        uint r = 0xFFFFFFFF; var buf = new byte[1 << 20]; int n;
+        using (var f = File.OpenRead(path)) while ((n = f.Read(buf, 0, buf.Length)) > 0) for (int i = 0; i < n; i++) r = t[(r ^ buf[i]) & 0xFF] ^ (r >> 8);
+        return r ^ 0xFFFFFFFF;
+    }
+    static uint U32(byte[] d, int p) { return (uint)(d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24); }
+    public static void PpfInPlace(string path, byte[] d, PatchInfo pi) {
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.ReadWrite)) {
+            if (pi.Block != null) {
+                f.Seek(pi.BlockAt, SeekOrigin.Begin); var b = new byte[1024]; int got = 0, k;
+                while (got < 1024 && (k = f.Read(b, got, 1024 - got)) > 0) got += k;
+                if (got < 1024 || !RomHack.Same(b, pi.Block)) throw new PatchError("this is not the game the patch was made for (checksum)");
+            }
+            int w = pi.Version == 3 ? 8 : 4, p = pi.Start;
+            while (p < d.Length) {
+                if (p + 4 <= d.Length && d[p] == '@' && d[p + 1] == 'B' && d[p + 2] == 'E' && d[p + 3] == 'G') break;
+                if (p + w + 1 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                long off = U32(d, p); if (w == 8) off += (long)U32(d, p + 4) << 32;
+                int n = d[p + w]; p += w + 1;
+                f.Seek(off, SeekOrigin.Begin); f.Write(d, p, Math.Min(n, d.Length - p));
+                p += n + (pi.Undo ? n : 0);
+            }
+        }
+    }
+    public static void IpsInPlace(string path, byte[] d) {
+        bool big = d.Length >= 5 && Encoding.ASCII.GetString(d, 0, 5) == "IPS32";
+        int p = 5, w = big ? 4 : 3; string endMark = big ? "EEOF" : "EOF";
+        using (var f = new FileStream(path, FileMode.Open, FileAccess.ReadWrite)) {
+            while (true) {
+                if (p + endMark.Length <= d.Length && Encoding.ASCII.GetString(d, p, endMark.Length) == endMark) { p += endMark.Length; break; }
+                if (p + w + 2 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                long off = 0; for (int i = 0; i < w; i++) off = (off << 8) | d[p + i];
+                int n = d[p + w] << 8 | d[p + w + 1]; p += w + 2;
+                f.Seek(off, SeekOrigin.Begin);
+                if (n > 0) {
+                    if (p + n > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                    f.Write(d, p, n); p += n;
+                } else {
+                    if (p + 3 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+                    int cnt = d[p] << 8 | d[p + 1]; var run = new byte[cnt]; for (int i = 0; i < cnt; i++) run[i] = d[p + 2];
+                    f.Write(run, 0, cnt); p += 3;
+                }
+            }
+            if (!big && d.Length - p == 3) { long t = d[p] << 16 | d[p + 1] << 8 | d[p + 2]; if (t < f.Length) f.SetLength(t); }
+        }
+    }
+    // A copy of a disc's zip: its patched tracks put in, its files (and the names in its .cue / .gdi / .m3u) renamed after the hack
+    public static void RepackDisc(string baseZip, string outZip, string oldStem, string newStem, Dictionary<int, string> patched) {
+        var latin = Encoding.GetEncoding(28591);
+        var text = new System.Text.RegularExpressions.Regex(@"\.(cue|gdi|m3u)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        using (var zin = ZipFile.OpenRead(baseZip)) using (var fo = new FileStream(outZip, FileMode.CreateNew)) using (var zout = new ZipArchive(fo, ZipArchiveMode.Create)) {
+            for (int i = 0; i < zin.Entries.Count; i++) {
+                var e = zin.Entries[i]; string name = e.FullName;
+                if (name.EndsWith("/")) continue;
+                string nw = name.StartsWith(oldStem, StringComparison.OrdinalIgnoreCase) ? newStem + name.Substring(oldStem.Length) : name;
+                var ne = zout.CreateEntry(nw, CompressionLevel.Optimal); ne.LastWriteTime = e.LastWriteTime;
+                using (var o = ne.Open()) {
+                    if (patched.ContainsKey(i)) { using (var f = File.OpenRead(patched[i])) f.CopyTo(o, 1 << 20); }
+                    else if (text.IsMatch(name)) {
+                        string t; using (var s = e.Open()) using (var ms = new MemoryStream()) { s.CopyTo(ms); t = latin.GetString(ms.ToArray()); }
+                        var b = latin.GetBytes(t.Replace(oldStem, newStem)); o.Write(b, 0, b.Length);
+                    } else { using (var s = e.Open()) s.CopyTo(o, 1 << 20); }
+                }
+            }
+        }
+    }
+    // The Redump databases' tracks: by CRC32 / MD5 / SHA-1 and "name:<track file>" (system, game, track, crc, size), and each game's tracks
+    public static void AddDiscDat(Dictionary<string, string[]> by, Dictionary<string, List<string[]>> games, string path, string system) {
+        var settings = new XmlReaderSettings(); settings.DtdProcessing = DtdProcessing.Ignore; settings.XmlResolver = null;
+        var disc = new System.Text.RegularExpressions.Regex(@"\.(bin|iso|img)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        using (var r = XmlReader.Create(path, settings)) {
+            string game = null;
+            while (r.Read()) {
+                if (r.NodeType != XmlNodeType.Element) continue;
+                if (r.Name == "game") { game = r.GetAttribute("name") ?? ""; }
+                else if (r.Name == "rom" && game != null) {
+                    string name = r.GetAttribute("name") ?? "";
+                    if (!disc.IsMatch(name)) continue;
+                    var e = new string[] { system, game, name, (r.GetAttribute("crc") ?? "").ToLowerInvariant(), r.GetAttribute("size") ?? "0" };
+                    foreach (string k in new string[] { (r.GetAttribute("crc") ?? "").ToLowerInvariant(), (r.GetAttribute("md5") ?? "").ToLowerInvariant(), (r.GetAttribute("sha1") ?? "").ToLowerInvariant(), "name:" + name.ToLowerInvariant() })
+                        if (k != "" && !by.ContainsKey(k)) by[k] = e;
+                    string gk = "game:" + game.ToLowerInvariant(); List<string[]> l;
+                    if (!games.TryGetValue(gk, out l)) { l = new List<string[]>(); games[gk] = l; }
+                    l.Add(e);
+                }
+            }
+        }
+    }
+}
 '@
 }
 
@@ -861,6 +1267,8 @@ function Invoke-Patch ([string]$Fmt, [byte[]]$Src, [byte[]]$Patch) {
         'APS' { return , [RomPatch2]::ApplyApsGba($Src, $Patch) }
         'APS-N64' { return , [RomPatch2]::ApplyApsN64($Src, $Patch) }
         'PPF' { return , [RomPatch2]::ApplyPpf($Src, $Patch) }
+        'RUP' { return , [RomPatch3]::ApplyRup($Src, $Patch) }
+        'bsdiff' { return , [RomPatch3]::ApplyBsdiff($Src, $Patch) }
     }
     throw (New-Object PatchError "$Fmt patches are not supported yet")
 }
@@ -876,13 +1284,13 @@ function Read-Text ([string]$Path) {
 function Expand-PatchArchive ([string]$Archive, [string]$Dest) {
     [void](New-Item -ItemType Directory -Force -Path $Dest)
     if ($Archive -match '\.zip$') {
-        try { [void][RomHack]::UnpackZip($Archive, $Dest, "($PatchExtRx|$ReadmeExtRx|(^|/)readme[^/]*$)", $MaxPatch); return $true }
+        try { [void][RomHack]::UnpackZip($Archive, $Dest, "($PatchExtRx|$ReadmeExtRx|(^|/)readme[^/]*$)", $MaxPatch); [void][RomHack]::UnpackZip($Archive, $Dest, $MsuExtRx, [long]::MaxValue); return $true }
         catch { Write-Warning "${Archive}: could not read it ($(Get-InnerMessage $_))"; return $false }
     }
     $tool = Get-Command 7z.exe -ErrorAction SilentlyContinue
     $exe = if ($tool) { $tool.Source } elseif (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") { "$env:ProgramFiles\7-Zip\7z.exe" } else { $null }
     if (-not $exe) { Write-Warning "${Archive}: 7-Zip is needed to read .7z and .rar archives (https://www.7-zip.org)"; return $false }
-    $pats = @('ips', 'ips32', 'ebp', 'ups', 'bps', 'xdelta', 'vcdiff', 'xd', 'delta', 'ppf', 'aps', 'rup', 'bdf', 'bsdiff', 'txt', 'nfo', 'md', 'diz' | ForEach-Object { "-ir!*.$_" }) + @('-ir!readme*')
+    $pats = @('ips', 'ips32', 'ebp', 'ups', 'bps', 'xdelta', 'vcdiff', 'xd', 'delta', 'ppf', 'aps', 'rup', 'bdf', 'bsdiff', 'txt', 'nfo', 'md', 'diz', 'msu', 'pcm' | ForEach-Object { "-ir!*.$_" }) + @('-ir!readme*')
     & $exe x -y -bso0 -bsp0 "-o$Dest" $Archive @pats 2>$null | Out-Null
     if ($LASTEXITCODE -notin 0, 1) { Write-Warning "${Archive}: could not unpack it (7-Zip exit code $LASTEXITCODE)"; return $false }
     return $true
@@ -1126,6 +1534,44 @@ function Find-BaseByCrc ([uint32]$Crc, [long]$Size) {
     if ($hit) { $hit.Dat = $dat; return $hit }
     return @{ C = $null; Form = $null; Data = $null; Dat = $dat }
 }
+# Game names like "Super Mario World (USA)" in a readme, each with its shorter forms ("Patch DIG (World)" -> "DIG (World)")
+function Get-ReadmeNames ([string]$Text) {
+    $out = New-Object System.Collections.Generic.List[object]
+    $rx = '([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|France|Spain|Italy|Korea|Brazil|Asia|Australia)[^)\n]*\)(?:\s*\([^)\n]*\))*)'
+    foreach ($m in [regex]::Matches("$Text", $rx, $IC)) {
+        $name = [regex]::Replace($m.Groups[1].Value.Trim(), '\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '', $IC)
+        $name = ([regex]::Replace($name, '^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', $IC)).Trim(' -'.ToCharArray())
+        $words = $name.Split(' ')
+        $out.Add([string[]]@(for ($wi = 0; $wi -lt $words.Count; $wi++) { $words[$wi..($words.Count - 1)] -join ' ' }))
+    }
+    return , $out
+}
+function Get-TextHashes ([string]$Text) {
+    @{ Crcs = @([regex]::Matches("$Text", 'crc[\s-]?(?:32)?[^0-9a-f\n]{0,12}([0-9a-f]{8})\b', $IC) | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Select-Object -Unique)
+       Md5s = @([regex]::Matches("$Text", '(?<![0-9a-f])([0-9a-f]{32})(?![0-9a-f])', $IC) | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Select-Object -Unique)
+       Sha1s = @([regex]::Matches("$Text", '(?<![0-9a-f])([0-9a-f]{40})(?![0-9a-f])', $IC) | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Select-Object -Unique) }
+}
+# A base for a RUP patch, by the MD5 and size of a file it patches: @{C; Form; Data; Dat}
+function Find-BaseByMd5 ($Files) {
+    $dat = $null
+    foreach ($f in $Files) {
+        $want = New-Want @() @($f.SrcMd5)
+        $hit = Find-BaseMatch (Get-CollectionBases) $want $f.SrcSize
+        if (-not $hit) { $hit = Find-BaseMatch (Get-AcquiredBases) $want $f.SrcSize }
+        if (-not $dat) { $dat = Get-Dat $f.SrcMd5 }
+        if (-not $hit) {
+            $e = Get-Dat $f.SrcMd5
+            $systems = if ($e) { @($e.System) } else {
+                $near = Get-SizesNear $f.SrcSize; $set = @{}
+                foreach ($kv in (Get-DatIndex).GetEnumerator()) { if (-not $kv.Key.StartsWith('name:') -and $near -contains [long]$kv.Value[3]) { $set[$kv.Value[0]] = $true } }
+                Sort-Ordinal @($set.Keys)
+            }
+            foreach ($sys in $systems) { if (-not $sys) { continue }; $hit = Find-BaseMatch (Get-SetBases $sys) $want $f.SrcSize; if ($hit) { break } }
+        }
+        if ($hit) { $hit.Dat = Get-Dat $f.SrcMd5; return $hit }
+    }
+    return @{ C = $null; Form = $null; Data = $null; Dat = $dat }
+}
 # A base from a readme's checksums or No-Intro names: @{C; Form; Data; Dat; How}
 function Find-BaseByReadme ([string]$Text) {
     $crcs = @([regex]::Matches("$Text", 'crc[\s-]?(?:32)?[^0-9a-f\n]{0,12}([0-9a-f]{8})\b', $IC) | ForEach-Object { $_.Groups[1].Value.ToLowerInvariant() } | Select-Object -Unique)
@@ -1151,12 +1597,9 @@ function Find-BaseByReadme ([string]$Text) {
     }
     # names like "Super Mario World (USA)" in the readme
     $how = 'the game named in its readme'
-    $rx = '([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|France|Spain|Italy|Korea|Brazil|Asia|Australia)[^)\n]*\)(?:\s*\([^)\n]*\))*)'
-    foreach ($m in [regex]::Matches("$Text", $rx, $IC)) {
-        $name = [regex]::Replace($m.Groups[1].Value.Trim(), '\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt)$', '', $IC)
-        $name = ([regex]::Replace($name, '^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', $IC)).Trim(' -'.ToCharArray())
-        $words = $name.Split(' '); $e = $null
-        for ($wi = 0; $wi -lt $words.Count -and -not $e; $wi++) { $e = Get-Dat ('name:' + ($words[$wi..($words.Count - 1)] -join ' ').ToLowerInvariant()) }
+    foreach ($tries in (Get-ReadmeNames $Text)) {
+        $e = $null
+        foreach ($n in $tries) { $e = Get-Dat ('name:' + $n.ToLowerInvariant()); if ($e) { break } }
         if ($e) {
             $c = Find-BaseByName $e.System $e.Name
             if ($c) { return @{ C = $c; Form = ''; Data = (Read-Base $c); Dat = $e; How = $how } }
@@ -1240,9 +1683,170 @@ function Find-HackBase ([string]$Fmt, $Info, [string]$Text) {
         'APS' { "needs the game it was made for: a $(([long]$Info.SrcSize).ToString('N0', $Inv))-byte Game Boy Advance game, which none of your folders has (choose its base)" }
         'APS-N64' { if ($p.N64) { "needs the Nintendo 64 game it was made for (cartridge $([Text.Encoding]::GetEncoding(28591).GetString($p.CartId))), which none of your folders has (choose its base)" }
                     else { 'choose its base: this APS patch names no game' } }
-        default { 'choose its base: this PPF patch names no game this tool can find (PPF is mostly for disc games, which this tool does not patch yet)' }
+        'bsdiff' { 'choose its base: a bsdiff patch holds no checksums and its readme names no game this tool knows' }
+        default { 'choose its base: this PPF patch names no game this tool can find in your games' }
     }
     return @{ C = $null; Dat = $null; How = ''; Status = $st }
+}
+# ---- disc games: each a zip in the system folder holding its tracks (.bin / .iso), as the disc build keeps them
+$script:BuiltDiscs = @($DiscSystems | Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $CuratedRoot $_.Folder) '_cleanup report.csv') })
+$script:Discs = $null; $script:DiscIdx = $null; $script:DiscGames = $null
+# Every .bin / .iso / .img track in your disc collection's zips (by the zips' own lists: nothing is unpacked)
+function Get-DiscBases {
+    if ($null -eq $script:Discs) {
+        $list = New-Object System.Collections.Generic.List[object]
+        foreach ($s in $script:BuiltDiscs) {
+            $folder = Join-Path $CuratedRoot $s.Folder
+            $ours = Get-HackFiles $folder
+            foreach ($n in (Sort-Ordinal @(Get-ChildItem -LiteralPath $folder -File -Force | ForEach-Object Name))) {
+                if ($n.StartsWith('_') -or $ours.Contains($n.ToLowerInvariant()) -or $n -notmatch '\.zip$') { continue }
+                $p = Join-Path $folder $n
+                try { $es = [RomHack]::ZipEntries($p) } catch { continue }
+                for ($i = 0; $i -lt $es.Count; $i++) {
+                    if ($es[$i][0] -match $DiscExtRx) {
+                        $list.Add(@{ System = $s.Name; Path = $p; Entry = $i; Inner = (Get-Leaf $es[$i][0]); Size = [long]$es[$i][1]; Crc = "$($es[$i][2])".ToLowerInvariant()
+                                     NoIntro = (Get-Stem $n); Where = 'your collection'; Disc = $true })
+                    }
+                }
+            }
+        }
+        $script:Discs = $list
+    }
+    return , $script:Discs
+}
+# The Redump databases' tracks: by CRC32 / MD5 / SHA-1 and 'name:<track file>', and each game's tracks
+function Get-DiscIndex {
+    if ($null -eq $script:DiscIdx) {
+        $by = New-Object 'System.Collections.Generic.Dictionary[string,string[]]'
+        $games = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[string[]]]'
+        foreach ($s in $script:BuiltDiscs) {
+            $file = Get-ChildItem $DatDir -Filter "pc - *$($s.Dat)*" -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -First 1
+            if (-not $file) { continue }
+            try { [RomPatch3]::AddDiscDat($by, $games, $file.FullName, $s.Name) } catch { Write-Warning "Could not read database $($file.FullName): $(Get-InnerMessage $_)" }
+        }
+        $script:DiscIdx = $by; $script:DiscGames = $games
+    }
+    return , $script:DiscIdx
+}
+function ConvertTo-DiscDat ($E) { if ($E) { @{ System = $E[0]; Game = $E[1]; Name = $E[2]; Crc = $E[3]; Size = [long]$E[4] } } else { $null } }
+function Get-DiscDat ([string]$Key) { $e = $null; if ($Key -and (Get-DiscIndex).TryGetValue($Key, [ref]$e)) { return ConvertTo-DiscDat $e }; return $null }
+function Get-DiscGame ([string]$Name) {
+    [void](Get-DiscIndex); $l = $null
+    if ($script:DiscGames.TryGetValue('game:' + $Name.ToLowerInvariant(), [ref]$l)) { return , @(foreach ($e in $l) { ConvertTo-DiscDat $e }) }
+    return $null
+}
+function Get-OwnDisc ($ByCrc, $E) { if ($E -and $E.Crc -and $ByCrc.ContainsKey($E.Crc)) { return $ByCrc[$E.Crc] }; return $null }
+function Test-PpfHead ($C, $P) { [RomPatch2]::PpfTest($P, (Read-BaseHead $C ($P.BlockAt + 1024)), $true) }
+# A disc track to patch: by the checksum in the patch, the readme's checksums or Redump names, the file name an xdelta patch
+# keeps, or the PPF patch's own check. @{C; Dat; How; Status (when none)}
+function Find-DiscBase ([string]$Fmt, $Info, [string]$Text) {
+    $none = @{ C = $null; Dat = $null; How = ''; Status = '' }
+    if (-not $script:BuiltDiscs.Count) { return $none }
+    $byCrc = @{}
+    foreach ($c in (Get-DiscBases)) { if ($c.Crc -and -not $byCrc.ContainsKey($c.Crc)) { $byCrc[$c.Crc] = $c } }
+    $named = $null; $namedHow = ''
+    $p = $Info.P
+    $test = $Fmt -eq 'PPF' -and $null -ne $p -and $null -ne $p.Block
+    if ($Fmt -in 'UPS', 'BPS') {
+        $k = Format-Crc $Info.SrcCrc
+        $c = $byCrc[$k]
+        if ($c -and $c.Size -eq $Info.SrcSize) { return @{ C = $c; Dat = (Get-DiscDat $k); How = 'the checksum in the patch'; Status = '' } }
+        $named = Get-DiscDat $k; $namedHow = 'the checksum in the patch'
+    }
+    if ($Fmt -eq 'RUP') {
+        foreach ($f in $Info.Rup.Files) {
+            $e = Get-DiscDat $f.SrcMd5; $c = Get-OwnDisc $byCrc $e
+            if ($c) { return @{ C = $c; Dat = $e; How = 'the checksum in the patch'; Status = '' } }
+            if (-not $named) { $named = $e }
+            if (-not $namedHow -and $e) { $namedHow = 'the checksum in the patch' }
+        }
+    }
+    $h = Get-TextHashes $Text
+    foreach ($x in @(Sort-Ordinal $h.Crcs)) { if ($x -and $byCrc.ContainsKey($x)) { return @{ C = $byCrc[$x]; Dat = (Get-DiscDat $x); How = 'the checksum in its readme'; Status = '' } } }
+    if ($h.Crcs.Count -or $h.Md5s.Count -or $h.Sha1s.Count) {
+        foreach ($x in @(Sort-Ordinal $h.Md5s) + @(Sort-Ordinal $h.Sha1s) + @(Sort-Ordinal $h.Crcs)) {
+            if (-not $x) { continue }
+            $e = Get-DiscDat $x; $c = Get-OwnDisc $byCrc $e
+            if ($c) { return @{ C = $c; Dat = $e; How = 'the checksum in its readme'; Status = '' } }
+            if ($e -and -not $named) { $named = $e; $namedHow = 'the checksum in its readme' }
+        }
+    }
+    foreach ($tries in (Get-ReadmeNames $Text)) {
+        $tracks = $null
+        foreach ($n in $tries) { $tracks = Get-DiscGame $n; if ($tracks) { break } }
+        if (-not $tracks) { continue }
+        $have = @(foreach ($t in $tracks) { $c = Get-OwnDisc $byCrc $t; if ($c -and (-not $test -or (Test-PpfHead $c $p))) { @{ T = $t; C = $c } } })
+        if ($have.Count) {
+            $best = $have[0]; foreach ($x in $have) { if ($x.T.Size -gt $best.T.Size) { $best = $x } }   # the data track, the one patches change
+            return @{ C = $best.C; Dat = $best.T; How = 'the game named in its readme'; Status = '' }
+        }
+        if (-not $named) { $named = $tracks[0]; foreach ($t in $tracks) { if ($t.Size -gt $named.Size) { $named = $t } }; $namedHow = 'the game named in its readme' }
+    }
+    if ($Fmt -eq 'xdelta' -and $Info.SrcName) {
+        $n = $Info.SrcName.ToLowerInvariant()
+        $e = Get-DiscDat ('name:' + $n)
+        $c = Get-OwnDisc $byCrc $e
+        if (-not $c) { foreach ($x in (Get-DiscBases)) { if ($x.Inner.ToLowerInvariant() -eq $n) { $c = $x; break } } }
+        if ($c) { return @{ C = $c; Dat = $(if ($e) { $e } else { Get-DiscDat $c.Crc }); How = 'the file name in the patch'; Status = '' } }
+        if ($e -and -not $named) { $named = $e; $namedHow = 'the file name in the patch' }
+    }
+    if ($test) {
+        $size = $Info.SrcSize
+        foreach ($c in (Get-DiscBases)) {
+            if ($size -and $c.Size -ne $size) { continue }
+            try { if (Test-PpfHead $c $p) { return @{ C = $c; Dat = (Get-DiscDat $c.Crc); How = 'the check in the patch'; Status = '' } } } catch { continue }
+        }
+    }
+    if ($named) { return @{ C = $null; Dat = $named; How = $namedHow; Status = "needs $($named.Game) (named by $namedHow; not in your disc collection as a .bin or .iso in a zip: games kept as .chd or .cso can't be patched)" } }
+    return $none
+}
+# A plan row for a disc game's patch. The disc is patched when it is added (it can be gigabytes), so only what can be
+# checked without unpacking it is checked here: the track's CRC32 (UPS, BPS) and PPF's block.
+function New-DiscPlan ($Row, $Cand, $Dat, [string]$How, $Info) {
+    $fmt = $Info.Format
+    $Row.System = $Cand.System
+    $Row.Base = "$($Cand.Path)|$($Cand.Entry)"
+    $Row.BaseName = if ($Dat -and $Dat.Game) { $Dat.Game } else { $Cand.NoIntro }
+    $wrong = "$($Row.BaseName) is not the game the patch was made for (checksum)"
+    if ($fmt -in 'APS', 'APS-N64') { $Row.Status = 'not used: APS patches are for cartridge games'; return $Row }
+    if ($Streamed -notcontains $fmt -and $Cand.Size -gt $DiscMem) { $Row.Status = "not used: $($Cand.Inner) is too big to patch with a $fmt patch ($(([double]$Cand.Size / 1MB).ToString('N0', $Inv)) MB)"; return $Row }
+    if ($fmt -in 'UPS', 'BPS' -and ($Cand.Crc -ne (Format-Crc $Info.SrcCrc) -or $Cand.Size -ne $Info.SrcSize)) { $Row.Status = "not used: $wrong"; return $Row }
+    if ($fmt -eq 'PPF' -and $null -ne $Info.P.Block) {
+        if (($Info.SrcSize -and $Cand.Size -ne $Info.SrcSize) -or -not (Test-PpfHead $Cand $Info.P)) { $Row.Status = "not used: $wrong"; return $Row }
+    }
+    if ($fmt -eq 'xdelta' -and $Info.SrcMin -gt $Cand.Size) { $Row.Status = "not used: $($Row.BaseName) is not the game the patch was made for (it is too small)"; return $Row }
+    $checked = $fmt -in 'UPS', 'BPS', 'RUP' -or ($fmt -eq 'xdelta' -and $Info.Checked) -or ($fmt -eq 'PPF' -and $null -ne $Info.P.Block)
+    $Row.Output = (Get-OutName $Row.Title $Row.Version) + '.zip'
+    $Row.Form = ''
+    $Row._Disc = @{ Cand = $Cand; Info = $Info }
+    $Row._PatchCrc = [RomHack]::Crc($Info.Data); $Row._BaseCrc = if ($Cand.Crc) { [Convert]::ToUInt32($Cand.Crc, 16) } else { [uint32]0 }
+    $nocheck = if ($fmt -in 'IPS', 'IPS32') { 'IPS patches hold no checksums' } else { "this $fmt patch holds no checksums" }
+    $Row.Status = "ready (disc game: $($Cand.Inner) is patched when it is added" + $(if ($checked) { '' } else { "; base from $How; $nocheck, so check the game plays" }) + ')'
+    $Row.Use = '1'
+    return $Row
+}
+# An MSU-1 hack's audio beside its patch (in its folder or the folders in it): @{Msu (the .msu file or $null); Tracks (@{N; F})},
+# or $null. Tracks named like the .msu file (or the patch) come first.
+function Get-MsuFiles ($Item) {
+    $d = if ($Item.Dir) { $Item.Dir } else { Split-Path $Item.File }
+    $found = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($n in (Sort-Ordinal @(Get-ChildItem -LiteralPath $d -Force -ErrorAction Stop | ForEach-Object Name))) {
+            $p = Join-Path $d $n
+            if (Test-Path -LiteralPath $p -PathType Container) {
+                foreach ($f in (Sort-Ordinal @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue | ForEach-Object Name))) { if ($f -match $MsuExtRx) { $found.Add((Join-Path $p $f)) } }
+            } elseif ($n -match $MsuExtRx) { $found.Add($p) }
+        }
+    } catch { return $null }
+    $msus = @($found | Where-Object { $_ -match '\.msu$' })
+    $pcms = @(foreach ($f in $found) { $m = [regex]::Match((Get-Leaf $f), '-(\d+)\.pcm$', $IC); if ($m.Success) { @{ N = [int]$m.Groups[1].Value; F = $f; Pre = (Get-Leaf $f).Substring(0, $m.Index).ToLowerInvariant() } } })
+    if (-not $pcms.Count) { return $null }   # (a .msu alone is data for a video hack: still needs its tracks)
+    $stem = (Get-Stem (Get-Leaf $Item.File)).ToLowerInvariant()
+    $msu = if ($msus.Count) { @(Sort-ByKey $msus { "$([int]((Get-Stem (Get-Leaf $_)).ToLowerInvariant() -ne $stem))|$($_.ToLowerInvariant())" })[0] } else { $null }
+    $prefix = if ($msu) { (Get-Stem (Get-Leaf $msu)).ToLowerInvariant() } else { $stem }
+    $tracks = @{}
+    foreach ($x in @(Sort-ByKey $pcms { "$([int]($_.Pre -ne $prefix))|$($_.F.ToLowerInvariant())" })) { if (-not $tracks.ContainsKey($x.N)) { $tracks[$x.N] = $x.F } }
+    return @{ Msu = $msu; Tracks = @(foreach ($k in ($tracks.Keys | Sort-Object)) { @{ N = $k; F = $tracks[$k] } }) }
 }
 # The No-Intro entry a game's data is, trying it without a copier / iNES / Lynx header and in .z64 order too
 function Get-IdentifiedEntry ([byte[]]$Data) {
@@ -1258,6 +1862,18 @@ function Get-IdentifiedEntry ([byte[]]$Data) {
 # A base you named: 'file', 'file.zip|entry', or a game name in your collection
 function Resolve-ChosenBase ([string]$BaseText, [string]$Sys) {
     $p, $entry = $BaseText -split '\|', 2
+    $dsys = if ($Sys -and $DiscOf.ContainsKey($Sys)) { $Sys } else { $null }
+    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf) -and -not $dsys) { foreach ($s in $DiscSystems) { if (-not $dsys -and (Test-Under $p (Join-Path $CuratedRoot $s.Folder))) { $dsys = $s.Name } } }
+    if ($p -and (Test-Path -LiteralPath $p -PathType Leaf) -and $dsys) {
+        if ($p -notmatch '\.zip$') { throw "$(Get-Leaf $p): a disc game is patched from its zip (.chd and .cso games can't be patched)" }
+        $es = [RomHack]::ZipEntries($p); $best = -1
+        for ($i = 0; $i -lt $es.Count; $i++) {
+            if ($es[$i][0] -match $DiscExtRx -and (-not $entry -or $i -eq [int]$entry) -and ($best -lt 0 -or [long]$es[$i][1] -gt [long]$es[$best][1])) { $best = $i }
+        }
+        if ($best -lt 0) { throw "$(Get-Leaf $p) holds no .bin, .iso or .img track to patch" }
+        return @{ System = $dsys; Path = $p; Entry = $best; Inner = (Get-Leaf $es[$best][0]); Size = [long]$es[$best][1]; Crc = "$($es[$best][2])".ToLowerInvariant()
+                  NoIntro = (Get-Stem (Get-Leaf $p)); Where = 'the base you chose'; Disc = $true }
+    }
     if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) {
         $sysname = $Sys
         foreach ($s in $HackSystems) { if (-not $sysname -and (Test-Under $p (Join-Path $CuratedRoot $s.Folder))) { $sysname = $s.Name } }
@@ -1277,7 +1893,9 @@ function Resolve-ChosenBase ([string]$BaseText, [string]$Sys) {
     foreach ($c in (Get-CollectionBases)) {
         if (($c.NoIntro.ToLowerInvariant() -eq $BaseText.ToLowerInvariant() -or (Get-Stem (Get-Leaf $c.Path)).ToLowerInvariant() -eq $BaseText.ToLowerInvariant()) -and (-not $Sys -or $c.System -eq $Sys)) { return $c }
     }
-    return $null
+    $best = $null
+    foreach ($c in (Get-DiscBases)) { if ($c.NoIntro.ToLowerInvariant() -eq $BaseText.ToLowerInvariant() -and (-not $Sys -or $c.System -eq $Sys) -and (-not $best -or $c.Size -gt $best.Size)) { $best = $c } }
+    return $best
 }
 
 # ------------------------------------------------------------------ the hacks record
@@ -1317,6 +1935,12 @@ function Read-PatchInfo ([string]$PatchPath) {
     } elseif ($fmt -eq 'PPF') {
         $p = [RomPatch2]::PpfInfo($d); $info.P = $p; $info.SrcSize = if ($p.SrcSize -ge 0) { $p.SrcSize } else { $null }
         if ($p.Block) { $info.Test = { param($x) [RomPatch2]::PpfTest($p, $x, $false) }.GetNewClosure() }
+    } elseif ($fmt -eq 'RUP') {
+        $r = [RomPatch3]::ReadRup($d); $info.Rup = $r; $info.RupVersion = $r.Version
+        if ($r.Title) { $info.Notes = @{ title = $r.Title } }
+        $info.RupMd5s = New-Object 'System.Collections.Generic.HashSet[string]'; foreach ($f in $r.Files) { [void]$info.RupMd5s.Add($f.SrcMd5) }
+    } elseif ($fmt -eq 'bsdiff') {
+        $b = [RomPatch3]::BsdiffInfo($d); $info.DstSize = $b[2]
     }
     return $info
 }
@@ -1331,6 +1955,7 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
     try { $info = Read-PatchInfo $Item.File } catch { $row.Status = "not used: $(Get-InnerMessage $_)"; return $row }
     $fmt = $info.Format; $row.Format = $fmt
     $tt, $vv = Get-HackTitle $Item $text $info.Notes $info.Meta
+    if ($fmt -eq 'RUP' -and -not $vv -and $info.RupVersion) { $vv = [regex]::Replace($info.RupVersion, '^v(er(sion)?)?\.?\s*', '', $IC) }
     $row.Title = if ($T) { $T } else { $tt }
     $row.Version = if ($null -ne $V) { $V } else { $vv }
     if ($Supported -notcontains $fmt) { $row.Status = "not supported yet: $(if ($Later[$fmt]) { $Later[$fmt] } else { $fmt }) patch"; return $row }
@@ -1343,37 +1968,47 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
 
     # the base
     $cand = $null; $form = ''; $data = $null; $dat = $null; $how = ''
+    $miss = $null   # (system, base name, status) when no cartridge game is it
     if ($BaseText) {
         try { $cand = Resolve-ChosenBase $BaseText $Sys }
         catch { $row.Status = "not used: $($_.Exception.Message)"; return $row }   # (one hack's problem: the others still go)
         if (-not $cand) { $row.Status = "base not usable: $BaseText"; return $row }
+        if ($cand.Disc) { return New-DiscPlan $row $cand $null 'the base you chose' $info }
         $data = Read-Base $cand; $form = $FormWanted; $how = 'the base you chose'
     } elseif ($fmt -in 'UPS', 'BPS') {
         $r = Find-BaseByCrc $info.SrcCrc $info.SrcSize
         $cand = $r.C; $form = $r.Form; $data = $r.Data; $dat = $r.Dat; $how = 'the checksum in the patch'
         if (-not $cand) {
-            $row.System = if ($dat) { $dat.System } else { '' }; $row.BaseName = if ($dat) { $dat.Name } else { '' }
-            $row.Status = if ($dat) { "needs $($dat.Name) (not in your collection, acquired folders or sets)" } else {
-                "needs the game it was made for: a $(([long]$info.SrcSize).ToString('N0', $Inv))-byte ROM with CRC32 $($info.SrcCrc.ToString('X8')), which none of your folders has (choose its base)" }
-            return $row
+            $miss = @($(if ($dat) { $dat.System } else { '' }), $(if ($dat) { $dat.Name } else { '' }), $(if ($dat) { "needs $($dat.Name) (not in your collection, acquired folders or sets)" } else {
+                "needs the game it was made for: a $(([long]$info.SrcSize).ToString('N0', $Inv))-byte ROM with CRC32 $($info.SrcCrc.ToString('X8')), which none of your folders has (choose its base)" }))
+        }
+    } elseif ($fmt -eq 'RUP') {
+        $r = Find-BaseByMd5 $info.Rup.Files
+        $cand = $r.C; $form = $r.Form; $data = $r.Data; $dat = $r.Dat; $how = 'the checksum in the patch'
+        if (-not $cand) {
+            $f = $info.Rup.Files[0]
+            $miss = @($(if ($dat) { $dat.System } else { '' }), $(if ($dat) { $dat.Name } else { '' }), $(if ($dat) { "needs $($dat.Name) (not in your collection, acquired folders or sets)" } else {
+                "needs the game it was made for: a $(([long]$f.SrcSize).ToString('N0', $Inv))-byte ROM with MD5 $($f.SrcMd5), which none of your folders has (choose its base)" }))
         }
     } elseif ($fmt -notin 'IPS', 'IPS32') {
         $r = Find-HackBase $fmt $info $text
         $cand = $r.C; $form = $r.Form; $data = $r.Data; $dat = $r.Dat; $how = $r.How
-        if (-not $cand) {
-            $row.System = if ($dat) { $dat.System } else { '' }; $row.BaseName = if ($dat) { $dat.Name } else { '' }
-            $row.Status = $r.Status
-            return $row
-        }
+        if (-not $cand) { $miss = @($(if ($dat) { $dat.System } else { '' }), $(if ($dat) { $dat.Name } else { '' }), $r.Status) }
     } else {
         $r = Find-BaseByReadme $text
         $cand = $r.C; $form = $r.Form; $data = $r.Data; $dat = $r.Dat; $how = $r.How
         if (-not $cand) {
-            $row.System = if ($dat) { $dat.System } else { '' }; $row.BaseName = if ($dat) { $dat.Name } else { '' }
-            $row.Status = if ($dat) { "needs $($dat.Name) (named by $how; not in your collection, acquired folders or sets)" } else {
-                'choose its base: an IPS patch holds no checksums and its readme names no game this tool knows' }
-            return $row
+            $miss = @($(if ($dat) { $dat.System } else { '' }), $(if ($dat) { $dat.Name } else { '' }), $(if ($dat) { "needs $($dat.Name) (named by $how; not in your collection, acquired folders or sets)" } else {
+                'choose its base: an IPS patch holds no checksums and its readme names no game this tool knows' }))
         }
+    }
+    if ($miss) {
+        # not a cartridge game you have: a disc game?
+        $dr = if ($fmt -notin 'APS', 'APS-N64') { Find-DiscBase $fmt $info $text } else { @{ C = $null; Dat = $null } }
+        if ($dr.C) { return New-DiscPlan $row $dr.C $dr.Dat $dr.How $info }
+        if ($dr.Dat -and -not $miss[1]) { $miss = @($dr.Dat.System, $dr.Dat.Game, $dr.Status) }
+        $row.System = $miss[0]; $row.BaseName = $miss[1]; $row.Status = $miss[2]
+        return $row
     }
     $sysname = $cand.System
     $row.System = $sysname
@@ -1384,7 +2019,7 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
     # apply
     $fs = if ($kind -eq 'n64' -and $fmt -eq 'APS-N64') { Get-N64Forms $data } else { Get-Forms $kind $data }
     $test = $info.Test
-    $checked = $fmt -in 'UPS', 'BPS' -or $null -ne $test -or ($fmt -eq 'xdelta' -and $info.Checked)
+    $checked = $fmt -in 'UPS', 'BPS', 'RUP' -or $null -ne $test -or ($fmt -eq 'xdelta' -and $info.Checked)
     $wrong = "$($row.BaseName) is not the game the patch was made for (checksum)"
     $out = $null
     try {
@@ -1392,6 +2027,11 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
             $pick = $null
             foreach ($f in $fs) { if ($f.Data.Length -eq $info.SrcSize -and [RomHack]::Crc($f.Data) -eq $info.SrcCrc) { $pick = $f; break } }
             if (-not $pick) { throw (New-Object PatchError $wrong) }
+            $form = $pick.Form; $fd = $pick.Data
+        } elseif ($fmt -eq 'RUP') {
+            $pass = @($fs | Where-Object { $info.RupMd5s.Contains([RomHack]::Md5($_.Data)) })
+            if (-not $pass.Count) { throw (New-Object PatchError $wrong) }
+            $pick = @($pass | Where-Object { $_.Form -eq $FormWanted }) + $pass | Select-Object -First 1
             $form = $pick.Form; $fd = $pick.Data
         } elseif ($test) {
             $pass = @($fs | Where-Object { & $test $_.Data })
@@ -1423,16 +2063,27 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
     if ($fmt -in 'IPS', 'IPS32' -and $kind -eq 'snes' -and -not [RomHack]::SnesHeader($out)) { $note = 'the patched game has no valid SNES header: check the base and header (see the readme)' }
     $row.Output = (Get-OutName $row.Title $row.Version) + $ext
     $row.Form = $form
+    $msu = if ($kind -eq 'snes') { Get-MsuFiles $Item } else { $null }
+    $msuNote = ''
+    if ($msu) {
+        $row._Msu = $msu
+        $msuNote = "MSU-1 audio: $($msu.Tracks.Count) .pcm track$(if ($msu.Tracks.Count -ne 1) { 's' })$(if (-not $msu.Msu) { ' (no .msu file: an empty one is made)' }); goes in its own folder, SNES\$(Get-Stem $row.Output)"
+    }
     $row._Data = $out; $row._Ext = $ext; $row._Crc = [RomHack]::Crc($out); $row._PatchCrc = [RomHack]::Crc($info.Data); $row._BaseCrc = [RomHack]::Crc($data); $row._Note = $note
     $nocheck = if ($fmt -in 'IPS', 'IPS32') { 'IPS patches hold no checksums' } else { "this $($fmt -replace '-N64', '') patch holds no checksums" }
     $row.Status = 'ready' + $(if ($checked) { '' } else { " (base from $how; $nocheck, so check the game plays)" }) +
-                  $(if ($form -ne 'as-is') { " ($form copy of the base)" } else { '' }) + $(if ($note) { "; $note" } else { '' })
+                  $(if ($form -ne 'as-is') { " ($form copy of the base)" } else { '' }) + $(if ($note) { "; $note" } else { '' }) + $(if ($msuNote) { "; $msuNote" } else { '' })
     $row.Use = '1'
     return $row
 }
 
+function New-HackRecord ($Row, [string]$File, [string]$BaseCrc, [string]$Crc) {
+    [ordered]@{ File = $File; Title = $Row.Title; Version = $Row.Version; Base = $Row.BaseName; BaseCrc = $BaseCrc; Patch = $Row.Patch; Format = $Row.Format
+                PatchCrc = (Format-Crc $Row._PatchCrc); Crc = $Crc; Added = (Get-Date -Format 'yyyy-MM-dd') }
+}
 # Writes a planned hack into its system folder and records it. Returns what happened.
 function Save-Hack ($Row) {
+    if ($Row.Contains('_Msu')) { return Save-MsuHack $Row }
     $folder = Join-Path $CuratedRoot $SystemOf[$Row.System].Folder
     $stem = Get-Stem $Row.Output
     $file = Join-Path $folder ($stem + $(if ($NoZip) { $Row._Ext } else { '.zip' }))
@@ -1445,15 +2096,97 @@ function Save-Hack ($Row) {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
     if ($NoZip) { [IO.File]::WriteAllBytes($tmp, $Row._Data) } else { [RomHack]::WriteZip($tmp, $stem + $Row._Ext, $Row._Data) }
     Move-Item -LiteralPath $tmp -Destination $file -Force
-    Write-HackRecord $folder ([ordered]@{ File = (Get-Leaf $file); Title = $Row.Title; Version = $Row.Version; Base = $Row.BaseName; BaseCrc = (Format-Crc $Row._BaseCrc)
-                                          Patch = $Row.Patch; Format = $Row.Format; PatchCrc = (Format-Crc $Row._PatchCrc); Crc = (Format-Crc $Row._Crc); Added = (Get-Date -Format 'yyyy-MM-dd') })
+    Write-HackRecord $folder (New-HackRecord $Row (Get-Leaf $file) (Format-Crc $Row._BaseCrc) (Format-Crc $Row._Crc))
     return "added: $(Join-Path $SystemOf[$Row.System].Folder (Get-Leaf $file))"
+}
+# An MSU-1 hack: its own folder in the SNES folder, holding the game (not zipped: the emulator looks for the audio beside it),
+# its .msu file and its .pcm tracks, all named like the game
+function Save-MsuHack ($Row) {
+    $folder = Join-Path $CuratedRoot $SystemOf[$Row.System].Folder
+    $stem = Get-Stem $Row.Output
+    $sub = Join-Path $folder $stem
+    $rel = "$stem/$stem$($Row._Ext)"
+    if (Test-Path -LiteralPath $sub) {
+        if (-not (Get-HackFiles $folder).Contains($rel.ToLowerInvariant())) { return "skipped: $stem is already in $folder and is not a hack this tool added" }
+        if (-not $Replace) { return "already there: $stem\ (-Replace to make it again)" }
+    }
+    $tmp = "$sub.tmp"
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    [void](New-Item -ItemType Directory -Force -Path $tmp)
+    [IO.File]::WriteAllBytes((Join-Path $tmp "$stem$($Row._Ext)"), $Row._Data)
+    $msu = $Row._Msu
+    if ($msu.Msu) { [IO.File]::Copy($msu.Msu, (Join-Path $tmp "$stem.msu")) }
+    else { [IO.File]::WriteAllBytes((Join-Path $tmp "$stem.msu"), (New-Object byte[] 0)) }   # empty: it tells the emulator the game has MSU-1 audio
+    foreach ($t in $msu.Tracks) { [IO.File]::Copy($t.F, (Join-Path $tmp "$stem-$($t.N).pcm")) }
+    if (Test-Path -LiteralPath $sub) { Remove-Item -LiteralPath $sub -Recurse -Force }
+    Move-Item -LiteralPath $tmp -Destination $sub
+    Write-HackRecord $folder (New-HackRecord $Row $rel (Format-Crc $Row._BaseCrc) (Format-Crc $Row._Crc))
+    return "added: $(Join-Path $SystemOf[$Row.System].Folder $stem)\ (the game, its .msu file and $($msu.Tracks.Count) .pcm tracks)"
+}
+# Patches one track of a disc into a file: PPF and IPS write into a copy of the track, xdelta reads the track and writes the
+# new one window by window; the other formats are patched in memory
+function Invoke-DiscPatch ($R, [string]$Out, [string]$Src) {
+    $c = $R._Disc.Cand; $info = $R._Disc.Info; $fmt = $info.Format; $d = $info.Data
+    if ($fmt -in 'PPF', 'IPS', 'IPS32') {
+        [RomPatch3]::ExtractEntry($c.Path, $c.Entry, $Out)
+        if ($fmt -eq 'PPF') { [RomPatch3]::PpfInPlace($Out, $d, $info.P) } else { [RomPatch3]::IpsInPlace($Out, $d) }
+    } elseif ($fmt -eq 'xdelta') {
+        [RomPatch3]::ExtractEntry($c.Path, $c.Entry, $Src)
+        try { [void][RomPatch2]::ApplyVcdiffFile($Src, $d, $Out) } finally { if (Test-Path -LiteralPath $Src) { Remove-Item -LiteralPath $Src -Force } }
+    } else {
+        [IO.File]::WriteAllBytes($Out, (Invoke-Patch $fmt (Read-Base $c) $d))
+    }
+}
+# A disc hack: a copy of the base's zip with its patched tracks, its files (and the names in its .cue / .gdi / .m3u) renamed
+# after the hack. Group: the plan rows for one hack (one per disc it patches).
+function Save-DiscHack ($Group) {
+    $r0 = $Group[0]; $base = $r0._Disc.Cand
+    $folder = Join-Path $CuratedRoot $DiscOf[$r0.System].Folder
+    $stem = Get-Stem $r0.Output
+    $file = Join-Path $folder "$stem.zip"
+    foreach ($r in $Group) { if ($r._Disc.Cand.Path -ne $base.Path) { return 'not used: its patches are for different games' } }
+    if (Test-Path -LiteralPath $file) {
+        if (-not (Get-HackFiles $folder).Contains((Get-Leaf $file).ToLowerInvariant())) { return "skipped: $(Get-Leaf $file) is already in $folder and is not a hack this tool added" }
+        if (-not $Replace) { return "already there: $(Get-Leaf $file) (-Replace to make it again)" }
+    }
+    $work = Join-Path $WorkRoot 'hacks-discs'
+    [void](New-Item -ItemType Directory -Force -Path $work)
+    $patched = New-Object 'System.Collections.Generic.Dictionary[int,string]'
+    $crcs = New-Object System.Collections.Generic.List[string]
+    $tmp = "$file.tmp"
+    try {
+        $n = 0
+        foreach ($r in $Group) {
+            $c = $r._Disc.Cand
+            Write-Host "  patching $($c.Inner) ($(([double]$c.Size / 1MB).ToString('N0', $Inv)) MB)..."
+            $out = Join-Path $work "$n.bin"
+            try { Invoke-DiscPatch $r $out (Join-Path $work "$n.src") } catch { if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }; throw }
+            $patched[[int]$c.Entry] = $out; $crcs.Add((Format-Crc ([RomPatch3]::FileCrc($out)))); $n++
+        }
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+        [RomPatch3]::RepackDisc($base.Path, $tmp, $base.NoIntro, $stem, $patched)
+        Move-Item -LiteralPath $tmp -Destination $file -Force
+    } catch { return "not used: $(Get-InnerMessage $_)" }
+    finally {
+        foreach ($f in $patched.Values) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } }
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
+        try { [IO.Directory]::Delete($work) } catch { }
+    }
+    $rec = New-HackRecord $r0 (Get-Leaf $file) (@($Group | ForEach-Object { Format-Crc $_._BaseCrc }) -join ' ') ($crcs -join ' ')
+    if ($Group.Count -gt 1) {
+        $rec.Patch = @($Group | ForEach-Object { $_.Patch }) -join ' + '
+        $rec.Format = @($Group | ForEach-Object { $_.Format } | Select-Object -Unique) -join ' + '
+        $rec.PatchCrc = @($Group | ForEach-Object { Format-Crc $_._PatchCrc }) -join ' '
+    }
+    Write-HackRecord $folder $rec
+    return "added: $(Join-Path $DiscOf[$r0.System].Folder (Get-Leaf $file))"
 }
 # Patches in one download that are the same hack (headered and unheadered copies...): keep the best that works,
 # a checked one (UPS, BPS) before an IPS, and one whose result has a valid header before one without
 function Merge-SameHacks ($Rows) {
     $groups = [ordered]@{}
-    foreach ($r in $Rows) { if ($r.Use -eq '1') { $k = "$($r.System)|$($r.Output.ToLowerInvariant())"; if (-not $groups.Contains($k)) { $groups[$k] = New-Object System.Collections.Generic.List[object] }; $groups[$k].Add($r) } }
+    # (a disc hack's patches, one per disc of the game, all go in one zip: copies only when for the same track)
+    foreach ($r in $Rows) { if ($r.Use -eq '1') { $k = "$($r.System)|$($r.Output.ToLowerInvariant())|$(if ($r.Contains('_Disc')) { $r.Base.ToLowerInvariant() })"; if (-not $groups.Contains($k)) { $groups[$k] = New-Object System.Collections.Generic.List[object] }; $groups[$k].Add($r) } }
     foreach ($same in $groups.Values) {
         $best = @($same | Sort-Object { [int]($_.Format -in 'IPS', 'IPS32') }, { [int][bool]$_._Note }, { [int]"0$($_.Id)" })[0]
         foreach ($r in $same) { if (-not [object]::ReferenceEquals($r, $best)) { $r.Use = '0'; $r.Status = "not used: another copy of $($best.Patch) (the same hack)" } }
@@ -1473,7 +2206,16 @@ function Write-PlanFile ($Rows, [string]$File) {
 }
 function Complete-Rows ($Rows) {
     $added = 0
-    foreach ($r in $Rows) { if ($r.Use -eq '1' -and $r.Contains('_Data')) { $r.Status = Save-Hack $r; if ($r.Status.StartsWith('added')) { $added++ } } }
+    $discs = [ordered]@{}
+    foreach ($r in $Rows) {
+        if ($r.Use -eq '1' -and $r.Contains('_Data')) { $r.Status = Save-Hack $r; if ($r.Status.StartsWith('added')) { $added++ } }
+        elseif ($r.Use -eq '1' -and $r.Contains('_Disc')) {
+            $k = "$($r.System)|$($r.Output.ToLowerInvariant())|$($r._Disc.Cand.Path.ToLowerInvariant())"
+            if (-not $discs.Contains($k)) { $discs[$k] = New-Object System.Collections.Generic.List[object] }
+            $discs[$k].Add($r)
+        }
+    }
+    foreach ($g in $discs.Values) { $st = Save-DiscHack $g; foreach ($r in $g) { $r.Status = $st }; if ($st.StartsWith('added')) { $added++ } }
     Show-HackRows $Rows
     Write-Host "`n$added hack$(if ($added -ne 1) { 's' }) added."
     $bad = @($Rows | Where-Object { $_.Use -eq '1' -and -not ($_.Status.StartsWith('added') -or $_.Status.StartsWith('already')) })
@@ -1483,7 +2225,7 @@ function Complete-Rows ($Rows) {
 
 # ------------------------------------------------------------------ main
 if (-not $PlanFile) { $PlanFile = Join-Path $ToolsRoot 'reports\hacks-plan.csv' }
-if (-not $script:BuiltSystems.Count) { throw "No built system folders in ${CuratedRoot}: build the collection first (a hack goes in its system's folder)." }
+if (-not $script:BuiltSystems.Count -and -not $script:BuiltDiscs.Count) { throw "No built system folders in ${CuratedRoot}: build the collection first (a hack goes in its system's folder)." }
 Write-Host '##### ROM hacks'
 if ($ApplyPlan) {
     $rows = New-Object System.Collections.Generic.List[object]
