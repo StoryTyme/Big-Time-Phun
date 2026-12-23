@@ -46,7 +46,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
-    WonderSwan included), NDS (Nintendo DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear),
+    WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS, kept unzipped), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear),
     C64 (Commodore 64 cartridges), VB (Virtual Boy),
     NGP (Neo Geo Pocket and Pocket Color). Default: all.
     Example: -Only NES,SNES
@@ -274,6 +274,13 @@ $Systems = @(
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     @{ Name = 'NDS'; Kind = 'plain'; Ext = '.nds'; Dats = @('Nintendo DS (Decrypted) (Parent'); Out = (Join-Path $CuratedRoot 'Nintendo DS'); Genres = @('Nintendo - Nintendo DS')
        Sources = @() }
+    # Nintendo 3DS: No-Intro's decrypted cartridge set (.3ds / .cci), then the New 3DS's. Kept unzipped (NoZip): 3DS
+    # emulators can't open zips, and a game is up to 4 GB. Encrypted dumps (straight off a cartridge) are recognised
+    # by the encrypted sets and left out, as no emulator plays them until they are decrypted. .cia files (installable
+    # titles) are not handled yet.
+    @{ Name = '3DS'; Kind = '3ds'; Ext = '.3ds'; Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent')
+       Encrypted = @('Nintendo - Nintendo 3DS (Encrypted) (Parent', 'Nintendo - New Nintendo 3DS (Encrypted) (Parent')
+       Out = (Join-Path $CuratedRoot 'Nintendo 3DS'); Genres = @('Nintendo - Nintendo 3DS'); Sources = @(Join-SetsPath 'Nintendo 3DS'); NoZip = $true }
     # Atari Lynx: No-Intro's headerless .lyx set (the commercial games), then its .lnx set (mostly aftermarket);
     # a .lnx file is also checked without its 64-byte LYNX header. Files keep their extension (.lnx or .lyx)
     @{ Name = 'LYNX'; Kind = 'lynx'; Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Out = (Join-Path $CuratedRoot 'Atari Lynx'); Genres = @('Atari - Lynx')
@@ -325,7 +332,7 @@ if ($QuickAdd) {
     foreach ($s in $Systems) { $s.Sources = @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) + @($(if ($AcquiredRoot) { "$AcquiredRoot\*" })) + @($AddRoots) }
 }
 
-if (-not ('RomTool' -as [type])) {
+if (-not ('RomTool' -as [type]) -or -not ('Rom3ds' -as [type])) {
     Add-Type -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -481,6 +488,74 @@ public static class RomTool {
             for (int i = 0; i < 8192; i++) { o[dst + i * 2] = d[src + 8192 + i]; o[dst + i * 2 + 1] = d[src + i]; }
         }
         return o;
+    }
+}
+// Nintendo 3DS games, read a piece at a time (they are up to 4 GB)
+public static class Rom3ds {
+    static uint[] table;
+    static uint Update(uint r, byte[] d, int n) {
+        if (table == null) {
+            table = new uint[256];
+            for (uint i = 0; i < 256; i++) {
+                uint c = i;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+                table[i] = c;
+            }
+        }
+        for (int i = 0; i < n; i++) r = table[(r ^ d[i]) & 0xFF] ^ (r >> 8);
+        return r;
+    }
+    static Stream Open(string path, int entry, out ZipArchive zip) {
+        zip = null;
+        if (entry < 0) return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
+        zip = ZipFile.OpenRead(path);
+        return zip.Entries[entry].Open();
+    }
+    static string Text(byte[] d, int off, int len) {
+        var b = new StringBuilder();
+        for (int i = off; i < off + len; i++) b.Append(d[i] >= 32 && d[i] < 127 ? (char)d[i] : ' ');
+        return System.Text.RegularExpressions.Regex.Replace(b.ToString(), @"\s+", " ").Trim();
+    }
+    static uint U32(byte[] d, int o) { return (uint)(d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24); }
+    // The five values of RomTool.Fingerprint, then the header ('V:<product code>', ' (encrypted)' when it is). The
+    // probe is the game padded back to its full cartridge size: a trimmed dump (its unused end cut off) has the
+    // checksum No-Intro lists once padded with 0xFF again. (entry: the zip entry, or -1 for a plain file)
+    public static string[] Fingerprint(string path, int entry, long size) {
+        byte[] buf = new byte[1 << 22], head = new byte[0x4200];
+        int have = 0; uint r = 0xFFFFFFFF;
+        ZipArchive zip;
+        using (Stream s = Open(path, entry, out zip)) {
+            int n;
+            while ((n = s.Read(buf, 0, buf.Length)) > 0) {
+                if (have < head.Length) { int k = Math.Min(n, head.Length - have); Array.Copy(buf, 0, head, have, k); have += k; }
+                r = Update(r, buf, n);
+            }
+        }
+        if (zip != null) zip.Dispose();
+        string[] o = { (r ^ 0xFFFFFFFF).ToString("x8"), size.ToString(), "", "", size.ToString(), "" };
+        if (have >= 0x4200 && head[0x100] == 'N' && head[0x101] == 'C' && head[0x102] == 'S' && head[0x103] == 'D') {
+            long unit = 0x200L << head[0x18E];
+            long full = U32(head, 0x104) * unit;
+            if (size < full && full <= (8L << 30)) {
+                for (int i = 0; i < buf.Length; i++) buf[i] = 0xFF;
+                uint p = r; long left = full - size;
+                while (left > 0) { int k = (int)Math.Min(left, 1 << 20); p = Update(p, buf, k); left -= k; }
+                o[2] = (p ^ 0xFFFFFFFF).ToString("x8"); o[3] = full.ToString();
+            }
+            long p0 = U32(head, 0x120) * unit;
+            if (p0 + 0x200 <= have) {
+                int b = (int)p0;
+                if (head[b + 0x100] == 'N' && head[b + 0x101] == 'C' && head[b + 0x102] == 'C' && head[b + 0x103] == 'H')
+                    o[5] = "V:" + Text(head, b + 0x150, 0x10) + ((head[b + 0x18F] & 0x04) != 0 ? "" : " (encrypted)");
+            }
+        }
+        return o;
+    }
+    // One zip entry to a file, a piece at a time
+    public static void ExtractEntry(string zip, int index, string to) {
+        string tmp = to + ".part";
+        using (var a = ZipFile.OpenRead(zip)) using (var s = a.Entries[index].Open()) using (var f = File.Create(tmp)) s.CopyTo(f, 1 << 22);
+        File.Move(tmp, to);
     }
 }
 // The fingerprints of earlier runs (tools\roms\reports\fingerprints.tsv, shared with the Python version).
@@ -688,9 +763,9 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc|3ds|cci)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
-$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = '' }
+$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = ''; '3ds' = '.3ds' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
 
 function Find-Match ($Db, [string]$Crc, [long]$Size) {
@@ -748,7 +823,12 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
 
     if (-not $c.Match) {
         # Headers and formats No-Intro leaves out: unpack and check without them (or use what an earlier run saw)
-        if (-not $rec[4]) {
+        if (-not $rec[4] -and $kind -eq '3ds') {
+            $six = [Rom3ds]::Fingerprint($File.FullName, $index, $(if ($index -ge 0) { $entrySize } else { $File.Length }))
+            for ($i = 0; $i -lt 5; $i++) { $rec[4 + $i] = $six[$i] }
+            $rec[11] = $six[5]
+            $learned = $true; $Fingerprints.Read++
+        } elseif (-not $rec[4]) {
             # assigned in each branch: "$bytes = if ..." would unroll the array into one object per byte (very slow)
             if ($null -ne $order) { if ($null -ne $joined) { $bytes = $joined } else { $bytes = [RomTool]::JoinEntries($File.FullName, $order) } }
             elseif ($index -ge 0) { $bytes = [RomTool]::ReadEntry($File.FullName, $index) }
@@ -766,13 +846,16 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
         }
     }
     if ($learned) { $Fingerprints.Put($rec) }
+    $c.RawSize = $(if ($rawCrc) { $entrySize } elseif ($rec[5]) { [long]$rec[5] } else { $File.Length })
+    $c.Probe = $(if ($rec[6]) { @($rec[6], [long]$rec[7]) } else { $null })
+    $c.Encrypted = ($kind -eq '3ds' -and $rec[11].EndsWith('(encrypted)'))
 
     # A dump under a chip name (.u1, 'binary') that has a real ROM header: named from another version in the
     # same zip that No-Intro knows, else from its header title (the No-Intro spelling when there is one)
     # (files named in your exceptions list keep their names and place as they are; joined chip sets are
     # left out: their extra chips can be a co-processor's program, which no emulator reads appended)
     $innerName = if ($c.ContainsKey('Inner')) { $c.Inner } else { $File.Name }
-    $c.RomHeader = (-not $c.Match -and -not $c.ContainsKey('Join') -and $innerName -notmatch $ZipExt -and $rec[11].StartsWith('V:'))
+    $c.RomHeader = ($kind -ne '3ds' -and -not $c.Match -and -not $c.ContainsKey('Join') -and $innerName -notmatch $ZipExt -and $rec[11].StartsWith('V:'))
     $chip = $c.RomHeader -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($File.Name)))
     $sibling = $null
     if ($chip -and $ext -eq '.zip') {
@@ -934,8 +1017,18 @@ function Invoke-System ($System) {
             if ($c.Match.Name -match '\(Program\)') { $programs[$k] = $true }
         }
     }
+    $encDb = if ($System.Encrypted) { Read-Dats $System.Encrypted } else { $null }
     $cands = @(foreach ($c in $cands) {
         $inner = if ($c.ContainsKey('Inner')) { $c.Inner } else { $c.Source }
+        if ($System.Kind -eq '3ds' -and -not $c.Match) {
+            $enc = if ($encDb -and $c.Crc) { Find-Match $encDb $c.Crc $c.RawSize } else { $null }
+            if (-not $enc -and $encDb -and $c.Probe) { $enc = Find-Match $encDb $c.Probe[0] $c.Probe[1] }
+            if ($enc -or $c.Encrypted) {
+                & $drop $c "encrypted$(if ($enc) { ' dump of ' + $enc.Name } else { ' 3DS game' }): decrypt it first (no emulator plays encrypted 3DS games; GodMode9 on a 3DS can decrypt it)"
+                continue
+            }
+            if ($inner -match '(?i)\.(cia|cxi|cfa|3dsx)$') { & $drop $c 'a .cia / .cxi file (an installable 3DS title): not handled yet, only cartridge dumps (.3ds, .cci)'; continue }
+        }
         # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
         if (-not $c.Match -and $inner -notmatch $ZipExt -and -not $c.RomHeader -and -not (Test-KeepTitle ([IO.Path]::GetFileNameWithoutExtension($c.Source)))) { & $drop $c 'not a ROM file'; continue }
         if (($c.Match -and $c.Match.Name -match '^\[BIOS\]') -or (-not $c.Match -and $c.Good.Title -match '(?i)^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)')) { & $drop $c 'BIOS, not a game'; continue }
@@ -1084,10 +1177,16 @@ function Invoke-System ($System) {
         if ($romExt -and -not $c.ContainsKey('Entry') -and -not $c.ContainsKey('Join') -and $c.Ext -notmatch $ZipExt -and $c.Ext -notmatch '^\.(zip|7z|rar)$' -and ($c.Match -or $c.RomHeader)) {
             $outExt = if ($NoZip) { $romExt } else { '.zip' }
         }
+        $entry = $(if ($c.ContainsKey('Entry') -and -not $c.ContainsKey('Join') -and ($c.EntryCount -gt 1 -or [IO.Path]::GetExtension($c.Inner).ToLower() -notmatch $ZipExt)) { "$($c.Entry)" } else { '' })
+        if ($System.NoZip) {
+            # kept unzipped (out of its zip when it came in one), always as .3ds (a .cci is the same thing)
+            $outExt = $romExt
+            $entry = $(if ($c.ContainsKey('Entry')) { "$($c.Entry)" } else { '' })
+        }
         $out = Join-Path $dir ($name + $outExt)
         $report.Add([pscustomobject]@{ Join = $(if ($c.ContainsKey('Join')) { $c.Join } else { '' }); Action = $(if ($item.Hack) { 'kept (hack)' } elseif ($c.ContainsKey('Translated')) { 'kept (translation)' } else { 'kept' })
             Reason = ''; Source = $c.Source; Output = $out; NoIntro = $(if ($c.Match) { $c.Match.Name } else { '' }); Region = (@($c.Regions) -join ', ')
-            Entry = $(if ($c.ContainsKey('Entry') -and -not $c.ContainsKey('Join') -and ($c.EntryCount -gt 1 -or [IO.Path]::GetExtension($c.Inner).ToLower() -notmatch $ZipExt)) { "$($c.Entry)" } else { '' }) })
+            Entry = $entry })
     }
 
     New-Dir $ReportDir
@@ -1216,6 +1315,13 @@ function Invoke-System ($System) {
 # Copies one kept game to its place in the curated folder
 function Copy-Kept ($r) {
     New-Dir (Split-Path $r.Output -Parent)
+    if ($System.NoZip) {
+        # kept as it is, unzipped (3DS): out of its zip a piece at a time, or copied
+        if (Test-Path -LiteralPath $r.Output) { throw "Already exists: $($r.Output)" }
+        if ("$($r.Entry)" -ne '') { [Rom3ds]::ExtractEntry($r.Source, [int]$r.Entry, $r.Output) }
+        else { Copy-Item -LiteralPath $r.Source -Destination $r.Output }
+        return
+    }
     if ($r.Join) {
         $data = [RomTool]::JoinEntries($r.Source, [int[]]@($r.Join -split ' '))
         [RomTool]::WriteZip($r.Output, ([IO.Path]::GetFileNameWithoutExtension($r.Output) + '.sfc'), $data)

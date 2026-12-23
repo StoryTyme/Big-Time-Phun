@@ -42,7 +42,7 @@
 
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
-    out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, PS1, PS2,
+    out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, 3DS, PS1, PS2,
     PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color) or PCECD (TurboGrafx-CD).
 
 .PARAMETER Plan
@@ -153,7 +153,7 @@
 #>
 param(
     [string[]]$Url = @(), [string]$UrlFile,
-    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
+    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -192,6 +192,7 @@ $Systems = [ordered]@{
     PCE  = @{ Folder = 'TurboGrafx-16';    Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Ext = '^\.(pce|sgx)$' }
     WSC  = @{ Folder = 'WonderSwan Color'; Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Ext = '^\.(ws|wsc)$' }
     NDS  = @{ Folder = 'Nintendo DS';      Dats = @('Nintendo DS (Decrypted) (Parent'); Ext = '^\.nds$' }
+    '3DS' = @{ Folder = 'Nintendo 3DS';    Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'); Ext = '^\.(3ds|cci)$' }
     LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     A2600 = @{ Folder = 'Atari 2600';     Dats = @('Atari - Atari 2600 (Parent'); Ext = '^\.a26$' }
     GG   = @{ Folder = 'Game Gear';        Dats = @('Sega - Game Gear (Parent'); Ext = '^\.gg$' }
@@ -326,6 +327,9 @@ function Get-RomSystem ([string]$Path) {
         $list = Get-ArchiveList $Path
         $rom = @($list.Keys | Where-Object { [IO.Path]::GetExtension($_).ToLower() -notmatch $TextExt } | Sort-Object { $list[$_][1] } -Descending)[0]
         if ($rom) { $inner = $rom; $crcs += "$($list[$rom][0]):$($list[$rom][1])" }
+    } elseif ((Get-Item -LiteralPath $Path).Length -gt 128MB) {
+        # a big game (3DS: up to 4 GB), read a piece at a time
+        $crcs += "{0}:{1}" -f [LinkCrc]::OfFile($Path), (Get-Item -LiteralPath $Path).Length
     } else {
         $b = [IO.File]::ReadAllBytes($Path)
         $crcs += "{0}:{1}" -f [LinkCrc]::Of($b, 0, $b.Length).ToString('x8'), $b.Length

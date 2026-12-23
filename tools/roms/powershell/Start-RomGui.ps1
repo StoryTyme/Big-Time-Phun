@@ -150,10 +150,10 @@ function Get-VersionFile {
 $script:ToolsVer = Get-VersionFile
 $ReleasesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/releases'
 $SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Genesis / Mega Drive / 32X'
-    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'
+    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'
     C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'
     ARCADE = 'Arcade (FBNeo / MAME)' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'

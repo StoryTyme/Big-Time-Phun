@@ -98,7 +98,7 @@ SOURCE_NAMES = ('LaunchBox', 'IGDB', 'RAWG', 'SNAPS')
 RA_MIN_PLAYERS = 1000
 RA_CONSOLES = {'NES': (7, 'NES'), 'SNES': (3, 'SNES'), 'GB': (4, 'Game Boy'), 'GBC': (6, 'Game Boy Color'),
                'GBA': (5, 'Game Boy Advance'), 'MD': (1, 'Genesis'), 'N64': (2, 'Nintendo 64'), 'PCE': (8, 'PC Engine'),
-               'WSC': (53, 'WonderSwan'), 'NDS': (18, 'DS'), 'LYNX': (13, 'Lynx'), 'A2600': (25, '2600'),
+               'WSC': (53, 'WonderSwan'), 'NDS': (18, 'DS'), '3DS': (62, '3DS'), 'LYNX': (13, 'Lynx'), 'A2600': (25, '2600'),
                'GG': (15, 'Game Gear'), 'VB': (28, 'Virtual Boy'), 'NGP': (14, 'Neo Geo Pocket'), 'PS1': (12, 'PlayStation'),
                'PS2': (21, 'PlayStation 2'), 'PSP': (41, 'PlayStation Portable'), 'SAT': (39, 'Saturn'), 'DC': (40, 'Dreamcast'),
                'PCECD': (76, 'PC Engine CD'), 'ARCADE': (27, 'Arcade')}
@@ -116,6 +116,7 @@ SOURCES = {
     'PCE': (['NEC TurboGrafx-16', 'PC Engine SuperGrafx'], [86, 128], []),
     'WSC': (['WonderSwan Color', 'WonderSwan'], [123, 57], []),
     'NDS': (['Nintendo DS'], [20], ['Nintendo DS']),
+    '3DS': (['Nintendo 3DS'], [37], ['Nintendo 3DS']),
     'LYNX': (['Atari Lynx'], [61], ['Atari Lynx']),
     'A2600': (['Atari 2600'], [59], ['Atari 2600']),
     'GG': (['Sega Game Gear'], [35], ['Game Gear']),

@@ -42,7 +42,7 @@
 
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
-    PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
+    PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS, PS1, PS2,
     PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
@@ -206,6 +206,7 @@ $Systems = @(
     @{ Name = 'PCE'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-16'); Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx') }
     @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan') }
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Dats = @('Nintendo DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo DS') }
+    @{ Name = '3DS'; Folder = (Join-Path $CuratedRoot 'Nintendo 3DS'); Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo 3DS') }
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Dats = @('Atari - Atari 2600 (Parent'); Genres = @('Atari - 2600') }
     @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Dats = @('Sega - Game Gear (Parent'); Genres = @('Sega - Game Gear') }

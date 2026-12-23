@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.6.0 (2026-12-23)
+
+- **Nintendo 3DS** (`3DS`, folder `Nintendo 3DS`): cartridge dumps (`.3ds` / `.cci`) identified against
+  No-Intro's decrypted 3DS and New 3DS sets, kept unzipped as `<name>.3ds` (3DS emulators can't open
+  zips). Games up to 4 GB are read a piece at a time; a trimmed dump is recognised by its padded checksum.
+- Encrypted 3DS dumps are recognised (by No-Intro's encrypted sets, or the game's own header) and left out
+  with "decrypt it first" in the report. `.cia` files are listed as not handled yet.
+- Missing list, cover art, top games, wipe and export know the 3DS: RetroArch, RetroPie and Batocera
+  (`3ds`); Onion and the Pocket skip it. Add ROM hacks leaves 3DS games out for now.
+- Import-Links reads big loose files a piece at a time.
+
 ## 1.5.0 (2026-12-22)
 
 - ROM hacks for **disc games**: PlayStation, PS2, PSP, Saturn, Dreamcast and TurboGrafx-CD games kept

@@ -44,7 +44,7 @@ CUSTOM_PICTURE = os.path.join(C.TOOLS_DIR, 'custom-picture.png')   # the picture
 PICTURE_MAX = (2000, 1200)   # a picked picture is stored no bigger than this
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
-               'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
+               'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
                'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',

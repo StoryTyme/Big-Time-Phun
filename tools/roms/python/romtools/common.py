@@ -425,6 +425,10 @@ DAT_NAMES = [
     'Bandai - WonderSwan Color (Parent',
     'Bandai - WonderSwan (Parent',
     'Nintendo - Nintendo DS (Decrypted) (Parent',
+    'Nintendo - Nintendo 3DS (Decrypted) (Parent',
+    'Nintendo - New Nintendo 3DS (Decrypted) (Parent',
+    'Nintendo - Nintendo 3DS (Encrypted) (Parent',
+    'Nintendo - New Nintendo 3DS (Encrypted) (Parent',
     'Atari - Atari Lynx (LYX) (Parent',
     'Atari - Atari Lynx (LNX) (Parent',
     'Atari - Atari 2600 (Parent',
@@ -570,9 +574,9 @@ def iso_system(path):
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -1109,7 +1113,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')

@@ -45,7 +45,9 @@ ARCHIVE_EXT = re.compile(r'\.(zip|7z|rar)$', I)
 HACKS_FILE = '_hacks.csv'
 HACK_COLUMNS = ['File', 'Title', 'Version', 'Base', 'BaseCrc', 'Patch', 'Format', 'PatchCrc', 'Crc', 'Added']
 PLAN_COLUMNS = ['Id', 'Use', 'Title', 'Version', 'System', 'Base', 'BaseName', 'Form', 'Format', 'Status', 'Output', 'Patch', 'PatchFile', 'Readme']
-SYSTEMS = {s['Name']: s for s in R.SYSTEMS}
+# (3DS games are left out: up to 4 GB each, too big to patch in memory)
+CARTS = [s for s in R.SYSTEMS if not s.get('NoZip')]
+SYSTEMS = {s['Name']: s for s in CARTS}
 MAX_PATCH = 128 * 1024 * 1024
 DISCS = {s['Name']: s for s in D.SYSTEMS}
 DISC_EXT = re.compile(r'\.(bin|iso|img)$', I)
@@ -1016,7 +1018,7 @@ class Finder:
     """Where base games are: your collection, then your acquired folders, then your game sets."""
 
     def __init__(self):
-        self.systems = [s for s in R.SYSTEMS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
+        self.systems = [s for s in CARTS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
         self._coll, self._acq, self._sets, self._dat = None, None, {}, None
         self.disc_systems = [s for s in D.SYSTEMS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
         self._discs, self._ddat = None, None
@@ -1085,7 +1087,7 @@ class Finder:
         if self._dat is None:
             C.update_dats()
             by = {}
-            for s in R.SYSTEMS:
+            for s in CARTS:
                 for n, pat in enumerate(s['Dats']):
                     f = C.find_dat(pat)
                     if not f:
@@ -1752,7 +1754,7 @@ def base_candidate(base, system, finder):
                 'NoIntro': R.stem(R.leaf(path)), 'Where': 'the base you chose', 'Disc': True}
     if os.path.isfile(path):
         sysname = system
-        for s in R.SYSTEMS:
+        for s in CARTS:
             if not sysname and C.under(path, os.path.join(C.CURATED_ROOT, s['Folder'])):
                 sysname = s['Name']
         cs = Finder._entries(sysname or 'NES', path, 'the base you chose')

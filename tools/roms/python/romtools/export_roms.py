@@ -6,7 +6,7 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
          files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
-Nintendo DS goes to Onion's Roms/NDS (DraStic), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
+Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
 Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD; the Pocket takes Game Gear in Assets/gg/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Virtual Boy, Neo Geo Pocket, Atari 2600 (its core
 picks the bank switching from the file extension) or TurboGrafx-CD.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
@@ -80,6 +80,8 @@ LAYOUT = [
      'Playlist': 'Bandai - WonderSwan Color', 'RetroPie': 'wonderswancolor', 'Batocera': 'wswanc'},
     {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': None,
      'Playlist': 'Nintendo - Nintendo DS', 'RetroPie': 'nds', 'Batocera': 'nds'},
+    {'Name': '3DS', 'Source': 'Nintendo 3DS', 'Onion': None, 'Pocket': None,
+     'Playlist': 'Nintendo - Nintendo 3DS', 'RetroPie': '3ds', 'Batocera': '3ds'},
     {'Name': 'LYNX', 'Source': 'Atari Lynx', 'Onion': 'Roms/LYNX', 'Pocket': None,
      'Playlist': 'Atari - Lynx', 'RetroPie': 'atarilynx', 'Batocera': 'lynx'},
     {'Name': 'A2600', 'Source': 'Atari 2600', 'Onion': 'Roms/ATARI', 'Pocket': None,
@@ -121,7 +123,7 @@ ALIASES = {
     'GB': ['game boy', 'gameboy'], 'GBC': ['game boy color', 'gameboy color'], 'GBA': ['game boy advance', 'gameboy advance'],
     'MD': ['genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'], '32X': ['32x', 'sega 32x', 'thirtytwox'],
     'N64': ['n64', 'nintendo 64'], 'PCE': ['tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'], 'SGX': ['sgx', 'sgfx', 'supergrafx'],
-    'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], 'LYNX': ['lynx', 'atari lynx'],
+    'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], '3DS': ['3ds', 'n3ds', 'nintendo 3ds', 'citra', 'azahar'], 'LYNX': ['lynx', 'atari lynx'],
     'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'GG': ['gg', 'gamegear', 'game gear', 'sega game gear'],
     'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'VB': ['vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy'],
     'NGP': ['ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
@@ -698,7 +700,7 @@ def run(a):
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
                              'Mode': mode, 'Size': size * 3})
-            elif not s.get('Arcade') and (a.device == 'Pocket' or (prof and prof['Unzip'])):
+            elif not s.get('Arcade') and f.lower().endswith('.zip') and (a.device == 'Pocket' or (prof and prof['Unzip'])):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
             else:

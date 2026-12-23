@@ -4,8 +4,8 @@
 		<id>28</id>
 		<name>Nintendo - Nintendo DS (Decrypted) (Parent-Clone)</name>
 		<description>Nintendo - Nintendo DS (Decrypted) (Parent-Clone)</description>
-		<version>20261212-193635</version>
-		<date>20261212-193635</date>
+		<version>20261220-220637</version>
+		<date>20261220-220637</date>
 		<author>1988reload, aci68, ajshell1, Arctic Circle System, Aringon, asapy, Baronluigi, Bent, buckwheat, C. V. Reynolds, chillerecke, Connie, coraz, darthcloud, Datman, DeadSkullzJr, Densetsu, DeriLoko3, diego-rbb, DirkDagger, einstein95, Flashfire42, Fonix, fuzzball, Gefflon, Hiccup, hydr0x, iAmGhost, Icyelut, InternalLoss, Jhon591, jimmsu, Just001Kim, kaos, kazumi213, Kirtai, leekindo, Lesserkuma, Liam, MaxG, MeguCocoa, michal99, MisterSheeple, Money_114, Mr.K, NGEfreak, nhlay, niemand, nnssxx, NovaAurora, number, NWPlayer123, omonim2007, Powerpuff, PPLToast, Prominos, Psychofox11, psykopat, rarenight, relax, RetroGamer, Rifu, root, scorp256, Sir VG, smesgr, SonGoku, Tauwasser, TBemme, Tescu, ToeKnee, togemet2, Tori, u53r123, ufocrossing, UnlockerPT, Vallaine01, Vigi, Whovian9369, Xenirina, xprism, xuom2, zg</author>
 		<url>https://www.no-intro.org</url>
 		<tos>https://datomatic.no-intro.org/terms.html</tos>
@@ -1013,6 +1013,21 @@
 		<description>Aibou DS (Japan)</description>
 		<release name="Aibou DS (Japan)" region="JPN"/>
 		<rom name="Aibou DS (Japan).nds" size="134217728" crc="9cd0e7ae" md5="b47170925fc44ef2336dfcc4723a64d7" sha1="e5e93d21a086d52d59f8eb24abcdfee48e83e926"/>
+	</game>
+	<game name="Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)">
+		<description>Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)</description>
+		<release name="Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)" region="EUR"/>
+		<rom name="Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It).nds" size="33554432" crc="4c4e4667" md5="9a0bfac83734d7496547d81331523d0c" sha1="37f243229fb5f2115f3e3ac21f8473a640a1027b" status="verified"/>
+	</game>
+	<game name="Air Traffic Chaos (USA)" cloneof="Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)">
+		<description>Air Traffic Chaos (USA)</description>
+		<release name="Air Traffic Chaos (USA)" region="USA"/>
+		<rom name="Air Traffic Chaos (USA).nds" size="16777216" crc="43a5568c" md5="d5303e912294f0b834180234a5e7ab26" sha1="4f36e459b6d2472c403a008a61140377a6c53229"/>
+	</game>
+	<game name="Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan)" cloneof="Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)">
+		<description>Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan)</description>
+		<release name="Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan)" region="JPN"/>
+		<rom name="Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan).nds" size="16777216" crc="791215d4" md5="058dbf8e97ebf5c6f3dbbebb35d4bf49" sha1="b6b53dfae1ba200a8f6f0e51fea2238307ed523e"/>
 	</game>
 	<game name="Akagawa Jirou Mystery - Tsuki no Hikari - Shizumeru Kane no Satsujin (Japan)">
 		<description>Akagawa Jirou Mystery - Tsuki no Hikari - Shizumeru Kane no Satsujin (Japan)</description>
@@ -3663,7 +3678,7 @@
 		<description>Bob the Builder - Festival of Fun (Europe) (En,Pt,No,Da,Fi)</description>
 		<release name="Bob the Builder - Festival of Fun (Europe) (En,Pt,No,Da,Fi)" region="PRT"/>
 		<release name="Bob the Builder - Festival of Fun (Europe) (En,Pt,No,Da,Fi)" region="SCA"/>
-		<rom name="Bob the Builder - Festival of Fun (Europe) (En,Pt,No,Da,Fi).nds" size="33554432" crc="7220d016" md5="cc67aeffec248cd0a07914ba4a8c71f0" sha1="a42752018ea95ff0f81b162f0ec1257cc8ac14fa"/>
+		<rom name="Bob the Builder - Festival of Fun (Europe) (En,Pt,No,Da,Fi).nds" size="33554432" crc="7220d016" md5="cc67aeffec248cd0a07914ba4a8c71f0" sha1="a42752018ea95ff0f81b162f0ec1257cc8ac14fa" status="verified"/>
 	</game>
 	<game name="Boing! Docomodake DS (Europe) (En,Fr,De,Es,It)">
 		<description>Boing! Docomodake DS (Europe) (En,Fr,De,Es,It)</description>
@@ -6791,32 +6806,32 @@
 		<release name="Deal or No Deal - Der Banker Schlaegt Zurueck (Germany)" region="DEU"/>
 		<rom name="Deal or No Deal - Der Banker Schlaegt Zurueck (Germany).nds" size="8388608" crc="e793bf74" md5="e1225c916be0270fa95e0a13f327b61d" sha1="c5abf286ff9f54a4976c5c49277dbdd642cb42c5" status="verified"/>
 	</game>
-	<game name="Deal or No Deal - The Official Nintendo DS Game (Europe)">
-		<description>Deal or No Deal - The Official Nintendo DS Game (Europe)</description>
-		<release name="Deal or No Deal - The Official Nintendo DS Game (Europe)" region="EUR"/>
-		<rom name="Deal or No Deal - The Official Nintendo DS Game (Europe).nds" size="8388608" crc="f2a9edfd" md5="aa3b11cd9478a3ec61377cfcbc5bbcc1" sha1="37bdae562bf29604e5e10721b6905f8cd4147c2d"/>
+	<game name="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)">
+		<description>Deal or No Deal - The Official Nintendo DS Game (United Kingdom)</description>
+		<release name="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)" region="EUR"/>
+		<rom name="Deal or No Deal - The Official Nintendo DS Game (United Kingdom).nds" size="8388608" crc="f2a9edfd" md5="aa3b11cd9478a3ec61377cfcbc5bbcc1" sha1="37bdae562bf29604e5e10721b6905f8cd4147c2d" status="verified"/>
 	</game>
-	<game name="Affari Tuoi (Italy)" cloneof="Deal or No Deal - The Official Nintendo DS Game (Europe)">
+	<game name="Affari Tuoi (Italy)" cloneof="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)">
 		<description>Affari Tuoi (Italy)</description>
 		<release name="Affari Tuoi (Italy)" region="ITA"/>
 		<rom name="Affari Tuoi (Italy).nds" size="8388608" crc="e0c7cc1d" md5="b8c83e8de9ffe90926922b297fb96aa3" sha1="965cb0a08d77dde6d5d9a744d737b92dd26140c5"/>
 	</game>
-	<game name="Deal or No Deal (Germany)" cloneof="Deal or No Deal - The Official Nintendo DS Game (Europe)">
+	<game name="Deal or No Deal (Germany)" cloneof="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)">
 		<description>Deal or No Deal (Germany)</description>
 		<release name="Deal or No Deal (Germany)" region="DEU"/>
 		<rom name="Deal or No Deal (Germany).nds" size="8388608" crc="0ef26d15" md5="11e8baf650ac39a3c3bfeb61c82e9f49" sha1="0fdb6d3914ada9b09917cb41c3403a45654c54d4"/>
 	</game>
-	<game name="Deal or No Deal (Netherlands)" cloneof="Deal or No Deal - The Official Nintendo DS Game (Europe)">
+	<game name="Deal or No Deal (Netherlands)" cloneof="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)">
 		<description>Deal or No Deal (Netherlands)</description>
 		<release name="Deal or No Deal (Netherlands)" region="NLD"/>
 		<rom name="Deal or No Deal (Netherlands).nds" size="8388608" crc="bf409862" md5="c0ac1f8ecb8d23ac6585bcf11666cc75" sha1="9acb3a3d8eac0bc172aea67a503269b9d0406aa9"/>
 	</game>
-	<game name="Deal or No Deal (Australia)" cloneof="Deal or No Deal - The Official Nintendo DS Game (Europe)">
+	<game name="Deal or No Deal (Australia)" cloneof="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)">
 		<description>Deal or No Deal (Australia)</description>
 		<release name="Deal or No Deal (Australia)" region="AUS"/>
 		<rom name="Deal or No Deal (Australia).nds" size="8388608" crc="984cc23b" md5="e148664cd4a01c8311c3d622a210c63c" sha1="1355ae31517a0d2cb4154a1dd9b84e647f810395"/>
 	</game>
-	<game name="Prendre ou a Laisser, A - Le Jeu Officiel (France)" cloneof="Deal or No Deal - The Official Nintendo DS Game (Europe)">
+	<game name="Prendre ou a Laisser, A - Le Jeu Officiel (France)" cloneof="Deal or No Deal - The Official Nintendo DS Game (United Kingdom)">
 		<description>Prendre ou a Laisser, A - Le Jeu Officiel (France)</description>
 		<release name="Prendre ou a Laisser, A - Le Jeu Officiel (France)" region="FRA"/>
 		<rom name="Prendre ou a Laisser, A - Le Jeu Officiel (France).nds" size="8388608" crc="82828615" md5="a7f4867ba142047bbbdcc27b16cab92e" sha1="0b949aad940651fe54ef3e5045fdb3cfdd4b097f" status="verified"/>
@@ -12012,6 +12027,10 @@
 		<release name="Hannah Montana - The Movie (USA) (En,Fr) (Rev 1)" region="USA"/>
 		<rom name="Hannah Montana - The Movie (USA) (En,Fr) (Rev 1).nds" size="67108864" crc="7a9b0ded" md5="ab7614d54d5edc2ce3e8eba8df743f09" sha1="da664b1fab552b1cc1f80d4759088dc121bae9f4"/>
 	</game>
+	<game name="Hannah Montana - The Movie (USA) (Beta) (2007-10-10)" cloneof="Hannah Montana - The Movie (Europe) (En,Fr,De,Nl)">
+		<description>Hannah Montana - The Movie (USA) (Beta) (2007-10-10)</description>
+		<rom name="Hannah Montana - The Movie (USA) (Beta) (2007-10-10).nds" size="268435456" crc="29ba08b7" md5="3cd6081176ade5631acfca37132a7c02" sha1="aaa44fd06f5aa22e05a8ee90373e6c0690c9fc69"/>
+	</game>
 	<game name="Hanshin Tigers DS (Japan)">
 		<description>Hanshin Tigers DS (Japan)</description>
 		<release name="Hanshin Tigers DS (Japan)" region="JPN"/>
@@ -13312,21 +13331,6 @@
 		<release name="Hysteria Hospital - Emergency Ward (USA) (En,Fr,Es)" region="USA"/>
 		<rom name="Hysteria Hospital - Emergency Ward (USA) (En,Fr,Es).nds" size="8388608" crc="c18a1c69" md5="4a0a204cdd8da5013eab2af5b1089751" sha1="11064f61e27689847fe090d2bde00c0214231a95"/>
 	</game>
-	<game name="I Am an... Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)">
-		<description>I Am an... Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)</description>
-		<release name="I Am an... Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)" region="EUR"/>
-		<rom name="I Am an... Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It).nds" size="33554432" crc="4c4e4667" md5="9a0bfac83734d7496547d81331523d0c" sha1="37f243229fb5f2115f3e3ac21f8473a640a1027b" status="verified"/>
-	</game>
-	<game name="Air Traffic Chaos (USA)" cloneof="I Am an... Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)">
-		<description>Air Traffic Chaos (USA)</description>
-		<release name="Air Traffic Chaos (USA)" region="USA"/>
-		<rom name="Air Traffic Chaos (USA).nds" size="16777216" crc="43a5568c" md5="d5303e912294f0b834180234a5e7ab26" sha1="4f36e459b6d2472c403a008a61140377a6c53229"/>
-	</game>
-	<game name="Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan)" cloneof="I Am an... Air Traffic Controller by DS (Europe) (En,Fr,De,Es,It)">
-		<description>Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan)</description>
-		<release name="Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan)" region="JPN"/>
-		<rom name="Boku wa Koukuu Kanseikan DS - Air Traffic Controller (Japan).nds" size="16777216" crc="791215d4" md5="058dbf8e97ebf5c6f3dbbebb35d4bf49" sha1="b6b53dfae1ba200a8f6f0e51fea2238307ed523e"/>
-	</game>
 	<game name="I Did It Mum! - Boy (Europe) (En,Fr,De,Es,It)">
 		<description>I Did It Mum! - Boy (Europe) (En,Fr,De,Es,It)</description>
 		<release name="I Did It Mum! - Boy (Europe) (En,Fr,De,Es,It)" region="EUR"/>
@@ -13385,7 +13389,7 @@
 	<game name="I Did It Mum! 2 - Boy (Europe) (En,Fr,De,Es,It)">
 		<description>I Did It Mum! 2 - Boy (Europe) (En,Fr,De,Es,It)</description>
 		<release name="I Did It Mum! 2 - Boy (Europe) (En,Fr,De,Es,It)" region="EUR"/>
-		<rom name="I Did It Mum! 2 - Boy (Europe) (En,Fr,De,Es,It).nds" size="33554432" crc="973b5975" md5="7d0efc90e6901d7aa39a5294d2c30e1e" sha1="9dc42626b17ef4df707daaa6d0ec5cf3719acb10"/>
+		<rom name="I Did It Mum! 2 - Boy (Europe) (En,Fr,De,Es,It).nds" size="33554432" crc="973b5975" md5="7d0efc90e6901d7aa39a5294d2c30e1e" sha1="9dc42626b17ef4df707daaa6d0ec5cf3719acb10" status="verified"/>
 	</game>
 	<game name="Dekita yo! Mama. - Wannyan Club - Otokonoko (Japan)" cloneof="I Did It Mum! 2 - Boy (Europe) (En,Fr,De,Es,It)">
 		<description>Dekita yo! Mama. - Wannyan Club - Otokonoko (Japan)</description>
@@ -15462,7 +15466,7 @@
 	</game>
 	<game name="Junior Mystery Stories (Europe) (En)" cloneof="Junior Mystery Stories (Europe) (En,Fr,De,Es,It) (Rev 1)">
 		<description>Junior Mystery Stories (Europe) (En)</description>
-		<rom name="Junior Mystery Stories (Europe) (En).nds" size="16777216" crc="b32f6d49" md5="d0c55a77f7dfc809245f4f9324291829" sha1="0523b64c1de14990aebc4e8efa93fa1c2d7a6783"/>
+		<rom name="Junior Mystery Stories (Europe) (En).nds" size="16777216" crc="b32f6d49" md5="d0c55a77f7dfc809245f4f9324291829" sha1="0523b64c1de14990aebc4e8efa93fa1c2d7a6783" status="verified"/>
 	</game>
 	<game name="Junior Mystery Stories (Europe) (En,Fr,De,Es,It)" cloneof="Junior Mystery Stories (Europe) (En,Fr,De,Es,It) (Rev 1)">
 		<description>Junior Mystery Stories (Europe) (En,Fr,De,Es,It)</description>
@@ -15494,7 +15498,7 @@
 	</game>
 	<game name="Just Sing! - Vol. 2 (Europe) (En,Fr,De) (VJVV) (NDSi Enhanced)" cloneof="Just Sing! - Vol. 2 (Europe) (En,Fr,De) (VJVP) (NDSi Enhanced)">
 		<description>Just Sing! - Vol. 2 (Europe) (En,Fr,De) (VJVV) (NDSi Enhanced)</description>
-		<rom name="Just Sing! - Vol. 2 (Europe) (En,Fr,De) (VJVV) (NDSi Enhanced).nds" size="67108864" crc="1f44afaa" md5="ef15826463938872dda4d0905780137e" sha1="2f6f08c589136affd3aaf9ab17883092b186d477"/>
+		<rom name="Just Sing! - Vol. 2 (Europe) (En,Fr,De) (VJVV) (NDSi Enhanced).nds" size="67108864" crc="1f44afaa" md5="ef15826463938872dda4d0905780137e" sha1="2f6f08c589136affd3aaf9ab17883092b186d477" status="verified"/>
 	</game>
 	<game name="Just Sing! - Vol. 3 (Europe) (En,Fr,De) (NDSi Enhanced)">
 		<description>Just Sing! - Vol. 3 (Europe) (En,Fr,De) (NDSi Enhanced)</description>
@@ -17328,7 +17332,7 @@
 	<game name="LEGO Legends of Chima - Laval's Journey (Europe) (En,Fr,De,Es,It,Nl,Da)">
 		<description>LEGO Legends of Chima - Laval's Journey (Europe) (En,Fr,De,Es,It,Nl,Da)</description>
 		<release name="LEGO Legends of Chima - Laval's Journey (Europe) (En,Fr,De,Es,It,Nl,Da)" region="EUR"/>
-		<rom name="LEGO Legends of Chima - Laval's Journey (Europe) (En,Fr,De,Es,It,Nl,Da).nds" size="134217728" crc="2617e433" md5="0d4a2b59c1d7b4257ab7acbf8c24e5a0" sha1="8e663d4434a5c0e4e158c535c2c7dc5ce6fb5180"/>
+		<rom name="LEGO Legends of Chima - Laval's Journey (Europe) (En,Fr,De,Es,It,Nl,Da).nds" size="134217728" crc="2617e433" md5="0d4a2b59c1d7b4257ab7acbf8c24e5a0" sha1="8e663d4434a5c0e4e158c535c2c7dc5ce6fb5180" status="verified"/>
 	</game>
 	<game name="LEGO Legends of Chima - Laval's Journey (USA) (En,Fr,Es,Pt)" cloneof="LEGO Legends of Chima - Laval's Journey (Europe) (En,Fr,De,Es,It,Nl,Da)">
 		<description>LEGO Legends of Chima - Laval's Journey (USA) (En,Fr,Es,Pt)</description>
@@ -28230,6 +28234,10 @@
 		<description>Rayman - Raving Rabbids 2 (USA) (En,Fr,Es)</description>
 		<release name="Rayman - Raving Rabbids 2 (USA) (En,Fr,Es)" region="USA"/>
 		<rom name="Rayman - Raving Rabbids 2 (USA) (En,Fr,Es).nds" size="33554432" crc="d6bc2d0f" md5="526214080e2525143e513c6410e8387a" sha1="f23b13644f8acef712b773419a99ab5f6507d1e1"/>
+	</game>
+	<game name="Rayman - Raving Rabbids 2 (Europe) (En,Fr,De,Es,It,Nl) (Beta)" cloneof="Rayman - Raving Rabbids 2 (Europe) (En,Fr,De,Es,It,Nl)">
+		<description>Rayman - Raving Rabbids 2 (Europe) (En,Fr,De,Es,It,Nl) (Beta)</description>
+		<rom name="Rayman - Raving Rabbids 2 (Europe) (En,Fr,De,Es,It,Nl) (Beta).nds" size="33554432" crc="f45f7dda" md5="14c6f894d3fb8b9a6c26cf62271ced7c" sha1="5edb87e3159515c91773fa52feeee36fc2fdb033"/>
 	</game>
 	<game name="Rayman DS (Europe) (En,Fr,De,Es,It)">
 		<description>Rayman DS (Europe) (En,Fr,De,Es,It)</description>

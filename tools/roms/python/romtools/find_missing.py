@@ -33,6 +33,7 @@ SYSTEMS = [
     {'Name': 'WSC', 'Folder': 'WonderSwan Color', 'Dats': ['WonderSwan Color (Parent', 'WonderSwan (Parent'],
      'Genres': ['Bandai - WonderSwan Color', 'Bandai - WonderSwan']},
     {'Name': 'NDS', 'Folder': 'Nintendo DS', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Genres': ['Nintendo - Nintendo DS']},
+    {'Name': '3DS', 'Folder': 'Nintendo 3DS', 'Dats': ['Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'], 'Genres': ['Nintendo - Nintendo 3DS']},
     {'Name': 'LYNX', 'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent'], 'Genres': ['Atari - Lynx']},
     {'Name': 'A2600', 'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Genres': ['Atari - 2600']},
     {'Name': 'GG', 'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Genres': ['Sega - Game Gear']},

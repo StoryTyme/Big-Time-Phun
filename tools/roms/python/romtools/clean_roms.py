@@ -58,6 +58,13 @@ SYSTEMS = [
     # Nintendo DS: No-Intro's decrypted set, the usual dump format
     {'Name': 'NDS', 'Kind': 'plain', 'Ext': '.nds', 'Dats': ['Nintendo DS (Decrypted) (Parent'], 'Folder': 'Nintendo DS',
      'Genres': ['Nintendo - Nintendo DS'], 'Sources': []},
+    # Nintendo 3DS: No-Intro's decrypted cartridge set (.3ds / .cci), then the New 3DS's. Kept unzipped (NoZip): 3DS
+    # emulators can't open zips, and a game is up to 4 GB. Encrypted dumps (straight off a cartridge) are recognised
+    # by the encrypted sets and left out, as no emulator plays them until they are decrypted. .cia files (installable
+    # titles) are not handled yet.
+    {'Name': '3DS', 'Kind': '3ds', 'Ext': '.3ds', 'Dats': ['Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'],
+     'Encrypted': ['Nintendo - Nintendo 3DS (Encrypted) (Parent', 'Nintendo - New Nintendo 3DS (Encrypted) (Parent'],
+     'Folder': 'Nintendo 3DS', 'Genres': ['Nintendo - Nintendo 3DS'], 'Sources': _win(r'Nintendo 3DS'), 'NoZip': True},
     # Atari Lynx: No-Intro's headerless .lyx set (the commercial games), then its .lnx set (mostly aftermarket);
     # a .lnx file is also checked without its 64-byte LYNX header. Files keep their extension (.lnx or .lyx)
     {'Name': 'LYNX', 'Kind': 'lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Folder': 'Atari Lynx', 'Genres': ['Atari - Lynx'], 'Sources': []},
@@ -80,9 +87,9 @@ SYSTEMS = [
      'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc|3ds|cci)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
-DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'plain': ''}
+DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'plain': '', '3ds': '.3ds'}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
                            r'tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|'
                            r'clear water|rotating|remix|clock|display|kernel)\b', I)
@@ -506,6 +513,56 @@ def fingerprint(kind, data, inner):
     return [crc_hex(data), str(n), crc_hex(probe), str(len(probe)), str(rom)]
 
 
+class _ZipEntry:
+    """One entry of a zip, read as a stream; closing it closes the zip too."""
+    def __init__(self, path, index):
+        self.z = zipfile.ZipFile(path)
+        self.f = self.z.open(self.z.infolist()[index])
+
+    def read(self, n):
+        return self.f.read(n)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.f.close()
+        self.z.close()
+
+
+def fingerprint_3ds(open_data, size):
+    """[crc, length, probe crc, probe length, rom size] and the header ('V:<product code>', ' (encrypted)' when it is) of a
+    3DS game, read a piece at a time (they are up to 4 GB). The probe is the game padded back to its full cartridge
+    size: a trimmed dump (its unused end cut off) has the checksum No-Intro lists once padded with 0xFF again."""
+    crc, head = 0, b''
+    with open_data() as f:
+        while True:
+            b = f.read(1 << 22)
+            if not b:
+                break
+            if len(head) < 0x4200:
+                head += b[:0x4200 - len(head)]
+            crc = zlib.crc32(b, crc)
+    out = [format(crc & 0xFFFFFFFF, '08x'), str(size), '', '', str(size)]
+    hdr = ''
+    if head[0x100:0x104] == b'NCSD' and len(head) >= 0x4200:
+        unit = 0x200 << head[0x188 + 6] if len(head) > 0x18E else 0x200
+        full = int.from_bytes(head[0x104:0x108], 'little') * unit
+        if size < full <= (8 << 30):
+            pad, left = b'\xff' * (1 << 20), full - size
+            pcrc = crc
+            while left:
+                k = min(left, len(pad))
+                pcrc = zlib.crc32(pad[:k], pcrc)
+                left -= k
+            out[2:4] = [format(pcrc & 0xFFFFFFFF, '08x'), str(full)]
+        p0 = int.from_bytes(head[0x120:0x124], 'little') * unit
+        n = head[p0:p0 + 0x200] if p0 + 0x200 <= len(head) else b''
+        if n[0x100:0x104] == b'NCCH':
+            hdr = 'V:' + header_text(n[0x150:0x160]) + ('' if n[0x18F] & 0x04 else ' (encrypted)')
+    return out, hdr
+
+
 def header_text(b):
     return re.sub(r'\s+', ' ', ''.join(chr(x) if 32 <= x < 127 else ' ' for x in b)).strip()
 
@@ -594,7 +651,15 @@ def get_candidate(system, db, path):
 
     if not c['Match']:
         # Headers and formats No-Intro leaves out: unpack and check without them (or use what an earlier run saw)
-        if not rec[4]:
+        if not rec[4] and kind == '3ds':
+            if index >= 0:
+                rec[4:9], rec[11] = fingerprint_3ds(lambda: _ZipEntry(path, index), entry_size)
+            else:
+                rec[4:9], rec[11] = fingerprint_3ds(lambda: open(path, 'rb'), size)
+            learned = True
+            if FP:
+                FP.read += 1
+        elif not rec[4]:
             if order is not None:
                 data = joined if joined is not None else join_entries(path, order)
             elif index >= 0:
@@ -619,12 +684,15 @@ def get_candidate(system, db, path):
             rom_size = int(rsize)
     if learned and FP:
         FP.put(rec)
+    c['RawSize'] = entry_size if raw_crc else int(rec[5] or size)
+    c['Probe'] = (rec[6], int(rec[7])) if rec[6] else None
+    c['Encrypted'] = kind == '3ds' and rec[11].endswith('(encrypted)')
 
     # A dump under a chip name (.u1, 'binary') that has a real ROM header: named from another version in the
     # same zip that No-Intro knows, else from its header title (the No-Intro spelling when there is one)
     # (files named in your exceptions list keep their names and place as they are; joined chip sets are
     # left out: their extra chips can be a co-processor's program, which no emulator reads appended)
-    c['RomHeader'] = not c['Match'] and 'Join' not in c and not ZIP_EXT.search(c.get('Inner', name)) and rec[11].startswith('V:')
+    c['RomHeader'] = kind != '3ds' and not c['Match'] and 'Join' not in c and not ZIP_EXT.search(c.get('Inner', name)) and rec[11].startswith('V:')
     chip = c['RomHeader'] and not C.keep_title(stem(path))
     sibling = None
     if chip and ext == '.zip':
@@ -823,6 +891,18 @@ class Run:
         """Copies one kept game to its place in the curated folder."""
         C.mkdir(os.path.dirname(r['Output']))
         out_stem = stem(r['Output'])
+        if system.get('NoZip'):
+            # kept as it is, unzipped (3DS): out of its zip a piece at a time, or copied
+            if os.path.exists(r['Output']):
+                raise FileExistsError(r['Output'])
+            if str(r['Entry']) != '':
+                tmp = r['Output'] + '.part'
+                with zipfile.ZipFile(r['Source']) as z, z.open(z.infolist()[int(r['Entry'])]) as fi, open(tmp, 'wb') as fo:
+                    shutil.copyfileobj(fi, fo, 1 << 22)
+                os.replace(tmp, r['Output'])
+            else:
+                shutil.copy2(r['Source'], r['Output'])
+            return
         if r['Join']:
             data = join_entries(r['Source'], [int(x) for x in r['Join'].split(' ')])
             write_zip(r['Output'], out_stem + '.sfc', data)
@@ -937,10 +1017,22 @@ class Run:
                 alias.setdefault(alias_key(c), c['Group'])
                 if re.search(r'\(Program\)', c['Match']['Name'], I):
                     programs.add(alias_key(c))
+        enc_db = read_dats(system['Encrypted']) if system.get('Encrypted') else None
         kept_cands = []
         for c in cands:
             inner = c.get('Inner', c['Source'])
             g = c['Good']
+            if system['Kind'] == '3ds' and not c['Match']:
+                enc = find_match(enc_db, c['Crc'], c['RawSize']) if enc_db and c['Crc'] else None
+                if not enc and enc_db and c.get('Probe'):
+                    enc = find_match(enc_db, *c['Probe'])
+                if enc or c.get('Encrypted'):
+                    drop(c, f"encrypted{' dump of ' + enc['Name'] if enc else ' 3DS game'}: decrypt it first (no emulator plays "
+                            'encrypted 3DS games; GodMode9 on a 3DS can decrypt it)')
+                    continue
+                if re.search(r'\.(cia|cxi|cfa|3dsx)$', inner, I):
+                    drop(c, 'a .cia / .cxi file (an installable 3DS title): not handled yet, only cartridge dumps (.3ds, .cci)')
+                    continue
             # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
             if not c['Match'] and not ZIP_EXT.search(inner) and not c.get('RomHeader') and not C.keep_title(stem(c['Source'])):
                 drop(c, 'not a ROM file')
@@ -1147,6 +1239,10 @@ class Run:
             entry = ''
             if 'Entry' in c and 'Join' not in c and (c['EntryCount'] > 1 or not ZIP_EXT.search(ext_of(c['Inner']).lower())):
                 entry = str(c['Entry'])
+            if system.get('NoZip'):
+                # kept unzipped (out of its zip when it came in one), always as .3ds (a .cci is the same thing)
+                out_ext = rom_ext
+                entry = str(c['Entry']) if 'Entry' in c else ''
             action = 'kept (hack)' if item['Hack'] else 'kept (translation)' if c.get('Translated') else 'kept'
             report.append(row(c, action, output=os.path.join(d, nm + out_ext), entry=entry, join=c.get('Join', '')))
 

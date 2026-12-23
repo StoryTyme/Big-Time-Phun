@@ -221,14 +221,14 @@ $SourceNames = @('LaunchBox', 'IGDB', 'RAWG', 'SNAPS')
 # be in the name) and leaves out any that doesn't match.
 $RaMinPlayers = 1000
 $RaConsoles = @{ NES = @(7, 'NES'); SNES = @(3, 'SNES'); GB = @(4, 'Game Boy'); GBC = @(6, 'Game Boy Color'); GBA = @(5, 'Game Boy Advance')
-    MD = @(1, 'Genesis'); N64 = @(2, 'Nintendo 64'); PCE = @(8, 'PC Engine'); WSC = @(53, 'WonderSwan'); NDS = @(18, 'DS'); LYNX = @(13, 'Lynx')
+    MD = @(1, 'Genesis'); N64 = @(2, 'Nintendo 64'); PCE = @(8, 'PC Engine'); WSC = @(53, 'WonderSwan'); NDS = @(18, 'DS'); '3DS' = @(62, '3DS'); LYNX = @(13, 'Lynx')
     A2600 = @(25, '2600'); GG = @(15, 'Game Gear'); VB = @(28, 'Virtual Boy'); NGP = @(14, 'Neo Geo Pocket'); PS1 = @(12, 'PlayStation')
     PS2 = @(21, 'PlayStation 2'); PSP = @(41, 'PlayStation Portable'); SAT = @(39, 'Saturn'); DC = @(40, 'Dreamcast'); PCECD = @(76, 'PC Engine CD')
     ARCADE = @(27, 'Arcade') }
 $RaApi = 'https://retroachievements.org/API/'
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Inv = [Globalization.CultureInfo]::InvariantCulture
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
 $Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $all = @($Cart.Keys) + @($Disc.Keys) + @('ARCADE')
 function Get-FolderName ([string]$Sys) { if ($Cart.Contains($Sys)) { $Cart[$Sys] } elseif ($Disc.Contains($Sys)) { $Disc[$Sys] } else { 'Arcade' } }

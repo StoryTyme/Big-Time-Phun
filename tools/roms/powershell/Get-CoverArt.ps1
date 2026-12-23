@@ -18,7 +18,7 @@
 
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
-    PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, PS1, PS2,
+    PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS, PS1, PS2,
     PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD),
     FBNEO and MAME (the arcade's two emulator folders). Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
@@ -82,6 +82,7 @@ $Systems = @(
     @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Repos = @('Bandai_-_WonderSwan_Color', 'Bandai_-_WonderSwan')
        Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent') }
     @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Repos = @('Nintendo_-_Nintendo_DS'); Dats = @('Nintendo DS (Decrypted) (Parent') }
+    @{ Name = '3DS'; Folder = (Join-Path $CuratedRoot 'Nintendo 3DS'); Repos = @('Nintendo_-_Nintendo_3DS'); Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent') }
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Repos = @('Atari_-_Lynx'); Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Repos = @('Atari_-_2600'); Dats = @('Atari - Atari 2600 (Parent') }
     @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Repos = @('Sega_-_Game_Gear'); Dats = @('Sega - Game Gear (Parent') }

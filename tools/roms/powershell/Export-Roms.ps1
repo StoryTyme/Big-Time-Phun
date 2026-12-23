@@ -22,7 +22,7 @@
             Roms\FC, Roms\SFC, Roms\GB, Roms\GBC, Roms\GBA, Roms\MD,
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
-            Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic),
+            Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic) (Nintendo 3DS: only RetroArch and front ends),
             Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\GG (Game Gear), Roms\COMMODORE
             (Commodore 64), Roms\VB (Virtual Boy), Roms\NGP (Neo Geo Pocket),
             Roms\FBNEO and Roms\ARCADE (arcade), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
@@ -126,7 +126,7 @@
     or ROM_TARGET).
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600),
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600),
     GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
     FBNEO and MAME (the arcade's two emulators). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
@@ -242,6 +242,8 @@ $Layout = @(
        Playlist = 'Bandai - WonderSwan Color'; RetroPie = 'wonderswancolor'; Batocera = 'wswanc' }
     @{ Name = 'NDS';  Source = 'Nintendo DS';      Onion = 'Roms\NDS';        Pocket = $null
        Playlist = 'Nintendo - Nintendo DS'; RetroPie = 'nds'; Batocera = 'nds' }
+    @{ Name = '3DS';  Source = 'Nintendo 3DS';     Onion = $null;             Pocket = $null
+       Playlist = 'Nintendo - Nintendo 3DS'; RetroPie = '3ds'; Batocera = '3ds' }
     @{ Name = 'LYNX'; Source = 'Atari Lynx';       Onion = 'Roms\LYNX';       Pocket = $null
        Playlist = 'Atari - Lynx'; RetroPie = 'atarilynx'; Batocera = 'lynx' }
     @{ Name = 'A2600'; Source = 'Atari 2600';     Onion = 'Roms\ATARI';      Pocket = $null
@@ -311,7 +313,7 @@ $Aliases = @{
     GB = @('game boy', 'gameboy'); GBC = @('game boy color', 'gameboy color'); GBA = @('game boy advance', 'gameboy advance')
     MD = @('genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'); '32X' = @('32x', 'sega 32x', 'thirtytwox')
     N64 = @('n64', 'nintendo 64'); PCE = @('tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'); SGX = @('sgx', 'sgfx', 'supergrafx')
-    WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); LYNX = @('lynx', 'atari lynx')
+    WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); '3DS' = @('3ds', 'n3ds', 'nintendo 3ds', 'citra', 'azahar'); LYNX = @('lynx', 'atari lynx')
     A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); GG = @('gg', 'gamegear', 'game gear', 'sega game gear')
     C64 = @('c64', 'commodore', 'commodore 64', 'commodore64', 'vice'); VB = @('vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy')
     NGP = @('ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
@@ -738,7 +740,7 @@ foreach ($sys in $Layout) {
             try { $to, $mode = Get-DiscPlan $f.FullName $out } catch { Write-Warning "$($f.FullName): $($_.Exception.Message)"; continue }
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'disc'; From = $f.FullName; To = $to; Out = $out; Mode = $mode; Size = $f.Length * 3 })
         }
-        elseif (-not $sys.Arcade -and ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip))) {
+        elseif (-not $sys.Arcade -and $f.Extension -eq '.zip' -and ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip))) {
             # name decided when unzipping; estimate size as twice the zip
             $to = Join-Path $outDir ([IO.Path]::ChangeExtension($rel, $null).TrimEnd('.'))
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'unzip'; From = $f.FullName; To = $to; Size = $f.Length * 2 })
