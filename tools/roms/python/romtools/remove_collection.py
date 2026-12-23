@@ -1,7 +1,8 @@
 """wipe: deletes the curated folders these tools made, to start again (the Python port of Remove-Collection.ps1).
 
-Deletes only what the tools wrote: the games listed in each folder's '_cleanup report.csv', their
-cover art and .m3u files, and the tools' own lists and reports. Anything else you put in a folder
+Deletes only what the tools wrote: the games listed in each folder's '_cleanup report.csv' (and the
+ROM hacks add-hacks patched in, listed in its '_hacks.csv'), their cover art and .m3u files, and the
+tools' own lists and reports. Anything else you put in a folder
 is left, and so is the folder then. Asks you to type YES unless --force; --plan only shows the count.
 """
 
@@ -18,7 +19,13 @@ FOLDERS = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Colo
            'GG': 'Game Gear', 'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket',
            'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD',
            'ARCADE': 'Arcade'}
-OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv']
+OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv',
+             '_hacks.csv']
+
+
+def hacks_in(folder):
+    p = os.path.join(folder, '_hacks.csv')
+    return [r['File'] for r in C.read_csv(p) if r.get('File')] if os.path.exists(p) else []
 
 
 def add_parser(sub):
@@ -81,6 +88,10 @@ def run(a):
                 add(os.path.join(d, 'Cover Art', sub, n + '.png'))
                 add(os.path.join(d, n + '.m3u'))
                 add(os.path.join(d, sub, 'Cover Art', n + '.png'))   # the arcade's: Arcade/<emulator>/Cover Art
+        # the ROM hacks add-hacks patched into the folder (listed in its _hacks.csv), and their cover art
+        for f in hacks_in(d):
+            add(os.path.join(d, f))
+            add(os.path.join(d, 'Cover Art', os.path.splitext(f)[0] + '.png'))
         for f in OUR_FILES + [f for f in os.listdir(d) if re.match(r'_export picks \(.+\)\.csv$', f, re.I)]:   # each device's picks too
             add(os.path.join(d, f))
         add(os.path.join(d, 'Cover Art', '_cover art report.csv'))

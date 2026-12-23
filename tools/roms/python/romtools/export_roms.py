@@ -48,6 +48,7 @@ import zipfile
 from . import common as C
 from . import picklists as P
 from .common import say, warn
+from .hacks import hack_files
 from .clean_roms import ext_of, leaf
 
 # Playlist: RetroArch's name for the system (its playlists, thumbnails and our roms/<name> folder).
@@ -671,7 +672,9 @@ def run(a):
                 dirs[:] = []
                 continue
             dirs.sort(key=str.upper)
-            files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_')]
+            # (--no-hacks: also the ROM hacks add-hacks patched into the system folder itself)
+            patched = hack_files(r) if a.no_hacks else set()
+            files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_') and f.lower() not in patched]
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]
         picks = None if a.all_games else P.read_picks(src_dir, a.device_profile)

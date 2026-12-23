@@ -38,6 +38,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
+| `Add-RomHacks.ps1` | `add-hacks` | Patches your own copies of games with ROM hacks (`.ips`, `.ups`, `.bps`, loose or in a `.zip`/`.7z`/`.rar`) and puts each in its system's folder, named after the hack. Finds the game each hack was made for by itself. See [Adding ROM hacks](#adding-rom-hacks). |
 | `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
@@ -290,7 +291,7 @@ your region order decides.
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
 | `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx, Atari 2600, Virtual Boy, Neo Geo Pocket and TurboGrafx-CD). |
-| `-NoHacks` | Leave out the `Hacks` folders. |
+| `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
@@ -561,6 +562,8 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   run that only adds them), progress per system since your first list, and
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
+  **Add ROM hacks...** scans a patch, an archive or a folder of them and shows
+  what it found, to tick and add (see [Adding ROM hacks](#adding-rom-hacks)).
 - **Top games** (*experimental, needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
   cleared and rebuilt. **Rated games...** shows a table of each system: its
@@ -746,7 +749,8 @@ py romtools.py wipe --only N64,PCE
 ```
 
 Only folders with a `_cleanup report.csv` are touched, and in them only the
-games listed there, their cover art, `.m3u` playlists and our CSV files.
+games listed there, the [ROM hacks you added](#adding-rom-hacks) (listed in
+`_hacks.csv`), their cover art, `.m3u` playlists and our CSV files.
 Anything else stays (and is listed). `-Workspaces` also removes the
 Sort-Sources workspaces.
 
@@ -888,6 +892,68 @@ then says how far you've come, e.g. *+13 games since your first list on
 2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
 2026-12-12*. The **Missing** tab shows the same for every system, so you can
 pick up where you left off.
+## Adding ROM hacks
+
+A ROM hack comes as a patch: a small file holding only the changes to one
+particular game (its *base*). The tools patch a copy of a game you have and add
+the result to your collection. Your own files are never changed.
+
+```powershell
+.\Add-RomHacks.ps1 "$env:USERPROFILE\Downloads\Some Hack.zip" -Plan   # what it would do
+.\Add-RomHacks.ps1 "$env:USERPROFILE\Downloads\Hacks"                 # a folder of them
+.\Add-RomHacks.ps1 .\mystery.ips -Base 'Super Mario World (USA)' -Title 'My Hack'
+```
+
+```sh
+py romtools.py add-hacks ~/Downloads/"Some Hack.zip" --plan
+py romtools.py add-hacks ~/Downloads/Hacks
+py romtools.py add-hacks mystery.ips --base "Super Mario World (USA)" --title "My Hack"
+```
+
+In the window: **Add ROM hacks...** on the **Missing** tab, then a patch or
+archive, or a folder. A table shows every patch found: tick the ones to add,
+double-click a title or version to change it, and **Choose base ROM...** for a
+hack whose game wasn't found. **Add ticked** adds them.
+
+- **Formats**: IPS (and IPS32, and EBP, which is IPS with notes), UPS and BPS:
+  between them nearly every hack on the usual hack sites. xdelta, PPF, APS, RUP
+  and bsdiff patches are listed as *not supported yet*. Cartridge systems
+  only.
+- **Finding the base**: UPS and BPS patches hold the checksum of the game they
+  were made for, so it is found by that, in your collection first, then your
+  acquired folders, then your game sets. IPS patches hold no checksums: the
+  base then comes from a checksum or a No-Intro name in the hack's readme.
+  Failing that, choose it (`-Base`/`--base`: a file, or a game's name in your
+  collection). SNES copier headers and NES iNES headers are added or taken off
+  as the patch needs.
+- **Checked**: a UPS or BPS hack is only added when the base and the result
+  match the checksums in the patch. An IPS patch can't be checked, so play an
+  IPS hack once to be sure (the window and the log say so).
+- **Names**: `<hack title> (v<version>) (Hack)`, such as
+  `Rex Run Plus (v1.1) (Hack).zip`. The title comes from the patch's notes, its
+  readme (`Title:`, `Hack name:`, `Version:`) or its file name; change it with
+  `-Title`/`-HackVersion` or in the window.
+- **Where they go**: into the system folder itself, next to the games (the
+  build's own fan hacks stay in `Hacks`). `_hacks.csv` in that folder lists
+  each one with its base, patch and checksums. A second copy of the same hack
+  (the same patch in another archive) is added once. Running it again skips
+  hacks already added (`-Replace`/`--replace` makes them again).
+- **The rest of the tools know them**: cover art gives a hack its base game's
+  picture, an export with **no hacks** leaves them out, and a wipe removes them.
+  RetroArch gets them as ordinary games (patched copies, not soft-patching), so
+  they work in every core and on every device.
+
+| Option (PowerShell / Python) | What it does |
+|---|---|
+| `-Plan` / `--plan` | Show what would be done and write the plan (`reports\hacks-plan.csv`). Change nothing. |
+| `-Base` / `--base` | The game the hack is for: a file (ROM or zip), or a game's name in your collection. For one patch. |
+| `-System` / `--system` | The base's system, when `-Base` is a file outside your collection that the databases don't know. |
+| `-Title`, `-HackVersion` / `--title`, `--hack-version` | The hack's title and version. For one patch. |
+| `-NoZip` / `--no-zip` | Write the patched game as it is instead of zipping it. |
+| `-Replace` / `--replace` | Make a hack again when it is already in the collection. |
+| `-ApplyPlan <file>` / `--apply-plan` | Add the ticked rows (`Use` = 1) of a plan file, with their titles and bases (what the window does). |
+| plus | `-Target`, `-AcquiredPath`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`. |
+
 ## Top games (experimental)
 
 > **Experimental. Needs internet.** Use it **only on a folder you don't mind

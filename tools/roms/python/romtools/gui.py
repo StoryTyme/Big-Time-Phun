@@ -190,6 +190,7 @@ class App:
         self.busy = None
         self.progress = {}
         self.run_what = ''
+        self.after_run = None   # called with the exit code when a run ends (the ROM hacks scan opens its window)
         self.syncing = False
         self.music = Music()
         self.muted = bool(self.get('MusicMuted', False))
@@ -719,8 +720,8 @@ class App:
         self.refresh_saved_devices()
         self.save_settings()
 
-    def ask_text(self, title, prompt, default=''):
-        """A small box asking for one line of text; None when cancelled."""
+    def ask_text(self, title, prompt, default='', allow_empty=False):
+        """A small box asking for one line of text; None when cancelled (or left empty, unless allow_empty)."""
         tk = self.tk
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title(title)
@@ -741,7 +742,7 @@ class App:
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         self.root.wait_window(w)
-        return res.get('v') or None
+        return res['v'] if allow_empty and 'v' in res else (res.get('v') or None)
 
     def build_missing(self, pg):
         self.label(pg, 'Games you acquire from the missing lists', 8, 8, bold=True)
@@ -752,6 +753,7 @@ class App:
         self.button(pg, 'Open', 450, 72, 80, command=self.on_open_acquired)
         self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 104, self.get('SearchAll', False), 520)
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 134, 190, 30, command=self.on_add_acquired)
+        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 206, 134, 150, 30, command=self.on_add_hacks)
         self.label(pg, 'Progress since your first missing list', 8, 180, bold=True)
         self.tbl_progress = self.progress_table(pg, 8, 202, 538, 160)
         self.lbl_progress = self.label(pg, '', 8, 366, 538)
@@ -768,7 +770,7 @@ class App:
         ok = bool(t) and not C.is_drive_root(t)
         self.target_ok = ok
         if not getattr(self, 'busy', False):
-            for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_add_acq')]:
+            for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_add_acq', 'btn_add_hacks')]:
                 if b is not None:
                     self.enable(b, ok)
         if not t:
@@ -1256,7 +1258,7 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
-             'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''),
+             'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -1402,7 +1404,7 @@ class App:
     # ------------------------------------------------------------------ running
     def set_busy(self, busy):
         self.busy = busy
-        for b in (self.btn_update, self.btn_add_acq, self.btn_plan, self.btn_run, self.btn_wipe, self.btn_top_plan, self.btn_top_run):
+        for b in (self.btn_update, self.btn_add_acq, self.btn_add_hacks, self.btn_plan, self.btn_run, self.btn_wipe, self.btn_top_plan, self.btn_top_run):
             self.enable(b, not busy)
         if not busy:
             self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
@@ -1504,6 +1506,9 @@ class App:
             self.set_text(self.log, f'\n[{msg}]\n', append=True)
             self.update_target_status()
             self.update_missing_progress()
+            after, self.after_run = self.after_run, None
+            if after:
+                after(code)
             return
         self.update_progress()
         self.root.after(200, self.tick)
@@ -1716,6 +1721,53 @@ class App:
             self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check'], 'Add acquired games')
         except ValueError as e:
             self.message(str(e), 'Add acquired games')
+
+    # ------------------------------------------------------------------ ROM hacks
+    def on_add_hacks(self):
+        """Add ROM hacks...: a patch or archive, or a folder of them; scanned first (add-hacks --plan), then the hacks window."""
+        m = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'],
+                         activebackground=THEME['Border'], activeforeground=THEME['Text'])
+        m.add_command(label='A patch or archive...', command=lambda: self.scan_hacks(False))
+        m.add_command(label='A folder of hacks...', command=lambda: self.scan_hacks(True))
+        b = self.btn_add_hacks
+        m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+
+    def scan_hacks(self, folder):
+        from tkinter import filedialog
+        last = self.get('HacksFrom', '')
+        start = last if last and os.path.isdir(last) else os.path.join(os.path.expanduser('~'), 'Downloads')
+        if folder:
+            p = self.pick_folder('A folder of ROM hacks (patches, or archives holding them)', start)
+        else:
+            p = filedialog.askopenfilename(title='A ROM hack: its patch, or the archive it came in', parent=self.root,
+                                           initialdir=start if os.path.isdir(start) else None,
+                                           filetypes=[('ROM hacks', '*.ips *.bps *.ups *.ebp *.zip *.7z *.rar'), ('All files', '*.*')]) or None
+        if not p:
+            return
+        p = os.path.normpath(p)
+        self.settings['HacksFrom'] = p if folder else os.path.dirname(p)
+        plan = os.path.join(C.REPORT_DIR, 'hacks-plan.csv')
+        if os.path.exists(plan):
+            os.remove(plan)   # (a scan that finds nothing leaves none)
+
+        def done(code):
+            from .hackwin import HackWindow
+            if os.path.exists(plan):
+                HackWindow(self, plan)
+            elif code == 0:
+                self.message('No patches found there: ROM hacks come as .ips, .bps or .ups files, often inside a .zip or .7z.', 'ROM hacks')
+        self.start_hacks([p, '--plan', '--plan-file', plan], 'Scan ROM hacks', done)
+
+    def start_hacks(self, args, what, after=None):
+        t = self.target.get().strip()
+        if not t or C.is_drive_root(t):
+            self.message('Choose where your collection is first (Collection tab: Target).', what)
+            return
+        a = ['add-hacks'] + args + ['--target', t]
+        if self.acq.get().strip():
+            a += ['--acquired-path', self.acq.get().strip()]
+        self.start(a, what)
+        self.after_run = after
 
     def on_plan(self):
         try:

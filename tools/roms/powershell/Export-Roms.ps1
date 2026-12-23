@@ -707,9 +707,13 @@ foreach ($sys in $Layout) {
     if (-not (Test-Path -LiteralPath $srcDir)) { Write-Host "  $($sys.Name): no $srcDir" -ForegroundColor DarkGray; continue }
     $outDir = Join-Path $Destination $target
 
+    # (-NoHacks: also the ROM hacks Add-RomHacks.ps1 patched into the system folder itself, listed in its _hacks.csv)
+    $patched = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
+    $hackList = Join-Path $srcDir '_hacks.csv'
+    if ($NoHacks -and (Test-Path -LiteralPath $hackList)) { foreach ($h in @(Import-Csv -LiteralPath $hackList)) { if ($h.File) { [void]$patched.Add((Join-Path $srcDir $h.File)) } } }
     $files = @(Get-ChildItem -LiteralPath $srcDir -Recurse -File | Where-Object {
         $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' -and
-        -not ($NoHacks -and $_.FullName -like "$srcDir\Hacks\*") })
+        -not ($NoHacks -and ($_.FullName -like "$srcDir\Hacks\*" -or $patched.Contains($_.FullName))) })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
     $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir $DeviceProfile }
     if ($null -ne $picks) {

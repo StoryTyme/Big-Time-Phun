@@ -182,6 +182,11 @@ def system(sys_, parallel):
         games = [{'Rom': os.path.join(folder, n), 'NoIntro': ''} for n in sorted(os.listdir(folder))
                  if os.path.isfile(os.path.join(folder, n)) and not n.lower().endswith('.csv')]
 
+    # ROM hacks add-hacks patched in: their base game's art
+    hp = os.path.join(folder, '_hacks.csv')
+    if os.path.exists(hp) and not sys_.get('Arcade'):
+        games += [{'Rom': os.path.join(folder, r['File']), 'NoIntro': r.get('Base', '')} for r in C.read_csv(hp) if r.get('File')]
+
     art_dir = os.path.join(folder, 'Cover Art')
     rows, jobs, seen = [], [], set()
     root = folder.rstrip('\\/') + os.sep

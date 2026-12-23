@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.3.0 (2026-12-22)
+
+- **ROM hacks**: `Add-RomHacks.ps1` / `romtools add-hacks`, and **Add ROM hacks...** on the window's
+  Missing tab. Point it at a patch (IPS, IPS32, EBP, UPS, BPS), an archive of them or a folder; it
+  finds each hack's base game (by the checksum in UPS and BPS patches, or the readme for IPS), patches
+  a copy and puts it in the system's folder as `<hack title> (v<version>) (Hack)`. A table lets you
+  tick, retitle and choose a base before anything is added. Each system folder's `_hacks.csv` lists
+  the hacks added.
+- Cover art gives a hack its base game's picture; an export with no hacks leaves added hacks out; a
+  wipe removes them.
+
 ## 1.2.0 (2026-12-22)
 
 - The pencil button in the poster's corner (or right-click the poster) puts your own picture on the

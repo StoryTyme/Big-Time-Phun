@@ -425,7 +425,7 @@ function Get-DeviceFields ([string]$Name) {
               Destination = $txtExport.Text.Trim(); RetroArchPath = ''; NoHacks = $chkNoHacks.Checked; NoArt = $chkNoDevArt.Checked }
 }
 # A small box asking for one line of text; $null when cancelled
-function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default) {
+function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default, [switch]$AllowEmpty) {
     $f = New-Object Windows.Forms.Form; $f.Text = $Title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
     $f.ClientSize = New-Object Drawing.Size(440, 150); $f.BackColor = $Theme.Surface
@@ -435,7 +435,7 @@ function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default) {
     $no = Add-Button $f 'Cancel' 334 110 90 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
     Set-Dark $f
     $r = $f.ShowDialog($form); $v = $t.Text.Trim(); $f.Dispose()
-    if ($r -ne 'OK' -or -not $v) { return $null }
+    if ($r -ne 'OK' -or (-not $v -and -not $AllowEmpty)) { return $null }
     return $v
 }
 
@@ -450,6 +450,9 @@ $btnAcqOpen = Add-Button $pgMiss 'Open' 450 72 80
 $chkSearchAll = Add-Check $pgMiss 'Also search the full sets: for games marked X, and to tag missing games they hold (slow)' 8 104 ([bool](Get-Setting 'SearchAll' $false)) 'Reads every source again, like a full run, to find the games you marked X in a missing list, and tags the missing games your sets hold "In your sets".' 520
 $btnAddAcq = Add-Button $pgMiss 'Add acquired games now' 8 134 190 30
 $tips.SetToolTip($btnAddAcq, 'Only this: add what is in the folder and what you marked X, then update the missing lists and their cover art. No build, homebrew or export.')
+$btnAddHacks = Add-Button $pgMiss 'Add ROM hacks...' 206 134 150 30
+$tips.SetToolTip($btnAddHacks, 'Patch your own copies of games with ROM hacks (IPS, UPS, BPS) and add them to their systems, named after the hack.')
+$hacksFrom = [string](Get-Setting 'HacksFrom' '')
 Add-Label $pgMiss 'Progress since your first missing list' 8 180 -Bold | Out-Null
 # one row per system; DataGridView, so the colours can be the window's own
 $gridProgress = New-Object Windows.Forms.DataGridView
@@ -1421,6 +1424,223 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     if ($lw.AddNow -and $btnAddAcq.Enabled) { $btnAddAcq.PerformClick() }
 }
 
+# ---- ROM hacks: the hacks a scan found (Add-RomHacks.ps1 -Plan), to tick, retitle, give a base, and add
+$HackPlanColumns = @('Id', 'Use', 'Title', 'Version', 'System', 'Base', 'BaseName', 'Form', 'Format', 'Status', 'Output', 'Patch', 'PatchFile', 'Readme')
+$NoPatchesText = 'No patches found there: ROM hacks come as .ips, .bps or .ups files, often inside a .zip or .7z.'
+$HackHelp = "Each patch and the game it was made for (its base). A ticked hack is patched onto a copy of its base (your files are never changed) and put in that system's folder, named after the hack. Double-click a title or version to change it. A hack that needs a game you don't have, or an IPS patch whose base is unknown, can be given one: select it and press Choose base ROM. UPS and BPS patches are checked against their base; IPS patches can't be, so check those games play."
+# A hack with a base and a format this tool applies; another copy of the same hack, or one already added, starts unticked
+function Test-HackTickable ($R) { [bool]$R.Base -and $R.Status -notmatch '^(not supported|not used: another copy|not used: the patch)' }
+function Update-HackStatus {
+    $hw = $script:hw; $on = @($hw.Rows | Where-Object { $_.Use -eq '1' -and (Test-HackTickable $_) }).Count
+    $hw.Status.Text = "$on of $($hw.Rows.Count) ticked"; $hw.Status.ForeColor = $Theme.Muted
+    Set-ButtonOn $hw.Add ($on -gt 0)
+}
+function Show-HackDetail {
+    $hw = $script:hw
+    if (-not $hw.View.SelectedItems.Count) { $hw.Detail.Text = 'Select a hack to see its patch and status in full.'; $hw.Detail.ForeColor = $Theme.Muted; return }
+    $r = $hw.Rows[[int]$hw.View.SelectedItems[0].Tag]
+    $hw.Detail.Text = "$($r.Patch)`n$($r.Status)"; $hw.Detail.ForeColor = $Theme.Text
+}
+function Update-HackView {
+    $hw = $script:hw; $v = $hw.View
+    $sel = if ($v.SelectedItems.Count) { [int]$v.SelectedItems[0].Tag } else { -1 }
+    $hw.Busy = $true; $v.BeginUpdate(); $v.Items.Clear()
+    for ($i = 0; $i -lt $hw.Rows.Count; $i++) {
+        $r = $hw.Rows[$i]; $ok = Test-HackTickable $r
+        $it = New-Object Windows.Forms.ListViewItem([string]$r.Title)
+        foreach ($c in @($r.Version, $r.System, $r.BaseName, $r.Status)) { [void]$it.SubItems.Add([string]$c) }
+        $it.Tag = $i; $it.Checked = $r.Use -eq '1' -and $ok
+        $it.ForeColor = if ($it.Checked) { $Theme.Good } elseif ($ok) { $Theme.Text } else { $Theme.Muted }
+        [void]$v.Items.Add($it)
+        if ($i -eq $sel) { $it.Selected = $true; $it.Focused = $true }
+    }
+    $v.EndUpdate(); $hw.Busy = $false
+    Update-HackStatus; Show-HackDetail
+}
+function Get-HackRow {
+    $hw = $script:hw
+    if (-not $hw.View.SelectedItems.Count) { [void][Windows.Forms.MessageBox]::Show('Select a hack in the list first.', 'ROM hacks'); return $null }
+    return $hw.Rows[[int]$hw.View.SelectedItems[0].Tag]
+}
+function Edit-HackField ([string]$Field) {
+    $r = Get-HackRow; if (-not $r) { return }
+    $prompt = if ($Field -eq 'Title') { "The hack's title: its file is named `"<title> (v<version>) (Hack)`"." } else { "The hack's version, such as 1.2 (leave it empty for none)." }
+    $v = Read-TextBox "Hack $($Field.ToLower())" $prompt ([string]$r.$Field) -AllowEmpty:($Field -eq 'Version')
+    if ($null -eq $v) { return }
+    if ($Field -eq 'Version' -and $v -match '^[vV](\d.*)$') { $v = $Matches[1] }
+    $r.$Field = $v
+    Update-HackView
+}
+function Set-HackBase ($R, [string]$File) {
+    $R.Base = $File; $R.BaseName = [IO.Path]::GetFileNameWithoutExtension($File); $R.Form = ''; $R.Use = '1'
+    $R.Status = 'base you chose: ' + $(if ($R.Format -in 'UPS', 'BPS') { 'checked against the patch when added' } else { 'IPS patches hold no checksums, so check the game plays' })
+}
+# Writes the edited plan (reports\hacks-apply.csv) that Add-RomHacks.ps1 -ApplyPlan reads
+function Save-HackApply {
+    $hw = $script:hw; $out = Join-Path (Split-Path $hw.PlanFile -Parent) 'hacks-apply.csv'
+    for ($i = 0; $i -lt $hw.Rows.Count; $i++) {
+        $r = $hw.Rows[$i]
+        if (-not (Test-HackTickable $r)) { $r.Use = '0' }
+        if (-not $r.Id) { $r.Id = [string]($i + 1) }
+    }
+    $hw.Rows | Select-Object $HackPlanColumns | Export-Csv -LiteralPath $out -NoTypeInformation -Encoding UTF8
+    return $out
+}
+function Show-HackWindow ([string]$PlanFile, [string]$Snapshot) {
+    $rows = @(if (Test-Path -LiteralPath $PlanFile) { Import-Csv -LiteralPath $PlanFile })
+    if (-not $rows.Count) { [void][Windows.Forms.MessageBox]::Show($NoPatchesText, 'ROM hacks'); return }
+    foreach ($r in $rows) { foreach ($c in $HackPlanColumns) { if ($null -eq $r.PSObject.Properties[$c]) { $r | Add-Member -NotePropertyName $c -NotePropertyValue '' } } }
+    $hf = New-Object Windows.Forms.Form; $hf.Text = 'ROM hacks: choose what to add'; $hf.Font = $font; $hf.Icon = $form.Icon; $hf.ShowInTaskbar = $false
+    $hf.StartPosition = 'CenterParent'; $hf.ClientSize = New-Object Drawing.Size(1000, 560); $hf.MinimumSize = New-Object Drawing.Size(780, 420)
+    $hf.BackColor = $Theme.Back; $hf.KeyPreview = $true
+    $script:hw = @{ Form = $hf; Rows = $rows; PlanFile = $PlanFile; Busy = $false; NoCheck = $false; Apply = $null }
+    $hw = $script:hw
+
+    $head = New-Object Windows.Forms.Label; $head.Text = 'Tick the hacks you want added to your collection'; $head.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
+    $head.Location = New-Object Drawing.Point(12, 10); $head.AutoSize = $true; $hf.Controls.Add($head)
+    $help = New-Object Windows.Forms.Label; $help.Text = $HackHelp; $help.Location = New-Object Drawing.Point(12, 34); $help.Size = New-Object Drawing.Size(976, 48)
+    $help.Anchor = 'Top, Left, Right'; $hf.Controls.Add($help)
+
+    $v = New-Object Windows.Forms.ListView
+    $v.View = 'Details'; $v.CheckBoxes = $true; $v.FullRowSelect = $true; $v.HideSelection = $false; $v.MultiSelect = $false; $v.BorderStyle = 'FixedSingle'
+    $v.Location = New-Object Drawing.Point(12, 86); $v.Size = New-Object Drawing.Size(976, 330); $v.Anchor = 'Top, Bottom, Left, Right'
+    $v.BackColor = $Theme.Input; $v.ForeColor = $Theme.Text
+    foreach ($c in @(@('Title', 230), @('Version', 70), @('System', 60), @('Base', 240), @('Status', 350))) { [void]$v.Columns.Add($c[0], $c[1]) }
+    $v.GetType().GetProperty('DoubleBuffered', [Reflection.BindingFlags]'NonPublic, Instance').SetValue($v, $true, $null)
+    $v.OwnerDraw = $true
+    $v.Add_DrawColumnHeader({
+        $b = New-Object Drawing.SolidBrush($Theme.Surface); $_.Graphics.FillRectangle($b, $_.Bounds); $b.Dispose()
+        $p = New-Object Drawing.Pen($Theme.Border); $_.Graphics.DrawLine($p, ($_.Bounds.Right - 1), $_.Bounds.Top, ($_.Bounds.Right - 1), $_.Bounds.Bottom); $_.Graphics.DrawLine($p, $_.Bounds.Left, ($_.Bounds.Bottom - 1), $_.Bounds.Right, ($_.Bounds.Bottom - 1)); $p.Dispose()
+        $r = New-Object Drawing.Rectangle(($_.Bounds.X + 6), $_.Bounds.Y, ($_.Bounds.Width - 8), $_.Bounds.Height)
+        [Windows.Forms.TextRenderer]::DrawText($_.Graphics, $_.Header.Text, $script:boldFont, $r, $Theme.Gold, ([Windows.Forms.TextFormatFlags]'VerticalCenter, Left, EndEllipsis'))
+    })
+    $v.Add_DrawItem({ $_.DrawDefault = $true })
+    $v.Add_DrawSubItem({ $_.DrawDefault = $true })
+    $hf.Controls.Add($v)
+    $fit = { $cs = $script:hw.View.Columns; $w = $script:hw.View.ClientSize.Width; for ($i = 0; $i -lt $cs.Count - 1; $i++) { $w -= $cs[$i].Width }; if ($w -gt 120) { $cs[$cs.Count - 1].Width = $w } }
+
+    # the selected hack in full (the table cuts long statuses short)
+    $detail = New-Object Windows.Forms.Label; $detail.Location = New-Object Drawing.Point(12, 422); $detail.Size = New-Object Drawing.Size(976, 36)
+    $detail.Anchor = 'Bottom, Left, Right'; $detail.AutoEllipsis = $true; $hf.Controls.Add($detail)
+    $chkZip = Add-Check $hf 'Zip the patched games' 12 462 $true '' 180; $chkZip.Anchor = 'Bottom, Left'
+    $chkReplace = Add-Check $hf 'Make a hack again when it is already in the collection' 200 462 $false '' 380; $chkReplace.Anchor = 'Bottom, Left'
+
+    $fy = $hf.ClientSize.Height - 42
+    $mk = { param($Text, $X, $W, $Anchor) $b = New-Object Windows.Forms.Button; $b.Text = $Text; $b.Location = New-Object Drawing.Point($X, $fy); $b.Size = New-Object Drawing.Size($W, 30); $b.Anchor = $Anchor; $hf.Controls.Add($b); $b }
+    $btnBase = & $mk 'Choose base ROM...' 12 140 'Bottom, Left'
+    $btnTitle = & $mk 'Edit title...' 158 100 'Bottom, Left'
+    $btnVer = & $mk 'Edit version...' 264 110 'Bottom, Left'
+    $status = New-Object Windows.Forms.Label; $status.Location = New-Object Drawing.Point(384, $fy); $status.Size = New-Object Drawing.Size(410, 30); $status.TextAlign = 'MiddleLeft'
+    $status.Anchor = 'Bottom, Left, Right'; $status.AutoEllipsis = $true; $hf.Controls.Add($status)
+    $btnAdd = & $mk 'Add ticked' 800 110 'Bottom, Right'; $btnAdd.Tag = 'primary'
+    $btnClose = & $mk 'Close' 916 72 'Bottom, Right'
+    $hw.View = $v; $hw.Detail = $detail; $hw.Status = $status; $hw.Add = $btnAdd; $hw.Zip = $chkZip; $hw.Replace = $chkReplace
+    Set-Dark $hf
+    $head.ForeColor = $Theme.Gold; $help.ForeColor = $Theme.Muted
+
+    # a double-click edits (it would tick or untick the box too: not then)
+    $v.Add_MouseDown({ $script:hw.NoCheck = $_.Clicks -gt 1 })
+    $v.Add_MouseUp({ $script:hw.NoCheck = $false })
+    $v.Add_ItemCheck({
+        $hw = $script:hw
+        if ($hw.Busy) { return }
+        if ($hw.NoCheck) { $_.NewValue = $_.CurrentValue; return }
+        $r = $hw.Rows[[int]$hw.View.Items[$_.Index].Tag]
+        if (-not (Test-HackTickable $r)) {
+            $_.NewValue = $_.CurrentValue
+            $hw.Status.Text = "That one can't be added: " + $(if ($r.Status) { $r.Status } else { 'it has no base' }) + $(if ($r.Status -like 'not supported*') { '' } else { ' (Choose base ROM gives it one)' })
+            $hw.Status.ForeColor = $Theme.Danger
+        }
+    })
+    $v.Add_ItemChecked({
+        $hw = $script:hw
+        if ($hw.Busy) { return }
+        $r = $hw.Rows[[int]$_.Item.Tag]; $r.Use = if ($_.Item.Checked) { '1' } else { '0' }
+        $_.Item.ForeColor = if ($_.Item.Checked) { $Theme.Good } else { $Theme.Text }
+        Update-HackStatus
+    })
+    $v.Add_SelectedIndexChanged({ Show-HackDetail })
+    $v.Add_MouseDoubleClick({
+        $hit = $script:hw.View.HitTest($_.Location)
+        if ($hit.Item -and $hit.SubItem) {
+            $col = $hit.Item.SubItems.IndexOf($hit.SubItem)
+            if ($col -eq 0) { Edit-HackField 'Title' } elseif ($col -eq 1) { Edit-HackField 'Version' }
+        }
+    })
+    $v.Add_Resize($fit)
+    $btnTitle.Add_Click({ Edit-HackField 'Title' })
+    $btnVer.Add_Click({ Edit-HackField 'Version' })
+    $btnBase.Add_Click({
+        $r = Get-HackRow; if (-not $r) { return }
+        if ($r.Status -like 'not supported*') { [void][Windows.Forms.MessageBox]::Show("$($r.Patch): $($r.Status). A base won't help: this tool can't apply that kind of patch.", 'ROM hacks'); return }
+        $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = "The game $(if ($r.Title) { $r.Title } else { 'this hack' }) was made for"; $d.Filter = 'Games (ROMs or zips)|*.*'
+        $start = if ($r.Base) { Split-Path ($r.Base -split '\|')[0] -Parent } else { $txtTarget.Text.Trim() }
+        if ($start -and (Test-Path -LiteralPath $start)) { $d.InitialDirectory = $start }
+        if ($d.ShowDialog($script:hw.Form) -ne 'OK') { return }
+        Set-HackBase $r $d.FileName
+        Update-HackView
+    })
+    $btnAdd.Add_Click({
+        $hw = $script:hw; $out = Save-HackApply
+        $hw.Apply = @('-ApplyPlan', $out) + @(if (-not $hw.Zip.Checked) { '-NoZip' }) + @(if ($hw.Replace.Checked) { '-Replace' })
+        $hw.Form.Close()
+    })
+    $btnClose.Add_Click({ $script:hw.Form.Close() })
+    $hf.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:hw.Form.Close(); $_.SuppressKeyPress = $true } })
+
+    Update-HackView
+    & $fit
+    if ($Snapshot) {
+        # (tests: ROMGUI_HACKEDIT = <patch name ends with>|<base file>|<title>|<version>, done as the buttons do them)
+        if ($env:ROMGUI_HACKEDIT) {
+            $e = $env:ROMGUI_HACKEDIT -split '\|'
+            $i = [Array]::FindIndex([object[]]$rows, [Predicate[object]] { param($x) $x.Patch.EndsWith($e[0]) })
+            if ($i -ge 0) {
+                Set-HackBase $rows[$i] $e[1]; $rows[$i].Title = $e[2]; $rows[$i].Version = $e[3]
+                Update-HackView; $v.Items[$i].Selected = $true; $v.Items[$i].Focused = $true
+            }
+        }
+        $hf.Show(); $hf.TopMost = $true
+        [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($hf.Width, $hf.Height); $hf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $hf.Width, $hf.Height))); $bmp.Save($Snapshot)
+        [void](Save-HackApply); $hf.Close(); $hf.Dispose(); return
+    }
+    [void]$hf.ShowDialog($form)
+    $hf.Dispose()
+    if ($hw.Apply) { Start-Hacks $hw.Apply 'Add ROM hacks' }
+}
+# Runs Add-RomHacks.ps1 on the collection; $After gets the exit code when it ends
+function Start-Hacks ([string[]]$Arguments, [string]$What, [scriptblock]$After) {
+    $t = $txtTarget.Text.Trim()
+    if (-not $t -or (Test-DriveRoot $t)) { [void][Windows.Forms.MessageBox]::Show('Choose where your collection is first (Collection tab: Target).', $What); return }
+    $a = @($Arguments) + @('-Target', $t)
+    if ($txtAcq.Text.Trim()) { $a += @('-AcquiredPath', $txtAcq.Text.Trim()) }
+    Start-Script 'Add-RomHacks.ps1' $a $What
+    $script:afterRun = $After
+}
+# Add ROM hacks...: a patch or archive, or a folder of them; scanned first (-Plan), then the hacks window
+function Start-HackScan ([bool]$Folder) {
+    $start = if ($script:hacksFrom -and (Test-Path -LiteralPath $script:hacksFrom)) { $script:hacksFrom } else { Join-Path $env:USERPROFILE 'Downloads' }
+    $p = $null
+    if ($Folder) { $p = Select-Folder 'A folder of ROM hacks (patches, or archives holding them)' $start }
+    else {
+        $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'A ROM hack: its patch, or the archive it came in'
+        $d.Filter = 'ROM hacks|*.ips;*.bps;*.ups;*.ebp;*.zip;*.7z;*.rar|All files|*.*'
+        if (Test-Path -LiteralPath $start) { $d.InitialDirectory = $start }
+        if ($d.ShowDialog($form) -eq 'OK') { $p = $d.FileName }
+    }
+    if (-not $p) { return }
+    $script:hacksFrom = if ($Folder) { $p } else { Split-Path $p -Parent }
+    $plan = Join-Path $ToolsRoot 'reports\hacks-plan.csv'
+    Remove-Item -LiteralPath $plan -Force -ErrorAction SilentlyContinue   # (a scan that finds nothing leaves none)
+    Start-Hacks @('-Path', $p, '-Plan', '-PlanFile', $plan) 'Scan ROM hacks' {
+        param($Code)
+        $plan = Join-Path $ToolsRoot 'reports\hacks-plan.csv'
+        if (Test-Path -LiteralPath $plan) { Show-HackWindow $plan }
+        elseif ($Code -eq 0) { [void][Windows.Forms.MessageBox]::Show($NoPatchesText, 'ROM hacks') }
+    }
+}
+
 # ------------------------------------------------------------------ behaviour
 function Get-SelectedSystems { $keys = @($SystemList.Keys); @(for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { if ($lstSys.GetItemChecked($i)) { $keys[$i] } }) }
 function Get-RegionOrder { @(for ($i = 0; $i -lt $lstReg.Items.Count; $i++) { if ($lstReg.GetItemChecked($i)) { $lstReg.Items[$i] } }) }
@@ -1434,7 +1654,7 @@ function Update-TargetStatus {
     $t = $txtTarget.Text.Trim()
     $ok = [bool]$t
     if ($ok) { try { $ok = -not (Test-DriveRoot $t) } catch { $ok = $false } }
-    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnAddAcq)) { if ($b) { Set-ButtonOn $b $ok } } }
+    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnAddAcq, $btnAddHacks)) { if ($b) { Set-ButtonOn $b $ok } } }
     if (-not $t) {
         $lblTarget.Text = 'Choose where your collection goes (Browse...): a folder on the drive or card you want. Plan and Run stay off until you do.'
         $lblTarget.ForeColor = $Theme.Danger; return
@@ -1463,7 +1683,7 @@ function Save-Settings {
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
-        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem }
+        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
@@ -1575,11 +1795,12 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
 }
 
 $runner = $null
+$afterRun = $null   # called with the exit code when a run ends (the ROM hacks scan opens its window)
 $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 function Add-Log ([string]$Line) { $txtLog.AppendText($Line + "`r`n") }
 function Set-Busy ([bool]$Busy) {
     $script:Busy = $Busy
-    foreach ($b in @($btnUpdate, $btnAddAcq, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun)) { Set-ButtonOn $b (-not $Busy) }
+    foreach ($b in @($btnUpdate, $btnAddAcq, $btnAddHacks, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun)) { Set-ButtonOn $b (-not $Busy) }
     $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted }
     if (-not $Busy) { Update-TargetStatus; Update-TopInfo }   # Plan, Run, Wipe and Add stay off without a target
 }
@@ -1672,6 +1893,8 @@ $timer.Add_Tick({
         $status.Text = if ($code -eq 0) { "$($script:runWhat): finished$took." } else { "$($script:runWhat): finished with problems (exit code $code)$took; see the log." }
         Add-Log ''; Add-Log "[$($status.Text)]"
         Update-TargetStatus; Update-MissingProgress; Update-Devices
+        $after = $script:afterRun; $script:afterRun = $null
+        if ($after) { & $after $code }
     } else { Update-Progress }
 })
 
@@ -1822,6 +2045,12 @@ $btnAcqOpen.Add_Click({
         if (Test-Path -LiteralPath $paths[$i]) { Start-Process explorer.exe -ArgumentList "`"$($paths[$i])`"" }
     }
 })
+$hackMenu = New-Object Windows.Forms.ContextMenuStrip
+$miHackFile = $hackMenu.Items.Add('A patch or archive...')
+$miHackFolder = $hackMenu.Items.Add('A folder of hacks...')
+$miHackFile.Add_Click({ Start-HackScan $false })
+$miHackFolder.Add_Click({ Start-HackScan $true })
+$btnAddHacks.Add_Click({ $hackMenu.Show($btnAddHacks, (New-Object Drawing.Point(0, $btnAddHacks.Height))) })
 $btnAddAcq.Add_Click({ try {
     if (-not $txtAcq.Text.Trim()) { throw 'Choose your acquired-games folder first.' }
     Start-Script 'Update-Collection.ps1' (@(Get-RunArgs -NoAsk) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
@@ -1965,7 +2194,7 @@ function Show-BugReport ([string]$Snapshot) {
     $bf.Dispose()
 }
 
-# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|generic:<folder>|list:<missing or skipped>[:<search>]]]
+# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|generic:<folder>|list:<missing or skipped>[:<search>]|hacks:<plan file>]]
 # saves a picture of the window and closes it; plan:N presses Plan and takes the picture N seconds in (stopping the
 # plan), busy shows the working popup, list: and bug save a picture of the list window or the Report a bug box instead
 if ($env:ROMGUI_SNAPSHOT) {
@@ -1983,6 +2212,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         }
         if ($parts.Count -gt 1) { $tabs.SelectedIndex = [int]$parts[1] }
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -like 'hacks:*') { Show-HackWindow $parts[2].Substring(6) $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'topkeys') { Show-TopKeys $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'topleft') { Show-TopLeft $parts[0]; $form.Close(); return }

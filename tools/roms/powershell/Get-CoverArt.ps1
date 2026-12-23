@@ -256,6 +256,11 @@ foreach ($sys in $Systems) {
         $games = @(Get-ChildItem -LiteralPath $sys.Folder -File | Where-Object { $_.Extension -ne '.csv' } |
           ForEach-Object { @{ Rom = $_.FullName; NoIntro = '' } })
     }
+    # ROM hacks Add-RomHacks.ps1 patched in: their base game's art
+    $hackList = Join-Path $sys.Folder '_hacks.csv'
+    if (-not $sys.Arcade -and (Test-Path -LiteralPath $hackList)) {
+        $games += @(Import-Csv -LiteralPath $hackList | Where-Object { $_.File } | ForEach-Object { @{ Rom = (Join-Path $sys.Folder $_.File); NoIntro = $_.Base } })
+    }
 
     $artDir = Join-Path $sys.Folder 'Cover Art'
     $rows = New-Object System.Collections.Generic.List[object]

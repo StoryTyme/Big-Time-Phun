@@ -17,6 +17,8 @@
         "_missing games (skipped).csv" and the progress files
         "_missing games history.csv" and "_acquired games.csv", and
         "_export picks.csv" (the games you picked for exports);
+      - the ROM hacks Add-RomHacks.ps1 patched into the folder (listed in
+        its "_hacks.csv"), their cover art, and "_hacks.csv";
 
     then removes folders left empty ("Hacks", "Cover Art", the system folder).
     Anything else (files you added yourself, folders of other tools) is left
@@ -77,7 +79,8 @@ if (-not (Test-Path -LiteralPath $Target)) { Write-Host "Nothing to wipe: $Targe
 
 function Join-Rel ([string]$A, [string]$B) { if ($A) { Join-Path $A $B } else { $B } }
 
-$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv'
+$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv',
+    '_hacks.csv'
 $delete = New-Object System.Collections.Generic.List[string]
 $systems = @()
 foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
@@ -110,6 +113,16 @@ foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
             if ($folder) {   # the arcade's: Arcade\<emulator>\Cover Art
                 $pic = Join-Path $dir.FullName (Join-Path $folder "Cover Art\$name.png")
                 if ((Test-Path -LiteralPath $pic) -and $games.Add($pic)) { $delete.Add($pic) }
+            }
+        }
+    }
+    # the ROM hacks Add-RomHacks.ps1 patched into the folder (listed in its _hacks.csv), and their cover art
+    $hackList = Join-Path $dir.FullName '_hacks.csv'
+    if (Test-Path -LiteralPath $hackList) {
+        foreach ($h in @(Import-Csv -LiteralPath $hackList)) {
+            if (-not $h.File) { continue }
+            foreach ($f in @((Join-Path $dir.FullName $h.File), (Join-Path $dir.FullName "Cover Art\$([IO.Path]::GetFileNameWithoutExtension($h.File)).png"))) {
+                if ((Test-Path -LiteralPath $f -PathType Leaf) -and $games.Add($f)) { $delete.Add($f) }
             }
         }
     }
