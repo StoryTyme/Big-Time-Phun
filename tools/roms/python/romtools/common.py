@@ -283,7 +283,8 @@ def add_dat_args(p):
 def add_keep_args(p):
     for cat in CATEGORIES:
         p.add_argument(f'--drop-{cat.lower()}', action='store_true', help=CATEGORY_HELP[cat])
-    p.add_argument('--drop-multipacks', action='store_true', help='Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on their own.')
+    p.add_argument('--drop-multipacks', action='store_true', help='Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on their own, and unlicensed '
+                        'N-in-1 multicarts ("52-in-1", and games split out of them); official compilations stay.')
     p.add_argument('--drop-all', action='store_true', help='All of the category switches above.')
     p.add_argument('--keep-title', action='append', default=[], metavar='TITLE',
                    help='Your own exceptions: games never left out for their kind. Added to your exceptions file.')
@@ -989,6 +990,26 @@ def apply_keep_options(a):
 def keep_title(title):
     """True when a title is on your exceptions list."""
     return any(re.search(_WORD + re.escape(t) + _WORD_END, title or '', I) for t in O.keep_titles)
+
+
+_MULTICART = re.compile(r'\b\d+\s*-?\s*in\s*-?\s*(1|one)\b', I)
+# where official cartridges were sold: a dump No-Intro doesn't know from one of these is given the benefit of the doubt
+OFFICIAL_REGIONS = {'USA', 'Japan', 'Europe', 'World', 'Australia', 'France', 'Germany', 'Spain', 'Italy', 'UK', 'Canada',
+                    'Brazil', 'Sweden', 'Netherlands'}
+
+
+def is_multicart(title, name, good=None):
+    """An unlicensed or pirate N-in-1 multicart ('52-in-1', 'Super 11-In-1'), or a game split out of one ('PowerJoy
+    84-in-1 Split Game 07'): --drop-multipacks leaves it out. name: its No-Intro name. A dump No-Intro doesn't know
+    (name '') counts when its file name (good: read_good_name) marks it pirate or unlicensed, or gives no region
+    official carts were sold in. Official compilations and homebrew (Aftermarket) ones are kept, and so is a title on
+    your exceptions list."""
+    if not _MULTICART.search(title or '') or keep_title(title):
+        return False
+    if name:
+        return bool(re.search(r'\((Unl|Pirate)\)', name, I)) and not re.search(r'\(Aftermarket\)', name, I)
+    good = good or {}
+    return bool(good.get('Unl') or good.get('Pirate')) or not set(good.get('Regions') or []) & OFFICIAL_REGIONS
 
 
 def read_genres(files):

@@ -148,7 +148,9 @@ def system(sys_, a, add_args, today):
         else:
             why = C.board_reason(genres, [g['Name'] for g in games], best['Title'])
             parts = C.pack_contents(best['Title'])
-            if not why and C.O.drop_multipacks and len(parts) >= 2 and not [p for p in parts if not have_title(p) and not C.board_reason(genres, [], p)]:
+            if not why and C.O.drop_multipacks and C.is_multicart(best['Title'], best['Name']):
+                why = 'unlicensed multicart (N-in-1), or a game split out of one'
+            elif not why and C.O.drop_multipacks and len(parts) >= 2 and not [p for p in parts if not have_title(p) and not C.board_reason(genres, [], p)]:
                 why = 'multi-pack; you have ' + ', '.join(parts)
         if why:
             row['Reason'] = why
@@ -202,7 +204,7 @@ def system(sys_, a, add_args, today):
     if skipped:
         by = {}
         for r in skipped:
-            label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by genre'
+            label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'bootleg multicarts' if r['Reason'].startswith('unlicensed multicart') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by genre'
             by[label] = by.get(label, 0) + 1
         say('  skipped ' + ', '.join(f'{n} {k}' for k, n in by.items()))
     say(f'  have {len(have)} games; list saved to {list_path}')

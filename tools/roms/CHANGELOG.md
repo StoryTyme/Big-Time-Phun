@@ -7,6 +7,13 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.8.0 (2026-12-23)
+
+- `-DropMultiPacks` / `--drop-multipacks` (part of drop-all) also leaves out unlicensed and pirate N-in-1
+  multicarts ("52-in-1", "Super 11-In-1"), and games split out of them; a dump No-Intro doesn't know counts
+  when its name says pirate or unlicensed, or gives no region official carts were sold in. Official and
+  homebrew compilations stay. The missing list counts them as "bootleg multicarts".
+
 ## 1.7.0 (2026-12-23)
 
 - Names are full titles again: `The Legend of Zelda - A Link to the Past`, no longer

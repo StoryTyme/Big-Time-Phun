@@ -158,7 +158,7 @@ $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
     DropSports = 'Sports games (arcade and character sports stay)'; DropHardware = 'Games that need extra hardware (light gun, Power Pad, R.O.B., mic...)'
-    DropMultiPacks = 'Multi-game carts when you have each game'
+    DropMultiPacks = 'Multi-game carts: when you have each game, and bootleg N-in-1s'
 }
 $OtherSwitches = [ordered]@{
     DropHacks = 'Fan hacks'; DropTranslations = 'Fan translations (keep the original game)'; DropPrototypes = 'Prototypes, betas, preproduction discs'

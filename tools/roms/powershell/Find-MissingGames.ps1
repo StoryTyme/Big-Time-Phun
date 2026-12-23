@@ -309,6 +309,7 @@ foreach ($sys in $Systems) {
             $why = Get-BoardReason $genres @($groups[$id] | ForEach-Object { $_.Name }) $best.Title
             $parts = Get-PackContents $best.Title
             if ($why) { }
+            elseif ($DropMultiPacks -and (Test-Multicart $best.Title $best.Name)) { $why = 'unlicensed multicart (N-in-1), or a game split out of one' }
             elseif ($DropMultiPacks -and $parts.Count -ge 2 -and @($parts | Where-Object { -not (& $haveTitle $_) -and -not (Get-BoardReason $genres @() $_) }).Count -eq 0) {
                 $why = "multi-pack; you have " + ($parts -join ', ')
             }
@@ -352,7 +353,7 @@ foreach ($sys in $Systems) {
     $inSets = @($missing | Where-Object { $_.Where -eq $WhereSets }).Count
     if ($inSets) { Write-Host "  $inSets of them are in your sets: tick them (or mark X) to add them" }
     if ($skipped.Count) {
-        $s = @($skipped | Group-Object { if ($_.Reason -like 'multi-pack*') { 'multi-packs you have' } elseif ($_.Reason -like '*(-Drop*') { 'by -Drop switches' } else { 'by genre' } } | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '
+        $s = @($skipped | Group-Object { if ($_.Reason -like 'multi-pack*') { 'multi-packs you have' } elseif ($_.Reason -like 'unlicensed multicart*') { 'bootleg multicarts' } elseif ($_.Reason -like '*(-Drop*') { 'by -Drop switches' } else { 'by genre' } } | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '
         Write-Host "  skipped $s"
     }
     Write-Host "  have $($have.Count) games; list saved to $(Join-Path $sys.Folder '_missing games.csv')"

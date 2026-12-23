@@ -150,7 +150,8 @@
 
 .PARAMETER DropMultiPacks
     Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on
-    their own.
+    their own, and unlicensed N-in-1 multicarts ("52-in-1", and games split
+    out of them). Official compilations stay.
 
 .PARAMETER DropAll
     All of the category switches above together.
@@ -1117,7 +1118,8 @@ function Invoke-System ($System) {
         foreach ($item in $plan) { if (-not $item.Hack) { [void]$keptTitles.Add((ConvertTo-Key $item.C.Title)) } }
         $plan = @($plan | Where-Object {
             $parts = Get-PackContents $_.C.Title
-            if ($parts.Count -ge 2 -and @($parts | Where-Object { -not $keptTitles.Contains((ConvertTo-Key $_)) -and -not (Get-BoardReason $genres @() $_) }).Count -eq 0) {
+            if (Test-Multicart $_.C.Title $(if ($_.C.Match) { $_.C.Match.Name } else { '' }) $_.C.Good) { & $drop $_.C 'left out (unlicensed multicart (N-in-1), or a game split out of one)' }
+            elseif ($parts.Count -ge 2 -and @($parts | Where-Object { -not $keptTitles.Contains((ConvertTo-Key $_)) -and -not (Get-BoardReason $genres @() $_) }).Count -eq 0) {
                 & $drop $_.C "multi-pack of games kept on their own or left out ($($parts -join ', '))"
             } else { $true }
         })

@@ -677,6 +677,19 @@ function Set-KeepTitles ($Bound) {
 }
 
 # True when a title is on your exceptions list
+# An unlicensed or pirate N-in-1 multicart ('52-in-1', 'Super 11-In-1'), or a game split out of one ('PowerJoy
+# 84-in-1 Split Game 07'): -DropMultiPacks leaves it out. Name: its No-Intro name. A dump No-Intro doesn't know
+# (Name '') counts when its file name (Good: Read-GoodName) marks it pirate or unlicensed, or gives no region official
+# carts were sold in. Official compilations and homebrew (Aftermarket) ones are kept, and so is a title on your
+# exceptions list.
+$OfficialRegions = @('USA', 'Japan', 'Europe', 'World', 'Australia', 'France', 'Germany', 'Spain', 'Italy', 'UK', 'Canada', 'Brazil', 'Sweden', 'Netherlands')
+function Test-Multicart ([string]$Title, [string]$Name, $Good = $null) {
+    if ($Title -notmatch '(?i)\b\d+\s*-?\s*in\s*-?\s*(1|one)\b' -or (Test-KeepTitle $Title)) { return $false }
+    if ($Name) { return ($Name -match '(?i)\((Unl|Pirate)\)' -and $Name -notmatch '(?i)\(Aftermarket\)') }
+    if ($Good -and ($Good.Unl -or $Good.Pirate)) { return $true }
+    return -not @(@($(if ($Good) { $Good.Regions })) | Where-Object { $OfficialRegions -contains $_ }).Count
+}
+
 function Test-KeepTitle ([string]$Title) {
     foreach ($t in $script:KeepTitles) { if ($Title -match ('(?<![\p{L}\p{N}])' + [regex]::Escape($t) + '(?![\p{L}\p{N}])')) { return $true } }
     return $false

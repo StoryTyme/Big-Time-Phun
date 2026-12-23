@@ -1159,7 +1159,9 @@ class Run:
             left = []
             for item in plan:
                 parts = C.pack_contents(item['C']['Title'])
-                if len(parts) >= 2 and not [p for p in parts if C.to_key(p) not in kept_titles and not C.board_reason(genres, [], p)]:
+                if C.is_multicart(item['C']['Title'], item['C']['Match']['Name'] if item['C']['Match'] else '', item['C'].get('Good')):
+                    drop(item['C'], f'left out (unlicensed multicart (N-in-1), or a game split out of one)')
+                elif len(parts) >= 2 and not [p for p in parts if C.to_key(p) not in kept_titles and not C.board_reason(genres, [], p)]:
                     drop(item['C'], f"multi-pack of games kept on their own or left out ({', '.join(parts)})")
                 else:
                     left.append(item)
