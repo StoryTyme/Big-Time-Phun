@@ -697,13 +697,11 @@ TITLE_FIXES = [
 
 
 def format_title(title):
-    """Our names: a leading 'The' goes to the very end: 'Legend of Zelda - A Link to the Past, The'."""
+    """Our names: the full title, with an article No-Intro moves to the end put back in front:
+    'Legend of Zelda, The - A Link to the Past' -> 'The Legend of Zelda - A Link to the Past'."""
     t = move_article(title)
     for pat, rep in TITLE_FIXES:
         t = re.sub(pat, rep, t, flags=I)
-    m = re.match(r'^the\s+(\S.*)$', t, I)
-    if m:
-        t = f'{m.group(1).strip()}, The'
     return t
 
 

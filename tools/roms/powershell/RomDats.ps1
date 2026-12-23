@@ -362,7 +362,6 @@ $TitleFixes = [ordered]@{
 function Format-Title ([string]$Title) {
     $t = Move-Article $Title
     foreach ($f in $TitleFixes.Keys) { $t = $t -replace $f, $TitleFixes[$f] }
-    if ($t -match '^(?i:the)\s+(\S.*)$') { $t = "$($Matches[1].Trim()), The" }
     return $t
 }
 

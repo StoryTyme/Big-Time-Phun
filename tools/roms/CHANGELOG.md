@@ -7,6 +7,12 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.7.0 (2026-12-23)
+
+- Names are full titles again: `The Legend of Zelda - A Link to the Past`, no longer
+  `Legend of Zelda - A Link to the Past, The`. Games already in a collection keep their old names until
+  that system is built again.
+
 ## 1.6.0 (2026-12-23)
 
 - **Nintendo 3DS** (`3DS`, folder `Nintendo 3DS`): cartridge dumps (`.3ds` / `.cci`) identified against

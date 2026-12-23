@@ -1329,8 +1329,7 @@ a lot.
 - Emulators and zips: Onion OS reads zipped ROMs for every cartridge system,
   but not PlayStation. Analogue Pocket cores need unzipped ROMs, which
   Export-Roms takes care of.
-- Names: plain titles, with "The" moved to the end of the main title as in
-  No-Intro (`Legend of Zelda, The - A Link to the Past.zip`); other articles
-  stay in front. The region is added when it is not your first choice (`-Region`).
+- Names: plain, full titles, with an article No-Intro moves to the end put
+  back in front (`The Legend of Zelda - A Link to the Past.zip`). The region is added when it is not your first choice (`-Region`).
 - Every curated game is a `.zip`, PlayStation included: few emulators read
   `.7z`. Export-Roms unpacks what a device needs unpacked.
