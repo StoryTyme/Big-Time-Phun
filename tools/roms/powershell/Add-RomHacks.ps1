@@ -6,13 +6,13 @@
     collection, named after the hack.
 
 .DESCRIPTION
-    Point it at a patch (.ips, .bps, .ups), an archive holding patches (.zip,
-    .7z, .rar) or a folder of them. For each patch it finds the game the hack
-    was made for (its base) in your collection, your acquired-games folders or
-    your game sets, patches a copy (your files are never changed), checks the
-    result when the patch holds checksums, and puts it in that system's folder:
-    "<hack title> (v<version>) (Hack)". Each system folder's "_hacks.csv" lists
-    the hacks added to it.
+    Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf), an archive
+    holding patches (.zip, .7z, .rar) or a folder of them. For each patch it
+    finds the game the hack was made for (its base) in your collection, your
+    acquired-games folders or your game sets, patches a copy (your files are
+    never changed), checks the result when the patch holds checksums, and puts
+    it in that system's folder: "<hack title> (v<version>) (Hack)". Each system
+    folder's "_hacks.csv" lists the hacks added to it.
 
     How the base is found: UPS and BPS patches hold the checksum of the game
     they were made for, so it is found by that. IPS patches hold none: the base
@@ -20,9 +20,10 @@
     choose it (-Base). SNES copier headers and NES iNES headers are added or
     taken off as the patch needs.
 
-    Formats: IPS (with IPS32 and EBP), UPS and BPS. xdelta, PPF, APS, RUP and
-    bsdiff patches are recognised and listed, but not applied yet. Cartridge
-    systems only. The same as 'romtools add-hacks' in the Python version.
+    Formats: IPS (with IPS32 and EBP), UPS, BPS, xdelta (with xdelta3's LZMA
+    compression), APS (GBA and N64) and PPF. RUP and bsdiff patches, and xdelta
+    patches compressed with DJW, are recognised and listed, but not applied
+    yet. Cartridge systems only. The same as 'romtools add-hacks' in the Python version.
 
 .PARAMETER Path
     Patches, archives holding them, or folders of them.
@@ -79,8 +80,8 @@ Set-DatOptions $PSBoundParameters
 Set-AcquiredOption $PSBoundParameters
 [void](Assert-Target $Target)   # (none given: the chosen collection folder)
 
-$Supported = @('IPS', 'IPS32', 'UPS', 'BPS')
-$Later = @{ xdelta = 'xdelta'; PPF = 'PPF'; APS = 'APS'; RUP = 'RUP (NINJA)'; bsdiff = 'bsdiff' }
+$Supported = @('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF')
+$Later = @{ RUP = 'RUP (NINJA)'; bsdiff = 'bsdiff' }
 $PatchExtRx = '\.(ips|ips32|ebp|ups|bps|xdelta|vcdiff|xd|delta|ppf|aps|rup|bdf|bsdiff)$'
 $ReadmeExtRx = '\.(txt|nfo|md|diz)$'
 $ArchiveExtRx = '\.(zip|7z|rar)$'
@@ -153,6 +154,7 @@ public static class RomHack {
         if (Starts(d, "BPS1")) return "BPS";
         if (d.Length >= 3 && d[0] == 0xD6 && d[1] == 0xC3 && d[2] == 0xC4) return "xdelta";
         if (Starts(d, "PPF")) return "PPF";
+        if (Starts(d, "APS10")) return "APS-N64";
         if (Starts(d, "APS1")) return "APS";
         if (Starts(d, "NINJA2")) return "RUP";
         if (Starts(d, "BSDIFF40")) return "bsdiff";
@@ -385,6 +387,388 @@ public static class RomHack {
         }
     }
 }
+// ---- phase 2 formats: xdelta (VCDIFF with xdelta3's LZMA), APS (GBA, N64), PPF
+public class PatchInfo {
+    public long SrcSize = -1, DstSize, SrcMin;
+    public string SrcName = "", Description = "";
+    public int Secondary = -1, Version, BlockAt = 0x9320, ByteOrder;
+    public bool Checked, N64, Undo;
+    public byte[] CartId, HeadCrc, Block;
+    public int Start;
+    public List<long[]> Records;   // APS GBA: offset, source crc16, target crc16, data position
+}
+// An xz stream of LZMA2 chunks, decoded a piece at a time (xdelta3 compresses each window's parts into one such stream
+// per kind of part, flushed at every window)
+public class XzLzma2 {
+    List<byte> dict = new List<byte>();
+    int dictStart, lc, lp, pb;
+    bool started, needProps = true;
+    ushort[] probs;
+    uint state, rep0, rep1, rep2, rep3;
+    byte[] buf; int bp, bend; uint range, code;
+    const int Lit = 1846;   // where the literal probabilities start
+    public byte[] Decode(byte[] input, int off, int len, long want) {
+        buf = input; bp = off; bend = off + len;
+        int startOut = dict.Count;
+        if (len >= 6 && input[off] == 0xFD && input[off + 1] == 0x37 && input[off + 2] == 0x7A && input[off + 3] == 0x58 && input[off + 4] == 0x5A && input[off + 5] == 0) {
+            bp += 12;   // stream header
+            int hs = (buf[bp] + 1) * 4; bp += hs;   // block header (the dictionary grows as needed: its size is not used)
+            started = true; needProps = true; dictStart = dict.Count;
+        }
+        if (!started) throw new PatchError("the patch is damaged (a compressed part does not start as one)");
+        while (bp < bend && dict.Count - startOut < want) {
+            int c = buf[bp++];
+            if (c == 0) { bp = bend; break; }   // end of the block: the rest is the stream's index
+            if (c == 1 || c == 2) {
+                int size = (buf[bp] << 8 | buf[bp + 1]) + 1; bp += 2;
+                if (c == 1) dictStart = dict.Count;
+                for (int i = 0; i < size; i++) dict.Add(buf[bp + i]);
+                bp += size; continue;
+            }
+            if (c < 0x80) throw new PatchError("the patch is damaged (bad LZMA2 data)");
+            long unpacked = ((long)(c & 0x1F) << 16) + (buf[bp] << 8) + buf[bp + 1] + 1;
+            int packed = (buf[bp + 2] << 8 | buf[bp + 3]) + 1; bp += 4;
+            int mode = (c >> 5) & 3;
+            if (mode == 3) dictStart = dict.Count;
+            if (mode >= 2) { int pr = buf[bp++]; lc = pr % 9; pr /= 9; lp = pr % 5; pb = pr / 5; needProps = false; probs = null; }
+            if (needProps) throw new PatchError("the patch is damaged (LZMA2 without settings)");
+            if (mode >= 1 || probs == null) ResetState();
+            int chunkEnd = bp + packed;
+            range = 0xFFFFFFFF; code = 0;
+            for (int i = 0; i < 5; i++) code = (code << 8) | Next();
+            DecodeLzma(unpacked);
+            bp = chunkEnd;
+        }
+        int got = dict.Count - startOut;
+        if (got != want) throw new PatchError("the patch is damaged (a compressed part is the wrong size)");
+        return dict.GetRange(startOut, got).ToArray();
+    }
+    void ResetState() {
+        probs = new ushort[Lit + (0x300 << (lc + lp))];
+        for (int i = 0; i < probs.Length; i++) probs[i] = 1024;
+        state = 0; rep0 = rep1 = rep2 = rep3 = 0;
+    }
+    uint Next() { return bp < bend ? buf[bp++] : 0u; }
+    int Bit(int i) {
+        uint bound = (range >> 11) * probs[i]; int b;
+        if (code < bound) { range = bound; probs[i] += (ushort)((2048 - probs[i]) >> 5); b = 0; }
+        else { range -= bound; code -= bound; probs[i] -= (ushort)(probs[i] >> 5); b = 1; }
+        if (range < (1u << 24)) { range <<= 8; code = (code << 8) | Next(); }
+        return b;
+    }
+    uint Direct(int n) {
+        uint r = 0;
+        for (int i = 0; i < n; i++) {
+            range >>= 1; uint t = (code - range) >> 31; code -= range & (t - 1); r = (r << 1) | (1 - t);
+            if (range < (1u << 24)) { range <<= 8; code = (code << 8) | Next(); }
+        }
+        return r;
+    }
+    int Tree(int at, int bits) { int m = 1; for (int i = 0; i < bits; i++) m = (m << 1) | Bit(at + m); return m - (1 << bits); }
+    int Reverse(int at, int bits) { int m = 1, s = 0; for (int i = 0; i < bits; i++) { int b = Bit(at + m); m = (m << 1) | b; s |= b << i; } return s; }
+    // probability layout (the LZMA SDK's): IsMatch 0 (192), IsRep 192 (12), IsRepG0 204, IsRepG1 216, IsRepG2 228, IsRep0Long 240 (192),
+    // PosSlot 432 (4 x 64), SpecPos 688 (114), Align 802 (16), LenCoder 818 (514), RepLenCoder 1332 (514), literals 1846
+    int Len(int at, int posState) {
+        if (Bit(at) == 0) return Tree(at + 2 + (posState << 3), 3);
+        if (Bit(at + 1) == 0) return 8 + Tree(at + 2 + 128 + (posState << 3), 3);
+        return 16 + Tree(at + 2 + 256, 8);
+    }
+    void DecodeLzma(long n) {
+        long end = dict.Count + n;
+        int pbMask = (1 << pb) - 1, lpMask = (1 << lp) - 1;
+        while (dict.Count < end) {
+            int pos = dict.Count - dictStart;
+            int posState = pos & pbMask;
+            if (Bit((int)(state << 4) + posState) == 0) {
+                int prev = pos > 0 ? dict[dict.Count - 1] : 0;
+                int at = Lit + 0x300 * (((pos & lpMask) << lc) + (prev >> (8 - lc)));
+                int sym = 1;
+                if (state >= 7) {
+                    int mb = dict[dict.Count - (int)rep0 - 1];
+                    while (sym < 0x100) {
+                        int mbit = (mb >> 7) & 1; mb <<= 1;
+                        int b = Bit(at + ((1 + mbit) << 8) + sym);
+                        sym = (sym << 1) | b;
+                        if (mbit != b) break;
+                    }
+                }
+                while (sym < 0x100) sym = (sym << 1) | Bit(at + sym);
+                dict.Add((byte)sym);
+                state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
+                continue;
+            }
+            int len;
+            if (Bit(192 + (int)state) == 1) {
+                if (Bit(204 + (int)state) == 0) {
+                    if (Bit(240 + (int)(state << 4) + posState) == 0) {
+                        state = state < 7 ? 9u : 11u;
+                        dict.Add(dict[dict.Count - (int)rep0 - 1]);
+                        continue;
+                    }
+                } else {
+                    uint dist;
+                    if (Bit(216 + (int)state) == 0) dist = rep1;
+                    else { if (Bit(228 + (int)state) == 0) dist = rep2; else { dist = rep3; rep3 = rep2; } rep2 = rep1; }
+                    rep1 = rep0; rep0 = dist;
+                }
+                len = Len(1332, posState);
+                state = state < 7 ? 8u : 11u;
+            } else {
+                rep3 = rep2; rep2 = rep1; rep1 = rep0;
+                len = Len(818, posState);
+                state = state < 7 ? 7u : 10u;
+                int slot = Tree(432 + (Math.Min(len, 3) << 6), 6);
+                if (slot < 4) rep0 = (uint)slot;
+                else {
+                    int nd = (slot >> 1) - 1;
+                    uint dist = (uint)((2 | (slot & 1)) << nd);
+                    if (slot < 14) dist += (uint)Reverse(688 + (int)dist - slot - 1, nd);
+                    else { dist += Direct(nd - 4) << 4; dist += (uint)Reverse(802, 4); }
+                    rep0 = dist;
+                }
+                if (rep0 == 0xFFFFFFFF) return;   // end marker
+            }
+            len += 2;
+            if (rep0 >= dict.Count - dictStart) throw new PatchError("the patch is damaged (bad LZMA distance)");
+            int from = dict.Count - (int)rep0 - 1;
+            for (int i = 0; i < len && dict.Count < end; i++) dict.Add(dict[from + i]);
+        }
+    }
+}
+public static class RomPatch2 {
+    static uint U32(byte[] d, int p) { return (uint)(d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24); }
+    public static uint Adler32(byte[] d, int off, int len) {
+        uint a = 1, b = 0;
+        for (int i = off; i < off + len; i++) { a = (a + d[i]) % 65521; b = (b + a) % 65521; }
+        return (b << 16) | a;
+    }
+    public static int Crc16(byte[] d, int off, int len) {
+        int c = 0xFFFF;
+        for (int i = off; i < off + len && i < d.Length; i++) {
+            c ^= d[i] << 8;
+            for (int k = 0; k < 8; k++) c = (c & 0x8000) != 0 ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+        }
+        return c;
+    }
+    // ---- VCDIFF
+    static long VcInt(byte[] d, ref int p) {
+        long v = 0;
+        while (true) {
+            if (p >= d.Length) throw new PatchError("the patch ends too early (damaged?)");
+            byte x = d[p++];
+            v = (v << 7) | (uint)(x & 0x7F);
+            if ((x & 0x80) == 0) return v;
+        }
+    }
+    static int[][] table;
+    static int[][] Table() {   // 256 x (type1, size1, mode1, type2, size2, mode2); type 0 NOOP, 1 ADD, 2 RUN, 3 COPY
+        if (table != null) return table;
+        var t = new List<int[]>();
+        t.Add(new int[] { 2, 0, 0, 0, 0, 0 });
+        for (int s = 0; s < 18; s++) t.Add(new int[] { 1, s, 0, 0, 0, 0 });
+        for (int m = 0; m < 9; m++) { t.Add(new int[] { 3, 0, m, 0, 0, 0 }); for (int s = 4; s < 19; s++) t.Add(new int[] { 3, s, m, 0, 0, 0 }); }
+        for (int m = 0; m < 6; m++) for (int a = 1; a < 5; a++) for (int c = 4; c < 7; c++) t.Add(new int[] { 1, a, 0, 3, c, m });
+        for (int m = 6; m < 9; m++) for (int a = 1; a < 5; a++) t.Add(new int[] { 1, a, 0, 3, 4, m });
+        for (int m = 0; m < 9; m++) t.Add(new int[] { 3, 4, m, 1, 1, 0 });
+        table = t.ToArray();
+        return table;
+    }
+    class VcWin { public int Ind, Delta; public long SrcLen, SrcPos, TgtLen; public long Adler = -1; public int DataAt, DataLen, InstAt, InstLen, AddrAt, AddrLen; }
+    static int VcHeader(byte[] d, out int sec, out byte[] app) {
+        if (d.Length < 5 || d[0] != 0xD6 || d[1] != 0xC3 || d[2] != 0xC4) throw new PatchError("not an xdelta patch");
+        int ind = d[4], p = 5; sec = -1; app = new byte[0];
+        if ((ind & 1) != 0) sec = d[p++];
+        if ((ind & 2) != 0) { long n = VcInt(d, ref p); if (n != 0) throw new PatchError("this xdelta patch has its own code table, which this tool does not read"); }
+        if ((ind & 4) != 0) { int n = (int)VcInt(d, ref p); app = new byte[n]; Array.Copy(d, p, app, 0, n); p += n; }
+        return p;
+    }
+    static List<VcWin> VcWindows(byte[] d, int p) {
+        var o = new List<VcWin>();
+        while (p < d.Length) {
+            var w = new VcWin(); w.Ind = d[p++];
+            if ((w.Ind & 3) != 0) { w.SrcLen = VcInt(d, ref p); w.SrcPos = VcInt(d, ref p); }
+            long encLen = VcInt(d, ref p); long end = p + encLen;
+            w.TgtLen = VcInt(d, ref p); w.Delta = d[p++];
+            w.DataLen = (int)VcInt(d, ref p); w.InstLen = (int)VcInt(d, ref p); w.AddrLen = (int)VcInt(d, ref p);
+            if ((w.Ind & 4) != 0) { w.Adler = (long)((uint)(d[p] << 24 | d[p + 1] << 16 | d[p + 2] << 8 | d[p + 3])); p += 4; }
+            w.DataAt = p; w.InstAt = p + w.DataLen; w.AddrAt = w.InstAt + w.InstLen;
+            if (w.AddrAt + w.AddrLen != end || end > d.Length) throw new PatchError("the patch is damaged (a window does not add up)");
+            p = (int)end; o.Add(w);
+        }
+        return o;
+    }
+    public static PatchInfo VcdiffInfo(byte[] d) {
+        int sec; byte[] app; int p = VcHeader(d, out sec, out app);
+        var ws = VcWindows(d, p);
+        var pi = new PatchInfo(); pi.Secondary = sec;
+        var m = System.Text.RegularExpressions.Regex.Match(Encoding.UTF8.GetString(app), "^(.*)/(.?)/(.*)/(.?)$", System.Text.RegularExpressions.RegexOptions.Singleline);
+        if (m.Success) { string n = m.Groups[3].Value.Split('#')[0].Replace('\\', '/'); pi.SrcName = n.Substring(n.LastIndexOf('/') + 1); }
+        pi.Checked = ws.Count > 0;
+        foreach (var w in ws) {
+            if ((w.Ind & 1) != 0) pi.SrcMin = Math.Max(pi.SrcMin, w.SrcPos + w.SrcLen);
+            pi.DstSize += w.TgtLen;
+            if (w.Adler < 0) pi.Checked = false;
+        }
+        return pi;
+    }
+    public static byte[] ApplyVcdiff(byte[] src, byte[] d) {
+        int sec; byte[] app; int p = VcHeader(d, out sec, out app);
+        if (sec != -1 && sec != 2) throw new PatchError("this xdelta patch is compressed with " + (sec == 1 ? "DJW" : sec == 16 ? "FGK" : "method " + sec) + ", which this tool does not read yet (only LZMA, xdelta's usual one)");
+        var dec = new XzLzma2[3];
+        var tab = Table();
+        var o = new List<byte>();
+        foreach (var w in VcWindows(d, p)) {
+            if ((w.Delta & ~7) != 0) throw new PatchError("the patch is damaged (unknown window flags)");
+            byte[] seg;
+            if ((w.Ind & 1) != 0) {
+                if (w.SrcPos + w.SrcLen > src.Length) throw new PatchError("this is not the game the patch was made for (it is too small)");
+                seg = new byte[w.SrcLen]; Array.Copy(src, w.SrcPos, seg, 0, w.SrcLen);
+            } else if ((w.Ind & 2) != 0) seg = o.GetRange((int)w.SrcPos, (int)w.SrcLen).ToArray();
+            else seg = new byte[0];
+            byte[][] part = new byte[3][];
+            int[] at = { w.DataAt, w.InstAt, w.AddrAt }, ln = { w.DataLen, w.InstLen, w.AddrLen };
+            for (int k = 0; k < 3; k++) {
+                if ((w.Delta & (1 << k)) == 0) { part[k] = new byte[ln[k]]; Array.Copy(d, at[k], part[k], 0, ln[k]); continue; }
+                if (sec == -1) throw new PatchError("the patch is damaged (a compressed part, but no compression named)");
+                int q = at[k]; long n = VcInt(d, ref q);
+                if (dec[k] == null) dec[k] = new XzLzma2();
+                part[k] = dec[k].Decode(d, q, at[k] + ln[k] - q, n);
+            }
+            byte[] data = part[0], inst = part[1], addr = part[2];
+            long slen = seg.Length; int start = o.Count;
+            int dp = 0, ip = 0, ap = 0, nxt = 0;
+            long[] near = new long[4], same = new long[768];
+            while (ip < inst.Length) {
+                int[] e = tab[inst[ip++]];
+                for (int h = 0; h < 2; h++) {
+                    int typ = e[h * 3], size = e[h * 3 + 1], mode = e[h * 3 + 2];
+                    if (typ == 0) continue;
+                    if (size == 0) size = (int)VcInt(inst, ref ip);
+                    if (typ == 1) { for (int i = 0; i < size; i++) o.Add(data[dp + i]); dp += size; }
+                    else if (typ == 2) { byte b = data[dp++]; for (int i = 0; i < size; i++) o.Add(b); }
+                    else {
+                        long here = slen + o.Count - start, a;
+                        if (mode == 0) a = VcInt(addr, ref ap);
+                        else if (mode == 1) a = here - VcInt(addr, ref ap);
+                        else if (mode < 6) a = near[mode - 2] + VcInt(addr, ref ap);
+                        else a = same[(mode - 6) * 256 + addr[ap++]];
+                        near[nxt] = a; nxt = (nxt + 1) % 4; same[a % 768] = a;
+                        for (int i = 0; i < size; i++) { long x = a + i; o.Add(x < slen ? seg[x] : o[(int)(start + x - slen)]); }
+                    }
+                }
+            }
+            if (o.Count - start != w.TgtLen) throw new PatchError("the patch is damaged (a window is the wrong size)");
+            if (w.Adler >= 0) {
+                byte[] win = o.GetRange(start, o.Count - start).ToArray();
+                if (Adler32(win, 0, win.Length) != (uint)w.Adler) throw new PatchError("this is not the game the patch was made for (checksum)");
+            }
+        }
+        return o.ToArray();
+    }
+    // ---- APS
+    const int Block = 0x10000;
+    public static PatchInfo ApsGbaInfo(byte[] d) {
+        if (d.Length < 12 + Block + 8 || (d.Length - 12) % (Block + 8) != 0) throw new PatchError("the patch is damaged (wrong size for an APS patch)");
+        var pi = new PatchInfo(); pi.SrcSize = U32(d, 4); pi.DstSize = U32(d, 8); pi.Records = new List<long[]>();
+        for (int p = 12; p < d.Length; p += Block + 8) pi.Records.Add(new long[] { U32(d, p), d[p + 4] | d[p + 5] << 8, d[p + 6] | d[p + 7] << 8, p + 8 });
+        return pi;
+    }
+    public static bool ApsGbaTest(PatchInfo pi, byte[] data) {
+        if (data.Length != pi.SrcSize) return false;
+        int off = (int)pi.Records[0][0];
+        return Crc16(data, off, Math.Max(0, Math.Min(Block, data.Length - off))) == pi.Records[0][1];
+    }
+    public static byte[] ApplyApsGba(byte[] src, byte[] d) {
+        var pi = ApsGbaInfo(d);
+        if (src.Length != pi.SrcSize) throw new PatchError("this is not the game the patch was made for (size)");
+        int n = (int)pi.DstSize;
+        byte[] o = new byte[n]; Array.Copy(src, o, Math.Min(n, src.Length));
+        foreach (var r in pi.Records) {
+            int off = (int)r[0], p = (int)r[3];
+            int have = Math.Max(0, Math.Min(Block, src.Length - off));
+            if (Crc16(src, off, have) != r[1]) throw new PatchError("this is not the game the patch was made for (checksum)");
+            int put = Math.Max(0, Math.Min(Block, n - off));
+            for (int i = 0; i < put; i++) o[off + i] = (byte)((i < have ? src[off + i] : 0) ^ d[p + i]);
+            if (Crc16(o, off, put) != r[2]) throw new PatchError("the patched game is not what the patch says it should be (checksum)");
+        }
+        return o;
+    }
+    public static PatchInfo ApsN64Info(byte[] d) {
+        if (d.Length < 61) throw new PatchError("the patch ends too early (damaged?)");
+        var pi = new PatchInfo(); pi.N64 = d[5] == 1;
+        int p = pi.N64 ? 78 : 61;
+        pi.Description = Encoding.GetEncoding(28591).GetString(d, 7, 50).Split('\0')[0].Trim();
+        pi.DstSize = U32(d, p - 4); pi.Start = p;
+        if (pi.N64) { pi.ByteOrder = d[57]; pi.CartId = new byte[3]; Array.Copy(d, 58, pi.CartId, 0, 3); pi.HeadCrc = new byte[8]; Array.Copy(d, 61, pi.HeadCrc, 0, 8); }
+        return pi;
+    }
+    static bool Eq(byte[] a, int off, byte[] b) { if (a.Length < off + b.Length) return false; for (int i = 0; i < b.Length; i++) if (a[off + i] != b[i]) return false; return true; }
+    public static bool ApsN64Test(PatchInfo pi, byte[] data) { return pi.N64 && Eq(data, 0x3C, pi.CartId) && Eq(data, 0x10, pi.HeadCrc); }
+    public static byte[] ApplyApsN64(byte[] src, byte[] d) {
+        var pi = ApsN64Info(d);
+        if (pi.N64 && !ApsN64Test(pi, src)) throw new PatchError("this is not the game the patch was made for (its header)");
+        var o = new List<byte>(new byte[pi.DstSize]);
+        for (int i = 0; i < Math.Min(src.Length, (int)pi.DstSize); i++) o[i] = src[i];
+        int p = pi.Start;
+        while (p < d.Length) {
+            if (p + 5 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+            int off = (int)U32(d, p), ln = d[p + 4]; p += 5;
+            byte[] chunk;
+            if (ln == 0) { chunk = new byte[d[p + 1]]; for (int i = 0; i < chunk.Length; i++) chunk[i] = d[p]; p += 2; }
+            else { chunk = new byte[ln]; Array.Copy(d, p, chunk, 0, ln); p += ln; }
+            while (o.Count < off + chunk.Length) o.Add(0);
+            for (int i = 0; i < chunk.Length; i++) o[off + i] = chunk[i];
+        }
+        return o.ToArray();
+    }
+    // ---- PPF
+    public static PatchInfo PpfInfo(byte[] d) {
+        if (d.Length < 56 || d[0] != 'P' || d[1] != 'P' || d[2] != 'F' || d[4] != '0' || d[3] < '1' || d[3] > '3') throw new PatchError("the patch is damaged (not a PPF header)");
+        var pi = new PatchInfo(); pi.Version = d[3] - '0';
+        pi.Description = Encoding.GetEncoding(28591).GetString(d, 6, 50).Trim();
+        int p = 56;
+        if (pi.Version == 2) { pi.SrcSize = U32(d, 56); pi.Block = new byte[1024]; Array.Copy(d, 60, pi.Block, 0, 1024); p = 1084; }
+        else if (pi.Version == 3) {
+            pi.BlockAt = d[56] == 1 ? 0x80A0 : 0x9320; pi.Undo = d[58] != 0; p = 60;
+            if (d[57] != 0) { pi.Block = new byte[1024]; Array.Copy(d, 60, pi.Block, 0, 1024); p = 1084; }
+        }
+        pi.Start = p;
+        return pi;
+    }
+    public static bool PpfTest(PatchInfo pi, byte[] data, bool head) {
+        if (!head && pi.SrcSize >= 0 && data.Length != pi.SrcSize) return false;
+        return pi.Block != null && Eq(data, pi.BlockAt, pi.Block);
+    }
+    public static byte[] ApplyPpf(byte[] src, byte[] d) {
+        var pi = PpfInfo(d);
+        if (pi.Block != null && !PpfTest(pi, src, false)) throw new PatchError("this is not the game the patch was made for (checksum)");
+        var o = new List<byte>(src);
+        int w = pi.Version == 3 ? 8 : 4, p = pi.Start;
+        while (p < d.Length) {
+            if (p + 4 <= d.Length && d[p] == '@' && d[p + 1] == 'B' && d[p + 2] == 'E' && d[p + 3] == 'G') break;   // FILE_ID.DIZ
+            if (p + w + 1 > d.Length) throw new PatchError("the patch ends too early (damaged?)");
+            long off = U32(d, p); if (w == 8) off += (long)U32(d, p + 4) << 32;
+            int n = d[p + w]; p += w + 1;
+            while (o.Count < off + n) o.Add(0);
+            for (int i = 0; i < n; i++) o[(int)off + i] = d[p + i];
+            p += n + (pi.Undo ? n : 0);
+        }
+        return o.ToArray();
+    }
+    // the first n bytes of a zip's entry (enough for a patch's header check), without unpacking the rest
+    public static byte[] ReadHead(string zip, int index, int n) {
+        using (var a = ZipFile.OpenRead(zip)) using (var s = a.Entries[index].Open()) {
+            var b = new byte[n]; int got = 0, k;
+            while (got < n && (k = s.Read(b, got, n - got)) > 0) got += k;
+            if (got < n) Array.Resize(ref b, got);
+            return b;
+        }
+    }
+    public static byte[] ReadFileHead(string path, int n) {
+        using (var s = File.OpenRead(path)) { var b = new byte[Math.Min((long)n, s.Length)]; int got = 0, k; while (got < b.Length && (k = s.Read(b, got, b.Length - got)) > 0) got += k; return b; }
+    }
+    public static byte[] SwapV64(byte[] d) { int n = d.Length - d.Length % 2; byte[] o = new byte[n]; for (int i = 0; i < n; i += 2) { o[i] = d[i + 1]; o[i + 1] = d[i]; } return o; }
+}
 '@
 }
 
@@ -429,6 +813,13 @@ function Get-Forms ([string]$Kind, [byte[]]$Data) {
     elseif ($Kind -eq 'md' -and $n % 16384 -eq 512 -and $n -gt 512 -and $Data[8] -eq 0xAA -and $Data[9] -eq 0xBB) { $out += @{ Form = 'bin'; Data = [RomHack]::FromSmd($Data) } }
     return , $out
 }
+# An N64 game in each byte order an APS patch may expect: as it is, .z64 (big-endian) and .v64 (byte-swapped)
+function Get-N64Forms ([byte[]]$Data) {
+    $out = @(@{ Form = 'as-is'; Data = $Data })
+    if ($Data.Length -and $Data[0] -in 0x37, 0x40) { $out += @{ Form = 'z64'; Data = [RomHack]::ToZ64($Data) } }
+    elseif ($Data.Length -and $Data[0] -eq 0x80) { $out += @{ Form = 'v64'; Data = [RomPatch2]::SwapV64($Data) } }
+    return , $out
+}
 function Get-Form ($Forms, [string]$Name) { foreach ($f in $Forms) { if ($f.Form -eq $Name) { return $f } }; return $null }
 # The patched data as the collection keeps it, and its extension
 function Complete-Patched ([string]$Kind, [string]$Form, [byte[]]$BaseData, [byte[]]$Out, [string]$Ext) {
@@ -436,7 +827,8 @@ function Complete-Patched ([string]$Kind, [string]$Form, [byte[]]$BaseData, [byt
     if ($Form -eq 'no-header' -and $Kind -eq 'nes' -and $magic -ne "NES$([char]0x1A)") { $Out = [RomHack]::Join([RomHack]::Slice($BaseData, 0, 16), $Out) }
     elseif ($Form -eq 'no-header' -and $Kind -eq 'lynx' -and $magic -ne 'LYNX') { $Out = [RomHack]::Join([RomHack]::Slice($BaseData, 0, 64), $Out) }
     elseif ($Form -eq 'header' -and $Out.Length % 1024 -eq 512) { $Out = [RomHack]::Slice($Out, 512, $Out.Length - 512) }
-    if ($Form -eq 'z64') { $Ext = '.z64' } elseif ($Form -eq 'bin') { $Ext = '.bin' }
+    if ($Form -eq 'v64') { $Out = [RomHack]::ToZ64($Out) }   # patched in the byte order the patch wanted; kept as .z64
+    if ($Form -in 'z64', 'v64') { $Ext = '.z64' } elseif ($Form -eq 'bin') { $Ext = '.bin' }
     return @{ Data = $Out; Ext = $Ext }
 }
 function Get-HeaderHint ([string]$Text) {
@@ -465,6 +857,10 @@ function Invoke-Patch ([string]$Fmt, [byte[]]$Src, [byte[]]$Patch) {
         { $_ -in 'IPS', 'IPS32' } { return , [RomHack]::ApplyIps($Src, $Patch, [ref]$notes, $false) }
         'UPS' { return , [RomHack]::ApplyUps($Src, $Patch) }
         'BPS' { return , [RomHack]::ApplyBps($Src, $Patch) }
+        'xdelta' { return , [RomPatch2]::ApplyVcdiff($Src, $Patch) }
+        'APS' { return , [RomPatch2]::ApplyApsGba($Src, $Patch) }
+        'APS-N64' { return , [RomPatch2]::ApplyApsN64($Src, $Patch) }
+        'PPF' { return , [RomPatch2]::ApplyPpf($Src, $Patch) }
     }
     throw (New-Object PatchError "$Fmt patches are not supported yet")
 }
@@ -759,7 +1155,8 @@ function Find-BaseByReadme ([string]$Text) {
     foreach ($m in [regex]::Matches("$Text", $rx, $IC)) {
         $name = [regex]::Replace($m.Groups[1].Value.Trim(), '\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt)$', '', $IC)
         $name = ([regex]::Replace($name, '^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', $IC)).Trim(' -'.ToCharArray())
-        $e = Get-Dat ('name:' + $name.ToLowerInvariant())
+        $words = $name.Split(' '); $e = $null
+        for ($wi = 0; $wi -lt $words.Count -and -not $e; $wi++) { $e = Get-Dat ('name:' + ($words[$wi..($words.Count - 1)] -join ' ').ToLowerInvariant()) }
         if ($e) {
             $c = Find-BaseByName $e.System $e.Name
             if ($c) { return @{ C = $c; Form = ''; Data = (Read-Base $c); Dat = $e; How = $how } }
@@ -770,6 +1167,82 @@ function Find-BaseByReadme ([string]$Text) {
         }
     }
     return @{ C = $null; Form = ''; Data = $null; Dat = $null; How = '' }
+}
+# The first bytes of a candidate (enough for a patch's header check), without unpacking the rest
+function Read-BaseHead ($C, [int]$N) { if ($null -ne $C.Entry) { return , [RomPatch2]::ReadHead($C.Path, $C.Entry, $N) } else { return , [RomPatch2]::ReadFileHead($C.Path, $N) } }
+# The first base (collection, acquired folders, then sets) one of whose forms passes a patch's own check: @{C; Form; Data} or $null
+function Find-BaseByTest ([string[]]$Systems, $Sizes, [scriptblock]$Test, [int]$Head = 0, [bool]$Sets = $true) {
+    $pools = New-Object System.Collections.Generic.List[object]
+    $pools.Add((Get-CollectionBases)); $pools.Add((Get-AcquiredBases))
+    if ($Sets) { foreach ($sys in $Systems) { $pools.Add((Get-SetBases $sys)) } }
+    foreach ($pool in $pools) {
+        foreach ($c in $pool) {
+            if (($Systems.Count -and $Systems -notcontains $c.System) -or ($Sizes -and $Sizes -notcontains $c.Size)) { continue }
+            try { $data = if ($Head) { Read-BaseHead $c $Head } else { Read-Base $c } } catch { continue }
+            $kind = $SystemOf[$c.System].Kind
+            $fs = if ($kind -eq 'n64') { Get-N64Forms $data } elseif (-not $Head) { Get-Forms $kind $data } else { , @(@{ Form = 'as-is'; Data = $data }) }
+            foreach ($f in $fs) { if (& $Test $f.Data) { return @{ C = $c; Form = $f.Form; Data = $(if ($Head) { Read-Base $c } else { $data }) } } }
+        }
+    }
+    return $null
+}
+# A base by the file name a patch was made from (xdelta keeps it): @{C; Form; Data; Dat; How}
+function Find-BaseByFileName ([string]$FName) {
+    $how = 'the file name in the patch'
+    if (-not $FName) { return @{ C = $null; Form = ''; Data = $null; Dat = $null; How = $how } }
+    $st = Get-Stem $FName
+    foreach ($c in (Join-Cands (Get-CollectionBases) (Get-AcquiredBases))) {
+        if ($c.Inner.ToLowerInvariant() -eq $FName.ToLowerInvariant() -or ($c.NoIntro -and $c.NoIntro.ToLowerInvariant() -eq $st.ToLowerInvariant())) {
+            return @{ C = $c; Form = ''; Data = (Read-Base $c); Dat = $(if ($c.Crc) { Get-Dat $c.Crc.ToLowerInvariant() } else { $null }); How = $how }
+        }
+    }
+    $e = Get-Dat ('name:' + $st.ToLowerInvariant())
+    if ($e) {
+        $c = Find-BaseByName $e.System $e.Name
+        if ($c) { return @{ C = $c; Form = ''; Data = (Read-Base $c); Dat = $e; How = $how } }
+        $want = if ($e.Crc) { New-Want @([Convert]::ToUInt32($e.Crc, 16)) } else { New-Want }
+        $hit = Find-BaseMatch (Join-Cands (Get-AcquiredBases) (Get-SetBases $e.System)) $want $e.Size
+        if ($hit) { return @{ C = $hit.C; Form = ''; Data = $hit.Data; Dat = $e; How = $how } }
+    }
+    return @{ C = $null; Form = ''; Data = $null; Dat = $e; How = $how }
+}
+# A base for the formats that hold no CRC32 of it (xdelta, APS, PPF): the readme first, then the file name in the patch (xdelta),
+# then the patch's own check over your games. @{C; Form; Data; Dat; How; Status (when none)}
+function Find-HackBase ([string]$Fmt, $Info, [string]$Text) {
+    $r = Find-BaseByReadme $Text
+    if ($r.C) { $r.Status = ''; return $r }
+    $named = $r.Dat; $how = $r.How
+    if ($Fmt -eq 'xdelta' -and $Info.SrcName) {
+        $r = Find-BaseByFileName $Info.SrcName
+        if ($r.C) { $r.Status = ''; return $r }
+        if (-not $named) { $named = $r.Dat }
+        $how = $r.How
+    }
+    $hit = $null; $p = $Info.P
+    if ($Fmt -eq 'APS') { $hit = Find-BaseByTest @('GBA') @([long]$Info.SrcSize) $Info.Test }
+    elseif ($Fmt -eq 'APS-N64' -and $Info.Test) { $hit = Find-BaseByTest @('N64') $null $Info.Test 0x40 }
+    elseif ($Fmt -eq 'PPF' -and $Info.Test) {
+        $size = $Info.SrcSize
+        $systems = @()
+        if ($null -ne $size) {
+            $set = @{}
+            foreach ($kv in (Get-DatIndex).GetEnumerator()) { if (-not $kv.Key.StartsWith('name:') -and [long]$kv.Value[3] -eq $size) { $set[$kv.Value[0]] = $true } }
+            $systems = @(Sort-Ordinal @($set.Keys))
+        }
+        $headTest = { param($x) [RomPatch2]::PpfTest($p, $x, $true) }.GetNewClosure()
+        $hit = Find-BaseByTest $systems $(if ($null -ne $size) { @([long]$size) } else { $null }) $headTest ($p.BlockAt + 1024) ($null -ne $size)
+    }
+    if ($hit) { return @{ C = $hit.C; Form = $hit.Form; Data = $hit.Data; Dat = $null; How = 'the check in the patch'; Status = '' } }
+    if ($named) { return @{ C = $null; Dat = $named; How = $how; Status = "needs $($named.Name) (named by $how; not in your collection, acquired folders or sets)" } }
+    $st = switch ($Fmt) {
+        'xdelta' { if ($Info.SrcName) { "needs $($Info.SrcName) (the file it was made from; no game of that name in your collection, acquired folders, sets or databases: choose its base)" }
+                   else { 'choose its base: this xdelta patch names no game this tool knows' } }
+        'APS' { "needs the game it was made for: a $(([long]$Info.SrcSize).ToString('N0', $Inv))-byte Game Boy Advance game, which none of your folders has (choose its base)" }
+        'APS-N64' { if ($p.N64) { "needs the Nintendo 64 game it was made for (cartridge $([Text.Encoding]::GetEncoding(28591).GetString($p.CartId))), which none of your folders has (choose its base)" }
+                    else { 'choose its base: this APS patch names no game' } }
+        default { 'choose its base: this PPF patch names no game this tool can find (PPF is mostly for disc games, which this tool does not patch yet)' }
+    }
+    return @{ C = $null; Dat = $null; How = ''; Status = $st }
 }
 # The No-Intro entry a game's data is, trying it without a copier / iNES / Lynx header and in .z64 order too
 function Get-IdentifiedEntry ([byte[]]$Data) {
@@ -833,6 +1306,17 @@ function Read-PatchInfo ([string]$PatchPath) {
         $u = [RomHack]::UpsInfo($d); $info.SrcSize = $u[0]; $info.DstSize = $u[1]; $info.SrcCrc = [uint32]$u[2]; $info.DstCrc = [uint32]$u[3]
     } elseif ($fmt -eq 'BPS') {
         $meta = ''; $u = [RomHack]::BpsInfo($d, [ref]$meta); $info.SrcSize = $u[0]; $info.DstSize = $u[1]; $info.SrcCrc = [uint32]$u[2]; $info.DstCrc = [uint32]$u[3]; $info.Meta = $meta
+    } elseif ($fmt -eq 'xdelta') {
+        $p = [RomPatch2]::VcdiffInfo($d); $info.P = $p; $info.Secondary = $p.Secondary; $info.SrcName = $p.SrcName; $info.SrcMin = $p.SrcMin; $info.Checked = $p.Checked
+    } elseif ($fmt -eq 'APS') {
+        $p = [RomPatch2]::ApsGbaInfo($d); $info.P = $p; $info.SrcSize = $p.SrcSize
+        $info.Test = { param($x) [RomPatch2]::ApsGbaTest($p, $x) }.GetNewClosure()
+    } elseif ($fmt -eq 'APS-N64') {
+        $p = [RomPatch2]::ApsN64Info($d); $info.P = $p
+        if ($p.N64) { $info.Test = { param($x) [RomPatch2]::ApsN64Test($p, $x) }.GetNewClosure() }
+    } elseif ($fmt -eq 'PPF') {
+        $p = [RomPatch2]::PpfInfo($d); $info.P = $p; $info.SrcSize = if ($p.SrcSize -ge 0) { $p.SrcSize } else { $null }
+        if ($p.Block) { $info.Test = { param($x) [RomPatch2]::PpfTest($p, $x, $false) }.GetNewClosure() }
     }
     return $info
 }
@@ -850,6 +1334,9 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
     $row.Title = if ($T) { $T } else { $tt }
     $row.Version = if ($null -ne $V) { $V } else { $vv }
     if ($Supported -notcontains $fmt) { $row.Status = "not supported yet: $(if ($Later[$fmt]) { $Later[$fmt] } else { $fmt }) patch"; return $row }
+    if ($fmt -eq 'xdelta' -and $info.Secondary -notin -1, 2) {
+        $row.Status = "not supported yet: xdelta patch compressed with $(switch ($info.Secondary) { 1 { 'DJW' } 16 { 'FGK' } default { 'an unknown method' } })"; return $row
+    }
     $hint = Get-HeaderHint (Get-Stem (Get-Leaf $Item.File))
     if (-not $hint) { $hint = Get-HeaderHint $Item.Container }
     if (-not $hint) { $hint = Get-HeaderHint $text }
@@ -870,6 +1357,14 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
                 "needs the game it was made for: a $(([long]$info.SrcSize).ToString('N0', $Inv))-byte ROM with CRC32 $($info.SrcCrc.ToString('X8')), which none of your folders has (choose its base)" }
             return $row
         }
+    } elseif ($fmt -notin 'IPS', 'IPS32') {
+        $r = Find-HackBase $fmt $info $text
+        $cand = $r.C; $form = $r.Form; $data = $r.Data; $dat = $r.Dat; $how = $r.How
+        if (-not $cand) {
+            $row.System = if ($dat) { $dat.System } else { '' }; $row.BaseName = if ($dat) { $dat.Name } else { '' }
+            $row.Status = $r.Status
+            return $row
+        }
     } else {
         $r = Find-BaseByReadme $text
         $cand = $r.C; $form = $r.Form; $data = $r.Data; $dat = $r.Dat; $how = $r.How
@@ -887,18 +1382,38 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
     $kind = $SystemOf[$sysname].Kind
 
     # apply
-    $fs = Get-Forms $kind $data
+    $fs = if ($kind -eq 'n64' -and $fmt -eq 'APS-N64') { Get-N64Forms $data } else { Get-Forms $kind $data }
+    $test = $info.Test
+    $checked = $fmt -in 'UPS', 'BPS' -or $null -ne $test -or ($fmt -eq 'xdelta' -and $info.Checked)
+    $wrong = "$($row.BaseName) is not the game the patch was made for (checksum)"
+    $out = $null
     try {
         if ($fmt -in 'UPS', 'BPS') {
             $pick = $null
             foreach ($f in $fs) { if ($f.Data.Length -eq $info.SrcSize -and [RomHack]::Crc($f.Data) -eq $info.SrcCrc) { $pick = $f; break } }
-            if (-not $pick) { throw (New-Object PatchError "$($row.BaseName) is not the game the patch was made for (checksum)") }
+            if (-not $pick) { throw (New-Object PatchError $wrong) }
             $form = $pick.Form; $fd = $pick.Data
+        } elseif ($test) {
+            $pass = @($fs | Where-Object { & $test $_.Data })
+            if (-not $pass.Count) { throw (New-Object PatchError $wrong) }
+            $pick = @($pass | Where-Object { $_.Form -eq $FormWanted }) + $pass | Select-Object -First 1
+            $form = $pick.Form; $fd = $pick.Data
+        } elseif ($fmt -eq 'xdelta' -and $checked) {
+            # xdelta checks what it writes: the form of the base that patches without a checksum error is the one
+            $order = @($fs | Where-Object { $_.Form -eq $FormWanted }) + @($fs | Where-Object { $_.Form -ne $FormWanted -and $_.Form -eq 'as-is' }) + @($fs | Where-Object { $_.Form -ne $FormWanted -and $_.Form -ne 'as-is' })
+            foreach ($f in $order) {
+                if ($f.Data.Length -lt $info.SrcMin) { continue }
+                try { $out = Invoke-Patch $fmt $f.Data $info.Data; $form = $f.Form; $fd = $f.Data; break } catch { continue }
+            }
+            if ($null -eq $out) { throw (New-Object PatchError $wrong) }
         } else {
-            if (-not $form -or -not (Get-Form $fs $form)) { $form = Get-IpsForm $kind $fs $hint }
+            if (-not $form -or -not (Get-Form $fs $form)) {
+                $form = if ($fmt -in 'IPS', 'IPS32') { Get-IpsForm $kind $fs $hint } else {
+                    $ok = @($fs | Where-Object { $_.Data.Length -ge [long]$info.SrcMin }); if ($ok.Count) { $ok[0].Form } else { 'as-is' } }
+            }
             $fd = (Get-Form $fs $form).Data
         }
-        $out = Invoke-Patch $fmt $fd $info.Data
+        if ($null -eq $out) { $out = Invoke-Patch $fmt $fd $info.Data }
     } catch { $row.Status = "not used: $(Get-InnerMessage $_)"; return $row }
     $ext = (Get-Ext $cand.Inner).ToLower()
     if (-not $ext) { $ext = if ($DefaultExt[$kind]) { $DefaultExt[$kind] } elseif ($SystemOf[$sysname].Ext) { $SystemOf[$sysname].Ext } else { '.bin' } }
@@ -909,7 +1424,8 @@ function New-HackPlan ($Item, [string]$BaseText = '', [string]$Sys = '', [string
     $row.Output = (Get-OutName $row.Title $row.Version) + $ext
     $row.Form = $form
     $row._Data = $out; $row._Ext = $ext; $row._Crc = [RomHack]::Crc($out); $row._PatchCrc = [RomHack]::Crc($info.Data); $row._BaseCrc = [RomHack]::Crc($data); $row._Note = $note
-    $row.Status = 'ready' + $(if ($fmt -in 'UPS', 'BPS') { '' } else { " (base from $how; IPS patches hold no checksums, so check the game plays)" }) +
+    $nocheck = if ($fmt -in 'IPS', 'IPS32') { 'IPS patches hold no checksums' } else { "this $($fmt -replace '-N64', '') patch holds no checksums" }
+    $row.Status = 'ready' + $(if ($checked) { '' } else { " (base from $how; $nocheck, so check the game plays)" }) +
                   $(if ($form -ne 'as-is') { " ($form copy of the base)" } else { '' }) + $(if ($note) { "; $note" } else { '' })
     $row.Use = '1'
     return $row

@@ -1741,7 +1741,7 @@ class App:
         else:
             p = filedialog.askopenfilename(title='A ROM hack: its patch, or the archive it came in', parent=self.root,
                                            initialdir=start if os.path.isdir(start) else None,
-                                           filetypes=[('ROM hacks', '*.ips *.bps *.ups *.ebp *.zip *.7z *.rar'), ('All files', '*.*')]) or None
+                                           filetypes=[('ROM hacks', '*.ips *.bps *.ups *.ebp *.xdelta *.vcdiff *.aps *.ppf *.zip *.7z *.rar'), ('All files', '*.*')]) or None
         if not p:
             return
         p = os.path.normpath(p)
@@ -1755,7 +1755,7 @@ class App:
             if os.path.exists(plan):
                 HackWindow(self, plan)
             elif code == 0:
-                self.message('No patches found there: ROM hacks come as .ips, .bps or .ups files, often inside a .zip or .7z.', 'ROM hacks')
+                self.message('No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .aps or .ppf files, often inside a .zip or .7z.', 'ROM hacks')
         self.start_hacks([p, '--plan', '--plan-file', plan], 'Scan ROM hacks', done)
 
     def start_hacks(self, args, what, after=None):

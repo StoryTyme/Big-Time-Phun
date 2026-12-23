@@ -1,14 +1,15 @@
 """add-hacks: patches your own copies of games with ROM hacks and adds them to your collection
 (the Python port of Add-RomHacks.ps1).
 
-Point it at a patch (.ips, .bps, .ups), an archive holding patches (.zip, .7z, .rar) or a folder of
+Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf), an archive holding patches (.zip, .7z, .rar) or a folder of
 them. For each patch it finds the game the hack was made for (its base) in your collection, your
 acquired-games folders or your game sets, patches a copy (your files are never changed), checks the
 result when the patch holds checksums, and puts it in that system's folder, named after the hack:
 "<hack title> (v<version>) (Hack)". Each system folder's '_hacks.csv' lists the hacks added to it.
 
-Formats: IPS (with IPS32 and EBP), UPS and BPS. xdelta, PPF, APS, RUP and bsdiff patches are
-recognised and listed, but not applied yet. Cartridge systems only.
+Formats: IPS (with IPS32 and EBP), UPS, BPS, xdelta (with xdelta3's LZMA compression), APS (GBA and
+N64) and PPF. RUP and bsdiff patches, and xdelta patches compressed with DJW, are recognised and
+listed, but not applied yet. Cartridge systems only.
 
   --plan                 only show what would be done (and write the plan file the window reads)
   --apply-plan <file>    do what a plan file says (the window writes one after you tick and edit)
@@ -29,8 +30,8 @@ from . import common as C
 from . import clean_roms as R
 from .common import I, say, warn
 
-SUPPORTED = ('IPS', 'IPS32', 'UPS', 'BPS')
-LATER = {'xdelta': 'xdelta', 'PPF': 'PPF', 'APS': 'APS', 'RUP': 'RUP (NINJA)', 'bsdiff': 'bsdiff'}
+SUPPORTED = ('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF')
+LATER = {'RUP': 'RUP (NINJA)', 'bsdiff': 'bsdiff'}
 PATCH_EXT = re.compile(r'\.(ips|ips32|ebp|ups|bps|xdelta|vcdiff|xd|delta|ppf|aps|rup|bdf|bsdiff)$', I)
 README_EXT = re.compile(r'\.(txt|nfo|md|diz)$', I)
 ARCHIVE_EXT = re.compile(r'\.(zip|7z|rar)$', I)
@@ -53,7 +54,7 @@ def crc32(b):
 def patch_format(head):
     """The format a patch's first bytes say it is, or None."""
     for magic, fmt in ((b'IPS32', 'IPS32'), (b'PATCH', 'IPS'), (b'UPS1', 'UPS'), (b'BPS1', 'BPS'), (b'\xd6\xc3\xc4', 'xdelta'),
-                       (b'PPF', 'PPF'), (b'APS1', 'APS'), (b'NINJA2', 'RUP'), (b'BSDIFF40', 'bsdiff')):
+                       (b'PPF', 'PPF'), (b'APS10', 'APS-N64'), (b'APS1', 'APS'), (b'NINJA2', 'RUP'), (b'BSDIFF40', 'bsdiff')):
         if head.startswith(magic):
             return fmt
     return None
@@ -206,6 +207,329 @@ def apply_bps(src, d):
     return out
 
 
+# ------------------------------------------------------------------ xdelta (VCDIFF, RFC 3284, with xdelta3's extensions)
+def _vc_int(d, p):
+    """A VCDIFF number: big-endian, 7 bits a byte, the top bit set on all but the last."""
+    v = 0
+    while True:
+        if p >= len(d):
+            raise PatchError('the patch ends too early (damaged?)')
+        x = d[p]
+        p += 1
+        v = (v << 7) | (x & 0x7F)
+        if not x & 0x80:
+            return v, p
+
+
+def _vc_table():
+    """The default code table: 256 entries of two instructions (type, size, mode); type 0 NOOP, 1 ADD, 2 RUN, 3 COPY."""
+    t = [((2, 0, 0), (0, 0, 0))]
+    t += [((1, s, 0), (0, 0, 0)) for s in range(18)]
+    for m in range(9):
+        t += [((3, s, m), (0, 0, 0)) for s in [0] + list(range(4, 19))]
+    for m in range(6):
+        t += [((1, a, 0), (3, c, m)) for a in range(1, 5) for c in range(4, 7)]
+    for m in range(6, 9):
+        t += [((1, a, 0), (3, 4, m)) for a in range(1, 5)]
+    t += [((3, 4, m), (1, 1, 0)) for m in range(9)]
+    return t
+
+
+VC_TABLE = _vc_table()
+VC_SECONDARY = {1: 'DJW', 2: 'LZMA', 16: 'FGK'}
+
+
+def _vc_header(d):
+    """(header info, position of the first window)."""
+    if len(d) < 5 or d[:3] != b'\xd6\xc3\xc4':
+        raise PatchError('not an xdelta patch')
+    ind, p = d[4], 5
+    sec, app = None, b''
+    if ind & 1:
+        sec = d[p]
+        p += 1
+    if ind & 2:
+        n, p = _vc_int(d, p)
+        if n:
+            raise PatchError('this xdelta patch has its own code table, which this tool does not read')
+    if ind & 4:
+        n, p = _vc_int(d, p)
+        app = d[p:p + n]
+        p += n
+    return {'Secondary': sec, 'App': app}, p
+
+
+def _vc_windows(d, p):
+    """Each window's fields, without decoding it."""
+    out = []
+    while p < len(d):
+        w = {'Ind': d[p]}
+        p += 1
+        if w['Ind'] & 3:
+            w['SrcLen'], p = _vc_int(d, p)
+            w['SrcPos'], p = _vc_int(d, p)
+        else:
+            w['SrcLen'] = w['SrcPos'] = 0
+        enc_len, p = _vc_int(d, p)
+        end = p + enc_len
+        w['TgtLen'], p = _vc_int(d, p)
+        w['Delta'] = d[p]
+        p += 1
+        dl, p = _vc_int(d, p)
+        il, p = _vc_int(d, p)
+        al, p = _vc_int(d, p)
+        w['Adler'] = None
+        if w['Ind'] & 4:
+            w['Adler'] = int.from_bytes(d[p:p + 4], 'big')
+            p += 4
+        w['Data'], w['Inst'], w['Addr'] = d[p:p + dl], d[p + dl:p + dl + il], d[p + dl + il:p + dl + il + al]
+        if p + dl + il + al != end or end > len(d):
+            raise PatchError('the patch is damaged (a window does not add up)')
+        p = end
+        out.append(w)
+    return out
+
+
+def vcdiff_info(d):
+    h, p = _vc_header(d)
+    ws = _vc_windows(d, p)
+    src_name = ''
+    m = re.match(rb'^(.*)/(.?)/(.*)/(.?)$', h['App'], re.S)   # xdelta3: "target/compression/source/compression"
+    if m:
+        src_name = m.group(3).decode('utf-8', 'replace').split('#')[0]
+    return {'Secondary': h['Secondary'], 'SrcName': os.path.basename(src_name.replace('\\', '/')),
+            'SrcMin': max([w['SrcPos'] + w['SrcLen'] for w in ws if w['Ind'] & 1] or [0]),
+            'DstSize': sum(w['TgtLen'] for w in ws), 'Checked': bool(ws) and all(w['Adler'] is not None for w in ws)}
+
+
+def apply_vcdiff(src, d):
+    import lzma
+    h, p = _vc_header(d)
+    sec = h['Secondary']
+    if sec is not None and sec != 2:
+        raise PatchError(f"this xdelta patch is compressed with {VC_SECONDARY.get(sec, f'method {sec}')}, which this tool does not read yet "
+                         '(only LZMA, xdelta\'s usual one)')
+    dec = {}   # one LZMA stream per section kind, carried from window to window
+
+    def section(w, key, bit):
+        b = w[key]
+        if not w['Delta'] & bit:
+            return b
+        if sec is None:
+            raise PatchError('the patch is damaged (a compressed part, but no compression named)')
+        n, q = _vc_int(b, 0)
+        z = dec.setdefault(key, lzma.LZMADecompressor(lzma.FORMAT_XZ))
+        try:
+            out = z.decompress(b[q:])
+        except lzma.LZMAError as e:
+            raise PatchError(f'the patch is damaged ({e})')
+        if len(out) != n:
+            raise PatchError('the patch is damaged (a compressed part is the wrong size)')
+        return out
+
+    out = bytearray()
+    for w in _vc_windows(d, p):
+        if w['Delta'] & ~7:
+            raise PatchError('the patch is damaged (unknown window flags)')
+        if w['Ind'] & 1:
+            if w['SrcPos'] + w['SrcLen'] > len(src):
+                raise PatchError('this is not the game the patch was made for (it is too small)')
+            seg = src[w['SrcPos']:w['SrcPos'] + w['SrcLen']]
+        elif w['Ind'] & 2:
+            seg = bytes(out[w['SrcPos']:w['SrcPos'] + w['SrcLen']])
+        else:
+            seg = b''
+        data, inst, addr = section(w, 'Data', 1), section(w, 'Inst', 2), section(w, 'Addr', 4)
+        slen, start = len(seg), len(out)
+        dp = ip = ap = 0
+        near, nxt, same = [0] * 4, 0, [0] * 768
+        while ip < len(inst):
+            code = VC_TABLE[inst[ip]]
+            ip += 1
+            for typ, size, mode in code:
+                if typ == 0:
+                    continue
+                if size == 0:
+                    size, ip = _vc_int(inst, ip)
+                if typ == 1:     # ADD
+                    out += data[dp:dp + size]
+                    dp += size
+                elif typ == 2:   # RUN
+                    out += data[dp:dp + 1] * size
+                    dp += 1
+                else:            # COPY
+                    here = slen + len(out) - start
+                    if mode == 0:
+                        a, ap = _vc_int(addr, ap)
+                    elif mode == 1:
+                        v, ap = _vc_int(addr, ap)
+                        a = here - v
+                    elif mode < 6:
+                        v, ap = _vc_int(addr, ap)
+                        a = near[mode - 2] + v
+                    else:
+                        a = same[(mode - 6) * 256 + addr[ap]]
+                        ap += 1
+                    near[nxt] = a
+                    nxt = (nxt + 1) % 4
+                    same[a % 768] = a
+                    if a + size <= slen:
+                        out += seg[a:a + size]
+                    else:
+                        for i in range(size):   # from the window being written: may overlap what it writes
+                            x = a + i
+                            out.append(seg[x] if x < slen else out[start + x - slen])
+        if len(out) - start != w['TgtLen']:
+            raise PatchError('the patch is damaged (a window is the wrong size)')
+        if w['Adler'] is not None and (zlib.adler32(bytes(out[start:])) & 0xFFFFFFFF) != w['Adler']:
+            raise PatchError('this is not the game the patch was made for (checksum)')
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ APS: Game Boy Advance ("APS1") and Nintendo 64 ("APS10")
+APS_BLOCK = 0x10000
+
+
+def crc16(b):
+    """CRC-16/CCITT-FALSE (APS for the GBA)."""
+    c = 0xFFFF
+    for x in b:
+        c ^= x << 8
+        for _ in range(8):
+            c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
+    return c
+
+
+def aps_gba_info(d):
+    if len(d) < 12 + APS_BLOCK + 8 or (len(d) - 12) % (APS_BLOCK + 8):
+        raise PatchError('the patch is damaged (wrong size for an APS patch)')
+    recs = [(int.from_bytes(d[p:p + 4], 'little'), int.from_bytes(d[p + 4:p + 6], 'little'), int.from_bytes(d[p + 6:p + 8], 'little'), p + 8)
+            for p in range(12, len(d), APS_BLOCK + 8)]
+    return {'SrcSize': int.from_bytes(d[4:8], 'little'), 'DstSize': int.from_bytes(d[8:12], 'little'), 'Records': recs}
+
+
+def aps_gba_test(info, data):
+    """Is this the game the patch was made for: its size, and the checksum of its first block the patch changes."""
+    if len(data) != info['SrcSize']:
+        return False
+    off, sc, _, _ = info['Records'][0]
+    return crc16(data[off:off + APS_BLOCK]) == sc
+
+
+def apply_aps_gba(src, d):
+    info = aps_gba_info(d)
+    if len(src) != info['SrcSize']:
+        raise PatchError('this is not the game the patch was made for (size)')
+    n = info['DstSize']
+    out = bytearray(src[:n].ljust(n, b'\0'))
+    for off, sc, tc, p in info['Records']:
+        block = src[off:off + APS_BLOCK]
+        if crc16(block) != sc:
+            raise PatchError('this is not the game the patch was made for (checksum)')
+        x = bytes(a ^ b for a, b in zip(block.ljust(APS_BLOCK, b'\0'), d[p:p + APS_BLOCK]))
+        out[off:off + APS_BLOCK] = x[:max(0, min(APS_BLOCK, n - off))]
+        if crc16(out[off:off + APS_BLOCK]) != tc:
+            raise PatchError('the patched game is not what the patch says it should be (checksum)')
+    return bytes(out)
+
+
+def aps_n64_info(d):
+    if len(d) < 61:
+        raise PatchError('the patch ends too early (damaged?)')
+    n64 = d[5] == 1
+    p = 78 if n64 else 61
+    info = {'N64': n64, 'Description': d[7:57].split(b'\0')[0].decode('latin-1').strip(), 'DstSize': int.from_bytes(d[p - 4:p], 'little'), 'Start': p}
+    if n64:
+        info.update(ByteOrder=d[57], CartId=d[58:61], HeadCrc=d[61:69])
+    return info
+
+
+def aps_n64_test(info, data):
+    """The N64 patch names its game by the cartridge id (at 0x3C) and the header checksum (at 0x10)."""
+    return info['N64'] and data[0x3C:0x3F] == info['CartId'] and data[0x10:0x18] == info['HeadCrc']
+
+
+def apply_aps_n64(src, d):
+    info = aps_n64_info(d)
+    if info['N64'] and not aps_n64_test(info, src):
+        raise PatchError('this is not the game the patch was made for (its header)')
+    n = info['DstSize']
+    out = bytearray(src[:n].ljust(n, b'\0'))
+    p = info['Start']
+    while p < len(d):
+        if p + 5 > len(d):
+            raise PatchError('the patch ends too early (damaged?)')
+        off, ln = int.from_bytes(d[p:p + 4], 'little'), d[p + 4]
+        p += 5
+        if ln == 0:
+            chunk = bytes([d[p]]) * d[p + 1]
+            p += 2
+        else:
+            chunk = d[p:p + ln]
+            p += ln
+        if off + len(chunk) > len(out):
+            out.extend(b'\0' * (off + len(chunk) - len(out)))
+        out[off:off + len(chunk)] = chunk
+    return bytes(out)
+
+
+# ------------------------------------------------------------------ PPF (1.0, 2.0, 3.0)
+def ppf_info(d):
+    if len(d) < 56 or d[:3] != b'PPF' or d[3:5] not in (b'10', b'20', b'30'):
+        raise PatchError('the patch is damaged (not a PPF header)')
+    ver = int(d[3:4])
+    info = {'Version': ver, 'Description': d[6:56].decode('latin-1').strip(), 'SrcSize': None, 'Block': None, 'BlockAt': 0x9320, 'Undo': False}
+    p = 56
+    if ver == 2:
+        info['SrcSize'] = int.from_bytes(d[56:60], 'little')
+        info['Block'] = d[60:1084]
+        p = 1084
+    elif ver == 3:
+        info['BlockAt'] = 0x80A0 if d[56] == 1 else 0x9320   # GI images, else BIN
+        info['Undo'] = bool(d[58])
+        p = 60
+        if d[57]:
+            info['Block'] = d[60:1084]
+            p = 1084
+    info['Start'] = p
+    return info
+
+
+def ppf_records(d, info):
+    w = 8 if info['Version'] == 3 else 4
+    p, recs = info['Start'], []
+    while p < len(d):
+        if d[p:p + 4] == b'@BEG':   # the FILE_ID.DIZ text at the end
+            break
+        if p + w + 1 > len(d):
+            raise PatchError('the patch ends too early (damaged?)')
+        off, n = int.from_bytes(d[p:p + w], 'little'), d[p + w]
+        p += w + 1
+        recs.append((off, d[p:p + n]))
+        p += n + (n if info['Undo'] else 0)
+    return recs
+
+
+def ppf_test(info, data, head=False):
+    """The 1024 bytes PPF 2.0 / 3.0 keep from the game (at 0x9320; 0x80A0 for GI images), and PPF 2.0's size (not on a header read)."""
+    if not head and info['SrcSize'] is not None and len(data) != info['SrcSize']:
+        return False
+    a = info['BlockAt']
+    return info['Block'] is not None and data[a:a + 1024] == info['Block']
+
+
+def apply_ppf(src, d):
+    info = ppf_info(d)
+    if info['Block'] is not None and not ppf_test(info, src):
+        raise PatchError('this is not the game the patch was made for (checksum)')
+    out = bytearray(src)
+    for off, data in ppf_records(d, info):
+        if off + len(data) > len(out):
+            out.extend(b'\0' * (off + len(data) - len(out)))
+        out[off:off + len(data)] = data
+    return bytes(out)
+
+
 def apply_patch(fmt, src, d):
     if fmt in ('IPS', 'IPS32'):
         return apply_ips(src, d)
@@ -213,6 +537,14 @@ def apply_patch(fmt, src, d):
         return apply_ups(src, d)
     if fmt == 'BPS':
         return apply_bps(src, d)
+    if fmt == 'xdelta':
+        return apply_vcdiff(src, d)
+    if fmt == 'APS':
+        return apply_aps_gba(src, d)
+    if fmt == 'APS-N64':
+        return apply_aps_n64(src, d)
+    if fmt == 'PPF':
+        return apply_ppf(src, d)
     raise PatchError(f'{fmt} patches are not supported yet')
 
 
@@ -236,6 +568,19 @@ def forms(kind, data):
     return out
 
 
+def n64_forms(data):
+    """An N64 game in each byte order an APS patch may expect: as it is, .z64 (big-endian) and .v64 (byte-swapped)."""
+    out = [('as-is', data)]
+    if data[:1] in (b'\x37', b'\x40'):
+        out.append(('z64', R.to_z64(data)))
+    elif data[:1] == b'\x80':
+        n = len(data) - len(data) % 2
+        v = bytearray(n)
+        v[0::2], v[1::2] = data[1:n:2], data[0:n:2]
+        out.append(('v64', bytes(v)))
+    return out
+
+
 def finish(kind, form, base, out, ext):
     """The patched data as the collection keeps it, and its extension."""
     if form == 'no-header' and kind == 'nes' and out[:4] != b'NES\x1a':
@@ -244,7 +589,9 @@ def finish(kind, form, base, out, ext):
         out = base[:64] + out
     elif form == 'header' and len(out) % 1024 == 512:
         out = out[512:]
-    if form == 'z64':
+    if form == 'v64':
+        out = R.to_z64(out)   # patched in the byte order the patch wanted; kept as .z64
+    if form in ('z64', 'v64'):
         ext = '.z64'
     elif form == 'bin':
         ext = '.bin'
@@ -560,6 +907,55 @@ class Finder:
             return f.read()
 
     @staticmethod
+    def read_head(c, n):
+        """The first n bytes of a candidate (enough for a patch's header check), without unpacking the rest."""
+        if c['Entry'] is not None:
+            with zipfile.ZipFile(c['Path']) as z, z.open(z.infolist()[c['Entry']]) as f:
+                return f.read(n)
+        with open(c['Path'], 'rb') as f:
+            return f.read(n)
+
+    def find_test(self, systems, sizes, test, head=None, sets=True):
+        """The first base (collection, acquired folders, then sets) one of whose forms passes a patch's own check:
+        (candidate, form, data) or None. systems: the systems to look in (all when empty); sizes: the sizes it can be."""
+        pools = [self.collection(), self.acquired()]
+        if sets:
+            for sysname in systems:
+                pools.append(self.sets(sysname))
+        for pool in pools:
+            for c in pool:
+                if (systems and c['System'] not in systems) or (sizes and c['Size'] not in sizes):
+                    continue
+                try:
+                    data = self.read_head(c, head) if head else self.read(c)
+                except (OSError, zipfile.BadZipFile, KeyError, IndexError):
+                    continue
+                kind = SYSTEMS[c['System']]['Kind']
+                for form, fd in (n64_forms(data) if kind == 'n64' else forms(kind, data) if not head else [('as-is', data)]):
+                    if test(fd):
+                        return c, form, (self.read(c) if head else data)
+        return None
+
+    def find_name(self, fname):
+        """A base by the file name a patch was made from (xdelta keeps it): (candidate, form, data, dat entry, how)."""
+        how = 'the file name in the patch'
+        if not fname:
+            return None, '', None, None, how
+        st = R.stem(fname)
+        for c in self.collection() + self.acquired():
+            if c['Inner'].lower() == fname.lower() or (c['NoIntro'] and c['NoIntro'].lower() == st.lower()):
+                return c, '', self.read(c), self.dats().get(c['Crc'].lower()) if c['Crc'] else None, how
+        e = self.dats().get('name:' + st.lower())
+        if e:
+            c = self.by_name(e['System'], e['Name'])
+            if c:
+                return c, '', self.read(c), e, how
+            hit = self.match(self.acquired() + self.sets(e['System']), {'crc': {int(e['Crc'], 16)}} if e['Crc'] else {}, e['Size'])
+            if hit:
+                return hit[0], '', hit[2], e, how
+        return None, '', None, e, how
+
+    @staticmethod
     def sizes(size):
         return {size, size + 16, size + 64, size + 512, size - 512}
 
@@ -638,7 +1034,8 @@ class Finder:
             name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt)$', '', m.group(1).strip(), flags=I)
             name = re.sub(r'^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', name, flags=I).strip(' -')
             dats = dats or self.dats()
-            e = dats.get('name:' + name.lower())
+            words = name.split(' ')
+            e = next((dats['name:' + ' '.join(words[i:]).lower()] for i in range(len(words)) if 'name:' + ' '.join(words[i:]).lower() in dats), None)
             if e:
                 c = self.by_name(e['System'], e['Name'])
                 if c:
@@ -684,7 +1081,61 @@ def read_patch(path):
         info.update(ups_info(d))
     elif fmt == 'BPS':
         info.update(bps_info(d))
+    elif fmt == 'xdelta':
+        info.update(vcdiff_info(d))
+    elif fmt == 'APS':
+        info.update(aps_gba_info(d))
+        info['Test'] = lambda x, i=info: aps_gba_test(i, x)
+    elif fmt == 'APS-N64':
+        info.update(aps_n64_info(d))
+        if info['N64']:
+            info['Test'] = lambda x, i=info: aps_n64_test(i, x)
+    elif fmt == 'PPF':
+        info.update(ppf_info(d))
+        if info['Block'] is not None:
+            info['Test'] = lambda x, i=info: ppf_test(i, x)
     return info
+
+
+def find_base(fmt, info, text, finder):
+    """A base for the formats that hold no CRC32 of it (xdelta, APS, PPF): the readme first, then the file name in the
+    patch (xdelta), then the patch's own check over your games. (candidate, form, data, dat entry, how, status when none)."""
+    cand, form, data, dat, how = finder.find_readme(text)
+    if cand:
+        return cand, form, data, dat, how, ''
+    named = dat
+    if fmt == 'xdelta' and info.get('SrcName'):
+        cand, form, data, dat, how = finder.find_name(info['SrcName'])
+        if cand:
+            return cand, form, data, dat, how, ''
+        named = named or dat
+    test = info.get('Test')
+    hit = None
+    if fmt == 'APS':
+        hit = finder.find_test(['GBA'], {info['SrcSize']}, test)
+    elif fmt == 'APS-N64' and test:
+        hit = finder.find_test(['N64'], None, test, head=0x40)
+    elif fmt == 'PPF' and test:
+        size = info['SrcSize']
+        systems = sorted({e['System'] for k, e in finder.dats().items() if not k.startswith('name:') and e['Size'] == size}) if size else []
+        hit = finder.find_test(systems, {size} if size else None, lambda x: ppf_test(info, x, head=True), head=info['BlockAt'] + 1024,
+                               sets=bool(size))
+    if hit:
+        return hit + (None, 'the check in the patch', '')
+    if named:
+        return None, '', None, named, how, f"needs {named['Name']} (named by {how}; not in your collection, acquired folders or sets)"
+    if fmt == 'xdelta':
+        st = (f"needs {info['SrcName']} (the file it was made from; no game of that name in your collection, acquired folders, sets or "
+              'databases: choose its base)' if info.get('SrcName') else 'choose its base: this xdelta patch names no game this tool knows')
+    elif fmt == 'APS':
+        st = f"needs the game it was made for: a {info['SrcSize']:,}-byte Game Boy Advance game, which none of your folders has (choose its base)"
+    elif fmt == 'APS-N64':
+        st = (f"needs the Nintendo 64 game it was made for (cartridge {info['CartId'].decode('latin-1')}), which none of your folders has "
+              '(choose its base)' if info['N64'] else 'choose its base: this APS patch names no game')
+    else:
+        st = ('choose its base: this PPF patch names no game this tool can find (PPF is mostly for disc games, which this tool does not '
+              'patch yet)')
+    return None, '', None, None, '', st
 
 
 def out_name(title, version):
@@ -710,6 +1161,9 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
     row['Title'], row['Version'] = title or t, (version if version is not None else v)
     if fmt not in SUPPORTED:
         row['Status'] = f'not supported yet: {LATER.get(fmt, fmt)} patch'
+        return row
+    if fmt == 'xdelta' and info.get('Secondary') not in (None, 2):
+        row['Status'] = f"not supported yet: xdelta patch compressed with {VC_SECONDARY.get(info['Secondary'], 'an unknown method')}"
         return row
     hint = header_hint(R.stem(R.leaf(item['File']))) or header_hint(item.get('Container', '')) or header_hint(text)
 
@@ -737,6 +1191,13 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
                              f"needs the game it was made for: a {info['SrcSize']:,}-byte ROM with CRC32 {info['SrcCrc']:08X}, which none of your "
                              "folders has (choose its base)")
             return row
+    elif fmt not in ('IPS', 'IPS32'):
+        cand, form, data, dat, how, st = find_base(fmt, info, text, finder)
+        if not cand:
+            row['System'] = dat['System'] if dat else ''
+            row['BaseName'] = dat['Name'] if dat else ''
+            row['Status'] = st
+            return row
     else:
         cand, form, data, dat, how = finder.find_readme(text)
         if not cand:
@@ -752,18 +1213,41 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
     kind = SYSTEMS[sysname]['Kind']
 
     # apply
-    fs = forms(kind, data)
+    fs = n64_forms(data) if kind == 'n64' and fmt == 'APS-N64' else forms(kind, data)
+    test = info.get('Test')
+    checked = fmt in ('UPS', 'BPS') or test is not None or (fmt == 'xdelta' and info.get('Checked'))
+    wrong = f"{row['BaseName']} is not the game the patch was made for (checksum)"
+    out = None
     try:
         if fmt in ('UPS', 'BPS'):
             pick = [(f, d) for f, d in fs if len(d) == info['SrcSize'] and crc32(d) == info['SrcCrc']]
             if not pick:
-                raise PatchError(f"{row['BaseName']} is not the game the patch was made for (checksum)")
+                raise PatchError(wrong)
             form, fd = pick[0]
+        elif test:
+            pick = sorted([(f, d) for f, d in fs if test(d)], key=lambda x: x[0] != form_wanted)
+            if not pick:
+                raise PatchError(wrong)
+            form, fd = pick[0]
+        elif fmt == 'xdelta' and checked:
+            # xdelta checks what it writes: the form of the base that patches without a checksum error is the one
+            for f, d in sorted(fs, key=lambda x: (x[0] != form_wanted, x[0] != 'as-is')):
+                if len(d) < info['SrcMin']:
+                    continue
+                try:
+                    out = apply_patch(fmt, d, info['Data'])
+                    form, fd = f, d
+                    break
+                except PatchError:
+                    continue
+            if out is None:
+                raise PatchError(wrong)
         else:
             if not form or form not in dict(fs):
-                form = ips_form(kind, fs, hint)
+                form = ips_form(kind, fs, hint) if fmt in ('IPS', 'IPS32') else next((f for f, d in fs if len(d) >= info.get('SrcMin', 0)), 'as-is')
             fd = dict(fs)[form]
-        out = apply_patch(fmt, fd, info['Data'])
+        if out is None:
+            out = apply_patch(fmt, fd, info['Data'])
     except PatchError as e:
         row['Status'] = f'not used: {e}'
         return row
@@ -775,8 +1259,8 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
     row['Form'] = form
     row['_data'], row['_ext'], row['_crc'] = out, ext, crc32(out)
     row['_patchcrc'], row['_basecrc'] = crc32(info['Data']), crc32(data)
-    checked = fmt in ('UPS', 'BPS')
-    row['Status'] = ('ready' + ('' if checked else f' (base from {how}; IPS patches hold no checksums, so check the game plays)')
+    nocheck = 'IPS patches hold no checksums' if fmt in ('IPS', 'IPS32') else f"this {fmt.replace('-N64', '')} patch holds no checksums"
+    row['Status'] = ('ready' + ('' if checked else f' (base from {how}; {nocheck}, so check the game plays)')
                      + (f" ({form} copy of the base)" if form != 'as-is' else ''))
     if row.get('Note'):
         row['Status'] += f"; {row['Note']}"

@@ -38,7 +38,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
 | `Remove-Collection.ps1` | `wipe` | Wipes a collection to start fresh: deletes only what these scripts made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `Import-Links.ps1` | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
-| `Add-RomHacks.ps1` | `add-hacks` | Patches your own copies of games with ROM hacks (`.ips`, `.ups`, `.bps`, loose or in a `.zip`/`.7z`/`.rar`) and puts each in its system's folder, named after the hack. Finds the game each hack was made for by itself. See [Adding ROM hacks](#adding-rom-hacks). |
+| `Add-RomHacks.ps1` | `add-hacks` | Patches your own copies of games with ROM hacks (`.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, loose or in a `.zip`/`.7z`/`.rar`) and puts each in its system's folder, named after the hack. Finds the game each hack was made for by itself. See [Adding ROM hacks](#adding-rom-hacks). |
 | `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
@@ -915,20 +915,31 @@ archive, or a folder. A table shows every patch found: tick the ones to add,
 double-click a title or version to change it, and **Choose base ROM...** for a
 hack whose game wasn't found. **Add ticked** adds them.
 
-- **Formats**: IPS (and IPS32, and EBP, which is IPS with notes), UPS and BPS:
-  between them nearly every hack on the usual hack sites. xdelta, PPF, APS, RUP
-  and bsdiff patches are listed as *not supported yet*. Cartridge systems
-  only.
-- **Finding the base**: UPS and BPS patches hold the checksum of the game they
-  were made for, so it is found by that, in your collection first, then your
-  acquired folders, then your game sets. IPS patches hold no checksums: the
-  base then comes from a checksum or a No-Intro name in the hack's readme.
+- **Formats**: IPS (and IPS32, and EBP, which is IPS with notes), UPS, BPS,
+  xdelta (including the LZMA compression xdelta3 uses by default), APS (the
+  Game Boy Advance and Nintendo 64 kinds) and PPF (1.0, 2.0 and 3.0): between
+  them nearly every hack on the usual hack sites. Nothing else to install.
+  xdelta patches made with DJW compression (`-S djw`, rare), RUP and bsdiff
+  patches are listed as *not supported yet*. Cartridge systems only: PPF and
+  xdelta patches for disc games (PlayStation...) are not applied yet.
+- **Finding the base**, in your collection first, then your acquired folders,
+  then your game sets:
+  - UPS and BPS patches hold the checksum of the game they were made for.
+  - APS patches for the GBA hold its size and a checksum of every part they
+    change; N64 ones its cartridge id and header checksum; PPF 2.0 and 3.0 a
+    piece of the game (and 2.0 its size). Each is matched against your games.
+  - xdelta patches usually hold the name of the file they were made from
+    (often its No-Intro name), which is looked up.
+  - Otherwise (IPS, PPF 1.0, the rest), a checksum or a No-Intro name in the
+    hack's readme.
+
   Failing that, choose it (`-Base`/`--base`: a file, or a game's name in your
-  collection). SNES copier headers and NES iNES headers are added or taken off
-  as the patch needs.
-- **Checked**: a UPS or BPS hack is only added when the base and the result
-  match the checksums in the patch. An IPS patch can't be checked, so play an
-  IPS hack once to be sure (the window and the log say so).
+  collection). SNES copier headers, NES iNES headers and N64 byte orders are
+  added, taken off or changed as the patch needs.
+- **Checked**: a hack is only added when the base (and, for most formats, the
+  result) matches the checksums in the patch. IPS, PPF 1.0 and xdelta patches
+  made without checksums (`-n`) can't be checked, so play such a hack once to
+  be sure (the window and the log say so).
 - **Names**: `<hack title> (v<version>) (Hack)`, such as
   `Rex Run Plus (v1.1) (Hack).zip`. The title comes from the patch's notes, its
   readme (`Title:`, `Hack name:`, `Version:`) or its file name; change it with

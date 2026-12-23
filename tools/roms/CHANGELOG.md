@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.4.0 (2026-12-22)
+
+- ROM hacks: **xdelta** patches (`.xdelta`, `.vcdiff`), including the LZMA compression xdelta3 uses by
+  default, with no program to install; the base is found by the file name xdelta keeps (or the
+  readme), and the result is checked by xdelta's own checksums.
+- **APS** patches for the Game Boy Advance (base found and checked by its size and block checksums)
+  and the Nintendo 64 (by its cartridge id and header checksum, in any byte order).
+- **PPF** 1.0, 2.0 and 3.0 patches (2.0 and 3.0 find and check their base by the piece of the game
+  they keep). Cartridge games only: PPF and xdelta patches for disc games are not applied yet.
+- A readme naming its base after other words ("Patch Super Mario World (USA).sfc") now finds it.
+
 ## 1.3.0 (2026-12-22)
 
 - **ROM hacks**: `Add-RomHacks.ps1` / `romtools add-hacks`, and **Add ROM hacks...** on the window's
