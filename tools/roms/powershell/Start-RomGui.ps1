@@ -2165,8 +2165,7 @@ function Show-BugReport ([string]$Snapshot) {
     $btnCopy = Add-Button $bf 'Copy details' 222 298 110 30
     $btnIssue = Add-Button $bf 'Open a GitHub issue' 338 298 166 30
     $note = Add-Label $bf '' 16 336 488
-    $access = Add-Label $bf ("GitHub issues need access, as the project is private: email your GitHub user name to $BugEmail " +
-        'to be added, then accept the invitation GitHub sends you.') 16 358 488
+    $access = Add-Label $bf 'A GitHub issue needs a free GitHub account (github.com/signup); no account? Email works just as well.' 16 358 488
     $access.Height = 34
     $btnClose = Add-Button $bf 'Close' 414 394 90 28
     Set-Dark $bf

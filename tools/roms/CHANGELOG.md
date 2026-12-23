@@ -7,6 +7,12 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.8.2 (2026-12-23)
+
+- The project is public: Report a bug, START HERE and the README no longer ask you to request access
+  before opening a GitHub issue (a free GitHub account is enough).
+- A front page for the repository (README at its root).
+
 ## 1.8.1 (2026-12-23)
 
 - MIT License for the tools; a Credits and licenses section in the README.

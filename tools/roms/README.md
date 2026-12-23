@@ -1306,11 +1306,9 @@ a lot.
   to your clipboard too). Look them over before sending: they can show your
   folder names.
 - **By email**: write to [kid-boffo@proton.me](mailto:kid-boffo@proton.me).
-- **On GitHub**: the project is private, so ask for access first. Email your
-  GitHub user name to kid-boffo@proton.me and ask to be added (no account yet?
-  [sign up](https://github.com/signup), it's free). Accept the invitation
-  GitHub emails you, then open an issue at
-  [github.com/StoryTyme/Big-Time-Phun/issues](https://github.com/StoryTyme/Big-Time-Phun/issues/new).
+- **On GitHub**: open an issue at
+  [github.com/StoryTyme/Big-Time-Phun/issues](https://github.com/StoryTyme/Big-Time-Phun/issues/new)
+  (you need a free GitHub account: [sign up](https://github.com/signup)).
 
 ## Credits and licenses
 

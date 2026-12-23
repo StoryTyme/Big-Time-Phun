@@ -45,8 +45,6 @@ the details that help (the tools' version, your system, the end of the log)
 and can open an email or a GitHub issue with them filled in. Or:
    - Email kid-boffo@proton.me. Say what you did, what happened and what
      you expected.
-   - GitHub: the project is private, so first email your GitHub user name
-     to kid-boffo@proton.me and ask to be added (no account yet? sign up
-     free at https://github.com/signup). Accept the invitation GitHub emails
-     you, then open an issue at
+   - GitHub: open an issue at
      https://github.com/StoryTyme/Big-Time-Phun/issues/new
+     (you need a free GitHub account: https://github.com/signup)

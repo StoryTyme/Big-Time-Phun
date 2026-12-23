@@ -14,8 +14,7 @@ BUG_EMAIL = 'kid-boffo@proton.me'
 ISSUES_URL = 'https://github.com/StoryTyme/Big-Time-Phun/issues/new'
 LOG_LINES = 40
 TEMPLATE = 'What I did:\n\n\nWhat happened:\n\n\nWhat I expected:\n\n\n'
-ACCESS_NOTE = ('GitHub issues need access, as the project is private: email your GitHub user name to '
-               f'{BUG_EMAIL} to be added, then accept the invitation GitHub sends you.')
+ACCESS_NOTE = ('A GitHub issue needs a free GitHub account (github.com/signup); no account? Email works just as well.')
 
 
 def tools_version():
