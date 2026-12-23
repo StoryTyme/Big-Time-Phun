@@ -921,7 +921,10 @@ $btnMusic.Add_Click({
     if ($script:music) { if ($script:musicMuted) { $script:music.Stop() } else { $script:music.Play() } }
     Show-Music
 })
-$tips.SetToolTip($btnMusic, 'Background music: click to turn it off or on. Remembered for next time.')
+# the music shipped with the tools is credited on the tooltip while it is the one there (CC BY-NC 4.0)
+$musicTip = 'Background music: click to turn it off or on. Remembered for next time.'
+if ((Test-Path -LiteralPath $MusicPath) -and (Get-Item -LiteralPath $MusicPath).Length -eq 3976404) { $musicTip = "Sabrepulse - Famicom Connection  (CC BY-NC 4.0)`n$musicTip" }
+$tips.SetToolTip($btnMusic, $musicTip)
 $btnBug = Add-Button $panel 'Report a bug' 240 10 92 28
 # the picture's own button, in its corner (right-clicking the picture opens the same menu)
 $picMenu = New-Object Windows.Forms.ContextMenuStrip

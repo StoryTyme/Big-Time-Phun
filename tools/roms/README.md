@@ -548,8 +548,9 @@ py romtools.py gui --create-shortcut   # desktop shortcut (Windows)
 
 The Python window has the same tabs and buttons.
 
-Background music (`assets\music.mp3`, swap in any mp3 of that name) plays on a
-loop while the window is open. **Mute** (top right) turns it off, and the
+Background music (`assets\music.mp3`: "Famicom Connection" by Sabrepulse; swap
+in any mp3 of that name) plays on a loop while the window is open. Rest the
+mouse on the music button to see the track. **Mute** (top right) turns it off, and the
 window remembers that next time. The Python version uses Windows' own player;
 on macOS `afplay`, on Linux `ffplay`, `mpv`, `mpg123` or `cvlc` if one is
 installed, else it stays quiet.
@@ -1310,6 +1311,21 @@ a lot.
   [sign up](https://github.com/signup), it's free). Accept the invitation
   GitHub emails you, then open an issue at
   [github.com/StoryTyme/Big-Time-Phun/issues](https://github.com/StoryTyme/Big-Time-Phun/issues/new).
+
+## Credits and licenses
+
+- The tools (the scripts, the Python port and these documents) are under the
+  [MIT License](LICENSE).
+- Music: "Famicom Connection" by **Sabrepulse** (2005), from
+  [sabrepulse.bandcamp.com](https://sabrepulse.bandcamp.com/album/famicom-connection),
+  under [Creative Commons Attribution-NonCommercial 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+  (CC BY-NC 4.0). It is not covered by the MIT License: share it only for
+  non-commercial use, with this credit.
+- The picture of the Kid (`assets\kc_*`) is not ours and is not covered by
+  the MIT License either. If you own it and want it gone, open an issue and
+  it will be replaced.
+- The game databases shipped in `dat-seed` come from No-Intro, Redump, the
+  libretro database and the LaunchBox Games Database, under their own terms.
 
 ## Notes
 

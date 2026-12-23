@@ -55,6 +55,54 @@ OTHER_SWITCHES = {'DropHacks': 'Fan hacks', 'DropTranslations': 'Fan translation
                   'DropPrototypes': 'Prototypes, betas, preproduction discs', 'DropUnlicensed': 'Unlicensed games',
                   'DropHomebrew': 'Homebrew (also skips homebrew downloads)'}
 # colours, to match the poster
+# The music shipped with the tools (assets/music.mp3): credited on the music button's tooltip while it is the one there
+MUSIC_SIZE = 3976404
+MUSIC_CREDIT = 'Sabrepulse - Famicom Connection'
+
+
+def music_tip():
+    """The music button's tooltip: the track's credit (CC BY-NC 4.0) when the shipped music plays."""
+    tip = 'Background music: click to turn it off or on. Remembered for next time.'
+    try:
+        if os.path.getsize(os.path.join(C.TOOLS_DIR, 'assets', 'music.mp3')) == MUSIC_SIZE:
+            return f'{MUSIC_CREDIT}  (CC BY-NC 4.0)\n{tip}'
+    except OSError:
+        pass
+    return tip
+
+
+class Tooltip:
+    """A small note shown while the mouse rests on a widget."""
+
+    def __init__(self, widget, text):
+        self.widget, self.text, self.win, self.job = widget, text, None, None
+        widget.bind('<Enter>', self.later, add='+')
+        widget.bind('<Leave>', self.hide, add='+')
+        widget.bind('<ButtonPress>', self.hide, add='+')
+
+    def later(self, _=None):
+        self.job = self.widget.after(500, self.show)
+
+    def show(self):
+        import tkinter as tk
+        if self.win or not self.text:
+            return
+        x, y = self.widget.winfo_rootx(), self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        self.win = tk.Toplevel(self.widget)
+        self.win.wm_overrideredirect(True)
+        self.win.wm_geometry(f'+{x}+{y}')
+        tk.Label(self.win, text=self.text, justify='left', bg='#ffffe1', fg='#000000', relief='solid', bd=1,
+                 padx=6, pady=3).pack()
+
+    def hide(self, _=None):
+        if self.job:
+            self.widget.after_cancel(self.job)
+            self.job = None
+        if self.win:
+            self.win.destroy()
+            self.win = None
+
+
 THEME = {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3',
          'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Log': '#080a12', 'LogText': '#cdd6eb'}
 
@@ -301,6 +349,7 @@ class App:
         self.button(panel, 'Open target', 446, 524, 118, 34, command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
         self.btn_music = self.button(panel, '', 334, 10, 96, 28, command=self.on_music)
+        Tooltip(self.btn_music, music_tip())
         self.button(panel, 'Report a bug', 244, 10, 84, 28, command=self.on_bug)
         self.show_music()
         # the picture's own button, in its corner (right-clicking the picture opens the same menu)

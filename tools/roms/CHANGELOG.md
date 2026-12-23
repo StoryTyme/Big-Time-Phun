@@ -7,6 +7,11 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.8.1 (2026-12-23)
+
+- MIT License for the tools; a Credits and licenses section in the README.
+- The music button's tooltip credits the track: Sabrepulse - Famicom Connection (CC BY-NC 4.0).
+
 ## 1.8.0 (2026-12-23)
 
 - `-DropMultiPacks` / `--drop-multipacks` (part of drop-all) also leaves out unlicensed and pirate N-in-1
