@@ -17,9 +17,13 @@
          - RAWG (user ratings): when RAWG_API_KEY is set;
          - arcade games: Progetto-SNAPS' bestgames.ini (AntoPISA's scores of
            about 3,500 arcade games, no key needed);
-         - RetroAchievements (how many people play a game there): when
-           RA_API_KEY is set. It vouches for games rated by too few people:
-           one at least 1,000 people play there is ranked anyway.
+         - vouchers, for games rated by too few people: one many people
+           play, speedrun or read about is ranked anyway (when rated above
+           the quality cut). RetroAchievements (how many play it there; when
+           RA_API_KEY is set), IGDB (its share of IGDB's "played" marks; with
+           the IGDB keys), speedrun.com (how many speedrun it; no key) and
+           Wikipedia (how many read its article a day; no key). Only those
+           games are looked up.
          The keys are optional: without them, LaunchBox alone is used.
          -KeysHelp says how to get them (free).
       2. Each system's games are ranked. Ratings are weighted by how many
@@ -164,6 +168,9 @@ RetroAchievements (how many people play a game; vouches for games rated by too f
   2. Open your settings, https://retroachievements.org/settings (or the control panel,
      https://retroachievements.org/controlpanel.php): copy the "Web API Key".
 
+No key is needed for speedrun.com and Wikipedia (they vouch for games rated by too few people, as does IGDB
+with its key): they are always used.
+
 Where to put them (they are personal: never put them in the tools folder or share them):
   - In the window: Top games tab, "Rating keys...": paste them and press Save.
   - Or as user environment variables (Windows: in a terminal, then open a new one):
@@ -247,6 +254,7 @@ function Get-KeysBlurb {
     $out += $(if ($Keys.Rawg) { '         RAWG: used' } else { '         RAWG: not used (no key: set RAWG_API_KEY)' })
     $out += "         Arcade: Progetto-SNAPS' bestgames.ini too (no key needed)"
     $out += $(if ($Keys.Ra) { '         RetroAchievements: used (vouches for games rated by too few people)' } else { '         RetroAchievements: not used (no key: set RA_API_KEY)' })
+    $out += '         speedrun.com and Wikipedia: used (vouch for games rated by too few people; no key needed)'
     if (-not ($Keys.IgdbId -and $Keys.IgdbSecret -and $Keys.Rawg -and $Keys.Ra)) {
         $out += '         Optional and free; more sources rank better. How: Get-TopGames.ps1 -KeysHelp, or "Rating keys..." in the window.'
     }
@@ -483,10 +491,12 @@ function Write-Entries ([string]$Path, $Entries) {
 # IGDB and RAWG: the sources out of requests this run, and what each system got instead (for the summary)
 $script:OutOfRequests = @{}
 $script:Unreachable = @{}   # sources that could not be reached this run: not asked again
-$script:LimitNotes = [ordered]@{ IGDB = New-Object System.Collections.Generic.List[string]; RAWG = New-Object System.Collections.Generic.List[string]; RetroAchievements = New-Object System.Collections.Generic.List[string] }
-# JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait; when it persists,
+$script:LimitNotes = [ordered]@{ IGDB = New-Object System.Collections.Generic.List[string]; RAWG = New-Object System.Collections.Generic.List[string]; RetroAchievements = New-Object System.Collections.Generic.List[string]; 'speedrun.com' = New-Object System.Collections.Generic.List[string]; Wikipedia = New-Object System.Collections.Generic.List[string] }
+# JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait (-Patient: more
+# times, waiting longer, as Wikipedia asks); when it persists,
 # or the source says its allowance is used up, the error message starts with OUT-OF-REQUESTS|
-function Invoke-RatingRequest ([hashtable]$Request) {
+function Invoke-RatingRequest ([hashtable]$Request, [switch]$Patient) {
+    $tries = if ($Patient) { 6 } else { 4 }; $longest = if ($Patient) { 60 } else { 10 }
     for ($attempt = 0; ; $attempt++) {
         # read as UTF-8 whatever the reply says (Windows PowerShell reads replies that name no character set as
         # Latin-1); a JSON array is passed on item by item
@@ -503,7 +513,7 @@ function Invoke-RatingRequest ([hashtable]$Request) {
             $body = "$($_.ErrorDetails.Message)".Trim(); if ($body.Length -gt 300) { $body = $body.Substring(0, 300) }
             if ($code -eq 429) {
                 $wait = 0.0; [void][double]::TryParse("$($resp.Headers['Retry-After'])", [Globalization.NumberStyles]::Float, $Inv, [ref]$wait)
-                if ($attempt -lt 3 -and $wait -le 10) { Start-Sleep -Milliseconds ([int](1000 * [Math]::Max($wait, [Math]::Pow(2, $attempt)))); continue }
+                if ($attempt -lt $tries - 1 -and $wait -le $longest) { Start-Sleep -Milliseconds ([int](1000 * [Math]::Max($wait, $(if ($Patient) { 5 } else { 1 }) * [Math]::Pow(2, $attempt)))); continue }
                 throw "OUT-OF-REQUESTS|HTTP 429, too many requests$(if ($body) { ": $body" })"
             }
             if (($code -eq 401 -or $code -eq 403) -and $body -match 'limit|quota|exceed') { throw "OUT-OF-REQUESTS|HTTP ${code}: $body" }
@@ -740,6 +750,198 @@ function Get-RaPlayers ([string]$System, [string[]]$Wanted) {
     return $res
 }
 
+# ------------------------------------------------------------------ vouchers: popular games rated by too few people
+# Besides RetroAchievements, three sources say how popular a game is. Each is asked only about the games rated by too
+# few people but rated above the system's quality cut; a game at or over a source's bar is ranked anyway.
+#   IGDB: the share of IGDB's "played" marks the game has (needs the IGDB keys), in parts per billion;
+#   speedrun.com: how many people have a verified speedrun of it (no key; its data is CC BY-NC);
+#   Wikipedia: how many people a day read its English Wikipedia article, over 60 days (no key; found through Wikidata).
+$VouchMin = [ordered]@{ 'RetroAchievements' = $RaMinPlayers; 'IGDB' = 10000; 'speedrun.com' = 10; 'Wikipedia' = 20 }
+$VouchUnits = @{ 'RetroAchievements' = 'players'; 'IGDB' = 'per million "played" marks'; 'speedrun.com' = 'speedrunners'; 'Wikipedia' = 'readers a day' }
+$SrcApi = 'https://www.speedrun.com/api/v1/'
+$SrcPlatforms = @{ NES = @('jm95z9ol', 'gde3owek', 'mr6k409z'); SNES = @('83exk6l5', '31677k6q'); GB = @('n5683oev'); GBC = @('gde3g9k1')
+    GBA = @('3167d6q2'); MD = @('mr6k0ezw', 'kz9wrn6p'); N64 = @('w89rwelk', '83ex5v6l'); PCE = @('5negxk6y')
+    WSC = @('n568kz6v', 'vm9v8n63'); NDS = @('7g6m8erk'); '3DS' = @('gz9qx60q', 'kz9wqn9p'); LYNX = @('o0641163')
+    A2600 = @('o0644863'); GG = @('w89r3w9l'); C64 = @('gz9qox60'); VB = @('7g6mk8er'); NGP = @('7m6ydw6p')
+    PS1 = @('wxeod9rn'); PS2 = @('n5e17e27'); PSP = @('5negk9y7'); SAT = @('lq60l642'); DC = @('v06d394z')
+    PCECD = @('p36nlxe8'); ARCADE = @('vm9vn63k') }
+$WikidataSparql = 'https://query.wikidata.org/sparql'
+$WikiApi = 'https://en.wikipedia.org/w/api.php'
+$WikidataPlatforms = @{ NES = @('Q172742'); SNES = @('Q183259'); GB = @('Q186437'); GBC = @('Q203992'); GBA = @('Q188642')
+    MD = @('Q10676', 'Q1063978'); N64 = @('Q184839'); PCE = @('Q1057377', 'Q202375'); WSC = @('Q1065792', 'Q1048035')
+    NDS = @('Q170323'); '3DS' = @('Q203597'); LYNX = @('Q753657'); A2600 = @('Q206261'); GG = @('Q751719')
+    C64 = @('Q99775'); VB = @('Q164651'); NGP = @('Q1977455'); PS1 = @('Q10677'); PS2 = @('Q10680')
+    PSP = @('Q170325'); SAT = @('Q200912'); DC = @('Q184198'); PCECD = @('Q10854461'); ARCADE = @('Q192851') }
+
+function Get-IgdbHeaders {
+    if (-not $script:IgdbToken) {
+        $tok = Invoke-RatingRequest @{ Method = 'Post'; Uri = 'https://id.twitch.tv/oauth2/token'
+            Body = @{ client_id = $Keys.IgdbId; client_secret = $Keys.IgdbSecret; grant_type = 'client_credentials' } }
+        $script:IgdbToken = $tok.access_token
+    }
+    @{ 'Client-ID' = $Keys.IgdbId; 'Authorization' = "Bearer $($script:IgdbToken)"; 'Accept' = 'application/json' }
+}
+# Each source's game list: "name, id" pairs (written out one pair at a time)
+$VouchList = @{
+    'IGDB' = { param($System)
+        $ids = (@($Sources[$System][1]) + @($IgdbTwins[$System] | Where-Object { $null -ne $_ }) | ForEach-Object { "$_" }) -join ','
+        for ($page = 0; $page -lt 40; $page++) {
+            $rows = @(Invoke-RatingRequest @{ Method = 'Post'; Uri = 'https://api.igdb.com/v4/games'; ContentType = 'text/plain'; Headers = (Get-IgdbHeaders)
+                Body = "fields id,name,alternative_names.name; where platforms = ($ids); sort id asc; limit 500; offset $($page * 500);" })
+            foreach ($r in $rows) {
+                foreach ($n in @([string]$r.name) + @($r.alternative_names | ForEach-Object { [string]$_.name })) { if ($n) { ,@($n, "$($r.id)") } }
+            }
+            Start-Sleep -Milliseconds 300   # IGDB allows 4 requests a second
+            if ($rows.Count -lt 500) { break }
+        }
+    }
+    'speedrun.com' = { param($System)
+        foreach ($plat in $SrcPlatforms[$System]) {
+            for ($page = 0; $page -lt 20; $page++) {
+                $rows = @(@(Invoke-RatingRequest @{ Uri = "${SrcApi}games?platform=$plat&_bulk=yes&max=1000&offset=$($page * 1000)" })[0].data)
+                foreach ($r in $rows) { foreach ($n in @([string]$r.names.international, [string]$r.names.twitch)) { if ($n) { ,@($n, "$($r.id)") } } }
+                Start-Sleep -Milliseconds 700   # speedrun.com allows 100 requests a minute
+                if ($rows.Count -lt 1000) { break }
+            }
+        }
+    }
+    'Wikipedia' = { param($System)
+        $vals = ($WikidataPlatforms[$System] | ForEach-Object { "wd:$_" }) -join ' '
+        $q = "SELECT ?title ?label ?alias WHERE { VALUES ?p { $vals } ?g wdt:P400 ?p ; wdt:P31 wd:Q7889 . " +
+             '?a schema:about ?g ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title . ' +
+             'OPTIONAL { ?g rdfs:label ?label FILTER(lang(?label) = "en") } OPTIONAL { ?g skos:altLabel ?alias FILTER(lang(?alias) = "en") } }'
+        $res = @(Invoke-RatingRequest @{ Uri = "${WikidataSparql}?query=$([Uri]::EscapeDataString($q))&format=json"; TimeoutSec = 180 })[0]
+        foreach ($r in @($res.results.bindings)) {
+            $t = [string]$r.title.value
+            foreach ($n in @($t, ($t -replace ' \([^()]*\)$', ''), [string]$r.label.value, [string]$r.alias.value)) { if ($n) { ,@($n, $t) } }
+        }
+    }
+}
+# Each source's numbers for a list of ids: @{ id = number } tables (written out one batch at a time)
+$VouchCounts = @{
+    'IGDB' = { param([string[]]$Ids)   # the share of IGDB's "played" marks, in parts per billion, 400 games a request
+        for ($i = 0; $i -lt $Ids.Count; $i += 400) {
+            $part = @($Ids[$i..([Math]::Min($i + 400, $Ids.Count) - 1)])
+            $rows = @(Invoke-RatingRequest @{ Method = 'Post'; Uri = 'https://api.igdb.com/v4/popularity_primitives'; ContentType = 'text/plain'; Headers = (Get-IgdbHeaders)
+                Body = "fields game_id,value; where popularity_type = 4 & game_id = ($($part -join ',')); limit 500;" })
+            $got = @{}; foreach ($r in $rows) { $got["$($r.game_id)"] = [long][Math]::Round([double]$r.value * 1e9) }
+            $out = @{}; foreach ($g in $part) { $out[$g] = $(if ($got.ContainsKey($g)) { $got[$g] } else { [long]0 }) }
+            $out
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    'speedrun.com' = { param([string[]]$Ids)   # how many people have a verified run (of the latest 200: plenty for the bar)
+        foreach ($g in $Ids) {
+            $rows = @(@(Invoke-RatingRequest @{ Uri = "${SrcApi}runs?game=$g&status=verified&max=200" })[0].data)
+            $people = New-Object System.Collections.Generic.HashSet[string]
+            foreach ($r in $rows) { foreach ($p in @($r.players)) { if ($p) { [void]$people.Add($(if ($p.id) { [string]$p.id } else { "guest:$($p.name)" })) } } }
+            @{ $g = [long]$people.Count }
+            Start-Sleep -Milliseconds 700
+        }
+    }
+    'Wikipedia' = { param([string[]]$Ids)   # how many people a day read the article over the last 60 days, 50 a request
+        for ($i = 0; $i -lt $Ids.Count; $i += 50) {
+            $part = @($Ids[$i..([Math]::Min($i + 50, $Ids.Count) - 1)])
+            $titles = [Uri]::EscapeDataString($part -join '|')
+            $back = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))   # the title the answer uses -> the title asked for
+            foreach ($t in $part) { $back[$t] = $t }
+            $got = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
+            $more = ''
+            for ($round = 0; $round -lt 20; $round++) {   # Wikipedia answers some of the articles at a time and says where to go on ("continue")
+                $r = @(Invoke-RatingRequest @{ Uri = "${WikiApi}?action=query&format=json&prop=pageviews&pvipdays=60&redirects=1&titles=$titles$more" } -Patient)[0]
+                $d = $r.query
+                foreach ($m in @($d.normalized) + @($d.redirects)) { if ($m -and $back.ContainsKey([string]$m.from)) { $back[[string]$m.to] = $back[[string]$m.from] } }
+                if ($d.pages) {
+                    foreach ($pp in @($d.pages.PSObject.Properties)) {
+                        $p = $pp.Value
+                        if (-not ($p.PSObject.Properties.Name -contains 'pageviews') -or -not $back.ContainsKey([string]$p.title)) { continue }
+                        $sum = [long]0; $n = 0
+                        if ($p.pageviews) { foreach ($x in $p.pageviews.PSObject.Properties) { if ($null -ne $x.Value) { $sum += [long]$x.Value; $n++ } } }
+                        $got[$back[[string]$p.title]] = $(if ($n) { [long][Math]::Floor($sum / $n) } else { [long]0 })
+                    }
+                }
+                Start-Sleep -Milliseconds 1000   # Wikipedia asks for one request at a time, unhurried
+                $more = ''
+                if ($r.continue) { foreach ($c in $r.continue.PSObject.Properties) { $more += "&$($c.Name)=$([Uri]::EscapeDataString([string]$c.Value))" } }
+                if (-not $more) { break }
+            }
+            $out = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
+            foreach ($t in $part) { $out[$t] = $(if ($got.ContainsKey($t)) { $got[$t] } else { [long]0 }) }
+            $out
+        }
+    }
+}
+$VouchFiles = @{ 'IGDB' = @('igdb-games', 'igdb-played-1.tsv'); 'speedrun.com' = @('src', 'src-runners-1.tsv'); 'Wikipedia' = @('wiki', 'wiki-views-1.tsv') }
+
+# @{ title key = the source's number for the game } for the title keys in $Wanted, or @{} when the source can't be used
+# for the system. The system's game list is kept in <name>-<system>-1.tsv ("name<tab>id" lines, sorted) and each game's
+# number in one file for all systems ("id<tab>number<tab>when asked"), both for -MaxAgeDays: only games not asked
+# about lately are asked.
+function Get-Vouch ([string]$Source, [string]$System, [string[]]$Wanted) {
+    $res = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
+    if (-not $Wanted.Count -or $script:Unreachable[$Source] -or
+        ($Source -eq 'IGDB' -and -not ($Keys.IgdbId -and $Keys.IgdbSecret -and $Sources[$System][1].Count)) -or
+        ($Source -eq 'speedrun.com' -and -not $SrcPlatforms.ContainsKey($System)) -or ($Source -eq 'Wikipedia' -and -not $WikidataPlatforms.ContainsKey($System))) { return $res }
+    $null = [IO.Directory]::CreateDirectory($RatingsDir)
+    $lpath = Join-Path $RatingsDir "$($VouchFiles[$Source][0])-$System-1.tsv"; $cpath = Join-Path $RatingsDir $VouchFiles[$Source][1]
+    $failed = {
+        param($Err, [string]$What)
+        $m = "$($Err.Exception.Message)"
+        if ($m -like 'OUT-OF-REQUESTS|*') { $script:OutOfRequests[$Source] = $true; Write-Warning "$Source has no requests left for now ($($m.Substring(16))). Carrying on with what is saved."; return }
+        if ($Err.Exception -is [Net.WebException] -and -not $Err.Exception.Response) { $script:Unreachable[$Source] = $true }
+        Write-Warning ("${Source}: $What could not be read for $System ($m); carrying on " + $(if (Test-Path -LiteralPath $lpath) { 'with the saved copy.' } else { 'without it.' }))
+    }
+    try {
+        if ((Test-RatingStale $lpath) -and -not $script:OutOfRequests[$Source]) {
+            $set = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::Ordinal)
+            & $VouchList[$Source] $System | ForEach-Object { [void]$set.Add((ConvertTo-Field $_[0]) + "`t" + (ConvertTo-Field $_[1])) }
+            $lines = [string[]]@($set); [Array]::Sort($lines, [StringComparer]::Ordinal)
+            [IO.File]::WriteAllText("$lpath.part", $(if ($lines.Count) { ($lines -join "`n") + "`n" } else { '' }), $Utf8)
+            Move-Item -LiteralPath "$lpath.part" -Destination $lpath -Force
+        }
+    } catch { & $failed $_ 'the list of games' }
+    if (-not (Test-Path -LiteralPath $lpath)) { return $res }
+    $ids = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
+    foreach ($line in [IO.File]::ReadAllLines($lpath, [Text.Encoding]::UTF8)) {
+        $p = $line.Split("`t")
+        if ($p.Count -eq 2 -and $p[1]) { $kk = ConvertTo-TopKey $p[0]; if ($kk -and -not $ids.ContainsKey($kk)) { $ids[$kk] = $p[1] } }
+    }
+    $known = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))   # id -> @(number, when asked)
+    if (Test-Path -LiteralPath $cpath) {
+        foreach ($line in [IO.File]::ReadAllLines($cpath, [Text.Encoding]::UTF8)) {
+            $p = $line.Split("`t")
+            if ($p.Count -eq 3 -and $p[0] -and $p[1] -match '^\d+$' -and $p[2] -match '^\d+$') { $known[$p[0]] = @([long]$p[1], [long]$p[2]) }
+        }
+    }
+    $now = [long][Math]::Floor(([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalSeconds)
+    $askSet = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::Ordinal)
+    foreach ($kk in $Wanted) { if ($ids.ContainsKey($kk)) { $id = $ids[$kk]; if (-not $known.ContainsKey($id) -or $now - $known[$id][1] -gt $MaxAgeDays * 86400) { [void]$askSet.Add($id) } } }
+    $ask = [string[]]@($askSet); [Array]::Sort($ask, [StringComparer]::Ordinal)
+    $script:VouchAsked = 0
+    if ($ask.Count -and -not $script:OutOfRequests[$Source]) {
+        try {
+            & $VouchCounts[$Source] $ask | ForEach-Object { foreach ($e in $_.GetEnumerator()) { $known[[string]$e.Key] = @([long]$e.Value, $now) }; $script:VouchAsked += $_.Count }
+        } catch {
+            if ("$($_.Exception.Message)" -like 'OUT-OF-REQUESTS|*') { $script:LimitNotes[$Source].Add("$System ($($script:VouchAsked) of $($ask.Count) games asked)") }
+            & $failed $_ 'the numbers'
+        }
+    }
+    if ($script:VouchAsked) {
+        $keysSorted = [string[]]@($known.Keys); [Array]::Sort($keysSorted, [StringComparer]::Ordinal)
+        $sb = New-Object Text.StringBuilder
+        foreach ($i in $keysSorted) { [void]$sb.Append("$i`t$($known[$i][0])`t$($known[$i][1])`n") }
+        [IO.File]::WriteAllText("$cpath.part", $sb.ToString(), $Utf8)
+        Move-Item -LiteralPath "$cpath.part" -Destination $cpath -Force
+    }
+    foreach ($kk in $Wanted) { if ($ids.ContainsKey($kk) -and $known.ContainsKey($ids[$kk])) { $res[$kk] = $known[$ids[$kk]][0] } }
+    return $res
+}
+# What vouched for a game rated by too few people, e.g. "RetroAchievements: 1,234 players; Wikipedia: 54 readers a day"
+function Get-VouchedBy ($G) {
+    if (-not $G.Vouch) { return '' }
+    (@(foreach ($s in $G.Vouch.Keys) { $n = [long]$G.Vouch[$s]; if ($s -eq 'IGDB') { $n = [long][Math]::Floor($n / 1000) }; "${s}: $($n.ToString('N0', $Inv)) $($VouchUnits[$s])" })) -join '; '
+}
+
 # @{ arcade set = catver.ini genre }: the file Clean-Arcade uses (downloaded when missing or old)
 function Get-Catver {
     $dir = Join-Path $DatDir 'arcade'; $null = [IO.Directory]::CreateDirectory($dir)
@@ -901,8 +1103,9 @@ function Get-Ranking ([string]$System, $Lb) {
         $nth = if ($votes.Count -ge $MinVotesRank) { $votes[$MinVotesRank - 1] } else { 0 }
         $mv = if ($MinVotesSystem.ContainsKey($System)) { $MinVotesSystem[$System] } else { [Math]::Max($MinVotesLow, [Math]::Min($MinVotesHigh, $nth)) }
     }
-    # RetroAchievements vouches for a game rated by too few people when many play it there: it is ranked anyway when
-    # rated above the quality cut of the others (no use asking about games that could never be kept)
+    # the vouchers (RetroAchievements, IGDB, speedrun.com, Wikipedia) vouch for a game rated by too few people when
+    # many play it, speedrun it or read about it: it is ranked anyway when rated above the quality cut of the others
+    # (no use asking about games that could never be kept)
     $igKeys = New-Object System.Collections.Generic.HashSet[string]
     if ($null -ne $igdbBar) {
         foreach ($e in $ig) { [void]$igKeys.Add((ConvertTo-TopKey $e[0])); foreach ($o in $e[3]) { [void]$igKeys.Add((ConvertTo-TopKey $o)) } }
@@ -917,14 +1120,16 @@ function Get-Ranking ([string]$System, $Lb) {
     $under = @($sorted | Where-Object { $_.People -lt $_.Bar -and $_.Score -ge $firstCut })
     $wantSet = New-Object System.Collections.Generic.HashSet[string]; foreach ($g in $under) { foreach ($kk in $g.TKeys) { [void]$wantSet.Add($kk) } }
     $want = [string[]]@($wantSet); [Array]::Sort($want, [StringComparer]::Ordinal)
-    $players = Get-RaPlayers $System $want
-    foreach ($g in $under) {
-        $n = 0; foreach ($kk in $g.TKeys) { if ($players.ContainsKey($kk) -and $players[$kk] -gt $n) { $n = $players[$kk] } }
-        if ($n -ge $RaMinPlayers) { $g.RA = $n }
+    foreach ($source in $VouchMin.Keys) {
+        $nums = if ($source -eq 'RetroAchievements') { Get-RaPlayers $System $want } else { Get-Vouch $source $System $want }
+        foreach ($g in $under) {
+            $n = 0; foreach ($kk in $g.TKeys) { if ($nums.ContainsKey($kk) -and $nums[$kk] -gt $n) { $n = $nums[$kk] } }
+            if ($n -ge $VouchMin[$source]) { if (-not $g.Vouch) { $g.Vouch = [ordered]@{} }; $g.Vouch[$source] = $n }
+        }
     }
-    $ranked = @($sorted | Where-Object { $_.People -ge $_.Bar -or $_.RA })
+    $ranked = @($sorted | Where-Object { $_.People -ge $_.Bar -or $_.Vouch })
     foreach ($g in $sorted) {
-        if ($g.People -lt $g.Bar -and -not $g.RA) {
+        if ($g.People -lt $g.Bar -and -not $g.Vouch) {
             $why = "too few votes ($($g.People); $System needs $($g.Bar)" + $(if ($null -ne $igdbBar -and $g.Bar -ne $igdbBar) { ", or $igdbBar for games IGDB knows)" } else { ')' })
             $ks = [string[]]@($g.TKeys); [Array]::Sort($ks, [StringComparer]::Ordinal)
             foreach ($kk in $ks) { & $setOut $kk $why }
@@ -1098,7 +1303,7 @@ function Write-TopList ([string]$Sys, $Ranking) {
         $fmt = { param($x) if ($x) { "$($x[0].ToString('0.00', $Inv)) ($($x[1]) votes)" } else { '' } }
         $row = [ordered]@{ Rank = $i; Game = $g.Title; Score = $g.Score.ToString('0.00', $Inv); LaunchBox = & $fmt $g.LaunchBox; IGDB = & $fmt $g.IGDB; RAWG = & $fmt $g.RAWG }
         if ($Sys -eq 'ARCADE') { $row['Progetto-SNAPS'] = if ($g.SNAPS) { $b = [Math]::Round($g.SNAPS[0] * 20); "$($b - 5)-$($b + 5) of 100" } else { '' } }
-        $row['RetroAchievements'] = if ($g.RA) { "$($g.RA.ToString('N0', $Inv)) players (vouched)" } else { '' }
+        $row['Vouched by'] = Get-VouchedBy $g
         $row['Status'] = $st
         $rows.Add([pscustomobject]$row)
         if ($have -ge $picked.Count -and $i -ge $lastPicked) { break }

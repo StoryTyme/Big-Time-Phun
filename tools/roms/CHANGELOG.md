@@ -7,6 +7,21 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.11.0 (2026-12-24)
+
+- Top games: three more sources vouch for games rated by too few people (they are ranked anyway when
+  they score above the quality cut): IGDB popularity (a share of IGDB's "played" marks of 10 in a
+  million or more; with the IGDB keys), speedrun.com (10 or more speedrunners; no key) and Wikipedia
+  page views (20 or more readers a day; no key). Only the games under the vote bar are looked up, and
+  the answers are saved in `dat\ratings` for `--max-age-days`.
+- `_top games.csv`: the "RetroAchievements" column is now "Vouched by", naming each source that
+  vouched for a game and its number.
+- The Rating keys window is as tall as what it holds (Python).
+- The repo's front page names every top games source, with credits.
+- Top games: an answer cut off on the way (a dropped connection mid-download) is asked again, and no
+  longer stops the run (Python).
+- README: PowerShell's full-build time next to Python's (73 minutes against 22).
+
 ## 1.10.0 (2026-12-24)
 
 - Disc games build faster (Python): as many at once as fit in 16 GB of temporary space (or half the

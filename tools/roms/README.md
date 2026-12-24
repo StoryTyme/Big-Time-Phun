@@ -1061,6 +1061,25 @@ says so and keeps every rated game you have.
     people play it on RetroAchievements. Only those games are looked up (one
     request each, then saved for `-MaxAgeDays`). Its hack, homebrew and
     unlicensed sets never count.
+  - Three more vouchers, which work the same way (only the games rated by
+    too few people but above the quality cut are looked up, and saved for
+    `-MaxAgeDays`). Any one of them is enough:
+    - [IGDB](https://www.igdb.com) popularity: the game's share of IGDB's
+      "played" marks, at least 10 in a million (more than most ranked
+      games have). Needs the IGDB keys.
+    - [speedrun.com](https://www.speedrun.com): 10 or more people with a
+      verified speedrun of it. No key needed.
+    - [Wikipedia](https://en.wikipedia.org) page views: 20 or more people a
+      day read its English article (averaged over 60 days). The articles
+      are found through [Wikidata](https://www.wikidata.org) (games listed
+      on that system). No key needed.
+
+    They catch classics with few votes: on the NES, DuckTales and Akumajou
+    Densetsu; on the Mega Drive, Bare Knuckle III and King's Bounty; on the
+    Saturn, Tactics Ogre and Gensou Suikoden; on the C64, Gauntlet, Pang and
+    Pitfall II. A game picked up this way still has to be in your sets and
+    score above the quality cut. `_top games.csv` says which voucher picked
+    it.
 - **Caching:** every source's ratings are saved in `dat\ratings` and reused
   for `-MaxAgeDays` (30 days), so runs in between ask IGDB and RAWG nothing.
 - **When a source runs out of requests** (IGDB allows 4 a second; RAWG's free
@@ -1145,7 +1164,9 @@ became of each game:
 - not in your sets;
 - left out by a rule (which one);
 - not ranked (why: a pack, an educational game, too few votes...);
-- vouched for by RetroAchievements (how many play it there);
+- vouched for (in the "Vouched by" column): which of RetroAchievements,
+  IGDB, speedrun.com and Wikipedia vouched for a game rated by too few
+  people, and their numbers;
 - rated in the system's bottom third (the quality cut);
 - in your sets, not kept (another version, or below the cut).
 
@@ -1162,6 +1183,7 @@ and the next build deletes exactly that first. Top games refuses:
 ### Rating keys (optional)
 
 Nothing stops without them; a run says which sources it used. All are free.
+speedrun.com and Wikipedia need no key: they are always used.
 
 - **IGDB** (run by Twitch):
   1. Sign in at [dev.twitch.tv](https://dev.twitch.tv/login). Twitch asks you
@@ -1297,14 +1319,16 @@ PowerShell later, but for now they're a Python-only feature.
 Measured on 2026-12-24: a full build (`--mode copy --drop-all`) of 17
 cartridge systems, 6 disc systems and arcade, from a fresh workspace and with
 no fingerprints saved, on a 20-processor PC with sets, workspace and target on
-an NVMe SSD. Each version built exactly the same files.
+an NVMe SSD. Each version built exactly the same files (PowerShell's zips are
+a little different in size, as Windows zips them its own way, but hold the same
+games under the same names).
 
-| Build | Before (one at a time) | Now (automatic) | Rebuild, unpacked sets kept |
-|---|---|---|---|
-| 17 cartridge systems | 25.4 min | 9.9 min | 2.3 min |
-| 6 disc systems | 25.2 min | 6.0 min\*\* | 6.0 min\*\* |
-| Arcade | 10.5 min | 5.7 min | 1.1 min |
-| **Total** | **61 min** | **22 min** | **9 min** |
+| Build | PowerShell | Python before (one at a time) | Python now (automatic) | Python rebuild, unpacked sets kept |
+|---|---|---|---|---|
+| 17 cartridge systems | 40.1 min | 25.4 min | 9.9 min | 2.3 min |
+| 6 disc systems | 22.6 min | 25.2 min | 6.0 min\*\* | 6.0 min\*\* |
+| Arcade | 10.4 min | 10.5 min | 5.7 min | 1.1 min |
+| **Total** | **73 min** | **61 min** | **22 min** | **9 min** |
 
 \*\* Disc systems measured on their own after the space budget below (1.9.0,
 with 4 disc games at a time, took 11.4 minutes; 10.3 for the rebuild). Disc

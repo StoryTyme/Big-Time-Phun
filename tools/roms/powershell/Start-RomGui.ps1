@@ -820,8 +820,8 @@ function Show-TopKeys ([string]$Snapshot) {
         $ll.Add_LinkClicked({ Start-Process $this.Tag })
         $kf.Controls.Add($ll); $script:ky += $ll.PreferredHeight + 6
     }
-    & $text 'Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS; no key needed). IGDB, RAWG and RetroAchievements make the ranking better; each needs a free key. A run never stops without them.' $false $Theme.Muted | Out-Null
-    & $text 'IGDB (critic and user ratings, run by Twitch)' $true | Out-Null
+    & $text 'Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS), and speedrun.com and Wikipedia vouch for games rated by too few people (no key needed). IGDB, RAWG and RetroAchievements make the ranking better; each needs a free key. A run never stops without them.' $false $Theme.Muted | Out-Null
+    & $text 'IGDB (critic and user ratings, and how many play a game: vouches too; run by Twitch)' $true | Out-Null
     & $text '1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).' | Out-Null
     & $link 'Twitch developer sign-in' 'https://dev.twitch.tv/login'
     & $text '2. Register an application: any name, OAuth Redirect URL http://localhost, category Application Integration, client type Confidential. 3. Open it (Manage): copy the Client ID; press New Secret and copy the secret.' | Out-Null

@@ -9,8 +9,10 @@ How it works:
        - IGDB (critic and user ratings): when IGDB_CLIENT_ID and IGDB_CLIENT_SECRET are set;
        - RAWG (user ratings): when RAWG_API_KEY is set;
        - arcade games: Progetto-SNAPS' bestgames.ini (AntoPISA's scores of about 3,500 arcade games, no key needed);
-       - RetroAchievements (how many people play a game there): when RA_API_KEY is set. It vouches for games
-         rated by too few people: one at least RA_MIN_PLAYERS people play there is ranked anyway.
+       - vouchers, for games rated by too few people: one many people play, speedrun or read about is ranked
+         anyway (when rated above the quality cut). RetroAchievements (how many play it there; when RA_API_KEY is
+         set), IGDB (its share of IGDB's "played" marks; with the IGDB keys), speedrun.com (how many speedrun it;
+         no key) and Wikipedia (how many read its article a day; no key). Only those games are looked up.
      The keys are optional: without them, LaunchBox alone is used. --keys-help says how to get them (free).
   2. Each system's games are ranked. Ratings are weighted by how many people voted, so a game rated 5 stars by
      ten people doesn't beat a classic rated 4.7 by a thousand; where several sources rate a game, they are pooled.
@@ -39,6 +41,7 @@ last time first. It is refused when it is (or is inside, or holds) your main col
 """
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -156,6 +159,9 @@ RetroAchievements (how many people play a game; vouches for games rated by too f
   2. Open your settings, https://retroachievements.org/settings (or the control panel,
      https://retroachievements.org/controlpanel.php): copy the "Web API Key".
 
+No key is needed for speedrun.com and Wikipedia (they vouch for games rated by too few people, as does IGDB
+with its key): they are always used.
+
 Where to put them (they are personal: never put them in the tools folder or share them):
   - In the window: Top games tab, "Rating keys...": paste them and press Save.
   - Or as user environment variables (Windows: in a terminal, then open a new one):
@@ -181,6 +187,7 @@ def keys_blurb(k):
     out.append("         Arcade: Progetto-SNAPS' bestgames.ini too (no key needed)")
     out.append('         RetroAchievements: used (vouches for games rated by too few people)' if k.get('ra') else
                '         RetroAchievements: not used (no key: set RA_API_KEY)')
+    out.append('         speedrun.com and Wikipedia: used (vouch for games rated by too few people; no key needed)')
     if not (k['igdb_id'] and k['igdb_secret'] and k['rawg'] and k.get('ra')):
         out.append('         Optional and free; more sources rank better. How: top-games --keys-help, or "Rating keys..." in the window.')
     for s, notes in LIMIT_NOTES.items():
@@ -202,17 +209,25 @@ class OutOfRequests(Exception):
 # IGDB and RAWG: the sources out of requests this run, and what each system got instead (for the summary)
 OUT_OF_REQUESTS = set()
 UNREACHABLE = set()   # sources that could not be reached this run: not asked again
-LIMIT_NOTES = {'IGDB': [], 'RAWG': [], 'RetroAchievements': []}
+LIMIT_NOTES = {'IGDB': [], 'RAWG': [], 'RetroAchievements': [], 'speedrun.com': [], 'Wikipedia': []}
 
 
-def _get_json(url, data=None, headers=None, timeout=60):
-    """JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait; when it
-    persists, or the source says its allowance is used up, OutOfRequests is raised."""
+def _get_json(url, data=None, headers=None, timeout=60, patient=False):
+    """JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait (patient: more
+    times, waiting longer, as Wikipedia asks); when it persists, or the source says its allowance is used up,
+    OutOfRequests is raised. An answer cut off on the way (the connection dropped mid-download) is asked again a few
+    times; when it keeps happening, OSError is raised (a source "could not be read": the run carries on)."""
     req = urllib.request.Request(url, data=data, headers=dict({'User-Agent': USER_AGENT}, **(headers or {})))
-    for attempt in range(4):
+    tries, longest = (6, 60) if patient else (4, 10)
+    for attempt in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode('utf-8'))
+        except http.client.HTTPException as e:   # IncompleteRead and the like: not an OSError
+            if attempt < tries - 1:
+                time.sleep(2 ** attempt)
+                continue
+            raise OSError(f'the answer was cut off ({type(e).__name__})') from e
         except urllib.error.HTTPError as e:
             try:
                 body = e.read().decode('utf-8', 'replace')[:300]
@@ -223,8 +238,8 @@ def _get_json(url, data=None, headers=None, timeout=60):
                     wait = float(e.headers.get('Retry-After') or 0)
                 except ValueError:
                     wait = 0
-                if attempt < 3 and wait <= 10:
-                    time.sleep(max(wait, 2 ** attempt))
+                if attempt < tries - 1 and wait <= longest:
+                    time.sleep(max(wait, (5 if patient else 1) * 2 ** attempt))
                     continue
                 raise OutOfRequests(f'HTTP 429, too many requests{": " + body.strip() if body.strip() else ""}')
             if e.code in (401, 403) and re.search(r'limit|quota|exceed', body, re.I):
@@ -626,6 +641,204 @@ def ra_players(system, k, days, wanted):
 ra_players.consoles = None
 
 
+# ------------------------------------------------------------------ vouchers: popular games rated by too few people
+# Besides RetroAchievements, three sources say how popular a game is. Each is asked only about the games rated by too
+# few people but rated above the system's quality cut; a game at or over a source's bar is ranked anyway.
+#   IGDB: the share of IGDB's "played" marks the game has (needs the IGDB keys), in parts per billion;
+#   speedrun.com: how many people have a verified speedrun of it (no key; its data is CC BY-NC);
+#   Wikipedia: how many people a day read its English Wikipedia article, over 60 days (no key; found through Wikidata).
+VOUCH_MIN = {'RetroAchievements': RA_MIN_PLAYERS, 'IGDB': 10000, 'speedrun.com': 10, 'Wikipedia': 20}
+VOUCH_UNITS = {'RetroAchievements': 'players', 'IGDB': 'per million "played" marks', 'speedrun.com': 'speedrunners', 'Wikipedia': 'readers a day'}
+SRC_API = 'https://www.speedrun.com/api/v1/'
+SRC_PLATFORMS = {'NES': ['jm95z9ol', 'gde3owek', 'mr6k409z'], 'SNES': ['83exk6l5', '31677k6q'], 'GB': ['n5683oev'], 'GBC': ['gde3g9k1'],
+                 'GBA': ['3167d6q2'], 'MD': ['mr6k0ezw', 'kz9wrn6p'], 'N64': ['w89rwelk', '83ex5v6l'], 'PCE': ['5negxk6y'],
+                 'WSC': ['n568kz6v', 'vm9v8n63'], 'NDS': ['7g6m8erk'], '3DS': ['gz9qx60q', 'kz9wqn9p'], 'LYNX': ['o0641163'],
+                 'A2600': ['o0644863'], 'GG': ['w89r3w9l'], 'C64': ['gz9qox60'], 'VB': ['7g6mk8er'], 'NGP': ['7m6ydw6p'],
+                 'PS1': ['wxeod9rn'], 'PS2': ['n5e17e27'], 'PSP': ['5negk9y7'], 'SAT': ['lq60l642'], 'DC': ['v06d394z'],
+                 'PCECD': ['p36nlxe8'], 'ARCADE': ['vm9vn63k']}
+WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql'
+WIKI_API = 'https://en.wikipedia.org/w/api.php'
+WIKIDATA_PLATFORMS = {'NES': ['Q172742'], 'SNES': ['Q183259'], 'GB': ['Q186437'], 'GBC': ['Q203992'], 'GBA': ['Q188642'],
+                      'MD': ['Q10676', 'Q1063978'], 'N64': ['Q184839'], 'PCE': ['Q1057377', 'Q202375'], 'WSC': ['Q1065792', 'Q1048035'],
+                      'NDS': ['Q170323'], '3DS': ['Q203597'], 'LYNX': ['Q753657'], 'A2600': ['Q206261'], 'GG': ['Q751719'],
+                      'C64': ['Q99775'], 'VB': ['Q164651'], 'NGP': ['Q1977455'], 'PS1': ['Q10677'], 'PS2': ['Q10680'],
+                      'PSP': ['Q170325'], 'SAT': ['Q200912'], 'DC': ['Q184198'], 'PCECD': ['Q10854461'], 'ARCADE': ['Q192851']}
+
+
+def _igdb_headers(k):
+    if not igdb.token:
+        t = _get_json('https://id.twitch.tv/oauth2/token', data=urllib.parse.urlencode(
+            {'client_id': k['igdb_id'], 'client_secret': k['igdb_secret'], 'grant_type': 'client_credentials'}).encode())
+        igdb.token = t['access_token']
+    return {'Client-ID': k['igdb_id'], 'Authorization': f'Bearer {igdb.token}', 'Accept': 'application/json'}
+
+
+def _ordinal(s):
+    """A sort key that orders text as PowerShell (.NET's ordinal comparison, by UTF-16 units) does."""
+    return s.encode('utf-16-be')
+
+
+def _vouch_list_igdb(system, k):
+    ids = ','.join(str(i) for i in SOURCES[system][1] + IGDB_TWINS.get(system, []))
+    for page in range(40):
+        rows = _get_json('https://api.igdb.com/v4/games', headers=_igdb_headers(k), data=(
+            f'fields id,name,alternative_names.name; where platforms = ({ids}); sort id asc; limit 500; offset {page * 500};').encode())
+        for r in rows:
+            for n in [r.get('name')] + [x.get('name') for x in r.get('alternative_names') or []]:
+                if n:
+                    yield n, str(r['id'])
+        time.sleep(0.3)   # IGDB allows 4 requests a second
+        if len(rows) < 500:
+            break
+
+
+def _vouch_counts_igdb(gids, k):
+    """{IGDB game id: its share of IGDB's "played" marks, in parts per billion}, 400 games a request."""
+    for i in range(0, len(gids), 400):
+        part = gids[i:i + 400]
+        rows = _get_json('https://api.igdb.com/v4/popularity_primitives', headers=_igdb_headers(k), data=(
+            f"fields game_id,value; where popularity_type = 4 & game_id = ({','.join(part)}); limit 500;").encode())
+        got = {str(r.get('game_id')): int(round(float(r.get('value') or 0) * 1e9)) for r in rows}
+        yield {g: got.get(g, 0) for g in part}
+        time.sleep(0.3)
+
+
+def _vouch_list_src(system, k):
+    for plat in SRC_PLATFORMS[system]:
+        for page in range(20):
+            rows = _get_json(f'{SRC_API}games?platform={plat}&_bulk=yes&max=1000&offset={page * 1000}')['data']
+            for r in rows:
+                names = r.get('names') or {}
+                for n in (names.get('international'), names.get('twitch')):
+                    if n:
+                        yield n, str(r['id'])
+            time.sleep(0.7)   # speedrun.com allows 100 requests a minute
+            if len(rows) < 1000:
+                break
+
+
+def _vouch_counts_src(gids, k):
+    """{speedrun.com game id: how many people have a verified run of it} (of its latest 200 runs: plenty for the bar)."""
+    for g in gids:
+        rows = _get_json(f'{SRC_API}runs?game={g}&status=verified&max=200')['data']
+        people = {p.get('id') or 'guest:' + str(p.get('name') or '') for r in rows for p in r.get('players') or []}
+        yield {g: len(people)}
+        time.sleep(0.7)
+
+
+def _vouch_list_wiki(system, k):
+    vals = ' '.join('wd:' + q for q in WIKIDATA_PLATFORMS[system])
+    q = ('SELECT ?title ?label ?alias WHERE { VALUES ?p { %s } ?g wdt:P400 ?p ; wdt:P31 wd:Q7889 . '
+         '?a schema:about ?g ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?title . '
+         'OPTIONAL { ?g rdfs:label ?label FILTER(lang(?label) = "en") } OPTIONAL { ?g skos:altLabel ?alias FILTER(lang(?alias) = "en") } }' % vals)
+    rows = _get_json(f'{WIKIDATA_SPARQL}?' + urllib.parse.urlencode({'query': q, 'format': 'json'}), timeout=180)['results']['bindings']
+    for r in rows:
+        t = r['title']['value']
+        for n in (t, re.sub(r' \([^()]*\)$', '', t), r.get('label', {}).get('value'), r.get('alias', {}).get('value')):
+            if n:
+                yield n, t
+
+
+def _vouch_counts_wiki(titles, k):
+    """{Wikipedia article: how many people a day read it, over the last 60 days}, 50 articles a request."""
+    for i in range(0, len(titles), 50):
+        part = titles[i:i + 50]
+        back = {t: t for t in part}   # the title the answer uses -> the title asked for
+        got = {}
+        more = {}
+        for _ in range(20):   # Wikipedia answers some of the articles at a time and says where to go on ("continue")
+            r = _get_json(f'{WIKI_API}?' + urllib.parse.urlencode(dict({'action': 'query', 'format': 'json', 'prop': 'pageviews', 'pvipdays': 60,
+                                                                         'redirects': 1, 'titles': '|'.join(part)}, **more)), patient=True)
+            d = r.get('query') or {}
+            for m in (d.get('normalized') or []) + (d.get('redirects') or []):
+                if m.get('from') in back:
+                    back[m.get('to')] = back[m['from']]
+            for p in (d.get('pages') or {}).values():
+                if 'pageviews' in p and p.get('title') in back:
+                    v = [x for x in (p['pageviews'] or {}).values() if x is not None]
+                    got[back[p['title']]] = sum(v) // len(v) if v else 0
+            time.sleep(1.0)   # Wikipedia asks for one request at a time, unhurried
+            more = {kk: str(vv) for kk, vv in (r.get('continue') or {}).items()}
+            if not more:
+                break
+        yield {t: got.get(t, 0) for t in part}
+
+
+VOUCHERS = {'IGDB': ('igdb-games', _vouch_list_igdb, 'igdb-played-1.tsv', _vouch_counts_igdb),
+            'speedrun.com': ('src', _vouch_list_src, 'src-runners-1.tsv', _vouch_counts_src),
+            'Wikipedia': ('wiki', _vouch_list_wiki, 'wiki-views-1.tsv', _vouch_counts_wiki)}
+
+
+def vouch(source, system, k, days, wanted):
+    """{title key: the source's number for the game} for the title keys in wanted, or {} when the source can't be used
+    for the system. The system's game list is kept in <name>-<system>-1.tsv ("name<tab>id" lines, sorted) and each
+    game's number in one file for all systems ("id<tab>number<tab>when asked"), both for --max-age-days: only games
+    not asked about lately are asked."""
+    prefix, get_list, counts_file, get_counts = VOUCHERS[source]
+    if (not wanted or source in UNREACHABLE or
+            (source == 'IGDB' and not (k['igdb_id'] and k['igdb_secret'] and SOURCES[system][1])) or
+            (source == 'speedrun.com' and system not in SRC_PLATFORMS) or (source == 'Wikipedia' and system not in WIKIDATA_PLATFORMS)):
+        return {}
+    d = ratings_dir()
+    C.mkdir(d)
+    lpath = os.path.join(d, f'{prefix}-{system}-1.tsv')
+    cpath = os.path.join(d, counts_file)
+
+    def failed(e, what):
+        if isinstance(e, OutOfRequests):
+            OUT_OF_REQUESTS.add(source)
+            warn(f'{source} has no requests left for now ({e}). Carrying on with what is saved.')
+            return
+        if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+            UNREACHABLE.add(source)
+        warn(f'{source}: {what} could not be read for {system} ({e}); carrying on ' +
+             ('with the saved copy.' if os.path.exists(lpath) else 'without it.'))
+    try:
+        if C.stale(lpath, days) and source not in OUT_OF_REQUESTS:
+            lines = sorted({f'{_field(n)}\t{_field(i)}' for n, i in get_list(system, k)}, key=_ordinal)
+            with open(lpath + '.part', 'w', encoding='utf-8', newline='\n') as f:
+                f.writelines(line + '\n' for line in lines)
+            os.replace(lpath + '.part', lpath)
+    except (OutOfRequests, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        failed(e, 'the list of games')
+    if not os.path.exists(lpath):
+        return {}
+    ids = {}
+    with open(lpath, encoding='utf-8') as f:
+        for line in f:
+            p = line.rstrip('\r\n').split('\t')
+            if len(p) == 2 and p[1]:
+                kk = C.top_key(p[0])
+                if kk:
+                    ids.setdefault(kk, p[1])
+    known = {}   # id -> (number, when asked)
+    if os.path.exists(cpath):
+        with open(cpath, encoding='utf-8') as f:
+            for line in f:
+                p = line.rstrip('\r\n').split('\t')
+                if len(p) == 3 and p[0] and p[1].isdigit() and p[2].isdigit():
+                    known[p[0]] = (int(p[1]), int(p[2]))
+    now = int(time.time())
+    ask = sorted({ids[kk] for kk in wanted if kk in ids and (ids[kk] not in known or now - known[ids[kk]][1] > days * 86400)}, key=_ordinal)
+    asked = 0
+    if ask and source not in OUT_OF_REQUESTS:
+        try:
+            for got in get_counts(ask, k):
+                for i, n in got.items():
+                    known[i] = (n, now)
+                asked += len(got)
+        except (OutOfRequests, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            if isinstance(e, OutOfRequests):
+                LIMIT_NOTES[source].append(f'{system} ({asked} of {len(ask)} games asked)')
+            failed(e, 'the numbers')
+    if asked:
+        with open(cpath + '.part', 'w', encoding='utf-8', newline='\n') as f:
+            for i in sorted(known, key=_ordinal):
+                f.write(f'{i}\t{known[i][0]}\t{known[i][1]}\n')
+        os.replace(cpath + '.part', cpath)
+    return {kk: known[ids[kk]][0] for kk in wanted if kk in ids and ids[kk] in known}
+
+
 def catver(days):
     """{arcade set: catver.ini genre}: the file clean-arcade uses (downloaded when missing or old)."""
     from . import clean_arcade as A
@@ -778,19 +991,22 @@ def rank(system, lb, k, days, hacks=False, unlicensed=True, homebrew=True, leave
 
     def bar(g):
         return igdb_bar if igdb_bar is not None and g['Keys'] & ig_keys else min_votes
-    # RetroAchievements vouches for a game rated by too few people when many play it there: it is ranked anyway when
-    # rated above the quality cut of the others (no use asking about games that could never be kept)
+    # the vouchers (RetroAchievements, IGDB, speedrun.com, Wikipedia) vouch for a game rated by too few people when
+    # many play it, speedrun it or read about it: it is ranked anyway when rated above the quality cut of the others
+    # (no use asking about games that could never be kept)
     scores = sorted(g['Score'] for g in games if g['People'] >= bar(g))
     first_cut = scores[len(scores) // 3] if scores else 0.0
     under = [g for g in games if g['People'] < bar(g) and g['Score'] >= first_cut]
-    players = ra_players(system, k, days, sorted({kk for g in under for kk in g['Keys']}))
-    for g in under:
-        n = max([players[kk] for kk in g['Keys'] if kk in players] or [0])
-        if n >= RA_MIN_PLAYERS:
-            g['RA'] = n
-    ranked = [g for g in games if g['People'] >= bar(g) or g.get('RA')]
+    wanted = sorted({kk for g in under for kk in g['Keys']})
+    for source in VOUCH_MIN:
+        nums = ra_players(system, k, days, wanted) if source == 'RetroAchievements' else vouch(source, system, k, days, wanted)
+        for g in under:
+            n = max([nums[kk] for kk in g['Keys'] if kk in nums] or [0])
+            if n >= VOUCH_MIN[source]:
+                g.setdefault('Vouch', {})[source] = n
+    ranked = [g for g in games if g['People'] >= bar(g) or g.get('Vouch')]
     for g in games:
-        if g['People'] < bar(g) and not g.get('RA'):
+        if g['People'] < bar(g) and not g.get('Vouch'):
             why = f"too few votes ({g['People']}; {system} needs {bar(g)}" + \
                 (f", or {igdb_bar} for games IGDB knows)" if igdb_bar is not None and bar(g) != igdb_bar else ')')
             for kk in sorted(g['Keys']):
@@ -880,6 +1096,14 @@ def folder_of(sys_):
     return CART.get(sys_) or DISC.get(sys_) or ARC[sys_]
 
 
+def vouched_by(g):
+    """What vouched for a game rated by too few people, e.g. "RetroAchievements: 1,234 players; Wikipedia: 54 readers a day"."""
+    out = []
+    for s, n in (g.get('Vouch') or {}).items():
+        out.append(f"{s}: {n // 1000 if s == 'IGDB' else n:,} {VOUCH_UNITS[s]}")
+    return '; '.join(out)
+
+
 def write_list(t, sys_, ranking, top, ranks_dir):
     """_top games.csv in a system folder: the ranking down to the last game kept, and what became of each.
     Returns (games kept, better-rated games not in your sets)."""
@@ -927,10 +1151,10 @@ def write_list(t, sys_, ranking, top, ranks_dir):
                      'IGDB': f"{g['IGDB'][0]:.2f} ({g['IGDB'][1]} votes)" if g['IGDB'] else '',
                      'RAWG': f"{g['RAWG'][0]:.2f} ({g['RAWG'][1]} votes)" if g['RAWG'] else '',
                      'Progetto-SNAPS': f"{round(g['SNAPS'][0] * 20) - 5}-{round(g['SNAPS'][0] * 20) + 5} of 100" if g['SNAPS'] else '',
-                     'RetroAchievements': f"{g['RA']:,} players (vouched)" if g.get('RA') else '', 'Status': st})
+                     'Vouched by': vouched_by(g), 'Status': st})
         if have >= len(picked) and i >= max(picked or [0]):
             break
-    cols = ['Rank', 'Game', 'Score', 'LaunchBox', 'IGDB', 'RAWG'] + (['Progetto-SNAPS'] if sys_ == 'ARCADE' else []) + ['RetroAchievements', 'Status']
+    cols = ['Rank', 'Game', 'Score', 'LaunchBox', 'IGDB', 'RAWG'] + (['Progetto-SNAPS'] if sys_ == 'ARCADE' else []) + ['Vouched by', 'Status']
     for r in rows:
         if sys_ != 'ARCADE':
             del r['Progetto-SNAPS']

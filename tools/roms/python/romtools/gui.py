@@ -1271,9 +1271,10 @@ class App:
             lb.configure(cursor='hand2')
             lb.bind('<Button-1>', lambda e: webbrowser.open(url))
 
-        text('Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS; no key needed). '
-             'IGDB, RAWG and RetroAchievements make the ranking better; each needs a free key. A run never stops without them.', fg=THEME['Muted'])
-        text('IGDB (critic and user ratings, run by Twitch)', bold=True)
+        text('Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS), and speedrun.com and '
+             'Wikipedia vouch for games rated by too few people (no key needed). IGDB, RAWG and RetroAchievements make the ranking '
+             'better; each needs a free key. A run never stops without them.', fg=THEME['Muted'])
+        text('IGDB (critic and user ratings, and how many play a game: vouches too; run by Twitch)', bold=True)
         text('1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).')
         link('Twitch developer sign-in', 'https://dev.twitch.tv/login')
         text('2. Register an application: any name, OAuth Redirect URL http://localhost, category Application Integration, '
@@ -1316,6 +1317,7 @@ class App:
             self.update_top_info()
         self.button(w, 'Save', 400, y[0] + 6, 90, 28, 'primary', command=save)
         self.button(w, 'Cancel', 496, y[0] + 6, 90, 28, command=w.destroy)
+        w.geometry(f'600x{y[0] + 46}')   # as tall as what it holds
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         return w

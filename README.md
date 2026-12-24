@@ -44,7 +44,7 @@ flowchart LR
 - 📋 **Missing-games lists** for every system, showing which released games you don't have yet, and **box art** for everything you do.
 - 🩹 **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
 - 🕹️ **One-click export** to OnionOS (Miyoo Mini), Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses.
-- 🏅 **Top games** *(experimental)*: build a separate "best of" collection of the top 25 to 500 games per system, from community and critic ratings.
+- 🏅 **Top games** *(experimental)*: build a separate "best of" collection of the top 25 to 500 games per system, from community and critic ratings (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
 - 🛡️ **Safe by design**: your original files are never changed, and **Plan** shows exactly what would happen before anything does.
 
 > [!IMPORTANT]
@@ -103,6 +103,7 @@ Thanks for telling us! Press **Report a bug** at the top of the window. It gathe
 - 🎵 Music: **"Famicom Connection" by [Sabrepulse](https://sabrepulse.bandcamp.com/album/famicom-connection)** (2005), used under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Not covered by the MIT License.
 - 🖼️ The picture of the Kid isn't ours and isn't covered by the MIT License. If it's yours and you'd like it gone, [open an issue](https://github.com/StoryTyme/Big-Time-Phun/issues/new) and it will be replaced.
 - 🗃️ Game databases from [No-Intro](https://no-intro.org), [Redump](http://redump.org), the [libretro database](https://github.com/libretro/libretro-database) and the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), under their own terms. Box art from [libretro-thumbnails](https://github.com/libretro-thumbnails).
+- 🏅 Top games ratings and popularity from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), [IGDB](https://www.igdb.com), [RAWG](https://rawg.io), [Progetto-SNAPS](https://www.progettosnaps.net/bestgames/), [RetroAchievements](https://retroachievements.org), [speedrun.com](https://www.speedrun.com) (CC BY-NC) and [Wikipedia](https://en.wikipedia.org) page views via [Wikidata](https://www.wikidata.org), under their own terms. Only the LaunchBox ratings ship with the tools; the rest are downloaded on your computer when you run it.
 
 <div align="center">
 
