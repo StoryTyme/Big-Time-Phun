@@ -7,6 +7,23 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.9.0 (2026-12-24)
+
+- Faster builds in the Python version (the PowerShell scripts are unchanged for now; they may get the
+  same speed-ups later):
+  - Cartridge games are identified and zipped a few at a time, disc games are unpacked and zipped
+    four at a time, and arcade sets are read and zipped a few at a time. The files made are the same
+    as before. A full build measured went from 61 to 27 minutes.
+  - **Work on at once** on the window's Steps tab, or `--threads` with any command (`ROM_THREADS`):
+    Automatic (up to 8), a number (1 = one at a time), or As many as possible (one per processor;
+    disc games stay at 4).
+  - `--keep-unpacked` (and a tick box on the window's Steps tab) keeps unpacked sets in the workspace
+    after a build, so the next build skips unpacking them (that rebuild took 14 minutes). It uses as
+    much disk space as the sets unpacked.
+- Cover art: a dropped connection is retried, and one system's trouble no longer stops cover art for
+  the others (Python and PowerShell).
+- The window: the Pillow import no longer shows as a problem in code editors (Pillow is optional).
+
 ## 1.8.2 (2026-12-23)
 
 - The project is public: Report a bug, START HERE and the README no longer ask you to request access

@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 from . import common as C
-from .common import say
+from .common import say, warn
 from .clean_roms import sort_key, stem
 
 SYSTEMS = [
@@ -86,6 +86,10 @@ def get(url, timeout=60, tries=3):
                 return r.read()
         except urllib.error.HTTPError as e:   # GitHub's passing server errors: wait and ask again
             if e.code < 500 or i == tries - 1:
+                raise
+            time.sleep(3 * (i + 1))
+        except (urllib.error.URLError, OSError):   # a dropped or reset connection, a timeout: the same
+            if i == tries - 1:
                 raise
             time.sleep(3 * (i + 1))
 
@@ -262,7 +266,16 @@ def run(a):
     C.require_target()
     C.apply_dat_options(a)
     only = [x.upper() for x in C.split_list(a.only)]
+    failed = []
     for s in SYSTEMS:
         if not only or s['Name'] in only:
-            system(s, a.parallel)
+            # one system's trouble (GitHub unreachable for a moment) never stops the others
+            try:
+                system(s, a.parallel)
+            except Exception as e:
+                warn(f"  {s['Name']}: no cover art this time ({e})")
+                failed.append(s['Name'])
+    if failed:
+        warn(f"No cover art for {', '.join(failed)}: run cover-art again later (pictures you already have are kept).")
+        return 1
     return 0

@@ -243,7 +243,8 @@ def read_sources(roots, needed_sizes):
         for d, dirs, files in os.walk(root):
             dirs.sort(key=str.upper)
             todo += [os.path.join(d, f) for f in sorted(files, key=str.upper)]
-    zips = 0
+    # In order: zips and 7z files to list, loose files to read (unpacking a .rar/.iso of zips on the way)
+    items = []
     for path in todo:
         low = path.lower()
         if ARCHIVES.search(low) and low.endswith(('.rar', '.iso')):   # (.iso: a ROM pack burned to disc)
@@ -257,24 +258,39 @@ def read_sources(roots, needed_sizes):
             for d, dirs, files in os.walk(sub):
                 for f in files:
                     if f.lower().endswith(('.zip', '.7z')):
-                        zips += _add_container(idx, seven, os.path.join(d, f))
+                        items.append(os.path.join(d, f))
         elif low.endswith(('.zip', '.7z')):
-            zips += _add_container(idx, seven, path)
+            items.append(path)
+        elif os.path.getsize(path) in needed_sizes:
+            items.append(path)
+
+    def look(path):
+        """What one file holds: a container's listing, or a loose file's checksum (read a few at a time)."""
+        if path.lower().endswith(('.zip', '.7z')):
+            try:
+                return path, _list_container(seven, path), None
+            except OSError as e:
+                return path, None, e
+        with open(path, 'rb') as f:
+            return path, None, format(zlib.crc32(f.read()) & 0xFFFFFFFF, '08x')
+
+    zips = 0
+    for path, entries, got in C.pmap(look, items):
+        if entries is not None:
+            zips += _add_container(idx, path, entries)
+        elif isinstance(got, OSError):
+            warn(f'  {path}: {got}')
         else:
-            size = os.path.getsize(path)
-            if size in needed_sizes:
-                with open(path, 'rb') as f:
-                    idx.add(format(zlib.crc32(f.read()) & 0xFFFFFFFF, '08x'), size, (path, None))
+            idx.add(got, os.path.getsize(path), (path, None))
     say(f'  {zips} zips read, {idx.files} files indexed')
     return idx
 
 
-def _add_container(idx, seven, path):
-    try:
-        entries = zip_entries(path) if path.lower().endswith('.zip') else (_seven_list(seven, path) if seven else [])
-    except OSError as e:
-        warn(f'  {path}: {e}')
-        return 0
+def _list_container(seven, path):
+    return zip_entries(path) if path.lower().endswith('.zip') else (_seven_list(seven, path) if seven else [])
+
+
+def _add_container(idx, path, entries):
     wavs = 0
     for name, size, crc in entries:
         if name.endswith('/'):
@@ -647,15 +663,25 @@ def run(a):
             raise SystemExit(f'{target} already exists: use --mode add for new games, or wipe it first (romtools wipe --only ARCADE).')
         done = {'copied': 0, 'rebuilt': 0}
         todo = [r for r in plan.rows if r.get('_game') is not None and r['Action'] == 'kept' and not os.path.exists(r['Output'])]
-        for i, r in enumerate(todo, 1):
-            if i % 200 == 0:
-                say(f'  {i} of {len(todo)}...')
+        seen = set()
+        todo = [r for r in todo if not (os.path.normcase(r['Output']) in seen or seen.add(os.path.normcase(r['Output'])))]   # each zip made once
+
+        def make(r):
             C.mkdir(os.path.dirname(r['Output']))
             files = [(n, s, c) for n, s, c, _ in r['_own']]
             try:
-                done[build_zip(r['Output'], files, idx, seven)] += 1
+                return r, build_zip(r['Output'], files, idx, seven), None
             except (OSError, zipfile.BadZipFile) as e:
+                return r, None, e
+
+        # a few zips at a time (each made on its own, so they are the same as one at a time)
+        for i, (r, how, e) in enumerate(C.pmap(make, todo), 1):
+            if i % 200 == 0:
+                say(f'  {i} of {len(todo)}...')
+            if e:
                 warn(f"  {r['Set']}: {e}")
+            else:
+                done[how] += 1
         for r in plan.rows:
             if r['Genre'] == 'Samples' and r['Action'] == 'kept' and not os.path.exists(r['Output']):
                 C.mkdir(os.path.dirname(r['Output']))

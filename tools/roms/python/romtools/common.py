@@ -41,12 +41,68 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 
+_print_lock = __import__('threading').Lock()   # several threads may report at once: one whole line each
+
+
 def warn(msg):
-    print(f'WARNING: {msg}', file=sys.stderr, flush=True)
+    with _print_lock:
+        print(f'WARNING: {msg}', file=sys.stderr, flush=True)
 
 
 def say(msg=''):
-    print(msg, flush=True)
+    with _print_lock:
+        print(msg, flush=True)
+
+
+# ------------------------------------------------------------------ doing several things at once
+# Zipping, checksums and file reads let other threads run meanwhile, so a few at a time keep more of the
+# computer busy (and hide the wait while a virus scanner checks each file opened). --threads / ROM_THREADS
+# sets how many: 1 does one thing at a time. (The Python version only: the PowerShell scripts do one at a time.)
+def workers(heavy=False):
+    """Threads for one step. Automatic: up to 8 (4 when each holds a big file or a disc's worth of space), never
+    more than the computer's processors minus one. ROM_THREADS (--threads, the window's Steps tab) overrides it: a
+    number is used as it is everywhere; max is one per processor (disc games stay at 4: each needs a disc's space)."""
+    v = (os.environ.get('ROM_THREADS') or '').strip().lower()
+    cpus = os.cpu_count() or 2
+    if v == 'max':
+        return max(1, min(4, cpus)) if heavy else max(1, cpus)
+    if v.isdigit() and int(v) > 0:
+        return int(v)
+    return max(1, min(4 if heavy else 8, cpus - 1))
+
+
+def threads_arg(v):
+    """--threads: a number of 1 or more, max (one per processor) or auto."""
+    t = str(v).strip().lower()
+    if t in ('max', 'auto') or (t.isdigit() and int(t) > 0):
+        return t
+    import argparse
+    raise argparse.ArgumentTypeError("use a number (1 or more), max or auto")
+
+
+def pmap(fn, items, n=None):
+    """map(fn, items) on n threads (workers() by default), giving the results in order. Only a few items
+    are started ahead of the one being handed back, so memory stays small."""
+    n = workers() if n is None else n
+    if n <= 1:
+        for x in items:
+            yield fn(x)
+        return
+    import collections
+    import concurrent.futures
+    pool = concurrent.futures.ThreadPoolExecutor(n)
+    ahead = collections.deque()
+    try:
+        for x in items:
+            ahead.append(pool.submit(fn, x))
+            if len(ahead) >= n * 4:
+                yield ahead.popleft().result()
+        while ahead:
+            yield ahead.popleft().result()
+    finally:
+        for f in ahead:
+            f.cancel()
+        pool.shutdown(wait=True)
 
 
 # ------------------------------------------------------------------ remembered settings
@@ -132,6 +188,20 @@ CURATED_ROOT = setting('ROM_TARGET', gui_saved('Target') or '')
 WORK_ROOT = setting('ROM_WORKSPACE', gui_saved('Workspace') or (
     os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'romtools', 'workspace') if IS_WINDOWS else
     os.path.join(os.path.expanduser('~'), '.cache', 'romtools', 'staging')))
+# Keep unpacked sets in the workspace after a build (ROM_KEEP_UNPACKED=1, --keep-unpacked, or the window's
+# Settings tab), so the next build skips unpacking them; they take as much space as the sets unpacked.
+def _gui_flag(name):
+    """A tick box saved by the window (gui-settings.json): True, else False."""
+    import json
+    try:
+        with open(os.path.join(TOOLS_DIR, 'gui-settings.json'), encoding='utf-8-sig') as f:
+            return json.load(f).get(name) is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+_keep = os.environ.get('ROM_KEEP_UNPACKED')
+KEEP_UNPACKED = _keep.strip().lower() in ('1', 'true', 'yes') if _keep else _gui_flag('KeepUnpacked')
 SOURCES_FILE = os.environ.get('ROM_SOURCES') or os.path.join(TOOLS_DIR, 'sources.txt')
 # The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source folders,
 # Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.

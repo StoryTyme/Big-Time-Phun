@@ -116,6 +116,11 @@ def romtools_cmd():
     return [sys.executable, '-u', '-m', 'romtools']
 
 
+# The Steps tab's "Work on at once" choices (--threads)
+THREADS_AUTO, THREADS_MAX = 'Automatic', 'As many as possible'
+THREAD_CHOICES = [THREADS_AUTO, '1', '2', '4', '8', THREADS_MAX]
+
+
 def tool_env():
     env = dict(os.environ)
     parent = os.path.dirname(HERE)
@@ -386,7 +391,7 @@ class App:
     @staticmethod
     def pillow():
         try:
-            from PIL import Image, ImageTk
+            from PIL import Image, ImageTk  # pyright: ignore[reportMissingImports]
             return Image, ImageTk
         except ImportError:
             return None, None
@@ -690,9 +695,25 @@ class App:
         self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 304, bold=True)
         self.work = self.entry(pg, self.get('Workspace', ''), 24, 326, 410)
         self.button(pg, 'Browse...', 440, 324, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
-        self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 360, bold=True)
-        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 382, 410)
-        self.button(pg, 'Browse...', 440, 380, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
+        # (--keep-unpacked: the next build skips unpacking; the sets take as much space there as unpacked)
+        self.keep_unpacked = self.check(pg, 'Keep unpacked sets (faster rebuilds)', 24, 351, self.get('KeepUnpacked', False), 250)
+        Tooltip(pg.winfo_children()[-1], 'Unpacked sets stay in the temporary folder, so the next build skips unpacking them.\n'
+                                         'They take as much disk space as your sets unpacked (--keep-unpacked).')
+        # (--threads: how many games are read and zipped at once)
+        self.label(pg, 'Work on at once:', 282, 353, 106)
+        saved = str(self.get('Threads', THREADS_AUTO) or THREADS_AUTO)
+        self.threads = self.tk.StringVar(value=saved if saved in THREAD_CHOICES else THREADS_AUTO)
+        om = self.tk.OptionMenu(pg, self.threads, *THREAD_CHOICES)
+        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], relief='flat',
+                     highlightthickness=0, bd=0, anchor='w')
+        om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
+        om.place(x=390, y=351, width=140, height=23)
+        Tooltip(om, 'How many games are read and zipped at the same time (--threads).\n'
+                    'Automatic: up to 8, leaving one processor free. As many as possible: one per processor\n'
+                    f'({os.cpu_count() or 1} on this computer); disc games stay at 4, as each needs room for a whole disc.')
+        self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 378, bold=True)
+        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 400, 410)
+        self.button(pg, 'Browse...', 440, 398, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
 
     def option_menu(self, parent, var, x, y, w):
         om = self.tk.OptionMenu(parent, var, var.get())
@@ -1305,7 +1326,7 @@ class App:
         o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
-             'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'SetsFolder': self.sets.get().strip(),
+             'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
@@ -1466,6 +1487,13 @@ class App:
             os.environ['ROM_SETS'] = v
         else:
             os.environ.pop('ROM_SETS', None)
+        # and keep the unpacked sets (or not) as the Steps tab says
+        os.environ['ROM_KEEP_UNPACKED'] = '1' if self.keep_unpacked.get() else '0'
+        t = self.threads.get()
+        if t == THREADS_AUTO:
+            os.environ.pop('ROM_THREADS', None)
+        else:
+            os.environ['ROM_THREADS'] = 'max' if t == THREADS_MAX else t
 
     def start(self, args, what):
         self.save_settings()

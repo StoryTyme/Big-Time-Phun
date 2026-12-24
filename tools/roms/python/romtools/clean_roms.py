@@ -445,6 +445,11 @@ class Fingerprints:
         self.path, self.use = path, use
         self.items, self.new = self._load(), {}
         self.known = self.read = 0
+        self.lock = __import__('threading').Lock()   # files are identified a few at a time
+
+    def count(self, what):
+        with self.lock:
+            setattr(self, what, getattr(self, what) + 1)
 
     @staticmethod
     def key(path, kind):
@@ -658,7 +663,7 @@ def get_candidate(system, db, path):
                 rec[4:9], rec[11] = fingerprint_3ds(lambda: open(path, 'rb'), size)
             learned = True
             if FP:
-                FP.read += 1
+                FP.count('read')
         elif not rec[4]:
             if order is not None:
                 data = joined if joined is not None else join_entries(path, order)
@@ -671,9 +676,9 @@ def get_candidate(system, db, path):
             rec[11] = rom_header(kind, data)
             learned = True
             if FP:
-                FP.read += 1
+                FP.count('read')
         elif FP:
-            FP.known += 1
+            FP.count('known')
         crc, n, pcrc, plen, rsize = rec[4:9]
         if not raw_crc:
             c['Crc'] = crc
@@ -980,16 +985,22 @@ class Run:
                     'NoIntro': c['Match']['Name'] if isinstance(c, dict) and c['Match'] else '',
                     'Region': ', '.join(c['Regions']) if isinstance(c, dict) else '', 'Entry': entry}
 
+        def identify(f):
+            try:
+                return f, get_candidate(system, db, f), None
+            except Exception as e:
+                return f, None, e
+
+        # a few files at a time (Nintendo DS games are read whole, so fewer of those); results come back in order
+        heavy = system['Kind'] == 'nds'
         tick = time.monotonic()
-        for n, f in enumerate(files, 1):
+        for n, (f, c, err) in enumerate(C.pmap(identify, files, C.workers(heavy)), 1):
             # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
             if n % 100 == 0 or time.monotonic() - tick >= 3:
                 say(f'  identified {n}')
                 tick = time.monotonic()
-            try:
-                c = get_candidate(system, db, f)
-            except Exception as e:
-                report.append(row(f, 'dropped', f'unreadable: {e}'))
+            if err:
+                report.append(row(f, 'dropped', f'unreadable: {err}'))
                 continue
             if c:
                 cands.append(c)
@@ -1261,8 +1272,9 @@ class Run:
             say(f'  nothing to copy: no games found in its sources, so {out_dir} was not created')
             return
         if self.mode == 'copy':
-            for r in kept:
-                self.copy_kept(r, system)
+            # zipped a few at a time (each zip is made on its own, so the files are the same as one at a time)
+            for _ in C.pmap(lambda r: self.copy_kept(r, system), kept, C.workers(system['Kind'] == 'nds')):
+                pass
             shutil.copyfile(csv_path, os.path.join(out_dir, '_cleanup report.csv'))
             say(f'  copied to {out_dir}')
 
@@ -1342,8 +1354,10 @@ class Run:
         for s in swaps.values():
             if not os.path.exists(s['Output']) and not any(s is x for x in new):
                 new.append(s)
-        for r in new:
+        def add_one(r):
             self.copy_kept(r, system)
+            return r
+        for r in C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')):
             say(f"  added {r['Output']}")
         already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
                       and not any(r is x for x in new))
@@ -1473,6 +1487,7 @@ def add_parser(sub):
     C.add_keep_args(p)
     C.add_region_args(p)
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    p.add_argument('--keep-unpacked', action='store_true', help='Keep the unpacked sets in the workspace after a build, so the next build skips unpacking them (they take as much space as the sets unpacked). The window\'s Settings tab remembers this; ROM_KEEP_UNPACKED=1 does the same.')
     p.add_argument('--no-cache', action='store_true', help="Read every file again instead of using the fingerprints saved by earlier runs (they are saved afresh).")
     p.add_argument('--report-dir', help='Where to write the plan reports (default tools/roms/reports).')
     C.add_dat_args(p)
@@ -1533,8 +1548,12 @@ def run(a):
     C.update_dats()
     for s in systems:
         r.system(s)
-    # unpacked sets are removed after a copy or add (only this run's: the workspace also holds other tools' folders)
-    if r.mode != 'plan':
+    # unpacked sets are removed after a copy or add (only this run's: the workspace also holds other tools' folders),
+    # unless you keep them for the next build (--keep-unpacked; a quick add's own folder always goes)
+    keep = (C.KEEP_UNPACKED or getattr(a, 'keep_unpacked', False)) and r.staging == C.WORK_ROOT
+    if r.mode != 'plan' and keep and r.unpacked:
+        say(f'\nUnpacked sets kept for the next build, in {C.WORK_ROOT}')
+    elif r.mode != 'plan':
         for d in sorted(r.unpacked) + ([r.staging] if r.staging != C.WORK_ROOT else []):
             if os.path.isdir(d):
                 shutil.rmtree(d, ignore_errors=True)

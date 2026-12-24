@@ -184,12 +184,12 @@ function Get-RegionOrder ([string]$Name) {
 function Get-ArtIndex ([string[]]$Repos) {
     $exact = @{}; $byKey = @{}
     foreach ($repo in $Repos) {
-        # GitHub's passing server errors: wait and ask again
+        # GitHub's passing server errors, and a dropped or reset connection (no answer at all): wait and ask again
         for ($try = 1; ; $try++) {
             try { $tree = Invoke-RestMethod "https://api.github.com/repos/libretro-thumbnails/$repo/git/trees/master?recursive=1" -Headers @{ 'User-Agent' = 'rom-cover-art' }; break }
             catch {
                 $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
-                if ($code -lt 500 -or $try -ge 3) { throw }
+                if (($code -gt 0 -and $code -lt 500) -or $try -ge 3) { throw }
                 Start-Sleep -Seconds (3 * $try)
             }
         }
@@ -220,13 +220,19 @@ function Find-Art ($Index, [string[]]$Names, [string[]]$Titles) {
     return $null
 }
 
+$failed = New-Object System.Collections.Generic.List[string]
 foreach ($sys in $Systems) {
     Write-Host "`n=== $($sys.Name)" -ForegroundColor Cyan
     if (-not (Test-Path -LiteralPath $sys.Folder)) {
         $how = if ($sys.Arcade) { 'Clean-Arcade.ps1 -Mode Copy' } else { "Clean-Roms.ps1 -Mode Copy -Only $($sys.Name)" }
         Write-Host "  not built yet: run $how first" -ForegroundColor Gray; continue
     }
-    $index = Get-ArtIndex $sys.Repos
+    # one system's trouble (GitHub unreachable for a moment) never stops the others
+    try { $index = Get-ArtIndex $sys.Repos }
+    catch {
+        Write-Warning "  $($sys.Name): no cover art this time ($($_.Exception.Message))"
+        $failed.Add($sys.Name); continue
+    }
     Write-Host "  $($index.Exact.Count) pictures available"
 
     # Every name of each game, so a retitled version (Rockman / Mega Man) still finds art
@@ -316,4 +322,8 @@ foreach ($sys in $Systems) {
     $null = [IO.Directory]::CreateDirectory($artDir)
     $rows | Sort-Object How, Game | Export-Csv -LiteralPath (Join-Path $artDir '_cover art report.csv') -NoTypeInformation -Encoding UTF8
     $rows | Group-Object { $_.How -replace ':.*$', '' } | ForEach-Object { Write-Host ("  {0,-16} {1}" -f $_.Name, $_.Count) }
+}
+if ($failed.Count) {
+    Write-Warning "No cover art for $($failed -join ', '): run Get-CoverArt.ps1 again later (pictures you already have are kept)."
+    exit 1
 }

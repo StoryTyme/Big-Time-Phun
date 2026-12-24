@@ -17,6 +17,7 @@ import argparse
 import os
 import re
 import shutil
+import threading
 import subprocess
 import uuid
 import zipfile
@@ -514,8 +515,16 @@ class Run:
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
         if self.mode == 'add':
             say(f'  adding {len(todo)} not in the folder yet')
-        for n, (name, grp) in enumerate(todo, 1):
-            say(f'  [{n}/{len(todo)}] {name}')
+        # a few games at a time (each unpacks to its own folder and zips on its own: the zips are the same as one
+        # at a time; four at most, as each needs a disc's worth of space while it is made)
+        started = [0]
+        lock = threading.Lock()
+
+        def build(item):
+            name, grp = item
+            with lock:
+                started[0] += 1
+                say(f'  [{started[0]}/{len(todo)}] {name}')
             discs = sorted(grp, key=lambda c: c['Entry']['Disc'] if c['Entry'] else 0)
             try:
                 if re.search(r'\.(chd|cso)$', discs[0]['Output'], I):
@@ -529,6 +538,11 @@ class Run:
                 else:
                     self.game_zip(discs[0]['Output'], discs)
             except Exception as ex:
+                return name, discs, ex
+            return name, discs, None
+
+        for name, discs, ex in C.pmap(build, todo, C.workers(heavy=True)):
+            if ex:
                 warn(f'  {name}: {ex}')
                 outs = {c['Output'] for c in discs}
                 for r in rows:

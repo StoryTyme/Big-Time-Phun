@@ -55,7 +55,8 @@ or `py romtools.py clean-roms --help`.
 
 **The Python version (`python/`) is the preferred one from now on.** It is much
 faster than the PowerShell scripts, especially on big sets, and it runs on
-Windows, Linux and macOS. New features land there first. We will *try* to keep
+Windows, Linux and macOS, and only it has the [faster builds](#faster-builds-python-only)
+(several games read and zipped at once). New features land there first. We will *try* to keep
 the PowerShell scripts at feature parity, but can't guarantee it. Both versions
 share the same files, so you can switch at any time without rebuilding anything.
 
@@ -571,6 +572,8 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   [Generic profiles](#generic-export)), your [saved devices](#saved-devices),
   and **[Pick games...](#picking-the-games-for-a-device)** for what goes on it,
   database refresh, temporary folder, and the folder holding your game sets.
+  The Python window also has **Keep unpacked sets** and **Work on at once**
+  there (see [Faster builds](#faster-builds-python-only)).
 - **Missing**: your acquired-games folder, **Add acquired games now** (a quick
   run that only adds them), progress per system since your first list, and
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
@@ -1239,7 +1242,8 @@ seconds instead of minutes.
   after the archive plus a short code from its full path (`GG-1a2b3c`), so two
   archives with the same name never share a folder. A run removes only the
   folders it unpacked itself, so two runs at once don't get in each other's way. A dry run leaves them there, so the
-  next run skips unpacking. Each unpacked folder's `.done` file records the
+  next run skips unpacking; a build or add removes them, unless you keep them
+  ([Keep unpacked sets](#faster-builds-python-only), Python only). Each unpacked folder's `.done` file records the
   archive's size, date and file count; if any of those no longer match (a new
   archive, files gone), the archive is unpacked again.
 
@@ -1282,6 +1286,51 @@ What it means:
   unpacked folders mean a second dry run takes seconds.
 - Building the collection on the SD card itself (the target) is fine: it
   writes each game once, and only new games on later runs.
+
+## Faster builds (Python only)
+
+The Python version reads and zips several games at once, and can keep unpacked
+sets for the next build. **The PowerShell scripts don't have these speed-ups
+yet**: they still do one thing at a time. We may bring some of them to
+PowerShell later, but for now they're a Python-only feature.
+
+Measured on 2026-12-24: a full build (`--mode copy --drop-all`) of 17
+cartridge systems, 6 disc systems and arcade, from a fresh workspace and with
+no fingerprints saved, on a 20-processor PC with sets, workspace and target on
+an NVMe SSD. Each version built exactly the same files.
+
+| Build | Before (one at a time) | Now (automatic) | Rebuild, unpacked sets kept |
+|---|---|---|---|
+| 17 cartridge systems | 25.4 min | 9.9 min | 2.3 min |
+| 6 disc systems | 25.2 min | 11.4 min | 10.3 min |
+| Arcade | 10.5 min | 5.7 min | 1.1 min |
+| **Total** | **61 min** | **27 min** | **14 min** |
+
+Where the time went before: zipping finished games (a third), unpacking `.7z`
+and `.rar` sets (a quarter), and opening files, which a virus scanner checks
+one by one (a fifth). Now:
+
+- **Several at once.** Cartridge games are identified and zipped up to 8 at a
+  time (Nintendo DS 4, as each is read whole), arcade sets the same, and disc
+  games are unpacked and zipped 4 at a time (each needs room for a whole disc
+  while it's made). Each zip is still made on its own, so the files are the
+  same as one at a time. **Work on at once** on the window's Steps tab, or
+  `--threads` with any command (`ROM_THREADS` in the environment), changes it:
+  - **Automatic** (`auto`, the default): as above, never more than your
+    processors minus one, so the computer stays usable.
+  - A number (1, 2, 4, 8, ...): that many for everything, disc games included.
+    `1` does one thing at a time, as before.
+  - **As many as possible** (`max`): one per processor. Disc games stay at 4.
+- **Keep unpacked sets.** A build or add normally removes the sets it unpacked,
+  so the next build unpacks them again. Tick **Keep unpacked sets** on the
+  window's Steps tab (or `--keep-unpacked` with `clean-roms` and `update`;
+  `ROM_KEEP_UNPACKED=1` in the environment) to keep them in the temporary
+  folder. Later builds skip unpacking: the rebuild column above. They take as
+  much space as your sets unpacked (55 GB for the sets measured here); delete
+  the temporary folder whenever you want the space back. Arcade sets are always
+  kept, as before.
+- Disc games gain least: Saturn alone is 7 of the 11 minutes, as its games are
+  unpacked from `.rar` and zipped again, each taking a while on its own.
 
 ## Versions
 

@@ -1,8 +1,10 @@
 """romtools <command> [options]   (python -m romtools, or ./romtools.py; 'romtools gui' opens the window)"""
 
 import argparse
+import os
 import sys
 
+from . import common as C
 from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
                hacks, import_links, remove_collection, sort_sources, top_games, update)
 
@@ -18,6 +20,10 @@ def build_parser():
     sub = p.add_subparsers(dest='command', metavar='<command>')
     for m in COMMANDS:
         m.add_parser(sub)
+    for sp in sub.choices.values():
+        sp.add_argument('--threads', type=C.threads_arg, metavar='N|max|auto',
+                        help='How many things to work on at once (zipping, reading files): a number, max (one per '
+                             'processor; disc games stay at 4) or auto (the default: up to 8). Also ROM_THREADS.')
     return p
 
 
@@ -27,6 +33,11 @@ def main(argv=None):
     if not a.command:
         p.print_help()
         return 0
+    if getattr(a, 'threads', None):
+        if a.threads == 'auto':
+            os.environ.pop('ROM_THREADS', None)
+        else:
+            os.environ['ROM_THREADS'] = a.threads   # the steps a command starts use it too
     try:
         return a.func(a) or 0
     except KeyboardInterrupt:
