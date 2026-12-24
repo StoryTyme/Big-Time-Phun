@@ -185,6 +185,7 @@ def add_parser(sub):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
     C.add_keep_args(p)
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    p.add_argument('--fast-zip', action='store_true', help='Zip disc games faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger.')
     p.add_argument('--keep-unpacked', action='store_true', help='Keep unpacked sets in the workspace after building, so the next build skips unpacking them (uses disk space).')
     p.add_argument('--delete-left-out', action='store_true', help='Also delete games in the collection that the rules now leave out (exclusions, '
                    'categories, a better version found); a game replaced by a better version gets it. With --plan: list them.')
@@ -196,6 +197,9 @@ def add_parser(sub):
 def run(a):
     # For this run and every step it starts (the steps read these)
     C.require_target(a.target)   # stops when none is chosen; sets ROM_TARGET for the steps
+    if a.fast_zip:
+        os.environ['ROM_FAST_DISC_ZIP'] = '1'
+        C.FAST_DISC_ZIP = True
     if a.keep_unpacked:
         os.environ['ROM_KEEP_UNPACKED'] = '1'
         C.KEEP_UNPACKED = True

@@ -1931,7 +1931,7 @@ def place_disc(group, replace):
         old = base['NoIntro']
         if os.path.exists(tmp):
             os.remove(tmp)
-        with zipfile.ZipFile(base['Path']) as zin, zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as zout:
+        with zipfile.ZipFile(base['Path']) as zin, zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=C.disc_zip_level()) as zout:
             for i, zi in enumerate(zin.infolist()):
                 if zi.is_dir():
                     continue

@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.10.0 (2026-12-24)
+
+- Disc games build faster (Python): as many at once as fit in 16 GB of temporary space (or half the
+  free space, if less) instead of 4, biggest games first. PlayStation 2 DVDs still go a few at a
+  time; Saturn, PlayStation and Dreamcast discs many more. The zips are the same as before. The six
+  disc systems measured went from 11.4 to 6.0 minutes (Saturn 7.5 to 3.2).
+- **Faster disc zips** (the window's Rules tab, `--fast-zip` with `clean-discs` and `update`,
+  `ROM_FAST_DISC_ZIP=1`): disc zips at level 1 instead of 5. Measured: disc builds about 15% quicker
+  (6.0 to 5.0 minutes), zips about 13% bigger (33.4 to 37.7 GB). Off unless you tick it. The games
+  inside are the same.
+
 ## 1.9.0 (2026-12-24)
 
 - Faster builds in the Python version (the PowerShell scripts are unchanged for now; they may get the

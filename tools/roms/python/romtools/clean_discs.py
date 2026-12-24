@@ -515,8 +515,10 @@ class Run:
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
         if self.mode == 'add':
             say(f'  adding {len(todo)} not in the folder yet')
-        # a few games at a time (each unpacks to its own folder and zips on its own: the zips are the same as one
-        # at a time; four at most, as each needs a disc's worth of space while it is made)
+        # several games at a time, biggest first (each unpacks to its own folder and zips on its own: the zips are the
+        # same as one at a time), as many as fit in the space budget (see run_in_space)
+        sizes = {name: self.space_of(grp) for name, grp in todo}
+        todo.sort(key=lambda t: -sizes[t[0]])
         started = [0]
         lock = threading.Lock()
 
@@ -541,7 +543,7 @@ class Run:
                 return name, discs, ex
             return name, discs, None
 
-        for name, discs, ex in C.pmap(build, todo, C.workers(heavy=True)):
+        for name, discs, ex in run_in_space(build, todo, [sizes[n] for n, _ in todo], C.workers(), self.space_budget()):
             if ex:
                 warn(f'  {name}: {ex}')
                 outs = {c['Output'] for c in discs}
@@ -621,6 +623,33 @@ class Run:
             f.write(text)
         return name
 
+    def space_of(self, grp):
+        """About how much temporary space building one game takes: an archive's contents twice (unpacked, then
+        renamed into the zip's folder), loose discs once; a .chd/.cso is only copied."""
+        total = 0
+        for c in grp:
+            u = c['Unit']
+            try:
+                if u['Kind'] == 'archive':
+                    listed = sum(s for _, s, _ in self.archive_list(u['Path']))
+                    total += 2 * (listed or 2 * os.path.getsize(u['Path']))
+                elif u['Kind'] != 'chd':
+                    total += sum(os.path.getsize(f) for f in u['Files'])
+            except OSError:
+                pass
+        return total
+
+    def space_budget(self):
+        """Temporary space the games being built may take together: 16 GB, or half the free space if less."""
+        where = self.staging
+        while where and not os.path.isdir(where):
+            where = os.path.dirname(where)
+        try:
+            free = shutil.disk_usage(where or '.').free
+        except OSError:
+            free = SPACE_BUDGET * 2
+        return max(1, min(SPACE_BUDGET, free // 2))
+
     def game_zip(self, zip_path, discs):
         """One zip with all of a game's discs (and an .m3u when there are several), checked before it is kept."""
         work = os.path.join(self.staging, uuid.uuid4().hex[:8])
@@ -634,7 +663,7 @@ class Run:
             part = zip_path + '.part'
             if os.path.exists(part):
                 os.remove(part)
-            with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+            with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, compresslevel=C.disc_zip_level()) as z:
                 for n in sorted(os.listdir(pack)):
                     z.write(os.path.join(pack, n), n)
             with zipfile.ZipFile(part) as z:
@@ -649,6 +678,36 @@ class Run:
             shutil.rmtree(work, ignore_errors=True)
 
 
+SPACE_BUDGET = 16 * 1024 ** 3
+
+
+def run_in_space(fn, items, sizes, n, budget):
+    """fn on each item, up to n at once, starting the next one that fits while the ones running take less than
+    budget together (one too big for it runs on its own). Results in the items' order."""
+    if n <= 1 or len(items) < 2:
+        return [fn(x) for x in items]
+    import concurrent.futures as cf
+    results, running, used = {}, {}, 0
+    waiting = list(range(len(items)))
+    with cf.ThreadPoolExecutor(n) as pool:
+        while waiting or running:
+            while waiting and len(running) < n:
+                i = next((i for i in waiting if used + sizes[i] <= budget), None)
+                if i is None:
+                    if running:
+                        break
+                    i = waiting[0]
+                waiting.remove(i)
+                used += sizes[i]
+                running[pool.submit(fn, items[i])] = i
+            done, _ = cf.wait(running, return_when=cf.FIRST_COMPLETED)
+            for f in done:
+                i = running.pop(f)
+                used -= sizes[i]
+                results[i] = f.result()
+    return [results[i] for i in range(len(items))]
+
+
 def add_parser(sub):
     p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD (dry run by default).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -657,6 +716,7 @@ def add_parser(sub):
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
+    p.add_argument('--fast-zip', action='store_true', help='Zip discs faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger. The window\'s Rules tab remembers this; ROM_FAST_DISC_ZIP=1 does the same.')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the collection that the rules now leave out. '
                    'With --mode plan: list them.')
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out preproduction discs.')
@@ -677,6 +737,8 @@ def run(a):
     C.apply_keep_options(a)
     C.apply_dat_options(a)
     C.apply_region_options(a)
+    if getattr(a, 'fast_zip', False):
+        C.FAST_DISC_ZIP = True
     r = Run(a)
     systems = [dict(s) for s in SYSTEMS]
     for s in systems:

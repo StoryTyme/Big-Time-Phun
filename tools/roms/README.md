@@ -1302,25 +1302,33 @@ an NVMe SSD. Each version built exactly the same files.
 | Build | Before (one at a time) | Now (automatic) | Rebuild, unpacked sets kept |
 |---|---|---|---|
 | 17 cartridge systems | 25.4 min | 9.9 min | 2.3 min |
-| 6 disc systems | 25.2 min | 11.4 min | 10.3 min |
+| 6 disc systems | 25.2 min | 6.0 min\*\* | 6.0 min\*\* |
 | Arcade | 10.5 min | 5.7 min | 1.1 min |
-| **Total** | **61 min** | **27 min** | **14 min** |
+| **Total** | **61 min** | **22 min** | **9 min** |
+
+\*\* Disc systems measured on their own after the space budget below (1.9.0,
+with 4 disc games at a time, took 11.4 minutes; 10.3 for the rebuild). Disc
+games are always unpacked one game at a time from their own archives, so
+keeping unpacked sets doesn't change them.
 
 Where the time went before: zipping finished games (a third), unpacking `.7z`
 and `.rar` sets (a quarter), and opening files, which a virus scanner checks
 one by one (a fifth). Now:
 
 - **Several at once.** Cartridge games are identified and zipped up to 8 at a
-  time (Nintendo DS 4, as each is read whole), arcade sets the same, and disc
-  games are unpacked and zipped 4 at a time (each needs room for a whole disc
-  while it's made). Each zip is still made on its own, so the files are the
+  time (Nintendo DS 4, as each is read whole), arcade sets the same. Disc games
+  are unpacked and zipped as many at a time as fit in **16 GB of temporary
+  space** (or half the free space on that drive, if less), biggest first: each
+  needs room for its whole disc while it's made, so that's many Saturn or
+  PlayStation games at once but only a few PlayStation 2 DVDs. Each zip is still made on its own, so the files are the
   same as one at a time. **Work on at once** on the window's Steps tab, or
   `--threads` with any command (`ROM_THREADS` in the environment), changes it:
   - **Automatic** (`auto`, the default): as above, never more than your
     processors minus one, so the computer stays usable.
-  - A number (1, 2, 4, 8, ...): that many for everything, disc games included.
-    `1` does one thing at a time, as before.
-  - **As many as possible** (`max`): one per processor. Disc games stay at 4.
+  - A number (1, 2, 4, 8, ...): that many for everything (disc games still
+    within the space budget). `1` does one thing at a time, as before.
+  - **As many as possible** (`max`): one per processor, disc games within the
+    space budget.
 - **Keep unpacked sets.** A build or add normally removes the sets it unpacked,
   so the next build unpacks them again. Tick **Keep unpacked sets** on the
   window's Steps tab (or `--keep-unpacked` with `clean-roms` and `update`;
@@ -1329,8 +1337,14 @@ one by one (a fifth). Now:
   much space as your sets unpacked (55 GB for the sets measured here); delete
   the temporary folder whenever you want the space back. Arcade sets are always
   kept, as before.
-- Disc games gain least: Saturn alone is 7 of the 11 minutes, as its games are
-  unpacked from `.rar` and zipped again, each taking a while on its own.
+- **Faster disc zips** (the window's Rules tab, `--fast-zip` with
+  `clean-discs` and `update`, `ROM_FAST_DISC_ZIP=1`; off unless ticked) zips
+  disc games with lighter compression. Measured on the same discs: 6.0 to 5.0
+  minutes, but the zips grew about 13% (33.4 to 37.7 GB). The games inside are
+  the same. Worth it only if time matters more to you than space.
+- Disc games are never converted: a game you have as `.chd` stays `.chd`, and
+  a full disc image stays a full disc image (they can differ, in CD audio for
+  one).
 
 ## Versions
 
