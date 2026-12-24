@@ -18,7 +18,7 @@
     Its sound samples go to the device's BIOS or system folder (mame2003-plus\samples). Zips are
     copied as they are, with their short names.
 
-    Onion   (Onion OS on the Miyoo Mini / Mini Plus)
+    Onion   (OnionOS)
             Roms\FC, Roms\SFC, Roms\GB, Roms\GBC, Roms\GBA, Roms\MD,
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
@@ -152,7 +152,7 @@
 
 .EXAMPLE
     .\Export-Roms.ps1 -Destination E:\ -Device Onion -Plan
-    See what would go onto the Miyoo Mini card in E:.
+    See what would go onto the OnionOS card in E:.
 
 .EXAMPLE
     .\Export-Roms.ps1 -Destination F:\ -Device Pocket -Only GB,GBC,GBA
@@ -163,9 +163,9 @@
     Everything into RetroArch on this PC, with playlists and box art.
 
 .EXAMPLE
-    .\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Miyoo Mini"
-    .\Export-Roms.ps1 -DeviceProfile "Miyoo Mini"
-    Save the Miyoo as a device, then export to it again later by name, with its own game picks.
+    .\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Handheld"
+    .\Export-Roms.ps1 -DeviceProfile "Handheld"
+    Save the handheld as a device, then export to it again later by name, with its own game picks.
 #>
 param(
     [string]$Destination,

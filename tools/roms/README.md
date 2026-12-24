@@ -277,7 +277,7 @@ your region order decides.
 | Option | What it does |
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
-| `-Device Onion` | Onion OS (Miyoo Mini / Mini Plus). Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
+| `-Device Onion` | OnionOS. Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
 | `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core) and `gg`, each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, Nintendo DS and 3DS, Commodore 64, arcade, PlayStation and cover art are skipped. Install the cores, the GBA core's `gba_bios.bin` (in `Assets\gba\common`) and the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both), yourself. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
@@ -327,7 +327,7 @@ too, or stay off until you tick them.
 
 #### Saved devices
 
-If you copy to more than one device (a Miyoo, a Pocket, RetroArch on a
+If you copy to more than one device (an OnionOS handheld, a Pocket, RetroArch on a
 phone...), save each one under a name. A saved device keeps its kind (Onion,
 Pocket, RetroArch... or a [Generic](#generic-export) layout), where it is,
 **No hacks**, **No cover art**, the RetroArch path and its own
@@ -341,16 +341,16 @@ Pocket, RetroArch... or a [Generic](#generic-export) layout), where it is,
 - **On the command line**:
 
 ```powershell
-.\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Miyoo Mini"   # export, and save the device
-.\Export-Roms.ps1 -DeviceProfile "Miyoo Mini"                                     # later: the same, by name
+.\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Handheld"   # export, and save the device
+.\Export-Roms.ps1 -DeviceProfile "Handheld"                                     # later: the same, by name
 .\Export-Roms.ps1 -ListDevices
-.\Update-Collection.ps1 -DropAll -DeviceProfile "Miyoo Mini"                      # a full run that ends with it
+.\Update-Collection.ps1 -DropAll -DeviceProfile "Handheld"                      # a full run that ends with it
 ```
 ```sh
-py romtools.py export --destination E:\ --device Onion --no-art --save-device "Miyoo Mini"
-py romtools.py export --device-profile "Miyoo Mini"
+py romtools.py export --destination E:\ --device Onion --no-art --save-device "Handheld"
+py romtools.py export --device-profile "Handheld"
 py romtools.py export --list-devices
-py romtools.py update --drop-all --device-profile "Miyoo Mini"
+py romtools.py update --drop-all --device-profile "Handheld"
 ```
 
   Options given with `-DeviceProfile` win over what is saved, for that run

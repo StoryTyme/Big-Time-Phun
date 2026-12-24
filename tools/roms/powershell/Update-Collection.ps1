@@ -103,7 +103,7 @@
     Needs -Device.
 
 .PARAMETER Device
-    The device for -ExportTo: Onion (Onion OS on Miyoo Mini), Pocket (Analogue
+    The device for -ExportTo: Onion (OnionOS), Pocket (Analogue
     Pocket), RetroArch (its folder: games, playlists and box art), RetroPie,
     Batocera, or Generic (fits the folders already there; asks the first time,
     see -ProfileName and -NoPrompt). See Get-Help .\Export-Roms.ps1.
@@ -270,7 +270,7 @@
 
 .EXAMPLE
     .\Update-Collection.ps1 -DropAll -NoHomebrew -ExportTo E:\ -Device Onion
-    Update everything and copy it to the Miyoo Mini's SD card in E:\.
+    Update everything and copy it to the OnionOS SD card in E:\.
 
 .EXAMPLE
     .\Update-Collection.ps1 -DropAll -Scan "E:\Old ROM dump" -Target "E:\Collection"

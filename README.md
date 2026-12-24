@@ -34,7 +34,7 @@ flowchart LR
     A["🗂️ Your ROM sets<br/>(zips, 7z, rar, folders)"] --> B["🔍 Identify every file<br/>No-Intro · Redump · MAME"]
     B --> C["🏆 Keep the best version<br/>USA › Japan › Europe"]
     C --> D["✨ Curated collection<br/>clean names + box art"]
-    D --> E["🕹️ Your device<br/>Miyoo · Pocket · RetroArch…"]
+    D --> E["🕹️ Your device<br/>OnionOS · Pocket · RetroArch…"]
 ```
 
 - 🔍 **Knows what every file really is**, by checksum against the No-Intro, Redump and MAME databases, even when it's badly named, headered, byte-swapped, trimmed or inside an archive.
@@ -43,7 +43,7 @@ flowchart LR
 - 🧹 **Your rules**: leave out sports, board, quiz, racing, educational or light-gun games, unlicensed carts, bootleg multicarts, prototypes… or keep them all. An exceptions list keeps your favourites whatever the rules say.
 - 📋 **Missing-games lists** for every system, showing which released games you don't have yet, and **box art** for everything you do.
 - 🩹 **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
-- 🕹️ **One-click export** to OnionOS (Miyoo Mini), Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses.
+- 🕹️ **One-click export** to OnionOS, Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses.
 - 🏅 **Top games** *(experimental)*: build a separate "best of" collection of the top 25 to 500 games per system, from community and critic ratings (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
 - 🛡️ **Safe by design**: your original files are never changed, and **Plan** shows exactly what would happen before anything does.
 

@@ -366,7 +366,7 @@ $chkExport = Add-Check $pgSteps 'Export to:' 24 158 ([bool](Get-Setting 'Export'
 $NotSaved = '(not saved)'
 $cmbSaved = New-Object Windows.Forms.ComboBox; $cmbSaved.DropDownStyle = 'DropDownList'
 $cmbSaved.Location = New-Object Drawing.Point(116, 158); $cmbSaved.Size = New-Object Drawing.Size(200, 23); $pgSteps.Controls.Add($cmbSaved)
-$tips.SetToolTip($cmbSaved, 'Your saved devices (a Miyoo, a Pocket, RetroArch on a phone...): picking one fills in its kind, place and settings. Each has its own game picks (Pick games...).')
+$tips.SetToolTip($cmbSaved, 'Your saved devices (an OnionOS handheld, a Pocket, RetroArch on a phone...): picking one fills in its kind, place and settings. Each has its own game picks (Pick games...).')
 $btnSaveDev = Add-Button $pgSteps 'Save as...' 322 156 112
 $tips.SetToolTip($btnSaveDev, 'Save the kind, place, hacks and cover art settings below as a device, under a name.')
 $btnDelDev = Add-Button $pgSteps 'Delete' 440 156
@@ -385,7 +385,7 @@ function Update-Devices {
     $cmbDevice.SelectedItem = if ($names -contains $keep) { $keep } elseif ($keep -like 'Generic*') { 'Generic' } else { 'Onion' }
 }
 Update-Devices
-$tips.SetToolTip($cmbDevice, 'Onion: Onion OS on Miyoo Mini (Roms\FC, SFC, GB, GBC, GBA, MD, THIRTYTWOX, PCE, SGFX, PS). Pocket: Analogue Pocket (Assets\<core>\common). Generic: any other card or front end: fits the folders already there, shows you the plan first and saves it as a profile (listed here as Generic: <name>).')
+$tips.SetToolTip($cmbDevice, 'Onion: OnionOS (Roms\FC, SFC, GB, GBC, GBA, MD, THIRTYTWOX, PCE, SGFX, PS). Pocket: Analogue Pocket (Assets\<core>\common). Generic: any other card or front end: fits the folders already there, shows you the plan first and saves it as a profile (listed here as Generic: <name>).')
 $txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(262, 186); $txtExport.Size = New-Object Drawing.Size(172, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgSteps.Controls.Add($txtExport)
 $btnExport = Add-Button $pgSteps 'Browse...' 440 184
 $chkNoHacks = Add-Check $pgSteps 'No hacks' 44 214 ([bool](Get-Setting 'NoHacks' $false)) 'Leave out the Hacks folders (-NoHacks).' 100
@@ -1935,7 +1935,7 @@ $cmbSaved.Add_SelectedIndexChanged({
 $btnSaveDev.Add_Click({
     if (-not $txtExport.Text.Trim()) { [void][Windows.Forms.MessageBox]::Show('Choose where this device is first (the drive or folder beside Kind, place).', 'Save device', 'OK', 'Warning'); return }
     $cur = Get-DeviceProfileName
-    $name = Read-TextBox 'Save device' 'A name for this device (for example "Miyoo Mini" or "Phone"). It keeps its kind, place, hacks and cover art settings, and its own game picks (Pick games...).' $(if ($cur) { $cur } else { '' })
+    $name = Read-TextBox 'Save device' 'A name for this device (for example "Handheld" or "Phone"). It keeps its kind, place, hacks and cover art settings, and its own game picks (Pick games...).' $(if ($cur) { $cur } else { '' })
     if (-not $name) { return }
     $old = Get-Device $name
     $fields = Get-DeviceFields $name

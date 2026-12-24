@@ -768,7 +768,7 @@ class App:
         if not self.export_to.get().strip():
             self.message('Choose where this device is first (the drive or folder beside Kind, place).', 'Save device', 'warning')
             return
-        name = self.ask_text('Save device', 'A name for this device (for example "Miyoo Mini" or "Phone"). It keeps its kind, place, '
+        name = self.ask_text('Save device', 'A name for this device (for example "Handheld" or "Phone"). It keeps its kind, place, '
                              'hacks and cover art settings, and its own game picks (Pick games...).', self.device_profile() or '')
         if not name:
             return

@@ -1,7 +1,7 @@
 """export: copies the collection to a handheld's SD card, or a RetroArch / RetroPie / Batocera
 folder, in the layout it expects (the Python port of Export-Roms.ps1).
 
-  Onion  (Miyoo Mini, OnionOS): zipped ROMs to Roms/<system>, box art to Roms/<system>/Imgs,
+  Onion  (OnionOS): zipped ROMs to Roms/<system>, box art to Roms/<system>/Imgs,
          PlayStation as .chd (with chdman) or .cue/.bin folders
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
          PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
@@ -270,7 +270,7 @@ def profile_for(name=None, dest=None):
 
 
 # ------------------------------------------------------------------ saved devices
-# tools/roms/devices.json: one entry per device you copy to (a Miyoo, a Pocket, RetroArch on a phone...): its kind,
+# tools/roms/devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
 DEVICES_FILE = os.path.join(C.TOOLS_DIR, 'devices.json')
 DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt']

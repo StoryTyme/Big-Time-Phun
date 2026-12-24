@@ -997,7 +997,7 @@ function Test-ExportPicked ($Picks, [string]$Rel) {
 }
 
 # ------------------------------------------------------------------ saved devices
-# tools\roms\devices.json: one entry per device you copy to (a Miyoo, a Pocket, RetroArch on a phone...): its kind,
+# tools\roms\devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own (Get-PicksFile). Shared with the Python version.
 $DevicesFile = Join-Path $ToolsRoot 'devices.json'
 $DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt'

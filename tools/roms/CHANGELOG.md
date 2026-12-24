@@ -7,6 +7,11 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.11.1 (2026-12-24)
+
+- Docs, help and the window call the Onion device kind OnionOS, not "Miyoo Mini": OnionOS runs on
+  more than one handheld. Examples name a saved device "Handheld".
+
 ## 1.11.0 (2026-12-24)
 
 - Top games: three more sources vouch for games rated by too few people (they are ranked anyway when
