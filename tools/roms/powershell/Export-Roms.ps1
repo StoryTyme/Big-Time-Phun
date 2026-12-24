@@ -583,7 +583,7 @@ function Test-ArcadeBios ([string]$Path) {
 }
 function ConvertTo-XmlText ([string]$Text) { return $Text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;') }
 # Onion's miyoogamelist.xml for an arcade folder: full names for our sets; other entries already there are kept
-function Write-MiyooGamelist ([string]$Dir, $Jobs) {
+function Write-OnionGamelist ([string]$Dir, $Jobs) {
     $path = Join-Path $Dir 'miyoogamelist.xml'
     $ours = [ordered]@{}
     foreach ($j in $Jobs) {
@@ -873,7 +873,7 @@ if ($Device -eq 'RetroArch') {
 if ($Device -eq 'Onion') {
     foreach ($sys in @($Layout | Where-Object { $_.Arcade })) {
         $g = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -eq 'copy' -and (Test-Path -LiteralPath $_.To) })
-        if ($g.Count) { Write-MiyooGamelist (Split-Path $g[0].To -Parent) $g }
+        if ($g.Count) { Write-OnionGamelist (Split-Path $g[0].To -Parent) $g }
     }
 }
 if (@($Layout | Where-Object { $_.Arcade }).Count -and @($jobs | Where-Object { $_.System -eq 'MAME' }).Count) {

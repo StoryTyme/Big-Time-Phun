@@ -510,7 +510,7 @@ def label_of(s, path, titles):
     return titles.get(base.lower(), (base, ''))[0] if s.get('Arcade') else base
 
 
-def write_miyoo_gamelist(folder, jobs, titles):
+def write_onion_gamelist(folder, jobs, titles):
     """Onion's miyoogamelist.xml for an arcade folder: full names for our sets; other entries already there are kept."""
     from xml.sax.saxutils import escape
     path = os.path.join(folder, 'miyoogamelist.xml')
@@ -816,7 +816,7 @@ def run(a):
             if s.get('Arcade'):
                 g = [j for j in jobs if j['System'] == s['Name'] and j['Kind'] == 'copy' and os.path.exists(j['To'])]
                 if g:
-                    write_miyoo_gamelist(os.path.dirname(g[0]['To']), g, titles)
+                    write_onion_gamelist(os.path.dirname(g[0]['To']), g, titles)
     if any(s.get('Arcade') for s in layout) and any(j['System'] == 'MAME' for j in jobs):
         if a.device == 'Batocera':
             say('  Batocera: its "mame" system starts current MAME by default. Set MAME 2003-Plus for it once: '
