@@ -539,6 +539,10 @@ class App:
                 self.lst_src.insert('end', s)
         self.button(pg, 'Add folder...', 436, 48, command=self.on_add_source)
         self.button(pg, 'Remove', 436, 80, command=lambda: self.lst_src.curselection() and self.lst_src.delete(self.lst_src.curselection()[0]))
+        self.btn_reconnect = self.button(pg, 'Reconnect', 436, 112, 90, 22, command=self.on_reconnect)
+        Tooltip(self.btn_reconnect, 'A folder sorted before, now somewhere else (another drive) or with a fresh copy of these tools?\n'
+                                    'Records its _rom-workspace again in seconds, without sorting it again (sort-sources --reconnect).\n'
+                                    'Uses the folder picked in the list, else asks for one.')
         self.label(pg, 'Target (the finished collection)', 8, 142, bold=True)
         self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 162, 420)   # no default drive: empty until chosen
         self.target.trace_add('write', lambda *_: self.update_target_status())
@@ -1757,6 +1761,22 @@ class App:
         f = self.pick_folder('A folder of games to scan (any systems, any layout)')
         if f and os.path.normpath(f) not in self.lst_src.get(0, 'end'):
             self.lst_src.insert('end', os.path.normpath(f))
+
+    def on_reconnect(self):
+        if self.busy:
+            return
+        sel = self.lst_src.curselection()
+        items = list(self.lst_src.get(0, 'end'))
+        f = items[sel[0]] if sel else (items[0] if len(items) == 1 else
+                                       self.pick_folder('The folder you sorted before (the one holding _rom-workspace)'))
+        if not f:
+            return
+        f = os.path.normpath(f)
+        if not os.path.isdir(os.path.join(f, '_rom-workspace')):
+            self.message(f'{f} has no _rom-workspace folder, so there is nothing to reconnect.\n'
+                         'Add it to Sources to scan and press Run to sort it.', 'Reconnect')
+            return
+        self.start(['sort-sources', '--path', f, '--reconnect'], 'Reconnect')
 
     def on_keep_file(self):
         if os.path.exists(C.O.keep_title_file):

@@ -912,7 +912,7 @@ function Get-ExtraSources ([string]$System) {
         $k = "$($e.System) $($e.Where)"
         if (-not $script:MissingSourcesWarned.ContainsKey($k)) {
             $script:MissingSourcesWarned[$k] = $true
-            Write-Warning "$($e.System) source not found, skipped: $($e.Where) (moved, renamed, or on a drive that is not plugged in? Correct or remove it in $SourcesFile)"
+            Write-Warning "$($e.System) source not found, skipped: $($e.Where) (on a drive that is not plugged in? Moved your sets? .\Sort-Sources.ps1 -Path `"<their new folder>`" -Reconnect; else correct or remove it in $SourcesFile)"
         }
     }
     return $out

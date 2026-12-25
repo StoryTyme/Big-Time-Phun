@@ -7,6 +7,19 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.13.0 (2026-12-25)
+
+- Sorted folders (`_rom-workspace`) explain themselves: each sort writes a `_READ ME.txt` (what the
+  folder is, why it is worth keeping, how to record it again) and `_sources.txt` (a copy of its
+  lines of your sources file), and ends by saying where the sources file is and why the workspace
+  matters.
+- New `sort-sources --reconnect` (`Sort-Sources.ps1 -Reconnect`; **Reconnect** next to *Sources to
+  scan*): records a folder sorted before, in seconds and without sorting it again, after moving it to
+  another drive or setting up a fresh copy of the tools. Entries that pointed to the folder's old
+  place are moved to the new one. The warning about a source folder not found suggests it.
+- PowerShell: Sort-Sources could fail at the very end, when recording the sorted folders ("Argument
+  types do not match", a PowerShell 5.1 quirk with lists).
+
 ## 1.12.0 (2026-12-25)
 
 - Every run keeps a log in `tools/roms/logs` (the newest 30 runs): everything it showed, with the

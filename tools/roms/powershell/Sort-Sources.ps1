@@ -54,6 +54,12 @@
     Remove this folder's workspace entries from your sources file (the
     workspace itself is left; delete it yourself, or use Remove-Collection.ps1).
 
+.PARAMETER Reconnect
+    Record a workspace sorted before, without sorting anything (seconds): after
+    moving it to another drive or folder, or with a fresh copy of these tools.
+    Its system folders go in your sources file, and entries that point to the
+    old place of this folder are moved to the new one.
+
 .PARAMETER DatPath
     Where the game databases are kept (remembered for every script).
 
@@ -82,6 +88,11 @@
     .\Sort-Sources.ps1 -Path "E:\Old ROM dump" -Forget
     Stop using that folder as a source.
 
+.EXAMPLE
+    .\Sort-Sources.ps1 -Path "F:\ROM dump" -Reconnect
+    The folder (and its workspace) moved from another drive: record it again
+    where it is now, without sorting it again.
+
 .NOTES
     Needs 7-Zip (C:\Program Files\7-Zip) for archives. Run in Windows
     PowerShell (powershell.exe). The sources file is personal (in .gitignore);
@@ -91,7 +102,7 @@ param(
     [Parameter(Mandatory)][string[]]$Path,
     [string]$Workspace,
     [string[]]$Only = @(),
-    [switch]$Plan, [switch]$Forget,
+    [switch]$Plan, [switch]$Forget, [switch]$Reconnect,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -138,6 +149,87 @@ $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|e
 $DiscExt = '^\.(cue|gdi|iso|chd|cso)$'
 # Folders and archives of non-games in GoodTools sets: skipped
 $SkipNames = '(?i)^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$'
+
+# ------------------------------------------------------------------ notes in the workspace, -Reconnect
+function Get-KeepNote {
+    "`nKeep $Workspace`: it is your sorted games, including the ones unpacked from multi-game packs, so making it again " +
+    "means sorting everything again. Your sources file ($SourcesFile) tells the builds where it is. " +
+    "Moved it, or installed a fresh copy of these tools? Run: .\Sort-Sources.ps1 -Path `"$($roots[0])`" -Reconnect " +
+    "(seconds, nothing is sorted again)."
+}
+# _READ ME.txt and _sources.txt in the workspace: what it is, and its lines of the sources file
+function Write-WorkspaceNotes {
+    $mine = @(Get-SourceList | Where-Object { $_.Where.StartsWith($Workspace + '\', [StringComparison]::OrdinalIgnoreCase) })
+    $readme = @(
+        "This folder was made by Kid-Boffo's ROM Utilities (sort-sources, or `"Sources to scan`" in the window).", '',
+        "What it is: your games from $($roots[0]), sorted into one folder per system. Most files are hard links to your",
+        'own files (on NTFS they take no extra space); games unpacked from multi-game packs are real files kept here.', '',
+        'Why keep it: the builds read your games from here. Making it again means sorting (and unpacking) everything',
+        'again, which for big packs can take hours. It is safe to back up or move with the folder above it.', '',
+        "How the builds find it: through your sources file, $SourcesFile",
+        "(_sources.txt here is a copy of this folder's lines in it).", '',
+        'Moved it to another drive or folder, or installed a fresh copy of the tools? Record it again in seconds,',
+        'without sorting anything:',
+        '    romtools sort-sources --path "<the folder above this one>" --reconnect',
+        '    (PowerShell: .\Sort-Sources.ps1 -Path "<the folder above this one>" -Reconnect;',
+        '     in the window: Reconnect, next to Sources to scan)', '',
+        'Want the space back? romtools sort-sources --path "<the folder above this one>" --forget, then delete',
+        'this folder. Your own files above it are never touched.')
+    $src = @("# This workspace's lines of your sources file (a copy; the builds read $SourcesFile).",
+             '# --reconnect writes them again from the folders here, wherever this folder now is.') + @($mine | ForEach-Object { "$($_.System) $($_.Where)" })
+    $enc = New-Object Text.UTF8Encoding($false)
+    try {
+        [IO.File]::WriteAllText((Join-Path $Workspace '_READ ME.txt'), (($readme -join "`r`n") + "`r`n"), $enc)
+        [IO.File]::WriteAllText((Join-Path $Workspace '_sources.txt'), (($src -join "`r`n") + "`r`n"), $enc)
+    } catch { Write-Warning "Could not write the notes in $Workspace`: $($_.Exception.Message)" }
+}
+# Where a recorded folder that isn't there any more would be if its sets folder moved to $Root: the part after the
+# folder named like $Root's, put under $Root (C:\old\ROM dump\SNES -> F:\ROM dump\SNES)
+function Get-MovedTo ([string]$Old, [string]$Root) {
+    $parts = @($Old -split '[\\/]+')
+    $name = Split-Path $Root -Leaf
+    for ($i = $parts.Count - 2; $i -ge 0; $i--) {
+        if ($parts[$i] -ieq $name) {
+            $new = $Root
+            foreach ($x in $parts[($i + 1)..($parts.Count - 1)]) { $new = Join-Path $new $x }
+            if (Test-Path -LiteralPath $new) { return $new }
+        }
+    }
+    return $null
+}
+if ($Reconnect) {
+    if (-not (Test-Path -LiteralPath $Workspace -PathType Container)) { throw "No workspace at $Workspace`: nothing was sorted there yet. Sort it first (without -Reconnect)." }
+    $before = @(Get-SourceList)
+    $out = New-Object System.Collections.Generic.List[object]
+    $moved = 0; $added = 0
+    foreach ($e in $before) {
+        if (-not (Test-Path -LiteralPath $e.Where)) {
+            $new = $null
+            foreach ($r in $roots) { if (-not $new) { $new = Get-MovedTo $e.Where $r } }
+            $taken = @($before | Where-Object { $_.System -eq $e.System -and $_.Where -ieq $new }).Count + @($out | Where-Object { $_.System -eq $e.System -and $_.Where -ieq $new }).Count
+            if ($new -and -not $taken) {
+                Write-Host "  moved $($e.System): $($e.Where) -> $new"
+                $out.Add([pscustomobject]@{ System = $e.System; Where = $new }); $moved++; continue
+            }
+        }
+        $out.Add($e)
+    }
+    foreach ($name in $Sys.Keys) {
+        if ($Only.Count -and $Only -notcontains $name) { continue }
+        $dir = Join-Path $Workspace $Sys[$name].Folder
+        if ((Test-Path -LiteralPath $dir -PathType Container) -and -not @($out | Where-Object { $_.System -eq $name -and $_.Where -ieq $dir }).Count) {
+            $out.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  recorded as a $name source: $dir"; $added++
+        }
+    }
+    Set-SourceList $out.ToArray()
+    Write-WorkspaceNotes
+    Write-Host "`nReconnected $Workspace`: $added folder(s) recorded, $moved moved to their new place, nothing sorted again." -ForegroundColor Green
+    foreach ($e in @($out | Where-Object { -not (Test-Path -LiteralPath $_.Where) })) {
+        Write-Warning "$($e.System) source still not found: $($e.Where) (on a drive that is not plugged in? Else correct or remove it in $SourcesFile)"
+    }
+    Write-Host (Get-KeepNote)
+    return
+}
 
 # ------------------------------------------------------------------ -Forget
 if ($Forget) {
@@ -409,5 +501,7 @@ foreach ($name in @($placements | ForEach-Object { $_.System } | Sort-Object -Un
     $dir = Join-Path $Workspace $Sys[$name].Folder
     if (-not @($list | Where-Object { $_.System -eq $name -and $_.Where -eq $dir }).Count) { $list.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  recorded as a $name source: $dir" }
 }
-Set-SourceList @($list)
+Set-SourceList $list.ToArray()   # (not @($list): PowerShell 5.1 fails on a list of these)
+Write-WorkspaceNotes
 Write-Host "Next: .\Update-Collection.ps1 (with your usual switches) builds or updates those systems."
+Write-Host (Get-KeepNote)

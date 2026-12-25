@@ -670,6 +670,36 @@ GoodTools could not identify, mostly unlabelled hacks, translations and pirate
 carts) are kept only when No-Intro knows them by checksum.
 The recorded folders are in `sources.txt` (personal); `-Forget` removes them.
 
+**Keep the workspace.** It holds your sorted games, including every game
+unpacked from a multi-game pack, so making it again means sorting (and
+unpacking) everything again: hours, for big packs. On NTFS most of it is hard
+links that take no extra space, but moving it to another drive turns the links
+into copies. Each sort leaves a `_READ ME.txt` in it saying what it is, and a
+`_sources.txt` with a copy of its lines of your sources file.
+
+**Moved it, or set up a fresh copy of the tools?** Your sources file still
+points at the old place (or is gone), and the builds would quietly miss those
+games (they warn about each folder not found). Record the workspace again in
+seconds, without sorting anything:
+
+```powershell
+.\Sort-Sources.ps1 -Path "F:\ROM dump" -Reconnect
+```
+
+```sh
+py romtools.py sort-sources --path "F:\ROM dump" --reconnect
+```
+
+or pick the folder in *Sources to scan* and press **Reconnect**. It records the
+workspace's system folders, and moves any other entries that pointed to the old
+place of that folder (`C:\Downloads\ROM dump\Nintendo DS` becomes
+`F:\ROM dump\Nintendo DS` when that exists).
+
+**After the first sort, you don't need to keep the folder in *Sources to scan*.**
+Each run with it there sorts it again, which for big packs takes hours. Its
+workspace stays recorded, so the builds keep using it; add the folder back only
+when its contents change.
+
 ## Without internet
 
 **Top games (experimental)** still needs internet to build (cover art) and

@@ -1232,8 +1232,8 @@ def extra_sources(system):
             out.append(w)
         elif (s, w) not in _missing_warned:
             _missing_warned.add((s, w))
-            warn(f'{s} source not found, skipped: {w} (moved, renamed, or on a drive that is not plugged in? '
-                 f'Correct or remove it in {SOURCES_FILE})')
+            warn(f'{s} source not found, skipped: {w} (on a drive that is not plugged in? Moved your sets? '
+                 f'romtools sort-sources --path "<their new folder>" --reconnect; else correct or remove it in {SOURCES_FILE})')
     return out
 
 

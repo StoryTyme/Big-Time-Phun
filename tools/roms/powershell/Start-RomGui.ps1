@@ -293,6 +293,8 @@ foreach ($s in @(Get-Setting 'Sources' @())) { if ($s) { [void]$lstSrc.Items.Add
 $pgColl.Controls.Add($lstSrc)
 $btnAddSrc = Add-Button $pgColl 'Add folder...' 436 48
 $btnDelSrc = Add-Button $pgColl 'Remove' 436 80
+$btnReconnect = Add-Button $pgColl 'Reconnect' 436 112 90 22
+$tips.SetToolTip($btnReconnect, "A folder sorted before, now somewhere else (another drive) or with a fresh copy of these tools?`nRecords its _rom-workspace again in seconds, without sorting it again (Sort-Sources.ps1 -Reconnect).`nUses the folder picked in the list, else asks for one.")
 $tips.SetToolTip($lstSrc, 'Leave empty to use only the sources already set up (your ROM sets, your acquired folder and earlier scans).')
 
 Add-Label $pgColl 'Target (the finished collection)' 8 142 -Bold | Out-Null
@@ -1907,6 +1909,17 @@ $timer.Add_Tick({
 
 $btnAddSrc.Add_Click({ $f = Select-Folder 'A folder of games to scan (any systems, any layout)' ''; if ($f -and -not $lstSrc.Items.Contains($f)) { [void]$lstSrc.Items.Add($f) } })
 $btnDelSrc.Add_Click({ if ($lstSrc.SelectedIndex -ge 0) { $lstSrc.Items.RemoveAt($lstSrc.SelectedIndex) } })
+$btnReconnect.Add_Click({
+    if ($script:Busy) { return }
+    $f = if ($lstSrc.SelectedIndex -ge 0) { [string]$lstSrc.SelectedItem } elseif ($lstSrc.Items.Count -eq 1) { [string]$lstSrc.Items[0] }
+         else { Select-Folder 'The folder you sorted before (the one holding _rom-workspace)' '' }
+    if (-not $f) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path $f '_rom-workspace') -PathType Container)) {
+        [void][Windows.Forms.MessageBox]::Show("$f has no _rom-workspace folder, so there is nothing to reconnect.`nAdd it to Sources to scan and press Run to sort it.", 'Reconnect')
+        return
+    }
+    Start-Script 'Sort-Sources.ps1' @('-Path', $f, '-Reconnect') 'Reconnect'
+})
 $btnTarget.Add_Click({ $f = Select-Folder 'Where the finished collection goes' $txtTarget.Text; if ($f) { $txtTarget.Text = $f } })
 $txtTarget.Add_TextChanged({ Update-TargetStatus })
 $btnAll.Add_Click({ for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { $lstSys.SetItemChecked($i, $true) } })
