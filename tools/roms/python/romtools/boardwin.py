@@ -125,9 +125,10 @@ class BoardWindow:
             if not (d['Now'] and what == 'on'):
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
         new = ids - self.known if self.known is not None else set()
-        self.known = ids
+        first, self.known = self.known is None, ids
         l = self.list
-        end = l.yview()[1] >= 0.999
+        end = first or l.yview()[1] >= 0.999   # reading back: stay there; at the newest message: follow
+        top = l.index('@0,0')
         l.configure(state='normal')
         l.delete('1.0', 'end')
         for m in b.get('Messages') or []:
@@ -144,6 +145,8 @@ class BoardWindow:
         l.configure(state='disabled')
         if end or self.pending:
             l.see('end')
+        else:
+            l.yview(top)
         if new and self.w.focus_displayof() is None:
             self.unread += len(new)
             self.w.title(f'({self.unread}) {self.title}')

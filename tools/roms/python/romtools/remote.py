@@ -21,6 +21,14 @@
                       instead (or read from ROM_DELETE_PASSWORD); the host checks it and moves the games to its trash
   remote missing NAME   the games that server doesn't have: what your collection has and it lacks, and what its own
                       missing-games lists say. Written to a CSV file (server-missing in your own folder); --only as in push
+  remote pull NAME    fetch the games on that server your collection is missing, as this computer's own rules, regions and
+                      exceptions want them, and add them. --plan only lists them. --pick FILE: exactly the games in that
+                      file (System/Name.zip, one a line) whatever the rules say; they go on your exceptions
+  remote games NAME   every game on that server, with its genre and what your rules say of it, in a CSV file (server-games
+                      in your own folder)
+  remote connect NAME   stay connected to a ROM tools host (until Ctrl+C): which of your devices are there, and the message
+                      board they share; type a line to leave a message
+  remote message NAME --text "..."   leave one message on that board
   remote make-key     make an SSH key for your remotes (romtools_ed25519 in your .ssh folder; an existing one is kept)
                       and show how to add it to your server as an authorized key
   remote send-key NAME  add your key to a remote you log into with a password (its ~/.ssh/authorized_keys; an older

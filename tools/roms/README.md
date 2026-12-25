@@ -45,8 +45,8 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
-| `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already on the server", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Can run after every update. See [Your own servers (SFTP)](#your-own-servers-sftp). |
-| `Host-Collection.ps1` | `host` | Makes this computer the server for **your own** devices over SFTP: they read the collection and can't change it, and what they send waits in an arrivals folder. Off until you start it. See [Hosting your collection](#hosting-your-collection). |
+| `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already on the server", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Also pulls the games you are missing, lets you choose games from its full list, and connects to a host's message board. See [Your own servers (SFTP)](#your-own-servers-sftp). |
+| `Host-Collection.ps1` | `host` | Makes this computer the server for **your own** devices over SFTP: they read the collection and can't change it, and the games they send are added when it is missing them. Off until you start it. See [Hosting your collection](#hosting-your-collection). |
 | `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases (and top-games' LaunchBox ratings) shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
@@ -1045,7 +1045,8 @@ pick up where you left off.
 
 Keep a copy of your collection on **your own** server, NAS, other computer or
 handheld (any SFTP server: a Linux box or NAS, a handheld running an SSH
-server, Windows' own OpenSSH Server), and send it what's new after each run.
+server, Windows' own OpenSSH Server): send it what's new, and pull from it what
+this computer is missing.
 This is for your own copies only: the tools are not for sharing games with
 other people.
 
@@ -1084,8 +1085,7 @@ program. To prevent that, limit what the account may do on the server itself.
 
 **Logging in.**
 
-- **An SSH key (recommended)**: pushes can then run after every run without
-  asking. See [Making a key](#making-a-key) below.
+- **An SSH key (recommended)**: there is then no password to type. See [Making a key](#making-a-key) below.
 - **ssh-agent**: the keys your agent holds.
 - **A password**: asked once while the window is open, or at each command-line
   run (`ROM_SFTP_PASSWORD_<NAME>` or `ROM_SFTP_PASSWORD` for scripts). It is
@@ -1096,7 +1096,7 @@ program. To prevent that, limit what the account may do on the server itself.
 box) walks through it. **Make a key for me** (`remote make-key` /
 `Sync-Remote.ps1 MakeKey`) makes `romtools_ed25519` and `romtools_ed25519.pub`
 in your `.ssh` folder (an existing one is kept, never overwritten), with no
-passphrase so pushes can run unattended. The file without `.pub` is your
+passphrase, so nothing is asked when it logs in. The file without `.pub` is your
 private key: it stays on your computer. **Copy public key** puts the one line
 to add on the server on the clipboard. Then add it on the server, for the user
 you log in as:
@@ -1146,11 +1146,35 @@ ROM tools host has yet to add it), **In your sets** or **Get a copy first**. A s
 that another copy of these tools fills also has missing-games lists of its own, and
 those are included; for any other, you see what your collection has and it lacks.
 
-**After every run.** Tick **Push after every run (auto-push)** on a remote,
-or run updates with `--push NAME` / `-Push NAME`. At the end of a run, the
-systems it worked on are pushed (step 7). `--no-push` / `-NoPush` skips it for
-one run. Handhelds often have no checksum tools, so sizes and dates decide what
-changed, and nothing is run on the server.
+**What a server doesn't have is the full list**: your rules don't shorten it.
+
+**Pulling.** **Pull new games...** (`remote pull NAME` / `Sync-Remote.ps1 Pull NAME`)
+fetches the games on the server that your collection is missing, as **this computer's own**
+rules, regions and exceptions want them, and adds them like a build does: named, cleaned
+up and in the right system folder. It asks first; **No** only lists what it would fetch
+(`--plan` / `-Plan`).
+
+**Choosing games yourself.** **Choose games...** (`remote games NAME`, then `remote pull NAME
+--pick FILE` / `Sync-Remote.ps1 Games NAME` and `Pull NAME -Pick FILE`) shows everything the
+server has, whatever your rules say, with a search and filters for system, genre, type and
+what your rules think of each game. **Get ticked games** fetches those no matter what your
+rules say, and puts them on your exceptions (`keep-titles.txt`, as `=Title`: only the game with
+exactly that name), so later runs keep them.
+
+**Connecting.** **Connect** opens a window of its own that stays connected without pushing
+or pulling anything. On a [ROM tools host](#hosting-your-collection) it shows which of your
+devices are connected and a **message board** they all share, where you can leave a message
+for the server and your other devices. Put it wherever you like; closing it only
+disconnects. (`remote connect NAME`, and `remote message NAME --text "..."` to leave just
+one / `Sync-Remote.ps1 Connect NAME`, `Message NAME -Text "..."`.)
+
+**Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
+a run ends** on the Steps tab or in the connected window. After a run it asks **Proceed with
+auto push? Yes / No**, and sends nothing without a yes. On the command line, a remote saved
+with `--auto-push` / `-AutoPush` is offered the same way at the end of an update;
+`--push NAME` / `-Push NAME` pushes for that run without asking, and `--no-push` / `-NoPush`
+skips it. Handhelds often have no checksum tools, so sizes and dates decide what changed,
+and nothing is run on the server.
 
 ```powershell
 .\Sync-Remote.ps1 GetRclone
@@ -1158,6 +1182,8 @@ changed, and nothing is run on the server.
 .\Sync-Remote.ps1 Test nas                 # shows the key fingerprint; -Trust once you have checked it
 .\Sync-Remote.ps1 Push nas -Only NES,SNES -Plan
 .\Sync-Remote.ps1 Push nas -Mirror -Plan    # what a mirror would delete
+.\Sync-Remote.ps1 Pull nas -Plan            # what your collection is missing and your rules want
+.\Sync-Remote.ps1 Connect pc                # until Ctrl+C; type to leave a message
 .\Sync-Remote.ps1 List
 ```
 ```sh
@@ -1167,12 +1193,10 @@ py romtools.py remote test nas
 py romtools.py remote push nas --only NES,SNES --plan
 py romtools.py remote mirror-password
 py romtools.py remote push nas --mirror
+py romtools.py remote pull nas --plan
+py romtools.py remote connect pc
 py romtools.py update --push nas
 ```
-
-Coming later: pulling a collection (or a part of it, with your rules) from your
-own server to another computer or a handheld, and hosting your collection from
-the window.
 
 ## Hosting your collection
 
@@ -1186,10 +1210,25 @@ until you start it, goes on when you close the box, and stops when the main
 window closes. It needs rclone (**Get rclone** under **Your servers (SFTP)...**).
 If Windows asks whether rclone may use the network, allow private networks.
 
-**What devices can do.** They read the collection; they can't add to it, change
-it or overwrite it, and can't delete from it without the delete password. What they
-send goes to an arrivals folder of their own next to the collection
-(`Curated ROMs arrivals\Laptop`) and waits there.
+**What devices can do.** They read the collection; they can't change or overwrite anything
+in it, and can't delete from it without the delete password. What they send lands in an
+arrivals folder next to the collection first. The host then adds each game it is **missing**,
+the way a build would: checked, renamed, cleaned up and in the right system folder. A game it
+doesn't take is rejected, and the device is told why.
+
+**What to take from your devices** is up to the host: three ticks in the box
+(`host accept` / `Host-Collection.ps1 Accept`), followed at once by a running host.
+
+- **Only games of regions I ticked** (on): a game from a region that isn't ticked on the
+  host's Regions tab is rejected. Off takes any region.
+- **Reject a game I already have in another version or region** (on): with the USA Super
+  Mario Bros. 3 there, the Japanese one is turned away. Off keeps both, side by side.
+- **Apply my other rules too** (off): hacks, prototypes, genres and the rest of the Rules
+  tab. Off, those rules only shape the host's own builds.
+
+**Message board...** shows the devices that are connected now and the messages they and the
+host leave for each other. The last 500 are kept, so a device also sees what was
+written while it was away.
 
 **Who can log in.**
 
@@ -1237,6 +1276,8 @@ devices with a key get in that way.
 .\Host-Collection.ps1 DeletePassword       # only if devices may delete
 .\Host-Collection.ps1 AddKey Laptop -Key D:\laptop.pub
 .\Host-Collection.ps1 Revoke Laptop
+.\Host-Collection.ps1 Accept -OtherVersions On    # keep other versions too
+.\Host-Collection.ps1 Message -Text "New games are in"
 .\Sync-Remote.ps1 Add pc -HostName 192.168.1.20 -ToolsHost             # on the other device
 .\Sync-Remote.ps1 Pair pc
 ```
@@ -1247,6 +1288,8 @@ py romtools.py host password
 py romtools.py host delete-password
 py romtools.py host add-key Laptop laptop.pub
 py romtools.py host revoke Laptop
+py romtools.py host accept --other-versions on
+py romtools.py host message --text "New games are in"
 py romtools.py remote add pc --host 192.168.1.20 --tools-host
 py romtools.py remote pair pc
 ```

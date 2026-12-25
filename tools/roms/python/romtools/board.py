@@ -31,7 +31,7 @@ HERE = '.host'                              # (no device's folder can start with
 SEEN = os.path.join(HOST_DIR, 'seen')       # written by the login check: which device each folder belongs to
 MESSAGES = os.path.join(HOST_DIR, 'messages.json')
 BOARD, ME, BYE = 'board.json', 'me.json', 'bye.json'
-KEEP, MAX_TEXT = 200, 1000                  # messages kept; letters in one
+KEEP, MAX_TEXT = 500, 1000                  # messages kept; letters in one
 AWAY = 25                                   # seconds without a look before a device counts as gone
 LOOK = 4                                    # seconds between a device's looks
 # the host has yet to make the board, or is just writing it

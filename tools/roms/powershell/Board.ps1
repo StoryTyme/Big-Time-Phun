@@ -11,7 +11,7 @@ $BoardSeen = Join-Path $UserDir 'host\seen'         # written by the login check
 $BoardMessages = Join-Path $UserDir 'host\messages.json'
 $ConnectDir = Join-Path $UserDir 'connect'
 $BoardMe = [Net.Dns]::GetHostName()                  # as the Python version calls it
-$BoardKeep = 200; $BoardMaxText = 1000              # messages kept; letters in one
+$BoardKeep = 500; $BoardMaxText = 1000              # messages kept; letters in one
 $BoardAway = 25                                     # seconds without a look before a device counts as gone
 $BoardLook = 4                                      # seconds between a device's looks
 $BoardHereEvery = 8                                 # seconds between its notes that it is still here

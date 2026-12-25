@@ -18,16 +18,27 @@ changes that need you to redo something (renamed options, files in a new format)
   against deleting by accident from this computer; it doesn't protect the server. Log in with an SSH key
   (recommended), ssh-agent or a password (never saved, masked in logs). The server's key is checked
   on every connection, and a push stops if it changes (read with `ssh` when Windows' own `ssh-keyscan`
-  can't, as with the newest OpenSSH servers). Remotes can be pushed after every run
-  (auto-push, `--push NAME` / `-Push NAME`, `--no-push` / `-NoPush`).
+  can't, as with the newest OpenSSH servers). **Auto push** is off unless you
+  tick it while connected, and asks "Proceed with auto push?" after a run before it sends anything
+  (`--push NAME` / `-Push NAME` pushes for one run, `--no-push` / `-NoPush` skips it).
+- **Pull new games...** (`remote pull` / `Sync-Remote.ps1 Pull`): fetches what your collection is missing
+  from your server, as this computer's own rules and regions want it, and adds it like a build does.
+- **Choose games...** (`remote games`, `pull --pick` / `Games`, `Pull -Pick`): the full list of a server, with a
+  search and filters for system, genre, type and your rules. Ticked games are fetched whatever your rules
+  say and go on your exceptions (`=Title`: only the game with exactly that name).
+- **Connect** (`remote connect`, `remote message` / `Connect`, `Message`): a window of its own showing which of your
+  devices are connected to a host, and a message board they share. Closing it only disconnects.
 - **Host my collection...** on the Steps tab (`host` / `Host-Collection.ps1`): this computer as the
   server for your own devices, with nothing to set up on it but rclone. Off until you start it, and it
   stops when the window closes. Devices read the collection and can't change or overwrite
-  anything in it; what they send waits in an arrivals folder of their own next to the collection. They
-  log in with a key (from anywhere; **Revoke** takes it away and cuts the connection) or with the home
+  anything in it. A game they send is added when the collection is missing it, checked, renamed and
+  cleaned up like in a build; otherwise it is rejected and the device is told why. They log in with a key (from anywhere; **Revoke** takes it away and cuts the connection) or with the home
   password (on your own network only; only a salted hash is kept, and guessing is blocked). The window
   shows the address, the key fingerprint, who connected and what arrived. On the other device, add a
   remote and tick **It is a ROM tools host** (`--tools-host` / `-ToolsHost`).
+- **What to take from your devices** (`host accept` / `Host-Collection.ps1 Accept`): the host decides whether to
+  take only the regions it ticked (on), reject other versions of a game it has (on), and apply its other
+  rules too (off).
 - **Pair a device...** on the host, **Pair...** on the device (`host pair` and `remote pair NAME` /
   `Host-Collection.ps1 Pair` and `Sync-Remote.ps1 Pair NAME`): lets a device in with its key without copying
   it by hand. The host shows a one-time code for ten minutes; the device sends its public key with it, and the
