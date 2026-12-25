@@ -139,7 +139,7 @@ public class RomGuiRunner {
 }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$SettingsPath = Join-Path $ToolsRoot 'gui-settings.json'
+$SettingsPath = Get-UserFile 'gui-settings.json'
 $CoverPath = Join-Path $ToolsRoot 'assets\kc_1.jpg'
 # The version of these tools, in tools/roms/VERSION (the Python tools read the same file)
 function Get-VersionFile {
@@ -150,10 +150,11 @@ function Get-VersionFile {
 $script:ToolsVer = Get-VersionFile
 $ReleasesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/releases'
 $SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Genesis / Mega Drive / 32X'
-    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'
+    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'
+    A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'
     C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'
     ARCADE = 'Arcade (FBNeo / MAME)' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
@@ -201,7 +202,7 @@ $form.MaximizeBox = $false
 $cover = if (Test-Path -LiteralPath $CoverPath) { [Drawing.Image]::FromFile($CoverPath) } else { $null }
 $picWidth = if ($cover) { [int][Math]::Round(600 * $cover.Width / $cover.Height) } else { 396 }
 # the picture you picked for the window (not in git); it keeps Kid's poster space, so the menu never moves
-$CustomPicturePath = Join-Path $ToolsRoot 'custom-picture.png'
+$CustomPicturePath = Get-UserFile 'custom-picture.png'
 $script:customPicture = [bool](Get-Setting 'CustomPicture' $false)
 $form.ClientSize = New-Object Drawing.Size(($picWidth + 574), 600)
 $form.BackColor = [Drawing.Color]::FromArgb(24, 24, 32)
@@ -362,7 +363,9 @@ $chkBuild = Add-Check $pgSteps 'Build systems not built yet, add new games (Clea
 $chkHomebrew = Add-Check $pgSteps 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)' 24 54 ($savedSteps -contains 'Homebrew') 'Get-FreeHomebrew.ps1: games their authors share for free.' 500
 $chkArt = Add-Check $pgSteps 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)' 24 78 ($savedSteps -contains 'Art') 'Get-CoverArt.ps1. Untick if your front end does not show box art, or to save space: none is downloaded or copied.' 520
 $chkMissing = Add-Check $pgSteps 'Missing-games lists, and add the games you marked X (Find-MissingGames)' 24 102 ($savedSteps -contains 'Missing') '' 500
-Add-Label $pgSteps 'Copy to a device afterwards' 8 136 -Bold | Out-Null
+Add-Label $pgSteps 'Copy to a device afterwards' 8 136 300 -Bold | Out-Null
+$btnRemotes = Add-Button $pgSteps 'Your servers (SFTP)...' 380 132 150 22
+$tips.SetToolTip($btnRemotes, "Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),`nby hand or after every Run. For your own copies only.")
 $chkExport = Add-Check $pgSteps 'Export to:' 24 158 ([bool](Get-Setting 'Export' $false)) 'Export-Roms.ps1: copies the collection in the folders the device expects. Never deletes anything on the card.' 90
 # a saved device fills in the rows below, and has its own game picks
 $NotSaved = '(not saved)'
@@ -375,7 +378,7 @@ $btnDelDev = Add-Button $pgSteps 'Delete' 440 156
 Add-Label $pgSteps 'Kind, place:' 44 188 70 | Out-Null
 $cmbDevice = New-Object Windows.Forms.ComboBox; $cmbDevice.DropDownStyle = 'DropDownList'
 $cmbDevice.Location = New-Object Drawing.Point(116, 186); $cmbDevice.Size = New-Object Drawing.Size(140, 23); $pgSteps.Controls.Add($cmbDevice)
-$ExportProfilesFile = Join-Path $ToolsRoot 'export-profiles.json'
+$ExportProfilesFile = Get-UserFile 'export-profiles.json'
 # The device list: the built-in layouts, Generic, and your saved Generic profiles
 function Update-Devices {
     $keep = if ($cmbDevice.SelectedItem) { "$($cmbDevice.SelectedItem)" } else { Get-Setting 'Device' 'Onion' }
@@ -407,6 +410,9 @@ Add-Label $pgSteps "Folder holding your game sets (blank = $SetsRoot):" 8 360 -B
 $txtSets = New-Object Windows.Forms.TextBox; $txtSets.Location = New-Object Drawing.Point(24, 382); $txtSets.Size = New-Object Drawing.Size(410, 23); $txtSets.Text = Get-Setting 'SetsFolder' ''; $pgSteps.Controls.Add($txtSets)
 $tips.SetToolTip($txtSets, 'The built-in source folders, Homebrew Downloads and the default Acquired ROMs are in this folder (ROM_SETS).')
 $btnSets = Add-Button $pgSteps 'Browse...' 440 380
+$btnResetSettings = Add-Button $pgSteps 'Reset window settings...' 24 416 170 24
+$tips.SetToolTip($btnResetSettings, "Every choice in this window back to its default (a copy of your current ones is kept).`nYour sources file, exceptions, saved devices and Generic profiles stay as they are.")
+$script:NoSave = $false   # Reset window settings: closing doesn't save the old choices again
 
 # ---- saved devices (tools\roms\devices.json, shared with the Python version)
 # The saved device picked on the Steps tab, or $null
@@ -427,13 +433,14 @@ function Get-DeviceFields ([string]$Name) {
               Destination = $txtExport.Text.Trim(); RetroArchPath = ''; NoHacks = $chkNoHacks.Checked; NoArt = $chkNoDevArt.Checked }
 }
 # A small box asking for one line of text; $null when cancelled
-function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default, [switch]$AllowEmpty) {
+function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default, [switch]$AllowEmpty, [switch]$Secret) {
     $f = New-Object Windows.Forms.Form; $f.Text = $Title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
     $f.ClientSize = New-Object Drawing.Size(440, 150); $f.BackColor = $Theme.Surface
     $l = Add-Label $f $Prompt 16 12 408; $l.Size = New-Object Drawing.Size(408, 54)
     $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(16, 74); $t.Size = New-Object Drawing.Size(408, 23); $t.Text = $Default; $f.Controls.Add($t)
-    $ok = Add-Button $f 'Save' 236 110 90 28; $ok.Tag = 'primary'; $ok.DialogResult = 'OK'; $f.AcceptButton = $ok
+    $t.UseSystemPasswordChar = [bool]$Secret
+    $ok = Add-Button $f $(if ($Secret) { 'OK' } else { 'Save' }) 236 110 90 28; $ok.Tag = 'primary'; $ok.DialogResult = 'OK'; $f.AcceptButton = $ok
     $no = Add-Button $f 'Cancel' 334 110 90 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
     Set-Dark $f
     $r = $f.ShowDialog($form); $v = $t.Text.Trim(); $f.Dispose()
@@ -1973,6 +1980,20 @@ $btnDelDev.Add_Click({
 })
 $btnWork.Add_Click({ $f = Select-Folder 'Temporary folder for unpacking archives' $txtWork.Text; if ($f) { $txtWork.Text = $f } })
 $btnSets.Add_Click({ $f = Select-Folder 'Folder holding your game sets' $txtSets.Text; if ($f) { $txtSets.Text = $f } })
+$btnResetSettings.Add_Click({
+    if ($script:Busy) { return }
+    $bak = Join-Path (Split-Path $SettingsPath -Parent) 'gui-settings.bak.json'
+    $msg = "Put every choice in this window back to its default: folders, systems, rules, regions, steps and the rest?`n`n" +
+           "Your sources file, exceptions, saved devices and Generic profiles stay as they are. Your current choices are kept as $bak`: " +
+           "to get them back, close the window and rename it gui-settings.json.`n`nThe window opens again with the defaults."
+    if ([Windows.Forms.MessageBox]::Show($msg, 'Reset window settings', 'YesNo', 'Question') -ne 'Yes') { return }
+    try { if (Test-Path -LiteralPath $SettingsPath) { Move-Item -LiteralPath $SettingsPath -Destination $bak -Force -ErrorAction Stop } }
+    catch { [void][Windows.Forms.MessageBox]::Show("Could not reset: $($_.Exception.Message)", 'Reset window settings'); return }
+    try { Start-Process $PS51 -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $PSScriptRoot 'Start-RomGui.ps1')`"") }
+    catch { [void][Windows.Forms.MessageBox]::Show('The settings were reset; open the window again to see them.', 'Reset window settings') }
+    $script:NoSave = $true
+    $form.Close()
+})
 $btnOpen.Add_Click({ $t = $txtTarget.Text.Trim(); if ($t -and (Test-Path -LiteralPath $t)) { Start-Process explorer.exe -ArgumentList "`"$t`"" } })
 
 # ---- updates: git pull in the folder these tools were opened from; never fatal
@@ -2073,7 +2094,8 @@ $miHackFolder.Add_Click({ Start-HackScan $true })
 $btnAddHacks.Add_Click({ $hackMenu.Show($btnAddHacks, (New-Object Drawing.Point(0, $btnAddHacks.Height))) })
 $btnAddAcq.Add_Click({ try {
     if (-not $txtAcq.Text.Trim()) { throw 'Choose your acquired-games folder first.' }
-    Start-Script 'Update-Collection.ps1' (@(Get-RunArgs -NoAsk) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
+    $envs = Get-AutoPushEnv; if ($null -eq $envs) { return }
+    Start-ScriptWith 'Update-Collection.ps1' (@(Get-RunArgs -NoAsk) + '-AddAcquired' + '-NoUpdateCheck') 'Add acquired games' $envs } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
 $btnPickMissing.Add_Click({ Show-ListWindow 'missing' })
 $btnPickSkipped.Add_Click({ Show-ListWindow 'skipped' })
 $btnPickExport.Add_Click({ Show-ListWindow 'export' })
@@ -2092,7 +2114,8 @@ $btnRun.Add_Click({ try {
     if ($ask -eq 'Cancel') { return }
     if ($ask -eq 'Yes' -and -not (Invoke-UpdateCheck -ForRun)) { return }
     $runArgs += '-NoUpdateCheck'
-    Start-Script 'Update-Collection.ps1' $runArgs 'Run' } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Run') } } })
+    $envs = Get-AutoPushEnv; if ($null -eq $envs) { return }
+    Start-ScriptWith 'Update-Collection.ps1' $runArgs 'Run' $envs } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Run') } } })
 $btnStop.Add_Click({ if ($script:runner) { $script:runner.Kill(); Add-Log '[stopped]' } })
 
 $btnWipe.Add_Click({
@@ -2118,7 +2141,7 @@ $form.Add_FormClosing({
         if ([Windows.Forms.MessageBox]::Show('A run is still going. Stop it and close?', 'Close', 'YesNo', 'Question') -ne 'Yes') { $_.Cancel = $true; return }
         $script:runner.Kill()
     }
-    Save-Settings
+    if (-not $script:NoSave) { Save-Settings }
     if ($script:music) { $script:music.Stop(); $script:music.Close() }
 })
 
@@ -2228,7 +2251,351 @@ function Show-BugReport ([string]$Snapshot) {
     $bf.Dispose()
 }
 
-# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|generic:<folder>|list:<missing or skipped>[:<search>]|hacks:<plan file>]]
+# ---- your servers (SFTP; Sync-Remote.ps1). remotes.json, known_hosts and mirror-password.json in your own folder, shared with the Python version
+$RemotesFile = Join-Path $UserDir 'remotes.json'
+$script:remotePasswords = @{}   # password-login remotes: asked once while the window is open, never saved
+function Read-RemoteList {
+    if (-not (Test-Path -LiteralPath $RemotesFile)) { return @() }
+    try { @(([IO.File]::ReadAllText($RemotesFile) | ConvertFrom-Json).Remotes | Where-Object { $_ -and $_.Name }) } catch { @() }
+}
+function Write-RemoteList ($Remotes) {
+    $null = [IO.Directory]::CreateDirectory($UserDir)
+    $list = @(foreach ($r in $Remotes) {
+        [ordered]@{ Name = [string]$r.Name; Host = [string]$r.Host; Port = [int]$(if ($r.Port) { $r.Port } else { 22 }); User = [string]$r.User
+            Key = [string]$r.Key; Agent = [bool]$r.Agent; Path = [string]$r.Path; AutoPush = [bool]$r.AutoPush; Systems = [string[]]@($r.Systems | Where-Object { $_ }) } })
+    [IO.File]::WriteAllText("$RemotesFile.part", (ConvertTo-Json -InputObject ([ordered]@{ Remotes = [object[]]$list }) -Depth 5), (New-Object Text.UTF8Encoding $false))
+    Move-Item -LiteralPath "$RemotesFile.part" -Destination $RemotesFile -Force
+}
+function Get-RemoteLine ($R) {
+    $login = if ($R.Key) { "key $($R.Key)" } elseif ($R.Agent) { 'ssh-agent' } else { 'password' }
+    $sys = if (@($R.Systems | Where-Object { $_ }).Count) { @($R.Systems) -join ', ' } else { 'all systems' }
+    "$($R.Name): $($R.User)@$($R.Host):$(if ($R.Port) { $R.Port } else { 22 }) $(if ($R.Path) { $R.Path } else { '.' }) ($login; $sys$(if ($R.AutoPush) { '; auto-push' }))"
+}
+function Get-RemoteToken ($R) { $p = if ($R.Port) { [int]$R.Port } else { 22 }; if ($p -eq 22) { $R.Host } else { "[$($R.Host)]:$p" } }
+function Test-RemoteKnown ($R) {
+    $kh = Join-Path $UserDir 'known_hosts'; $tok = Get-RemoteToken $R
+    if (-not (Test-Path -LiteralPath $kh)) { return $false }
+    foreach ($line in [IO.File]::ReadAllLines($kh)) { $p = @($line.Trim() -split '\s+'); if ($p.Count -ge 3 -and (@($p[0] -split ',') -contains $tok)) { return $true } }
+    $false
+}
+function Get-RcloneFound {
+    foreach ($d in @((Join-Path $UserDir 'bin'), (Join-Path $ToolsRoot 'bin'))) { $p = Join-Path $d 'rclone.exe'; if (Test-Path -LiteralPath $p) { return $p } }
+    $c = Get-Command rclone -ErrorAction SilentlyContinue; if ($c) { $c.Source } else { $null }
+}
+# The mirror password deletes need: checked here (a salted PBKDF2 hash in mirror-password.json), set by Sync-Remote.ps1 MirrorPassword
+function Get-MirrorPwRecord {
+    $f = Join-Path $UserDir 'mirror-password.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { $a = [IO.File]::ReadAllText($f) | ConvertFrom-Json } catch { return $null }
+    if ($a.Hash -and $a.Salt) { $a } else { $null }
+}
+function Test-MirrorPw ([string]$Pw) {
+    $a = Get-MirrorPwRecord
+    if (-not $a -or -not $Pw) { return $false }
+    $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes ([Text.Encoding]::UTF8.GetBytes($Pw)), ([Convert]::FromBase64String($a.Salt)), ([int]$a.Iterations), ([Security.Cryptography.HashAlgorithmName]::SHA256)
+    try { $got = $kdf.GetBytes(32) } finally { $kdf.Dispose() }
+    $want = [Convert]::FromBase64String($a.Hash)
+    if ($got.Length -ne $want.Length) { return $false }
+    $d = 0; for ($i = 0; $i -lt $got.Length; $i++) { $d = $d -bor ($got[$i] -bxor $want[$i]) }; $d -eq 0
+}
+# The settings a run needs for these remotes (their passwords), or $null if one was not given
+function Get-RemoteEnv ($Remotes) {
+    $envs = @{ ROM_NO_PROMPT = '1' }
+    foreach ($r in @($Remotes)) {
+        if (-not $r -or $r.Key -or $r.Agent) { continue }
+        $k = $r.Name.ToLower()
+        if (-not $script:remotePasswords.ContainsKey($k)) {
+            $pw = Read-TextBox 'Password' "Password for $($r.User)@$($r.Host) ($($r.Name)). Kept only while this window is open; never saved. An SSH key avoids this." '' -Secret
+            if (-not $pw) { return $null }
+            $script:remotePasswords[$k] = $pw
+        }
+        $envs['ROM_SFTP_PASSWORD_' + ($r.Name.ToUpper() -replace '[^A-Z0-9]', '_')] = $script:remotePasswords[$k]
+    }
+    $envs
+}
+function Get-AutoPushEnv { Get-RemoteEnv @(Read-RemoteList | Where-Object { $_.AutoPush }) }
+# Starts a script with some settings for it only (they are taken away again once it has started)
+function Start-ScriptWith ([string]$Script, [string[]]$Arguments, [string]$What, $Envs) {
+    foreach ($k in $Envs.Keys) { [Environment]::SetEnvironmentVariable($k, $Envs[$k], 'Process') }
+    try { Start-Script $Script $Arguments $What } finally { foreach ($k in $Envs.Keys) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') } }
+}
+
+$KeyGuideText = @'
+An SSH key logs you in without a password, so pushes can run after every Run by themselves.
+
+1. Make a key on this computer (once): "Make a key for me" (Sync-Remote.ps1 MakeKey) makes {key}
+   and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
+   The file without .pub is your private key: it stays on this computer, never give it to anyone.
+
+2. Add the public key (the .pub file, one line) to the server, for the user you log in as:
+   - Easiest, for a remote you can log into with its password: "Send my key to a server..."
+     (Sync-Remote.ps1 SendKey NAME) adds it for you, then switches the remote to the key.
+   - Linux, a NAS, macOS, or a handheld with SSH turned on (muOS, Knulli, ROCKNIX, Batocera...):
+     from Windows (PowerShell):
+       type "{key}.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+     from macOS or Linux:   ssh-copy-id -i ~/.ssh/romtools_ed25519.pub USER@SERVER
+     or paste the line yourself at the end of ~/.ssh/authorized_keys on the server.
+     A NAS may need its SSH service (and user home folders) turned on first, in its settings.
+   - A Windows PC running OpenSSH Server: paste the line into C:\Users\USER\.ssh\authorized_keys.
+     If that user is an administrator, Windows reads C:\ProgramData\ssh\administrators_authorized_keys
+     instead; after pasting it there, run (as administrator):
+       icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+
+3. In the remote, log in with "SSH key file" and pick {key} (the file without .pub), then Test.
+'@
+$RomKeyFile = Join-Path (Join-Path $HOME '.ssh') 'romtools_ed25519'
+function Update-KeyHelpText {
+    $pub = if (Test-Path -LiteralPath "$RomKeyFile.pub") { ([IO.File]::ReadAllText("$RomKeyFile.pub")).Trim() } else { '' }
+    $body = $KeyGuideText.Replace('{key}', $RomKeyFile)
+    if ($pub) { $body = "Your key: $RomKeyFile`nIts public key (the line to add on the server):`n$pub`n`n" + $body }
+    $script:keyHelp.Text.Text = $body -replace "`r?`n", "`r`n"
+}
+# How to make an SSH key and add it to the server; can make one and copy its public key
+function Send-KeyTo ([string]$Name) {
+    $r = @(Read-RemoteList | Where-Object { $_.Name -eq $Name })[0]; if (-not $r) { return }
+    if (-not (Test-Path -LiteralPath "$RomKeyFile.pub")) {
+        if ([Windows.Forms.MessageBox]::Show('You have no key yet. Make one now?', 'Send my key', 'YesNo', 'Question') -ne 'Yes') { return }
+        $null = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'MakeKey')
+        if (-not (Test-Path -LiteralPath "$RomKeyFile.pub")) { [void][Windows.Forms.MessageBox]::Show('Could not make the key (is the OpenSSH Client installed?).', 'Make a key', 'OK', 'Error'); return }
+    }
+    if (-not (Test-RemoteKnown $r)) { [void][Windows.Forms.MessageBox]::Show("Test $($r.Name) first, to check the login and trust the server's key.", 'Send my key'); return }
+    $msg = "Add your public key to $($r.User)@$($r.Host) ($($r.Name)), logging in with its password once more? It goes into ~/.ssh/authorized_keys there (the old file is kept), labelled with $($r.Name) and this computer's name; then $($r.Name) logs in with your key."
+    if ([Windows.Forms.MessageBox]::Show($msg, 'Send my key', 'YesNo', 'Question') -ne 'Yes') { return }
+    if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Send my key'); return }
+    $envs = Get-RemoteEnv @($r); if ($null -eq $envs) { return }
+    # close the key help and the dialogs under it: the log shows what happens
+    if ($script:keyHelp -and $script:keyHelp.Form) { $script:keyHelp.Form.Close() }
+    if ($script:rmForm -and $script:rmForm.Form -and -not $script:rmForm.Form.IsDisposed) { $script:rmForm.Form.Close() }
+    if ($script:rmUi -and $script:rmUi.Form -and -not $script:rmUi.Form.IsDisposed) { $script:rmUi.Form.Close() }
+    Start-ScriptWith 'Sync-Remote.ps1' @('SendKey', $r.Name) "Send my key to $($r.Name)" $envs
+}
+function Show-KeyHelp ($Owner, [string]$Snapshot) {
+    $kf = New-Object Windows.Forms.Form; $kf.Text = 'SSH key help'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
+    $kf.FormBorderStyle = 'FixedDialog'; $kf.MaximizeBox = $false; $kf.MinimizeBox = $false; $kf.StartPosition = 'CenterParent'
+    $kf.ClientSize = New-Object Drawing.Size(760, 560); $kf.BackColor = $Theme.Surface
+    $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.WordWrap = $true
+    $t.Location = New-Object Drawing.Point(12, 12); $t.Size = New-Object Drawing.Size(736, 490); $kf.Controls.Add($t)
+    $script:keyHelp = @{ Text = $t; Form = $kf; Made = $false }
+    $bm = Add-Button $kf 'Make a key for me' 12 516 150 30; $bm.Tag = 'primary'
+    $bm.Add_Click({
+        $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'MakeKey')
+        if (Test-Path -LiteralPath "$RomKeyFile.pub") {
+            $script:keyHelp.Made = $true; Update-KeyHelpText
+            [void][Windows.Forms.MessageBox]::Show("Your key: $RomKeyFile`n`nNext: add its public key to the server (step 2; Copy public key helps).", 'Make a key')
+        } else { [void][Windows.Forms.MessageBox]::Show("Could not make the key:`n$(@($out -split "`n" | Where-Object { $_ -notlike 'Log:*' } | Select-Object -First 3) -join "`n")", 'Make a key', 'OK', 'Error') }
+    })
+    $bc = Add-Button $kf 'Copy public key' 170 516 130 30
+    $bc.Add_Click({
+        if (-not (Test-Path -LiteralPath "$RomKeyFile.pub")) { [void][Windows.Forms.MessageBox]::Show('Make a key first (or copy the .pub file of your own key).', 'Copy public key'); return }
+        [Windows.Forms.Clipboard]::SetText(([IO.File]::ReadAllText("$RomKeyFile.pub")).Trim())
+        [void][Windows.Forms.MessageBox]::Show('The public key is on the clipboard: paste it on the server (step 2).', 'Copy public key')
+    })
+    $bs = Add-Button $kf 'Send my key to a server...' 308 516 190 30
+    $tips.SetToolTip($bs, "For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,`nthen switches the remote to the key (no password needed any more).")
+    $bs.Add_Click({
+        $rs = @(Read-RemoteList | Where-Object { -not $_.Key -and -not $_.Agent })
+        if (-not $rs.Count) { [void][Windows.Forms.MessageBox]::Show('None of your remotes logs in with a password. Add the remote first (with its password), press Test once, then send your key to it.', 'Send my key'); return }
+        $menu = New-Object Windows.Forms.ContextMenuStrip
+        foreach ($r in $rs) { $mi = $menu.Items.Add((Get-RemoteLine $r)); $mi.Tag = $r.Name; $mi.Add_Click({ Send-KeyTo $this.Tag }) }
+        $menu.Show($this, (New-Object Drawing.Point(0, -($menu.Height))))
+    })
+    $bx = Add-Button $kf 'Close' 658 516 90 30; $bx.DialogResult = 'Cancel'; $kf.CancelButton = $bx
+    Update-KeyHelpText
+    Set-Dark $kf
+    $kf.ActiveControl = $bx
+    $kf.Add_Shown({ $script:keyHelp.Text.Select(0, 0) })
+    if ($Snapshot) {
+        $kf.Show(); $kf.TopMost = $true; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($kf.Width, $kf.Height); $kf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $kf.Width, $kf.Height))); $bmp.Save($Snapshot)
+        $kf.Close(); $kf.Dispose(); return $false
+    }
+    [void]$kf.ShowDialog($Owner); $kf.Dispose()
+    $script:keyHelp.Made
+}
+
+function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
+    if (-not $R) { $R = [pscustomobject]@{ Name = ''; Host = ''; Port = 22; User = ''; Path = ''; Key = ''; Agent = $false; AutoPush = $false; Systems = @() } }
+    $f = New-Object Windows.Forms.Form; $f.Text = $(if ($R.Name) { 'Edit remote' } else { 'Add a remote' }); $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
+    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.ClientSize = New-Object Drawing.Size(560, 400); $f.BackColor = $Theme.Surface
+    $boxes = @{}; $i = 0
+    foreach ($pair in @(@('Name', 'Name'), @('Host', 'Server or handheld'), @('Port', 'SSH port'), @('User', 'User'), @('Path', 'Folder there'))) {
+        Add-Label $f $pair[1] 16 (18 + $i * 30) 130 | Out-Null
+        $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(150, (14 + $i * 30)); $t.Size = New-Object Drawing.Size(394, 23); $t.Text = "$($R.($pair[0]))"; $f.Controls.Add($t)
+        $boxes[$pair[0]] = $t; $i++
+    }
+    $y = 170
+    Add-Label $f 'Log in with' 16 ($y + 2) 130 | Out-Null
+    $rbKey = New-Object Windows.Forms.RadioButton; $rbKey.Text = 'SSH key file'; $rbKey.Location = New-Object Drawing.Point(150, $y); $rbKey.Size = New-Object Drawing.Size(108, 22); $f.Controls.Add($rbKey)
+    $rbAgent = New-Object Windows.Forms.RadioButton; $rbAgent.Text = 'ssh-agent'; $rbAgent.Location = New-Object Drawing.Point(260, $y); $rbAgent.Size = New-Object Drawing.Size(100, 22); $f.Controls.Add($rbAgent)
+    $rbPw = New-Object Windows.Forms.RadioButton; $rbPw.Text = 'Password (asked, never saved)'; $rbPw.Location = New-Object Drawing.Point(362, $y); $rbPw.Size = New-Object Drawing.Size(196, 22); $f.Controls.Add($rbPw)
+    if ($R.Key) { $rbKey.Checked = $true } elseif ($R.Agent) { $rbAgent.Checked = $true } else { $rbPw.Checked = $true }
+    $txtKey = New-Object Windows.Forms.TextBox; $txtKey.Location = New-Object Drawing.Point(150, ($y + 28)); $txtKey.Size = New-Object Drawing.Size(300, 23); $txtKey.Text = "$($R.Key)"; $f.Controls.Add($txtKey)
+    $btnKey = Add-Button $f 'Browse...' 456 ($y + 26) 88 26
+    $btnKeyHelp = Add-Button $f 'Key help...' 16 ($y + 26) 100 26
+    $tips.SetToolTip($btnKeyHelp, 'How to make an SSH key and add it to your server (can make one for you).')
+    $btnKeyHelp.Add_Click({ if ((Show-KeyHelp $script:rmForm.Form) -and (Test-Path -LiteralPath "$RomKeyFile.pub")) { $script:rmForm.Key.Text = $RomKeyFile; $script:rmForm.RbKey.Checked = $true } })
+    $btnKey.Add_Click({ $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'Your SSH private key'; if ($d.ShowDialog() -eq 'OK') { $script:rmForm.Key.Text = $d.FileName; $script:rmForm.RbKey.Checked = $true } })
+    Add-Label $f 'Systems (blank = all)' 16 ($y + 64) 134 | Out-Null
+    $txtSys = New-Object Windows.Forms.TextBox; $txtSys.Location = New-Object Drawing.Point(150, ($y + 60)); $txtSys.Size = New-Object Drawing.Size(394, 23); $txtSys.Text = (@($R.Systems | Where-Object { $_ }) -join ','); $f.Controls.Add($txtSys)
+    $chkAuto = Add-Check $f 'Push after every Run (auto-push)' 16 ($y + 94) ([bool]$R.AutoPush) '' 260
+    $note = Add-Label $f 'A push never deletes or overwrites anything there (only Mirror... deletes, with your mirror password).' 16 ($y + 120) 528
+    $note.Size = New-Object Drawing.Size(528, 36); $note.ForeColor = $Theme.Muted
+    $ok = Add-Button $f 'Save' 358 356 90 28; $ok.Tag = 'primary'
+    $no = Add-Button $f 'Cancel' 454 356 90 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
+    $script:rmForm = @{ Saved = $false; OldName = "$($R.Name)"; Boxes = $boxes; Sys = $txtSys; Key = $txtKey; RbKey = $rbKey; RbAgent = $rbAgent; Auto = $chkAuto; Form = $f }
+    $ok.Add_Click({
+        $F = $script:rmForm
+        $n = @{}; foreach ($k in $F.Boxes.Keys) { $n[$k] = $F.Boxes[$k].Text.Trim() }
+        if (-not $n.Name -or -not $n.Host -or -not $n.User) { [void][Windows.Forms.MessageBox]::Show('Name, server and user are needed.', 'Remote'); return }
+        $port = 0; if (-not [int]::TryParse($(if ($n.Port) { $n.Port } else { '22' }), [ref]$port)) { [void][Windows.Forms.MessageBox]::Show('The port is a number (usually 22).', 'Remote'); return }
+        $sys = @($F.Sys.Text -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
+        $bad = @($sys | Where-Object { -not $SystemList.Contains($_) })
+        if ($bad.Count) { [void][Windows.Forms.MessageBox]::Show("Unknown system(s): $($bad -join ', ').`nUse: $(@($SystemList.Keys) -join ' ')", 'Remote'); return }
+        $key = if ($F.RbKey.Checked) { $F.Key.Text.Trim() } else { '' }
+        if ($F.RbKey.Checked -and -not (Test-Path -LiteralPath $key -PathType Leaf)) { [void][Windows.Forms.MessageBox]::Show('Pick your SSH private key file (Browse...).', 'Remote'); return }
+        $rest = @(Read-RemoteList | Where-Object { $_.Name -ine $F.OldName -and $_.Name -ine $n.Name })
+        Write-RemoteList (@($rest) + @([pscustomobject]@{ Name = $n.Name; Host = $n.Host; Port = $port; User = $n.User; Path = $n.Path; Key = $key; Agent = $F.RbAgent.Checked; AutoPush = $F.Auto.Checked; Systems = $sys }))
+        $F.Saved = $true; $F.Form.Close()
+    })
+    Set-Dark $f
+    if ($Snapshot) {
+        $f.Show(); $f.TopMost = $true; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($f.Width, $f.Height); $f.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $f.Width, $f.Height))); $bmp.Save($Snapshot)
+        $f.Close(); $f.Dispose(); return $false
+    }
+    [void]$f.ShowDialog($Owner); $f.Dispose()
+    $script:rmForm.Saved
+}
+
+function Update-RemoteDialog {
+    $script:rmUi.List.Items.Clear(); foreach ($r in @(Read-RemoteList)) { [void]$script:rmUi.List.Items.Add((Get-RemoteLine $r)) }
+    $exe = Get-RcloneFound; $script:rmUi.Rclone.Text = $(if ($exe) { "rclone: $exe" } else { 'rclone: not found yet (press Get rclone)' })
+}
+function Get-PickedRemote {
+    $rs = @(Read-RemoteList)
+    if ($script:rmUi.List.SelectedIndex -lt 0 -or $script:rmUi.List.SelectedIndex -ge $rs.Count) { [void][Windows.Forms.MessageBox]::Show('Pick a remote in the list first.', 'Your servers'); return $null }
+    $rs[$script:rmUi.List.SelectedIndex]
+}
+function Test-RemoteReady ($R, [bool]$NeedKey) {
+    if (-not (Get-RcloneFound)) { [void][Windows.Forms.MessageBox]::Show('rclone is needed first: press Get rclone (or install it from rclone.org).', 'Your servers'); return $false }
+    if ($NeedKey -and -not (Test-RemoteKnown $R)) { [void][Windows.Forms.MessageBox]::Show("Test it first, to check the login and trust the server's key.", 'Your servers'); return $false }
+    if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Your servers'); return $false }
+    $true
+}
+function Start-RemoteAction ($R, [string[]]$A, [string]$What, $Extra) {
+    $envs = if ($R) { Get-RemoteEnv @($R) } else { @{ ROM_NO_PROMPT = '1' } }
+    if ($null -eq $envs) { return }
+    if ($Extra) { foreach ($k in $Extra.Keys) { $envs[$k] = $Extra[$k] } }
+    $script:rmUi.Form.Close()
+    Start-ScriptWith 'Sync-Remote.ps1' $A $What $envs
+}
+
+# A new server's key fingerprints, read by Sync-Remote.ps1 Test, which without -Trust shows them and stops before logging in
+function Get-ServerFingerprints ($R) {
+    $old = $env:ROM_NO_PROMPT; $env:ROM_NO_PROMPT = '1'
+    try { $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'Test', $R.Name) }
+    finally { $env:ROM_NO_PROMPT = $old }
+    $lines = @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '^(Log:|Testing )' })
+    @{ Fingerprints = @($lines | Where-Object { $_ -match '^\S+\s+SHA256:\S+$' })
+        Text = $(if ($lines.Count) { $lines -join "`n" } else { "The key of $($R.Host) could not be read." }) }
+}
+
+function Show-Remotes ([string]$Snapshot) {
+    $rf = New-Object Windows.Forms.Form; $rf.Text = 'Your servers (SFTP)'; $rf.Font = $font; $rf.Icon = $form.Icon; $rf.ShowInTaskbar = $false
+    $rf.FormBorderStyle = 'FixedDialog'; $rf.MaximizeBox = $false; $rf.MinimizeBox = $false; $rf.StartPosition = 'CenterParent'
+    $rf.ClientSize = New-Object Drawing.Size(600, 420); $rf.BackColor = $Theme.Surface
+    $intro = Add-Label $rf ("Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn't have yet; the ones it has are listed as already got. " +
+        'Nothing there is overwritten; only Mirror... deletes (with your mirror password). For your own copies only.') 16 8 568
+    $intro.Size = New-Object Drawing.Size(568, 54); $intro.ForeColor = $Theme.Muted
+    $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 66); $lst.Size = New-Object Drawing.Size(568, 136); $lst.HorizontalScrollbar = $true; $rf.Controls.Add($lst)
+    $lblRclone = Add-Label $rf '' 16 352 420; $lblRclone.ForeColor = $Theme.Muted
+    $script:rmUi = @{ List = $lst; Rclone = $lblRclone; Form = $rf }
+    $btns = @(@('Add...', 16), @('Edit...', 112), @('Remove', 208), @('Test', 304), @('Plan push', 400), @('Push now', 496))
+    $b = @{}; foreach ($x in $btns) { $b[$x[0]] = Add-Button $rf $x[0] $x[1] 210 90 26 }
+    $b['Push now'].Tag = 'primary'
+    $b['Add...'].Add_Click({ if (Show-RemoteForm $script:rmUi.Form $null) { Update-RemoteDialog } })
+    $b['Edit...'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Show-RemoteForm $script:rmUi.Form $r)) { Update-RemoteDialog } })
+    $b['Remove'].Add_Click({
+        $r = Get-PickedRemote; if (-not $r) { return }
+        if ([Windows.Forms.MessageBox]::Show("Forget $($r.Name)? Nothing on it is touched.", 'Remove', 'YesNo', 'Question') -ne 'Yes') { return }
+        Write-RemoteList @(Read-RemoteList | Where-Object { $_.Name -ine $r.Name }); Update-RemoteDialog
+    })
+    $b['Test'].Add_Click({
+        $r = Get-PickedRemote; if (-not $r -or -not (Test-RemoteReady $r $false)) { return }
+        $a = @('Test', $r.Name)
+        if (-not (Test-RemoteKnown $r)) {
+            $found = Get-ServerFingerprints $r
+            $fps = $found.Fingerprints
+            if (-not $fps.Count) { [void][Windows.Forms.MessageBox]::Show($found.Text, 'Test'); return }
+            $msg = "$($r.Host) has not been seen before. Its key fingerprints:`n`n$($fps -join "`n")`n`nCompare them with the server's own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). Trust it? Later connections stop if its key ever changes."
+            if ([Windows.Forms.MessageBox]::Show($msg, 'Trust this server?', 'YesNo', 'Question') -ne 'Yes') { return }
+            $a += '-Trust'
+        }
+        Start-RemoteAction $r $a "Test $($r.Name)" $null
+    })
+    $b['Plan push'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r @('Push', $r.Name, '-Plan') "Plan push to $($r.Name)" $null } })
+    $b['Push now'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r @('Push', $r.Name) "Push to $($r.Name)" $null } })
+    $help = Add-Label $rf ("Log in with an SSH key (recommended; pushes can then run after every Run without asking). A password is asked once while the window is open and never saved. " +
+        "The first Test shows the server's key fingerprint to trust; later connections stop if it changes. Auto-push remotes are pushed at the end of every Run.") 16 246 568
+    $help.Size = New-Object Drawing.Size(568, 72); $help.ForeColor = $Theme.Muted
+    $btnGet = Add-Button $rf 'Get rclone' 16 376 110 28
+    $btnGet.Add_Click({
+        if ([Windows.Forms.MessageBox]::Show("Download rclone (free, from rclone.org) for this computer into your own folder? It is checked against rclone's published checksums.", 'Get rclone', 'YesNo', 'Question') -ne 'Yes') { return }
+        if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Your servers'); return }
+        Start-RemoteAction $null @('GetRclone') 'Get rclone' $null
+    })
+    $btnMirror = Add-Button $rf 'Mirror...' 134 376 90 28
+    $tips.SetToolTip($btnMirror, "Push, then delete there what your collection no longer has (asks first).`nNever saved and never automatic: only when you press it, with your mirror password.")
+    $btnMirror.Add_Click({
+        $r = Get-PickedRemote; if (-not $r -or -not (Test-RemoteReady $r $true)) { return }
+        $sys = if (@($r.Systems | Where-Object { $_ }).Count) { @($r.Systems) -join ', ' } else { 'all systems' }
+        $ans = [Windows.Forms.MessageBox]::Show("Push to $($r.Name), then DELETE there the games your collection no longer has ($sys).`n`nYes: push and delete now (each file is listed in the log).`nNo: only show what would be sent and deleted.`nCancel: nothing.", 'Mirror', 'YesNoCancel', 'Warning')
+        if ($ans -eq 'Cancel') { return }
+        if ($ans -eq 'No') { Start-RemoteAction $r @('Push', $r.Name, '-Mirror', '-Plan') "Plan mirror to $($r.Name)" $null; return }
+        if (-not (Get-MirrorPwRecord)) { [void][Windows.Forms.MessageBox]::Show('Deletes need a mirror password, and none is set yet: press "Mirror password..." first.', 'Mirror'); return }
+        $pw = Read-TextBox 'Mirror password (this computer)' "Mirror password, to delete on $($r.Name):" '' -Secret
+        if (-not $pw) { return }
+        if (-not (Test-MirrorPw $pw)) { [void][Windows.Forms.MessageBox]::Show('That is not the mirror password; nothing was done.', 'Mirror', 'OK', 'Error'); return }
+        Start-RemoteAction $r @('Push', $r.Name, '-Mirror') "Mirror to $($r.Name)" @{ ROM_MIRROR_PASSWORD = $pw }
+    })
+    $btnMirrorPw = Add-Button $rf 'Mirror password...' 232 376 130 28
+    $tips.SetToolTip($btnMirrorPw, "The password deletes (Mirror) from this computer need: set or change it here.`nIt guards against deleting by accident. The server doesn't know it,`nso it doesn't protect the server from other programs or computers.`nOnly a salted hash is kept, in your own folder.")
+    $btnMirrorPw.Add_Click({
+        $envs = @{}
+        if (Get-MirrorPwRecord) {
+            $old = Read-TextBox 'Mirror password (this computer)' 'Current mirror password:' '' -Secret
+            if ($null -eq $old) { return }
+            if (-not (Test-MirrorPw $old)) { [void][Windows.Forms.MessageBox]::Show('That is not the current mirror password; nothing was changed.', 'Mirror password (this computer)', 'OK', 'Error'); return }
+            $envs['ROM_MIRROR_PASSWORD'] = $old
+        }
+        $new = Read-TextBox 'Mirror password (this computer)' 'New mirror password (at least 6 characters). Deletes (Mirror) from this computer need it; only a salted hash is kept:' '' -Secret
+        if (-not $new) { return }
+        if ((Read-TextBox 'Mirror password (this computer)' 'Once more:' '' -Secret) -cne $new) { [void][Windows.Forms.MessageBox]::Show('The two did not match; nothing was changed.', 'Mirror password (this computer)', 'OK', 'Error'); return }
+        if ($new.Length -lt 6) { [void][Windows.Forms.MessageBox]::Show('The mirror password needs at least 6 characters.', 'Mirror password (this computer)', 'OK', 'Error'); return }
+        $envs['ROM_MIRROR_PASSWORD_NEW'] = $new; $envs['ROM_NO_PROMPT'] = '1'
+        foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
+        try { $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'MirrorPassword') }
+        finally { foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') } }
+        $ok = $out -match 'Mirror password (set|changed)'
+        [void][Windows.Forms.MessageBox]::Show($(if ($ok) { "Mirror password $(if ($envs.ContainsKey('ROM_MIRROR_PASSWORD')) { 'changed' } else { 'set' })." } else { "Could not set it:`n$out" }), 'Mirror password (this computer)')
+    })
+    $btnKeyHelp = Add-Button $rf 'Key help...' 370 376 100 28
+    $tips.SetToolTip($btnKeyHelp, 'How to make an SSH key and add it to your server as an authorized key.')
+    $btnKeyHelp.Add_Click({ [void](Show-KeyHelp $script:rmUi.Form) })
+    $btnClose = Add-Button $rf 'Close' 494 376 90 28; $btnClose.DialogResult = 'Cancel'; $rf.CancelButton = $btnClose
+    Update-RemoteDialog
+    Set-Dark $rf
+    if ($Snapshot) {
+        $rf.Show(); $rf.TopMost = $true; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($rf.Width, $rf.Height); $rf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $rf.Width, $rf.Height))); $bmp.Save($Snapshot)
+        $rf.Close(); $rf.Dispose(); return
+    }
+    [void]$rf.ShowDialog($form); $rf.Dispose()
+}
+$btnRemotes.Add_Click({ Show-Remotes })
+
+# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|remotes|remoteform|keyhelp|generic:<folder>|list:<missing or skipped>[:<search>]|hacks:<plan file>]]
 # saves a picture of the window and closes it; plan:N presses Plan and takes the picture N seconds in (stopping the
 # plan), busy shows the working popup, list: and bug save a picture of the list window or the Report a bug box instead
 if ($env:ROMGUI_SNAPSHOT) {
@@ -2248,6 +2615,9 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -like 'hacks:*') { Show-HackWindow $parts[2].Substring(6) $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'keyhelp') { [void](Show-KeyHelp $form $parts[0]); $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'remotes') { Show-Remotes $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'remoteform') { [void](Show-RemoteForm $form @(Read-RemoteList)[0] $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'topkeys') { Show-TopKeys $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'topleft') { Show-TopLeft $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'topknown') { Show-TopKnown $parts[0]; $form.Close(); return }

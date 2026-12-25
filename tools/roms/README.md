@@ -19,9 +19,11 @@ tools/roms/
   powershell/   the scripts below, and Start-RomGui.cmd: run them from here
   python/       the same tools in Python (Linux, macOS, Windows)
   assets/ dat/ dat-seed/ reports/                                  shared by both
-  keep-titles.txt  extra-dats.txt  sources.txt  gui-settings.json  shared by both
   START HERE.txt  the quick start, for people given the tools as a zip
 ```
+
+Your own files (settings, sources file, exceptions, saved devices, logs) are
+kept in your user profile, not here: see [Your own files](#your-own-files).
 
 The two versions share the databases, reports, settings and exceptions, so a
 collection built with one can be updated with the other. Every example below
@@ -32,7 +34,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 |---|---|---|
 | `Start-RomGui.ps1` | `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](#the-window). |
 | `Update-Collection.ps1` | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each script still works on its own. |
-| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Nintendo 3DS, Atari Lynx, Atari 2600, Game Gear, Commodore 64) into `<target>\<system>` (the collection folder you choose): one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
+| `Clean-Roms.ps1` | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Nintendo 3DS, Atari Lynx, Atari 2600, Game Gear, Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Channel F, Pokemon Mini, Commodore 64) into `<target>\<system>` (the collection folder you choose): one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
 | `Clean-Discs.ps1` | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD) into `<target>\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast` and `TurboGrafx-CD`: one `.zip` per game holding all its files and discs. See [Disc systems](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd). |
 | `Clean-Arcade.ps1` | `clean-arcade` | Builds the arcade games from your MAME sets (any MAME version) into `<target>\Arcade\FBNeo` and `Arcade\MAME 2003-Plus`, for the two arcade emulators handhelds and RetroArch run, BIOS sets and sound samples included. See [Arcade](#arcade-finalburn-neo-and-mame-2003-plus). |
 | `Sort-Sources.ps1` | `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
@@ -43,6 +45,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
+| `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already got", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Can run after every update. See [Your own servers (SFTP)](#your-own-servers-sftp). |
 | `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases (and top-games' LaunchBox ratings) shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
@@ -144,7 +147,7 @@ Downloads` and the default `Acquired ROMs` are all looked for in one folder,
 your **game sets folder**. There is none until you set one: set **Game sets
 folder** on the window's **Steps** tab, or the `ROM_SETS` environment variable (for example
 `setx ROM_SETS "C:\Users\you\Downloads\ROM dump"`). Other folders go in
-`sources.txt`, one `<system> <folder>` per line.
+`sources.txt` (in [your own files](#your-own-files)), one `<system> <folder>` per line.
 
 Or step by step, each script on its own:
 
@@ -173,17 +176,56 @@ every script, or the scripts will disagree about what belongs in the collection.
 If your collection is built with `-DropAll`, add it to every run:
 `Find-MissingGames.ps1 -DropAll`, `Clean-Roms.ps1 -DropAll` and so on.
 
+## Your own files
+
+Your choices and lists are kept in your user profile, so they stay put when you
+unzip a newer version into a new folder, or keep two copies of the tools:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\romtools` (e.g. `C:\Users\you\AppData\Local\romtools`) |
+| macOS | `~/Library/Application Support/romtools` |
+| Linux | `~/.config/romtools` (`$XDG_CONFIG_HOME`), logs in `~/.local/state/romtools/logs` |
+
+In it:
+
+- `gui-settings.json`: the window's choices. **Reset window settings...** on
+  the Steps tab puts them back to the defaults; your old ones are kept as
+  `gui-settings.bak.json` (rename it back to undo).
+- `sources.txt`: the folders the builds read besides the built-in ones,
+  including your [sorted folders](#sorting-any-folder-of-games).
+- `keep-titles.txt` (your exceptions) and `extra-dats.txt` (extra databases).
+- `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
+- `custom-picture.png` (the window's picture, if you picked one).
+- `remotes.json` (your [servers](#your-own-servers-sftp)), `known_hosts`
+  (their keys), `mirror-password.json` (a salted hash of your mirror password,
+  never the password) and `bin` (rclone, if the tools downloaded it).
+- `logs` (see [Logs](#logs)).
+
+Both versions use the same folder, on the same computer. It is per computer on
+purpose: most choices name drives and folders of that computer.
+
+- **Updating from 1.13 or older:** the first run moves these files from
+  `tools/roms` into that folder, once (each is copied and checked before the
+  old one goes), and says so. If the folder already has one of them, that one
+  is used and the old copy is renamed `<name>.old`.
+- **Somewhere else:** set `ROM_USER_DIR` to a folder of your choice.
+- **Portable (a copy on a USB stick):** put an empty file named `portable.txt`
+  in `tools/roms`, and everything stays in `tools/roms` as before.
+- The databases (`dat`), the reports and the temporary folder stay where they
+  were: they are big, and the tools make them again when needed.
+
 ## Options
 
 ### Shared by Clean-Roms, Find-MissingGames, Get-FreeHomebrew and Get-CoverArt
 
 | Option | What it does |
 |---|---|
-| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs), ARCADE (Get-CoverArt; built by Clean-Arcade) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
+| `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs), ARCADE (Get-CoverArt; built by Clean-Arcade) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
 | `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
 | `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
-| `-ExtraDatFile <path>` | That file: one `SYS link-or-path` per line. Default: `tools\roms\extra-dats.txt` (personal, in `.gitignore`). A path you give is remembered (`ROM_EXTRA_DATS`). |
+| `-ExtraDatFile <path>` | That file: one `SYS link-or-path` per line. Default: `extra-dats.txt` in [your own files](#your-own-files). A path you give is remembered (`ROM_EXTRA_DATS`). |
 | `-DatPath <folder>` | Where the downloaded game databases are kept (No-Intro, genres, Homebrew Hub index). Remembered for later runs of every script, as the user environment variable `ROM_DAT_PATH`. The first time, databases already downloaded are copied there. Default: the remembered folder, else `tools\roms\dat`. |
 | `-MaxAgeDays <n>` | Download the No-Intro and genre databases again once they are older than this. Default: 30. The Homebrew Hub index is always refreshed after 7 days. |
 | `-RefreshDats` | Download all the databases again now, whatever their age. |
@@ -216,7 +258,7 @@ And to keep particular games whatever the switches:
 | Option | What it does |
 |---|---|
 | `-KeepTitle "A","B"` | Your own exceptions: these games are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your exceptions file, so it applies to every later run of every script. |
-| `-KeepTitleFile <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `-KeepTitle`. Default: `tools\roms\keep-titles.txt`. A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). The file is personal: it is in `.gitignore` and never committed. |
+| `-KeepTitleFile <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `-KeepTitle`. Default: `keep-titles.txt` in [your own files](#your-own-files). A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). |
 
 The genres come from the [libretro database](https://github.com/libretro/libretro-database).
 The genre lists, title words and exceptions are in `RomDats.ps1` (`$Categories`
@@ -277,8 +319,8 @@ your region order decides.
 | Option | What it does |
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
-| `-Device Onion` | OnionOS. Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
-| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core) and `gg`, each `\common`. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. 32X, Nintendo 64, Nintendo DS and 3DS, Commodore 64, arcade, PlayStation and cover art are skipped. Install the cores, the GBA core's `gba_bios.bin` (in `Assets\gba\common`) and the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both), yourself. |
+| `-Device Onion` | OnionOS. Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `MS` (Master System), `SEGASGONE` (SG-1000), `SEVENTYEIGHTHUNDRED` (Atari 7800), `COLECO`, `INTELLIVISION`, `FAIRCHILD` (Channel F), `POKE` (Pokemon Mini), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
+| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `7800`, `coleco`, `intv`, `channel_f`, `poke_mini`, `c64` (cartridges), `virtualboy` and `ngpc`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64, Nintendo DS and 3DS, arcade, disc games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (SC-3000 `.sc` files, for the Pocket and Onion) are left out for it, with a warning naming them. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
 | `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `3ds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `virtualboy`, `ngpc`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
@@ -291,7 +333,7 @@ your region order decides.
 | `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; the Pocket also Lynx, Atari 2600, Virtual Boy, Neo Geo Pocket and TurboGrafx-CD). |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; the Pocket also Nintendo 64, Nintendo DS, arcade and TurboGrafx-CD). |
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
@@ -355,7 +397,7 @@ py romtools.py update --drop-all --device-profile "Handheld"
 
   Options given with `-DeviceProfile` win over what is saved, for that run
   (for example `-Destination F:\` when the card shows up as another drive).
-- Saved devices are in `tools\roms\devices.json` (personal, not committed),
+- Saved devices are in `devices.json` in [your own files](#your-own-files),
   shared by both versions.
 
 #### Disc games on a device
@@ -420,8 +462,8 @@ folder, and then:
 
 The first time, it lists all that and asks before copying anything (in the
 window, a box with **Go ahead**). Then it saves those choices as a profile
-under a name you can change, in `tools\roms\export-profiles.json` (yours only:
-git ignores it). Later exports to the same place use the profile without
+under a name you can change, in `export-profiles.json` in
+[your own files](#your-own-files). Later exports to the same place use the profile without
 asking, and in the window each profile is in the device list as
 **Generic: <name>**. `-NoPrompt` (the window's **Generic: don't ask**) skips
 the question and goes with the best guess. If the plan says the card looks
@@ -435,7 +477,8 @@ add, and none is copied to the device.
 ## More systems
 
 WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Game Gear,
-Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Channel F,
+Pokemon Mini, Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
@@ -480,9 +523,8 @@ Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn
   line such as `LYNX E:\Lynx` to `sources.txt`, use `-Source` with
   `-Only LYNX`, or let Sort-Sources find them (by `.lnx`/`.lyx`). Exports to
   Onion's `Roms\LYNX`, RetroArch, RetroPie (`atarilynx`) and Batocera
-  (`lynx`); most Lynx emulators need the `lynxboot.img` BIOS. The Pocket has no
-  Lynx core (it plays real Lynx cartridges with its adapter), so it is skipped
-  there.
+  (`lynx`), and the Pocket's `Assets\lynx\common` (the community Lynx core);
+  most Lynx emulators, the Pocket's included, need the `lynxboot.img` BIOS.
 - **Atari 2600** (`A2600`, folder `Atari 2600`): identified against No-Intro's
   Atari 2600 set; games are `.a26` files (zipped like the rest). Besides the
   usual rules, tech demos (titles with "Demo") and single chips of a cartridge
@@ -490,31 +532,78 @@ Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn
   No set is listed yet: add a line such as `A2600 E:\2600` to `sources.txt`
   (a `.zip` or `.rar` of the set works too), or use `-Source` with
   `-Only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
-  Batocera (`atari2600`). Not exported to the Pocket: its 2600 core picks the
-  cartridge type from the file extension, which a plain `.a26` doesn't give.
+  Batocera (`atari2600`), and the Pocket's `Assets\2600\common` (the
+  community 2600 core works out the cartridge type itself).
 - **Game Gear** (`GG`, folder `Game Gear`): identified against No-Intro's Game
   Gear set; games are `.gg` files. Reads `gg_20240312\GG.zip` in your sets
   folder (add others to `sources.txt` as `GG <folder>`). Exports to Onion's
   `Roms\GG`, the Pocket's `Assets\gg\common`, RetroArch, RetroPie and
   Batocera (`gamegear`).
+- **Master System** (`SMS`, folder `Master System`): identified against
+  No-Intro's Master System / Mark III set; games are `.sms` files. No set is
+  listed yet: add a line such as `SMS E:\Master System` to `sources.txt`, use
+  `-Source` with `-Only SMS`, or let Sort-Sources find them. Exports to Onion's
+  `Roms\MS`, the Pocket's `Assets\sms\common`, RetroArch, RetroPie and
+  Batocera (`mastersystem`).
+- **SG-1000** (`SG1000`, folder `SG-1000`): identified against No-Intro's
+  SG-1000 / SC-3000 set; games are `.sg` files, and the SC-3000 computer's
+  cartridges `.sc` (each keeps its extension). No set is listed yet: add a line
+  such as `SG1000 E:\SG-1000` to `sources.txt`, use `-Source` with
+  `-Only SG1000`, or let Sort-Sources find them. Exports to Onion's
+  `Roms\SEGASGONE`, the Pocket's `Assets\sg1000\common`, RetroArch, RetroPie
+  (`sg-1000`) and Batocera (`sg1000`). No-Intro's `.sc` files are all SC-3000
+  programs, left out like other programs unless you keep them; Onion's and the
+  Pocket's SG-1000 emulators can't load `.sc`, so the export leaves them out
+  there and says which.
+- **Atari 7800** (`A7800`, folder `Atari 7800`): identified against No-Intro's
+  headerless 7800 set (`.bin`, every game), then its headered `.a78` set. A
+  file with the 128-byte `ATARI7800` header is also checked without it, so
+  both kinds match; each keeps its own extension and header. When you have
+  both kinds of the same game, the headered `.a78` is kept: every 7800
+  emulator reads it, while a few (the older Spiritualized Pocket core) read
+  nothing else.
+  Exports to Onion's `Roms\SEVENTYEIGHTHUNDRED`, the Pocket's
+  `Assets\7800\common`, RetroArch, RetroPie and Batocera (`atari7800`).
+- **ColecoVision** (`COLECO`, folder `ColecoVision`): No-Intro's set (`.col`).
+  Exports to Onion's `Roms\COLECO`, the Pocket's `Assets\coleco\common`,
+  RetroArch, RetroPie (`coleco`) and Batocera (`colecovision`). Every
+  ColecoVision emulator needs the `coleco.bin` BIOS (the Pocket's in
+  `Assets\coleco\Spiritualized.Coleco`).
+- **Intellivision** (`INTV`, folder `Intellivision`): No-Intro's set (mostly
+  `.int`, some `.bin` and `.rom`; each keeps its extension). Exports to Onion's
+  `Roms\INTELLIVISION`, the Pocket's `Assets\intv\common` (Miasmark's core,
+  which needs `exec.bin` and `grom.bin`; the older Spiritualized core only
+  loads `.intv` files), RetroArch,
+  RetroPie and Batocera (`intellivision`).
+- **Channel F** (`CHANF`, folder `Channel F`): No-Intro's set (`.bin`).
+  Exports to Onion's `Roms\FAIRCHILD`, the Pocket's `Assets\channel_f\common`
+  (needs `cfbios.bin`), RetroArch, RetroPie and Batocera (`channelf`).
+- **Pokemon Mini** (`POKEMINI`, folder `Pokemon Mini`): No-Intro's set
+  (`.min`). No genre list exists for it, so the genre rules only catch it by
+  title words. Exports to Onion's `Roms\POKE`, the Pocket's
+  `Assets\poke_mini\common`, RetroArch, RetroPie and Batocera (`pokemini`).
+- None of these five has a set listed by default: add a line such as
+  `COLECO E:\ColecoVision` to `sources.txt`, use `-Source` with `-Only`, or
+  let Sort-Sources find them.
 - **Commodore 64** (`C64`, folder `Commodore 64`): cartridge games (`.crt`),
   identified against No-Intro's Commodore 64 set. Reads
   `commodore-64-romset-us` in your sets folder. Programs (utilities, freezer
   and cheat cartridges) and BIOS files are left out. Exports to Onion's
-  `Roms\COMMODORE`, RetroArch, RetroPie and Batocera (`c64`); not to the
-  Pocket. Disk and tape images (`.d64`, `.t64`, `.tap`) are not read yet.
+  `Roms\COMMODORE`, RetroArch, RetroPie and Batocera (`c64`), and the
+  Pocket's `Assets\c64\common` (the community C64 core loads cartridges).
+  Disk and tape images (`.d64`, `.t64`, `.tap`) are not read yet.
 - **Virtual Boy** (`VB`, folder `Virtual Boy`): identified against No-Intro's
   Virtual Boy set; games are `.vb` files. No set is listed yet: add a line such
   as `VB E:\Virtual Boy` to `sources.txt`, or use `-Source` with `-Only VB`.
   Exports to Onion's `Roms\VB`, RetroArch, RetroPie and Batocera
-  (`virtualboy`); not to the Pocket.
+  (`virtualboy`), and the Pocket's `Assets\virtualboy\common`.
 - **Neo Geo Pocket and Pocket Color** (`NGP`, folder `Neo Geo Pocket`):
   identified against No-Intro's Neo Geo Pocket Color set, then the original
   Pocket's; games are `.ngc` and `.ngp` files (the Color plays both). No set is
   listed yet: add a line such as `NGP E:\Neo Geo Pocket` to `sources.txt`, or
   use `-Source` with `-Only NGP`. Exports to Onion's `Roms\NGP`, RetroArch,
-  RetroPie and Batocera (`ngpc`); not to the Pocket (its Neo Geo Pocket core is
-  still a beta).
+  RetroPie and Batocera (`ngpc`), and the Pocket's `Assets\ngpc\common`
+  (`boot0.rom` and `boot1.rom` are optional there).
 - **Neo Geo** (the arcade and home console, MVS and AES): built with the arcade
   games by Clean-Arcade (see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)).
   Games are rebuilt by checksum, so sets renamed with long names
@@ -594,7 +683,7 @@ The pencil button (**✎**, in the poster's bottom corner; or right-click the
 poster) puts your own picture on that side of the window: **Choose a
 picture...** takes a PNG, JPG, GIF, BMP or TIFF, fitted to the poster's space
 with its own shape kept, so the menu never moves. A copy is kept as
-`custom-picture.png` in the tools folder (personal, not committed), so moving or
+`custom-picture.png` in [your own files](#your-own-files), so moving or
 deleting the original doesn't matter. **Kid-Boffo's poster (default)** brings
 the kid back. The window's icon is always the kid. The Python window reads
 PNG and GIF on its own (on Windows also JPG and BMP, converted for it), and
@@ -614,7 +703,9 @@ newest version of the tools from GitHub with `git pull`. If you aren't signed in
 to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
 or skip; other problems (no network, local changes) are explained and nothing
 stops. Saying yes to the update question before **Run** goes through the same
-steps. Your choices are saved in `gui-settings.json` (personal, not committed).
+steps. Your choices are saved in `gui-settings.json` in
+[your own files](#your-own-files); **Reset window settings...** on the Steps tab
+puts them all back to the defaults (keeping a copy).
 
 ### Ticking games in a list
 
@@ -938,6 +1029,129 @@ then says how far you've come, e.g. *+13 games since your first list on
 2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
 2026-12-12*. The **Missing** tab shows the same for every system, so you can
 pick up where you left off.
+## Your own servers (SFTP)
+
+Keep a copy of your collection on **your own** server, NAS, other computer or
+handheld (any SFTP server: a Linux box or NAS, a handheld running an SSH
+server, Windows' own OpenSSH Server), and send it what's new after each run.
+This is for your own copies only: the tools are not for sharing games with
+other people.
+
+The copying is done by [rclone](https://rclone.org) (free, for Windows, macOS
+and Linux). Press **Get rclone** in the window, or run `remote get-rclone`: it
+downloads the current rclone from rclone.org into your own folder and checks it
+against rclone's published checksums. An rclone you installed yourself is used
+too. Your own rclone setup is never read or changed.
+
+In the window: **Steps** tab, **Your servers (SFTP)...**. Add a remote (a name,
+the server, its SSH port, your user, the folder there, how you log in, and
+optionally which systems), press **Test**, then **Push now**.
+
+**How a push works.** It asks the server what it already has, system by
+system. Games it doesn't have are sent into their system folders, already
+cleaned up and named by your rules (they come from your collection). Games it
+has are listed as **already got** and left as they are, even if the copy there
+differs (it says so). **A push never deletes or overwrites anything on the
+server**: removing games there is something you do on the server yourself.
+`--plan` / `-Plan` (**Plan push**) shows what would be sent.
+
+**Mirror** (on purpose only). **Mirror...** (`--mirror` / `-Mirror`) also
+deletes on the server the games your collection no longer has, in the systems
+pushed. It is never saved with a remote and never runs by itself. It lists every
+file it would delete, and deletes only after you give your **mirror password**,
+which you set once with **Mirror password...** (`remote mirror-password` /
+`Sync-Remote.ps1 MirrorPassword`). Only a salted hash of it is kept (in
+`mirror-password.json` in your own folder), and changing it needs the old one.
+With no mirror password set, Mirror deletes nothing. Mirror with plan only lists.
+
+The mirror password guards against **deleting by accident from this computer**.
+It is not security for the server: it is set and checked here, and the server
+doesn't know it. Anyone who can log in to the server and change files there can
+also delete them, with these tools on another computer or with any other
+program. To prevent that, limit what the account may do on the server itself.
+
+**Logging in.**
+
+- **An SSH key (recommended)**: pushes can then run after every Run without
+  asking. See [Making a key](#making-a-key) below.
+- **ssh-agent**: the keys your agent holds.
+- **A password**: asked once while the window is open, or at each command-line
+  run (`ROM_SFTP_PASSWORD_<NAME>` or `ROM_SFTP_PASSWORD` for scripts). It is
+  never saved, and it is masked in the logs. Use a password only on your home
+  network; over the internet, use a key.
+
+**Making a key.** **Key help...** (in **Your servers** and next to the key
+box) walks through it. **Make a key for me** (`remote make-key` /
+`Sync-Remote.ps1 MakeKey`) makes `romtools_ed25519` and `romtools_ed25519.pub`
+in your `.ssh` folder (an existing one is kept, never overwritten), with no
+passphrase so pushes can run unattended. The file without `.pub` is your
+private key: it stays on your computer. **Copy public key** puts the one line
+to add on the server on the clipboard. Then add it on the server, for the user
+you log in as:
+
+- **Easiest, for a remote you can log into with its password**: **Send my key
+  to a server...** (`remote send-key NAME` / `Sync-Remote.ps1 SendKey NAME`).
+  It logs in with the password once more and adds your key to
+  `~/.ssh/authorized_keys` there, unless it is already in it. The old file is
+  kept as `authorized_keys.romtools-bak`, and the new line is labelled
+  `romtools: <remote name> from <this computer>, <date>`, so you can see later
+  which device it is. Then it logs in with the key, and if that works, switches
+  the remote to it. If not, the remote keeps its password and you are told why.
+  No other approval is needed: you proved the account is yours with its
+  password.
+- **Linux, a NAS, macOS, or a handheld with SSH turned on** (muOS, Knulli,
+  ROCKNIX, Batocera...): from macOS or Linux,
+  `ssh-copy-id -i ~/.ssh/romtools_ed25519.pub USER@SERVER`; from Windows
+  (PowerShell):
+  ```powershell
+  type "$env:USERPROFILE\.ssh\romtools_ed25519.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+  ```
+  Or paste the line at the end of `~/.ssh/authorized_keys` on the server. A NAS
+  may need its SSH service (and user home folders) turned on first.
+- **A Windows PC running OpenSSH Server**: paste the line into
+  `C:\Users\USER\.ssh\authorized_keys`. For a user who is an administrator,
+  Windows reads `C:\ProgramData\ssh\administrators_authorized_keys` instead;
+  after pasting it there, run as administrator:
+  `icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`
+  (see [Microsoft's guide](https://learn.microsoft.com/windows-server/administration/openssh/openssh_keymanagement)).
+
+Then, in the remote, choose **SSH key file**, pick `romtools_ed25519` (the
+file without `.pub`), and press **Test**.
+
+**The server's key.** The first **Test** shows the server's key fingerprint.
+Compare it with the server's own (on the server:
+`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) and trust it. From then on
+every connection checks it, and stops with a warning, sending nothing, if it
+ever changes.
+
+**After every run.** Tick **Push after every Run (auto-push)** on a remote,
+or run updates with `--push NAME` / `-Push NAME`. At the end of a run, the
+systems it worked on are pushed (step 7). `--no-push` / `-NoPush` skips it for
+one run. Handhelds often have no checksum tools, so sizes and dates decide what
+changed, and nothing is run on the server.
+
+```powershell
+.\Sync-Remote.ps1 GetRclone
+.\Sync-Remote.ps1 Add nas -HostName 192.168.1.20 -User me -Path /srv/roms -Key $HOME\.ssh\id_ed25519 -AutoPush
+.\Sync-Remote.ps1 Test nas                 # shows the key fingerprint; -Trust once you have checked it
+.\Sync-Remote.ps1 Push nas -Only NES,SNES -Plan
+.\Sync-Remote.ps1 Push nas -Mirror -Plan    # what a mirror would delete
+.\Sync-Remote.ps1 List
+```
+```sh
+py romtools.py remote get-rclone
+py romtools.py remote add nas --host 192.168.1.20 --user me --path /srv/roms --key ~/.ssh/id_ed25519 --auto-push
+py romtools.py remote test nas
+py romtools.py remote push nas --only NES,SNES --plan
+py romtools.py remote mirror-password
+py romtools.py remote push nas --mirror
+py romtools.py update --push nas
+```
+
+Coming later: pulling a collection (or a part of it, with your rules) from your
+own server to another computer or a handheld, and hosting your collection from
+the window.
+
 ## Adding ROM hacks
 
 A ROM hack comes as a patch: a small file holding only the changes to one
@@ -1375,7 +1589,8 @@ one by one (a fifth). Now:
   space** (or half the free space on that drive, if less), biggest first: each
   needs room for its whole disc while it's made, so that's many Saturn or
   PlayStation games at once but only a few PlayStation 2 DVDs. Each zip is still made on its own, so the files are the
-  same as one at a time. **Work on at once** on the window's Steps tab, or
+  same as one at a time. A disc's tracks are zipped straight from where they are (renamed inside the zip), so only
+  games unpacked from an archive, or converted from `.nrg`, `.mds` or `.ccd`, take temporary space. **Work on at once** on the window's Steps tab, or
   `--threads` with any command (`ROM_THREADS` in the environment), changes it:
   - **Automatic** (`auto`, the default): as above, never more than your
     processors minus one, so the computer stays usable.
@@ -1503,7 +1718,7 @@ a lot.
 
 ### Logs
 
-Every run keeps a log in `tools\roms\logs`: everything it showed, with the
+Every run keeps a log in the `logs` folder of [your own files](#your-own-files): everything it showed, with the
 version, your system, the command and its settings at the top, and, if
 something went wrong, the full details of the error (in the Python version, the
 complete Python traceback). A run that fails says where its log is, and so does
@@ -1518,7 +1733,7 @@ names it and **Open log folder** opens the folder with it picked out.
   Windows user and computer names (PowerShell writes them at the top). Look
   the log over before you send it. Rating keys are never written to it (the
   Python version masks them if they show up).
-- `logs` is personal, like your settings: it is never part of git or the
+- The logs are yours, like your settings: they are never part of git or the
   shared zips.
 
 ## Credits and licenses

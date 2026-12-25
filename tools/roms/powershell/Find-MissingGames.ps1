@@ -43,7 +43,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.
@@ -210,6 +210,13 @@ $Systems = @(
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Dats = @('Atari - Atari 2600 (Parent'); Genres = @('Atari - 2600') }
     @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Dats = @('Sega - Game Gear (Parent'); Genres = @('Sega - Game Gear') }
+    @{ Name = 'SMS'; Folder = (Join-Path $CuratedRoot 'Master System'); Dats = @('Sega - Master System - Mark III (Parent'); Genres = @('Sega - Master System - Mark III') }
+    @{ Name = 'SG1000'; Folder = (Join-Path $CuratedRoot 'SG-1000'); Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Genres = @('Sega - SG-1000') }
+    @{ Name = 'A7800'; Folder = (Join-Path $CuratedRoot 'Atari 7800'); Dats = @('Atari - Atari 7800 (BIN) (Parent'); Genres = @('Atari - 7800') }
+    @{ Name = 'COLECO'; Folder = (Join-Path $CuratedRoot 'ColecoVision'); Dats = @('Coleco - ColecoVision (Parent'); Genres = @('Coleco - ColecoVision') }
+    @{ Name = 'INTV'; Folder = (Join-Path $CuratedRoot 'Intellivision'); Dats = @('Mattel - Intellivision (Parent'); Genres = @('Mattel - Intellivision') }
+    @{ Name = 'CHANF'; Folder = (Join-Path $CuratedRoot 'Channel F'); Dats = @('Fairchild - Channel F (Parent'); Genres = @('Fairchild - Channel F') }
+    @{ Name = 'POKEMINI'; Folder = (Join-Path $CuratedRoot 'Pokemon Mini'); Dats = @('Nintendo - Pokemon Mini (Parent'); Genres = @() }
     @{ Name = 'VB'; Folder = (Join-Path $CuratedRoot 'Virtual Boy'); Dats = @('Nintendo - Virtual Boy (Parent'); Genres = @('Nintendo - Virtual Boy') }
     @{ Name = 'NGP'; Folder = (Join-Path $CuratedRoot 'Neo Geo Pocket'); Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Genres = @('SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket') }
     @{ Name = 'C64'; Folder = (Join-Path $CuratedRoot 'Commodore 64'); Dats = @('Commodore - Commodore 64 (Parent'); Genres = @() }

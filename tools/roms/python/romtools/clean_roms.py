@@ -75,6 +75,28 @@ SYSTEMS = [
     # Game Gear: No-Intro's set (.gg); Master System games made for the Game Gear's SMS mode are in it too
     {'Name': 'GG', 'Kind': 'plain', 'Ext': '.gg', 'Dats': ['Sega - Game Gear (Parent'], 'Folder': 'Game Gear', 'Genres': ['Sega - Game Gear'],
      'Sources': _win(r'gg_20240312\GG.zip')},
+    # Master System: No-Intro's Master System / Mark III set (.sms)
+    {'Name': 'SMS', 'Kind': 'plain', 'Ext': '.sms', 'Dats': ['Sega - Master System - Mark III (Parent'], 'Folder': 'Master System',
+     'Genres': ['Sega - Master System - Mark III'], 'Sources': []},
+    # SG-1000: No-Intro's SG-1000 / SC-3000 set; files keep their extension (.sg, or .sc for the SC-3000 computer's games)
+    {'Name': 'SG1000', 'Kind': 'plain', 'Ext': '.sg', 'Dats': ['Sega - SG-1000 - SC-3000 (Parent'], 'Folder': 'SG-1000',
+     'Genres': ['Sega - SG-1000'], 'Sources': []},
+    # Atari 7800: No-Intro's headerless set (.bin, all the games), then its headered .a78 set; a file with the 128-byte
+    # ATARI7800 header is also checked without it, so both match. Files keep their extension (Onion's emulator wants .a78)
+    {'Name': 'A7800', 'Kind': 'a7800', 'Dats': ['Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'], 'Folder': 'Atari 7800',
+     'Genres': ['Atari - 7800'], 'Sources': []},
+    # ColecoVision: No-Intro's set (.col)
+    {'Name': 'COLECO', 'Kind': 'plain', 'Ext': '.col', 'Dats': ['Coleco - ColecoVision (Parent'], 'Folder': 'ColecoVision',
+     'Genres': ['Coleco - ColecoVision'], 'Sources': []},
+    # Intellivision: No-Intro's set (.int, some .bin or .rom); files keep their extension
+    {'Name': 'INTV', 'Kind': 'plain', 'Ext': '.int', 'Dats': ['Mattel - Intellivision (Parent'], 'Folder': 'Intellivision',
+     'Genres': ['Mattel - Intellivision'], 'Sources': []},
+    # Channel F: No-Intro's set (.bin)
+    {'Name': 'CHANF', 'Kind': 'plain', 'Ext': '.bin', 'Dats': ['Fairchild - Channel F (Parent'], 'Folder': 'Channel F',
+     'Genres': ['Fairchild - Channel F'], 'Sources': []},
+    # Pokemon Mini: No-Intro's set (.min). No genre list exists for it
+    {'Name': 'POKEMINI', 'Kind': 'plain', 'Ext': '.min', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Folder': 'Pokemon Mini',
+     'Genres': [], 'Sources': []},
     # Commodore 64: No-Intro's cartridge set, as .crt (the cartridge header tells the emulator its type). No genre list
     # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
     {'Name': 'C64', 'Kind': 'plain', 'Ext': '.crt', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Folder': 'Commodore 64', 'Genres': [],
@@ -87,9 +109,9 @@ SYSTEMS = [
      'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc|3ds|cci)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
-DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'plain': '', '3ds': '.3ds'}
+DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds'}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
                            r'tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|'
                            r'clear water|rotating|remix|clock|display|kernel)\b', I)
@@ -506,6 +528,9 @@ def fingerprint(kind, data, inner):
     elif kind == 'lynx' and n > 64 and data[:4] == b'LYNX':
         rom = n - 64
         probe = memoryview(data)[64:]
+    elif kind == 'a7800' and n > 128 and data[1:10] == b'ATARI7800':
+        rom = n - 128
+        probe = memoryview(data)[128:]
     elif kind in ('snes', 'pce') and n % (1024 if kind == 'snes' else 8192) == 512:
         rom = n - 512
         probe = memoryview(data)[512:]
@@ -608,7 +633,7 @@ def get_candidate(system, db, path):
     c = {'Source': path, 'Ext': ext, 'Size': size, 'Folder': os.path.dirname(path), 'Match': None, 'Crc': ''}
     raw_crc, index, entry_size, rom_size = None, -1, 0, 0
     joined, order = None, None
-    kind = system['Kind']
+    kind = c['Kind'] = system['Kind']
     ticks = mtime_ticks(path) if FP else 0
     fp = FP.get(path, size, ticks, kind) if FP else None
     rec = list(fp) if fp else [path, str(size), str(ticks), kind] + [''] * (FP_FIELDS - 4)
@@ -773,6 +798,9 @@ def score(c):
     if not g['Verified'] and not c['Match']: s += 10
     s -= min(c['Revision'], 9)
     if c['Ext'] != '.zip': s += 1   # same ROM in both NES folders
+    # Atari 7800: a headered .a78 beats a headerless copy of the same game; every 7800 emulator reads .a78, while
+    # some (Onion's, an older Pocket core) list nothing else. It outweighs a revision, not an (Alt) or unknown dump.
+    if c.get('Kind') == 'a7800' and ext_of(c.get('Inner') or c['Source']).lower() != '.a78': s += 10
     return s
 
 

@@ -1,0 +1,831 @@
+"""remote: your own collection on your own server or handheld, over SFTP (the Python port of Sync-Remote.ps1).
+
+  remote get-rclone   download rclone (rclone.org, checked against its published SHA-256 sums) into your own folder;
+                      an rclone already installed (on the PATH) is used as well
+  remote add NAME     save a remote: --host, --user, --path (the folder there), and how to log in: --key FILE (an SSH
+                      key, recommended), --agent (keys held by ssh-agent) or neither (a password, asked for each run or
+                      read from ROM_SFTP_PASSWORD; never saved). --auto-push: push to it after every update run.
+                      --only: just these systems. Adding a remote that exists changes it.
+  remote list         the saved remotes
+  remote remove NAME  forget one
+  remote test NAME    connect, show the server's key fingerprint and, once you confirm it (or with --trust), remember
+                      it: later connections stop if the server's key ever changes
+  remote push NAME    send the collection's games the server doesn't have yet into their system folders; the ones it
+                      has are listed as "already got" and left as they are. A push never deletes or overwrites
+                      anything there: removing games from the server is done on the server itself. --plan lists
+                      what it would send. --mirror (run by hand, never saved or automatic): afterwards also delete
+                      there the games the collection no longer has, in the systems pushed; it lists them and asks
+                      for your mirror password first (or reads ROM_MIRROR_PASSWORD).
+  remote make-key     make an SSH key for your remotes (romtools_ed25519 in your .ssh folder; an existing one is kept)
+                      and show how to add it to your server as an authorized key
+  remote send-key NAME  add your key to a remote you log into with a password (its ~/.ssh/authorized_keys; an older
+                      copy is kept as authorized_keys.romtools-bak), then switch the remote to the key and test it.
+                      --key FILE: another key than romtools_ed25519
+  remote mirror-password   set or change the mirror password deletes need (only a salted hash is kept, in
+                      mirror-password.json in your own folder; changing it asks for the old one). It guards against deleting
+                      by accident from this computer; the server doesn't know it, so it doesn't protect the server
+
+The remotes are kept in remotes.json in your own folder, the servers' keys in known_hosts next to it. These features
+are for your own copies only: your server, your handhelds, your other computers.
+"""
+
+import argparse
+import base64
+import getpass
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+from . import common as C
+from .common import say, warn
+
+REMOTES_FILE = os.path.join(C.USER_DIR, 'remotes.json')
+KNOWN_HOSTS = os.path.join(C.USER_DIR, 'known_hosts')
+BIN_DIR = os.path.join(C.USER_DIR, 'bin')
+MIRROR_PW_FILE = os.path.join(C.USER_DIR, 'mirror-password.json')
+PW_ITERATIONS = 200000
+RCLONE_SITE = 'https://downloads.rclone.org/'
+REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems']
+
+
+# ------------------------------------------------------------------ rclone
+def rclone_exe():
+    """rclone: the copy in your own folder (remote get-rclone), one in tools/roms/bin, else one on the PATH."""
+    name = 'rclone.exe' if C.IS_WINDOWS else 'rclone'
+    for d in (BIN_DIR, os.path.join(C.TOOLS_DIR, 'bin')):
+        p = os.path.join(d, name)
+        if os.path.isfile(p):
+            return p
+    return shutil.which('rclone')
+
+
+def need_rclone():
+    p = rclone_exe()
+    if not p:
+        raise SystemExit('rclone is needed for remotes. Get it with: romtools remote get-rclone (or the window\'s "Get rclone" '
+                         'button), or install it from https://rclone.org/downloads/')
+    return p
+
+
+def _platform():
+    osname = {'Windows': 'windows', 'Darwin': 'osx', 'Linux': 'linux'}.get(platform.system())
+    m = platform.machine().lower()
+    arch = 'amd64' if m in ('amd64', 'x86_64') else 'arm64' if m in ('arm64', 'aarch64') else 'arm-v7' if m.startswith('armv7') else None
+    if not osname or not arch:
+        raise SystemExit(f'No rclone build is picked for {platform.system()} {platform.machine()}: install it from https://rclone.org/downloads/')
+    return osname, arch
+
+
+def _get(url, timeout=60):
+    req = urllib.request.Request(url, headers={'User-Agent': 'rom-tools/1.0'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def get_rclone():
+    """Downloads the current rclone for this computer into your own folder, checked against rclone's SHA-256 sums."""
+    osname, arch = _platform()
+    version = _get(RCLONE_SITE + 'version.txt').decode().split()[-1]   # "rclone v1.76.1"
+    if not re.fullmatch(r'v\d+\.\d+\.\d+', version):
+        raise SystemExit(f'Unexpected rclone version text: {version!r}')
+    zipname = f'rclone-{version}-{osname}-{arch}.zip'
+    sums = _get(f'{RCLONE_SITE}{version}/SHA256SUMS').decode('utf-8', 'replace')
+    want = next((l.split()[0].lower() for l in sums.splitlines() if l.strip().endswith('  ' + zipname)), None)
+    if not want:
+        raise SystemExit(f'{zipname} is not in rclone\'s list of checksums; not downloaded.')
+    C.mkdir(BIN_DIR)
+    tmp = os.path.join(BIN_DIR, zipname + '.part')
+    say(f'Downloading rclone {version} ({osname}, {arch}) from rclone.org...')
+    C.download(f'{RCLONE_SITE}{version}/{zipname}', tmp, timeout=600)
+    h = hashlib.sha256()
+    with open(tmp, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    if h.hexdigest() != want:
+        os.remove(tmp)
+        raise SystemExit(f'The download does not match rclone\'s published checksum (got {h.hexdigest()}, expected {want}); deleted it.')
+    exe = 'rclone.exe' if osname == 'windows' else 'rclone'
+    to = os.path.join(BIN_DIR, exe)
+    with zipfile.ZipFile(tmp) as z:
+        entry = next((e for e in z.infolist() if e.filename.split('/')[-1] == exe), None)
+        if not entry:
+            raise SystemExit(f'No {exe} in {zipname}.')
+        with z.open(entry) as src, open(to + '.new', 'wb') as dst:
+            shutil.copyfileobj(src, dst)
+    os.replace(to + '.new', to)
+    os.remove(tmp)
+    if not C.IS_WINDOWS:
+        os.chmod(to, os.stat(to).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    out = subprocess.run([to, 'version'], capture_output=True, text=True).stdout.splitlines()
+    say(f'rclone ready: {to} ({out[0] if out else version}; checksum verified)')
+    return 0
+
+
+# ------------------------------------------------------------------ saved remotes
+def read_remotes():
+    try:
+        with open(REMOTES_FILE, encoding='utf-8-sig') as f:
+            return [r for r in json.load(f).get('Remotes', []) if r.get('Name')]
+    except (OSError, ValueError):
+        return []
+
+
+def _write_remotes(remotes):
+    C.mkdir(os.path.dirname(REMOTES_FILE))
+    with open(REMOTES_FILE + '.part', 'w', encoding='utf-8') as f:
+        json.dump({'Remotes': remotes}, f, indent=2)
+    os.replace(REMOTES_FILE + '.part', REMOTES_FILE)
+
+
+def get_remote(name):
+    r = next((r for r in read_remotes() if r['Name'].lower() == (name or '').lower()), None)
+    if not r:
+        names = ', '.join(x['Name'] for x in read_remotes()) or 'none yet (romtools remote add)'
+        raise SystemExit(f"No remote named '{name}'. Saved: {names}")
+    return r
+
+
+def save_remote(r):
+    r = {k: r.get(k) for k in REMOTE_KEYS}
+    _write_remotes([x for x in read_remotes() if x['Name'].lower() != r['Name'].lower()] + [r])
+
+
+def delete_remote(name):
+    rest = [x for x in read_remotes() if x['Name'].lower() != name.lower()]
+    if len(rest) == len(read_remotes()):
+        return False
+    _write_remotes(rest)
+    return True
+
+
+def login_kind(r):
+    return 'key ' + r['Key'] if r.get('Key') else 'ssh-agent' if r.get('Agent') else 'password'
+
+
+def describe(r):
+    systems = ', '.join(r.get('Systems') or []) or 'all systems'
+    return (f"{r['Name']}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
+            + ('; auto-push' if r.get('AutoPush') else '') + ')')
+
+
+def can_ask():
+    """Someone at a terminal to answer (not the window, a pipe or ROM_NO_PROMPT; Windows' password prompt reads the
+    console itself, so a redirected input alone doesn't stop it)."""
+    try:
+        return not os.environ.get('ROM_NO_PROMPT') and sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+# ------------------------------------------------------------------ an SSH key of your own
+KEY_NAME = 'romtools_ed25519'
+
+KEY_GUIDE = r"""An SSH key logs you in without a password, so pushes can run after every Run by themselves.
+
+1. Make a key on this computer (once): "Make a key for me" (romtools make-key) makes {key}
+   and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
+   The file without .pub is your private key: it stays on this computer, never give it to anyone.
+
+2. Add the public key (the .pub file, one line) to the server, for the user you log in as:
+   - Easiest, for a remote you can log into with its password: "Send my key to a server..."
+     (romtools remote send-key NAME) adds it for you, then switches the remote to the key.
+   - Linux, a NAS, macOS, or a handheld with SSH turned on (muOS, Knulli, ROCKNIX, Batocera...):
+     from macOS or Linux:   ssh-copy-id -i {key}.pub USER@SERVER
+     from Windows (PowerShell):
+       type "{key}.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+     or paste the line yourself at the end of ~/.ssh/authorized_keys on the server.
+     A NAS may need its SSH service (and user home folders) turned on first, in its settings.
+   - A Windows PC running OpenSSH Server: paste the line into C:\Users\USER\.ssh\authorized_keys.
+     If that user is an administrator, Windows reads C:\ProgramData\ssh\administrators_authorized_keys
+     instead; after pasting it there, run (as administrator):
+       icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+
+3. In the remote, log in with "SSH key file" and pick {key} (the file without .pub), then Test."""
+
+
+def key_file():
+    return os.path.join(os.path.expanduser('~'), '.ssh', KEY_NAME)
+
+
+def _ssh_tool(name):
+    exe = shutil.which(name)
+    if not exe and C.IS_WINDOWS:
+        p = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'OpenSSH', name + '.exe')
+        exe = p if os.path.exists(p) else None
+    return exe
+
+
+def make_key():
+    """Makes ~/.ssh/romtools_ed25519 (no passphrase, so pushes can run unattended) unless it exists. Returns (path, made)."""
+    key = key_file()
+    if os.path.isfile(key) and os.path.isfile(key + '.pub'):
+        return key, False
+    exe = _ssh_tool('ssh-keygen')
+    if not exe:
+        raise SystemExit("ssh-keygen (part of OpenSSH) is needed to make a key. Windows: Settings > System > Optional features > "
+                         "OpenSSH Client; Linux: install openssh-client.")
+    C.mkdir(os.path.dirname(key))
+    if os.path.exists(key):
+        raise SystemExit(f'{key} exists without its .pub file; not overwritten. Move it away, or pick it as your key.')
+    res = subprocess.run([exe, '-t', 'ed25519', '-f', key, '-N', '', '-C', 'romtools'], capture_output=True, text=True)
+    if res.returncode or not os.path.isfile(key + '.pub'):
+        raise SystemExit(f"ssh-keygen could not make the key: {(res.stderr or res.stdout).strip()}")
+    return key, True
+
+
+def public_key(key):
+    try:
+        with open(key + '.pub', encoding='utf-8') as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+def _last_error(text):
+    """rclone's last message, without its date and level."""
+    lines = [l for l in (text or '').strip().splitlines() if l.strip()]
+    return re.sub(r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d [A-Z]+ *: *', '', lines[-1]) if lines else 'no message'
+
+
+def _key_line(key, r):
+    """The public key, labelled for the server's authorized_keys: romtools: <remote name> from <this computer>, <date>."""
+    import datetime
+    import platform as _pf
+    parts = public_key(key).split()
+    if len(parts) < 2:
+        raise SystemExit(f'No public key at {key}.pub: make one first (romtools remote make-key).')
+    label = f"romtools: {r['Name']} from {_pf.node() or 'this computer'}, {datetime.date.today().isoformat()}"
+    label = re.sub(r'[\r\n]', ' ', label)
+    return f'{parts[0]} {parts[1]} {label}', parts[1]
+
+
+def send_key(r, key=None):
+    """Adds your public key to the authorized_keys of a remote you log into with a password, then moves the remote to
+    the key and tests it. The server account is the one you already log into, so no other approval is needed."""
+    rclone = need_rclone()
+    key = os.path.abspath(os.path.expanduser(key)) if key else key_file()
+    line, blob = _key_line(key, r)
+    if r.get('Key') or r.get('Agent'):
+        raise SystemExit(f"{r['Name']} logs in with {login_kind(r)} already; send-key is for remotes that use a password.")
+    say(f"Sending your key to {describe(r)}")
+    say(f'  key: {key} ({fingerprint(blob)})')
+    if not known_keys(r):
+        raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")
+    if not trust(r, accept=False):
+        return 1
+    env = rclone_env(r, rclone)
+    ak = ':sftp:.ssh/authorized_keys'
+    res = subprocess.run([rclone, 'cat', ak] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if res.returncode:
+        text = (res.stderr or '').lower()
+        if not ('not found' in text or 'does not exist' in text or "doesn't exist" in text):
+            hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+            warn(f"Could not read .ssh/authorized_keys there: {_last_error(res.stderr)}" + (f' {hint}' if hint else ''))
+            return 1
+        old = ''
+    else:
+        old = res.stdout
+    if any(blob in l.split() for l in old.splitlines()):
+        say('  your key is already in .ssh/authorized_keys there.')
+    else:
+        def put(target, text):
+            p = subprocess.run([rclone, 'rcat', target] + NO_CONFIG, env=env, input=text, capture_output=True, text=True, encoding='utf-8', errors='replace')
+            if p.returncode:
+                hint = next((h for pat, h in HINTS if re.search(pat, (p.stderr or '').lower())), None)
+                raise SystemExit(f"Could not write {target.split(':', 2)[-1]} there: {_last_error(p.stderr)}" + (f' {hint}' if hint else ''))
+        if old.strip():
+            put(':sftp:.ssh/authorized_keys.romtools-bak', old)
+            say('  kept the old file as .ssh/authorized_keys.romtools-bak')
+        else:
+            subprocess.run([rclone, 'mkdir', ':sftp:.ssh'] + NO_CONFIG, env=env, capture_output=True)
+        put(ak, (old if not old or old.endswith('\n') else old + '\n') + line + '\n')
+        say(f'  added to .ssh/authorized_keys there: {line.split(" ", 2)[2]}')
+    # now log in with the key
+    keyed = dict(r, Key=key, Agent=False)
+    say('  logging in with the key...')
+    env2 = rclone_env(keyed, rclone)
+    t = subprocess.run([rclone, 'lsf', remote_path(keyed), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env2, capture_output=True, text=True, errors='replace')
+    text = (t.stderr or '').lower()
+    if t.returncode and not ('directory not found' in text or 'file does not exist' in text):
+        warn(f"The key was added, but logging in with it failed ({_last_error(t.stderr)}), so {r['Name']} stays on "
+             "its password. The server may not read ~/.ssh/authorized_keys (a Windows administrator account uses "
+             "C:\\ProgramData\\ssh\\administrators_authorized_keys: see romtools remote make-key), or it needs a moment to see the change.")
+        return 1
+    save_remote(keyed)
+    say(f"  it works: {r['Name']} now logs in with your key (no password needed any more).")
+    return 0
+
+
+def make_key_cmd():
+    key, made = make_key()
+    say(('Made your key: ' if made else 'Your key is already there: ') + key)
+    say(f'Its public key (the line to add on the server):\n  {public_key(key)}\n')
+    say(KEY_GUIDE.format(key=key))
+    return 0
+
+
+# ------------------------------------------------------------------ the mirror password (for deletes)
+def _mirror_pw():
+    try:
+        with open(MIRROR_PW_FILE, encoding='utf-8-sig') as f:
+            a = json.load(f)
+        return a if a.get('Hash') and a.get('Salt') else None
+    except (OSError, ValueError):
+        return None
+
+
+def _derive(pw, salt, iterations):
+    return hashlib.pbkdf2_hmac('sha256', pw.encode('utf-8'), salt, iterations)
+
+
+def mirror_pw_set():
+    return _mirror_pw() is not None
+
+
+def check_mirror_pw(pw):
+    a = _mirror_pw()
+    if not a or not pw:
+        return False
+    import hmac
+    got = _derive(pw, base64.b64decode(a['Salt']), int(a.get('Iterations') or PW_ITERATIONS))
+    return hmac.compare_digest(got, base64.b64decode(a['Hash']))
+
+
+def set_mirror_pw(new, old=None):
+    """Sets the mirror password (changing one needs the old). Only a salted PBKDF2 hash is written."""
+    if mirror_pw_set() and not check_mirror_pw(old):
+        raise SystemExit('The old mirror password is not right; nothing was changed.')
+    if not new or len(new) < 6:
+        raise SystemExit('The mirror password needs at least 6 characters.')
+    salt = os.urandom(16)
+    C.mkdir(os.path.dirname(MIRROR_PW_FILE))
+    with open(MIRROR_PW_FILE + '.part', 'w', encoding='utf-8') as f:
+        json.dump({'Algorithm': 'PBKDF2-SHA256', 'Iterations': PW_ITERATIONS, 'Salt': base64.b64encode(salt).decode(),
+                   'Hash': base64.b64encode(_derive(new, salt, PW_ITERATIONS)).decode()}, f, indent=2)
+    os.replace(MIRROR_PW_FILE + '.part', MIRROR_PW_FILE)
+
+
+def mirror_password_cmd():
+    old = None
+    if mirror_pw_set():
+        old = os.environ.get('ROM_MIRROR_PASSWORD') or (getpass.getpass('  current mirror password: ') if can_ask() else '')
+    new = os.environ.get('ROM_MIRROR_PASSWORD_NEW')
+    if not new:
+        if not can_ask():
+            raise SystemExit('Set the mirror password at a terminal (or give ROM_MIRROR_PASSWORD_NEW).')
+        new = getpass.getpass('  new mirror password: ')
+        if getpass.getpass('  again: ') != new:
+            raise SystemExit('The two did not match; nothing was changed.')
+    set_mirror_pw(new, old)
+    say(f'Mirror password {"changed" if old else "set"} (only a salted hash is kept, in {MIRROR_PW_FILE}). Deletes (push --mirror) from this computer need it; '
+        'the server does not know it.')
+    return 0
+
+
+# ------------------------------------------------------------------ the server's key
+def _host_token(r):
+    port = int(r.get('Port') or 22)
+    return r['Host'] if port == 22 else f"[{r['Host']}]:{port}"
+
+
+def fingerprint(blob_b64):
+    """SHA256:... as ssh-keygen -l shows it."""
+    return 'SHA256:' + base64.b64encode(hashlib.sha256(base64.b64decode(blob_b64)).digest()).decode().rstrip('=')
+
+
+def known_keys(r):
+    tok = _host_token(r)
+    out = []
+    try:
+        with open(KNOWN_HOSTS, encoding='utf-8') as f:
+            for line in f:
+                p = line.split()
+                if len(p) >= 3 and tok in p[0].split(','):
+                    out.append((p[1], p[2]))
+    except OSError:
+        pass
+    return out
+
+
+# Key exchanges every OpenSSH since 6.5 can do, and the kinds of server key to ask for, one at a time
+SAFE_KEX = 'curve25519-sha256@libssh.org,ecdh-sha2-nistp256'
+KEY_KINDS = {'ed25519': 'ssh-ed25519', 'ecdsa': 'ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521',
+             'rsa': 'rsa-sha2-512,rsa-sha2-256'}
+
+
+def _keys_by_ssh(r, kinds):
+    """The server's keys of these kinds, read with ssh itself: it notes them in a temporary file and stops before any login. For when
+    ssh-keyscan can't: the one in Windows offers a key exchange it can't do (sntrup761), which newer servers pick."""
+    exe = _ssh_tool('ssh')
+    keys = []
+    if not exe:
+        return keys
+    with tempfile.TemporaryDirectory() as d:
+        for kind in kinds:
+            kh = os.path.join(d, kind)
+            opts = [f'KexAlgorithms={SAFE_KEX}', f'HostKeyAlgorithms={KEY_KINDS[kind]}', 'StrictHostKeyChecking=accept-new',
+                    f'UserKnownHostsFile="{kh}"', f'GlobalKnownHostsFile={os.devnull}', 'HashKnownHosts=no', 'BatchMode=yes',
+                    'PreferredAuthentications=none', 'ConnectTimeout=10']
+            try:
+                subprocess.run([exe, '-F', 'none', '-p', str(int(r.get('Port') or 22))] + [x for o in opts for x in ('-o', o)]
+                               + ['-l', r.get('User') or 'keycheck', r['Host'], 'exit'], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+                with open(kh, encoding='utf-8') as f:
+                    keys += [tuple(line.split()[1:3]) for line in f if len(line.split()) >= 3]
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    return keys
+
+
+def scan_keys(r):
+    """The server's keys, read with ssh-keyscan (part of OpenSSH, built into Windows 10 and later, macOS and Linux).
+    With as few connections as possible, as servers block an address for a while after many short ones: only the kind
+    of key remembered for this server, or, the first time, one kind and then the others."""
+    exe = _ssh_tool('ssh-keyscan')
+    if not exe:
+        raise SystemExit("ssh-keyscan (part of OpenSSH) is needed to check the server's key. Windows: Settings > System > "
+                         "Optional features > OpenSSH Client; Linux: install openssh-client.")
+
+    def scan(kinds):
+        res = subprocess.run([exe, '-T', '10', '-t', ','.join(kinds), '-p', str(int(r.get('Port') or 22)), r['Host']],
+                             capture_output=True, text=True)
+        keys = [tuple(line.split()[1:3]) for line in res.stdout.splitlines() if len(line.split()) >= 3 and not line.startswith('#')]
+        why = [x.strip() for x in res.stderr.splitlines() if x.strip() and not x.startswith('#')]
+        return keys, 'SSH-' in res.stdout + res.stderr, why[-1] if why else 'no answer'
+
+    known = [k for k in KEY_KINDS if any(k in t for t, _ in known_keys(r))][:1]
+    first = known or ['ed25519']
+    others = [k for k in KEY_KINDS if k not in first]
+    keys, answered, why = scan(first)
+    if keys and not known:
+        keys += scan(others)[0]
+    elif not keys and answered:
+        keys = _keys_by_ssh(r, first)
+        if not known or not keys:
+            keys += _keys_by_ssh(r, others)
+    if not keys and answered:
+        raise SystemExit(f"{r['Host']} port {r.get('Port') or 22} answered, but its key could not be read ({why}). "
+                         "Wait a minute and try again; if it stays, a newer OpenSSH client on this computer may help.")
+    if not keys:
+        raise SystemExit(f"Could not reach {r['Host']} port {r.get('Port') or 22} to read its key ({why}). Is the server on, and the "
+                         "address right? After several tries in a row a server can refuse for a minute; then wait and try again.")
+    return keys
+
+
+def trust(r, accept=None):
+    """Checks the server's key against the one remembered; the first time, shows it and remembers it once confirmed
+    (accept True; None asks when there is someone to ask). Returns True when the key is trusted."""
+    scanned = scan_keys(r)
+    known = known_keys(r)
+    if known:
+        if any(k in known for k in scanned):
+            say(f"  server key: {fingerprint(next(k for k in scanned if k in known)[1])} (as remembered)")
+            return True
+        warn(f"THE SERVER'S KEY HAS CHANGED for {r['Host']}. It may have been reinstalled, or someone may be in between. "
+             f"Remembered: {', '.join(fingerprint(b) for _, b in known)}; now: {', '.join(fingerprint(b) for _, b in scanned)}. "
+             f"Nothing was sent. If you know why it changed, remove its line from {KNOWN_HOSTS} and test again.")
+        return False
+    say(f"  {r['Host']} has not been seen before. Its key fingerprints:")
+    for t, b in scanned:
+        say(f'    {t}  {fingerprint(b)}')
+    say('  Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub).')
+    if accept is None and can_ask():
+        try:
+            accept = input('  Trust this server? [y/N] ').strip().lower() in ('y', 'yes')
+        except EOFError:
+            accept = False
+    if not accept:
+        say(f"  Not trusted; nothing was sent. To trust it: romtools remote test {r['Name']} --trust")
+        return False
+    C.mkdir(os.path.dirname(KNOWN_HOSTS))
+    with open(KNOWN_HOSTS, 'a', encoding='utf-8', newline='\n') as f:
+        for t, b in scanned:
+            f.write(f'{_host_token(r)} {t} {b}\n')
+    say('  trusted and remembered.')
+    return True
+
+
+# ------------------------------------------------------------------ running rclone
+def _password(r):
+    """A remote's password: ROM_SFTP_PASSWORD_<NAME> or ROM_SFTP_PASSWORD, else asked for. Never saved."""
+    env = 'ROM_SFTP_PASSWORD_' + re.sub(r'[^A-Z0-9]', '_', r['Name'].upper())
+    pw = os.environ.get(env) or os.environ.get('ROM_SFTP_PASSWORD')
+    if not pw and can_ask():
+        try:
+            pw = getpass.getpass(f"  password for {r['User']}@{r['Host']}: ")
+        except EOFError:
+            pw = ''
+    if not pw:
+        raise SystemExit(f"{r['Name']} logs in with a password, and none was given: set {env} (or ROM_SFTP_PASSWORD) for this run, "
+                         f"or better, use an SSH key (romtools remote add {r['Name']} --key FILE ...), which also lets pushes run unattended.")
+    return pw
+
+
+def rclone_env(r, rclone):
+    """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('RCLONE_')}
+    env.update({'RCLONE_SFTP_HOST': r['Host'], 'RCLONE_SFTP_USER': r['User'], 'RCLONE_SFTP_PORT': str(int(r.get('Port') or 22)),
+                'RCLONE_SFTP_KNOWN_HOSTS_FILE': KNOWN_HOSTS,
+                # no shell commands on the server (handhelds often have no md5sum): sizes and dates decide what changed
+                'RCLONE_SFTP_DISABLE_HASHCHECK': 'true'})
+    if r.get('Key'):
+        env['RCLONE_SFTP_KEY_FILE'] = os.path.expanduser(r['Key'])
+    elif r.get('Agent'):
+        env['RCLONE_SFTP_KEY_USE_AGENT'] = 'true'
+    else:
+        ob = subprocess.run([rclone, 'obscure', '-'] + NO_CONFIG, input=_password(r), capture_output=True, text=True)
+        if ob.returncode:
+            raise SystemExit(f'rclone could not take the password: {ob.stderr.strip()}')
+        env['RCLONE_SFTP_PASS'] = ob.stdout.strip()
+    return env
+
+
+def remote_path(r, sub=''):
+    base = (r.get('Path') or '').rstrip('/')
+    return ':sftp:' + (base + '/' + sub if base and sub else base or sub)
+
+
+HINTS = [(r'unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password.'),
+         (r'knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run romtools remote test NAME."),
+         (r'connection refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
+         (r'permission denied', 'The server would not let this user write there: check the folder and its permissions.')]
+
+
+NO_CONFIG = ['--config', '']   # in memory only: never the user's own rclone setup
+
+
+def run_rclone(rclone, args, env):
+    """Runs rclone, its messages shown as they come; returns (exit code, a hint for a known failure)."""
+    tail = []
+    p = subprocess.Popen([rclone] + args + NO_CONFIG, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    for line in p.stdout:
+        line = re.sub(r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (NOTICE|INFO) *: +', '', line.rstrip())
+        if 'directory modification time' in line:
+            continue
+        say('  ' + line)
+        tail = (tail + [line])[-60:]
+    code = p.wait()
+    hint = None
+    if code:
+        text = '\n'.join(tail).lower()
+        hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+    return code, hint
+
+
+def system_folders(systems):
+    from .update import ALL, folder
+    picked = [s.upper() for s in systems] if systems else ALL
+    bad = [s for s in picked if s not in ALL]
+    if bad:
+        raise SystemExit(f"Unknown system(s): {', '.join(bad)}. Use: {' '.join(ALL)}")
+    return [(s, folder(s)) for s in picked if os.path.isdir(folder(s))]
+
+
+def local_files(d):
+    """The files of a system folder, as paths inside it with / (not the reports these tools write: _*.csv)."""
+    out = {}
+    for base, dirs, files in os.walk(d):
+        for f in files:
+            rel = os.path.relpath(os.path.join(base, f), d).replace(os.sep, '/')
+            if f.endswith('.part') or ('/' not in rel and f.startswith('_') and f.endswith('.csv')):
+                continue
+            out[rel] = os.path.getsize(os.path.join(base, f))
+    return out
+
+
+def server_files(rclone, r, folder, env):
+    """What the server has in a system folder: {path inside it: size}; None when it could not be listed."""
+    res = subprocess.run([rclone, 'lsf', remote_path(r, folder), '-R', '--files-only', '--format', 'sp', '--separator', '\t'] + NO_CONFIG,
+                         env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if res.returncode:
+        text = (res.stderr or '').lower()
+        if 'directory not found' in text or 'file does not exist' in text:
+            return {}
+        hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+        warn(f"Could not list {folder} there: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
+        return None
+    out = {}
+    for line in res.stdout.splitlines():
+        size, _, path = line.partition('\t')
+        if path and not ('/' not in path and path.startswith('_') and path.endswith('.csv')):
+            out[path] = int(size) if size.isdigit() else -1
+    return out
+
+
+SHOW_GOT = 20   # "already got" names shown per system (the count is always given)
+
+
+def push(r, systems=None, plan=False, mirror=False):
+    """Sends the games the server doesn't have; the ones it has are reported as already got. Never overwrites; deletes
+    only with mirror, after the list is shown and confirmed."""
+    rclone = need_rclone()
+    root = C.CURATED_ROOT
+    if not root or not os.path.isdir(root):
+        raise SystemExit('No collection to push: choose your target first (the window, --target or ROM_TARGET).')
+    folders = system_folders(systems or r.get('Systems') or [])
+    if not folders:
+        say(f"Nothing to push to {r['Name']}: none of those systems is built in {root}.")
+        return 0
+    say(f"Push to {describe(r)}")
+    say(f"  from {root}: {', '.join(s for s, _ in folders)}")
+    if not known_keys(r):
+        raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")
+    if not trust(r, accept=False):   # stops if the server's key has changed
+        return 1
+    env = rclone_env(r, rclone)
+    send, totals, failed, extra = [], [0, 0], [], []
+    for sysname, d in folders:
+        name = os.path.basename(d)
+        have = server_files(rclone, r, name, env)
+        if have is None:
+            failed.append(sysname)
+            continue
+        mine = local_files(d)
+        new = sorted(p for p in mine if p not in have)
+        got = sorted(p for p in mine if p in have)
+        totals[0] += len(new)
+        totals[1] += len(got)
+        say(f"  {sysname}: {len(new)} new, {len(got)} already got")
+        for p in got[:SHOW_GOT]:
+            differs = have[p] >= 0 and have[p] != mine[p]
+            say(f"    already got: {p}" + ('  (a different size there; left as it is)' if differs else ''))
+        if len(got) > SHOW_GOT:
+            say(f"    ... and {len(got) - SHOW_GOT} more already got")
+        send += [name + '/' + p for p in new]
+        extra += [name + '/' + p for p in sorted(have) if p not in mine]
+    if send:
+        with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(send) + '\n')
+            listfile = f.name
+        try:
+            # copy, never sync; --ignore-existing: a file the server got meanwhile is not overwritten either
+            args = ['copy', root, remote_path(r), '--files-from-raw', listfile, '--no-traverse', '--ignore-existing',
+                    '--transfers', '4', '--checkers', '8', '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE',
+                    '--log-level', 'INFO'] + (['--dry-run'] if plan else [])
+            code, hint = run_rclone(rclone, args, env)
+        finally:
+            os.remove(listfile)
+        if code:
+            warn(f"Push to {r['Name']} failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
+            return 1
+    if failed:
+        warn(f"Push to {r['Name']}: could not check {', '.join(failed)}; nothing was sent for them.")
+        return 1
+    refused = False
+    if mirror and extra:
+        say(f"  Mirror: {len(extra)} file(s) there that the collection no longer has:")
+        for p in extra:
+            say(f'    {"would delete" if plan else "to delete"}: {p}')
+        if not plan:
+            ok = False
+            if not mirror_pw_set():
+                refused = True
+                warn('Nothing was deleted: deletes need a mirror password, and none is set yet (romtools remote mirror-password, '
+                     'or the window\'s "Mirror password..." button).')
+            else:
+                pw = os.environ.get('ROM_MIRROR_PASSWORD')
+                if not pw and can_ask():
+                    try:
+                        pw = getpass.getpass(f"  Mirror password to delete these {len(extra)} file(s) on {r['Name']}: ")
+                    except EOFError:
+                        pw = ''
+                ok = check_mirror_pw(pw)
+                refused = not ok
+                if not ok:
+                    warn('Nothing was deleted: ' + ('the mirror password is not right.' if pw else 'no mirror password was given.'))
+            if ok:
+                with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8', newline='\n') as f:
+                    f.write('\n'.join(extra) + '\n')
+                    listfile = f.name
+                try:
+                    code, hint = run_rclone(rclone, ['delete', remote_path(r), '--files-from-raw', listfile, '--no-traverse', '--log-level', 'INFO'], env)
+                finally:
+                    os.remove(listfile)
+                if code:
+                    warn(f"Mirror on {r['Name']}: deleting failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
+                    return 1
+                say(f'  deleted {len(extra)} file(s) there.')
+    elif mirror:
+        say('  Mirror: the server has nothing the collection lacks.')
+    say(f"Push to {r['Name']} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already got"
+        + (' (plan only: nothing was sent).' if plan else '.'))
+    return 1 if refused else 0
+
+
+def test(r, accept=None):
+    rclone = need_rclone()
+    say(f'Testing {describe(r)}')
+    if not trust(r, accept):
+        return 1
+    env = rclone_env(r, rclone)
+    res = subprocess.run([rclone, 'lsf', remote_path(r), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env, capture_output=True, text=True, errors='replace')
+    if res.returncode:
+        text = (res.stderr or '').lower()
+        if 'directory not found' in text or 'file does not exist' in text:
+            say(f"  logged in; {r.get('Path') or '.'} does not exist yet there: the first push makes it.")
+            return 0
+        hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+        warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
+        return 1
+    dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]
+    say(f"  logged in; {r.get('Path') or '.'} holds {len(dirs)} folder(s)" + (f": {', '.join(dirs[:12])}" + (' ...' if len(dirs) > 12 else '') if dirs else '') + '.')
+    return 0
+
+
+# ------------------------------------------------------------------ command line
+def add_parser(sub):
+    p = sub.add_parser('remote', help='Your own collection on your own server or handheld, over SFTP: save remotes, push to them.',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'mirror-password'])
+    p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
+    p.add_argument('--host', help='add: the server or handheld (a name or address).')
+    p.add_argument('--port', type=int, help='add: its SSH port (default 22).')
+    p.add_argument('--user', help='add: the user to log in as.')
+    p.add_argument('--path', help='add: the folder there for the collection, e.g. /srv/roms or /mnt/SDCARD/Roms.')
+    p.add_argument('--key', help='add: log in with this SSH private key file (recommended); send-key: the key to send.')
+    p.add_argument('--agent', action='store_true', help='add: log in with the keys ssh-agent holds.')
+    p.add_argument('--password', action='store_true', help='add: log in with a password (asked for each run, or ROM_SFTP_PASSWORD; never saved).')
+    p.add_argument('--auto-push', action='store_true', help='add: push to it at the end of every update run.')
+    p.add_argument('--no-auto-push', action='store_true', help='add: stop pushing to it after update runs.')
+    p.add_argument('--only', action='append', default=[], help='add: just these systems (saved); push: just these, this time.')
+    p.add_argument('--trust', action='store_true', help="test: trust the server's key without asking (check its fingerprint first).")
+    p.add_argument('--mirror', action='store_true', help='push: afterwards also delete there what the collection no longer has (in the '
+                   'systems pushed); lists it and asks for your mirror password. Never saved, never automatic.')
+    p.add_argument('--plan', action='store_true', help='push: list what would be sent and what the server already has; send nothing.')
+    p.add_argument('--target', help='Where the collection is (default: your chosen target).')
+    p.set_defaults(func=run)
+    return p
+
+
+def _systems(values):
+    return [s.strip().upper() for v in values for s in v.split(',') if s.strip()]
+
+
+def run(a):
+    if a.action == 'get-rclone':
+        return get_rclone()
+    if a.action == 'mirror-password':
+        return mirror_password_cmd()
+    if a.action == 'make-key':
+        return make_key_cmd()
+    if a.action == 'list':
+        rs = read_remotes()
+        say('\n'.join(describe(r) for r in rs) if rs else 'No remotes saved yet: romtools remote add NAME --host ... --user ... --path ...')
+        say(f'rclone: {rclone_exe() or "not found (romtools remote get-rclone)"}')
+        return 0
+    if not a.name:
+        raise SystemExit(f'remote {a.action} needs the remote\'s name.')
+    if a.action == 'remove':
+        if not delete_remote(a.name):
+            raise SystemExit(f"No remote named '{a.name}'.")
+        say(f'Forgot {a.name} (its server key stays in {KNOWN_HOSTS}).')
+        return 0
+    if a.action == 'add':
+        old = next((r for r in read_remotes() if r['Name'].lower() == a.name.lower()), {})
+        r = dict(old) or {'Name': a.name, 'Port': 22, 'Path': '', 'AutoPush': False, 'Systems': [], 'Key': '', 'Agent': False}
+        for k, v in (('Host', a.host), ('Port', a.port), ('User', a.user), ('Path', a.path)):
+            if v is not None:
+                r[k] = v
+        if a.key:
+            r['Key'], r['Agent'] = os.path.abspath(os.path.expanduser(a.key)), False
+        elif a.agent:
+            r['Key'], r['Agent'] = '', True
+        elif a.password:
+            r['Key'], r['Agent'] = '', False
+        if a.auto_push or a.no_auto_push:
+            r['AutoPush'] = bool(a.auto_push)
+        if a.only:
+            r['Systems'] = [] if _systems(a.only) == ['ALL'] else _systems(a.only)
+            from .update import ALL
+            bad = [s for s in r['Systems'] if s not in ALL]
+            if bad:
+                raise SystemExit(f"Unknown system(s): {', '.join(bad)}. Use: {' '.join(ALL)}")
+        missing = [k for k in ('Host', 'User') if not r.get(k)]
+        if missing:
+            raise SystemExit(f"remote add {a.name} needs --{' and --'.join(m.lower() for m in missing)}.")
+        if r.get('Key') and not os.path.isfile(r['Key']):
+            raise SystemExit(f"No key file at {r['Key']}.")
+        r['Name'] = old.get('Name', a.name)
+        save_remote(r)
+        say(('Changed ' if old else 'Saved ') + describe(r))
+        if not known_keys(r):
+            say(f"Next: romtools remote test {r['Name']} (checks the login and asks you to trust the server's key).")
+        return 0
+    if a.target:
+        C.require_target(a.target)
+    r = get_remote(a.name)
+    if a.action == 'test':
+        return test(r, True if a.trust else None)
+    if a.action == 'send-key':
+        return send_key(r, a.key)
+    if a.action == 'push':
+        return push(r, _systems(a.only), a.plan, a.mirror)
+    return 1

@@ -750,6 +750,8 @@ def forms(kind, data):
         out.append(('no-header', data[16:]))
     elif kind == 'lynx' and data[:4] == b'LYNX' and n > 64:
         out.append(('no-header', data[64:]))
+    elif kind == 'a7800' and data[1:10] == b'ATARI7800' and n > 128:
+        out.append(('no-header', data[128:]))
     elif kind in ('snes', 'pce') and n % (1024 if kind == 'snes' else 8192) == 512:
         out.append(('no-header', data[512:]))
     elif kind == 'snes' and n % 1024 == 0:
@@ -780,6 +782,8 @@ def finish(kind, form, base, out, ext):
         out = base[:16] + out   # the base's own iNES header back
     elif form == 'no-header' and kind == 'lynx' and out[:4] != b'LYNX':
         out = base[:64] + out
+    elif form == 'no-header' and kind == 'a7800' and out[1:10] != b'ATARI7800':
+        out = base[:128] + out
     elif form == 'header' and len(out) % 1024 == 512:
         out = out[512:]
     if form == 'v64':
@@ -999,7 +1003,7 @@ _NAMED = re.compile(r'([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|Fr
 def _names_in(text):
     """Game names like "Super Mario World (USA)" in a readme, and each shorter by its first words ("Patch DIG (World)" -> "DIG (World)")."""
     for m in _NAMED.finditer(text or ''):
-        name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '',
+        name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|sms|sg|a78|col|int|min|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '',
                       m.group(1).strip(), flags=I)
         name = re.sub(r'^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', name, flags=I).strip(' -')
         words = name.split(' ')

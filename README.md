@@ -55,7 +55,7 @@ flowchart LR
 
 | | Systems |
 |---|---|
-| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari Lynx · Commodore 64 |
+| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Channel F · Pokémon Mini · Commodore 64 |
 | **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD |
 | **Arcade** | FinalBurn Neo · MAME 2003-Plus (built from your MAME sets, BIOS and samples included) |
 

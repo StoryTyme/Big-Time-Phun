@@ -15,5 +15,8 @@ export-profiles.json
 devices.json
 # your run logs (see Logs in the README)
 logs/
+# a copy kept portable (your own files in tools/roms), and copies set aside when moving them
+portable.txt
+*.old
 __pycache__/
 *.pyc

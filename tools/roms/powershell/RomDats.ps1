@@ -7,6 +7,69 @@
 # The scripts live in tools\roms\powershell; what both versions share (databases, reports, settings,
 # assets) is one folder up, in tools\roms
 $ToolsRoot = Split-Path $PSScriptRoot -Parent
+
+# Your own files (settings, sources file, exceptions, saved devices, export profiles, window picture, logs) live in
+# your user profile, so a new copy of the tools finds them: %LOCALAPPDATA%\romtools on Windows (the Python version
+# uses the same folder). ROM_USER_DIR chooses another folder; a file named portable.txt in tools\roms keeps them in
+# tools\roms (a copy on a USB stick).
+$PersonalFiles = @('gui-settings.json', 'sources.txt', 'keep-titles.txt', 'extra-dats.txt', 'devices.json', 'export-profiles.json', 'custom-picture.png')
+$UserDir = if ($env:ROM_USER_DIR -and $env:ROM_USER_DIR.Trim()) { [IO.Path]::GetFullPath($env:ROM_USER_DIR.Trim()) }
+    elseif (Test-Path -LiteralPath (Join-Path $ToolsRoot 'portable.txt')) { $ToolsRoot }
+    elseif ((Get-Variable IsMacOS -ValueOnly -ErrorAction SilentlyContinue)) { Join-Path $HOME 'Library/Application Support/romtools' }
+    elseif ((Get-Variable IsLinux -ValueOnly -ErrorAction SilentlyContinue)) { Join-Path $(if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }) 'romtools' }
+    else { Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { $HOME }) 'romtools' }
+$RomLogDir = if ((Get-Variable IsLinux -ValueOnly -ErrorAction SilentlyContinue) -and $UserDir -ne $ToolsRoot -and -not $env:ROM_USER_DIR) {
+    Join-Path (Join-Path $(if ($env:XDG_STATE_HOME) { $env:XDG_STATE_HOME } else { Join-Path $HOME '.local/state' }) 'romtools') 'logs'
+} else { Join-Path $UserDir 'logs' }
+$StuckFiles = @{}   # files that could not be moved: still read where they were
+function Get-UserFile ([string]$Name) { if ($script:StuckFiles.ContainsKey($Name)) { Join-Path $ToolsRoot $Name } else { Join-Path $script:UserDir $Name } }
+function Test-SameBytes ([string]$A, [string]$B) {
+    $x = [IO.File]::ReadAllBytes($A); $y = [IO.File]::ReadAllBytes($B)
+    if ($x.Length -ne $y.Length) { return $false }
+    for ($i = 0; $i -lt $x.Length; $i++) { if ($x[$i] -ne $y[$i]) { return $false } }
+    return $true
+}
+# Once: your own files from tools\roms (where versions before 1.14.0 kept them) to the user folder. Each is copied,
+# checked, and only then removed from tools\roms.
+function Move-PersonalFiles {
+    if ([IO.Path]::GetFullPath($script:UserDir).TrimEnd('\') -ieq [IO.Path]::GetFullPath($ToolsRoot).TrimEnd('\')) { return }
+    $moved = @()
+    foreach ($name in $script:PersonalFiles) {
+        $old = Join-Path $ToolsRoot $name; $new = Join-Path $script:UserDir $name
+        if (-not (Test-Path -LiteralPath $old -PathType Leaf)) { continue }
+        try {
+            if (Test-Path -LiteralPath $new) {
+                if (-not (Test-SameBytes $old $new)) {
+                    Move-Item -LiteralPath $old -Destination "$old.old" -Force -ErrorAction Stop
+                    Write-Warning "$name is in $($script:UserDir) already, which is the one used; the older copy in $ToolsRoot was renamed $name.old"
+                } else { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }
+                continue
+            }
+            $null = [IO.Directory]::CreateDirectory($script:UserDir)
+            Copy-Item -LiteralPath $old -Destination "$new.part" -Force -ErrorAction Stop
+            if (-not (Test-SameBytes $old "$new.part")) { throw 'the copy differs' }
+            Move-Item -LiteralPath "$new.part" -Destination $new -Force -ErrorAction Stop
+            Remove-Item -LiteralPath $old -Force -ErrorAction Stop
+            $moved += $name
+        } catch {
+            $script:StuckFiles[$name] = $true
+            Write-Warning "Could not move $name to $($script:UserDir) ($($_.Exception.Message)); still using it in $ToolsRoot"
+        }
+    }
+    $oldLogs = Join-Path $ToolsRoot 'logs'
+    if ((Test-Path -LiteralPath $oldLogs -PathType Container) -and $oldLogs -ine $script:RomLogDir) {
+        try {
+            $null = [IO.Directory]::CreateDirectory($script:RomLogDir)
+            foreach ($f in @(Get-ChildItem -LiteralPath $oldLogs -File)) {
+                if (-not (Test-Path -LiteralPath (Join-Path $script:RomLogDir $f.Name))) { Move-Item -LiteralPath $f.FullName -Destination $script:RomLogDir -ErrorAction Stop }
+            }
+            Remove-Item -LiteralPath $oldLogs -ErrorAction Stop
+            $moved += 'logs'
+        } catch { }
+    }
+    if ($moved.Count) { Write-Host "Your own files ($($moved -join ', ')) now live in $($script:UserDir), so new copies of the tools find them. (They were in $ToolsRoot.)" }
+}
+Move-PersonalFiles
 $DefaultDatDir = Join-Path $ToolsRoot 'dat'
 $SavedDatDir = [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User')
 $DatDir = $(if ($SavedDatDir) { $SavedDatDir } else { $DefaultDatDir })
@@ -97,12 +160,12 @@ function Get-DatArgs {
 # your own. Logiqx XML (.dat/.xml, or a .zip of them), used to identify and name
 # games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
-$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
+$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
 $SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
-$ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Join-Path $ToolsRoot 'extra-dats.txt' })
+$ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Get-UserFile 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\extra\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -208,6 +271,14 @@ $DatNames = @(
     'Atari - Atari Lynx (LNX) (Parent'
     'Atari - Atari 2600 (Parent'
     'Sega - Game Gear (Parent'
+    'Sega - Master System - Mark III (Parent'
+    'Sega - SG-1000 - SC-3000 (Parent'
+    'Atari - Atari 7800 (BIN) (Parent'
+    'Atari - Atari 7800 (A78) (Parent'
+    'Coleco - ColecoVision (Parent'
+    'Mattel - Intellivision (Parent'
+    'Fairchild - Channel F (Parent'
+    'Nintendo - Pokemon Mini (Parent'
     'Commodore - Commodore 64 (Parent'
     'Nintendo - Virtual Boy (Parent'
     'SNK - NeoGeo Pocket Color (Parent'
@@ -439,6 +510,13 @@ $TopSources = [ordered]@{
     LYNX = @(@('Atari Lynx'), @(61), @('Atari Lynx'))
     A2600 = @(@('Atari 2600'), @(59), @('Atari 2600'))
     GG = @(@('Sega Game Gear'), @(35), @('Game Gear'))
+    SMS = @(@('Sega Master System'), @(64), @('SEGA Master System'))
+    SG1000 = @(@('Sega SG-1000'), @(84), @())
+    A7800 = @(@('Atari 7800'), @(60), @('Atari 7800'))
+    COLECO = @(@('ColecoVision'), @(68), @())
+    INTV = @(@('Mattel Intellivision'), @(67), @())
+    CHANF = @(@('Fairchild Channel F'), @(127), @())
+    POKEMINI = @(@('Nintendo Pokemon Mini'), @(166), @())
     C64 = @(@('Commodore 64'), @(15), @())
     VB = @(@('Nintendo Virtual Boy'), @(87), @())
     NGP = @(@('SNK Neo Geo Pocket Color', 'SNK Neo Geo Pocket'), @(120, 119), @())
@@ -456,10 +534,10 @@ $TopSources = [ordered]@{
 # seconds, once per download: the counts are kept next to the ratings.
 $script:TopCountsCache = $null
 function Get-TopRatedCounts ([switch]$IncludeHacks, [switch]$CachedOnly) {
-    $p = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-ratings-4.tsv'
+    $p = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-ratings-5.tsv'
     if (-not (Test-Path -LiteralPath $p)) { return $null }
     $stamp = "$((Get-Item -LiteralPath $p).LastWriteTimeUtc.Ticks)"
-    $side = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-counts-4.tsv'
+    $side = Join-Path (Join-Path $DatDir 'ratings') 'launchbox-counts-5.tsv'
     $col = if ($IncludeHacks) { 2 } else { 1 }
     if (-not $script:TopCountsCache -or $script:TopCountsCache.Stamp -ne $stamp) {
         $script:TopCountsCache = $null
@@ -633,7 +711,7 @@ $DropMultiPacks = $false
 # keep-titles.txt (personal, not in git), added to with -KeepTitle. -KeepTitleFile
 # moves it; that choice is remembered (user environment variable ROM_KEEP_TITLES).
 $SavedKeepTitleFile = [Environment]::GetEnvironmentVariable('ROM_KEEP_TITLES', 'User')
-$KeepTitleFile = $(if ($SavedKeepTitleFile) { $SavedKeepTitleFile } else { Join-Path $ToolsRoot 'keep-titles.txt' })
+$KeepTitleFile = $(if ($SavedKeepTitleFile) { $SavedKeepTitleFile } else { Get-UserFile 'keep-titles.txt' })
 $KeepTitles = @()
 $KeepTitleHeader = @'
 # Your exceptions: games the ROM scripts never leave out for their kind (board,
@@ -827,7 +905,7 @@ function Get-TagReason ([string[]]$Tags, [string]$Title) {
 $AcquiredColumn = 'Manually Acquired'
 # A choice the window saved (tools\roms\gui-settings.json), so the scripts use it too; else $null
 function Get-GuiSaved ([string]$Name) {
-    $f = Join-Path $ToolsRoot 'gui-settings.json'
+    $f = Get-UserFile 'gui-settings.json'
     try { $v = (Get-Content -LiteralPath $f -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).$Name } catch { return $null }
     if ($v -is [string] -and $v.Trim()) { return $v.Trim().TrimEnd('\', '/') }
     return $null
@@ -880,7 +958,7 @@ function Assert-Target ([string]$Path, [switch]$Quiet) {
 }
 # Your extra source folders, one "SYS path" per line (Sort-Sources.ps1 records its
 # workspaces here). Clean-Roms.ps1 and Clean-Discs.ps1 read them on every run.
-$SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Join-Path $ToolsRoot 'sources.txt' }
+$SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Get-UserFile 'sources.txt' }
 # The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source
 # folders, Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.
 $SavedSetsRoot = [Environment]::GetEnvironmentVariable('ROM_SETS', 'User')
@@ -897,7 +975,7 @@ function Get-SourceList {
 }
 function Set-SourceList ($Entries) {
     $lines = @('# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
+               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
              @($Entries | ForEach-Object { "$($_.System) $($_.Where)" })
     [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
 }
@@ -1013,7 +1091,7 @@ function Test-ExportPicked ($Picks, [string]$Rel) {
 # ------------------------------------------------------------------ saved devices
 # tools\roms\devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own (Get-PicksFile). Shared with the Python version.
-$DevicesFile = Join-Path $ToolsRoot 'devices.json'
+$DevicesFile = Get-UserFile 'devices.json'
 $DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt'
 function Read-Devices {
     if (-not (Test-Path -LiteralPath $DevicesFile)) { return @() }
@@ -1123,7 +1201,6 @@ function Get-LeftOutNow ([string]$OutDir, $Report) {
 # A log of every run in tools\roms\logs, as the Python version keeps: everything the script shows (a PowerShell
 # transcript), with the command and settings at the top. The steps Update-Collection starts get files named after
 # the run's own ("<run> - Clean-Roms.log"). The newest 30 runs are kept.
-$RomLogDir = Join-Path $ToolsRoot 'logs'
 function Start-RomLog ([string]$Caller) {
     $name = [IO.Path]::GetFileNameWithoutExtension($Caller)
     if (-not $name -or $name -eq 'Start-RomGui' -or $name -eq 'RomDats') { return }
@@ -1143,7 +1220,7 @@ function Start-RomLog ([string]$Caller) {
         $head = @("===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $name $([Environment]::CommandLine)",
                   "Kid-Boffo's ROM Utilities $(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1), PowerShell version",
                   "System: $([Environment]::OSVersion.VersionString); PowerShell $($PSVersionTable.PSVersion); $([Environment]::ProcessorCount) processors") +
-                @(Get-ChildItem Env: | Where-Object { $_.Name -like 'ROM_*' -and $_.Name -ne 'ROM_LOG_FILE' } | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })
+                @(Get-ChildItem Env: | Where-Object { $_.Name -like 'ROM_*' -and $_.Name -ne 'ROM_LOG_FILE' } | Sort-Object Name | ForEach-Object { if ($_.Name -match 'PASSWORD') { "$($_.Name)=***" } else { "$($_.Name)=$($_.Value)" } })
         [IO.File]::AppendAllText($path, (($head -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
         $null = Start-Transcript -LiteralPath $path -Append
         if ($top) { Write-Host "Log: $path" }

@@ -575,9 +575,10 @@ class Run:
                     else r for r in C.read_csv(folder_report)]
             C.write_csv(folder_report, [{k: r.get(k, '') for k in COLUMNS} for r in rows], COLUMNS)
 
-    def disc_files(self, c, dest, work):
+    def disc_files(self, c, dest, work, links=None):
         """Puts a unit's discs in dest, named after the game (descriptors rewritten to match). Returns the files to load:
-        one per disc (an archive can hold several, e.g. DISK1.nrg ... DISK4.nrg)."""
+        one per disc (an archive can hold several, e.g. DISK1.nrg ... DISK4.nrg). With links (a dict), files used as
+        they are (tracks, plain images) are not copied: links[name] = where they are, for the zip to read them there."""
         unit = c['Unit']
         units = [unit]
         if unit['Kind'] == 'archive':
@@ -593,24 +594,30 @@ class Run:
                 raise RuntimeError(f"no disc image inside {leaf(unit['Path'])}")
             units = sorted(inner, key=lambda u: [int(p) if p.isdigit() else p.lower() for p in re.split(r'(\d+)', u['Path'])])
         if len(units) == 1:
-            return [self.one_disc(units[0], c['Base'], dest)]
-        return [self.one_disc(u, f"{c['Game']} (Disc {i})", dest) for i, u in enumerate(units, 1)]
+            return [self.one_disc(units[0], c['Base'], dest, links)]
+        return [self.one_disc(u, f"{c['Game']} (Disc {i})", dest, links) for i, u in enumerate(units, 1)]
 
-    def one_disc(self, unit, base, dest):
-        """One disc's files into dest as base.<ext> (a .cue/.gdi set's tracks renamed, an .nrg/.mds/.ccd converted)."""
+    def one_disc(self, unit, base, dest, links=None):
+        """One disc's files into dest as base.<ext> (a .cue/.gdi set's tracks renamed, an .nrg/.mds/.ccd converted).
+        With links, the tracks and plain images stay where they are (see disc_files)."""
+        def put(src, name):
+            if links is None:
+                shutil.copyfile(src, os.path.join(dest, name))
+            else:
+                links[name] = src
         if unit['Kind'] == 'image':
             return DI.convert(unit['Path'], dest, base, say)
         first = unit['Files'][0]
         if unit['Kind'] != 'set':
             name = base + ext_of(first).lower()
-            shutil.copyfile(first, os.path.join(dest, name))
+            put(first, name)
             return name
         tracks = unit['Files'][1:]
         mapping = {}
         for t, f in enumerate(tracks, 1):
             new = base + ext_of(f) if len(tracks) == 1 else f"{base} (Track {t:02d}){ext_of(f)}"
             mapping[leaf(f)] = new
-            shutil.copyfile(f, os.path.join(dest, new))
+            put(f, new)
         with open(first, encoding='utf-8-sig', errors='surrogateescape', newline='') as f:
             text = f.read()
         gdi = first.lower().endswith('.gdi')
@@ -624,17 +631,18 @@ class Run:
         return name
 
     def space_of(self, grp):
-        """About how much temporary space building one game takes: an archive's contents twice (unpacked, then
-        renamed into the zip's folder), loose discs once; a .chd/.cso is only copied."""
+        """About how much temporary space building one game takes: an archive's contents once (unpacked; the zip
+        reads the tracks there), a disc image converted (.nrg, .mds, .ccd) once; loose tracks and a .chd/.cso none, as
+        they are read where they are."""
         total = 0
         for c in grp:
             u = c['Unit']
             try:
                 if u['Kind'] == 'archive':
                     listed = sum(s for _, s, _ in self.archive_list(u['Path']))
-                    total += 2 * (listed or 2 * os.path.getsize(u['Path']))
-                elif u['Kind'] != 'chd':
-                    total += sum(os.path.getsize(f) for f in u['Files'])
+                    total += listed or 2 * os.path.getsize(u['Path'])
+                elif u['Kind'] == 'image':
+                    total += os.path.getsize(u['Path'])
             except OSError:
                 pass
         return total
@@ -656,16 +664,20 @@ class Run:
         pack = os.path.join(work, 'pack')
         C.mkdir(pack)
         try:
-            load = [n for c in discs for n in self.disc_files(c, pack, work)]
+            # tracks are zipped from where they are, under their new names: no copy of the whole disc first
+            links = {}
+            load = [n for c in discs for n in self.disc_files(c, pack, work, links)]
             if len(load) > 1:
                 with open(os.path.join(pack, stem(zip_path) + '.m3u'), 'w', encoding='utf-8', newline='') as f:
                     f.write(''.join(n + os.linesep for n in load))
+            files = dict(links)
+            files.update({n: os.path.join(pack, n) for n in os.listdir(pack)})
             part = zip_path + '.part'
             if os.path.exists(part):
                 os.remove(part)
             with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, compresslevel=C.disc_zip_level()) as z:
-                for n in sorted(os.listdir(pack)):
-                    z.write(os.path.join(pack, n), n)
+                for n in sorted(files):
+                    z.write(files[n], n)
             with zipfile.ZipFile(part) as z:
                 if z.testzip() is not None:
                     raise RuntimeError('the new zip failed its test')

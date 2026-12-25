@@ -36,17 +36,21 @@ from .music import Music
 TITLE = "Kid-Boffo's ROM Utilities"
 RELEASES_URL = 'https://github.com/StoryTyme/Big-Time-Phun/releases'
 HERE = os.path.dirname(os.path.abspath(__file__))
-SETTINGS_PATH = os.path.join(C.TOOLS_DIR, 'gui-settings.json')
+SETTINGS_PATH = C.user_file('gui-settings.json')
 NOT_SAVED = '(not saved)'   # the saved-devices list when none is picked
 POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
 ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
-CUSTOM_PICTURE = os.path.join(C.TOOLS_DIR, 'custom-picture.png')   # the picture you picked for the window (not in git)
+CUSTOM_PICTURE = C.user_file('custom-picture.png')   # the picture you picked for the window (not in git)
 PICTURE_MAX = (2000, 1200)   # a picked picture is stored no bigger than this
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
+               'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
                'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
+# shorter names for the Collection tab's four columns of systems
+SYSTEM_SHORT = {'MD': 'Genesis / MD / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
+                'GBA': 'GB Advance', 'GBC': 'Game Boy Color', 'PS2': 'PlayStation 2', 'PCECD': 'TurboGrafx-CD'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
                      'DropSports': 'Sports games (arcade and character sports stay)',
@@ -166,14 +170,16 @@ def create_shortcut():
 
 class Runner:
     """One romtools command in a process of its own; its output lines arrive in a queue."""
-    def __init__(self, args):
+    def __init__(self, args, extra_env=None):
         self.lines = queue.Queue()
         kw = {}
         if C.IS_WINDOWS:
             kw['creationflags'] = 0x08000000   # no console window
         else:
             kw['start_new_session'] = True     # so Stop can end the whole group
-        self.p = subprocess.Popen(romtools_cmd() + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=tool_env(),
+        env = tool_env()
+        env.update(extra_env or {})
+        self.p = subprocess.Popen(romtools_cmd() + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                                   text=True, encoding='utf-8', errors='replace', bufsize=1, **kw)
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -241,6 +247,7 @@ class App:
         tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
         self.runner = None
         self.busy = None
+        self.no_save = False   # Reset window settings: closing doesn't save the old choices again
         self.progress = {}
         self.run_what = ''
         self.log_path = ''
@@ -554,11 +561,12 @@ class App:
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
         box.place(x=8, y=251, width=546, height=164)
+        rows = -(-len(SYSTEM_LIST) // 4)   # four columns
         for i, (k, name) in enumerate(SYSTEM_LIST.items()):
             v = self.tk.BooleanVar(value=k in saved)
-            self.tk.Checkbutton(box, text=name, variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
+            self.tk.Checkbutton(box, text=SYSTEM_SHORT.get(k, name), variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
                                 activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
-                                highlightthickness=0).place(x=4 + 181 * (i // 8), y=4 + 19 * (i % 8), width=178, height=18)
+                                highlightthickness=0).place(x=3 + 136 * (i // rows), y=3 + 19 * (i % rows), width=135, height=18)
             self.sys_vars[k] = v
         self.button(pg, 'All', 380, 226, 70, 24, command=lambda: [v.set(True) for v in self.sys_vars.values()])
         self.button(pg, 'None', 456, 226, 70, 24, command=lambda: [v.set(False) for v in self.sys_vars.values()])
@@ -673,7 +681,10 @@ class App:
         self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 54, 'Homebrew' in saved)
         self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 78, 'Art' in saved, 520)
         self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 102, 'Missing' in saved)
-        self.label(pg, 'Copy to a device afterwards', 8, 136, bold=True)
+        self.label(pg, 'Copy to a device afterwards', 8, 136, 300, bold=True)
+        b = self.button(pg, 'Your servers (SFTP)...', 380, 132, 150, 22, command=self.on_remotes)
+        Tooltip(b, 'Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),\n'
+                   'by hand or after every Run. For your own copies only.')
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
         # a saved device fills in the rows below, and has its own game picks
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
@@ -724,6 +735,396 @@ class App:
         self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 378, bold=True)
         self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 400, 410)
         self.button(pg, 'Browse...', 440, 398, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
+        b = self.button(pg, 'Reset window settings...', 370, 375, 160, 22, command=self.on_reset_settings)
+        Tooltip(b, 'Every choice in this window back to its default (a copy of your current ones is kept).\n'
+                   'Your sources file, exceptions, saved devices and Generic profiles stay as they are.')
+
+    # ------------------------------------------------------------------ your servers (remote)
+    def remote_password(self, r):
+        """A password remote's password: asked once per window session, kept in memory only (never saved)."""
+        from tkinter import simpledialog
+        self.passwords = getattr(self, 'passwords', {})
+        key = r['Name'].lower()
+        if key not in self.passwords:
+            pw = simpledialog.askstring('Password', f"Password for {r['User']}@{r['Host']} ({r['Name']}).\n"
+                                        'Kept only while this window is open; never saved. An SSH key avoids this.', show='\u2022', parent=self.root)
+            if not pw:
+                return None
+            self.passwords[key] = pw
+        return self.passwords[key]
+
+    def remote_env(self, remotes):
+        """Settings a run needs for these remotes (their passwords), or None if one was not given."""
+        import re as _re
+        env = {'ROM_NO_PROMPT': '1'}
+        for r in remotes:
+            if not r.get('Key') and not r.get('Agent'):
+                pw = self.remote_password(r)
+                if pw is None:
+                    return None
+                env['ROM_SFTP_PASSWORD_' + _re.sub(r'[^A-Z0-9]', '_', r['Name'].upper())] = pw
+        return env
+
+    def auto_push_env(self):
+        """The passwords a Run's auto-push remotes need (asked once per window session), or None if one was not given."""
+        from . import remote as RM
+        return self.remote_env([r for r in RM.read_remotes() if r.get('AutoPush')])
+
+    def on_remotes(self):
+        from tkinter import messagebox
+        from . import remote as RM
+        tk = self.tk
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Your servers (SFTP)')
+        w.resizable(False, False)
+        w.transient(self.root)
+        w.geometry(f'600x420+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+        tk.Label(w, text='Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn\'t have yet; the ones it has '
+                         'are listed as already got. Nothing there is overwritten; only Mirror... deletes (with your mirror password). For your own copies only.', font=self.font, fg=THEME['Muted'],
+                 bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=8, width=568, height=56)
+        lst = self.listbox(w, 16, 66, 568, 136)
+        rclone_lbl = tk.Label(w, font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], anchor='w')
+        rclone_lbl.place(x=16, y=352, width=420)
+
+        def refresh():
+            lst.delete(0, 'end')
+            for r in RM.read_remotes():
+                lst.insert('end', RM.describe(r))
+            exe = RM.rclone_exe()
+            rclone_lbl.configure(text=f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
+
+        def picked():
+            sel = lst.curselection()
+            rs = RM.read_remotes()
+            if not sel or sel[0] >= len(rs):
+                messagebox.showinfo('Your servers', 'Pick a remote in the list first.', parent=w)
+                return None
+            return rs[sel[0]]
+
+        def need_rclone():
+            if RM.rclone_exe():
+                return True
+            messagebox.showinfo('Your servers', 'rclone is needed first: press Get rclone (or install it from rclone.org).', parent=w)
+            return False
+
+        def run(args, what, r=None):
+            if self.busy:
+                messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
+                return
+            env = self.remote_env([r]) if r else {'ROM_NO_PROMPT': '1'}
+            if env is None:
+                return
+            w.destroy()
+            self.start(args, what, env)
+
+        def test():
+            r = picked()
+            if not r or not need_rclone():
+                return
+            trusted = '--trust'
+            if not RM.known_keys(r):
+                try:
+                    keys = RM.scan_keys(r)
+                except SystemExit as e:
+                    messagebox.showerror('Test', str(e), parent=w)
+                    return
+                fps = '\n'.join(f'{t}  {RM.fingerprint(b)}' for t, b in keys)
+                if not messagebox.askyesno('Trust this server?', f"{r['Host']} has not been seen before. Its key fingerprints:\n\n{fps}\n\n"
+                                           'Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). '
+                                           'Trust it? Later connections stop if its key ever changes.', parent=w):
+                    return
+            else:
+                trusted = None
+            run(['remote', 'test', r['Name']] + ([trusted] if trusted else []), f"Test {r['Name']}", r)
+
+        def push(plan):
+            r = picked()
+            if not r or not need_rclone():
+                return
+            if not RM.known_keys(r):
+                messagebox.showinfo('Push', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+                return
+            run(['remote', 'push', r['Name']] + (['--plan'] if plan else []), f"{'Plan push' if plan else 'Push'} to {r['Name']}", r)
+
+        def mirror():
+            r = picked()
+            if not r or not need_rclone():
+                return
+            if not RM.known_keys(r):
+                messagebox.showinfo('Mirror', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+                return
+            ans = messagebox.askyesnocancel('Mirror', f"Push to {r['Name']}, then DELETE there the games your collection no longer has "
+                                            f"({', '.join(r.get('Systems') or []) or 'all systems'}).\n\n"
+                                            'Yes: push and delete now (each file is listed in the log).\n'
+                                            'No: only show what would be sent and deleted.\nCancel: nothing.', icon='warning', parent=w)
+            if ans is None:
+                return
+            extra = {}
+            if ans:
+                from tkinter import simpledialog
+                if not RM.mirror_pw_set():
+                    messagebox.showinfo('Mirror', 'Deletes need a mirror password, and none is set yet: press "Mirror password..." first.', parent=w)
+                    return
+                pw = simpledialog.askstring('Mirror password (this computer)', f"Mirror password, to delete on {r['Name']}:", show='\u2022', parent=w)
+                if not pw:
+                    return
+                if not RM.check_mirror_pw(pw):
+                    messagebox.showerror('Mirror', 'That is not the mirror password; nothing was done.', parent=w)
+                    return
+                extra['ROM_MIRROR_PASSWORD'] = pw
+            if self.busy:
+                messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
+                return
+            env = self.remote_env([r])
+            if env is None:
+                return
+            env.update(extra)
+            w.destroy()
+            self.start(['remote', 'push', r['Name'], '--mirror'] + ([] if ans else ['--plan']), f"{'Mirror' if ans else 'Plan mirror'} to {r['Name']}", env)
+
+        def mirror_pw():
+            from tkinter import simpledialog
+            old = None
+            if RM.mirror_pw_set():
+                old = simpledialog.askstring('Mirror password (this computer)', 'Current mirror password:', show='\u2022', parent=w)
+                if old is None:
+                    return
+                if not RM.check_mirror_pw(old):
+                    messagebox.showerror('Mirror password (this computer)', 'That is not the current mirror password; nothing was changed.', parent=w)
+                    return
+            new = simpledialog.askstring('Mirror password (this computer)', 'New mirror password (at least 6 characters). Deletes (Mirror) from this computer need it; '
+                                         'only a salted hash is kept:', show='\u2022', parent=w)
+            if not new:
+                return
+            if simpledialog.askstring('Mirror password (this computer)', 'Once more:', show='\u2022', parent=w) != new:
+                messagebox.showerror('Mirror password (this computer)', 'The two did not match; nothing was changed.', parent=w)
+                return
+            try:
+                RM.set_mirror_pw(new, old)
+            except SystemExit as e:
+                messagebox.showerror('Mirror password (this computer)', str(e), parent=w)
+                return
+            messagebox.showinfo('Mirror password (this computer)', 'Mirror password ' + ('changed.' if old else 'set.'), parent=w)
+
+        def remove():
+            r = picked()
+            if r and messagebox.askyesno('Remove', f"Forget {r['Name']}? Nothing on it is touched.", parent=w):
+                RM.delete_remote(r['Name'])
+                refresh()
+
+        def get_rclone():
+            if messagebox.askyesno('Get rclone', 'Download rclone (free, from rclone.org) for this computer into your own folder? '
+                                   'It is checked against rclone\'s published checksums.', parent=w):
+                run(['remote', 'get-rclone'], 'Get rclone')
+
+        b = [('Add...', lambda: self.remote_form(w, None, refresh)), ('Edit...', lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked())),
+             ('Remove', remove), ('Test', test), ('Plan push', lambda: push(True)), ('Push now', lambda: push(False))]
+        for i, (t, cmd) in enumerate(b):
+            self.button(w, t, 16 + i * 96, 210, 90, 26, 'primary' if t == 'Push now' else '', command=cmd)
+        tk.Label(w, text='Log in with an SSH key (recommended; pushes can then run after every Run without asking). A password is asked '
+                         'once while the window is open and never saved. The first Test shows the server\'s key fingerprint to trust; '
+                         'later connections stop if it changes. Auto-push remotes are pushed at the end of every Run.',
+                 font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=246, width=568, height=72)
+        self.button(w, 'Get rclone', 16, 376, 110, 28, command=get_rclone)
+        b = self.button(w, 'Mirror...', 134, 376, 90, 28, command=mirror)
+        Tooltip(b, 'Push, then delete there what your collection no longer has (asks first).\n'
+                   'Never saved and never automatic: only when you press it, with your mirror password.')
+        b = self.button(w, 'Key help...', 370, 376, 100, 28, command=lambda: self.on_key_help(w))
+        Tooltip(b, 'How to make an SSH key and add it to your server as an authorized key.')
+        b = self.button(w, 'Mirror password...', 232, 376, 130, 28, command=mirror_pw)
+        Tooltip(b, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
+                   'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')
+        self.button(w, 'Close', 494, 376, 90, 28, command=w.destroy)
+        refresh()
+        return w
+
+    def on_key_help(self, parent, key_var=None, login_var=None):
+        """How to make an SSH key and add it to the server; can make one and copy its public key."""
+        from tkinter import messagebox
+        from . import remote as RM
+        tk = self.tk
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title('SSH key help')
+        w.resizable(False, False)
+        w.transient(parent)
+        w.geometry(f'720x560+{parent.winfo_rootx() + 10}+{max(0, parent.winfo_rooty() - 60)}')
+        txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=10, pady=8,
+                      highlightthickness=1, highlightbackground=THEME['Border'])
+        txt.place(x=12, y=12, width=696, height=490)
+
+        def fill():
+            key = RM.key_file()
+            pub = RM.public_key(key)
+            body = RM.KEY_GUIDE.format(key=key)
+            if pub:
+                body = f'Your key: {key}\nIts public key (the line to add on the server):\n{pub}\n\n' + body
+            txt.configure(state='normal')
+            txt.delete('1.0', 'end')
+            txt.insert('1.0', body)
+            txt.configure(state='disabled')
+
+        def make():
+            try:
+                key, made = RM.make_key()
+            except SystemExit as e:
+                messagebox.showerror('Make a key', str(e), parent=w)
+                return
+            if key_var is not None:
+                key_var.set(key)
+                if login_var is not None:
+                    login_var.set('key')
+            fill()
+            messagebox.showinfo('Make a key', ('Made your key: ' if made else 'Your key is already there: ') + key +
+                                '\n\nNext: add its public key to the server (step 2; Copy public key helps).', parent=w)
+
+        def copy():
+            pub = RM.public_key(RM.key_file())
+            if not pub:
+                messagebox.showinfo('Copy public key', 'Make a key first (or copy the .pub file of your own key).', parent=w)
+                return
+            w.clipboard_clear()
+            w.clipboard_append(pub)
+            messagebox.showinfo('Copy public key', 'The public key is on the clipboard: paste it on the server (step 2).', parent=w)
+
+        def send(btn):
+            rs = [r for r in RM.read_remotes() if not r.get('Key') and not r.get('Agent')]
+            if not rs:
+                messagebox.showinfo('Send my key', 'None of your remotes logs in with a password. Add the remote first (with its password), '
+                                    'press Test once, then send your key to it.', parent=w)
+                return
+            menu = tk.Menu(w, tearoff=0, bg=THEME['Input'], fg=THEME['Text'])
+            for r in rs:
+                menu.add_command(label=RM.describe(r), command=lambda r=r: send_to(r))
+            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() - 22 * len(rs) - 6)
+
+        def send_to(r):
+            if not RM.public_key(RM.key_file()):
+                if not messagebox.askyesno('Send my key', 'You have no key yet. Make one now?', parent=w):
+                    return
+                try:
+                    RM.make_key()
+                except SystemExit as e:
+                    messagebox.showerror('Make a key', str(e), parent=w)
+                    return
+            if not RM.known_keys(r):
+                messagebox.showinfo('Send my key', f"Test {r['Name']} first, to check the login and trust the server's key.", parent=w)
+                return
+            if not messagebox.askyesno('Send my key', f"Add your public key to {r['User']}@{r['Host']} ({r['Name']}), logging in with its password "
+                                       f"once more? It goes into ~/.ssh/authorized_keys there (the old file is kept), labelled with "
+                                       f"{r['Name']} and this computer's name; then {r['Name']} logs in with your key.", parent=w):
+                return
+            if self.busy:
+                messagebox.showinfo('Send my key', 'Something is running; wait for it to finish.', parent=w)
+                return
+            env = self.remote_env([r])
+            if env is None:
+                return
+            top = w
+            while top is not None and top is not self.root:   # close this and the dialogs under it: the log shows what happens
+                nxt = top.master
+                top.destroy()
+                top = nxt
+            self.start(['remote', 'send-key', r['Name']], f"Send my key to {r['Name']}", env)
+
+        self.button(w, 'Make a key for me', 12, 516, 150, 30, 'primary', command=make)
+        self.button(w, 'Copy public key', 170, 516, 130, 30, command=copy)
+        sb = self.button(w, 'Send my key to a server...', 308, 516, 190, 30)
+        sb.configure(command=lambda: send(sb))
+        Tooltip(sb, 'For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,\n'
+                    'then switches the remote to the key (no password needed any more).')
+        self.button(w, 'Close', 618, 516, 90, 30, command=w.destroy)
+        fill()
+        return w
+
+    def remote_form(self, parent, r, done):
+        """Add or change a remote."""
+        from tkinter import filedialog, messagebox
+        from . import remote as RM
+        from .update import ALL
+        tk = self.tk
+        r = dict(r or {'Name': '', 'Host': '', 'Port': 22, 'User': '', 'Path': '', 'Key': '', 'Agent': False, 'AutoPush': False, 'Systems': []})
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title('Edit remote' if r['Name'] else 'Add a remote')
+        w.resizable(False, False)
+        w.transient(parent)
+        w.geometry(f'560x400+{parent.winfo_rootx() + 20}+{parent.winfo_rooty() + 20}')
+        fields = {}
+        for i, (k, label) in enumerate((('Name', 'Name'), ('Host', 'Server or handheld'), ('Port', 'SSH port'), ('User', 'User'),
+                                        ('Path', 'Folder there'))):
+            tk.Label(w, text=label, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=16 + i * 30, width=130)
+            fields[k] = self.entry(w, str(r.get(k) or ''), 150, 14 + i * 30, 394)
+        login = tk.StringVar(value='key' if r.get('Key') else 'agent' if r.get('Agent') else 'password')
+        y = 170
+        tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y, width=130)
+        for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'ssh-agent'), ('password', 'Password (asked, never saved)'))):
+            tk.Radiobutton(w, text=t, variable=login, value=v, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], selectcolor=THEME['Input'],
+                           activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 110 if i < 2 else 370, y=y, width=200 if i == 2 else 108)
+        key = self.entry(w, r.get('Key') or '', 150, y + 28, 300)
+        b = self.button(w, 'Key help...', 16, y + 26, 100, 26, command=lambda: self.on_key_help(w, key, login))
+        Tooltip(b, 'How to make an SSH key and add it to your server (can make one for you).')
+        self.button(w, 'Browse...', 456, y + 26, 88, 26, command=lambda: key.set(filedialog.askopenfilename(parent=w, title='Your SSH private key') or key.get()))
+        tk.Label(w, text='Systems (blank = all)', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 62, width=134)
+        systems = self.entry(w, ','.join(r.get('Systems') or []), 150, y + 60, 394)
+        auto = self.check(w, 'Push after every Run (auto-push)', 16, y + 94, r.get('AutoPush'), 260)
+        tk.Label(w, text='A push never deletes or overwrites anything there (only Mirror... deletes, with your mirror password).', font=self.font,
+                 fg=THEME['Muted'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 120, width=528)
+
+        def save():
+            n = {k: v.get().strip() for k, v in fields.items()}
+            if not n['Name'] or not n['Host'] or not n['User']:
+                messagebox.showinfo('Remote', 'Name, server and user are needed.', parent=w)
+                return
+            try:
+                port = int(n['Port'] or 22)
+            except ValueError:
+                messagebox.showinfo('Remote', 'The port is a number (usually 22).', parent=w)
+                return
+            sy = [x.strip().upper() for x in systems.get().split(',') if x.strip()]
+            bad = [x for x in sy if x not in ALL]
+            if bad:
+                messagebox.showinfo('Remote', f"Unknown system(s): {', '.join(bad)}.\nUse: {' '.join(ALL)}", parent=w)
+                return
+            k = key.get().strip() if login.get() == 'key' else ''
+            if login.get() == 'key' and not os.path.isfile(k):
+                messagebox.showinfo('Remote', 'Pick your SSH private key file (Browse...).', parent=w)
+                return
+            if r['Name'] and r['Name'].lower() != n['Name'].lower():
+                RM.delete_remote(r['Name'])
+            RM.save_remote({'Name': n['Name'], 'Host': n['Host'], 'Port': port, 'User': n['User'], 'Path': n['Path'], 'Key': k,
+                            'Agent': login.get() == 'agent', 'AutoPush': auto.get(), 'Systems': sy})
+            w.destroy()
+            done()
+
+        self.button(w, 'Save', 358, 356, 90, 28, 'primary', command=save)
+        self.button(w, 'Cancel', 454, 356, 90, 28, command=w.destroy)
+        return w
+
+    def on_reset_settings(self):
+        from tkinter import messagebox
+        if self.busy:
+            return
+        bak = os.path.join(os.path.dirname(SETTINGS_PATH), 'gui-settings.bak.json')
+        if not messagebox.askyesno('Reset window settings',
+                                   'Put every choice in this window back to its default: folders, systems, rules, regions, steps, '
+                                   'Work on at once and the rest?\n\nYour sources file, exceptions, saved devices and Generic profiles '
+                                   f'stay as they are. Your current choices are kept as {bak}: to get them back, close the window and '
+                                   'rename it gui-settings.json.\n\nThe window opens again with the defaults.', parent=self.root):
+            return
+        try:
+            if os.path.exists(SETTINGS_PATH):
+                os.replace(SETTINGS_PATH, bak)
+        except OSError as e:
+            self.message(f'Could not reset: {e}', 'Reset window settings', 'error')
+            return
+        exe = sys.executable
+        if C.IS_WINDOWS and os.path.basename(exe).lower() == 'python.exe' and os.path.exists(os.path.join(os.path.dirname(exe), 'pythonw.exe')):
+            exe = os.path.join(os.path.dirname(exe), 'pythonw.exe')   # no console window
+        try:
+            subprocess.Popen([exe, '-m', 'romtools', 'gui'], env=tool_env())
+        except OSError:
+            self.message('The settings were reset; open the window again to see them.', 'Reset window settings')
+        self.no_save = True
+        self.on_close()
 
     def option_menu(self, parent, var, x, y, w):
         om = self.tk.OptionMenu(parent, var, var.get())
@@ -1508,12 +1909,12 @@ class App:
         else:
             os.environ['ROM_THREADS'] = 'max' if t == THREADS_MAX else t
 
-    def start(self, args, what):
+    def start(self, args, what, extra_env=None):
         self.save_settings()
         self.sync_env()
         self.set_text(self.log, '> romtools ' + ' '.join(shlex.quote(x) for x in args) + '\n\n')
         self.show('Log')
-        self.runner = Runner(args)
+        self.runner = Runner(args, extra_env)
         self.run_what = what
         self.log_path = ''
         self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
@@ -1829,7 +2230,10 @@ class App:
         try:
             if not self.acq.get().strip():
                 raise ValueError('Choose your acquired-games folder first.')
-            self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check'], 'Add acquired games')
+            env = self.auto_push_env()
+            if env is None:
+                return
+            self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check'], 'Add acquired games', env)
         except ValueError as e:
             self.message(str(e), 'Add acquired games')
 
@@ -1900,7 +2304,10 @@ class App:
             return
         if ask and not self.update_check(for_run=True):
             return
-        self.start(args + ['--no-update-check'], 'Run')
+        env = self.auto_push_env()
+        if env is None:
+            return
+        self.start(args + ['--no-update-check'], 'Run', env)
 
     def on_stop(self):
         if self.runner:
@@ -1935,7 +2342,8 @@ class App:
             if not messagebox.askyesno('Close', 'A run is still going. Stop it and close?', parent=self.root):
                 return
             self.runner.kill()
-        self.save_settings()
+        if not self.no_save:
+            self.save_settings()
         self.music.close()
         self.root.destroy()
 
@@ -1973,6 +2381,18 @@ class App:
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] == 'topkeys':
             win = self.on_top_keys()
+            win.lift()
+            win.attributes('-topmost', True)
+        elif len(parts) > 2 and parts[2] == 'keyhelp':
+            win = self.on_key_help(self.root)
+            win.lift()
+            win.attributes('-topmost', True)
+        elif len(parts) > 2 and parts[2] in ('remotes', 'remoteform'):
+            win = self.on_remotes()
+            if parts[2] == 'remoteform':
+                from . import remote as RM
+                rs = RM.read_remotes()
+                win = self.remote_form(win, rs[0] if rs else None, lambda: None)
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] == 'bug':

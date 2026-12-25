@@ -46,7 +46,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
-    WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS, kept unzipped), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear),
+    WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS, kept unzipped), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini),
     C64 (Commodore 64 cartridges), VB (Virtual Boy),
     NGP (Neo Geo Pocket and Pocket Color). Default: all.
     Example: -Only NES,SNES
@@ -293,6 +293,28 @@ $Systems = @(
     # Game Gear: No-Intro's set (.gg); Master System games made for the Game Gear's SMS mode are in it too
     @{ Name = 'GG'; Kind = 'plain'; Ext = '.gg'; Dats = @('Sega - Game Gear (Parent'); Out = (Join-Path $CuratedRoot 'Game Gear'); Genres = @('Sega - Game Gear')
        Sources = @(Join-SetsPath 'gg_20240312\GG.zip') }
+    # Master System: No-Intro's Master System / Mark III set (.sms)
+    @{ Name = 'SMS'; Kind = 'plain'; Ext = '.sms'; Dats = @('Sega - Master System - Mark III (Parent'); Out = (Join-Path $CuratedRoot 'Master System'); Genres = @('Sega - Master System - Mark III')
+       Sources = @() }
+    # SG-1000: No-Intro's SG-1000 / SC-3000 set; files keep their extension (.sg, or .sc for the SC-3000 computer's games)
+    @{ Name = 'SG1000'; Kind = 'plain'; Ext = '.sg'; Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Out = (Join-Path $CuratedRoot 'SG-1000'); Genres = @('Sega - SG-1000')
+       Sources = @() }
+    # Atari 7800: No-Intro's headerless set (.bin, all the games), then its headered .a78 set; a file with the 128-byte
+    # ATARI7800 header is also checked without it, so both match. Files keep their extension (Onion's emulator wants .a78)
+    @{ Name = 'A7800'; Kind = 'a7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Out = (Join-Path $CuratedRoot 'Atari 7800'); Genres = @('Atari - 7800')
+       Sources = @() }
+    # ColecoVision: No-Intro's set (.col)
+    @{ Name = 'COLECO'; Kind = 'plain'; Ext = '.col'; Dats = @('Coleco - ColecoVision (Parent'); Out = (Join-Path $CuratedRoot 'ColecoVision'); Genres = @('Coleco - ColecoVision')
+       Sources = @() }
+    # Intellivision: No-Intro's set (.int, some .bin or .rom); files keep their extension
+    @{ Name = 'INTV'; Kind = 'plain'; Ext = '.int'; Dats = @('Mattel - Intellivision (Parent'); Out = (Join-Path $CuratedRoot 'Intellivision'); Genres = @('Mattel - Intellivision')
+       Sources = @() }
+    # Channel F: No-Intro's set (.bin)
+    @{ Name = 'CHANF'; Kind = 'plain'; Ext = '.bin'; Dats = @('Fairchild - Channel F (Parent'); Out = (Join-Path $CuratedRoot 'Channel F'); Genres = @('Fairchild - Channel F')
+       Sources = @() }
+    # Pokemon Mini: No-Intro's set (.min). No genre list exists for it
+    @{ Name = 'POKEMINI'; Kind = 'plain'; Ext = '.min'; Dats = @('Nintendo - Pokemon Mini (Parent'); Out = (Join-Path $CuratedRoot 'Pokemon Mini'); Genres = @()
+       Sources = @() }
     # Commodore 64: No-Intro's cartridge set, as .crt (the cartridge header tells the emulator its type). No genre list
     # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
     @{ Name = 'C64'; Kind = 'plain'; Ext = '.crt'; Dats = @('Commodore - Commodore 64 (Parent'); Out = (Join-Path $CuratedRoot 'Commodore 64'); Genres = @()
@@ -440,6 +462,7 @@ public static class RomTool {
         byte[] probe = null;
         if (kind == "nes" && n > 16 && d[0] == 0x4E && d[1] == 0x45 && d[2] == 0x53 && d[3] == 0x1A) { off = 16; plen = rom = n - 16; }
         else if (kind == "lynx" && n > 64 && d[0] == 0x4C && d[1] == 0x59 && d[2] == 0x4E && d[3] == 0x58) { off = 64; plen = rom = n - 64; }
+        else if (kind == "a7800" && n > 128 && Encoding.ASCII.GetString(d, 1, 9) == "ATARI7800") { off = 128; plen = rom = n - 128; }
         else if ((kind == "snes" && n % 1024 == 512) || (kind == "pce" && n % 8192 == 512)) { off = 512; plen = rom = n - 512; }
         else if (kind == "n64" && n >= 4096 && (d[0] == 0x37 || d[0] == 0x40)) probe = ToZ64(d);   // 37 80 = .v64, 40 12 = .n64
         else if (kind == "md" && (inner.EndsWith(".smd", StringComparison.OrdinalIgnoreCase) || (n % 16384 == 512 && d[8] == 0xAA && d[9] == 0xBB))) probe = FromSmd(d);
@@ -764,9 +787,9 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc|3ds|cci)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
-$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = ''; '3ds' = '.3ds' }
+$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; a7800 = ''; plain = ''; '3ds' = '.3ds' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
 
 function Find-Match ($Db, [string]$Crc, [long]$Size) {
@@ -782,6 +805,7 @@ function Get-Candidate ($System, $Db, $File, [string]$Root) {
     $c = @{ Source = $File.FullName; Ext = $ext; Size = $File.Length; Folder = $File.DirectoryName; Match = $null; Crc = '' }
     $rawCrc = $null; $index = -1; $entrySize = 0; $romSize = 0
     $kind = $System.Kind; $order = $null; $joined = $null; $learned = $false
+    $c.Kind = $kind
     $ticks = $File.LastWriteTimeUtc.Ticks
     $rec = $Fingerprints.Get($File.FullName, $File.Length, $ticks, $kind)
     if (-not $rec) { $rec = [string[]]@($File.FullName, "$($File.Length)", "$ticks", $kind, '', '', '', '', '', '', '', '') }
@@ -935,6 +959,9 @@ function Get-Score ($c) {
     if (-not $c.Good.Verified -and -not $c.Match) { $s += 10 }
     $s -= [math]::Min($c.Revision, 9)
     if ($c.Ext -ne '.zip') { $s += 1 }                                 # same ROM in both NES folders
+    # Atari 7800: a headered .a78 beats a headerless copy of the same game; every 7800 emulator reads .a78, while
+    # some (Onion's, an older Pocket core) list nothing else. It outweighs a revision, not an (Alt) or unknown dump.
+    if ($c.Kind -eq 'a7800' -and [IO.Path]::GetExtension($(if ($c.Inner) { $c.Inner } else { $c.Source })).ToLower() -ne '.a78') { $s += 10 }
     return $s
 }
 

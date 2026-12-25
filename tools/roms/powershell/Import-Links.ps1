@@ -43,7 +43,7 @@
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
     out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, 3DS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color) or PCECD (TurboGrafx-CD).
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color) or PCECD (TurboGrafx-CD).
 
 .PARAMETER Plan
     Download and identify, and show where each game would go, but move and add
@@ -153,7 +153,7 @@
 #>
 param(
     [string[]]$Url = @(), [string]$UrlFile,
-    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
+    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -196,6 +196,13 @@ $Systems = [ordered]@{
     LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     A2600 = @{ Folder = 'Atari 2600';     Dats = @('Atari - Atari 2600 (Parent'); Ext = '^\.a26$' }
     GG   = @{ Folder = 'Game Gear';        Dats = @('Sega - Game Gear (Parent'); Ext = '^\.gg$' }
+    SMS  = @{ Folder = 'Master System';    Dats = @('Sega - Master System - Mark III (Parent'); Ext = '^\.sms$' }
+    SG1000 = @{ Folder = 'SG-1000';        Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Ext = '^\.(sg|sc)$' }
+    A7800 = @{ Folder = 'Atari 7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Ext = '^\.a78$' }
+    COLECO = @{ Folder = 'ColecoVision'; Dats = @('Coleco - ColecoVision (Parent'); Ext = '^\.col$' }
+    INTV = @{ Folder = 'Intellivision'; Dats = @('Mattel - Intellivision (Parent'); Ext = '^\.(int|itv)$' }
+    CHANF = @{ Folder = 'Channel F'; Dats = @('Fairchild - Channel F (Parent'); Ext = '^\.chf$' }
+    POKEMINI = @{ Folder = 'Pokemon Mini'; Dats = @('Nintendo - Pokemon Mini (Parent'); Ext = '^\.min$' }
     VB   = @{ Folder = 'Virtual Boy';      Dats = @('Nintendo - Virtual Boy (Parent'); Ext = '^\.vb$' }
     NGP  = @{ Folder = 'Neo Geo Pocket';   Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Ext = '^\.(ngp|ngc|npc)$' }
     C64  = @{ Folder = 'Commodore 64';     Dats = @('Commodore - Commodore 64 (Parent'); Ext = '^\.crt$' }

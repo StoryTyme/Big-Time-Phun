@@ -41,6 +41,13 @@ SYS = {
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
     'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
     'GG': {'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Ext': r'^\.gg$'},
+    'SMS': {'Folder': 'Master System', 'Dats': ['Sega - Master System - Mark III (Parent'], 'Ext': r'^\.sms$'},
+    'SG1000': {'Folder': 'SG-1000', 'Dats': ['Sega - SG-1000 - SC-3000 (Parent'], 'Ext': r'^\.(sg|sc)$'},
+    'A7800': {'Folder': 'Atari 7800', 'Dats': ['Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'], 'Ext': r'^\.a78$'},
+    'COLECO': {'Folder': 'ColecoVision', 'Dats': ['Coleco - ColecoVision (Parent'], 'Ext': r'^\.col$'},
+    'INTV': {'Folder': 'Intellivision', 'Dats': ['Mattel - Intellivision (Parent'], 'Ext': r'^\.(int|itv)$'},
+    'CHANF': {'Folder': 'Channel F', 'Dats': ['Fairchild - Channel F (Parent'], 'Ext': r'^\.chf$'},
+    'POKEMINI': {'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Ext': r'^\.min$'},
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
     'NGP': {'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Ext': r'^\.(ngp|ngc|npc)$'},
     'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},
@@ -120,6 +127,10 @@ class Sorter:
                 sums.append(f'{crc(memoryview(b)[16:])}:{len(b) - 16}')
             if len(b) % 1024 == 512:
                 sums.append(f'{crc(memoryview(b)[512:])}:{len(b) - 512}')
+            if len(b) > 64 and b[:4] == b'LYNX':
+                sums.append(f'{crc(memoryview(b)[64:])}:{len(b) - 64}')
+            if len(b) > 128 and b[1:10] == b'ATARI7800':
+                sums.append(f'{crc(memoryview(b)[128:])}:{len(b) - 128}')
             if len(b) >= 4 and b[0] in (0x37, 0x40):
                 z = to_z64(b)
                 sums.append(f'{crc(z)}:{len(z)}')
@@ -381,7 +392,7 @@ def run(a):
         hows = {}
         for p in g:
             hows[p['How']] = hows.get(p['How'], 0) + 1
-        say(f"  {name:<5} {len(g):>6} files -> {os.path.join(workspace, SYS[name]['Folder'])}   ({', '.join(f'{n} by {h}' for h, n in hows.items())})")
+        say(f"  {name:<8} {len(g):>6} files -> {os.path.join(workspace, SYS[name]['Folder'])}   ({', '.join(f'{n} by {h}' for h, n in hows.items())})")
     if s.skipped:
         say(f"  skipped {len(s.skipped)} files of bad dumps, overdumps, trainers, sound rips or emulators: {', '.join(leaf(x) for x in s.skipped[:6])}")
     if s.unknown:

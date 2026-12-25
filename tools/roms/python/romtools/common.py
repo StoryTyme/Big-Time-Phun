@@ -20,8 +20,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-# tools/roms: the databases, reports, exceptions and sources files live here, shared with
-# the PowerShell scripts
+# tools/roms: the databases and reports live here, shared with the PowerShell scripts (your own files are in
+# USER_DIR, below)
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IS_WINDOWS = os.name == 'nt'
 IS_MAC = sys.platform == 'darwin'
@@ -52,6 +52,96 @@ def warn(msg):
 def say(msg=''):
     with _print_lock:
         print(msg, flush=True)
+
+
+# ------------------------------------------------------------------ your own files
+# Your settings, sources file, exceptions, saved devices, export profiles, window picture and logs live in your user
+# profile, so a new copy of the tools (a fresh zip, another folder) finds them. ROM_USER_DIR chooses another folder;
+# a file named portable.txt in tools/roms keeps them in tools/roms (a copy on a USB stick). The PowerShell scripts
+# use the same folder (RomDats.ps1).
+PERSONAL_FILES = ('gui-settings.json', 'sources.txt', 'keep-titles.txt', 'extra-dats.txt', 'devices.json',
+                  'export-profiles.json', 'custom-picture.png')
+
+
+def _user_dir():
+    v = os.environ.get('ROM_USER_DIR', '').strip()
+    if v:
+        return os.path.abspath(os.path.expanduser(v))
+    if os.path.exists(os.path.join(TOOLS_DIR, 'portable.txt')):
+        return TOOLS_DIR
+    if IS_WINDOWS:
+        return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'romtools')
+    if IS_MAC:
+        return os.path.expanduser('~/Library/Application Support/romtools')
+    return os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'romtools')
+
+
+USER_DIR = _user_dir()
+# logs: with the rest, except on Linux, where they go in the state folder as is usual there
+LOG_DIR = os.path.join(USER_DIR, 'logs') if (IS_WINDOWS or IS_MAC or USER_DIR == TOOLS_DIR or os.environ.get('ROM_USER_DIR')) \
+    else os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'romtools', 'logs')
+_stuck = set()   # files that could not be moved: still read where they were
+
+
+def user_file(name):
+    """Where one of your own files is (PERSONAL_FILES)."""
+    return os.path.join(TOOLS_DIR if name in _stuck else USER_DIR, name)
+
+
+def _same_bytes(a, b):
+    import filecmp
+    return filecmp.cmp(a, b, shallow=False)
+
+
+def move_personal_files():
+    """Once: your own files from tools/roms (where versions before 1.14.0 kept them) to USER_DIR. Each is copied,
+    checked, and only then removed from tools/roms. Returns what was moved."""
+    import shutil
+    if os.path.normcase(os.path.abspath(USER_DIR)) == os.path.normcase(os.path.abspath(TOOLS_DIR)):
+        return []
+    moved = []
+    for name in PERSONAL_FILES:
+        old, new = os.path.join(TOOLS_DIR, name), os.path.join(USER_DIR, name)
+        if not os.path.isfile(old):
+            continue
+        try:
+            if os.path.exists(new):
+                if not _same_bytes(old, new):
+                    # both: the one in your profile is used; the old one is renamed so it is not mistaken for it
+                    os.replace(old, old + '.old')
+                    warn(f'{name} is in {USER_DIR} already, which is the one used; the older copy in {TOOLS_DIR} '
+                         f'was renamed {name}.old')
+                else:
+                    os.remove(old)
+                continue
+            os.makedirs(USER_DIR, exist_ok=True)
+            shutil.copy2(old, new + '.part')
+            if not _same_bytes(old, new + '.part'):
+                raise OSError('the copy differs')
+            os.replace(new + '.part', new)
+            os.remove(old)
+            moved.append(name)
+        except OSError as e:
+            _stuck.add(name)
+            warn(f'Could not move {name} to {USER_DIR} ({e}); still using it in {TOOLS_DIR}')
+    old_logs = os.path.join(TOOLS_DIR, 'logs')
+    if os.path.isdir(old_logs) and os.path.normcase(old_logs) != os.path.normcase(LOG_DIR):
+        try:
+            os.makedirs(LOG_DIR, exist_ok=True)
+            for f in os.listdir(old_logs):
+                if not os.path.exists(os.path.join(LOG_DIR, f)):
+                    shutil.move(os.path.join(old_logs, f), os.path.join(LOG_DIR, f))
+            os.rmdir(old_logs)
+            moved.append('logs')
+        except OSError:
+            pass
+    if moved:
+        say(f"Your own files ({', '.join(moved)}) now live in {USER_DIR}, so new copies of the tools find them. "
+            f"(They were in {TOOLS_DIR}.)")
+    return moved
+
+
+move_personal_files()
 
 
 # ------------------------------------------------------------------ doing several things at once
@@ -169,7 +259,7 @@ def gui_saved(name):
     """A choice saved by the window (tools/roms/gui-settings.json), so the command line uses it too; else None."""
     import json
     try:
-        with open(os.path.join(TOOLS_DIR, 'gui-settings.json'), encoding='utf-8-sig') as f:
+        with open(user_file('gui-settings.json'), encoding='utf-8-sig') as f:
             v = json.load(f).get(name)
     except (OSError, ValueError, AttributeError):
         return None
@@ -194,7 +284,7 @@ def _gui_flag(name):
     """A tick box saved by the window (gui-settings.json): True, else False."""
     import json
     try:
-        with open(os.path.join(TOOLS_DIR, 'gui-settings.json'), encoding='utf-8-sig') as f:
+        with open(user_file('gui-settings.json'), encoding='utf-8-sig') as f:
             return json.load(f).get(name) is True
     except (OSError, ValueError, AttributeError):
         return False
@@ -212,7 +302,7 @@ def disc_zip_level():
 
 _keep = os.environ.get('ROM_KEEP_UNPACKED')
 KEEP_UNPACKED = _keep.strip().lower() in ('1', 'true', 'yes') if _keep else _gui_flag('KeepUnpacked')
-SOURCES_FILE = os.environ.get('ROM_SOURCES') or os.path.join(TOOLS_DIR, 'sources.txt')
+SOURCES_FILE = os.environ.get('ROM_SOURCES') or user_file('sources.txt')
 # The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source folders,
 # Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.
 SETS_ROOT = setting('ROM_SETS', gui_saved('SetsFolder') or '')
@@ -314,8 +404,8 @@ class Options:
     max_age_days = 30
     hub_max_age_days = 7
     refresh_dats = False
-    extra_dat_file = setting('ROM_EXTRA_DATS', os.path.join(TOOLS_DIR, 'extra-dats.txt'))
-    keep_title_file = setting('ROM_KEEP_TITLES', os.path.join(TOOLS_DIR, 'keep-titles.txt'))
+    extra_dat_file = setting('ROM_EXTRA_DATS', user_file('extra-dats.txt'))
+    keep_title_file = setting('ROM_KEEP_TITLES', user_file('keep-titles.txt'))
     keep_titles = []
     drop_categories = []
     drop_multipacks = False
@@ -514,6 +604,14 @@ DAT_NAMES = [
     'Atari - Atari Lynx (LNX) (Parent',
     'Atari - Atari 2600 (Parent',
     'Sega - Game Gear (Parent',
+    'Sega - Master System - Mark III (Parent',
+    'Sega - SG-1000 - SC-3000 (Parent',
+    'Atari - Atari 7800 (BIN) (Parent',
+    'Atari - Atari 7800 (A78) (Parent',
+    'Coleco - ColecoVision (Parent',
+    'Mattel - Intellivision (Parent',
+    'Fairchild - Channel F (Parent',
+    'Nintendo - Pokemon Mini (Parent',
     'Commodore - Commodore 64 (Parent',
     'Nintendo - Virtual Boy (Parent',
     'SNK - NeoGeo Pocket Color (Parent',
@@ -655,9 +753,9 @@ def iso_system(path):
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -1212,7 +1310,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')

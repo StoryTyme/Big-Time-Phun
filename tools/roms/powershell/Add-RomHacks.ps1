@@ -98,9 +98,9 @@ $HacksFile = '_hacks.csv'
 $HackColumns = @('File', 'Title', 'Version', 'Base', 'BaseCrc', 'Patch', 'Format', 'PatchCrc', 'Crc', 'Added')
 $PlanColumns = @('Id', 'Use', 'Title', 'Version', 'System', 'Base', 'BaseName', 'Form', 'Format', 'Status', 'Output', 'Patch', 'PatchFile', 'Readme')
 $MaxPatch = 128MB
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc)$'
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
-$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; plain = '' }
+$DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; a7800 = ''; plain = '' }
 $IC = [Text.RegularExpressions.RegexOptions]::IgnoreCase
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 
@@ -119,6 +119,13 @@ $HackSystems = @(
     @{ Name = 'LYNX'; Kind = 'lynx'; Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Folder = 'Atari Lynx'; Sources = @() }
     @{ Name = 'A2600'; Kind = 'plain'; Ext = '.a26'; Dats = @('Atari - Atari 2600 (Parent'); Folder = 'Atari 2600'; Sources = @() }
     @{ Name = 'GG'; Kind = 'plain'; Ext = '.gg'; Dats = @('Sega - Game Gear (Parent'); Folder = 'Game Gear'; Sources = @(Join-SetsPath 'gg_20240312\GG.zip') }
+    @{ Name = 'SMS'; Kind = 'plain'; Ext = '.sms'; Dats = @('Sega - Master System - Mark III (Parent'); Folder = 'Master System'; Sources = @() }
+    @{ Name = 'SG1000'; Kind = 'plain'; Ext = '.sg'; Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Folder = 'SG-1000'; Sources = @() }
+    @{ Name = 'A7800'; Kind = 'a7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Folder = 'Atari 7800'; Sources = @() }
+    @{ Name = 'COLECO'; Kind = 'plain'; Ext = '.col'; Dats = @('Coleco - ColecoVision (Parent'); Folder = 'ColecoVision'; Sources = @() }
+    @{ Name = 'INTV'; Kind = 'plain'; Ext = '.int'; Dats = @('Mattel - Intellivision (Parent'); Folder = 'Intellivision'; Sources = @() }
+    @{ Name = 'CHANF'; Kind = 'plain'; Ext = '.bin'; Dats = @('Fairchild - Channel F (Parent'); Folder = 'Channel F'; Sources = @() }
+    @{ Name = 'POKEMINI'; Kind = 'plain'; Ext = '.min'; Dats = @('Nintendo - Pokemon Mini (Parent'); Folder = 'Pokemon Mini'; Sources = @() }
     @{ Name = 'C64'; Kind = 'plain'; Ext = '.crt'; Dats = @('Commodore - Commodore 64 (Parent'); Folder = 'Commodore 64'; Sources = @(Join-SetsPath 'commodore-64-romset-us') }
     @{ Name = 'VB'; Kind = 'plain'; Ext = '.vb'; Dats = @('Nintendo - Virtual Boy (Parent'); Folder = 'Virtual Boy'; Sources = @() }
     @{ Name = 'NGP'; Kind = 'plain'; Ext = '.ngc'; Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Folder = 'Neo Geo Pocket'; Sources = @() }
@@ -1213,6 +1220,7 @@ function Get-Forms ([string]$Kind, [byte[]]$Data) {
     $magic = if ($n -ge 4) { [Text.Encoding]::ASCII.GetString($Data, 0, 4) } else { '' }
     if ($Kind -eq 'nes' -and $magic -eq "NES$([char]0x1A)" -and $n -gt 16) { $out += @{ Form = 'no-header'; Data = [RomHack]::Slice($Data, 16, $n - 16) } }
     elseif ($Kind -eq 'lynx' -and $magic -eq 'LYNX' -and $n -gt 64) { $out += @{ Form = 'no-header'; Data = [RomHack]::Slice($Data, 64, $n - 64) } }
+    elseif ($Kind -eq 'a7800' -and $n -gt 128 -and [Text.Encoding]::ASCII.GetString($Data, 1, 9) -eq 'ATARI7800') { $out += @{ Form = 'no-header'; Data = [RomHack]::Slice($Data, 128, $n - 128) } }
     elseif ($Kind -in 'snes', 'pce' -and $n % $(if ($Kind -eq 'snes') { 1024 } else { 8192 }) -eq 512) { $out += @{ Form = 'no-header'; Data = [RomHack]::Slice($Data, 512, $n - 512) } }
     elseif ($Kind -eq 'snes' -and $n % 1024 -eq 0) { $out += @{ Form = 'header'; Data = [RomHack]::Join((New-Object byte[] 512), $Data) } }
     elseif ($Kind -eq 'n64' -and $n -ge 4096 -and $Data[0] -in 0x37, 0x40) { $out += @{ Form = 'z64'; Data = [RomHack]::ToZ64($Data) } }
@@ -1232,6 +1240,7 @@ function Complete-Patched ([string]$Kind, [string]$Form, [byte[]]$BaseData, [byt
     $magic = if ($Out.Length -ge 4) { [Text.Encoding]::ASCII.GetString($Out, 0, 4) } else { '' }
     if ($Form -eq 'no-header' -and $Kind -eq 'nes' -and $magic -ne "NES$([char]0x1A)") { $Out = [RomHack]::Join([RomHack]::Slice($BaseData, 0, 16), $Out) }
     elseif ($Form -eq 'no-header' -and $Kind -eq 'lynx' -and $magic -ne 'LYNX') { $Out = [RomHack]::Join([RomHack]::Slice($BaseData, 0, 64), $Out) }
+    elseif ($Form -eq 'no-header' -and $Kind -eq 'a7800' -and -not ($Out.Length -gt 10 -and [Text.Encoding]::ASCII.GetString($Out, 1, 9) -eq 'ATARI7800')) { $Out = [RomHack]::Join([RomHack]::Slice($BaseData, 0, 128), $Out) }
     elseif ($Form -eq 'header' -and $Out.Length % 1024 -eq 512) { $Out = [RomHack]::Slice($Out, 512, $Out.Length - 512) }
     if ($Form -eq 'v64') { $Out = [RomHack]::ToZ64($Out) }   # patched in the byte order the patch wanted; kept as .z64
     if ($Form -in 'z64', 'v64') { $Ext = '.z64' } elseif ($Form -eq 'bin') { $Ext = '.bin' }
@@ -1539,7 +1548,7 @@ function Get-ReadmeNames ([string]$Text) {
     $out = New-Object System.Collections.Generic.List[object]
     $rx = '([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|France|Spain|Italy|Korea|Brazil|Asia|Australia)[^)\n]*\)(?:\s*\([^)\n]*\))*)'
     foreach ($m in [regex]::Matches("$Text", $rx, $IC)) {
-        $name = [regex]::Replace($m.Groups[1].Value.Trim(), '\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '', $IC)
+        $name = [regex]::Replace($m.Groups[1].Value.Trim(), '\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|sms|sg|a78|col|int|min|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '', $IC)
         $name = ([regex]::Replace($name, '^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', $IC)).Trim(' -'.ToCharArray())
         $words = $name.Split(' ')
         $out.Add([string[]]@(for ($wi = 0; $wi -lt $words.Count; $wi++) { $words[$wi..($words.Count - 1)] -join ' ' }))

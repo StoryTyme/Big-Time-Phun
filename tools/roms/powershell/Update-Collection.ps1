@@ -35,6 +35,10 @@
       5. Missing   Find-MissingGames.ps1: the "_missing games.csv" lists, and
                    adds the games you marked X in them. Skip with -NoMissing.
       6. Export    Export-Roms.ps1, only when you give -ExportTo and -Device, or -DeviceProfile.
+      7. Push      Sync-Remote.ps1: sends new games to your own servers over
+                   SFTP (what they have is "already got"; nothing there is
+                   deleted or overwritten): the remotes saved with -AutoPush,
+                   and any given with -Push NAME. Skip with -NoPush.
 
     With -Plan nothing is copied, downloaded or changed: the build step writes
     its dry-run reports (tools\roms\reports\<system>.csv), Import-Links,
@@ -54,7 +58,7 @@
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS,
-    LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64 cartridges), VB (Virtual Boy), NGP (Neo Geo Pocket), ARCADE
+    LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64 cartridges), VB (Virtual Boy), NGP (Neo Geo Pocket), ARCADE
     (built by Clean-Arcade.ps1: FinalBurn Neo and MAME 2003-Plus).
     Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD).
 
@@ -133,6 +137,13 @@
 .PARAMETER NoDeviceArt
     Export: copy no cover art to the device. It is still fetched for the
     collection (unlike -NoArt).
+
+.PARAMETER Push
+    At the end, push the systems done to these saved remotes (see
+    Sync-Remote.ps1); remotes saved with -AutoPush are pushed anyway.
+
+.PARAMETER NoPush
+    Don't push to remotes this run, not even the auto-push ones.
 
 .PARAMETER NoBuild
     Skip the build step.
@@ -293,6 +304,7 @@ param(
     [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks, [string]$DeviceProfile, [switch]$NoDeviceArt,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
+    [string[]]$Push = @(), [switch]$NoPush,
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -336,7 +348,7 @@ if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
 $Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
 $all = @($Cart.Keys) + @($Disc.Keys) + @('ARCADE')   # ARCADE: built by Clean-Arcade.ps1 into Arcade\FBNeo and Arcade\MAME 2003-Plus
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
@@ -514,6 +526,22 @@ if ($ExportTo) {
             if ($NoPrompt) { $a += '-NoPrompt' }
         }
         Invoke-Step "Export to $ExportTo ($(if ($DeviceProfile) { "$DeviceProfile, " })$Device)" 'Export-Roms.ps1' (@($a) + $planArg)
+    }
+}
+
+# 7. Push to your own remotes
+if (-not $Plan -and -not $NoPush -and $built.Count) {
+    $named = @($Push -split ',' | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
+    $saved = @()
+    $rf = Join-Path $UserDir 'remotes.json'
+    if (Test-Path -LiteralPath $rf) { try { $saved = @(([IO.File]::ReadAllText($rf) | ConvertFrom-Json).Remotes | Where-Object { $_ -and $_.Name }) } catch { Write-Warning "Could not read $($rf): $($_.Exception.Message)" } }
+    $unknown = @($named | Where-Object { $n = $_; -not @($saved | Where-Object { $_.Name.ToLower() -eq $n }).Count })
+    if ($unknown.Count) { Write-Warning "-Push: no saved remote named $($unknown -join ', ') (.\Sync-Remote.ps1 List)" }
+    foreach ($r in $saved) {
+        if (-not ($r.AutoPush -or $named -contains $r.Name.ToLower())) { continue }
+        $want = @($r.Systems | Where-Object { $_ })
+        $systems = @($built | Where-Object { -not $want.Count -or $want -contains $_ })
+        if ($systems.Count) { Invoke-Step "Push to $($r.Name) ($($r.Host))" 'Sync-Remote.ps1' @('Push', $r.Name, '-Only', ($systems -join ',')) }
     }
 }
 

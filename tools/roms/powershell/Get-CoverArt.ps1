@@ -19,7 +19,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD),
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD),
     FBNEO and MAME (the arcade's two emulator folders). Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
@@ -86,6 +86,13 @@ $Systems = @(
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Repos = @('Atari_-_Lynx'); Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Repos = @('Atari_-_2600'); Dats = @('Atari - Atari 2600 (Parent') }
     @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Repos = @('Sega_-_Game_Gear'); Dats = @('Sega - Game Gear (Parent') }
+    @{ Name = 'SMS'; Folder = (Join-Path $CuratedRoot 'Master System'); Repos = @('Sega_-_Master_System_-_Mark_III'); Dats = @('Sega - Master System - Mark III (Parent') }
+    @{ Name = 'SG1000'; Folder = (Join-Path $CuratedRoot 'SG-1000'); Repos = @('Sega_-_SG-1000'); Dats = @('Sega - SG-1000 - SC-3000 (Parent') }
+    @{ Name = 'A7800'; Folder = (Join-Path $CuratedRoot 'Atari 7800'); Repos = @('Atari_-_7800'); Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent') }
+    @{ Name = 'COLECO'; Folder = (Join-Path $CuratedRoot 'ColecoVision'); Repos = @('Coleco_-_ColecoVision'); Dats = @('Coleco - ColecoVision (Parent') }
+    @{ Name = 'INTV'; Folder = (Join-Path $CuratedRoot 'Intellivision'); Repos = @('Mattel_-_Intellivision'); Dats = @('Mattel - Intellivision (Parent') }
+    @{ Name = 'CHANF'; Folder = (Join-Path $CuratedRoot 'Channel F'); Repos = @('Fairchild_-_Channel_F'); Dats = @('Fairchild - Channel F (Parent') }
+    @{ Name = 'POKEMINI'; Folder = (Join-Path $CuratedRoot 'Pokemon Mini'); Repos = @('Nintendo_-_Pokemon_Mini'); Dats = @('Nintendo - Pokemon Mini (Parent') }
     @{ Name = 'VB'; Folder = (Join-Path $CuratedRoot 'Virtual Boy'); Repos = @('Nintendo_-_Virtual_Boy'); Dats = @('Nintendo - Virtual Boy (Parent') }
     @{ Name = 'NGP'; Folder = (Join-Path $CuratedRoot 'Neo Geo Pocket'); Repos = @('SNK_-_Neo_Geo_Pocket_Color', 'SNK_-_Neo_Geo_Pocket'); Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent') }
     @{ Name = 'C64'; Folder = (Join-Path $CuratedRoot 'Commodore 64'); Repos = @('Commodore_-_64'); Dats = @('Commodore - Commodore 64 (Parent') }

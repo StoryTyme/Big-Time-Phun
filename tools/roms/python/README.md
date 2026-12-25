@@ -14,7 +14,8 @@ PowerShell scripts at feature parity, but can't guarantee it.
 
 It applies the same rules, uses the same names and writes the same reports, so a
 collection built with one version can be updated with the other. The databases (`dat`, `dat-seed`), the exceptions file,
-`sources.txt`, `reports` and the window's `gui-settings.json` are shared too.
+`sources.txt`, `reports` and the window's `gui-settings.json` are shared too (your own files are in your user
+profile: see "Your own files" in the main README).
 
 ## What you need
 
@@ -91,7 +92,8 @@ with one of these:
   systems, any layout. Games are hard-linked into `<folder>/_rom-workspace/<system>`,
   so they take no extra space, and the folders are added to `sources.txt`.
   `update --scan <folder>` does the same as its first step.
-- **Or edit `tools/roms/sources.txt`:** one `<system> <folder>` per line, e.g.
+- **Or edit `sources.txt`** (in `~/.config/romtools` on Linux, `~/Library/Application Support/romtools` on macOS,
+  `%LOCALAPPDATA%\romtools` on Windows): one `<system> <folder>` per line, e.g.
   `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD.
 
 ## Faster repeat runs
@@ -134,6 +136,7 @@ section.
 | `export` | `Export-Roms.ps1` |
 | `top-games` (experimental, needs internet: see the main README's [Top games](../README.md#top-games-experimental)) | `Get-TopGames.ps1` |
 | `wipe` | `Remove-Collection.ps1` |
+| `remote` (your own servers over SFTP: see the main README's [Your own servers](../README.md#your-own-servers-sftp)) | `Sync-Remote.ps1` |
 | `dat-seed` | `Update-DatSeed.ps1` |
 
 Options are the PowerShell switches in lower case with dashes. For example,

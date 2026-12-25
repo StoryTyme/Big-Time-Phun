@@ -17,7 +17,7 @@ import traceback
 from . import __version__
 from . import common as C
 
-LOG_DIR = os.path.join(C.TOOLS_DIR, 'logs')
+LOG_DIR = C.LOG_DIR
 KEEP = 30
 SECRET_VARS = ('IGDB_CLIENT_ID', 'IGDB_CLIENT_SECRET', 'RAWG_API_KEY', 'RA_API_KEY', 'OCR_SPACE_API_KEY')
 
@@ -28,8 +28,13 @@ _shared = False
 _lock = threading.Lock()
 
 
+def _secret_name(k):
+    """A setting whose value is never written: the rating keys and any password (ROM_SFTP_PASSWORD...)."""
+    return k in SECRET_VARS or 'PASSWORD' in k.upper()
+
+
 def _secrets():
-    return [v for v in (os.environ.get(k, '') for k in SECRET_VARS) if len(v) >= 6]
+    return [v for k, v in os.environ.items() if _secret_name(k) and len(v) >= 4]
 
 
 def _write(text):
@@ -107,7 +112,7 @@ def start(argv, command):
         head += [f"Kid-Boffo's ROM Utilities {__version__}, Python version",
                  f'System: {platform.platform()}; Python {platform.python_version()}; {os.cpu_count()} processors',
                  f'Folder: {os.getcwd()}']
-        head += [f'{k}={v}' for k, v in sorted(os.environ.items()) if k.startswith('ROM_') and k != 'ROM_LOG_FILE']
+        head += [f"{k}={'***' if _secret_name(k) else v}" for k, v in sorted(os.environ.items()) if k.startswith('ROM_') and k != 'ROM_LOG_FILE']
     _write('\n'.join(head) + '\n')
     try:
         faulthandler.enable(file=_file, all_threads=True)   # a crash of Python itself still leaves its traceback

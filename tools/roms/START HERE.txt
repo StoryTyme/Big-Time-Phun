@@ -32,6 +32,15 @@ ROMs you already have.
    you want (E:\Curated ROMs, not just E:\). Check the drive shown under
    the Target box, press Plan (a dry run that changes nothing), then Run.
 
+Your choices (the window's settings, your sources, exceptions and saved devices)
+are kept in your user profile, not in this folder: on Windows in
+%LOCALAPPDATA%\romtools. So you can unzip a newer version into a new folder
+and everything is still there. (A copy on a USB stick: put an empty file named
+portable.txt in this folder, and they stay here instead.)
+
+Your own server or NAS: Steps tab, "Your servers (SFTP)..." pushes new games
+there after each run (README.md, "Your own servers (SFTP)").
+
 No Python? On Windows, double-click powershell\Start-RomGui.cmd instead
 (slower, same features for now).
 

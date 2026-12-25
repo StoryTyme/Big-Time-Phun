@@ -1,9 +1,13 @@
 # Databases shipped with the tools, for use without internet; refreshed by Update-DatSeed.ps1.
 # <date of the file, UTC><TAB><path>
 2026-12-20T12:39:08Z	genre\Atari - 2600.dat
+2026-12-25T11:44:14Z	genre\Atari - 7800.dat
 2026-12-20T11:08:58Z	genre\Atari - Lynx.dat
 2026-12-20T04:04:55Z	genre\Bandai - WonderSwan Color.dat
 2026-12-20T04:04:55Z	genre\Bandai - WonderSwan.dat
+2026-12-25T11:44:15Z	genre\Coleco - ColecoVision.dat
+2026-12-25T11:44:15Z	genre\Fairchild - Channel F.dat
+2026-12-25T11:44:15Z	genre\Mattel - Intellivision.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine - TurboGrafx 16.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine SuperGrafx.dat
 2026-12-19T14:11:56Z	genre\Nintendo - Game Boy Advance.dat
@@ -17,15 +21,22 @@
 2026-12-20T19:13:41Z	genre\Nintendo - Virtual Boy.dat
 2026-12-19T14:11:56Z	genre\Sega - 32X.dat
 2026-12-20T16:58:26Z	genre\Sega - Game Gear.dat
+2026-12-25T11:25:52Z	genre\Sega - Master System - Mark III.dat
 2026-12-19T14:11:56Z	genre\Sega - Mega Drive - Genesis.dat
+2026-12-25T11:25:52Z	genre\Sega - SG-1000.dat
 2026-12-20T20:53:38Z	genre\SNK - Neo Geo Pocket Color.dat
 2026-12-20T20:53:38Z	genre\SNK - Neo Geo Pocket.dat
 2026-12-23T02:49:59Z	pc - Atari - Atari 2600 (Parent-Clone) (20261210-162642).dat
+2026-12-25T11:44:13Z	pc - Atari - Atari 7800 (A78) (Parent-Clone) (20260903-044143).dat
+2026-12-25T11:44:14Z	pc - Atari - Atari 7800 (BIN) (Parent-Clone) (20260903-044143).dat
 2026-12-23T02:49:59Z	pc - Atari - Atari Lynx (LNX) (Parent-Clone) (20261111-013953).dat
 2026-12-23T02:49:59Z	pc - Atari - Atari Lynx (LYX) (Parent-Clone) (20261111-013953).dat
 2026-12-23T02:49:59Z	pc - Bandai - WonderSwan (Parent-Clone) (20261107-104737).dat
 2026-12-23T02:49:59Z	pc - Bandai - WonderSwan Color (Parent-Clone) (20261107-104737).dat
+2026-12-25T11:44:14Z	pc - Coleco - ColecoVision (Parent-Clone) (20261026-214148).dat
 2026-12-23T02:49:59Z	pc - Commodore - Commodore 64 (Parent-Clone) (20261115-064949).dat
+2026-12-25T11:44:14Z	pc - Fairchild - Channel F (Parent-Clone) (20120223-000000).dat
+2026-12-25T11:44:14Z	pc - Mattel - Intellivision (Parent-Clone) (20261118-173655).dat
 2026-12-23T02:49:59Z	pc - NEC - PC Engine - TurboGrafx-16 (Parent-Clone) (20261121-040955).dat
 2026-12-20T11:08:34Z	pc - NEC - PC Engine CD & TurboGrafx CD (Redump).dat
 2026-12-23T02:49:59Z	pc - NEC - PC Engine SuperGrafx (Parent-Clone) (20250913-112105).dat
@@ -39,16 +50,19 @@
 2026-12-23T02:49:59Z	pc - Nintendo - Nintendo 64 (BigEndian) (Parent-Clone) (20261112-143258).dat
 2026-12-23T02:49:59Z	pc - Nintendo - Nintendo DS (Decrypted) (Parent-Clone) (20261220-220637).dat
 2026-12-23T02:49:59Z	pc - Nintendo - Nintendo Entertainment System (Headerless) (Parent-Clone) (20261219-083511).dat
+2026-12-25T11:44:14Z	pc - Nintendo - Pokemon Mini (Parent-Clone) (20261107-104733).dat
 2026-12-23T02:49:59Z	pc - Nintendo - Super Nintendo Entertainment System (Parent-Clone) (20261219-194819).dat
 2026-12-23T02:49:59Z	pc - Nintendo - Virtual Boy (Parent-Clone) (20260804-192036).dat
 2026-12-23T02:49:59Z	pc - Sega - 32X (Parent-Clone) (20261010-152927).dat
 2026-12-19T18:33:47Z	pc - Sega - Dreamcast (Redump).dat
 2026-12-23T02:49:59Z	pc - Sega - Game Gear (Parent-Clone) (20261201-111354).dat
+2026-12-25T11:25:52Z	pc - Sega - Master System - Mark III (Parent-Clone) (20261121-041132).dat
 2026-12-23T02:49:59Z	pc - Sega - Mega Drive - Genesis (Parent-Clone) (20261211-235427).dat
 2026-12-20T10:28:23Z	pc - Sega - Saturn (Redump).dat
+2026-12-25T11:25:53Z	pc - Sega - SG-1000 - SC-3000 (Parent-Clone) (20231205-110448).dat
 2026-12-23T02:49:59Z	pc - SNK - NeoGeo Pocket (Parent-Clone) (20250904-215533).dat
 2026-12-23T02:49:59Z	pc - SNK - NeoGeo Pocket Color (Parent-Clone) (20261107-104736).dat
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat
-2026-12-21T11:26:56Z	ratings\launchbox-ratings-4.tsv
+2026-12-21T11:26:56Z	ratings\launchbox-ratings-5.tsv

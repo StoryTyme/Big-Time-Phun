@@ -7,6 +7,63 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Your own servers (SFTP)**: `remote` / `Sync-Remote.ps1`, and **Your servers (SFTP)...** on the
+  Steps tab. Pushes the collection to your own server, NAS or handheld with rclone (Windows, macOS,
+  Linux; **Get rclone** downloads it and checks its checksum). A push sends only the games the server
+  doesn't have and lists the rest as "already got"; it never deletes or overwrites anything there.
+  **Mirror** also deletes there what the collection no longer has: never saved, never automatic, and
+  only after you give the mirror password you set (only a salted hash is kept). That password guards
+  against deleting by accident from this computer; it doesn't protect the server. Log in with an SSH key
+  (recommended), ssh-agent or a password (never saved, masked in logs). The server's key is checked
+  on every connection, and a push stops if it changes (read with `ssh` when Windows' own `ssh-keyscan`
+  can't, as with the newest OpenSSH servers). Remotes can be pushed after every run
+  (auto-push, `--push NAME` / `-Push NAME`, `--no-push` / `-NoPush`).
+- **Key help...**: how to make an SSH key and add it to your server as an authorized key (Linux, NAS,
+  macOS, handhelds, and Windows' OpenSSH Server, administrators included). **Make a key for me**
+  (`remote make-key` / `Sync-Remote.ps1 MakeKey`) makes `romtools_ed25519` in your `.ssh` folder (an
+  existing one is kept) and fills it in; **Copy public key** puts the line for the server on the clipboard.
+  **Send my key to a server...** (`remote send-key NAME` / `Sync-Remote.ps1 SendKey NAME`) adds your key
+  to a password remote's `~/.ssh/authorized_keys` (labelled with the remote's name, this computer and
+  the date; the old file is kept), then switches the remote to the key once logging in with it works.
+- Logs mask any setting whose name holds PASSWORD.
+
+- Your own files now live in your user profile instead of the tools folder, so a newer version unzipped
+  into a new folder still has them: the window's settings, your sources file, exceptions, extra
+  databases, saved devices, Generic profiles, the window's picture and the logs. Windows:
+  `%LOCALAPPDATA%\romtools`; macOS: `~/Library/Application Support/romtools`; Linux:
+  `~/.config/romtools` (logs in `~/.local/state/romtools/logs`). The first run moves them there once,
+  copying and checking each before removing the old one. `ROM_USER_DIR` picks another folder; a
+  `portable.txt` file in `tools/roms` keeps everything there, as before (for a copy on a USB stick).
+- **Reset window settings...** on the Steps tab: every choice in the window back to its default. Your
+  old choices are kept as `gui-settings.bak.json`; your sources, exceptions and saved devices stay.
+- Faster disc builds (Python): a disc game's tracks are zipped straight from where they are, under
+  their new names, instead of being copied to the temporary folder first. That is one less full write
+  of every disc, which counts most on USB and other hard drives, and disc games need less temporary
+  space, so more of them fit in the space budget at once. The zips hold the same files as before.
+- Two new systems: **Master System** (`SMS`) and **SG-1000** (`SG1000`), in both versions and
+  everywhere: building, sorting, missing lists, box art, top games, hacks and every export (Onion
+  `Roms/MS` and `Roms/SEGASGONE`, the Pocket, RetroArch, RetroPie, Batocera). Their No-Intro
+  databases and genre lists ship with the tools. A window that saved a list of systems shows them
+  unticked: tick them on the Collection tab (or press All).
+- Five more systems: **Atari 7800** (`A7800`), **ColecoVision** (`COLECO`), **Intellivision**
+  (`INTV`), **Channel F** (`CHANF`) and **Pokemon Mini** (`POKEMINI`), the same way, with exports to
+  Onion (`Roms/SEVENTYEIGHTHUNDRED`, `COLECO`, `INTELLIVISION`, `FAIRCHILD`, `POKE`), the Pocket
+  (`Assets/7800`, `coleco`, `intv`, `channel_f`, `poke_mini`), RetroArch, RetroPie and Batocera.
+  Atari 7800 games match whether or not they carry the 128-byte `.a78` header, and keep it; with
+  both kinds of the same game, the headered `.a78` is kept, as every 7800 emulator reads it.
+- Export leaves out games a device's emulator can't load, and names them in a warning (for now:
+  SC-3000 `.sc` files on Onion and the Pocket). The collection itself keeps everything.
+- Sort-Sources also recognises Lynx and 7800 files by their checksum without the header.
+- The Collection tab shows the systems in four columns.
+- Analogue Pocket export now covers the community cores for Atari Lynx, Atari 2600, Neo Geo Pocket,
+  Virtual Boy, 32X and Commodore 64 cartridges (`Assets/lynx`, `2600`, `ngpc`, `virtualboy`, `32x`,
+  `c64`), besides the new Master System and SG-1000 ones. The Lynx core needs `lynxboot.img`.
+- The LaunchBox ratings shipped with the tools now include Nintendo 3DS, Master System, SG-1000 and
+  the five systems above
+  (the ratings file is read again from your last download once, as `launchbox-ratings-5.tsv`).
+
 ## 1.13.0 (2026-12-25)
 
 - Sorted folders (`_rom-workspace`) explain themselves: each sort writes a `_READ ME.txt` (what the

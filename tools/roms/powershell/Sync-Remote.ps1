@@ -1,0 +1,771 @@
+#Requires -PSEdition Desktop
+
+<#
+.SYNOPSIS
+    Your own collection on your own server or handheld, over SFTP: save
+    remotes, check them, and push the collection to them.
+
+.DESCRIPTION
+    Actions:
+
+      GetRclone   download rclone (rclone.org, checked against its published
+                  SHA-256 sums) into your own folder. An rclone already
+                  installed (on the PATH) is used as well.
+      Add NAME    save a remote: -HostName, -User, -Path (the folder there),
+                  and how to log in: -Key FILE (an SSH key, recommended),
+                  -Agent (the keys ssh-agent holds) or neither (a password,
+                  asked for each run or read from ROM_SFTP_PASSWORD; never
+                  saved). -AutoPush: push to it after every
+                  Update-Collection.ps1 run. -Only: just these systems.
+                  Adding a remote that exists changes it.
+      List        the saved remotes
+      Remove NAME forget one
+      Test NAME   connect, show the server's key fingerprint and, once you
+                  confirm it (or with -Trust), remember it: later connections
+                  stop if the server's key ever changes
+      Push NAME   send the collection's games the server doesn't have yet
+                  into their system folders; the ones it has are listed as
+                  "already got" and left as they are. A push never deletes or
+                  overwrites anything there: removing games from the server is
+                  done on the server itself. -Plan lists what it would send.
+                  -Mirror (run by hand, never saved or automatic): afterwards
+                  also delete there the games the collection no longer has, in
+                  the systems pushed; it lists them and asks for your mirror
+                  password first (or reads ROM_MIRROR_PASSWORD).
+      MakeKey     make an SSH key for your remotes (romtools_ed25519 in your
+                  .ssh folder; an existing one is kept) and show how to add it
+                  to your server as an authorized key
+      SendKey NAME  add your key to a remote you log into with a password
+                  (its ~/.ssh/authorized_keys; the older copy is kept as
+                  authorized_keys.romtools-bak), then switch the remote to the
+                  key and test it. -Key FILE: another key than romtools_ed25519
+      MirrorPassword  set or change the mirror password deletes need (only a
+                  salted hash is kept, in mirror-password.json in your own
+                  folder; changing it asks for the old one). It guards against
+                  deleting by accident from this computer; the server doesn't
+                  know it, so it doesn't protect the server
+
+    The remotes are kept in remotes.json in your own folder, the servers' keys
+    in known_hosts next to it (shared with the Python version). rclone does the
+    copying; it runs on Windows, macOS and Linux, and any SFTP server works
+    (a Linux box or NAS, a handheld running an SSH server, Windows' own
+    OpenSSH server). These features are for your own copies only: your
+    server, your handhelds, your other computers.
+
+.PARAMETER Action
+    GetRclone, Add, List, Remove, Test, Push, MakeKey, SendKey or MirrorPassword.
+
+.PARAMETER Name
+    The remote (for Add, Remove, Test and Push).
+
+.PARAMETER HostName
+    Add: the server or handheld (a name or address).
+
+.PARAMETER Port
+    Add: its SSH port (default 22).
+
+.PARAMETER User
+    Add: the user to log in as.
+
+.PARAMETER Path
+    Add: the folder there for the collection, e.g. /srv/roms or
+    /mnt/SDCARD/Roms.
+
+.PARAMETER Key
+    Add: log in with this SSH private key file (recommended). SendKey: the key
+    to send.
+
+.PARAMETER Agent
+    Add: log in with the keys ssh-agent holds.
+
+.PARAMETER Password
+    Add: log in with a password (asked for each run, or ROM_SFTP_PASSWORD_<NAME>
+    or ROM_SFTP_PASSWORD; never saved).
+
+.PARAMETER AutoPush
+    Add: push to it at the end of every Update-Collection.ps1 run.
+    -NoAutoPush stops that.
+
+.PARAMETER Only
+    Add: just these systems (saved; ALL for every system). Push: just these,
+    this time.
+
+.PARAMETER Mirror
+    Push: afterwards also delete there what the collection no longer has (in
+    the systems pushed); lists it and asks for your mirror password. Never
+    saved, never automatic.
+
+.PARAMETER Trust
+    Test: trust the server's key without asking (check its fingerprint first).
+
+.PARAMETER Plan
+    Push: list what would be sent and what the server already has; send
+    nothing.
+
+.PARAMETER Target
+    Where the collection is (default: your chosen target).
+
+.EXAMPLE
+    .\Sync-Remote.ps1 GetRclone
+    Download rclone into your own folder.
+
+.EXAMPLE
+    .\Sync-Remote.ps1 Add nas -HostName 192.168.1.20 -User me -Path /srv/roms -Key $HOME\.ssh\id_ed25519 -AutoPush
+    Save your NAS; Update-Collection.ps1 then pushes to it after every run.
+
+.EXAMPLE
+    .\Sync-Remote.ps1 Test nas
+    Log in and trust the server's key (shows its fingerprint first).
+
+.EXAMPLE
+    .\Sync-Remote.ps1 Push nas -Only NES,SNES -Plan
+    What a push of NES and SNES would send.
+#>
+param(
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'MirrorPassword')][string]$Action,
+    [Parameter(Position = 1)][string]$Name,
+    [string]$HostName, [int]$Port = 0, [string]$User, [string]$Path,
+    [string]$Key, [switch]$Agent, [switch]$Password,
+    [switch]$AutoPush, [switch]$NoAutoPush,
+    [string[]]$Only = @(),
+    [switch]$Mirror, [switch]$Trust, [switch]$Plan,
+    [string]$Target
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\RomDats.ps1"
+
+$RemotesFile = Join-Path $UserDir 'remotes.json'
+$KnownHosts = Join-Path $UserDir 'known_hosts'
+$BinDir = Join-Path $UserDir 'bin'
+$MirrorPwFile = Join-Path $UserDir 'mirror-password.json'
+$PwIterations = 200000
+$RcloneSite = 'https://downloads.rclone.org/'
+$Folders = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
+$NoConfig = '--config='   # in memory only: never your own rclone setup (Windows PowerShell drops an empty '' argument)
+$Utf8 = New-Object Text.UTF8Encoding $false
+
+# ------------------------------------------------------------------ rclone
+# Runs a program and returns @(exit code, its output lines, its error lines), without Windows PowerShell's error dressing
+function Invoke-Capture ([string]$Exe, [string[]]$Arguments, [string]$InputText = $null) {
+    $psi = New-Object Diagnostics.ProcessStartInfo $Exe, ((@($Arguments | ForEach-Object { if ($_ -match '[\s"]' -or $_ -eq '') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } })) -join ' ')
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $null -ne $InputText
+    $p = [Diagnostics.Process]::Start($psi)
+    if ($null -ne $InputText) { $p.StandardInput.Write($InputText); $p.StandardInput.Close() }
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $out = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+    $strip = { ($_ -replace '^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d [A-Z]+ *: *', '').Trim() }
+    , @($p.ExitCode, @($out -split "`r?`n" | Where-Object { $_.Trim() }), @($errTask.Result -split "`r?`n" | ForEach-Object $strip | Where-Object { $_ }))
+}
+
+function Get-RcloneExe {
+    foreach ($d in @($BinDir, (Join-Path $ToolsRoot 'bin'))) { $p = Join-Path $d 'rclone.exe'; if (Test-Path -LiteralPath $p -PathType Leaf) { return $p } }
+    $c = Get-Command rclone -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    return $null
+}
+
+function Assert-Rclone {
+    $p = Get-RcloneExe
+    if (-not $p) {
+        Write-Host "rclone is needed for remotes. Get it with: .\Sync-Remote.ps1 GetRclone (or the window's ""Get rclone"" button), or install it from https://rclone.org/downloads/" -ForegroundColor Red
+        exit 1
+    }
+    $p
+}
+
+function Get-Rclone {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $arch = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'amd64' } 'ARM64' { 'arm64' } default { $null } }
+    if ($env:PROCESSOR_ARCHITEW6432 -eq 'AMD64') { $arch = 'amd64' }
+    if (-not $arch) { Write-Host "No rclone build is picked for this processor ($env:PROCESSOR_ARCHITECTURE): install it from https://rclone.org/downloads/" -ForegroundColor Red; exit 1 }
+    $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+    try {
+        $version = (Invoke-WebRequest -UseBasicParsing "$($RcloneSite)version.txt" -UserAgent 'rom-tools/1.0').Content
+        if ($version -is [byte[]]) { $version = [Text.Encoding]::ASCII.GetString($version) }
+        $version = @("$version".Trim() -split '\s+')[-1]
+        if ($version -notmatch '^v\d+\.\d+\.\d+$') { Write-Host "Unexpected rclone version text: $version" -ForegroundColor Red; exit 1 }
+        $zipName = "rclone-$version-windows-$arch.zip"
+        $sums = (Invoke-WebRequest -UseBasicParsing "$RcloneSite$version/SHA256SUMS" -UserAgent 'rom-tools/1.0').Content
+        if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+        $want = $null
+        foreach ($l in ("$sums" -split "`n")) { if ($l.Trim().EndsWith("  $zipName")) { $want = @($l.Trim() -split '\s+')[0].ToLower() } }
+        if (-not $want) { Write-Host "$zipName is not in rclone's list of checksums; not downloaded." -ForegroundColor Red; exit 1 }
+        $null = [IO.Directory]::CreateDirectory($BinDir)
+        $tmp = Join-Path $BinDir "$zipName.part"
+        Write-Host "Downloading rclone $version (windows, $arch) from rclone.org..."
+        Invoke-WebRequest -UseBasicParsing "$RcloneSite$version/$zipName" -OutFile $tmp -UserAgent 'rom-tools/1.0'
+    } finally { $ProgressPreference = $old }
+    $got = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToLower()
+    if ($got -ne $want) {
+        Remove-Item -LiteralPath $tmp -Force
+        Write-Host "The download does not match rclone's published checksum (got $got, expected $want); deleted it." -ForegroundColor Red; exit 1
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $to = Join-Path $BinDir 'rclone.exe'
+    $z = [IO.Compression.ZipFile]::OpenRead($tmp)
+    try {
+        $entry = @($z.Entries | Where-Object { $_.Name -eq 'rclone.exe' })[0]
+        if (-not $entry) { Write-Host "No rclone.exe in $zipName." -ForegroundColor Red; exit 1 }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$to.new", $true)
+    } finally { $z.Dispose() }
+    Move-Item -LiteralPath "$to.new" -Destination $to -Force
+    Remove-Item -LiteralPath $tmp -Force
+    $v = @(& $to version 2>$null)[0]
+    Write-Host "rclone ready: $to ($(if ($v) { $v } else { $version }); checksum verified)" -ForegroundColor Green
+}
+
+# ------------------------------------------------------------------ saved remotes
+function Read-Remotes {
+    if (-not (Test-Path -LiteralPath $RemotesFile)) { return @() }
+    try { $j = [IO.File]::ReadAllText($RemotesFile) | ConvertFrom-Json } catch { return @() }
+    @($j.Remotes | Where-Object { $_ -and $_.Name })
+}
+
+function Write-Remotes ($Remotes) {
+    $null = [IO.Directory]::CreateDirectory($UserDir)
+    $list = @(foreach ($r in $Remotes) {
+        [ordered]@{ Name = [string]$r.Name; Host = [string]$r.Host; Port = [int]$(if ($r.Port) { $r.Port } else { 22 }); User = [string]$r.User
+            Key = [string]$r.Key; Agent = [bool]$r.Agent; Path = [string]$r.Path; AutoPush = [bool]$r.AutoPush
+            Systems = [string[]]@($r.Systems | Where-Object { $_ }) } })
+    $json = ConvertTo-Json -InputObject ([ordered]@{ Remotes = [object[]]$list }) -Depth 5
+    [IO.File]::WriteAllText("$RemotesFile.part", $json, $Utf8)
+    Move-Item -LiteralPath "$RemotesFile.part" -Destination $RemotesFile -Force
+}
+
+function Get-Remote ([string]$N) {
+    $r = @(Read-Remotes | Where-Object { $_.Name -ieq $N })[0]
+    if (-not $r) {
+        $names = (@(Read-Remotes) | ForEach-Object { $_.Name }) -join ', '
+        Write-Host "No remote named '$N'. Saved: $(if ($names) { $names } else { 'none yet (.\Sync-Remote.ps1 Add)' })" -ForegroundColor Red; exit 1
+    }
+    $r
+}
+
+function Get-LoginKind ($R) { if ($R.Key) { "key $($R.Key)" } elseif ($R.Agent) { 'ssh-agent' } else { 'password' } }
+
+function Get-RemoteText ($R) {
+    $systems = if (@($R.Systems).Count -and $R.Systems) { @($R.Systems) -join ', ' } else { 'all systems' }
+    $p = if ($R.Port) { $R.Port } else { 22 }
+    $where = if ($R.Path) { $R.Path } else { '.' }
+    "$($R.Name): $($R.User)@$($R.Host):$p $where ($(Get-LoginKind $R); $systems$(if ($R.AutoPush) { '; auto-push' }))"
+}
+
+# Someone at a console to answer (not the window, a pipe or ROM_NO_PROMPT)
+function Test-CanAsk { -not $env:ROM_NO_PROMPT -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected }
+
+# ------------------------------------------------------------------ an SSH key of your own
+$KeyFile = Join-Path (Join-Path $HOME '.ssh') 'romtools_ed25519'
+$KeyGuide = @'
+An SSH key logs you in without a password, so pushes can run after every Run by themselves.
+
+1. Make a key on this computer (once): "Make a key for me" (Sync-Remote.ps1 MakeKey) makes {key}
+   and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
+   The file without .pub is your private key: it stays on this computer, never give it to anyone.
+
+2. Add the public key (the .pub file, one line) to the server, for the user you log in as:
+   - Easiest, for a remote you can log into with its password: "Send my key to a server..."
+     (Sync-Remote.ps1 SendKey NAME) adds it for you, then switches the remote to the key.
+   - Linux, a NAS, macOS, or a handheld with SSH turned on (muOS, Knulli, ROCKNIX, Batocera...):
+     from Windows (PowerShell):
+       type "{key}.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+     from macOS or Linux:   ssh-copy-id -i ~/.ssh/romtools_ed25519.pub USER@SERVER
+     or paste the line yourself at the end of ~/.ssh/authorized_keys on the server.
+     A NAS may need its SSH service (and user home folders) turned on first, in its settings.
+   - A Windows PC running OpenSSH Server: paste the line into C:\Users\USER\.ssh\authorized_keys.
+     If that user is an administrator, Windows reads C:\ProgramData\ssh\administrators_authorized_keys
+     instead; after pasting it there, run (as administrator):
+       icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+
+3. In the remote, log in with "SSH key file" and pick {key} (the file without .pub), then Test.
+'@
+function Get-SshTool ([string]$Name) {
+    $c = Get-Command $Name -ErrorAction SilentlyContinue; if ($c) { return $c.Source }
+    $p = Join-Path $env:SystemRoot "System32\OpenSSH\$Name.exe"; if (Test-Path -LiteralPath $p) { return $p }
+    $null
+}
+function New-SshKey {
+    if ((Test-Path -LiteralPath $KeyFile) -and (Test-Path -LiteralPath "$KeyFile.pub")) { Write-Host "Your key is already there: $KeyFile"; return }
+    if (Test-Path -LiteralPath $KeyFile) { Write-Host "$KeyFile exists without its .pub file; not overwritten. Move it away, or pick it as your key." -ForegroundColor Red; exit 1 }
+    $exe = Get-SshTool 'ssh-keygen'
+    if (-not $exe) { Write-Host 'ssh-keygen (part of OpenSSH) is needed to make a key. Windows: Settings > System > Optional features > OpenSSH Client.' -ForegroundColor Red; exit 1 }
+    $null = [IO.Directory]::CreateDirectory((Split-Path $KeyFile -Parent))
+    $res = Invoke-Capture $exe @('-t', 'ed25519', '-f', $KeyFile, '-N', '', '-C', 'romtools')
+    if ($res[0] -or -not (Test-Path -LiteralPath "$KeyFile.pub")) { Write-Host "ssh-keygen could not make the key: $(($res[2] + $res[1]) -join ' ')" -ForegroundColor Red; exit 1 }
+    Write-Host "Made your key: $KeyFile"
+}
+
+function Get-LastError ($Lines) { $l = @($Lines | Where-Object { "$_".Trim() }); if ($l.Count) { $l[-1] } else { 'no message' } }
+
+# Adds your public key to the authorized_keys of a remote you log into with a password, then moves the remote to the
+# key and tests it. The server account is the one you already log into, so no other approval is needed.
+function Send-SshKey ($R, [string]$KeyPath) {
+    $rclone = Assert-Rclone
+    $key = if ($KeyPath) { [IO.Path]::GetFullPath($KeyPath) } else { $KeyFile }
+    $pubText = if (Test-Path -LiteralPath "$key.pub") { ([IO.File]::ReadAllText("$key.pub")).Trim() } else { '' }
+    $parts = @($pubText -split '\s+')
+    if ($parts.Count -lt 2) { Write-Host "No public key at $key.pub: make one first (.\Sync-Remote.ps1 MakeKey)." -ForegroundColor Red; exit 1 }
+    if ($R.Key -or $R.Agent) { Write-Host "$($R.Name) logs in with $(Get-LoginKind $R) already; SendKey is for remotes that use a password." -ForegroundColor Red; exit 1 }
+    $label = "romtools: $($R.Name) from $(if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { 'this computer' }), $((Get-Date).ToString('yyyy-MM-dd'))" -replace '[\r\n]', ' '
+    $line = "$($parts[0]) $($parts[1]) $label"
+    Write-Host "Sending your key to $(Get-RemoteText $R)"
+    Write-Host "  key: $key ($(Get-Fingerprint $parts[1]))"
+    if (-not @(Get-KnownKeys $R).Count) { Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1 }
+    if (-not (Confirm-ServerKey $R $false)) { return 1 }
+    try {
+        Set-RcloneEnv $R $rclone
+        $res = Invoke-Capture $rclone @('cat', ':sftp:.ssh/authorized_keys', $NoConfig)
+        $old = ''
+        if ($res[0]) {
+            $text = ($res[2] -join "`n").ToLower()
+            if ($text -notmatch "not found|does not exist|doesn't exist") {
+                $hint = Get-Hint $text
+                Write-Warning "Could not read .ssh/authorized_keys there: $(Get-LastError $res[2])$(if ($hint) { ' ' + $hint })"; return 1
+            }
+        } else { $old = ($res[1] -join "`n"); if ($old) { $old += "`n" } }
+        $present = $false
+        foreach ($l in ($old -split "`n")) { if (@($l.Trim() -split '\s+') -contains $parts[1]) { $present = $true } }
+        if ($present) { Write-Host '  your key is already in .ssh/authorized_keys there.' }
+        else {
+            if ($old.Trim()) {
+                $w = Invoke-Capture $rclone @('rcat', ':sftp:.ssh/authorized_keys.romtools-bak', $NoConfig) $old
+                if ($w[0]) { Write-Warning "Could not keep a copy of .ssh/authorized_keys there: $(Get-LastError $w[2])"; return 1 }
+                Write-Host '  kept the old file as .ssh/authorized_keys.romtools-bak'
+            } else { $null = Invoke-Capture $rclone @('mkdir', ':sftp:.ssh', $NoConfig) }
+            $w = Invoke-Capture $rclone @('rcat', ':sftp:.ssh/authorized_keys', $NoConfig) ($old + $line + "`n")
+            if ($w[0]) { $hint = Get-Hint (($w[2] -join "`n").ToLower()); Write-Warning "Could not write .ssh/authorized_keys there: $(Get-LastError $w[2])$(if ($hint) { ' ' + $hint })"; return 1 }
+            Write-Host "  added to .ssh/authorized_keys there: $label"
+        }
+    } finally { Clear-RcloneEnv }
+    $keyed = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = $key; Agent = $false; Path = $R.Path; AutoPush = $R.AutoPush; Systems = @($R.Systems) }
+    Write-Host '  logging in with the key...'
+    try {
+        Set-RcloneEnv $keyed $rclone
+        $t = Invoke-Capture $rclone @('lsf', (Get-RemotePath $keyed), '--max-depth', '1', '--dirs-only', $NoConfig)
+    } finally { Clear-RcloneEnv }
+    if ($t[0] -and (($t[2] -join "`n").ToLower() -notmatch 'directory not found|file does not exist')) {
+        Write-Warning ("The key was added, but logging in with it failed ($(Get-LastError $t[2])), so $($R.Name) stays on its password. " +
+            'The server may not read ~/.ssh/authorized_keys (a Windows administrator account uses C:\ProgramData\ssh\administrators_authorized_keys: see .\Sync-Remote.ps1 MakeKey), or it needs a moment to see the change.')
+        return 1
+    }
+    Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $R.Name }) + @($keyed))
+    Write-Host "  it works: $($R.Name) now logs in with your key (no password needed any more)."
+    0
+}
+
+# ------------------------------------------------------------------ the mirror password (for deletes)
+function Get-MirrorPwRecord {
+    if (-not (Test-Path -LiteralPath $MirrorPwFile)) { return $null }
+    try { $a = [IO.File]::ReadAllText($MirrorPwFile) | ConvertFrom-Json } catch { return $null }
+    if ($a.Hash -and $a.Salt) { $a } else { $null }
+}
+
+function Get-Derived ([string]$Pw, [byte[]]$Salt, [int]$Iterations) {
+    $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes ([Text.Encoding]::UTF8.GetBytes($Pw)), $Salt, $Iterations, ([Security.Cryptography.HashAlgorithmName]::SHA256)
+    try { $kdf.GetBytes(32) } finally { $kdf.Dispose() }
+}
+
+function Test-MirrorPassword ([string]$Pw) {
+    $a = Get-MirrorPwRecord
+    if (-not $a -or -not $Pw) { return $false }
+    $it = if ($a.Iterations) { [int]$a.Iterations } else { $PwIterations }
+    $got = Get-Derived $Pw ([Convert]::FromBase64String($a.Salt)) $it
+    $want = [Convert]::FromBase64String($a.Hash)
+    if ($got.Length -ne $want.Length) { return $false }
+    $diff = 0; for ($i = 0; $i -lt $got.Length; $i++) { $diff = $diff -bor ($got[$i] -bxor $want[$i]) }
+    $diff -eq 0
+}
+
+function Read-Secret ([string]$Prompt) {
+    $s = Read-Host $Prompt -AsSecureString
+    $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)
+    try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
+}
+
+function Set-MirrorPassword {
+    $old = $null
+    if (Get-MirrorPwRecord) {
+        $old = if ($env:ROM_MIRROR_PASSWORD) { $env:ROM_MIRROR_PASSWORD } elseif (Test-CanAsk) { Read-Secret '  current mirror password' } else { '' }
+        if (-not (Test-MirrorPassword $old)) { Write-Host 'The old mirror password is not right; nothing was changed.' -ForegroundColor Red; exit 1 }
+    }
+    $new = $env:ROM_MIRROR_PASSWORD_NEW
+    if (-not $new) {
+        if (-not (Test-CanAsk)) { Write-Host 'Set the mirror password at a console (or give ROM_MIRROR_PASSWORD_NEW).' -ForegroundColor Red; exit 1 }
+        $new = Read-Secret '  new mirror password'
+        if ((Read-Secret '  again') -cne $new) { Write-Host 'The two did not match; nothing was changed.' -ForegroundColor Red; exit 1 }
+    }
+    if (-not $new -or $new.Length -lt 6) { Write-Host 'The mirror password needs at least 6 characters.' -ForegroundColor Red; exit 1 }
+    $salt = New-Object byte[] 16
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($salt); $rng.Dispose()
+    $hash = Get-Derived $new $salt $PwIterations
+    $null = [IO.Directory]::CreateDirectory($UserDir)
+    $json = ConvertTo-Json -InputObject ([ordered]@{ Algorithm = 'PBKDF2-SHA256'; Iterations = $PwIterations; Salt = [Convert]::ToBase64String($salt); Hash = [Convert]::ToBase64String($hash) })
+    [IO.File]::WriteAllText("$MirrorPwFile.part", $json, $Utf8)
+    Move-Item -LiteralPath "$MirrorPwFile.part" -Destination $MirrorPwFile -Force
+    Write-Host "Mirror password $(if ($old) { 'changed' } else { 'set' }) (only a salted hash is kept, in $MirrorPwFile). Deletes (Push -Mirror) from this computer need it; the server does not know it."
+}
+
+# ------------------------------------------------------------------ the server's key
+function Get-HostToken ($R) { $p = if ($R.Port) { [int]$R.Port } else { 22 }; if ($p -eq 22) { $R.Host } else { "[$($R.Host)]:$p" } }
+
+function Get-Fingerprint ([string]$Blob) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    'SHA256:' + [Convert]::ToBase64String($sha.ComputeHash([Convert]::FromBase64String($Blob))).TrimEnd('=')
+}
+
+function Get-KnownKeys ($R) {
+    $tok = Get-HostToken $R
+    if (-not (Test-Path -LiteralPath $KnownHosts)) { return @() }
+    @(foreach ($line in [IO.File]::ReadAllLines($KnownHosts)) {
+        $p = @($line.Trim() -split '\s+')
+        if ($p.Count -ge 3 -and (@($p[0] -split ',') -contains $tok)) { , @($p[1], $p[2]) } })
+}
+
+# Key exchanges every OpenSSH since 6.5 can do, and the kinds of server key to ask for, one at a time
+$SafeKex = 'curve25519-sha256@libssh.org,ecdh-sha2-nistp256'
+$KeyKinds = [ordered]@{ ed25519 = 'ssh-ed25519'; ecdsa = 'ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521'; rsa = 'rsa-sha2-512,rsa-sha2-256' }
+
+# The server's keys of these kinds, read with ssh itself: it notes them in a temporary file and stops before any login. For when
+# ssh-keyscan can't: the one in Windows offers a key exchange it can't do (sntrup761), which newer servers pick.
+function Get-KeysBySsh ($R, [string[]]$Kinds) {
+    $exe = (Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $exe) { $p = Join-Path $env:SystemRoot 'System32\OpenSSH\ssh.exe'; if (Test-Path -LiteralPath $p) { $exe = $p } }
+    if (-not $exe) { return }
+    $port = if ($R.Port) { [int]$R.Port } else { 22 }
+    foreach ($kind in $Kinds) {
+        $kh = Join-Path ([IO.Path]::GetTempPath()) ('romkeys-' + [Guid]::NewGuid().ToString('N'))
+        $list = @('-F', 'none', '-p', [string]$port)
+        foreach ($o in @("KexAlgorithms=$SafeKex", "HostKeyAlgorithms=$($KeyKinds[$kind])", 'StrictHostKeyChecking=accept-new', "UserKnownHostsFile=`"$kh`"",
+                'GlobalKnownHostsFile=NUL', 'HashKnownHosts=no', 'BatchMode=yes', 'PreferredAuthentications=none', 'ConnectTimeout=10')) { $list += '-o', $o }
+        try {
+            $null = Invoke-Capture $exe ($list + @('-l', $(if ($R.User) { $R.User } else { 'keycheck' }), $R.Host, 'exit')) ''
+            if (Test-Path -LiteralPath $kh) {
+                foreach ($line in [IO.File]::ReadAllLines($kh)) { $p = @($line.Trim() -split '\s+'); if ($p.Count -ge 3) { , @($p[1], $p[2]) } }
+            }
+        } finally { if (Test-Path -LiteralPath $kh) { Remove-Item -LiteralPath $kh -Force } }
+    }
+}
+
+# With as few connections as possible, as servers block an address for a while after many short ones: only the kind
+# of key remembered for this server, or, the first time, one kind and then the others.
+function Get-ServerKeys ($R) {
+    $exe = (Get-Command ssh-keyscan -ErrorAction SilentlyContinue).Source
+    if (-not $exe) { $p = Join-Path $env:SystemRoot 'System32\OpenSSH\ssh-keyscan.exe'; if (Test-Path -LiteralPath $p) { $exe = $p } }
+    if (-not $exe) {
+        Write-Host "ssh-keyscan (part of OpenSSH) is needed to check the server's key. Windows: Settings > System > Optional features > OpenSSH Client." -ForegroundColor Red; exit 1
+    }
+    $port = if ($R.Port) { [int]$R.Port } else { 22 }
+    $scan = {
+        param([string[]]$Kinds)
+        $res = Invoke-Capture $exe @('-T', '10', '-t', ($Kinds -join ','), '-p', [string]$port, $R.Host)
+        $err = @($res[2] | Where-Object { $_ -notmatch '^#' })
+        @{ Keys = @(foreach ($line in $res[1]) { $p = @("$line".Trim() -split '\s+'); if ($p.Count -ge 3 -and -not "$line".StartsWith('#')) { , @($p[1], $p[2]) } })
+            Answered = [bool]@((@($res[1]) + @($res[2])) -match 'SSH-').Count
+            Why = $(if ($err.Count) { $err[-1] } else { 'no answer' }) }
+    }
+    $types = @(Get-KnownKeys $R | ForEach-Object { $_[0] })
+    $known = @($KeyKinds.Keys | Where-Object { $k = $_; @($types | Where-Object { $_ -like "*$k*" }).Count } | Select-Object -First 1)
+    $first = if ($known.Count) { $known } else { @('ed25519') }
+    $others = @($KeyKinds.Keys | Where-Object { $first -notcontains $_ })
+    $s = & $scan $first
+    $keys = @($s.Keys)
+    if ($keys.Count -and -not $known.Count) { $keys += @((& $scan $others).Keys) }
+    elseif (-not $keys.Count -and $s.Answered) {
+        $keys = @(Get-KeysBySsh $R $first)
+        if (-not $known.Count -or -not $keys.Count) { $keys += @(Get-KeysBySsh $R $others) }
+    }
+    if (-not $keys.Count -and $s.Answered) {
+        Write-Host "$($R.Host) port $port answered, but its key could not be read ($($s.Why)). Wait a minute and try again; if it stays, a newer OpenSSH client on this computer may help." -ForegroundColor Red; exit 1
+    }
+    if (-not $keys.Count) {
+        Write-Host "Could not reach $($R.Host) port $port to read its key ($($s.Why)). Is the server on, and the address right? After several tries in a row a server can refuse for a minute; then wait and try again." -ForegroundColor Red; exit 1
+    }
+    $keys
+}
+
+function Test-SameKey ($A, $List) { foreach ($k in $List) { if ($k[0] -eq $A[0] -and $k[1] -eq $A[1]) { return $true } }; $false }
+
+# Checks the server's key against the one remembered; the first time, shows it and remembers it once confirmed
+# ($Accept $true; $null asks when there is someone to ask). Returns $true when the key is trusted.
+function Confirm-ServerKey ($R, $Accept) {
+    $scanned = @(Get-ServerKeys $R)
+    $known = @(Get-KnownKeys $R)
+    if ($known.Count) {
+        foreach ($k in $scanned) { if (Test-SameKey $k $known) { Write-Host "  server key: $(Get-Fingerprint $k[1]) (as remembered)"; return $true } }
+        Write-Warning ("THE SERVER'S KEY HAS CHANGED for $($R.Host). It may have been reinstalled, or someone may be in between. " +
+            "Remembered: $((@($known | ForEach-Object { Get-Fingerprint $_[1] })) -join ', '); now: $((@($scanned | ForEach-Object { Get-Fingerprint $_[1] })) -join ', '). " +
+            "Nothing was sent. If you know why it changed, remove its line from $KnownHosts and test again.")
+        return $false
+    }
+    Write-Host "  $($R.Host) has not been seen before. Its key fingerprints:"
+    foreach ($k in $scanned) { Write-Host "    $($k[0])  $(Get-Fingerprint $k[1])" }
+    Write-Host "  Compare them with the server's own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)."
+    if ($null -eq $Accept -and (Test-CanAsk)) { $Accept = (Read-Host '  Trust this server? [y/N]').Trim() -match '^(y|yes)$' }
+    if (-not $Accept) { Write-Host "  Not trusted; nothing was sent. To trust it: .\Sync-Remote.ps1 Test $($R.Name) -Trust"; return $false }
+    $null = [IO.Directory]::CreateDirectory($UserDir)
+    $lines = (@($scanned | ForEach-Object { "$(Get-HostToken $R) $($_[0]) $($_[1])" }) -join "`n") + "`n"
+    [IO.File]::AppendAllText($KnownHosts, $lines, $Utf8)
+    Write-Host '  trusted and remembered.'
+    $true
+}
+
+# ------------------------------------------------------------------ running rclone
+function Get-RemotePassword ($R) {
+    $envName = 'ROM_SFTP_PASSWORD_' + ($R.Name.ToUpper() -replace '[^A-Z0-9]', '_')
+    $pw = [Environment]::GetEnvironmentVariable($envName); if (-not $pw) { $pw = $env:ROM_SFTP_PASSWORD }
+    if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  password for $($R.User)@$($R.Host)" }
+    if (-not $pw) {
+        Write-Host ("$($R.Name) logs in with a password, and none was given: set $envName (or ROM_SFTP_PASSWORD) for this run, " +
+            "or better, use an SSH key (.\Sync-Remote.ps1 Add $($R.Name) -Key FILE ...), which also lets pushes run unattended.") -ForegroundColor Red
+        exit 1
+    }
+    $pw
+}
+
+# rclone's settings for this remote, as environment variables of this process, so no password is on a command line or in a file
+function Set-RcloneEnv ($R, [string]$Rclone) {
+    foreach ($v in @(Get-ChildItem env: | Where-Object { $_.Name -like 'RCLONE_*' })) { Remove-Item "env:$($v.Name)" }
+    $env:RCLONE_SFTP_HOST = $R.Host; $env:RCLONE_SFTP_USER = $R.User
+    $env:RCLONE_SFTP_PORT = [string]$(if ($R.Port) { [int]$R.Port } else { 22 })
+    $env:RCLONE_SFTP_KNOWN_HOSTS_FILE = $KnownHosts
+    $env:RCLONE_SFTP_DISABLE_HASHCHECK = 'true'   # no shell commands on the server (handhelds often have no md5sum): sizes and dates decide
+    if ($R.Key) { $env:RCLONE_SFTP_KEY_FILE = $R.Key }
+    elseif ($R.Agent) { $env:RCLONE_SFTP_KEY_USE_AGENT = 'true' }
+    else {
+        $pw = Get-RemotePassword $R
+        $res = Invoke-Capture $Rclone @('obscure', '-', $NoConfig) $pw
+        if ($res[0]) { Write-Host "rclone could not take the password: $($res[2] -join ' ')" -ForegroundColor Red; exit 1 }
+        $env:RCLONE_SFTP_PASS = "$($res[1])".Trim()
+    }
+}
+
+function Clear-RcloneEnv { foreach ($v in @(Get-ChildItem env: | Where-Object { $_.Name -like 'RCLONE_SFTP_*' })) { Remove-Item "env:$($v.Name)" } }
+
+function Get-RemotePath ($R, [string]$Sub = '') {
+    $base = "$($R.Path)".TrimEnd('/')
+    ':sftp:' + $(if ($base -and $Sub) { "$base/$Sub" } elseif ($base) { $base } else { $Sub })
+}
+
+$Hints = @(
+    @('unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password.'),
+    @('knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run .\Sync-Remote.ps1 Test NAME."),
+    @('connection refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
+    @('permission denied', 'The server would not let this user write there: check the folder and its permissions.'))
+function Get-Hint ([string]$Text) { foreach ($h in $Hints) { if ($Text -match $h[0]) { return $h[1] } }; $null }
+
+# Runs rclone, its messages shown as they come; returns @(exit code, a hint for a known failure)
+function Invoke-Rclone ([string]$Rclone, [string[]]$Arguments) {
+    $tail = New-Object Collections.Generic.List[string]
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        & $Rclone @Arguments $NoConfig 2>&1 | ForEach-Object {
+            $line = ("$_" -replace '^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (NOTICE|INFO) *: +', '').TrimEnd()
+            if ($line -like '*directory modification time*') { return }
+            Write-Host "  $line"
+            $tail.Add($line); if ($tail.Count -gt 60) { $tail.RemoveAt(0) }
+        }
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $eap }
+    $hint = if ($code) { Get-Hint (($tail -join "`n").ToLower()) } else { $null }
+    , @($code, $hint)
+}
+
+function Get-SystemFolders ([string[]]$Systems) {
+    $picked = if ($Systems.Count) { @($Systems | ForEach-Object { $_.ToUpper() }) } else { @($Folders.Keys) }
+    $bad = @($picked | Where-Object { -not $Folders.Contains($_) })
+    if ($bad.Count) { Write-Host "Unknown system(s): $($bad -join ', '). Use: $($Folders.Keys -join ' ')" -ForegroundColor Red; exit 1 }
+    @(foreach ($s in $picked) { $d = Join-Path $CuratedRoot $Folders[$s]; if (Test-Path -LiteralPath $d -PathType Container) { , @($s, $d) } })
+}
+
+# The files of a system folder, as paths inside it with / (not the reports these tools write: _*.csv)
+function Get-LocalFiles ([string]$Dir) {
+    $files = @{}
+    $root = $Dir.TrimEnd('\') + '\'
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -Recurse -Force)) {
+        $rel = $f.FullName.Substring($root.Length) -replace '\\', '/'
+        if ($f.Name -like '*.part' -or ($rel -notmatch '/' -and $f.Name -like '_*.csv')) { continue }
+        $files[$rel] = $f.Length
+    }
+    $files
+}
+
+# What the server has in a system folder: @{path inside it = size}; $null when it could not be listed
+function Get-ServerFiles ([string]$Rclone, $R, [string]$Folder) {
+    $res = Invoke-Capture $Rclone @('lsf', (Get-RemotePath $R $Folder), '-R', '--files-only', '--format', 'sp', '--separator', '|', $NoConfig)
+    if ($res[0]) {
+        $text = ($res[2] -join "`n").ToLower()
+        if ($text -match 'directory not found|file does not exist') { return @{} }
+        $hint = Get-Hint $text
+        Write-Warning "Could not list $Folder there: $(if ($res[2]) { $res[2][-1] })$(if ($hint) { ' ' + $hint })"
+        return $null
+    }
+    $have = @{}
+    foreach ($line in $res[1]) { $i = $line.IndexOf('|'); $rel = if ($i -gt 0) { $line.Substring($i + 1) } else { '' }
+        if ($i -gt 0 -and -not ($rel -notmatch '/' -and $rel -like '_*.csv')) { $n = 0; $have[$rel] = $(if ([long]::TryParse($line.Substring(0, $i), [ref]$n)) { $n } else { -1 }) } }
+    $have
+}
+
+$ShowGot = 20   # "already got" names shown per system (the count is always given)
+
+# Sends the games the server doesn't have; the ones it has are reported as already got. Never deletes or overwrites.
+function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) {
+    $rclone = Assert-Rclone
+    if (-not $CuratedRoot -or -not (Test-Path -LiteralPath $CuratedRoot -PathType Container)) {
+        Write-Host 'No collection to push: choose your target first (the window, -Target or ROM_TARGET).' -ForegroundColor Red; exit 1
+    }
+    $use = if ($Systems.Count) { $Systems } else { @($R.Systems | Where-Object { $_ }) }
+    $folders = @(Get-SystemFolders $use)
+    if (-not $folders.Count) { Write-Host "Nothing to push to $($R.Name): none of those systems is built in $CuratedRoot."; return 0 }
+    Write-Host "Push to $(Get-RemoteText $R)"
+    Write-Host "  from $($CuratedRoot): $((@($folders | ForEach-Object { $_[0] })) -join ', ')"
+    if (-not @(Get-KnownKeys $R).Count) {
+        Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1
+    }
+    if (-not (Confirm-ServerKey $R $false)) { return 1 }   # stops if the server's key has changed
+    $send = New-Object Collections.Generic.List[string]
+    $extra = New-Object Collections.Generic.List[string]
+    $newCount = 0; $gotCount = 0; $failed = @(); $refused = $false
+    try {
+        Set-RcloneEnv $R $rclone
+        foreach ($f in $folders) {
+            $name = Split-Path $f[1] -Leaf
+            $have = Get-ServerFiles $rclone $R $name
+            if ($null -eq $have) { $failed += $f[0]; continue }
+            $mine = Get-LocalFiles $f[1]
+            $new = @($mine.Keys | Where-Object { -not $have.ContainsKey($_) } | Sort-Object)
+            $got = @($mine.Keys | Where-Object { $have.ContainsKey($_) } | Sort-Object)
+            $newCount += $new.Count; $gotCount += $got.Count
+            Write-Host "  $($f[0]): $($new.Count) new, $($got.Count) already got"
+            foreach ($p in @($got | Select-Object -First $ShowGot)) {
+                $differs = $have[$p] -ge 0 -and $have[$p] -ne $mine[$p]
+                Write-Host "    already got: $p$(if ($differs) { '  (a different size there; left as it is)' })"
+            }
+            if ($got.Count -gt $ShowGot) { Write-Host "    ... and $($got.Count - $ShowGot) more already got" }
+            foreach ($p in $new) { $send.Add("$name/$p") }
+            foreach ($p in @($have.Keys | Sort-Object)) { if (-not $mine.ContainsKey($p)) { $extra.Add("$name/$p") } }
+        }
+        if ($send.Count) {
+            $list = [IO.Path]::GetTempFileName()
+            [IO.File]::WriteAllText($list, ($send -join "`n") + "`n", $Utf8)
+            try {
+                # copy, never sync; --ignore-existing: a file the server got meanwhile is not overwritten either
+                $a = @('copy', $CuratedRoot, (Get-RemotePath $R), '--files-from-raw', $list, '--no-traverse', '--ignore-existing',
+                    '--transfers', '4', '--checkers', '8', '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO')
+                if ($PlanOnly) { $a += '--dry-run' }
+                $res = Invoke-Rclone $rclone $a
+            } finally { Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue }
+            if ($res[0]) { Write-Warning "Push to $($R.Name) failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
+        }
+        if ($failed.Count) { Write-Warning "Push to $($R.Name): could not check $($failed -join ', '); nothing was sent for them."; return 1 }
+        if ($DoMirror -and $extra.Count) {
+            Write-Host "  Mirror: $($extra.Count) file(s) there that the collection no longer has:"
+            foreach ($p in $extra) { Write-Host "    $(if ($PlanOnly) { 'would delete' } else { 'to delete' }): $p" }
+            if (-not $PlanOnly) {
+                $ok = $false
+                if (-not (Get-MirrorPwRecord)) {
+                    $refused = $true
+                    Write-Warning 'Nothing was deleted: deletes need a mirror password, and none is set yet (.\Sync-Remote.ps1 MirrorPassword, or the window''s "Mirror password..." button).'
+                } else {
+                    $pw = $env:ROM_MIRROR_PASSWORD
+                    if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  Mirror password to delete these $($extra.Count) file(s) on $($R.Name)" }
+                    $ok = Test-MirrorPassword $pw
+                    if (-not $ok) { $refused = $true; Write-Warning "Nothing was deleted: $(if ($pw) { 'the mirror password is not right.' } else { 'no mirror password was given.' })" }
+                }
+                if ($ok) {
+                    $list = [IO.Path]::GetTempFileName()
+                    [IO.File]::WriteAllText($list, ($extra -join "`n") + "`n", $Utf8)
+                    try { $res = Invoke-Rclone $rclone @('delete', (Get-RemotePath $R), '--files-from-raw', $list, '--no-traverse', '--log-level', 'INFO') }
+                    finally { Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue }
+                    if ($res[0]) { Write-Warning "Mirror on $($R.Name): deleting failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
+                    Write-Host "  deleted $($extra.Count) file(s) there."
+                }
+            }
+        } elseif ($DoMirror) { Write-Host '  Mirror: the server has nothing the collection lacks.' }
+    } finally { Clear-RcloneEnv }
+    Write-Host "Push to $($R.Name) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already got$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
+    if ($refused) { 1 } else { 0 }
+}
+
+function Test-Remote ($R, $Accept) {
+    $rclone = Assert-Rclone
+    Write-Host "Testing $(Get-RemoteText $R)"
+    if (-not (Confirm-ServerKey $R $Accept)) { return 1 }
+    $where = if ($R.Path) { $R.Path } else { '.' }
+    try {
+        Set-RcloneEnv $R $rclone
+        $res = Invoke-Capture $rclone @('lsf', (Get-RemotePath $R), '--max-depth', '1', '--dirs-only', $NoConfig)
+    } finally { Clear-RcloneEnv }
+    $code = $res[0]; $out = $res[1]; $err = $res[2]
+    if ($code) {
+        $text = ($err -join "`n").ToLower()
+        if ($text -match 'directory not found|file does not exist') { Write-Host "  logged in; $where does not exist yet there: the first push makes it."; return 0 }
+        $hint = Get-Hint $text
+        Write-Warning "Could not log in or list $($where): $(if ($err) { $err[-1] })$(if ($hint) { ' ' + $hint })"
+        return 1
+    }
+    $dirs = @($out | Where-Object { "$_".Trim() } | ForEach-Object { "$_".TrimEnd('/') })
+    $list = if ($dirs.Count) { ': ' + (@($dirs | Select-Object -First 12) -join ', ') + $(if ($dirs.Count -gt 12) { ' ...' }) } else { '' }
+    Write-Host "  logged in; $where holds $($dirs.Count) folder(s)$list."
+    0
+}
+
+# ------------------------------------------------------------------ the action
+$OnlyList = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
+switch ($Action) {
+    'GetRclone' { Get-Rclone; exit 0 }
+    'MirrorPassword' { Set-MirrorPassword; exit 0 }
+    'MakeKey' {
+        New-SshKey
+        Write-Host "Its public key (the line to add on the server):`n  $(([IO.File]::ReadAllText("$KeyFile.pub")).Trim())`n"
+        Write-Host ($KeyGuide -replace '\{key\}', $KeyFile.Replace('$', '$$'))
+        exit 0
+    }
+    'List' {
+        $rs = @(Read-Remotes)
+        if ($rs.Count) { foreach ($r in $rs) { Write-Host (Get-RemoteText $r) } } else { Write-Host 'No remotes saved yet: .\Sync-Remote.ps1 Add NAME -HostName ... -User ... -Path ...' }
+        $exe = Get-RcloneExe
+        Write-Host "rclone: $(if ($exe) { $exe } else { 'not found (.\Sync-Remote.ps1 GetRclone)' })"
+        exit 0
+    }
+}
+if (-not $Name) { Write-Host "$Action needs the remote's name." -ForegroundColor Red; exit 1 }
+if ($Action -eq 'Remove') {
+    $all = @(Read-Remotes); $rest = @($all | Where-Object { $_.Name -ine $Name })
+    if ($rest.Count -eq $all.Count) { Write-Host "No remote named '$Name'." -ForegroundColor Red; exit 1 }
+    Write-Remotes $rest
+    Write-Host "Forgot $Name (its server key stays in $KnownHosts)."
+    exit 0
+}
+if ($Action -eq 'Add') {
+    $old = @(Read-Remotes | Where-Object { $_.Name -ieq $Name })[0]
+    $r = if ($old) { [ordered]@{ Name = $old.Name; Host = $old.Host; Port = $old.Port; User = $old.User; Key = $old.Key; Agent = $old.Agent; Path = $old.Path
+            AutoPush = $old.AutoPush; Systems = @($old.Systems) } }
+        else { [ordered]@{ Name = $Name; Host = ''; Port = 22; User = ''; Key = ''; Agent = $false; Path = ''; AutoPush = $false; Systems = @() } }
+    if ($PSBoundParameters.ContainsKey('HostName')) { $r.Host = $HostName }
+    if ($Port) { $r.Port = $Port }
+    if ($PSBoundParameters.ContainsKey('User')) { $r.User = $User }
+    if ($PSBoundParameters.ContainsKey('Path')) { $r.Path = $Path }
+    if ($Key) { $r.Key = [IO.Path]::GetFullPath($Key); $r.Agent = $false }
+    elseif ($Agent) { $r.Key = ''; $r.Agent = $true }
+    elseif ($Password) { $r.Key = ''; $r.Agent = $false }
+    if ($AutoPush -or $NoAutoPush) { $r.AutoPush = [bool]$AutoPush }
+    if ($OnlyList.Count) {
+        $r.Systems = if ($OnlyList.Count -eq 1 -and $OnlyList[0] -eq 'ALL') { @() } else { $OnlyList }
+        $bad = @($r.Systems | Where-Object { -not $Folders.Contains($_) })
+        if ($bad.Count) { Write-Host "Unknown system(s): $($bad -join ', '). Use: $($Folders.Keys -join ' ')" -ForegroundColor Red; exit 1 }
+    }
+    $missing = @(foreach ($k in 'Host', 'User') { if (-not $r[$k]) { if ($k -eq 'Host') { '-HostName' } else { '-User' } } })
+    if ($missing.Count) { Write-Host "Add $Name needs $($missing -join ' and ')." -ForegroundColor Red; exit 1 }
+    if ($r.Key -and -not (Test-Path -LiteralPath $r.Key -PathType Leaf)) { Write-Host "No key file at $($r.Key)." -ForegroundColor Red; exit 1 }
+    Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $Name }) + @([pscustomobject]$r))
+    Write-Host "$(if ($old) { 'Changed' } else { 'Saved' }) $(Get-RemoteText ([pscustomobject]$r))"
+    if (-not @(Get-KnownKeys ([pscustomobject]$r)).Count) { Write-Host "Next: .\Sync-Remote.ps1 Test $($r.Name) (checks the login and asks you to trust the server's key)." }
+    exit 0
+}
+if ($Target) { $null = Assert-Target $Target }
+$r = Get-Remote $Name
+if ($Action -eq 'Test') { exit (Test-Remote $r $(if ($Trust) { $true } else { $null })) }
+if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key) }
+if ($Action -eq 'Push') {
+    exit (Invoke-Push $r $OnlyList ([bool]$Plan) ([bool]$Mirror))
+}

@@ -4,11 +4,18 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
   Onion  (OnionOS): zipped ROMs to Roms/<system>, box art to Roms/<system>/Imgs,
          PlayStation as .chd (with chdman) or .cue/.bin folders
   Pocket (Analogue Pocket, openFPGA): unzipped ROMs to Assets/<core>/common, Mega Drive as plain .bin,
-         PC Engine without copier headers (SuperGrafx as .sgx). The WonderSwan core also needs the BIOS
-         files bw.rom and color.rom in Assets/wonderswan/common (you supply them).
+         PC Engine without copier headers (SuperGrafx as .sgx). Community cores need BIOS files you supply:
+         the WonderSwan core bw.rom and color.rom in Assets/wonderswan/common, the Lynx core lynxboot.img in
+         Assets/lynx/common, the Intellivision core exec.bin and grom.bin in Assets/intv/common, the Channel F core
+         cfbios.bin in Assets/channel_f/common, the ColecoVision core coleco.bin in Assets/coleco/Spiritualized.Coleco
+         (optional ones: 7800 7800bios.bin, NGP boot0.rom/boot1.rom, 32X 32X_G/M/S_BIOS.BIN).
 Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
-Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD; the Pocket takes Game Gear in Assets/gg/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Lynx, Virtual Boy, Neo Geo Pocket, Atari 2600 (its core
-picks the bank switching from the file extension) or TurboGrafx-CD.
+Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYEIGHTHUNDRED, ColecoVision to Roms/COLECO,
+Intellivision to Roms/INTELLIVISION, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
+the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600 and 7800, ColecoVision, Intellivision, Channel F, Pokemon Mini,
+Commodore 64 cartridges, Virtual Boy and Neo Geo Pocket in
+Assets/<gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64,
+and the Pocket no TurboGrafx-CD (yet).
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
@@ -66,7 +73,7 @@ LAYOUT = [
     {'Name': 'MD', 'Source': 'Mega Drive', 'Onion': 'Roms/MD', 'Pocket': 'Assets/genesis/common',
      'Playlist': 'Sega - Mega Drive - Genesis', 'RetroPie': 'megadrive', 'Batocera': 'megadrive',
      'Filter': lambda n: not re.search(r'\(32X\)', n, re.I)},
-    {'Name': '32X', 'Source': 'Mega Drive', 'Onion': 'Roms/THIRTYTWOX', 'Pocket': None,
+    {'Name': '32X', 'Source': 'Mega Drive', 'Onion': 'Roms/THIRTYTWOX', 'Pocket': 'Assets/32x/common',
      'Playlist': 'Sega - 32X', 'RetroPie': 'sega32x', 'Batocera': 'sega32x', 'Filter': lambda n: bool(re.search(r'\(32X\)', n, re.I))},
     {'Name': 'N64', 'Source': 'Nintendo 64', 'Onion': None, 'Pocket': None,
      'Playlist': 'Nintendo - Nintendo 64', 'RetroPie': 'n64', 'Batocera': 'n64'},
@@ -82,17 +89,34 @@ LAYOUT = [
      'Playlist': 'Nintendo - Nintendo DS', 'RetroPie': 'nds', 'Batocera': 'nds'},
     {'Name': '3DS', 'Source': 'Nintendo 3DS', 'Onion': None, 'Pocket': None,
      'Playlist': 'Nintendo - Nintendo 3DS', 'RetroPie': '3ds', 'Batocera': '3ds'},
-    {'Name': 'LYNX', 'Source': 'Atari Lynx', 'Onion': 'Roms/LYNX', 'Pocket': None,
+    {'Name': 'LYNX', 'Source': 'Atari Lynx', 'Onion': 'Roms/LYNX', 'Pocket': 'Assets/lynx/common',
      'Playlist': 'Atari - Lynx', 'RetroPie': 'atarilynx', 'Batocera': 'lynx'},
-    {'Name': 'A2600', 'Source': 'Atari 2600', 'Onion': 'Roms/ATARI', 'Pocket': None,
+    {'Name': 'A2600', 'Source': 'Atari 2600', 'Onion': 'Roms/ATARI', 'Pocket': 'Assets/2600/common',
      'Playlist': 'Atari - 2600', 'RetroPie': 'atari2600', 'Batocera': 'atari2600'},
     {'Name': 'GG', 'Source': 'Game Gear', 'Onion': 'Roms/GG', 'Pocket': 'Assets/gg/common',
      'Playlist': 'Sega - Game Gear', 'RetroPie': 'gamegear', 'Batocera': 'gamegear'},
-    {'Name': 'C64', 'Source': 'Commodore 64', 'Onion': 'Roms/COMMODORE', 'Pocket': None,
+    {'Name': 'SMS', 'Source': 'Master System', 'Onion': 'Roms/MS', 'Pocket': 'Assets/sms/common',
+     'Playlist': 'Sega - Master System - Mark III', 'RetroPie': 'mastersystem', 'Batocera': 'mastersystem'},
+    # Takes: the ROM types a device's emulator for the system loads, where some of ours aren't among them (from the
+    # emulators' own lists: Onion's Gearsystem core, the Pocket's SG-1000 cores). Others are left out there, and listed.
+    {'Name': 'SG1000', 'Source': 'SG-1000', 'Onion': 'Roms/SEGASGONE', 'Pocket': 'Assets/sg1000/common',
+     'Takes': {'Onion': {'.sms', '.gg', '.sg', '.mv', '.bin', '.rom'}, 'Pocket': {'.sg'}},
+     'Playlist': 'Sega - SG-1000', 'RetroPie': 'sg-1000', 'Batocera': 'sg1000'},
+    {'Name': 'A7800', 'Source': 'Atari 7800', 'Onion': 'Roms/SEVENTYEIGHTHUNDRED', 'Pocket': 'Assets/7800/common',
+     'Playlist': 'Atari - 7800', 'RetroPie': 'atari7800', 'Batocera': 'atari7800'},
+    {'Name': 'COLECO', 'Source': 'ColecoVision', 'Onion': 'Roms/COLECO', 'Pocket': 'Assets/coleco/common',
+     'Playlist': 'Coleco - ColecoVision', 'RetroPie': 'coleco', 'Batocera': 'colecovision'},
+    {'Name': 'INTV', 'Source': 'Intellivision', 'Onion': 'Roms/INTELLIVISION', 'Pocket': 'Assets/intv/common',
+     'Playlist': 'Mattel - Intellivision', 'RetroPie': 'intellivision', 'Batocera': 'intellivision'},
+    {'Name': 'CHANF', 'Source': 'Channel F', 'Onion': 'Roms/FAIRCHILD', 'Pocket': 'Assets/channel_f/common',
+     'Playlist': 'Fairchild - Channel F', 'RetroPie': 'channelf', 'Batocera': 'channelf'},
+    {'Name': 'POKEMINI', 'Source': 'Pokemon Mini', 'Onion': 'Roms/POKE', 'Pocket': 'Assets/poke_mini/common',
+     'Playlist': 'Nintendo - Pokemon Mini', 'RetroPie': 'pokemini', 'Batocera': 'pokemini'},
+    {'Name': 'C64', 'Source': 'Commodore 64', 'Onion': 'Roms/COMMODORE', 'Pocket': 'Assets/c64/common',
      'Playlist': 'Commodore - 64', 'RetroPie': 'c64', 'Batocera': 'c64'},
-    {'Name': 'VB', 'Source': 'Virtual Boy', 'Onion': 'Roms/VB', 'Pocket': None,
+    {'Name': 'VB', 'Source': 'Virtual Boy', 'Onion': 'Roms/VB', 'Pocket': 'Assets/virtualboy/common',
      'Playlist': 'Nintendo - Virtual Boy', 'RetroPie': 'virtualboy', 'Batocera': 'virtualboy'},
-    {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': None,
+    {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': 'Assets/ngpc/common',
      'Playlist': 'SNK - Neo Geo Pocket Color', 'RetroPie': 'ngpc', 'Batocera': 'ngpc'},
     {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
      'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
@@ -115,8 +139,24 @@ LAYOUT = [
 ]
 DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
 
+
+def split_takes(files, takes):
+    """(files whose ROM is a type in takes, the others). A zip is judged by the ROM inside it."""
+    ok, cant = [], []
+    for f in files:
+        ext = ext_of(f).lower()
+        if ext == '.zip':
+            try:
+                with zipfile.ZipFile(f) as z:
+                    roms = sorted([e for e in z.infolist() if ROM_EXT.search(leaf(e.filename))], key=lambda e: -e.file_size)
+                ext = ext_of(roms[0].filename).lower() if roms else ext
+            except (OSError, zipfile.BadZipFile):
+                pass
+        (ok if ext in takes or ext == '.zip' else cant).append(f)
+    return ok, cant
+
 # ------------------------------------------------------------------ Generic: fit an existing layout
-PROFILES_FILE = os.path.join(C.TOOLS_DIR, 'export-profiles.json')
+PROFILES_FILE = C.user_file('export-profiles.json')
 # Folder names front ends use for each system, besides the devices' own (compared in lower case, letters and digits only)
 ALIASES = {
     'NES': ['fc', 'famicom', 'nintendo entertainment system', 'nintendo'], 'SNES': ['sfc', 'super famicom', 'super nintendo'],
@@ -125,6 +165,13 @@ ALIASES = {
     'N64': ['n64', 'nintendo 64'], 'PCE': ['tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'], 'SGX': ['sgx', 'sgfx', 'supergrafx'],
     'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], '3DS': ['3ds', 'n3ds', 'nintendo 3ds', 'citra', 'azahar'], 'LYNX': ['lynx', 'atari lynx'],
     'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'GG': ['gg', 'gamegear', 'game gear', 'sega game gear'],
+    'SMS': ['sms', 'ms', 'mastersystem', 'master system', 'sega master system', 'mark iii', 'sega mark iii'],
+    'SG1000': ['sg1000', 'sg 1000', 'sega sg 1000', 'segasgone', 'sc3000', 'sg'],
+    'A7800': ['7800', 'a7800', 'atari 7800', 'atari7800', 'prosystem', 'seventyeighthundred'],
+    'COLECO': ['coleco', 'colecovision', 'cv'],
+    'INTV': ['intv', 'intellivision', 'mattel intellivision'],
+    'CHANF': ['channelf', 'channel f', 'fairchild', 'fairchild channel f', 'chanf'],
+    'POKEMINI': ['pokemini', 'pokemon mini', 'poke', 'pm'],
     'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'VB': ['vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy'],
     'NGP': ['ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
     'PSP': ['psp', 'playstation portable'], 'SAT': ['saturn', 'sega saturn', 'ss'], 'DC': ['dc', 'dreamcast', 'sega dreamcast'],
@@ -272,7 +319,7 @@ def profile_for(name=None, dest=None):
 # ------------------------------------------------------------------ saved devices
 # tools/roms/devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
-DEVICES_FILE = os.path.join(C.TOOLS_DIR, 'devices.json')
+DEVICES_FILE = C.user_file('devices.json')
 DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt']
 
 
@@ -355,7 +402,7 @@ def describe(prof, layout):
     out.append('  Disc games: ' + ('.chd per disc' if prof['Discs'] == 'chd' else 'a folder per game (.cue/.bin)'))
     out.append('  Box art: ' + (f"<system folder>/{prof['Art']}/<game>.png" if prof.get('Art') else 'none (no picture folders found; most front ends fetch their own)'))
     return out
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc)$', re.I)
 
 
 def sega_at(b, at):
@@ -682,6 +729,13 @@ def run(a):
             files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_') and f.lower() not in patched]
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]
+        takes = s.get('Takes', {}).get(a.device)
+        if takes:
+            files, cant = split_takes(files, takes)
+            if cant:
+                names = [os.path.splitext(leaf(f))[0] for f in cant]
+                warn(f"{s['Name']}: {len(cant)} games left out for {a.device}, as its emulator for them loads only "
+                     f"{', '.join(sorted(takes))}: {', '.join(names[:10])}" + (f' and {len(names) - 10} more' if len(names) > 10 else ''))
         picks = None if a.all_games else P.read_picks(src_dir, a.device_profile)
         if picks is not None:
             before = len(files)
@@ -750,7 +804,7 @@ def run(a):
         art = sum(1 for j in g if j['Kind'] == 'art')
         extra = sum(1 for j in g if j['Kind'] == 'extra')
         pics = (f', {art} pictures' if art else '') + (f', {extra} sound samples' if extra else '')
-        say(f"  {s['Name']:<5} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
+        say(f"  {s['Name']:<8} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
     say(f'  needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')

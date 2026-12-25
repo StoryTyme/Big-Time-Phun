@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    WSC, NDS, 3DS, LYNX, A2600, GG, C64, VB, NGP, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
+    WSC, NDS, 3DS, LYNX, A2600, GG, SMS, SG1000, A7800, COLECO, INTV, CHANF, POKEMINI, C64, VB, NGP, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -133,6 +133,13 @@ $Sys = [ordered]@{
     LYNX = @{ Folder = 'Atari Lynx';       Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'); Ext = '^\.(lnx|lyx)$' }
     A2600 = @{ Folder = 'Atari 2600';     Dats = @('Atari - Atari 2600 (Parent'); Ext = '^\.a26$' }
     GG   = @{ Folder = 'Game Gear';        Dats = @('Sega - Game Gear (Parent'); Ext = '^\.gg$' }
+    SMS  = @{ Folder = 'Master System';    Dats = @('Sega - Master System - Mark III (Parent'); Ext = '^\.sms$' }
+    SG1000 = @{ Folder = 'SG-1000';        Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Ext = '^\.(sg|sc)$' }
+    A7800 = @{ Folder = 'Atari 7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Ext = '^\.a78$' }
+    COLECO = @{ Folder = 'ColecoVision'; Dats = @('Coleco - ColecoVision (Parent'); Ext = '^\.col$' }
+    INTV = @{ Folder = 'Intellivision'; Dats = @('Mattel - Intellivision (Parent'); Ext = '^\.(int|itv)$' }
+    CHANF = @{ Folder = 'Channel F'; Dats = @('Fairchild - Channel F (Parent'); Ext = '^\.chf$' }
+    POKEMINI = @{ Folder = 'Pokemon Mini'; Dats = @('Nintendo - Pokemon Mini (Parent'); Ext = '^\.min$' }
     VB   = @{ Folder = 'Virtual Boy';      Dats = @('Nintendo - Virtual Boy (Parent'); Ext = '^\.vb$' }
     NGP  = @{ Folder = 'Neo Geo Pocket';   Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Ext = '^\.(ngp|ngc|npc)$' }
     C64  = @{ Folder = 'Commodore 64';     Dats = @('Commodore - Commodore 64 (Parent'); Ext = '^\.crt$' }
@@ -290,6 +297,8 @@ function Get-FileSystem ([string]$File) {
         $sums = @("$([SortCrc]::Of($b, 0, $b.Length)):$($b.Length)")
         if ($b.Length -gt 16 -and $b[0] -eq 0x4E -and $b[1] -eq 0x45 -and $b[2] -eq 0x53 -and $b[3] -eq 0x1A) { $sums += "$([SortCrc]::Of($b, 16, $b.Length - 16)):$($b.Length - 16)" }
         if ($b.Length % 1024 -eq 512) { $sums += "$([SortCrc]::Of($b, 512, $b.Length - 512)):$($b.Length - 512)" }
+        if ($b.Length -gt 64 -and [Text.Encoding]::ASCII.GetString($b, 0, 4) -eq 'LYNX') { $sums += "$([SortCrc]::Of($b, 64, $b.Length - 64)):$($b.Length - 64)" }
+        if ($b.Length -gt 128 -and [Text.Encoding]::ASCII.GetString($b, 1, 9) -eq 'ATARI7800') { $sums += "$([SortCrc]::Of($b, 128, $b.Length - 128)):$($b.Length - 128)" }
         if ($b.Length -ge 4 -and ($b[0] -eq 0x37 -or $b[0] -eq 0x40)) { $z = [SortCrc]::ToZ64($b); $sums += "$([SortCrc]::Of($z, 0, $z.Length)):$($z.Length)" }
         foreach ($c in $sums) { if ($crcIdx.ContainsKey($c)) { return @($crcIdx[$c], 'checksum') } }
         $e = Get-ByExt $ext; if ($e) { return @($e, "file type $ext") }
@@ -460,7 +469,7 @@ foreach ($root in $roots) {
 Write-Host ''
 foreach ($g in @($placements | Group-Object System | Sort-Object Name)) {
     $hows = ($g.Group | Group-Object How | ForEach-Object { "$($_.Count) by $($_.Name)" }) -join ', '
-    Write-Host ("  {0,-5} {1,6} files -> {2}   ({3})" -f $g.Name, $g.Count, (Join-Path $Workspace $Sys[$g.Name].Folder), $hows)
+    Write-Host ("  {0,-8} {1,6} files -> {2}   ({3})" -f $g.Name, $g.Count, (Join-Path $Workspace $Sys[$g.Name].Folder), $hows)
 }
 if ($skippedNames.Count) { Write-Host "  skipped $($skippedNames.Count) files of bad dumps, overdumps, trainers, sound rips or emulators: $((@($skippedNames | ForEach-Object { Split-Path $_ -Leaf }) | Select-Object -First 6) -join ', ')" -ForegroundColor Gray }
 if ($unknown.Count) {

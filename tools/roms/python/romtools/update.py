@@ -9,6 +9,9 @@ In order, each step only when it applies:
   5. find-missing   the missing-games lists (adding the games you marked or put in your acquired folder)
   6. export         copies the collection to a handheld's SD card, or for RetroArch / RetroPie / Batocera
                     (--export-to with --device, or --device-profile NAME for a saved device)
+  7. remote push    sends new games to your own servers over SFTP (what they have is "already got"; nothing there
+                    is deleted or overwritten): the remotes saved with auto-push, and any given with --push NAME
+                    (romtools remote --help)
 A step that fails is reported at the end; the others still run.
 """
 
@@ -25,7 +28,7 @@ from .export_roms import device_name
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
         'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600',
-        'GG': 'Game Gear', 'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
+        'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
 DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD'}
 ARC = {'ARCADE': 'Arcade'}   # built by clean-arcade: Arcade/FBNeo and Arcade/MAME 2003-Plus
 ALL = list(CART) + list(DISC) + list(ARC)
@@ -173,6 +176,9 @@ def add_parser(sub):
     p.add_argument('--no-prompt', action='store_true', help="With --device Generic: don't ask; go with the best guess (saved for next time).")
     p.add_argument('--retroarch-path', help='With --device RetroArch: where RetroArch sees --export-to, if not at the same path.')
     p.add_argument('--no-hacks', action='store_true', help='Export: leave out hacks.')
+    p.add_argument('--push', action='append', default=[], metavar='NAME', help='At the end, push the systems done to this saved remote '
+                   '(romtools remote); remotes saved with auto-push are pushed anyway.')
+    p.add_argument('--no-push', action='store_true', help="Don't push to remotes this run, not even the auto-push ones.")
     p.add_argument('--no-device-art', action='store_true', help='Export: copy no cover art to the device (it is still fetched for the collection).')
     for step in ('build', 'homebrew', 'art', 'missing'):
         p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games added from your acquired folder), '
@@ -345,6 +351,20 @@ def run(a):
                 args += (['--profile', a.profile] if a.profile else []) + (['--save-profile', a.save_profile] if a.save_profile else []) \
                     + (['--no-prompt'] if a.no_prompt else [])
             steps.run(f"Export to {export_to} ({a.device_profile + ', ' if a.device_profile else ''}{device})", 'export', args + plan)
+
+    # 7. Push to your own remotes
+    if not a.plan and not a.no_push and done:
+        from .remote import read_remotes
+        named = [n.strip().lower() for v in a.push for n in v.split(',') if n.strip()]
+        saved = read_remotes()
+        unknown = [n for n in named if n not in {r['Name'].lower() for r in saved}]
+        if unknown:
+            warn(f"--push: no saved remote named {', '.join(unknown)} (romtools remote list)")
+        for r in saved:
+            if r.get('AutoPush') or r['Name'].lower() in named:
+                systems = [x for x in done if not r.get('Systems') or x in r['Systems']]
+                if systems:
+                    steps.run(f"Push to {r['Name']} ({r['Host']})", 'remote', ['push', r['Name'], '--only', ','.join(systems)])
 
     say('\n##### Done')
     if steps.failures:

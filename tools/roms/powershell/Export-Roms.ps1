@@ -23,7 +23,10 @@
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
             Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic) (Nintendo 3DS: only RetroArch and front ends),
-            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\GG (Game Gear), Roms\COMMODORE
+            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\GG (Game Gear), Roms\MS
+            (Master System), Roms\SEGASGONE (SG-1000), Roms\SEVENTYEIGHTHUNDRED
+            (Atari 7800), Roms\COLECO, Roms\INTELLIVISION, Roms\FAIRCHILD (Channel F),
+            Roms\POKE (Pokemon Mini), Roms\COMMODORE
             (Commodore 64), Roms\VB (Virtual Boy), Roms\NGP (Neo Geo Pocket),
             Roms\FBNEO and Roms\ARCADE (arcade), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
             syscard3.pce in BIOS). ROMs stay zipped: Onion's emulators read .zip. Cover
@@ -36,15 +39,25 @@
             Assets\nes\common, Assets\snes\common, Assets\gb\common,
             Assets\gbc\common, Assets\gba\common, Assets\genesis\common,
             Assets\pce\common (agg23's PC Engine core), Assets\wonderswan\common
-            (agg23's WonderSwan core).
+            (agg23's WonderSwan core), and the community cores' folders:
+            Assets\gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv,
+            channel_f, poke_mini, c64 (cartridges), virtualboy and ngpc, each
+            \common.
             ROMs are unzipped, because the cores load plain ROM files.
             Mega Drive .smd files are converted to plain .bin, PC Engine copier
             headers are removed, and SuperGrafx games get the .sgx extension
-            the core needs. 32X, Nintendo 64, Nintendo DS and disc games are
-            skipped (no core for them is assumed), and so is cover art (the
-            Pocket does not use it). Install the cores themselves, the GBA
-            core's gba_bios.bin and the WonderSwan core's bw.rom and color.rom
-            (both needed), separately.
+            the core needs. Nintendo 64, Nintendo DS and 3DS, arcade and disc
+            games are skipped (no core for them is assumed), and so is cover
+            art (the Pocket does not use it). Install the cores themselves and
+            their BIOS files separately: the GBA core's gba_bios.bin, the
+            WonderSwan core's bw.rom and color.rom (both needed) and the Lynx
+            core's lynxboot.img, the Intellivision core's exec.bin and grom.bin,
+            the Channel F core's cfbios.bin and the ColecoVision core's
+            coleco.bin (in Assets\coleco\Spiritualized.Coleco) (optional: the
+            7800 core's 7800bios.bin, the Neo Geo Pocket core's
+            boot0.rom/boot1.rom, the 32X core's 32X_G/M/S_BIOS.BIN).
+            Games a device's emulator can't load (SC-3000 .sc files, on the
+            Pocket and Onion) are left out there, with a warning naming them.
 
     RetroArch
             Games go to roms\<system>, named as RetroArch names its playlists
@@ -127,7 +140,8 @@
 
 .PARAMETER Only
     Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600),
-    GG (Game Gear), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
+    GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision),
+    CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
     FBNEO and MAME (the arcade's two emulators). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
@@ -230,7 +244,7 @@ $Layout = @(
        Playlist = 'Nintendo - Game Boy Advance'; RetroPie = 'gba'; Batocera = 'gba' }
     @{ Name = 'MD';   Source = 'Mega Drive';       Onion = 'Roms\MD';         Pocket = 'Assets\genesis\common'; Filter = { $_.Name -notmatch '\(32X\)' }
        Playlist = 'Sega - Mega Drive - Genesis'; RetroPie = 'megadrive'; Batocera = 'megadrive' }
-    @{ Name = '32X';  Source = 'Mega Drive';       Onion = 'Roms\THIRTYTWOX'; Pocket = $null;                  Filter = { $_.Name -match '\(32X\)' }
+    @{ Name = '32X';  Source = 'Mega Drive';       Onion = 'Roms\THIRTYTWOX'; Pocket = 'Assets\32x\common';                  Filter = { $_.Name -match '\(32X\)' }
        Playlist = 'Sega - 32X'; RetroPie = 'sega32x'; Batocera = 'sega32x' }
     @{ Name = 'N64';  Source = 'Nintendo 64';      Onion = $null;             Pocket = $null
        Playlist = 'Nintendo - Nintendo 64'; RetroPie = 'n64'; Batocera = 'n64' }
@@ -244,17 +258,34 @@ $Layout = @(
        Playlist = 'Nintendo - Nintendo DS'; RetroPie = 'nds'; Batocera = 'nds' }
     @{ Name = '3DS';  Source = 'Nintendo 3DS';     Onion = $null;             Pocket = $null
        Playlist = 'Nintendo - Nintendo 3DS'; RetroPie = '3ds'; Batocera = '3ds' }
-    @{ Name = 'LYNX'; Source = 'Atari Lynx';       Onion = 'Roms\LYNX';       Pocket = $null
+    @{ Name = 'LYNX'; Source = 'Atari Lynx';       Onion = 'Roms\LYNX';       Pocket = 'Assets\lynx\common'
        Playlist = 'Atari - Lynx'; RetroPie = 'atarilynx'; Batocera = 'lynx' }
-    @{ Name = 'A2600'; Source = 'Atari 2600';     Onion = 'Roms\ATARI';      Pocket = $null
+    @{ Name = 'A2600'; Source = 'Atari 2600';     Onion = 'Roms\ATARI';      Pocket = 'Assets\2600\common'
        Playlist = 'Atari - 2600'; RetroPie = 'atari2600'; Batocera = 'atari2600' }
     @{ Name = 'GG';   Source = 'Game Gear';        Onion = 'Roms\GG';         Pocket = 'Assets\gg\common'
        Playlist = 'Sega - Game Gear'; RetroPie = 'gamegear'; Batocera = 'gamegear' }
-    @{ Name = 'C64';  Source = 'Commodore 64';     Onion = 'Roms\COMMODORE';  Pocket = $null
+    @{ Name = 'SMS';  Source = 'Master System';    Onion = 'Roms\MS';         Pocket = 'Assets\sms\common'
+       Playlist = 'Sega - Master System - Mark III'; RetroPie = 'mastersystem'; Batocera = 'mastersystem' }
+    # Takes: the ROM types a device's emulator for the system loads, where some of ours aren't among them (from the
+    # emulators' own lists: Onion's Gearsystem core, the Pocket's SG-1000 cores). Others are left out there, and listed.
+    @{ Name = 'SG1000'; Source = 'SG-1000';        Onion = 'Roms\SEGASGONE';  Pocket = 'Assets\sg1000\common'
+       Takes = @{ Onion = @('.sms', '.gg', '.sg', '.mv', '.bin', '.rom'); Pocket = @('.sg') }
+       Playlist = 'Sega - SG-1000'; RetroPie = 'sg-1000'; Batocera = 'sg1000' }
+    @{ Name = 'A7800'; Source = 'Atari 7800'; Onion = 'Roms\SEVENTYEIGHTHUNDRED'; Pocket = 'Assets\7800\common'
+       Playlist = 'Atari - 7800'; RetroPie = 'atari7800'; Batocera = 'atari7800' }
+    @{ Name = 'COLECO'; Source = 'ColecoVision'; Onion = 'Roms\COLECO'; Pocket = 'Assets\coleco\common'
+       Playlist = 'Coleco - ColecoVision'; RetroPie = 'coleco'; Batocera = 'colecovision' }
+    @{ Name = 'INTV'; Source = 'Intellivision'; Onion = 'Roms\INTELLIVISION'; Pocket = 'Assets\intv\common'
+       Playlist = 'Mattel - Intellivision'; RetroPie = 'intellivision'; Batocera = 'intellivision' }
+    @{ Name = 'CHANF'; Source = 'Channel F'; Onion = 'Roms\FAIRCHILD'; Pocket = 'Assets\channel_f\common'
+       Playlist = 'Fairchild - Channel F'; RetroPie = 'channelf'; Batocera = 'channelf' }
+    @{ Name = 'POKEMINI'; Source = 'Pokemon Mini'; Onion = 'Roms\POKE'; Pocket = 'Assets\poke_mini\common'
+       Playlist = 'Nintendo - Pokemon Mini'; RetroPie = 'pokemini'; Batocera = 'pokemini' }
+    @{ Name = 'C64';  Source = 'Commodore 64';     Onion = 'Roms\COMMODORE';  Pocket = 'Assets\c64\common'
        Playlist = 'Commodore - 64'; RetroPie = 'c64'; Batocera = 'c64' }
-    @{ Name = 'VB';   Source = 'Virtual Boy';      Onion = 'Roms\VB';         Pocket = $null
+    @{ Name = 'VB';   Source = 'Virtual Boy';      Onion = 'Roms\VB';         Pocket = 'Assets\virtualboy\common'
        Playlist = 'Nintendo - Virtual Boy'; RetroPie = 'virtualboy'; Batocera = 'virtualboy' }
-    @{ Name = 'NGP';  Source = 'Neo Geo Pocket';   Onion = 'Roms\NGP';        Pocket = $null
+    @{ Name = 'NGP';  Source = 'Neo Geo Pocket';   Onion = 'Roms\NGP';        Pocket = 'Assets\ngpc\common'
        Playlist = 'SNK - Neo Geo Pocket Color'; RetroPie = 'ngpc'; Batocera = 'ngpc' }
     @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null; Disc = $true
        Playlist = 'Sony - PlayStation'; RetroPie = 'psx'; Batocera = 'psx' }
@@ -290,7 +321,7 @@ function Get-Target ($Sys) {
         default { return $Sys[$Device] }
     }
 }
-$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|crt|vb|ngp|ngc|npc)$'
+$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc)$'
 $AllLayout = $Layout   # every system (Generic names folders for all of them)
 
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -315,6 +346,8 @@ $Aliases = @{
     N64 = @('n64', 'nintendo 64'); PCE = @('tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'); SGX = @('sgx', 'sgfx', 'supergrafx')
     WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); '3DS' = @('3ds', 'n3ds', 'nintendo 3ds', 'citra', 'azahar'); LYNX = @('lynx', 'atari lynx')
     A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); GG = @('gg', 'gamegear', 'game gear', 'sega game gear')
+    SMS = @('sms', 'ms', 'mastersystem', 'master system', 'sega master system', 'mark iii', 'sega mark iii'); SG1000 = @('sg1000', 'sg 1000', 'sega sg 1000', 'segasgone', 'sc3000', 'sg')
+    A7800 = @('7800', 'a7800', 'atari 7800', 'atari7800', 'prosystem', 'seventyeighthundred'); COLECO = @('coleco', 'colecovision', 'cv'); INTV = @('intv', 'intellivision', 'mattel intellivision'); CHANF = @('channelf', 'channel f', 'fairchild', 'fairchild channel f', 'chanf'); POKEMINI = @('pokemini', 'pokemon mini', 'poke', 'pm')
     C64 = @('c64', 'commodore', 'commodore 64', 'commodore64', 'vice'); VB = @('vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy')
     NGP = @('ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
     PSP = @('psp', 'playstation portable'); SAT = @('saturn', 'sega saturn', 'ss'); DC = @('dc', 'dreamcast', 'sega dreamcast')
@@ -724,6 +757,23 @@ foreach ($sys in $Layout) {
         $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' -and
         -not ($NoHacks -and ($_.FullName -like "$srcDir\Hacks\*" -or $patched.Contains($_.FullName) -or @($ownDirs | Where-Object { $fn.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count)) })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
+    $takes = if ($sys.Takes) { $sys.Takes[$Device] } else { $null }
+    if ($takes) {
+        $ok = New-Object System.Collections.Generic.List[object]; $cant = New-Object System.Collections.Generic.List[object]
+        foreach ($f in $files) {
+            $ext = $f.Extension.ToLower()
+            if ($ext -eq '.zip') {
+                try { $z = [IO.Compression.ZipFile]::OpenRead($f.FullName); try { $e = Get-RomEntry $z; if ($e) { $ext = [IO.Path]::GetExtension($e.Name).ToLower() } } finally { $z.Dispose() } } catch { }
+            }
+            if ($takes -contains $ext -or $ext -eq '.zip') { $ok.Add($f) } else { $cant.Add($f) }
+        }
+        $files = $ok.ToArray()
+        if ($cant.Count) {
+            $names = @($cant.ToArray() | ForEach-Object { $_.BaseName })
+            $more = if ($names.Count -gt 10) { " and $($names.Count - 10) more" } else { '' }
+            Write-Warning "$($sys.Name): $($cant.Count) games left out for $Device, as its emulator for them loads only $((@($takes) | Sort-Object) -join ', '): $(@($names | Select-Object -First 10) -join ', ')$more"
+        }
+    }
     $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir $DeviceProfile }
     if ($null -ne $picks) {
         $before = $files.Count
@@ -800,7 +850,7 @@ foreach ($g in ($jobs | Group-Object System)) {
     $games = @($g.Group | Where-Object { $_.Kind -notin 'art', 'extra' }).Count
     $art = @($g.Group | Where-Object { $_.Kind -eq 'art' }).Count
     $extra = @($g.Group | Where-Object { $_.Kind -eq 'extra' }).Count
-    Write-Host ("  {0,-5} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), (Join-Path $Destination (Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0])), $new.Count)
+    Write-Host ("  {0,-8} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), (Join-Path $Destination (Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0])), $new.Count)
 }
 Write-Host ("  needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB))
 if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Count -and -not $chdman) {
