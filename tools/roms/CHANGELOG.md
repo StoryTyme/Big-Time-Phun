@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.16.1 (2026-12-25)
 
 - Fixed: the desktop shortcut of the PowerShell window showed a console window for a moment. Run
   `Start-RomGui.ps1 -CreateShortcut` again to renew yours. (`Start-RomGui.cmd` still shows its own, briefly;
