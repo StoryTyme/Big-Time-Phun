@@ -23,10 +23,18 @@ def draw(canvas, x, y, state):
     shape((3, 0, 9, 0, 12, 4, 6, 10, 0, 4), '', edge)
 
 
+def tick(canvas, x, y, state):
+    """A tick box, with or without its tick."""
+    canvas.create_rectangle(x, y, x + 12, y + 12, outline='#a0a8c3', fill='#0e111e')
+    if state:
+        canvas.create_line(x + 3, y + 6, x + 5, y + 9, x + 10, y + 3, fill='#e8eaf2', width=2)
+
+
 class GemColumn:
-    """The gems beside a list box: one for each line, scrolling along with it. Placed lists make room for it themselves."""
-    def __init__(self, app, lb):
-        self.lb, self.states = lb, []
+    """The gems beside a list box: one for each line, scrolling along with it. Placed lists make room for it themselves.
+    mark draws something else than gems (high: its height); click gets the line that was clicked."""
+    def __init__(self, app, lb, mark=draw, high=HIGH, click=None):
+        self.lb, self.states, self.mark, self.high, self.click = lb, [], mark, high, click
         t = app.theme
         self.canvas = app.tk.Canvas(lb.master, width=18, bg=t['Input'], highlightthickness=1, highlightbackground=t['Border'], bd=0)
         if lb.winfo_manager() == 'place':
@@ -42,7 +50,9 @@ class GemColumn:
 
     def pick(self, e):
         """A click on a gem picks its line."""
-        if self.lb.size():
+        if self.lb.size() and self.click:
+            self.click(self.lb.nearest(e.y))
+        elif self.lb.size():
             self.lb.selection_clear(0, 'end')
             self.lb.selection_set(self.lb.nearest(e.y))
             self.lb.event_generate('<<ListboxSelect>>')
@@ -65,7 +75,7 @@ class GemColumn:
         for i, s in enumerate(self.states):
             b = self.lb.bbox(i)
             if b:
-                draw(self.canvas, 4, b[1] + (b[3] - HIGH) // 2, s)
+                self.mark(self.canvas, 4, b[1] + (b[3] - self.high) // 2, s)
 
 
 class GemStrip:

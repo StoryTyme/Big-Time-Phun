@@ -169,7 +169,7 @@ $ErrorActionPreference = 'Stop'
 $null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 if (-not $AcquiredRoot -or -not (Test-Path -LiteralPath $AcquiredRoot)) {
     Write-Host ("Downloads are filed in your acquired games folder, and " + $(if ($AcquiredRoot) { "$AcquiredRoot is not there (is the drive attached?)" } else { Get-AcquiredWhere }) +
-        '. Choose an existing one in the window (Missing tab), or set ROM_ACQUIRED.') -ForegroundColor Red
+        '. Choose an existing one in the window (Add games tab), or set ROM_ACQUIRED.') -ForegroundColor Red
     exit 1
 }
 Set-KeepOptions $PSBoundParameters

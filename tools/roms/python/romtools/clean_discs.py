@@ -822,7 +822,7 @@ def add_parser(sub):
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
-    p.add_argument('--fast-zip', action='store_true', help='Zip discs faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger. The window\'s Rules tab remembers this; ROM_FAST_DISC_ZIP=1 does the same.')
+    p.add_argument('--fast-zip', action='store_true', help='Zip discs faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger. The window\'s Settings tab remembers this; ROM_FAST_DISC_ZIP=1 does the same.')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the collection that the rules now leave out. '
                    'With --mode plan: list them.')
     p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')

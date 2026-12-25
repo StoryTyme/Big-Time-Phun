@@ -169,7 +169,7 @@ move_personal_files()
 # sets how many: 1 does one thing at a time. (The Python version only: the PowerShell scripts do one at a time.)
 def workers(heavy=False):
     """Threads for one step. Automatic: up to 8 (4 when each holds a big file or a disc's worth of space), never
-    more than the computer's processors minus one. ROM_THREADS (--threads, the window's Steps tab) overrides it: a
+    more than the computer's processors minus one. ROM_THREADS (--threads, the window's Settings tab) overrides it: a
     number is used as it is everywhere; max is one per processor (disc games stay at 4: each needs a disc's space)."""
     v = (os.environ.get('ROM_THREADS') or '').strip().lower()
     cpus = os.cpu_count() or 2
@@ -309,7 +309,7 @@ def _gui_flag(name):
         return False
 
 
-# Faster disc zips (ROM_FAST_DISC_ZIP=1, --fast-zip, or the window's Rules tab): zip level 1 instead of 5
+# Faster disc zips (ROM_FAST_DISC_ZIP=1, --fast-zip, or the window's Settings tab): zip level 1 instead of 5
 # (measured: disc builds about 15% quicker, zips about 13% bigger)
 _fast = os.environ.get('ROM_FAST_DISC_ZIP')
 FAST_DISC_ZIP = _fast.strip().lower() in ('1', 'true', 'yes') if _fast else _gui_flag('FastDiscZip')

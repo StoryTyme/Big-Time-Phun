@@ -7,6 +7,22 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **New tabs in the window**: Collection, Rules, Regions, Add games, Devices, Top games, Servers, Settings, Log.
+  The Steps tab is gone: what a run does is on Collection, the rest on Devices and Settings. Your choices are kept.
+- **Devices** tab: **Plan export** and **Export now** copy to a device without a full run. Choosing a saved
+  device or a folder no longer makes every run copy to it: tick **Also copy to this device at the end of every run**.
+- **Settings** tab: folders, zipping, game databases, the update question and **Reset window settings...**.
+- **Add games** tab (was Missing): **Choose games to add...** comes first, the games you got below it.
+- Collection also lists the folders of your `sources.txt`, and marks the ones that are not there now.
+- Regions: the ticked ones move to the top, in your order.
+- Rules: command-line names are in the tooltips; the tick that deletes left-out games is on its own line, in red.
+- **Wipe target...** asks about the scan workspaces when it shows what would go, not on the Collection tab.
+- The update question before a run comes once a day at most, and can be switched off. In a copy from a zip,
+  **Check for updates** says when there is a newer version and opens its page.
+- Plan, Run and Wipe are hidden on tabs with buttons of their own (Devices, Top games, Servers).
+
 ## 1.15.0 (2026-12-25)
 
 - **Online gems**: every saved server on the Servers tab has a gem, green when it answers and red and

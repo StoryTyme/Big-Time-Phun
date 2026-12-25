@@ -12,11 +12,11 @@ MODES = {
         'title': 'Missing games: choose what to add',
         'head': 'Tick the games you want added to your collection',
         'help': ("A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders "
-                 "(or, with the option on the Missing tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your "
+                 "(or, with the option on the Add games tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your "
                  "sets' when the last search of your full sets found a version of it; 'Get a copy first' when you need to find one."),
         'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew'],
         'info': 'No-Intro name',
-        'none': "No missing lists in this collection yet: run with the Missing step first.",
+        'none': "No missing lists in this collection yet: run with List missing games ticked first.",
     },
     'skipped': {
         'title': 'Skipped games: choose exceptions',
@@ -31,7 +31,7 @@ MODES = {
     'export': {
         'title': 'Games to export: choose what goes on the device',
         'head': 'Tick the games you want on your device',
-        'help': "Your collection stays as it is: this only decides what an export copies. A saved device (Steps tab) has its own picks; "
+        'help': "Your collection stays as it is: this only decides what an export copies. A saved device (Devices tab) has its own picks; "
                  "the others share one list. To pick from nothing, clear the search and press Untick shown; ticking everything again "
                  "goes back to exporting all.",
         'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'],
@@ -68,7 +68,7 @@ class ListWindow:
         self.app, self.mode, self.m = app, mode, MODES[mode]
         self.server, self.parent, self.view_only = server, parent, mode == 'server'
         self.remote, self.ticks = mode in ('server', 'games'), set()
-        # export picks: the saved device picked on the Steps tab has its own; else the shared ones
+        # export picks: the saved device picked on the Devices tab has its own; else the shared ones
         self.device = app.device_profile() if mode == 'export' and hasattr(app, 'device_profile') else None
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.target = app.target.get().strip()

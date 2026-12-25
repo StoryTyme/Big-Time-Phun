@@ -145,8 +145,8 @@ macOS: `~/.cache/romtools`), never another drive.
 **Your game sets in another folder?** The scripts' built-in source folders
 (`NES COMPLETE (U) [!] ROMSET`, `PCERen`, `Playstation` and so on), `Homebrew
 Downloads` and the default `Acquired ROMs` are all looked for in one folder,
-your **game sets folder**. There is none until you set one: set **Game sets
-folder** on the window's **Steps** tab, or the `ROM_SETS` environment variable (for example
+your **game sets folder**. There is none until you set one: set the **game sets
+folder** on the window's **Settings** tab, or the `ROM_SETS` environment variable (for example
 `setx ROM_SETS "C:\Users\you\Downloads\ROM dump"`). Other folders go in
 `sources.txt` (in [your own files](#your-own-files)), one `<system> <folder>` per line.
 
@@ -191,7 +191,7 @@ unzip a newer version into a new folder, or keep two copies of the tools:
 In it:
 
 - `gui-settings.json`: the window's choices. **Reset window settings...** on
-  the Steps tab puts them back to the defaults; your old ones are kept as
+  the Settings tab puts them back to the defaults; your old ones are kept as
   `gui-settings.bak.json` (rename it back to undo).
 - `sources.txt`: the folders the builds read besides the built-in ones,
   including your [sorted folders](#sorting-any-folder-of-games).
@@ -347,7 +347,7 @@ Export-Roms never deletes anything on the card, and checks for free space first.
 #### Picking the games for a device
 
 A full collection doesn't always fit on a handheld, and you may only want your
-favourites there. **Pick games...** on the Steps tab opens the
+favourites there. **Pick games...** on the Devices tab opens the
 [list window](#ticking-games-in-a-list) on a system's games, all ticked at
 first. Untick what should stay off the device, or clear the search and press
 **Untick shown** to start from nothing and tick only the ones you want.
@@ -356,7 +356,7 @@ too, or stay off until you tick them.
 
 - Your collection is not changed: the picks only decide what Export-Roms
   copies, also as the Export step of a full run.
-- With a [saved device](#saved-devices) picked on the Steps tab, the picks are
+- With a [saved device](#saved-devices) picked on the Devices tab, the picks are
   that device's own, so a small card can take your favourites while RetroArch
   on the PC takes everything. Without one, they are shared by every export.
 - They are saved per system in its folder: `_export picks (<device>).csv` for
@@ -377,10 +377,10 @@ Pocket, RetroArch... or a [Generic](#generic-export) layout), where it is,
 **No hacks**, **No cover art**, the RetroArch path and its own
 [game picks](#picking-the-games-for-a-device).
 
-- **In the window** (Steps tab): fill in **Kind, place** and the ticks, then
-  **Save as...** and give it a name. Next time, pick it in the list beside
-  **Export to:** and everything is filled in. Changes you make with a device
-  picked are saved to it when you press Run. **Delete** forgets the device and
+- **In the window** (Devices tab): fill in **Kind of device**, **Card or folder** and the ticks, then
+  **Save as...** and give it a name. Next time, pick it in the list under
+  **Saved device** and everything is filled in. Changes you make with a device
+  picked are saved to it when you press Export now or Run. **Delete** forgets the device and
   its picks (the games on it stay).
 - **On the command line**:
 
@@ -650,27 +650,31 @@ installed, else it stays quiet.
 The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name and the window takes its shape) with the menu beside it. Tabs:
 
 - **Collection**: *Sources to scan* (folders of games of any systems; sorted
-  into `<first folder>\_rom-workspace` and remembered), *Target* (it tells you
-  whether it found a collection there to add to, or will build a new one), and
-  the *Systems* to do.
-- **Rules**: every `-Drop` switch, `-NoZip`, **Delete left-out games from the
-  target** (`-DeleteLeftOut`, off by default) and your `-KeepTitle` exceptions.
+  into `<first folder>\_rom-workspace` and remembered), with the folders of your
+  `sources.txt` listed below them in grey (red: not there now; **Sources
+  file...** opens it), *Target* (it tells you whether it found a collection
+  there to add to, or will build a new one), *What a run does* (build, homebrew,
+  cover art, missing lists) and the *Systems* to do.
+- **Rules**: every `-Drop` switch (rest the mouse on one for its command-line
+  name), **Also delete left-out games already in the target** (`-DeleteLeftOut`, in red
+  because it removes files; off by default) and your `-KeepTitle` exceptions.
   **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
   games left out for their kind, to pick exceptions.
-- **Regions**: tick and order the regions you want; the first is preferred.
-- **Steps**: build, homebrew, cover art, missing lists, export to a device
-  (Onion, Pocket, RetroArch, RetroPie, Batocera, or Generic and your saved
-  [Generic profiles](#generic-export)), your [saved devices](#saved-devices),
-  and **[Pick games...](#picking-the-games-for-a-device)** for what goes on it,
-  database refresh, temporary folder, and the folder holding your game sets.
-  The Python window also has **Keep unpacked sets** and **Work on at once**
-  there (see [Faster builds](#faster-builds-python-only)).
-- **Missing**: your acquired-games folder, **Add acquired games now** (a quick
-  run that only adds them), progress per system since your first list, and
+- **Regions**: tick the regions you want; the ticked ones move to the top, where
+  **Up** and **Down** order them. The first is preferred.
+- **Add games**: progress per system since your first missing list, and
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
-  **Add ROM hacks...** scans a patch, an archive or a folder of them and shows
-  what it found, to tick and add (see [Adding ROM hacks](#adding-rom-hacks)).
+  Below, for games you got: your acquired-games folder, **Add acquired games
+  now** (a quick run that only adds them) and **Add ROM hacks...**, which scans a
+  patch, an archive or a folder of them and shows what it found, to tick and add
+  (see [Adding ROM hacks](#adding-rom-hacks)).
+- **Devices**: copies your collection to a handheld's card or an emulator's
+  folder (Onion, Pocket, RetroArch, RetroPie, Batocera, or Generic and your saved
+  [Generic profiles](#generic-export)). **Plan export** shows what would be
+  copied, **Export now** copies it without a full run, and a tick box does it at
+  the end of every run. Your [saved devices](#saved-devices) and
+  **[Pick games...](#picking-the-games-for-a-device)** are here too.
 - **Top games** (*experimental, needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
   cleared and rebuilt. **Rated games...** shows a table of each system: its
@@ -679,6 +683,13 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
   them. See [Top games (experimental)](#top-games-experimental).
+- **Servers**: push to, pull from and connect to your own servers, and host your
+  collection for your own devices.
+- **Settings**: temporary folder, the folder holding your game sets, **Don't zip
+  cartridge ROMs** (`-NoZip`), when to download the game databases again, the
+  update question, and **Reset window settings...**. The Python window also has
+  **Work on at once**, **Keep unpacked sets** and **Faster disc zips** (see
+  [Faster builds](#faster-builds-python-only)).
 - **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
   lines in every log window; without it, scroll sideways with the bar at the bottom.
 
@@ -699,15 +710,16 @@ files`); it says "still working" if a step has been quiet for a while, as
 unpacking a big archive can be. Short waits (the wipe preview, the update check)
 show a small Working window.
 
-**Plan** is a dry run, **Run** does it (asking first about updates), **Stop**
+**Plan** is a dry run, **Run** does it (asking about updates first, once a day at most), **Stop**
 stops it, **Wipe target...** removes only what these scripts made in the target
-after showing you what would go. **Check for updates** (top right) gets the
+after showing you what would go; a tick box there also removes the scan workspaces.
+The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) gets the
 newest version of the tools from GitHub with `git pull`. If you aren't signed in
 to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
 or skip; other problems (no network, local changes) are explained and nothing
 stops. Saying yes to the update question before **Run** goes through the same
 steps. Your choices are saved in `gui-settings.json` in
-[your own files](#your-own-files); **Reset window settings...** on the Steps tab
+[your own files](#your-own-files); **Reset window settings...** on the Settings tab
 puts them all back to the defaults (keeping a copy).
 
 ### Ticking games in a list
@@ -717,8 +729,8 @@ list to tick:
 
 | Opened with | Shows | A tick means |
 | --- | --- | --- |
-| **Pick games...** (Steps tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](#picking-the-games-for-a-device). |
-| **Choose games to add...** (Missing tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Missing tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](#picking-the-games-for-a-device). |
+| **Choose games to add...** (Add games tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
 | **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
@@ -992,7 +1004,7 @@ switches as Clean-Roms.
 
 1. Put the game in your **acquired folder** (default `Acquired ROMs` in your game
    sets folder, if you have one; choose another with `-AcquiredPath` or on the
-   window's **Missing** tab, and it is remembered). The tools only read it, so
+   window's **Add games** tab, and it is remembered). The tools only read it, so
    make the folder yourself. Put each game in a folder named after the system, e.g.
    `<acquired folder>\SNES` or `<acquired folder>\PlayStation 2`. Cartridge games
    can also go loose at the top. Loose files are used only when their checksum
@@ -1000,7 +1012,7 @@ switches as Clean-Roms.
 
    **Several acquired folders** (another drive, a download folder) work too:
    `-AcquiredPath "E:\Acquired ROMs","F:\Got these"`, or one string separated
-   by `;` (Python: repeat `--acquired-path`, or use `;`). On the Missing tab,
+   by `;` (Python: repeat `--acquired-path`, or use `;`). On the Add games tab,
    **Add folder...** adds one to the list. All of them are read; the first is
    where imported links go. A folder on a drive that
    isn't plugged in is skipped with a warning.
@@ -1015,7 +1027,7 @@ switches as Clean-Roms.
 3. Optionally, put an `X` in a game's **Manually Acquired** column in
    `_missing games.csv` to say you're after it. **Marked on** records when. A
    marked game that isn't in the folder keeps its X and gets a warning;
-   `-SearchAllSources` (or the tick box on the Missing tab) also looks for it in
+   `-SearchAllSources` (or the tick box on the Add games tab) also looks for it in
    your full sets, which is slow.
 
    That search also fills the list's **Where** column (cartridge systems), so
@@ -1040,7 +1052,7 @@ skipped, marked, and acquired since the last run. Games that leave the list
 because you now have them go into `_acquired games.csv` with the date. The run
 then says how far you've come, e.g. *+13 games since your first list on
 2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
-2026-12-12*. The **Missing** tab shows the same for every system, so you can
+2026-12-12*. The **Add games** tab shows the same for every system, so you can
 pick up where you left off.
 ## Your own servers (SFTP)
 
@@ -1329,7 +1341,7 @@ py romtools.py add-hacks ~/Downloads/Hacks
 py romtools.py add-hacks mystery.ips --base "Super Mario World (USA)" --title "My Hack"
 ```
 
-In the window: **Add ROM hacks...** on the **Missing** tab, then a patch or
+In the window: **Add ROM hacks...** on the **Add games** tab, then a patch or
 archive, or a folder. A table shows every patch found: tick the ones to add,
 double-click a title or version to change it, and **Choose base ROM...** for a
 hack whose game wasn't found. **Add ticked** adds them.
@@ -1700,7 +1712,7 @@ What it means:
 
 - **Unpacking archives is what's slow**, because everything is written to the
   workspace first, and SD cards write slowly. Moving only the workspace to an
-  SSD (the window's **Steps** tab, `-Workspace` / `--workspace` with
+  SSD (the window's **Settings** tab, `-Workspace` / `--workspace` with
   Update-Collection for one run, or the `ROM_WORKSPACE` environment variable for
   every script) cut the run from 34 to 20 minutes without moving any games.
 - **Keeping the sets on the SSD too** cut it to 8 minutes: 7-Zip reads a big
@@ -1749,7 +1761,7 @@ one by one (a fifth). Now:
   needs room for its whole disc while it's made, so that's many Saturn or
   PlayStation games at once but only a few PlayStation 2 DVDs. Each zip is still made on its own, so the files are the
   same as one at a time. A disc's tracks are zipped straight from where they are (renamed inside the zip), so only
-  games unpacked from an archive, or converted from `.nrg`, `.mds` or `.ccd`, take temporary space. **Work on at once** on the window's Steps tab, or
+  games unpacked from an archive, or converted from `.nrg`, `.mds` or `.ccd`, take temporary space. **Work on at once** on the window's Settings tab, or
   `--threads` with any command (`ROM_THREADS` in the environment), changes it:
   - **Automatic** (`auto`, the default): as above, never more than your
     processors minus one, so the computer stays usable.
@@ -1759,13 +1771,13 @@ one by one (a fifth). Now:
     space budget.
 - **Keep unpacked sets.** A build or add normally removes the sets it unpacked,
   so the next build unpacks them again. Tick **Keep unpacked sets** on the
-  window's Steps tab (or `--keep-unpacked` with `clean-roms` and `update`;
+  window's Settings tab (or `--keep-unpacked` with `clean-roms` and `update`;
   `ROM_KEEP_UNPACKED=1` in the environment) to keep them in the temporary
   folder. Later builds skip unpacking: the rebuild column above. They take as
   much space as your sets unpacked (55 GB for the sets measured here); delete
   the temporary folder whenever you want the space back. Arcade sets are always
   kept, as before.
-- **Faster disc zips** (the window's Rules tab, `--fast-zip` with
+- **Faster disc zips** (the window's Settings tab, `--fast-zip` with
   `clean-discs` and `update`, `ROM_FAST_DISC_ZIP=1`; off unless ticked) zips
   disc games with lighter compression. Measured on the same discs: 6.0 to 5.0
   minutes, but the zips grew about 13% (33.4 to 37.7 GB). The games inside are
@@ -1806,9 +1818,9 @@ everything else from.
 4. From then on, add new games through your [acquired folder](#adding-games-you-acquire)
    (**Add acquired games now**). That reads only the acquired folder, so it
    takes seconds, and works through your missing-games lists.
-5. Export to your devices, and your friends' devices, from the golden set: in
-   the window, with the golden set as your target, use the export step on the
-   **Steps** tab (`Export-Roms.ps1 -Source "F:\Golden set"`; Python:
+5. Export to your devices from the golden set: in
+   the window, with the golden set as your target, use **Export now** on the
+   **Devices** tab (`Export-Roms.ps1 -Source "F:\Golden set"`; Python:
    `py romtools.py export --source "F:\Golden set"`). Choose what goes on each
    device with a [saved device](#saved-devices) and
    **[Pick games...](#picking-the-games-for-a-device)**, so the golden set
@@ -1830,14 +1842,14 @@ Why it pays off:
 - **Use the Python version.** It works on several games at once
   ([Faster builds](#faster-builds-python-only)); PowerShell does one at a time.
 - **Put the temporary folder on a fast drive**, ideally an internal SSD
-  (the window's **Steps** tab, or `--workspace`). Unpacking writes every game
+  (the window's **Settings** tab, or `--workspace`). Unpacking writes every game
   there first ([Storage speed](#storage-speed-put-the-workspace-on-a-fast-drive)).
 - **Keep the sets on a fast drive too**, if you can, for the first build.
   7-Zip reads a big archive slowly from an SD card or USB stick.
 - **Don't run other copies to or from the same USB drive during a build.**
   Several programs reading and writing one drive at once slow every one of
   them down (Windows may even log retried reads in Event Viewer).
-- **Keep unpacked sets** (Steps tab) if you will build from the packs again
+- **Keep unpacked sets** (Settings tab) if you will build from the packs again
   soon: later builds skip unpacking, at the cost of the space the unpacked
   games take.
 - **Keep fingerprints on** ([Fingerprints](#fingerprints-faster-repeat-runs)):
@@ -1858,7 +1870,7 @@ Each release is also on the [releases page](https://github.com/StoryTyme/Big-Tim
 (needs access to the project), with two zips: the full one, and a lite one without the bundled
 databases in `dat-seed` (it needs internet on the first run to download them). Check for updates in the window, or the update
 question before a run, tells you which version you had and which you have now. A copy from a zip
-cannot update itself: get the newer zip from the releases page.
+cannot update itself: the window tells you when there is a newer version and opens its page.
 
 ## Reporting a bug
 
