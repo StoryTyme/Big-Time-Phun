@@ -679,7 +679,8 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
   them. See [Top games (experimental)](#top-games-experimental).
-- **Log**: the output of the run, with the exact command at the top.
+- **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
+  lines in every log window; without it, scroll sideways with the bar at the bottom.
 
 The pencil button (**✎**, in the poster's bottom corner; or right-click the
 poster) puts your own picture on that side of the window: **Choose a
@@ -1161,6 +1162,12 @@ what your rules think of each game. **Get ticked games** fetches those no matter
 rules say, and puts them on your exceptions (`keep-titles.txt`, as `=Title`: only the game with
 exactly that name), so later runs keep them.
 
+**Which servers are online.** Each saved server on the Servers tab has a gem: green when it
+answers, red and hollow when it doesn't, grey when it hasn't been looked at yet. The window
+looks while that tab is open (every half minute for a ROM tools host, every five minutes for
+another server) and only waits for the server's hello; it doesn't log in. While you are
+connected, the line above the list says so, and how many other devices are there too.
+
 **Connecting.** **Connect** opens a window of its own that stays connected without pushing
 or pulling anything. On a [ROM tools host](#hosting-your-collection) it shows which of your
 devices are connected and a **message board** they all share, where you can leave a message
@@ -1230,6 +1237,11 @@ doesn't take is rejected, and the device is told why.
   Mario Bros. 3 there, the Japanese one is turned away. Off keeps both, side by side.
 - **Apply my other rules too** (off): hacks, prototypes, genres and the rest of the Rules
   tab. Off, those rules only shape the host's own builds.
+
+**Your devices at a glance.** While hosting is on, the bottom of the Servers tab shows a gem
+for each of your devices: green while its **Connect** window is open, red and hollow when it
+isn't. A device that only pushes or pulls stays red. Click the row for the message board,
+which lists them all; the settings box has the same gems beside the devices with a key.
 
 **Message board...** shows the devices that are connected now and the messages they and the
 host leave for each other. The last 500 are kept, so a device also sees what was

@@ -4,7 +4,7 @@ anywhere, and closing it disconnects (on the host it only closes). Reads and wri
 import os
 import time
 
-from . import board as B
+from . import board as B, gems
 
 TITLE = 'Message board'
 
@@ -27,6 +27,7 @@ class BoardWindow:
         w.minsize(480, 260)
         self.state = tk.Label(w, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=590)
         self.state.pack(fill='x', padx=12, pady=(10, 4))
+        self.spinner = gems.Spinner(app, w, 12, 12, T['Surface'])
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))
         self.push = None
@@ -55,6 +56,7 @@ class BoardWindow:
             self.devices = tk.Listbox(left, font=app.font, bg=T['Input'], fg=T['Text'], selectbackground=T['Border'], relief='flat', highlightthickness=1,
                                       highlightbackground=T['Border'], activestyle='none')
             self.devices.pack(fill='both', expand=True)
+            self.gems = gems.GemColumn(app, self.devices)
             right = tk.Frame(mid, bg=T['Surface'])
             right.pack(side='left', fill='both', expand=True, padx=(10, 0))
             tk.Label(right, text='Messages', font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
@@ -92,6 +94,11 @@ class BoardWindow:
         what = s.get('State') or 'connecting'
         return what, {'on': f'Connected to {self.name}', 'connecting': f'Connecting to {self.name}...'}.get(what) or s.get('Why') or 'Not connected.'
 
+    def here(self):
+        """The other devices that are connected to that server now."""
+        b = B.read(os.path.join(self.dir, B.BOARD)) if self.has_board else {}
+        return [d['Name'] for d in b.get('Devices') or [] if d.get('Now') and d['Name'] != b.get('You')]
+
     def tick(self):
         if not self.alive():
             return
@@ -99,6 +106,9 @@ class BoardWindow:
         what, text = self.status()
         if (what, text) != self.said_state:
             self.said_state = (what, text)
+            wait = self.remote and what == 'connecting'
+            self.spinner.show(wait)
+            self.state.pack_configure(padx=(32 if wait else 12, 12))
             self.state.configure(text=text, fg=T['Good'] if what == 'on' else T['Danger'] if what == 'refused' else T['Muted'])
             if self.has_board:
                 self.app.enable(self.go, what in ('on', 'connecting', 'lost'))
@@ -124,6 +134,7 @@ class BoardWindow:
                                 f"{d['Name']}: left {time.strftime('%H:%M', time.localtime(d['Seen']))}" if d.get('Seen') else d['Name'])
             if not (d['Now'] and what == 'on'):
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
+        self.gems.set([gems.ON if what == 'on' else gems.OFF] + [gems.UNKNOWN if what != 'on' else gems.ON if d['Now'] else gems.OFF for d in b.get('Devices') or []])
         new = ids - self.known if self.known is not None else set()
         first, self.known = self.known is None, ids
         l = self.list

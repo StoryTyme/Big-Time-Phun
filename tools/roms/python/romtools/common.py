@@ -25,6 +25,24 @@ import zipfile
 # USER_DIR, below)
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IS_WINDOWS = os.name == 'nt'
+
+
+def _no_console_windows():
+    """Started without a console (from the window), every program with a console of its own would open one: 7-Zip, git, rclone...
+    They get none, unless a call asks for its own (creationflags)."""
+    import ctypes
+    import subprocess
+    if ctypes.windll.kernel32.GetConsoleCP():
+        return   # in a console: they share it
+    start = subprocess.Popen.__init__
+
+    def quietly(self, *a, creationflags=0, **k):
+        start(self, *a, creationflags=creationflags or subprocess.CREATE_NO_WINDOW, **k)
+    subprocess.Popen.__init__ = quietly
+
+
+if IS_WINDOWS:
+    _no_console_windows()
 IS_MAC = sys.platform == 'darwin'
 
 I = re.IGNORECASE

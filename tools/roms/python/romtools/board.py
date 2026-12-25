@@ -119,6 +119,8 @@ class Board:
         view = {'Host': platform.node() or 'The server', 'Messages': self.messages,
                 'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen'])}
                             for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
+        names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
+        view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
         for box in os.listdir(BOXES):
             mine = dict(view, You='' if box == HERE else self.name(box))
             path = os.path.join(BOXES, box, BOARD)
@@ -128,6 +130,15 @@ class Board:
                     self.shown[box] = json.loads(json.dumps(mine))
                 except OSError:
                     pass   # (being read: next time)
+
+    @staticmethod
+    def keyed():
+        """The names of the devices with a key."""
+        from .host import read_settings
+        try:
+            return [d['Name'] for d in read_settings()['Devices'] if d.get('Name')]
+        except (SystemExit, OSError, TypeError):
+            return []
 
     def one(self, box, path, f):
         """One file a device left: a message, its computer's name, or a goodbye."""

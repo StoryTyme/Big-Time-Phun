@@ -68,6 +68,9 @@ function Update-Board {
     }
     $list = @($b.Devices.Keys | Sort-Object { -not $b.Devices[$_].Now }, { Get-BoardName $_ } | ForEach-Object {
         $d = $b.Devices[$_]; [ordered]@{ Name = Get-BoardName $_; Now = [bool]$d.Now; Seen = $(if ($d.Now) { 0 } else { ([DateTimeOffset]$d.Seen).ToUnixTimeSeconds() }) } })
+    $names = @($list | ForEach-Object { $_.Name })   # and your devices that were not here since hosting started
+    $keyed = @((Read-JsonFile (Join-Path $UserDir 'host\settings.json')).Devices | Where-Object { $_ -and $_.Name } | ForEach-Object { [string]$_.Name } | Sort-Object)
+    $list = @($list) + @($keyed | Where-Object { $names -notcontains $_ } | ForEach-Object { [ordered]@{ Name = $_; Now = $false; Seen = 0 } })
     foreach ($dir in [IO.Directory]::GetDirectories($BoardBoxes)) {
         $box = [IO.Path]::GetFileName($dir); $path = Join-Path $dir 'board.json'
         $view = [ordered]@{ Host = $BoardMe; Messages = [object[]]@($b.Messages); Devices = [object[]]$list; You = $(if ($box -eq $BoardHere) { '' } else { Get-BoardName $box }) }

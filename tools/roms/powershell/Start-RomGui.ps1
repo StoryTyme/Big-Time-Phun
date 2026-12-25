@@ -109,10 +109,16 @@ if ($CreateShortcut) {
 }
 
 if (-not ('RomGuiRunner' -as [type])) {
-    Add-Type -TypeDefinition @'
+    Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing, System.Core -TypeDefinition @'
 using System;
 using System.Diagnostics;
 using System.Collections.Concurrent;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 public class RomGuiRunner {
     public Process P;
     public bool Guard;   // the program stops by itself when this window goes away, or when End is called (Host-Collection.ps1 -StdinGuard)
@@ -149,6 +155,104 @@ public class RomGuiRunner {
         if (!Running) return;
         Process k = Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + P.Id) { CreateNoWindow = true, UseShellExecute = false });
         k.WaitForExit();
+    }
+}
+// The gems: green and full when online, red and hollow when offline, grey when not known (the twins of gems.py)
+public static class RomGem {
+    static readonly string[][] Colors = { new[] { "#727b9e", "#2a3150", "#3a4368", "#222842" }, new[] { "#e0605a", "#3a2430", "#5a2f3a", "#2c1c28" }, new[] { "#1f9d57", "#3ccf7a", "#b4f7cf", "#239a58" } };
+    public static void Draw(Graphics g, int x, int y, int state) {   // 1 online, 0 offline, -1 not known
+        string[] c = Colors[state + 1];
+        SmoothingMode was = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+        Fill(g, c[1], x, y, 3, 0, 9, 0, 12, 4, 6, 10, 0, 4); Fill(g, c[2], x, y, 3, 0, 9, 0, 12, 4, 0, 4); Fill(g, c[3], x, y, 8, 4, 12, 4, 6, 10);
+        using (Pen p = new Pen(ColorTranslator.FromHtml(c[0]))) g.DrawPolygon(p, Points(x, y, 3, 0, 9, 0, 12, 4, 6, 10, 0, 4));
+        g.SmoothingMode = was;
+    }
+    static Point[] Points(int x, int y, params int[] a) { Point[] p = new Point[a.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = new Point(x + a[2 * i], y + a[2 * i + 1]); return p; }
+    static void Fill(Graphics g, string color, int x, int y, params int[] a) { using (SolidBrush b = new SolidBrush(ColorTranslator.FromHtml(color))) g.FillPolygon(b, Points(x, y, a)); }
+}
+// A list with a gem before each line
+public class RomGemList : ListBox {
+    int[] gems = new int[0];
+    public Color Picked = Color.FromArgb(58, 66, 98), Faint = Color.FromArgb(160, 168, 195);
+    public bool FaintOffline;   // names of what is not online in grey
+    public RomGemList() { DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 17; IntegralHeight = false; HorizontalScrollbar = true; }
+    public int[] Gems { get { return gems; } set {
+        int w = 0; foreach (object o in Items) w = Math.Max(w, TextRenderer.MeasureText(o.ToString(), Font).Width + 22);
+        bool wider = w != HorizontalExtent; if (wider) HorizontalExtent = w;
+        if (wider || !System.Linq.Enumerable.SequenceEqual(gems, value)) { gems = value; Invalidate(); }
+    } }
+    protected override void OnDrawItem(DrawItemEventArgs e) {
+        if (e.Index < 0 || e.Index >= Items.Count) return;
+        int s = e.Index < gems.Length ? gems[e.Index] : -1;
+        using (SolidBrush b = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Picked : BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
+        RomGem.Draw(e.Graphics, e.Bounds.X + 4, e.Bounds.Y + (e.Bounds.Height - 11) / 2, s);
+        TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, new Point(e.Bounds.X + 20, e.Bounds.Y + 1), FaintOffline && s != 1 ? Faint : ForeColor, TextFormatFlags.NoPrefix);
+    }
+}
+// Names with their gems in a row (two rows at most), or a line of text when there are none
+public class RomGemStrip : Control {
+    string[] names = new string[0]; int[] gems = new int[0]; string text = "";
+    public Color Faint = Color.FromArgb(160, 168, 195);
+    public RomGemStrip() { DoubleBuffered = true; }
+    public int Count { get { return names.Length; } }
+    public string Said { get { return names.Length == 0 ? text : string.Join(", ", System.Linq.Enumerable.Select(names, (n, i) => n + "=" + gems[i])); } }
+    public void Show(string[] n, int[] g, string t) {
+        string was = Said; names = n; gems = g; text = t; Cursor = n.Length > 0 ? Cursors.Hand : Cursors.Default;
+        if (Said != was) Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        TextFormatFlags f = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+        if (names.Length == 0) { TextRenderer.DrawText(e.Graphics, text, Font, new Rectangle(3, 0, Width - 6, Height), Faint, f | TextFormatFlags.WordBreak); return; }
+        int row = Font.Height + 1, x = 3, y = 0;
+        for (int i = 0; i < names.Length; i++) {
+            int left = names.Length - i; string n = names[i].Length <= 28 ? names[i] : names[i].Substring(0, 27) + "\u2026";
+            int wide = 17 + TextRenderer.MeasureText(e.Graphics, n, Font, Size.Empty, f).Width + 14; bool last = y + 2 * row > Height;
+            if (x > 3 && x + wide + (last && left > 1 ? 60 : 0) > Width) {
+                if (last) { TextRenderer.DrawText(e.Graphics, "+" + left + " more", Font, new Point(x, y), Faint, f); return; }
+                x = 3; y += row;
+            }
+            RomGem.Draw(e.Graphics, x, y + (row - 11) / 2, gems[i]);
+            TextRenderer.DrawText(e.Graphics, n, Font, new Point(x + 17, y), gems[i] == 1 ? ForeColor : Faint, f); x += wide;
+        }
+    }
+}
+// A small turning arc: there while something works
+public class RomSpinner : Control {
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 60 }; int angle = 270;
+    public RomSpinner() { DoubleBuffered = true; Size = new Size(14, 14); base.Visible = false; timer.Tick += (s, e) => { angle = (angle + 24) % 360; Invalidate(); }; }
+    public bool On { get { return timer.Enabled; } set { if (value == timer.Enabled) return; timer.Enabled = value; Visible = value; if (value) BringToFront(); } }
+    protected override void OnPaint(PaintEventArgs e) {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; Rectangle r = new Rectangle(2, 2, 9, 9);
+        using (Pen a = new Pen(Color.FromArgb(58, 66, 98), 2), b = new Pen(Color.FromArgb(214, 178, 106), 2)) { e.Graphics.DrawEllipse(a, r); e.Graphics.DrawArc(b, r, angle, 100); }
+    }
+    protected override void Dispose(bool d) { if (d) timer.Dispose(); base.Dispose(d); }
+}
+// Which servers answer, looked at in the background and remembered. Nothing is logged in to: a server only says hello
+public static class RomWatch {
+    static readonly ConcurrentDictionary<string, int> States = new ConcurrentDictionary<string, int>();
+    public static readonly ConcurrentDictionary<string, DateTime> Asked = new ConcurrentDictionary<string, DateTime>();
+    public static int State(string host, int port) { int s; return States.TryGetValue(host + ":" + port, out s) ? s : -1; }
+    public static void Look(string host, int port, int every) {   // every: seconds; one asked lately is not asked again
+        string k = host + ":" + port; DateTime at;
+        if (Asked.TryGetValue(k, out at) && (DateTime.UtcNow - at).TotalSeconds < every) return;
+        Asked[k] = DateTime.UtcNow;
+        Task.Run(() => { States[k] = Answers(host, port, 4000) ? 1 : 0; });
+    }
+    public static bool Answers(string host, int port, int wait) {
+        try {
+            foreach (IPAddress a in Dns.GetHostAddresses(host)) {
+                try {
+                    using (TcpClient c = new TcpClient(a.AddressFamily)) {
+                        IAsyncResult r = c.BeginConnect(a, port, null, null);
+                        if (!r.AsyncWaitHandle.WaitOne(wait)) continue;
+                        c.EndConnect(r); c.ReceiveTimeout = wait;
+                        byte[] b = new byte[255]; int n = c.GetStream().Read(b, 0, 255);
+                        if (System.Text.Encoding.ASCII.GetString(b, 0, n).Contains("SSH-")) return true;
+                    }
+                } catch (Exception) { }
+            }
+        } catch (Exception) { }
+        return false;
     }
 }
 '@
@@ -943,10 +1047,25 @@ $script:hostFolder = ''   # the folder being hosted
 $pgServers = New-Tab 'Servers'   # (filled in further down, once its functions are there)
 $chkAutoPush = Add-Check $pgServers '' 8 208 $false '' 534
 $pgLog = New-Tab 'Log'
-$txtLog = New-Object Windows.Forms.TextBox; $txtLog.Multiline = $true; $txtLog.ScrollBars = 'Both'; $txtLog.WordWrap = $false; $txtLog.ReadOnly = $true
-$txtLog.Font = New-Object Drawing.Font('Consolas', 8.5); $txtLog.Location = New-Object Drawing.Point(4, 4); $txtLog.Size = New-Object Drawing.Size(538, 432)
+$txtLog = New-Object Windows.Forms.TextBox; $txtLog.Multiline = $true; $txtLog.ScrollBars = 'Both'; $txtLog.ReadOnly = $true
+$txtLog.Font = New-Object Drawing.Font('Consolas', 8.5); $txtLog.Location = New-Object Drawing.Point(4, 4); $txtLog.Size = New-Object Drawing.Size(538, 408)
 $txtLog.BackColor = [Drawing.Color]::FromArgb(16, 16, 20); $txtLog.ForeColor = [Drawing.Color]::Gainsboro
 $pgLog.Controls.Add($txtLog)
+$script:wrapLog = [bool](Get-Setting 'WrapLog' $false)   # long lines folded, in every log
+$txtLog.WordWrap = $script:wrapLog
+$script:wrapBoxes = New-Object Collections.ArrayList; $script:wrapTicks = New-Object Collections.ArrayList; [void]$script:wrapBoxes.Add($txtLog)
+function Set-LogWrap ([bool]$On) {
+    $script:wrapLog = $On
+    foreach ($t in @($script:wrapBoxes)) { if ($t.IsDisposed) { $script:wrapBoxes.Remove($t) } else { $t.WordWrap = $On } }
+    foreach ($c in @($script:wrapTicks)) { if ($c.IsDisposed) { $script:wrapTicks.Remove($c) } else { $c.Checked = $On } }
+    Save-Settings
+}
+# The tick box that folds long lines, for every log at once
+function Add-WrapCheck ($Parent, [int]$X, [int]$Y) {
+    $c = Add-Check $Parent 'Wrap lines' $X $Y $script:wrapLog "Folds long lines to the width of the box, here and in the other logs.`nUnticked, scroll sideways with the bar below." 100
+    $c.Add_Click({ Set-LogWrap $this.Checked }); [void]$script:wrapTicks.Add($c)
+}
+Add-WrapCheck $pgLog 4 413
 
 # ---- buttons
 $btnPlan = Add-Button $panel 'Plan' 10 524 100 34; $tips.SetToolTip($btnPlan, 'Dry run: show what would happen, change nothing.')
@@ -1019,6 +1138,8 @@ $prog = New-Object Windows.Forms.Panel; $prog.Location = New-Object Drawing.Poin
 $progFill = New-Object Windows.Forms.Panel; $progFill.Location = New-Object Drawing.Point(0, 0); $progFill.Size = New-Object Drawing.Size(0, 6)
 $prog.Controls.Add($progFill); $panel.Controls.Add($prog)
 $status = Add-Label $panel 'Ready.' 12 574 552; $status.AutoEllipsis = $true
+function New-Spinner ($Parent, [int]$X, [int]$Y) { $s = New-Object RomSpinner; $s.Location = New-Object Drawing.Point($X, $Y); $Parent.Controls.Add($s); $s }
+$spinner = New-Spinner $panel 14 576   # turns while something runs
 
 # ------------------------------------------------------------------ dark theme
 $tabButtons = @()
@@ -1050,7 +1171,7 @@ function Set-Dark ($Control) {
             'CheckBox'  { $c.ForeColor = $Theme.Text; $c.BackColor = [Drawing.Color]::Transparent }
             'RadioButton' { $c.ForeColor = $Theme.Text; $c.BackColor = [Drawing.Color]::Transparent }
             'TextBox'   { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
-            'ListBox'   { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
+            { $_ -in 'ListBox', 'RomGemList' } { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
             'CheckedListBox' { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
             'NumericUpDown' { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.BorderStyle = 'FixedSingle' }
             'ComboBox'  { $c.BackColor = $Theme.Input; $c.ForeColor = $Theme.Text; $c.FlatStyle = 'Flat' }
@@ -1820,7 +1941,7 @@ function Save-Settings {
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); WipeWorkspaces = $chkWipeWs.Checked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
-        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom }
+        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom }
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
@@ -1851,7 +1972,7 @@ function Show-GenericAsk ([string]$Dest, [string]$Snapshot) {
     $intro = Add-Label $gf ('It fits the folders it found on the destination. Go ahead, and these choices are saved under the name below: ' +
         'later exports there use them without asking, and the name appears in the device list.') 16 42 528
     $intro.Height = 54
-    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $false; $box.ReadOnly = $true
+    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $script:wrapLog; $box.ReadOnly = $true
     $box.Font = New-Object Drawing.Font('Consolas', 9); $box.Location = New-Object Drawing.Point(16, 100); $box.Size = New-Object Drawing.Size(528, 274)
     $box.Text = (@($prof.Lines) -join "`r`n"); $gf.Controls.Add($box)
     Add-Label $gf 'Save as:' 16 391 60 | Out-Null
@@ -1947,6 +2068,7 @@ function Set-Busy ([bool]$Busy) {
     $script:Busy = $Busy
     foreach ($b in @($btnUpdate, $btnAddAcq, $btnAddHacks, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun)) { Set-ButtonOn $b (-not $Busy) }
     $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted }
+    $spinner.On = $Busy; $status.Left = $(if ($Busy) { 32 } else { 12 }); $status.Width = $(if ($Busy) { 532 } else { 552 })
     if (-not $Busy) { Update-TargetStatus; Update-TopInfo }   # Plan, Run, Wipe and Add stay off without a target
 }
 
@@ -2345,7 +2467,7 @@ function Show-BugReport ([string]$Snapshot) {
     $intro = Add-Label $bf ('Something not working right? Thanks for telling us. Say what you did, what happened and what you expected. ' +
         'The details below help us find it; look them over first, as they can show your folder names.') 16 42 488
     $intro.Height = 52
-    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $false; $box.ReadOnly = $true
+    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $script:wrapLog; $box.ReadOnly = $true
     $box.Font = New-Object Drawing.Font('Consolas', 8.5); $box.Location = New-Object Drawing.Point(16, 100); $box.Size = New-Object Drawing.Size(488, 188)
     $box.Text = $full -replace "`n", "`r`n"; $bf.Controls.Add($box)
     $btnMail = Add-Button $bf "Email $BugEmail" 16 298 200 30; $btnMail.Tag = 'primary'; $btnMail.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
@@ -2628,6 +2750,29 @@ function Update-RemoteDialog {
     $l = $script:rmUi.List; $at = [Math]::Max($l.SelectedIndex, 0); $l.Items.Clear(); foreach ($r in @(Read-RemoteList)) { [void]$l.Items.Add((Get-RemoteLine $r)) }
     if ($l.Items.Count) { $l.SelectedIndex = [Math]::Min($at, $l.Items.Count - 1) }   # (the one picked stays picked; the first one to begin with)
     $exe = Get-RcloneFound; $script:rmUi.Rclone.Text = $(if ($exe) { "rclone: $exe" } else { 'rclone: not found yet (press Get rclone)' })
+    Update-ServerGems
+}
+# The gems of the servers, and in a few words who is there
+function Update-ServerGems {
+    $u = $script:rmUi; if (-not $u -or -not $u.Said) { return }
+    $rs = @(Read-RemoteList); $on = if (Get-Command Get-ConnectedRemote -ErrorAction SilentlyContinue) { Get-ConnectedRemote }
+    if ($on -and (Get-BoardStatus $script:conn)[0] -ne 'on') { $on = $null }
+    $see = $tabs.SelectedTab -eq $pgServers -and $form.WindowState -ne 'Minimized'
+    $gems = [int[]]@(foreach ($r in $rs) {
+        $port = $(if ($r.Port) { [int]$r.Port } else { 22 })
+        # (a server that is not one of these tools' hosts is asked less often: some count connections without a login)
+        if ($see) { [RomWatch]::Look([string]$r.Host, $port, $(if ($r.ToolsHost) { 30 } else { 300 })) }
+        if ($on -and $on.Name -eq $r.Name) { 1 } else { [RomWatch]::State([string]$r.Host, $port) }
+    })
+    $u.List.Gems = $gems
+    $text = $(if (-not $rs.Count) { '' } elseif ($gems -contains -1) { 'Looking for your servers...' } else { "$(@($gems | Where-Object { $_ -eq 1 }).Count) of $($rs.Count) online" })
+    if ($on) {
+        $x = if ($script:conn.HasBoard) { Read-JsonFile (Join-Path $script:conn.Dir 'board.json') }
+        $here = @($x.Devices | Where-Object { $_ -and $_.Now -and $_.Name -ne $x.You }).Count
+        $text = "Connected to $(Get-RemoteTitle $on)$(if ($here) { ", with $here other device$(if ($here -ne 1) { 's' })" })"
+    }
+    if ($u.Said.Text -cne $text) { $u.Said.Text = $text }
+    $u.Said.ForeColor = $(if ($on) { $Theme.Good } else { $Theme.Muted })
 }
 function Get-PickedRemote ([string]$Text = 'Pick a remote in the list first.') {
     $rs = @(Read-RemoteList)
@@ -2702,9 +2847,11 @@ function Show-ServerList ($R, $Owner, [string]$Action, [string]$Mode, [string]$T
 
 # The Servers tab: your servers at the top, this computer as one below
 function Initialize-ServersTab ($pg) {
-    $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(8, 26); $lst.Size = New-Object Drawing.Size(534, 86); $lst.IntegralHeight = $false; $lst.HorizontalScrollbar = $true; $pg.Controls.Add($lst)
+    $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(8, 26); $lst.Size = New-Object Drawing.Size(534, 86); $pg.Controls.Add($lst)
+    $tips.SetToolTip($lst, "Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.`nLooked at while this tab is open; nothing is logged in to.")
     Add-Label $pg 'Your servers' 8 6 200 -Bold | Out-Null
-    $script:rmUi = @{ List = $lst; Rclone = (Add-Label $pg '' 8 282 534); Form = $form }
+    $script:rmUi = @{ List = $lst; Rclone = (Add-Label $pg '' 8 282 534); Form = $form; Said = (Add-Label $pg '' 212 6 330) }
+    $script:rmUi.Said.TextAlign = 'TopRight'
     $b = @{}
     foreach ($row in @(@(118, 'Add...', 84, 'Edit...', 84, 'Remove', 84, 'Test', 84, 'Pair...', 84, 'Key help...', 84),
                        @(148, 'Connect', 84, 'Push now', 92, 'Plan push', 92, 'Mirror...', 84, 'Mirror password...', 158),
@@ -2837,11 +2984,14 @@ function Initialize-ServersTab ($pg) {
     $tips.SetToolTip($h.Settings, "Its settings: port, passwords, the devices that may log in, pairing a new one, what to take from them,`nand who connected.")
     $h.Board = Add-Button $pg 'Message board...' 298 364 134 28; $h.Board.Add_Click({ Show-HostBoard })
     $tips.SetToolTip($h.Board, "Your devices that are connected now, and the messages they and this computer leave for each other.`nA window of its own; closing it keeps hosting on.")
-    $note = Add-Label $pg 'Your own devices read the collection and can send it games. Off until you start it; it stops when this program closes.' 8 400 534
-    $note.Size = New-Object Drawing.Size(534, 34)
+    $h.Gems = New-Object RomGemStrip; $h.Gems.Location = New-Object Drawing.Point(8, 400); $h.Gems.Size = New-Object Drawing.Size(534, 34); $h.Gems.ForeColor = $Theme.Text; $pg.Controls.Add($h.Gems)
+    $h.Gems.Add_Click({ if ($this.Count) { Show-HostBoard } })
+    $tips.SetToolTip($h.Gems, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
+    $h.Spin = New-Spinner $pg 212 310
     $script:hostTab = $h
     Set-Dark $pg
     Update-RemoteDialog
+    $script:gemTimer = New-Object Windows.Forms.Timer; $script:gemTimer.Interval = 1000; $script:gemTimer.Add_Tick({ Update-ServerGems }); $script:gemTimer.Start()
 }
 # The collection that is hosted, or would be: a folder of its own, else the target folder
 function Get-HostedFolder { if ((Test-HostOn) -and $script:hostFolder) { $script:hostFolder } elseif ($script:txtHost.Text.Trim()) { $script:txtHost.Text.Trim() } else { $txtTarget.Text.Trim() } }
@@ -2852,6 +3002,15 @@ function Update-HostTab {
     $h.State.Text = $(if ($up -and $at) { "Hosting is on: $at" } elseif ($up) { 'Hosting is on' } elseif ($on) { 'Starting...' } else { 'Hosting is off' }); $h.State.ForeColor = $(if ($up) { $Theme.Good } else { $Theme.Muted })
     $h.Go.Text = $(if ($on) { 'Stop hosting' } else { 'Start hosting' })
     $script:txtHost.ReadOnly = $on; Set-ButtonOn $h.Browse (-not $on); Set-ButtonOn $h.Clear (-not $on)
+    $h.Spin.On = $on -and -not $up
+    $ds = @(if ($up) { Get-HostDevices })
+    $h.Gems.Show([string[]]@($ds | ForEach-Object { $_.Name }), [int[]]@($ds | ForEach-Object { $_.Gem }), $(if ($up) { 'No devices yet. Let one in with "Host my collection...", "Pair a device...".' }
+        else { 'Your own devices read the collection and can send it games. Off until you start it; it stops when this program closes.' }))
+}
+# The devices this computer hosts for, as the message board shows them; the connected ones first
+function Get-HostDevices {
+    $x = Read-JsonFile (Join-Path (Join-Path $BoardBoxes $BoardHere) 'board.json')
+    foreach ($d in @($x.Devices | Where-Object { $_ })) { @{ Name = [string]$d.Name; Gem = $(if ($d.Now) { 1 } else { 0 }) } }
 }
 # Starts or stops hosting
 function Switch-Hosting ([string]$PortText) {
@@ -2889,6 +3048,7 @@ function New-BoardWindow ($R, $Runner) {
         Title = $(if ($R) { "Connected to $name" } else { 'Message board (this computer is the server)' }); Pending = [ordered]@{}; Known = $null; Unread = 0; Shown = ''; Said = ''; Push = $null }
     $f.Text = $b.Title; $f.Tag = $b
     $b.State = Add-Label $f '' 12 10 596 -Bold; $b.State.Size = New-Object Drawing.Size(596, 34); $b.State.Anchor = 'Top, Left, Right'
+    $b.Spin = New-Spinner $f 14 12
     $close = Add-Button $f $(if ($R) { 'Disconnect' } else { 'Close' }) 508 362 100 28; $close.Anchor = 'Bottom, Right'; $close.Add_Click({ $this.FindForm().Close() })
     if ($R) {
         $b.Push = Add-Check $f 'Auto push to it when a run ends (asks first)' 12 366 $chkAutoPush.Checked '' 400; $b.Push.Anchor = 'Bottom, Left'
@@ -2896,7 +3056,7 @@ function New-BoardWindow ($R, $Runner) {
     }
     if ($b.HasBoard) {
         $h1 = Add-Label $f 'Your devices' 12 48 190 -Bold; $h2 = Add-Label $f 'Messages' 212 48 200 -Bold; $null = $h1, $h2
-        $b.Devices = New-Object Windows.Forms.ListBox; $b.Devices.Location = New-Object Drawing.Point(12, 68); $b.Devices.Size = New-Object Drawing.Size(190, 252); $b.Devices.IntegralHeight = $false; $b.Devices.HorizontalScrollbar = $true
+        $b.Devices = New-Object RomGemList; $b.Devices.FaintOffline = $true; $b.Devices.Location = New-Object Drawing.Point(12, 68); $b.Devices.Size = New-Object Drawing.Size(190, 252)
         $b.Devices.Anchor = 'Top, Bottom, Left'; $f.Controls.Add($b.Devices)
         $b.List = New-Object Windows.Forms.RichTextBox; $b.List.Location = New-Object Drawing.Point(212, 68); $b.List.Size = New-Object Drawing.Size(396, 252); $b.List.Anchor = 'Top, Bottom, Left, Right'
         $b.List.ReadOnly = $true; $b.List.DetectUrls = $false; $b.List.BorderStyle = 'FixedSingle'; $b.List.BackColor = $Theme.Input; $b.List.ForeColor = $Theme.Text; $f.Controls.Add($b.List)
@@ -2941,6 +3101,7 @@ function Update-BoardWindow ($B) {
     if ($B.Runner) { $l = $null; while ($B.Runner.Lines.TryDequeue([ref]$l)) { $null = $l } }
     $s = Get-BoardStatus $B
     if ("$s" -cne $B.Said) {
+        $wait = $B.Remote -and $s[0] -eq 'connecting'; $B.Spin.On = $wait; $B.State.Left = $(if ($wait) { 32 } else { 12 })
         $B.Said = "$s"; $B.State.Text = $s[1]; $B.State.ForeColor = $(if ($s[0] -eq 'on') { $Theme.Good } elseif ($s[0] -eq 'refused') { $Theme.Danger } else { $Theme.Muted })
         if ($B.HasBoard) { Set-ButtonOn $B.Go ($s[0] -in 'on', 'connecting', 'lost') }
         if ($B.Remote) { Show-Connection }
@@ -2960,6 +3121,7 @@ function Update-BoardWindow ($B) {
             elseif ($d.Seen) { "$($d.Name): left $([DateTimeOffset]::FromUnixTimeSeconds([long]$d.Seen).ToLocalTime().ToString('HH:mm'))" } else { [string]$d.Name }))
     }
     $B.Devices.EndUpdate()
+    $B.Devices.Gems = [int[]](@($(if ($s[0] -eq 'on') { 1 } else { 0 })) + @($x.Devices | Where-Object { $_ } | ForEach-Object { if ($s[0] -ne 'on') { -1 } elseif ($_.Now) { 1 } else { 0 } }))
     $new = 0; if ($null -ne $B.Known) { foreach ($i in $ids.Keys) { if (-not $B.Known.ContainsKey($i)) { $new++ } } }
     $B.Known = $ids
     $r = $B.List   # (reading back: stay there; at the newest message: follow)
@@ -3058,6 +3220,13 @@ function Update-HostWho {
     $u.Pw.Text = 'Home password: ' + $(if ($s.Password) { 'set (works on your own network only)' } else { 'not set' })
     $u.Del.Text = 'Delete password: ' + $(if ($s.Delete) { 'set (games go to the trash folder)' } else { 'not set (nobody can delete)' })
     $u.List.Items.Clear(); foreach ($d in $s.Devices) { [void]$u.List.Items.Add("$($d.Name)   (added $($d.Added))") }
+    Update-HostGems
+}
+# The gems of the devices with a key, in the host's window
+function Update-HostGems {
+    $u = $script:hostUi; $up = (Test-HostOn) -and @($script:hostLog | Where-Object { $_ -like 'Hosting *' }).Count
+    $now = @{}; if ($up) { foreach ($d in @(Get-HostDevices)) { $now[$d.Name] = $d.Gem } }
+    $u.List.Gems = [int[]]@(foreach ($i in $u.List.Items) { if (-not $up) { -1 } else { [int]$now[($i -split '   \(added ')[0]] } })
 }
 function Update-HostUi {
     $on = Test-HostOn
@@ -3069,6 +3238,7 @@ function Update-HostUi {
     $top = @(if ($on) { $script:hostLog | Where-Object { $_ -match '^  (Address|Fingerprint): ' } | ForEach-Object { $_.Trim() } })
     $info = $(if ($top.Count) { $top -join "`r`n" } else { 'The address and key fingerprint for your devices show here once it is on.' })
     if ($u.Info.Text -cne $info) { $u.Info.Text = $info }
+    Update-HostGems
     $act = @($script:hostLog | Where-Object { $_.Trim() -and $_ -notmatch '^(  Address: |  Fingerprint: |Log: |Target: )' } | ForEach-Object { $_.Trim() }) -join "`r`n"
     if ($u.Act.Text -cne $act) { $u.Act.Text = $act; $u.Act.SelectionStart = $act.Length; $u.Act.ScrollToCaret() }
 }
@@ -3249,15 +3419,17 @@ function Show-Host ([string]$Snapshot) {
     $bSetDel = Add-Button $hf 'Set password...' 352 174 110 26
     $bOffDel = Add-Button $hf 'Remove password' 470 174 114 26
     Add-Label $hf 'Devices with a key (they can log in from anywhere)' 16 298 440 -Bold | Out-Null
-    $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 320); $lst.Size = New-Object Drawing.Size(446, 92); $lst.IntegralHeight = $false; $hf.Controls.Add($lst)
+    $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(16, 320); $lst.Size = New-Object Drawing.Size(446, 92); $hf.Controls.Add($lst)
+    $tips.SetToolTip($lst, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
     $bPair = Add-Button $hf 'Pair a device...' 470 320 114 26
     $tips.SetToolTip($bPair, "Let a new device in without copying its key by hand: a one-time code opens the request,`nand you approve it here.")
     $bAdd = Add-Button $hf 'Add device...' 470 352 114 26
     $bRev = Add-Button $hf 'Revoke' 470 384 114 26; $bRev.Tag = 'danger'
-    Add-Label $hf 'Who connected, and what arrived' 16 424 330 -Bold | Out-Null
+    Add-Label $hf 'Who connected, and what arrived' 16 424 220 -Bold | Out-Null
+    Add-WrapCheck $hf 244 421
     $bArr = Add-Button $hf 'Open arrivals' 352 419 110 24
     $bTrash = Add-Button $hf 'Open trash' 470 419 114 24
-    $act = & $mk 16 448 568 144 $true
+    $act = & $mk 16 448 568 144 $true; $act.ScrollBars = 'Both'; $act.WordWrap = $script:wrapLog; [void]$script:wrapBoxes.Add($act)
     $note = Add-Label $hf 'Closing this box keeps hosting on. If Windows asks, let rclone use private networks.' 16 600 330; $note.Size = New-Object Drawing.Size(330, 34)
     $bBoard = Add-Button $hf 'Message board...' 352 602 134 28; $bBoard.Add_Click({ Show-HostBoard })
     $tips.SetToolTip($bBoard, "Your devices that are connected now, and the messages they and this computer leave for each other.`nA window of its own; closing it keeps hosting on.")

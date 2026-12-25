@@ -30,6 +30,7 @@ import time
 
 from . import __version__, read_version
 from . import common as C
+from . import gems
 from . import winfit
 from . import picklists as P
 from .music import Music
@@ -234,6 +235,8 @@ class App:
         root.title(f'{TITLE} {__version__}')
         root.resizable(False, False)
         root.configure(bg=THEME['Back'])
+        self.logs, self.wrap_log = [], tk.BooleanVar(root, bool(self.settings.get('WrapLog')))
+        self.watch = gems.Watch()   # which servers answer
         self.font = ('Segoe UI', 9) if C.IS_WINDOWS else ('TkDefaultFont', 9)
         self.bold = (self.font[0], 9, 'bold')
         self.mono = ('Consolas', 9) if C.IS_WINDOWS else ('TkFixedFont', 9)
@@ -330,9 +333,32 @@ class App:
                          highlightthickness=1, highlightbackground=THEME['Border'], state='disabled')
         sb = self.tk.Scrollbar(parent, command=t.yview)
         t.configure(yscrollcommand=sb.set)
-        t.place(x=x, y=y, width=w - 14, height=h)
-        sb.place(x=x + w - 14, y=y, width=14, height=h)
+        low = 14 if h >= 80 else 0   # (a box of a few lines has no room for the one along the bottom)
+        t.place(x=x, y=y, width=w - 14, height=h - low)
+        sb.place(x=x + w - 14, y=y, width=14, height=h - low)
+        if low:
+            side = self.tk.Scrollbar(parent, orient='horizontal', command=t.xview)
+            t.configure(xscrollcommand=side.set)
+            side.place(x=x, y=y + h - low, width=w - 14, height=low)
+        self.logs = [b for b in self.logs if b.winfo_exists()] + [t]
+        t.configure(wrap='word' if self.wrap_log.get() else 'none')
         return t
+
+    def wrap_check(self, parent, x, y, bg=None):
+        """The tick box that folds long lines, for every log at once."""
+        c = self.tk.Checkbutton(parent, text='Wrap lines', variable=self.wrap_log, command=self.wrap_changed, font=self.font, anchor='w', fg=THEME['Text'], bg=bg or THEME['Surface'],
+                                activebackground=THEME['Surface'], activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0)
+        c.place(x=x, y=y, width=100, height=20)
+        Tooltip(c, 'Folds long lines to the width of the box, here and in the other logs.\nUnticked, scroll sideways with the bar below (or Shift and the mouse wheel).')
+
+    def wrap_changed(self):
+        self.logs = [b for b in self.logs if b.winfo_exists()]
+        for b in self.logs:
+            end = b.yview()[1] >= 0.999
+            b.configure(wrap='word' if self.wrap_log.get() else 'none')
+            if end:
+                self.to_end(b)
+        self.save_settings()
 
     def set_text(self, t, s, append=False):
         t.configure(state='normal')
@@ -340,8 +366,15 @@ class App:
             t.delete('1.0', 'end')
         t.insert('end', s)
         if append:
-            t.see('end')
+            self.to_end(t)
         t.configure(state='disabled')
+
+    @staticmethod
+    def to_end(t):
+        """Shows the last line, without moving sideways."""
+        x = t.xview()[0]
+        t.see('end')
+        t.xview_moveto(x)
 
     def pick_folder(self, title, start=''):
         from tkinter import filedialog
@@ -378,7 +411,8 @@ class App:
         self.build_missing(self.pages['Missing'])
         self.build_top(self.pages['Top games'])
         self.build_servers(self.pages['Servers'])
-        self.log = self.text(self.pages['Log'], 4, 4, 546, 430, THEME['Log'], THEME['LogText'])
+        self.log = self.text(self.pages['Log'], 4, 4, 546, 408, THEME['Log'], THEME['LogText'])
+        self.wrap_check(self.pages['Log'], 4, 415)
         self.btn_plan = self.button(panel, 'Plan', 10, 524, 100, 34, command=self.on_plan)
         self.btn_run = self.button(panel, 'Run', 116, 524, 100, 34, 'primary', command=self.on_run)
         self.btn_stop = self.button(panel, 'Stop', 222, 524, 80, 34, command=self.on_stop)
@@ -399,6 +433,7 @@ class App:
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
         self.status.place(x=12, y=574, width=552)
+        self.spinner = gems.Spinner(self, panel, 13, 577)
         self.show('Collection')
         self.update_target_status()
 
@@ -870,6 +905,10 @@ class App:
         w = self.panel   # (what the boxes it opens belong to)
         self.label(pg, 'Your servers', 8, 6, 200, bold=True)
         lst = self.listbox(pg, 8, 26, 534, 86)
+        column = gems.GemColumn(self, lst)
+        Tooltip(column.canvas, 'Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.\nLooked at while this tab is open; nothing is logged in to.')
+        said = self.label(pg, '', 212, 6, 330)
+        said.configure(anchor='e')
         rclone_lbl = self.label(pg, '', 8, 282, 534)
 
         def refresh():
@@ -881,6 +920,24 @@ class App:
                 lst.selection_set(min(sel[0] if sel else 0, len(rs) - 1))
             exe = RM.rclone_exe()
             rclone_lbl.configure(text=f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
+            show_gems()
+
+        def show_gems():
+            """The gems of the servers, and in a few words who is there."""
+            rs, on = RM.read_remotes(), self.connected()
+            if self.current == 'Servers' and str(self.root.state()) != 'iconic':
+                self.watch.look(rs)
+            states = [gems.ON if on and on['Name'] == r['Name'] else self.watch.state(r) for r in rs]
+            column.set(states)
+            text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
+            if on:
+                here = self.connection.here()
+                text = f"Connected to {RM.title(on)}" + (f", with {len(here)} other device{'' if len(here) == 1 else 's'}" if here else '')
+            said.configure(text=text, fg=THEME['Good'] if on else THEME['Muted'])
+
+        def gem_tick():
+            show_gems()
+            self.root.after(1000, gem_tick)
 
         def picked(text='Pick a remote in the list first.'):
             sel = lst.curselection()
@@ -1144,9 +1201,13 @@ class App:
         Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what to take from them,\nand who connected.')
         b = self.button(pg, 'Message board...', 298, 364, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
-        self.label(pg, 'Your own devices read the collection and can send it games. Off until you start it; it stops when this program closes.', 8, 400, 534).configure(wraplength=530)
+        self.host_gems = gems.GemStrip(self, pg, 8, 400, 534, 34, self.host_board)
+        self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
+        self.host_spinner = gems.Spinner(self, pg, 212, 311, THEME['Surface'])
         self.refresh_servers = refresh
+        self.current = ''
         refresh()
+        self.root.after(1000, gem_tick)
         self.show_connection()
         self.show_host()
 
@@ -1429,9 +1490,19 @@ class App:
         at = next((l.strip()[9:] for l in self.host_log if l.startswith('  Address: ')), '') if on else ''
         self.host_state.configure(text=(f'Hosting is on: {at}' if at else 'Hosting is on') if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Good'] if up else THEME['Muted'])
         self.btn_go.configure(text='Stop hosting' if on else 'Start hosting')
+        self.host_spinner.show(on and not up)
+        devices = self.host_devices() if up else []
+        self.host_gems.set(devices, 'No devices yet. Let one in with "Host my collection...", "Pair a device...".' if up else
+                           'Your own devices read the collection and can send it games. Off until you start it; it stops when this program closes.')
         for b in (self.host_target_box, self.host_browse, self.host_clear):
             b.configure(state='disabled' if on else 'normal')
         self.show_host_target()
+
+    def host_devices(self):
+        """[(name, gem)] of the devices this computer hosts for, as the message board shows them; the connected ones first."""
+        from . import board as B
+        b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD))
+        return [(d['Name'], gems.ON if d.get('Now') else gems.OFF) for d in b.get('Devices') or []]
 
     def host_start(self, port):
         self.save_settings()
@@ -1450,7 +1521,7 @@ class App:
             new = True
         del self.host_log[:-500]
         self.show_host()
-        if self.host_win and (new or not going):
+        if self.host_win:
             self.host_win()
         if going:
             self.root.after(300, self.host_tick)
@@ -1493,7 +1564,10 @@ class App:
         del_lbl = lab('', 16, 178, 334)
         lab('Devices with a key (they can log in from anywhere)', 16, 298, 400, bold=True, color=THEME['Gold'])
         lst = self.listbox(w, 16, 320, 446, 92)
-        lab('Who connected, and what arrived', 16, 424, 320, bold=True, color=THEME['Gold'])
+        column = gems.GemColumn(self, lst)
+        Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
+        lab('Who connected, and what arrived', 16, 424, 220, bold=True, color=THEME['Gold'])
+        self.wrap_check(w, 244, 423)
         act = self.text(w, 16, 448, 568, 144)
         shown = {}
 
@@ -1520,11 +1594,13 @@ class App:
             port_box.configure(state='disabled' if on else 'normal', disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
             top = [l.strip() for l in self.host_log if l.startswith(('  Address: ', '  Fingerprint: '))] if on else []
             rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
+            now = dict(self.host_devices()) if up else {}
+            column.set([now.get(l.split('   (added ')[0], gems.OFF) if up else gems.UNKNOWN for l in lst.get(0, 'end')])
             for box, lines in ((info, top or ['The address and key fingerprint for your devices show here once it is on.']), (act, rest)):
                 if shown.get(box) != lines:
                     shown[box] = lines
                     self.set_text(box, '\n'.join(lines))
-                    box.see('end')
+                    self.to_end(box)
 
         def toggle():
             self.host_toggle(w, port.get().strip())
@@ -2374,7 +2450,7 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'WipeWorkspaces': self.wipe_ws.get(), 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
-             'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
+             'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -2529,6 +2605,8 @@ class App:
         if not busy:
             self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
         self.btn_stop.configure(state='normal' if busy else 'disabled', fg=THEME['Danger'] if busy else THEME['Muted'])
+        self.spinner.show(busy)
+        self.status.place(x=32 if busy else 12, width=532 if busy else 552)
 
     def sync_env(self):
         """The tools find the built-in source folders, Homebrew Downloads and Acquired ROMs in the Game sets folder."""

@@ -7,6 +7,19 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Online gems**: every saved server on the Servers tab has a gem, green when it answers and red and
+  hollow when it doesn't. On the computer that hosts, a row of gems shows which of your devices are
+  connected; the host's settings box, the connection window and the message board show them too. The device lists now
+  also name the devices with a key that haven't been here since hosting started.
+- **Spinner**: a small turning ring beside the status line while something runs, and while
+  hosting starts or a connection is being made.
+- **Wrap lines**: a tick box on the Log tab and in the host's box folds long lines in every log window, and is
+  remembered. The Python window's logs also have a scrollbar along the bottom now, and no longer jump sideways.
+- Fixed: the Python window opened a black console window for every program it used (rclone, 7-Zip, git...)
+  during pushes, pulls and builds. `Start-RomGui.cmd` starts its console minimised.
+
 ## 1.14.0 (2026-12-25)
 
 - **Your own servers (SFTP)**: `remote` / `Sync-Remote.ps1`, and the new **Servers** tab

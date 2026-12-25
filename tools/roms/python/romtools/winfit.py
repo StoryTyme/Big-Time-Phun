@@ -8,7 +8,7 @@ EDGE = 40   # this close to the right edge counts as reaching it
 
 def plan(parts, width, height):
     """parts: [(kind, x, y, w, h)] with kind 'text' (a list or text box of several lines), 'entry', 'label',
-    'bar' (a scrollbar) or 'other'.
+    'bar' (a scrollbar), 'under' (one along the bottom of a text box) or 'other'.
     Returns for each (across, down): 'near' (stays), 'far' (moves with the edge) or 'both' (grows)."""
     tall = [i for i, p in enumerate(parts) if p[0] == 'text' and p[4] >= 80]
     grow = max(tall, key=lambda i: parts[i][4]) if tall else None
@@ -37,6 +37,11 @@ def plan(parts, width, height):
                 if gaps and max(gaps)[0] > 20 and x >= max(gaps)[1]:
                     across = 'far'
         out.append((across, down))
+    for i, p in enumerate(parts):   # a scrollbar under a text box goes where the box goes
+        if p[0] == 'under':
+            box = next((j for j, q in enumerate(parts) if q[0] == 'text' and q[1] == p[1] and abs(q[2] + q[4] - p[2]) < 2), None)
+            if box is not None:
+                out[i] = (out[box][0], 'far' if out[box][1] == 'both' else out[box][1])
     return out
 
 
@@ -56,7 +61,7 @@ def fit(w, width=0, height=0):
     info = [{k: int(float(v)) for k, v in c.place_info().items() if k in ('x', 'y', 'width', 'height') and v not in ('', None)} for c in kids]
     size = [(p.get('x', 0), p.get('y', 0), p.get('width') or c.winfo_reqwidth(), p.get('height') or c.winfo_reqheight()) for c, p in zip(kids, info)]
     kinds = {'Listbox': 'text', 'Text': 'text', 'Treeview': 'text', 'Frame': 'text', 'Entry': 'entry', 'Label': 'label', 'Scrollbar': 'bar'}
-    parts = [(kinds.get(c.winfo_class(), 'other'),) + s for c, s in zip(kids, size)]
+    parts = [('under' if c.winfo_class() == 'Scrollbar' and str(c.cget('orient')) == 'horizontal' else kinds.get(c.winfo_class(), 'other'),) + s for c, s in zip(kids, size)]
     for c, (_, x, y, wd, h), (across, down) in zip(kids, parts, plan(parts, width, height)):
         new = {}
         if across == 'far':
