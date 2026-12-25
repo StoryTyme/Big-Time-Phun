@@ -104,9 +104,10 @@ if ($CreateShortcut) {
     }
     $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "Kid-Boffo's ROM Utilities.lnk"
     $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $sc.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-    $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
-    $sc.WorkingDirectory = $PSScriptRoot; $sc.IconLocation = "$ico,0"; $sc.WindowStyle = 7
+    # (conhost --headless: a console that never gets a window; powershell.exe alone shows one for a moment)
+    $sc.TargetPath = "$env:SystemRoot\System32\conhost.exe"
+    $sc.Arguments = "--headless `"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+    $sc.WorkingDirectory = $PSScriptRoot; $sc.IconLocation = "$ico,0"
     $sc.Description = "Kid-Boffo's ROM Utilities: build and update your ROM collection"
     $sc.Save()
     Write-Host "Shortcut added: $lnk" -ForegroundColor Green
