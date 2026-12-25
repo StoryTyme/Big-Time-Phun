@@ -23,6 +23,7 @@ changes that need you to redo something (renamed options, files in a new format)
   (`--push NAME` / `-Push NAME` pushes for one run, `--no-push` / `-NoPush` skips it).
 - **Pull new games...** (`remote pull` / `Sync-Remote.ps1 Pull`): fetches what your collection is missing
   from your server, as this computer's own rules and regions want it, and adds it like a build does.
+  Games that can't be added yet (their system isn't built here) wait in a `<collection> pulled` folder; it says so at the end.
 - **Choose games...** (`remote games`, `pull --pick` / `Games`, `Pull -Pick`): the full list of a server, with a
   search and filters for system, genre, type and your rules. Ticked games are fetched whatever your rules
   say and go on your exceptions (`=Title`: only the game with exactly that name).

@@ -289,7 +289,7 @@ def pull(r, systems, a):
     free = shutil.disk_usage(stage).free
     if free < total + 2 * min(total, BATCH):
         raise SystemExit(f'Not enough room in {root}: {_size(total)} to fetch, {_size(free)} free. Pull fewer systems (--only), or make room.')
-    added, failed, not_kept = 0, 0, []
+    added, failed, not_kept, waiting = 0, 0, [], {}
     batches, now = [], []
     for g in todo:   # (in system order: each batch is added before the next is fetched)
         if now and (sum(x['Size'] for x in now) + g['Size'] > BATCH):
@@ -344,7 +344,7 @@ def pull(r, systems, a):
                     os.remove(p)
             elif x['Result'] == 'Waiting':
                 failed += 1
-                not_kept.append(x)
+                waiting[x['Why']] = waiting.get(x['Why'], 0) + 1
         C.mkdir(GAMES_DIR)
         with open(refused_file(r) + '.part', 'w', encoding='utf-8') as f:
             json.dump(left, f, ensure_ascii=False, indent=1)
@@ -357,5 +357,10 @@ def pull(r, systems, a):
     for base, _, _ in os.walk(stage, topdown=False):
         if not os.listdir(base):
             os.rmdir(base)
-    say(f"Pull from {RM.title(r)} done: {added} added, {counts['here']} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + '.')
+    say(f"Pull from {RM.title(r)} done: {added} added, {counts['here']} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
+    if waiting:   # (said last, where it is seen)
+        warn(f'{sum(waiting.values())} file(s) you fetched are not in your collection yet. They wait in {stage}:')
+        for why, n in waiting.items():
+            say(f'  {n}: {why}')
+        say('  The next pull adds what is waiting there.')
     return 1 if failed else 0

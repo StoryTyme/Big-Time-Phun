@@ -227,7 +227,7 @@ function Invoke-Pull ($R, [string[]]$Systems, [bool]$PlanOnly, [string]$PickFile
             $now.Add($g); $sum += $g.Size
         }
         $batches.Add($now)
-        $added = 0; $failed = 0; $notKept = 0
+        $added = 0; $failed = 0; $notKept = 0; $waiting = [ordered]@{}
         $list = Join-Path $stage '_romtools-list.txt'; $arts = Join-Path $stage '_romtools-art.txt'
         for ($i = 0; $i -lt $batches.Count; $i++) {
             $b = $batches[$i]
@@ -260,7 +260,7 @@ function Invoke-Pull ($R, [string[]]$Systems, [bool]$PlanOnly, [string]$PickFile
                 if ($x.File -match 'cover art' -or $x.File -match $SideFile) { [IO.File]::Delete($p) }
                 elseif ($x.Result -eq 'Added') { $added++ }
                 elseif ($x.Result -in 'Left out', 'Rejected') { $left[$x.File] = @([long]$x.Size, [string]$x.Why); $notKept++; [IO.File]::Delete($p) }   # fetched for nothing: not again
-                elseif ($x.Result -eq 'Waiting') { $failed++; $notKept++ }
+                elseif ($x.Result -eq 'Waiting') { $failed++; $waiting[[string]$x.Why] = 1 + [int]$waiting[[string]$x.Why] }
             }
             Write-JsonFile $leftFile $left
             if ($code) { break }
@@ -268,7 +268,12 @@ function Invoke-Pull ($R, [string[]]$Systems, [bool]$PlanOnly, [string]$PickFile
         foreach ($f in $list, $arts) { [IO.File]::Delete($f) }
         Remove-EmptyFolders $stage
         if (-not [IO.Directory]::GetFileSystemEntries($stage).Count) { [IO.Directory]::Delete($stage) }
-        Write-Host "Pull from $(Get-Title $R) done: $added added, $nHere already in your collection$(if ($notKept) { ", $notKept not added" })." -ForegroundColor Green
+        Write-Host "Pull from $(Get-Title $R) done: $added added, $nHere already in your collection$(if ($notKept) { ", $notKept not added" })$(if ($waiting.Count) { ", $(($waiting.Values | Measure-Object -Sum).Sum) waiting" })." -ForegroundColor Green
+        if ($waiting.Count) {   # (said last, where it is seen)
+            Write-Warning "$(($waiting.Values | Measure-Object -Sum).Sum) file(s) you fetched are not in your collection yet. They wait in $($stage):"
+            foreach ($w in $waiting.Keys) { Write-Host "  $($waiting[$w]): $w" }
+            Write-Host '  The next pull adds what is waiting there.'
+        }
         if ($failed) { 1 } else { 0 }
     } finally { Clear-RcloneEnv }
 }
