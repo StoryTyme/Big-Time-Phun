@@ -1,0 +1,94 @@
+#Requires -PSEdition Desktop
+# Decides each login to your hosted collection: rclone serve sftp runs this file (--auth-proxy, set up by Host-Collection.ps1)
+# with the login on its input, and serves what it answers. It stands alone (no RomDats.ps1), so a login takes a moment.
+#   collection   your collection, read only (nothing can be added, changed or deleted through it)
+#   send         the device's own arrivals folder: new games wait there until this computer adds them
+# A device's key works from anywhere; the home password only from your own network. The Python version (host_login.py) is its twin.
+param([switch]$Define)   # -Define: only the functions, for tests
+$ErrorActionPreference = 'Stop'
+$MaxTries = 10; $TryMinutes = 10   # wrong passwords from one address before it is refused for a while
+$Stale = 60                        # seconds without a sign of life from the host before every login is refused
+$Utf8 = New-Object Text.UTF8Encoding $false
+
+# An address on your own network. Not the router's own: some routers put their address on what comes from the internet.
+function Test-HomeAddress ([string]$Ip, [string[]]$Gateways) {
+    $a = $null
+    if (-not [Net.IPAddress]::TryParse(($Ip -split '%')[0], [ref]$a)) { return $false }
+    if ($a.IsIPv4MappedToIPv6) { $a = $a.MapToIPv4() }
+    if ($Gateways -contains $a.ToString()) { return $false }
+    $b = $a.GetAddressBytes()
+    if ($b.Length -eq 4) {
+        return ($b[0] -eq 127 -or $b[0] -eq 10 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254))
+    }
+    [Net.IPAddress]::IsLoopback($a) -or ($b[0] -band 0xFE) -eq 0xFC -or ($b[0] -eq 0xFE -and ($b[1] -band 0xC0) -eq 0x80)
+}
+
+function Test-HomePassword ($Rec, [string]$Pw) {
+    if (-not $Rec -or -not $Pw) { return $false }
+    $kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes ($Utf8.GetBytes($Pw)), ([Convert]::FromBase64String($Rec.Salt)), ([int]$Rec.Iterations), ([Security.Cryptography.HashAlgorithmName]::SHA256)
+    try { $got = $kdf.GetBytes(32) } finally { $kdf.Dispose() }
+    $want = [Convert]::FromBase64String($Rec.Hash)
+    if ($got.Length -ne $want.Length) { return $false }
+    $d = 0; for ($i = 0; $i -lt $got.Length; $i++) { $d = $d -bor ($got[$i] -bxor $want[$i]) }
+    $d -eq 0
+}
+
+function Get-UnixTime { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+
+# @{ Answer = the folder to serve, as rclone's settings, or $null; Who = the device, or why not }
+function Get-LoginAnswer ([string]$Dir, $Q) {
+    $no = { param($Why) @{ Answer = $null; Who = $Why } }
+    $runFile = [IO.Path]::Combine($Dir, 'run.json')
+    try {
+        if (-not [IO.File]::Exists($runFile) -or ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($runFile)).TotalSeconds -gt $Stale) { return & $no 'the host is not running' }
+        $run = [IO.File]::ReadAllText($runFile) | ConvertFrom-Json
+        $s = [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'settings.json')) | ConvertFrom-Json
+    } catch { return & $no 'the host is not running' }
+    $user = [string]$Q.user; $ip = [string]$Q.client_ip
+    if ($user -cne 'collection' -and $user -cne 'send') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
+    if ($Q.public_key) {
+        $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
+        if (-not $dev) { return & $no 'an unknown key' }
+        $who = [string]$dev.Name
+    } else {
+        if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no 'a password from outside your network (a key is needed there)' }
+        $tries = [IO.Path]::Combine($Dir, 'tries', (($ip -replace '[^0-9a-zA-Z.]', '_') + '.txt'))
+        $now = Get-UnixTime; $recent = 0
+        if ([IO.File]::Exists($tries)) {
+            foreach ($x in ([IO.File]::ReadAllText($tries) -split '\s+')) { $n = 0L; if ([long]::TryParse($x, [ref]$n) -and $n -gt $now - $TryMinutes * 60) { $recent++ } }
+        }
+        if ($recent -ge $MaxTries) { return & $no 'too many wrong passwords; try again later' }
+        if (-not (Test-HomePassword $s.HomePassword ([string]$Q.pass))) {
+            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($tries))
+            [IO.File]::AppendAllText($tries, "$now`n")
+            return & $no 'a wrong password'
+        }
+        $who = "Home $ip"
+    }
+    if ($user -ceq 'collection') {
+        # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
+        $up = (@([string]$run.Collection, [IO.Path]::Combine($Dir, 'about')) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + ':ro"' }) -join ' '
+        return @{ Who = $who; Answer = [ordered]@{ type = 'union'; _root = ''; upstreams = $up; create_policy = 'ff'; action_policy = 'all'; search_policy = 'ff' } }
+    }
+    $name = ($who -replace '[^\w .()-]', '_').Trim(' ', '.'); if (-not $name) { $name = 'device' }
+    $box = [IO.Path]::Combine([string]$run.Arrivals, $name)
+    $null = [IO.Directory]::CreateDirectory($box)
+    @{ Who = $who; Answer = [ordered]@{ type = 'local'; _root = $box } }
+}
+if ($Define) { return }
+
+$in = New-Object IO.StreamReader ([Console]::OpenStandardInput()), $Utf8
+$q = $in.ReadToEnd() | ConvertFrom-Json
+$r = Get-LoginAnswer $env:ROM_HOST_STATE $q
+$u = [string]$q.user
+$note = [ordered]@{ Time = (Get-UnixTime); Ip = [string]$q.client_ip; User = $u.Substring(0, [Math]::Min(40, $u.Length)); Ok = [bool]$r.Answer }
+$note[$(if ($r.Answer) { 'Who' } else { 'Why' })] = [string]$r.Who
+$line = $Utf8.GetBytes((ConvertTo-Json -InputObject $note -Compress) + "`n")
+for ($i = 0; $i -lt 20; $i++) {   # two logins at the same moment take turns
+    try { $f = [IO.File]::Open([IO.Path]::Combine($env:ROM_HOST_STATE, 'logins.txt'), 'Append', 'Write', 'Read'); try { $f.Write($line, 0, $line.Length) } finally { $f.Dispose() }; break }
+    catch { Start-Sleep -Milliseconds 25 }
+}
+if (-not $r.Answer) { [Console]::Error.WriteLine([string]$r.Who); exit 1 }
+$out = $Utf8.GetBytes((ConvertTo-Json -InputObject $r.Answer -Compress) + "`n")
+$o = [Console]::OpenStandardOutput(); $o.Write($out, 0, $out.Length); $o.Flush()
+exit 0

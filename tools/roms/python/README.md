@@ -136,6 +136,7 @@ section.
 | `export` | `Export-Roms.ps1` |
 | `top-games` (experimental, needs internet: see the main README's [Top games](../README.md#top-games-experimental)) | `Get-TopGames.ps1` |
 | `wipe` | `Remove-Collection.ps1` |
+| `host` (this computer as the server for your own devices: see the main README's [Hosting your collection](../README.md#hosting-your-collection)) | `Host-Collection.ps1` |
 | `remote` (your own servers over SFTP: see the main README's [Your own servers](../README.md#your-own-servers-sftp)) | `Sync-Remote.ps1` |
 | `dat-seed` | `Update-DatSeed.ps1` |
 

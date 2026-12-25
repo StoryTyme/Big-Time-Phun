@@ -20,6 +20,14 @@ changes that need you to redo something (renamed options, files in a new format)
   on every connection, and a push stops if it changes (read with `ssh` when Windows' own `ssh-keyscan`
   can't, as with the newest OpenSSH servers). Remotes can be pushed after every run
   (auto-push, `--push NAME` / `-Push NAME`, `--no-push` / `-NoPush`).
+- **Host my collection...** on the Steps tab (`host` / `Host-Collection.ps1`): this computer as the
+  server for your own devices, with nothing to set up on it but rclone. Off until you start it, and it
+  stops when the window closes. Devices read the collection and can't change, overwrite or delete
+  anything in it; what they send waits in an arrivals folder of their own next to the collection. They
+  log in with a key (from anywhere; **Revoke** takes it away and cuts the connection) or with the home
+  password (on your own network only; only a salted hash is kept, and guessing is blocked). The window
+  shows the address, the key fingerprint, who connected and what arrived. On the other device, add a
+  remote and tick **It is a ROM tools host** (`--tools-host` / `-ToolsHost`).
 - **Key help...**: how to make an SSH key and add it to your server as an authorized key (Linux, NAS,
   macOS, handhelds, and Windows' OpenSSH Server, administrators included). **Make a key for me**
   (`remote make-key` / `Sync-Remote.ps1 MakeKey`) makes `romtools_ed25519` in your `.ssh` folder (an
@@ -27,6 +35,8 @@ changes that need you to redo something (renamed options, files in a new format)
   **Send my key to a server...** (`remote send-key NAME` / `Sync-Remote.ps1 SendKey NAME`) adds your key
   to a password remote's `~/.ssh/authorized_keys` (labelled with the remote's name, this computer and
   the date; the old file is kept), then switches the remote to the key once logging in with it works.
+- Names with accents show correctly in pushes, and in the PowerShell version count as already on the
+  server instead of new.
 - Logs mask any setting whose name holds PASSWORD.
 - Messages, buttons and labels follow one style in both versions: the first word starts with a capital.
 

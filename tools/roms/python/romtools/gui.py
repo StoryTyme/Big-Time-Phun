@@ -1285,7 +1285,7 @@ class App:
         self.button(w, 'Revoke', 470, 232, 114, 26, 'danger', command=revoke)
         go.configure(command=toggle)
         self.button(w, 'Close', 494, 482, 90, 28, command=w.destroy)
-        lab('Closing this box keeps hosting on. If Windows asks about rclone, allow private networks.', 16, 488, 470)
+        lab('Closing this box keeps hosting on. If Windows asks, let rclone use private networks.', 16, 488, 470)
         w.bind('<Destroy>', closed)
         refresh_who()
         refresh()

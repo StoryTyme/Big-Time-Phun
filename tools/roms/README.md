@@ -46,6 +46,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
 | `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already on the server", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Can run after every update. See [Your own servers (SFTP)](#your-own-servers-sftp). |
+| `Host-Collection.ps1` | `host` | Makes this computer the server for **your own** devices over SFTP: they read the collection and can't change it, and what they send waits in an arrivals folder. Off until you start it. See [Hosting your collection](#hosting-your-collection). |
 | `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases (and top-games' LaunchBox ratings) shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
@@ -197,6 +198,7 @@ In it:
 - `keep-titles.txt` (your exceptions) and `extra-dats.txt` (extra databases).
 - `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
 - `custom-picture.png` (the window's picture, if you picked one).
+- `host` (the settings and key of [your hosted collection](#hosting-your-collection))
 - `remotes.json` (your [servers](#your-own-servers-sftp)), `known_hosts`
   (their keys), `mirror-password.json` (a salted hash of your mirror password,
   never the password) and `bin` (rclone, if the tools downloaded it).
@@ -1151,6 +1153,56 @@ py romtools.py update --push nas
 Coming later: pulling a collection (or a part of it, with your rules) from your
 own server to another computer or a handheld, and hosting your collection from
 the window.
+
+## Hosting your collection
+
+Another computer of yours can be the server: no NAS and no SSH server to set
+up. It hosts its collection, and your other devices read it and send it new
+games. For your own copies and your own devices only.
+
+In the window: **Steps** tab, **Host my collection...**. Set a home password or
+add a device with its key, then press **Start hosting**. The box shows the
+address, the key fingerprint, who connected and what arrived. Hosting is off
+until you start it, goes on when you close the box, and stops when the main
+window closes. It needs rclone (**Get rclone** under **Your servers (SFTP)...**).
+If Windows asks whether rclone may use the network, allow private networks.
+
+**What devices can do.** They read the collection; they can't add to it, change
+it, overwrite it or delete from it. What they send goes to an arrivals folder of
+their own next to the collection (`Curated ROMs arrivals\Laptop`) and waits there.
+
+**Who can log in.**
+
+- **A device with a key**: **Add device...** takes the device's public key (on the
+  device: **Your servers (SFTP)...**, **Key help...**, **Copy public key**). It works
+  from anywhere. **Revoke** takes it away and cuts its open connection.
+- **The home password**: any of your devices, on your own network only. Only a
+  salted hash of it is kept, and ten wrong tries from an address block it for ten
+  minutes. **Remove password** turns it off.
+
+**On the other device.** Under **Your servers (SFTP)...**, add a remote with the
+host's address and tick **It is a ROM tools host** (the port becomes 2022; no user
+or folder is needed). Press **Test**, and compare the fingerprint with the one the
+host shows. Then **Push now** sends what the host doesn't have. Mirror doesn't work
+with a ROM tools host yet.
+
+**From outside your home**, your router has to forward the port to the host. Only
+devices with a key get in that way.
+
+```powershell
+.\Host-Collection.ps1 Password
+.\Host-Collection.ps1 AddKey Laptop -Key D:\laptop.pub
+.\Host-Collection.ps1 Start                # until Ctrl+C
+.\Host-Collection.ps1 Revoke Laptop
+.\Sync-Remote.ps1 Add pc -HostName 192.168.1.20 -ToolsHost -Password   # on the other device
+```
+```sh
+py romtools.py host password
+py romtools.py host add-key Laptop laptop.pub
+py romtools.py host start
+py romtools.py host revoke Laptop
+py romtools.py remote add pc --host 192.168.1.20 --tools-host --password
+```
 
 ## Adding ROM hacks
 
