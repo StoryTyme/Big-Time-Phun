@@ -11,6 +11,7 @@
   host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
                       with --remove, nobody can. This computer checks it and moves the games to a trash folder next to the
                       collection, where they stay until you empty it. Without one, deletes are off
+  host message --text "..."   leave a message on the board all your connected devices see (they: remote connect)
   host start          start hosting, until you stop it (Ctrl+C). It is never started by itself
 
 Devices see the collection read only. What they send waits in an arrivals folder, one per device, next to the collection:
@@ -685,7 +686,7 @@ def _serve(rclone, port):
     def read():
         for line in p.stdout:
             m = re.search(r'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ', line)
-            if m and not re.fullmatch(r'[0-9a-f]{32}\.json', m.group(1)):   # (a delete or pairing request is reported when it is dealt with)
+            if m and not re.fullmatch(r'([0-9a-f]{32}|me|bye)\.json', m.group(1)):   # (a delete or pairing request is reported when it is dealt with)
                 say(f"  {time.strftime('%H:%M:%S')}  Received {m.group(1)}")
             elif re.search(r'CRITICAL|Fatal|failed to listen|bind:', line, re.I):
                 p.errors.append(re.sub(r'^\S+ \S+ ', '', line.strip()))
@@ -721,6 +722,8 @@ def start(port=None, stdin_guard=False, switches=()):
     C.mkdir(arrivals)
     deletes = Deletes(os.path.abspath(root))
     deletes.renew(s)
+    from .board import Board
+    board = Board()
     adder = Arrivals(os.path.abspath(root), arrivals, list(switches))
     pair_close()
     logins = Logins()
@@ -755,6 +758,7 @@ def start(port=None, stdin_guard=False, switches=()):
                 say(line)
             deletes.work()
             adder.work()
+            board.work()
             asks = pair_look(home_gateways)
             if asks:
                 say(f"  {time.strftime('%H:%M:%S')}  {asks}")
@@ -793,7 +797,8 @@ def start(port=None, stdin_guard=False, switches=()):
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message'])
+    p.add_argument('--text', help='message: what to say.')
     p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
     p.add_argument('--remove', action='store_true', help='password, delete-password: turn it off.')
@@ -813,6 +818,9 @@ def run(a):
         return remove_password('DeletePassword') if a.remove else password_cmd('DeletePassword')
     if a.action == 'list':
         return show()
+    if a.action == 'message':
+        from .board import host_message
+        return host_message(a.text)
     if a.action == 'pair':
         return pair_cmd()
     if a.action in ('approve', 'deny'):

@@ -10,7 +10,7 @@ In order, each step only when it applies:
   6. export         copies the collection to a handheld's SD card, or for RetroArch / RetroPie / Batocera
                     (--export-to with --device, or --device-profile NAME for a saved device)
   7. remote push    sends new games to your own servers over SFTP (what they have is "already on the server"; nothing there
-                    is deleted or overwritten): the remotes saved with auto-push, and any given with --push NAME
+                    is deleted or overwritten): the ones given with --push NAME, and, once you say yes, the remotes saved with auto-push
                     (romtools remote --help)
 A step that fails is reported at the end; the others still run.
 """
@@ -177,7 +177,7 @@ def add_parser(sub):
     p.add_argument('--retroarch-path', help='With --device RetroArch: where RetroArch sees --export-to, if not at the same path.')
     p.add_argument('--no-hacks', action='store_true', help='Export: leave out hacks.')
     p.add_argument('--push', action='append', default=[], metavar='NAME', help='At the end, push the systems done to this saved remote '
-                   '(romtools remote); remotes saved with auto-push are pushed anyway.')
+                   '(romtools remote); remotes saved with auto-push are offered anyway, and wait for your yes.')
     p.add_argument('--no-push', action='store_true', help="Don't push to remotes this run, not even the auto-push ones.")
     p.add_argument('--no-device-art', action='store_true', help='Export: copy no cover art to the device (it is still fetched for the collection).')
     for step in ('build', 'homebrew', 'art', 'missing'):
@@ -354,7 +354,7 @@ def run(a):
 
     # 7. Push to your own remotes
     if not a.plan and not a.no_push and done:
-        from .remote import read_remotes
+        from .remote import can_ask, read_remotes, title
         named = [n.strip().lower() for v in a.push for n in v.split(',') if n.strip()]
         saved = read_remotes()
         unknown = [n for n in named if n not in {r['Name'].lower() for r in saved}]
@@ -363,6 +363,17 @@ def run(a):
         for r in saved:
             if r.get('AutoPush') or r['Name'].lower() in named:
                 systems = [x for x in done if not r.get('Systems') or x in r['Systems']]
+                if systems and r['Name'].lower() not in named:   # saved with auto-push: never without a yes
+                    if not can_ask():
+                        say(f"\nAuto push to {title(r)} skipped: nobody to ask here (--push {r['Name']} pushes without asking).")
+                        continue
+                    try:
+                        yes = input(f"\nProceed with auto push to {title(r)} ({', '.join(systems)})? [y/N] ").strip().lower() in ('y', 'yes')
+                    except EOFError:
+                        yes = False
+                    if not yes:
+                        say('  Not pushed.')
+                        continue
                 if systems:
                     steps.run(f"Push to {r['Name']} ({r['Host']})", 'remote', ['push', r['Name'], '--only', ','.join(systems)])
 

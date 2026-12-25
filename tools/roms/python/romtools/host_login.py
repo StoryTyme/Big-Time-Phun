@@ -3,6 +3,7 @@ and serves what it answers. It stands alone (no imports from the tools), so a lo
 
   collection   your collection, read only (nothing can be added, changed or deleted through it)
   send         the device's own arrivals folder: new games wait there until this computer adds them
+  board        the device's own folder of the message board: the host puts the board in it and picks up messages (board.py)
   remove       the device's own requests folder: what it asks this computer to delete, checked against the delete password
                by the host itself (host.py); this login can't delete anything either
   pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
@@ -95,7 +96,7 @@ def decide(d, q):
     user, ip = q.get('user') or '', q.get('client_ip') or ''
     if user == 'pair':
         return pair(d, q, ip)
-    if user not in ('collection', 'send', 'remove'):
+    if user not in ('collection', 'send', 'remove', 'board'):
         return None, f'no login named {user[:40]!r}'
     if q.get('public_key'):
         dev = next((x for x in s.get('Devices') or [] if x.get('Key') == q['public_key']), None)
@@ -120,8 +121,13 @@ def decide(d, q):
         return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'all', 'search_policy': 'ff'}, who
     if user == 'remove' and not s.get('DeletePassword'):
         return None, 'deletes are off here (no delete password is set)'
-    box = os.path.join(run['Arrivals'] if user == 'send' else os.path.join(d, 'requests'), re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device')
+    safe = re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device'
+    box = os.path.join(run['Arrivals'] if user == 'send' else os.path.join(d, 'board' if user == 'board' else 'requests'), safe)
     os.makedirs(box, exist_ok=True)
+    if user == 'board':   # a connected device looks every few seconds: noted here, not in the list of logins
+        os.makedirs(os.path.join(d, 'seen'), exist_ok=True)
+        with open(os.path.join(d, 'seen', safe + '.json'), 'w', encoding='utf-8') as f:
+            json.dump({'Who': who}, f)
     return {'type': 'local', '_root': box}, who
 
 
@@ -129,6 +135,9 @@ def main():
     d = os.environ['ROM_HOST_STATE']
     q = json.loads(sys.stdin.buffer.read().decode('utf-8'))
     answer, who = decide(d, q)
+    if answer and q.get('user') == 'board':
+        print(json.dumps(answer))
+        return 0
     try:
         with open(os.path.join(d, 'logins.txt'), 'a', encoding='utf-8') as f:
             f.write(json.dumps({'Time': int(time.time()), 'Ip': q.get('client_ip') or '', 'User': (q.get('user') or '')[:40],

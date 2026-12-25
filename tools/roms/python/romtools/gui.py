@@ -687,17 +687,22 @@ class App:
     def build_steps(self, pg):
         self.label(pg, 'Steps to run', 8, 8, bold=True)
         saved = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
-        self.step_build = self.check(pg, 'Build systems not built yet, add new games (clean-roms / clean-discs)', 24, 30, 'Build' in saved)
-        self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 54, 'Homebrew' in saved)
-        self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 78, 'Art' in saved, 520)
-        self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 102, 'Missing' in saved)
-        self.label(pg, 'Copy to a device afterwards', 8, 136, 206, bold=True)
-        self.btn_host = self.button(pg, 'Host my collection...', 222, 132, 150, 22, command=self.on_host)
+        self.step_build = self.check(pg, 'Build systems not built yet, add new games (clean-roms / clean-discs)', 24, 28, 'Build' in saved)
+        self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 49, 'Homebrew' in saved)
+        self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 70, 'Art' in saved, 520)
+        self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 91, 'Missing' in saved)
+        self.label(pg, 'Copy to a device afterwards', 8, 116, 206, bold=True)
+        self.btn_host = self.button(pg, 'Host my collection...', 222, 112, 150, 22, command=self.on_host)
         Tooltip(self.btn_host, 'This computer as the server: your other devices read the collection and send new games (SFTP).\n'
                                'Off until you start it; it stops when this window closes. For your own devices only.')
-        b = self.button(pg, 'Your servers (SFTP)...', 380, 132, 150, 22, command=self.on_remotes)
-        Tooltip(b, 'Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),\n'
-                   'by hand or after every run. For your own copies only.')
+        self.btn_remotes = b = self.button(pg, 'Your servers (SFTP)...', 380, 112, 150, 22, command=self.on_remotes)
+        Tooltip(b, 'Your own server, NAS or handheld over Wi-Fi: connect to it, push the collection there or\n'
+                   'pull games from it (SFTP). For your own copies only.')
+        self.connection = None   # the window of the server this computer is connected to
+        self.auto_push = self.check(pg, '', 24, 134, False, 520)
+        self.auto_push_box = pg.winfo_children()[-1]
+        self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
+        self.show_connection()
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
         # a saved device fills in the rows below, and has its own game picks
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
@@ -784,10 +789,73 @@ class App:
         t = self.target.get().strip()
         return ['--target', t] if t else []
 
-    def auto_push_env(self):
-        """The passwords a Run's auto-push remotes need (asked once per window session), or None if one was not given."""
+    # being connected to a server: its own window (boardwin.py), with the devices, the messages and the auto-push tick box
+    def connected(self):
+        """The server this computer is connected to now, or None."""
+        c = self.connection
+        return c.remote if c and c.status()[0] == 'on' else None
+
+    def connect(self, r):
+        from .boardwin import BoardWindow
+        if self.connection:
+            if self.connection.remote['Name'] == r['Name'] and self.connection.runner.running:
+                self.connection.w.deiconify()
+                self.connection.w.lift()
+                return self.connection
+            self.connection.close()
+        env = self.remote_env([r])
+        if env is None:
+            return None
+        self.auto_push.set(bool(r.get('AutoPush')))
+        self.connection = BoardWindow(self, r, Runner(['remote', 'connect', r['Name'], '--stdin-guard'], env, guard=True))
+        self.show_connection()
+        return self.connection
+
+    def disconnected(self, win):
+        """The connection window was closed: only the connection ends."""
+        threading.Thread(target=win.runner.end, daemon=True).start()
+        if win.status()[0] == 'refused' and hasattr(self, 'passwords'):
+            self.passwords.pop(win.remote['Name'].lower(), None)
+        if self.connection is win:
+            self.connection = None
+            self.show_connection()
+
+    def show_connection(self):
         from . import remote as RM
-        return self.remote_env([r for r in RM.read_remotes() if r.get('AutoPush')])
+        r = self.connected() if self.connection else None
+        self.auto_push_box.configure(state='normal' if r else 'disabled', text=f'Auto push to {RM.title(r)} when a run ends (asks first)' if r else
+                                     'Auto push to a server when a run ends (connect to it first: Your servers)')
+        if not r:
+            self.auto_push.set(False)
+        elif not getattr(self, 'push_for', None):
+            self.auto_push.set(bool(RM.get_remote(r['Name']).get('AutoPush')))
+        self.push_for = r and r['Name']
+        self.btn_remotes.configure(text='Connected to a server...' if r else 'Your servers (SFTP)...', fg=THEME['Gold'] if r else THEME['Text'])
+
+    def save_auto_push(self):
+        """Remembered with the server, for the next time this computer is connected to it."""
+        from . import remote as RM
+        r = self.connected()
+        if r:
+            RM.save_remote(dict(RM.get_remote(r['Name']), AutoPush=self.auto_push.get()))
+
+    def offer_push(self, code, systems):
+        """A run has ended: with auto push ticked, and still connected, pushes what it worked on; never without a yes."""
+        from tkinter import messagebox
+        from . import remote as RM
+        r = self.connected()
+        if not r or not self.auto_push.get():
+            return
+        mine = [s for s in systems if not r.get('Systems') or s in r['Systems']]
+        if not mine:
+            return
+        if not messagebox.askyesno('Auto push', ('The run is finished.' if code == 0 else 'The run finished with problems (see the log).') + f' Proceed with auto push to {RM.title(r)}?\n\n'
+                                   f"It sends the games that server doesn't have yet ({', '.join(mine) if len(mine) < 12 else str(len(mine)) + ' systems'}).", parent=self.root):
+            self.set_text(self.log, 'Auto push: not now.\n', append=True)
+            return
+        env = self.remote_env([r])
+        if env is not None:
+            self.start(['remote', 'push', r['Name'], '--only', ','.join(mine)] + self.target_arg(), f'Auto push to {RM.title(r)}', env)
 
     def on_remotes(self):
         from tkinter import messagebox
@@ -797,7 +865,7 @@ class App:
         w.title('Your servers (SFTP)')
         w.resizable(False, False)
         w.transient(self.root)
-        w.geometry(f'600x452+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+        w.geometry(f'600x484+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
         tk.Label(w, text='Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn\'t have yet; the ones it has '
                          'are listed as already on the server. Nothing there is overwritten; only Mirror... deletes (with a password). For your own copies only.', font=self.font, fg=THEME['Muted'],
                  bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=8, width=568, height=56)
@@ -1003,10 +1071,22 @@ class App:
                                    'It is checked against rclone\'s published checksums.', parent=w):
                 run(['remote', 'get-rclone'], 'Get rclone')
 
+        def connect():
+            r = picked()
+            if not r or not need_rclone():
+                return
+            if not RM.known_keys(r):
+                messagebox.showinfo('Connect', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+                return
+            if self.connect(r):
+                w.destroy()
         b = [('Add...', lambda: self.remote_form(w, None, refresh)), ('Edit...', lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked())),
              ('Remove', remove), ('Test', test), ('Plan push', lambda: push(True)), ('Push now', lambda: push(False))]
         for i, (t, cmd) in enumerate(b):
             self.button(w, t, 16 + i * 96, 210, 90, 26, 'primary' if t == 'Push now' else '', command=cmd)
+        b = self.button(w, 'Connect', 16, 274, 138, 26, 'primary', command=connect)
+        Tooltip(b, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
+                   'connected now, and a message board they all share. Close it to disconnect.')
         b = self.button(w, 'Missing games...', 16, 242, 138, 26, command=missing)
         Tooltip(b, "The games that server doesn't have: what your collection has and it lacks,\n"
                    'and, for a computer with these tools, what its own missing-games lists say.')
@@ -1016,20 +1096,20 @@ class App:
         b2 = self.button(w, 'Choose games...', 402, 242, 130, 26, command=choose)
         Tooltip(b2, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.')
         Tooltip(b, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there.')
-        tk.Label(w, text='Log in with an SSH key (recommended; pushes can then run after every run without asking). A password is asked '
+        tk.Label(w, text='Log in with an SSH key (recommended: no password to type). A password is asked '
                          'once while the window is open and never saved. The first test shows the server\'s key fingerprint to trust; '
-                         'later connections stop if it changes. Auto-push remotes are pushed at the end of every run.',
-                 font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=278, width=568, height=72)
-        self.button(w, 'Get rclone', 16, 408, 110, 28, command=get_rclone)
-        b = self.button(w, 'Mirror...', 134, 408, 90, 28, command=mirror)
+                         'later connections stop if it changes. Auto push, off unless you tick it (Steps tab, while connected), asks before it sends.',
+                 font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=310, width=568, height=72)
+        self.button(w, 'Get rclone', 16, 440, 110, 28, command=get_rclone)
+        b = self.button(w, 'Mirror...', 134, 440, 90, 28, command=mirror)
         Tooltip(b, 'Push, then delete there what your collection no longer has (asks first).\n'
                    'Never saved and never automatic: only when you press it, with your mirror password.')
-        b = self.button(w, 'Key help...', 370, 408, 100, 28, command=lambda: self.on_key_help(w))
+        b = self.button(w, 'Key help...', 370, 440, 100, 28, command=lambda: self.on_key_help(w))
         Tooltip(b, 'How to make an SSH key and add it to your server as an authorized key.')
-        b = self.button(w, 'Mirror password...', 232, 408, 130, 28, command=mirror_pw)
+        b = self.button(w, 'Mirror password...', 232, 440, 130, 28, command=mirror_pw)
         Tooltip(b, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')
-        self.button(w, 'Close', 494, 408, 90, 28, command=w.destroy)
+        self.button(w, 'Close', 494, 440, 90, 28, command=w.destroy)
         refresh()
         return w
 
@@ -1219,9 +1299,8 @@ class App:
         self.button(w, 'Browse...', 456, y + 26, 88, 26, command=lambda: key.set(filedialog.askopenfilename(parent=w, title='Your SSH private key') or key.get()))
         tk.Label(w, text='Systems (blank = all)', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 62, width=134)
         systems = self.entry(w, ','.join(r.get('Systems') or []), 150, y + 60, 394)
-        auto = self.check(w, 'Push after every run (auto-push)', 16, y + 94, r.get('AutoPush'), 260)
         tk.Label(w, text='A push never deletes or overwrites anything there (only Mirror... deletes, with a password).', font=self.font,
-                 fg=THEME['Muted'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 120, width=528)
+                 fg=THEME['Muted'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 96, width=528)
 
         def save():
             n = {k: v.get().strip() for k, v in fields.items()}
@@ -1252,7 +1331,7 @@ class App:
             if r['Name'] and r['Name'].lower() != n['Name'].lower():
                 RM.delete_remote(r['Name'])
             RM.save_remote({'Name': n['Name'], 'Nickname': nick, 'Host': n['Host'], 'Port': port, 'User': n['User'], 'Path': n['Path'], 'Key': k,
-                            'Agent': login.get() == 'agent', 'AutoPush': auto.get(), 'Systems': sy, 'ToolsHost': th.get()})
+                            'Agent': login.get() == 'agent', 'AutoPush': bool(r.get('AutoPush')), 'Systems': sy, 'ToolsHost': th.get()})
             w.destroy()
             done()
 
@@ -1285,6 +1364,17 @@ class App:
             self.host_win()
         if going:
             self.root.after(300, self.host_tick)
+
+    def host_board(self):
+        """The message board, seen from the computer that hosts it."""
+        from .boardwin import BoardWindow
+        b = getattr(self, 'board_win', None)
+        if b and b.alive():
+            b.w.deiconify()
+            b.w.lift()
+        else:
+            self.board_win = b = BoardWindow(self)
+        return b
 
     def on_host(self):
         from tkinter import messagebox, simpledialog
@@ -1433,8 +1523,10 @@ class App:
         self.button(w, 'Add device...', 470, 264, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
         self.button(w, 'Revoke', 470, 296, 114, 26, 'danger', command=revoke)
         go.configure(command=toggle)
+        b = self.button(w, 'Message board...', 352, 514, 134, 28, command=self.host_board)
+        Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.button(w, 'Close', 494, 514, 90, 28, command=w.destroy)
-        lab('Closing this box keeps hosting on. If Windows asks, let rclone use private networks.', 16, 520, 474)
+        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 512, 330, 34)
         w.bind('<Destroy>', closed)
         refresh_who()
         refresh()
@@ -2685,10 +2777,9 @@ class App:
         try:
             if not self.acq.get().strip():
                 raise ValueError('Choose your acquired-games folder first.')
-            env = self.auto_push_env()
-            if env is None:
-                return
-            self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check'], 'Add acquired games', env)
+            systems = self.selected_systems()
+            self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check', '--no-push'], 'Add acquired games')
+            self.after_run = lambda code: self.offer_push(code, systems)
         except ValueError as e:
             self.message(str(e), 'Add acquired games')
 
@@ -2759,10 +2850,9 @@ class App:
             return
         if ask and not self.update_check(for_run=True):
             return
-        env = self.auto_push_env()
-        if env is None:
-            return
-        self.start(args + ['--no-update-check'], 'Run', env)
+        systems = self.selected_systems()
+        self.start(args + ['--no-update-check', '--no-push'], 'Run')
+        self.after_run = lambda code: self.offer_push(code, systems)
 
     def on_stop(self):
         if self.runner:
@@ -2801,6 +2891,9 @@ class App:
             if not messagebox.askyesno('Close', 'Hosting is on. Stop it and close? Your devices are cut off.', parent=self.root):
                 return
             self.host.end()
+        if self.connection:
+            c, self.connection = self.connection, None
+            c.runner.end(3)
         if not self.no_save:
             self.save_settings()
         self.music.close()

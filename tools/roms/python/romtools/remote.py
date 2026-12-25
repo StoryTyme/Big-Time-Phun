@@ -4,7 +4,7 @@
                       an rclone already installed (on the PATH) is used as well
   remote add NAME     save a remote: --host, --user, --path (the folder there), and how to log in: --key FILE (an SSH
                       key, recommended), --agent (keys held by ssh-agent) or neither (a password, asked for each run or
-                      read from ROM_SFTP_PASSWORD; never saved). --auto-push: push to it after every update run.
+                      read from ROM_SFTP_PASSWORD; never saved). --auto-push: offer to push to it after every update run.
                       --only: just these systems. --nickname "Living room NAS": a name to show for it (commands take
                       either). Adding a remote that exists changes it.
   remote list         the saved remotes
@@ -661,7 +661,7 @@ def remote_path(r, sub=''):
 
 HINTS = [(r'unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password.'),
          (r'knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run romtools remote test NAME."),
-         (r'connection refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
+         (r'connection refused|actively refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
          (r'permission denied', 'The server would not let this user write there: check the folder and its permissions.')]
 
 
@@ -1121,7 +1121,9 @@ def test(r, accept=None):
 def add_parser(sub):
     p = sub.add_parser('remote', help='Your own collection on your own server or handheld, over SFTP: save remotes, push to them.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing', 'games', 'pull'])
+    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing', 'games', 'pull', 'connect', 'message'])
+    p.add_argument('--text', help='message: what to say on the board of a ROM tools host.')
+    p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
     p.add_argument('--nickname', help='add: a name to show for it, such as "Living room NAS" ("" for none).')
     p.add_argument('--host', help='add: the server or handheld (a name or address).')
@@ -1132,8 +1134,8 @@ def add_parser(sub):
     p.add_argument('--key', help='add: log in with this SSH private key file (recommended); send-key: the key to send.')
     p.add_argument('--agent', action='store_true', help='add: log in with the keys ssh-agent holds.')
     p.add_argument('--password', action='store_true', help='add: log in with a password (asked for each run, or ROM_SFTP_PASSWORD; never saved).')
-    p.add_argument('--auto-push', action='store_true', help='add: push to it at the end of every update run.')
-    p.add_argument('--no-auto-push', action='store_true', help='add: stop pushing to it after update runs.')
+    p.add_argument('--auto-push', action='store_true', help='add: offer to push to it at the end of every update run (it asks first).')
+    p.add_argument('--no-auto-push', action='store_true', help='add: stop offering that.')
     p.add_argument('--only', action='append', default=[], help='add: just these systems (saved); push, pull, games, missing: just these, this time.')
     p.add_argument('--trust', action='store_true', help="test, pair: trust the server's key without asking (check its fingerprint first).")
     p.add_argument('--mirror', action='store_true', help='push: afterwards also delete there what the collection no longer has (in the '
@@ -1216,6 +1218,9 @@ def run(a):
         return send_key(r, a.key)
     if a.action == 'pair':
         return pair(r, True if a.trust else None)
+    if a.action in ('connect', 'message'):
+        from . import board as B
+        return B.connect(r, a.stdin_guard) if a.action == 'connect' else B.message(r, a.text)
     if a.action == 'missing':
         return missing_there(r, _systems(a.only))
     if a.action in ('games', 'pull'):
