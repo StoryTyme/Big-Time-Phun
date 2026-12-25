@@ -7,11 +7,11 @@ import traceback
 
 from . import common as C
 from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
-               hacks, import_links, remote, remove_collection, runlog, sort_sources, top_games, update)
+               hacks, host, import_links, remote, remove_collection, runlog, sort_sources, top_games, update)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            export_roms, remote, top_games, remove_collection, dat_seed, gui]
+            export_roms, remote, host, top_games, remove_collection, dat_seed, gui]
 
 
 def build_parser():

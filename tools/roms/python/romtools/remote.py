@@ -54,7 +54,7 @@ BIN_DIR = os.path.join(C.USER_DIR, 'bin')
 MIRROR_PW_FILE = os.path.join(C.USER_DIR, 'mirror-password.json')
 PW_ITERATIONS = 200000
 RCLONE_SITE = 'https://downloads.rclone.org/'
-REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems']
+REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost']
 
 
 # ------------------------------------------------------------------ rclone
@@ -173,6 +173,8 @@ def login_kind(r):
 
 def describe(r):
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
+    if r.get('ToolsHost'):
+        return (f"{r['Name']}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
     return (f"{r['Name']}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
 
@@ -271,6 +273,8 @@ def _key_line(key, r):
 def send_key(r, key=None):
     """Adds your public key to the authorized_keys of a remote you log into with a password, then moves the remote to
     the key and tests it. The server account is the one you already log into, so no other approval is needed."""
+    if r.get('ToolsHost'):
+        raise SystemExit("A ROM tools host lets keys in on its own side. There: romtools host add-key NAME KEY (this computer's .pub file).")
     rclone = need_rclone()
     key = os.path.abspath(os.path.expanduser(key)) if key else key_file()
     line, blob = _key_line(key, r)
@@ -313,7 +317,7 @@ def send_key(r, key=None):
     keyed = dict(r, Key=key, Agent=False)
     say('  Logging in with the key...')
     env2 = rclone_env(keyed, rclone)
-    t = subprocess.run([rclone, 'lsf', remote_path(keyed), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env2, capture_output=True, text=True, errors='replace')
+    t = subprocess.run([rclone, 'lsf', remote_path(keyed), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env2, capture_output=True, text=True, encoding='utf-8', errors='replace')
     text = (t.stderr or '').lower()
     if t.returncode and not ('directory not found' in text or 'file does not exist' in text):
         warn(f"The key was added, but logging in with it failed ({_last_error(t.stderr)}), so {r['Name']} stays on "
@@ -529,6 +533,11 @@ def _password(r):
     return pw
 
 
+def as_sender(env):
+    """The same login to a ROM tools host, for sending: its 'collection' login only reads, 'send' reaches this device's arrivals."""
+    return dict(env, RCLONE_SFTP_USER='send')
+
+
 def rclone_env(r, rclone):
     """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file."""
     env = {k: v for k, v in os.environ.items() if not k.startswith('RCLONE_')}
@@ -565,7 +574,7 @@ NO_CONFIG = ['--config', '']   # in memory only: never the user's own rclone set
 def run_rclone(rclone, args, env):
     """Runs rclone, its messages shown as they come; returns (exit code, a hint for a known failure)."""
     tail = []
-    p = subprocess.Popen([rclone] + args + NO_CONFIG, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    p = subprocess.Popen([rclone] + args + NO_CONFIG, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
     for line in p.stdout:
         line = re.sub(r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (NOTICE|INFO) *: +', '', line.rstrip())
         if 'directory modification time' in line:
@@ -641,7 +650,10 @@ def push(r, systems=None, plan=False, mirror=False):
     if not trust(r, accept=False):   # stops if the server's key has changed
         return 1
     env = rclone_env(r, rclone)
-    send, totals, failed, extra = [], [0, 0], [], []
+    sender = as_sender(env) if r.get('ToolsHost') else env
+    if mirror and r.get('ToolsHost'):
+        raise SystemExit('Mirror does not work with a ROM tools host yet: remove the games on the host itself.')
+    send, totals, failed, extra, waiting = [], [0, 0], [], [], 0
     for sysname, d in folders:
         name = os.path.basename(d)
         have = server_files(rclone, r, name, env)
@@ -649,11 +661,17 @@ def push(r, systems=None, plan=False, mirror=False):
             failed.append(sysname)
             continue
         mine = local_files(d)
-        new = sorted(p for p in mine if p not in have)
+        box = server_files(rclone, r, name, sender) if r.get('ToolsHost') else {}
+        if box is None:
+            failed.append(sysname)
+            continue
+        there = sum(1 for p in mine if p not in have and box.get(p) == mine[p])   # sent before; the host has yet to add them
+        waiting += there
+        new = sorted(p for p in mine if p not in have and box.get(p) != mine[p])
         got = sorted(p for p in mine if p in have)
         totals[0] += len(new)
         totals[1] += len(got)
-        say(f"  {sysname}: {len(new)} new, {len(got)} already on the server")
+        say(f"  {sysname}: {len(new)} new, {len(got)} already on the server" + (f', {there} waiting there to be added' if there else ''))
         for p in got[:SHOW_GOT]:
             differs = have[p] >= 0 and have[p] != mine[p]
             say(f"    Already on the server: {p}" + ('  (a different size there; left as it is)' if differs else ''))
@@ -666,11 +684,11 @@ def push(r, systems=None, plan=False, mirror=False):
             f.write('\n'.join(send) + '\n')
             listfile = f.name
         try:
-            # copy, never sync; --ignore-existing: a file the server got meanwhile is not overwritten either
-            args = ['copy', root, remote_path(r), '--files-from-raw', listfile, '--no-traverse', '--ignore-existing',
+            # copy, never sync (to a ROM tools host this is only the device's own arrivals folder); --ignore-existing: a file the server got meanwhile is not overwritten either
+            args = ['copy', root, remote_path(r), '--files-from-raw', listfile, '--no-traverse'] + ([] if r.get('ToolsHost') else ['--ignore-existing']) + [
                     '--transfers', '4', '--checkers', '8', '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE',
                     '--log-level', 'INFO'] + (['--dry-run'] if plan else [])
-            code, hint = run_rclone(rclone, args, env)
+            code, hint = run_rclone(rclone, args, sender)
         finally:
             os.remove(listfile)
         if code:
@@ -715,7 +733,7 @@ def push(r, systems=None, plan=False, mirror=False):
                 say(f'  Deleted {len(extra)} file(s) there.')
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
-    say(f"Push to {r['Name']} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server"
+    say(f"Push to {r['Name']} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
         + (' (plan only: nothing was sent).' if plan else '.'))
     return 1 if refused else 0
 
@@ -726,7 +744,7 @@ def test(r, accept=None):
     if not trust(r, accept):
         return 1
     env = rclone_env(r, rclone)
-    res = subprocess.run([rclone, 'lsf', remote_path(r), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env, capture_output=True, text=True, errors='replace')
+    res = subprocess.run([rclone, 'lsf', remote_path(r), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if res.returncode:
         text = (res.stderr or '').lower()
         if 'directory not found' in text or 'file does not exist' in text:
@@ -747,7 +765,8 @@ def add_parser(sub):
     p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'mirror-password'])
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
     p.add_argument('--host', help='add: the server or handheld (a name or address).')
-    p.add_argument('--port', type=int, help='add: its SSH port (default 22).')
+    p.add_argument('--port', type=int, help='add: its SSH port (default 22; 2022 for a ROM tools host).')
+    p.add_argument('--tools-host', action='store_true', help='add: the server is a computer hosting with these tools (romtools host start); no user or folder needed.')
     p.add_argument('--user', help='add: the user to log in as.')
     p.add_argument('--path', help='add: the folder there for the collection, e.g. /srv/roms or /mnt/SDCARD/Roms.')
     p.add_argument('--key', help='add: log in with this SSH private key file (recommended); send-key: the key to send.')
@@ -794,6 +813,10 @@ def run(a):
         for k, v in (('Host', a.host), ('Port', a.port), ('User', a.user), ('Path', a.path)):
             if v is not None:
                 r[k] = v
+        if a.tools_host:
+            r.update(ToolsHost=True, User='collection', Path='', Port=a.port or (old.get('Port') if old.get('ToolsHost') else None) or 2022)
+        elif a.user:
+            r['ToolsHost'] = False
         if a.key:
             r['Key'], r['Agent'] = os.path.abspath(os.path.expanduser(a.key)), False
         elif a.agent:

@@ -1,0 +1,112 @@
+"""Decides each login to your hosted collection: rclone serve sftp runs this file (--auth-proxy) with the login on its input,
+and serves what it answers. It stands alone (no imports from the tools), so a login takes a moment, not seconds.
+
+  collection   your collection, read only (nothing can be added, changed or deleted through it)
+  send         the device's own arrivals folder: new games wait there until this computer adds them
+
+A device's key (host add-key) works from anywhere; the home password only from your own network."""
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import sys
+import time
+
+HOME_NETS = [ipaddress.ip_network(n) for n in ('127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16',
+                                               '::1/128', 'fc00::/7', 'fe80::/10')]
+MAX_TRIES, TRY_MINUTES = 10, 10   # wrong passwords from one address before it is refused for a while
+STALE = 60                        # seconds without a sign of life from the host before every login is refused
+
+
+def is_home(ip, gateways=()):
+    """An address on your own network. Not the router's own: some routers put their address on what comes from the internet."""
+    try:
+        a = ipaddress.ip_address((ip or '').split('%')[0])
+    except ValueError:
+        return False
+    a = getattr(a, 'ipv4_mapped', None) or a
+    return str(a) not in gateways and any(a.version == n.version and a in n for n in HOME_NETS)
+
+
+def check_password(rec, pw):
+    if not rec or not pw:
+        return False
+    import base64
+    got = hashlib.pbkdf2_hmac('sha256', pw.encode('utf-8'), base64.b64decode(rec['Salt']), int(rec['Iterations']))
+    return hmac.compare_digest(got, base64.b64decode(rec['Hash']))
+
+
+def tries_file(d, ip):
+    return os.path.join(d, 'tries', re.sub(r'[^0-9a-zA-Z.]', '_', ip or 'unknown') + '.txt')
+
+
+def recent_tries(path):
+    try:
+        with open(path, encoding='ascii') as f:
+            return sum(1 for x in f.read().split() if float(x) > time.time() - TRY_MINUTES * 60)
+    except (OSError, ValueError):
+        return 0
+
+
+def decide(d, q):
+    """(the folder to serve as rclone's settings, None) or (None, why not)."""
+    run_file = os.path.join(d, 'run.json')
+    try:
+        if time.time() - os.path.getmtime(run_file) > STALE:
+            return None, 'the host is not running'
+        with open(run_file, encoding='utf-8-sig') as f:
+            run = json.load(f)
+        with open(os.path.join(d, 'settings.json'), encoding='utf-8-sig') as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return None, 'the host is not running'
+    user, ip = q.get('user') or '', q.get('client_ip') or ''
+    if user not in ('collection', 'send'):
+        return None, f'no login named {user[:40]!r}'
+    if q.get('public_key'):
+        dev = next((x for x in s.get('Devices') or [] if x.get('Key') == q['public_key']), None)
+        if not dev:
+            return None, 'an unknown key'
+        who = dev['Name']
+    else:
+        if not is_home(ip, run.get('Gateways') or ()):
+            return None, 'a password from outside your network (a key is needed there)'
+        tries = tries_file(d, ip)
+        if recent_tries(tries) >= MAX_TRIES:
+            return None, 'too many wrong passwords; try again later'
+        if not check_password(s.get('HomePassword'), q.get('pass')):
+            os.makedirs(os.path.dirname(tries), exist_ok=True)
+            with open(tries, 'a', encoding='ascii') as f:
+                f.write(f'{time.time():.0f}\n')
+            return None, 'a wrong password'
+        who = 'Home ' + ip
+    if user == 'collection':
+        # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
+        up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about')))
+        return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'all', 'search_policy': 'ff'}, who
+    box = os.path.join(run['Arrivals'], re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device')
+    os.makedirs(box, exist_ok=True)
+    return {'type': 'local', '_root': box}, who
+
+
+def main():
+    d = os.environ['ROM_HOST_STATE']
+    q = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+    answer, who = decide(d, q)
+    try:
+        with open(os.path.join(d, 'logins.txt'), 'a', encoding='utf-8') as f:
+            f.write(json.dumps({'Time': int(time.time()), 'Ip': q.get('client_ip') or '', 'User': (q.get('user') or '')[:40],
+                                'Ok': bool(answer), 'Who' if answer else 'Why': who}) + '\n')
+    except OSError:
+        pass
+    if not answer:
+        print(who, file=sys.stderr)
+        return 1
+    print(json.dumps(answer))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -170,9 +170,10 @@ def create_shortcut():
 
 class Runner:
     """One romtools command in a process of its own; its output lines arrive in a queue."""
-    def __init__(self, args, extra_env=None):
+    def __init__(self, args, extra_env=None, guard=False):
+        """guard: the command stops by itself when this window goes away, or when end() is called (host --stdin-guard)."""
         self.lines = queue.Queue()
-        kw = {}
+        kw = {'stdin': subprocess.PIPE} if guard else {}
         if C.IS_WINDOWS:
             kw['creationflags'] = 0x08000000   # no console window
         else:
@@ -190,6 +191,14 @@ class Runner:
     @property
     def running(self):
         return self.p.poll() is None
+
+    def end(self, wait=8):
+        """Lets a guarded command stop in its own time; ends it when it does not."""
+        try:
+            self.p.stdin.close()
+            self.p.wait(wait)
+        except (OSError, subprocess.TimeoutExpired):
+            self.kill()
 
     def kill(self):
         if not self.running:
@@ -246,6 +255,7 @@ class App:
         panel.place(x=pic_w, y=0, width=574, height=600)
         tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
         self.runner = None
+        self.host, self.host_log, self.host_win = None, [], None   # hosting: its process, what it said, its window's refresh
         self.busy = None
         self.no_save = False   # Reset window settings: closing doesn't save the old choices again
         self.progress = {}
@@ -681,7 +691,10 @@ class App:
         self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 54, 'Homebrew' in saved)
         self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 78, 'Art' in saved, 520)
         self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 102, 'Missing' in saved)
-        self.label(pg, 'Copy to a device afterwards', 8, 136, 300, bold=True)
+        self.label(pg, 'Copy to a device afterwards', 8, 136, 206, bold=True)
+        self.btn_host = self.button(pg, 'Host my collection...', 222, 132, 150, 22, command=self.on_host)
+        Tooltip(self.btn_host, 'This computer as the server: your other devices read the collection and send new games (SFTP).\n'
+                               'Off until you start it; it stops when this window closes. For your own devices only.')
         b = self.button(pg, 'Your servers (SFTP)...', 380, 132, 150, 22, command=self.on_remotes)
         Tooltip(b, 'Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),\n'
                    'by hand or after every run. For your own copies only.')
@@ -746,7 +759,7 @@ class App:
         self.passwords = getattr(self, 'passwords', {})
         key = r['Name'].lower()
         if key not in self.passwords:
-            pw = simpledialog.askstring('Password', f"Password for {r['User']}@{r['Host']} ({r['Name']}).\n"
+            pw = simpledialog.askstring('Password', (f"Home password of {r['Name']} ({r['Host']}).\n" if r.get('ToolsHost') else f"Password for {r['User']}@{r['Host']} ({r['Name']}).\n") +
                                         'Kept only while this window is open; never saved. An SSH key avoids this.', show='\u2022', parent=self.root)
             if not pw:
                 return None
@@ -830,7 +843,8 @@ class App:
                     return
                 fps = '\n'.join(f'{t}  {RM.fingerprint(b)}' for t, b in keys)
                 if not messagebox.askyesno('Trust this server?', f"{r['Host']} has not been seen before. Its key fingerprints:\n\n{fps}\n\n"
-                                           'Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). '
+                                           + ('Compare them with the one the host shows in its window (Host my collection). ' if r.get('ToolsHost') else
+                                              'Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). ') +
                                            'Trust it? Later connections stop if its key ever changes.', parent=w):
                     return
             else:
@@ -849,6 +863,9 @@ class App:
         def mirror():
             r = picked()
             if not r or not need_rclone():
+                return
+            if r.get('ToolsHost'):
+                messagebox.showinfo('Mirror', 'Mirror does not work with a ROM tools host yet: remove the games on the host itself.', parent=w)
                 return
             if not RM.known_keys(r):
                 messagebox.showinfo('Mirror', 'Test it first, to check the login and trust the server\'s key.', parent=w)
@@ -987,10 +1004,10 @@ class App:
             messagebox.showinfo('Copy public key', 'The public key is on the clipboard: paste it on the server (step 2).', parent=w)
 
         def send(btn):
-            rs = [r for r in RM.read_remotes() if not r.get('Key') and not r.get('Agent')]
+            rs = [r for r in RM.read_remotes() if not r.get('Key') and not r.get('Agent') and not r.get('ToolsHost')]
             if not rs:
                 messagebox.showinfo('Send my key', 'None of your remotes logs in with a password. Add the remote first (with its password), '
-                                    'press Test once, then send your key to it.', parent=w)
+                                    'press Test once, then send your key to it. (For a ROM tools host: copy your public key and add it there, under Host my collection.)', parent=w)
                 return
             menu = tk.Menu(w, tearoff=0, bg=THEME['Input'], fg=THEME['Text'])
             for r in rs:
@@ -1047,14 +1064,28 @@ class App:
         w.title('Edit remote' if r['Name'] else 'Add a remote')
         w.resizable(False, False)
         w.transient(parent)
-        w.geometry(f'560x400+{parent.winfo_rootx() + 20}+{parent.winfo_rooty() + 20}')
-        fields = {}
+        w.geometry(f'560x424+{parent.winfo_rootx() + 20}+{parent.winfo_rooty() + 20}')
+        fields, boxes = {}, {}
         for i, (k, label) in enumerate((('Name', 'Name'), ('Host', 'Server or handheld'), ('Port', 'SSH port'), ('User', 'User'),
                                         ('Path', 'Folder there'))):
             tk.Label(w, text=label, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=16 + i * 30, width=130)
             fields[k] = self.entry(w, str(r.get(k) or ''), 150, 14 + i * 30, 394)
+            boxes[k] = w.winfo_children()[-1]
         login = tk.StringVar(value='key' if r.get('Key') else 'agent' if r.get('Agent') else 'password')
-        y = 170
+        th = self.check(w, 'It is a ROM tools host (a computer with "Host my collection" on)', 146, 164, r.get('ToolsHost'), 400)
+
+        def kind(*_):   # a ROM tools host needs no user and no folder
+            on = th.get()
+            for k in ('User', 'Path'):
+                boxes[k].configure(state='disabled' if on else 'normal', disabledbackground=THEME['Surface'])
+            if fields['Port'].get().strip() in ('', '22', '2022'):
+                fields['Port'].set('2022' if on else '22')
+        if r.get('ToolsHost'):
+            fields['User'].set('')
+            for k in ('User', 'Path'):
+                boxes[k].configure(state='disabled', disabledbackground=THEME['Surface'])
+        th.trace_add('write', kind)
+        y = 194
         tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y, width=130)
         for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'SSH agent'), ('password', 'Password (asked, never saved)'))):
             tk.Radiobutton(w, text=t, variable=login, value=v, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], selectcolor=THEME['Input'],
@@ -1071,11 +1102,13 @@ class App:
 
         def save():
             n = {k: v.get().strip() for k, v in fields.items()}
+            if th.get():
+                n.update(User='collection', Path='')
             if not n['Name'] or not n['Host'] or not n['User']:
                 messagebox.showinfo('Remote', 'Name, server and user are needed.', parent=w)
                 return
             try:
-                port = int(n['Port'] or 22)
+                port = int(n['Port'] or (2022 if th.get() else 22))
             except ValueError:
                 messagebox.showinfo('Remote', 'The port is a number (usually 22).', parent=w)
                 return
@@ -1091,12 +1124,204 @@ class App:
             if r['Name'] and r['Name'].lower() != n['Name'].lower():
                 RM.delete_remote(r['Name'])
             RM.save_remote({'Name': n['Name'], 'Host': n['Host'], 'Port': port, 'User': n['User'], 'Path': n['Path'], 'Key': k,
-                            'Agent': login.get() == 'agent', 'AutoPush': auto.get(), 'Systems': sy})
+                            'Agent': login.get() == 'agent', 'AutoPush': auto.get(), 'Systems': sy, 'ToolsHost': th.get()})
             w.destroy()
             done()
 
-        self.button(w, 'Save', 358, 356, 90, 28, 'primary', command=save)
-        self.button(w, 'Cancel', 454, 356, 90, 28, command=w.destroy)
+        self.button(w, 'Save', 358, 380, 90, 28, 'primary', command=save)
+        self.button(w, 'Cancel', 454, 380, 90, 28, command=w.destroy)
+        return w
+
+    # ------------------------------------------------------------------ hosting (this computer as the server)
+    def host_on(self):
+        return bool(self.host and self.host.running)
+
+    def host_start(self, port):
+        self.save_settings()
+        self.sync_env()
+        self.host_log = []
+        self.host = Runner(['host', 'start', '--stdin-guard', '--port', str(port), '--target', self.target.get().strip()], guard=True)
+        self.host_tick()
+
+    def host_tick(self):
+        """Collects what the host says, whether its window is open or not."""
+        h, new = self.host, False
+        going = h.running   # looked at before the last lines are read, so none are missed
+        while not h.lines.empty():
+            self.host_log.append(h.lines.get_nowait())
+            new = True
+        del self.host_log[:-500]
+        self.btn_host.configure(text='Hosting is on...' if going else 'Host my collection...', fg=THEME['Gold'] if going else THEME['Text'])
+        if self.host_win and (new or not going):
+            self.host_win()
+        if going:
+            self.root.after(300, self.host_tick)
+
+    def on_host(self):
+        from tkinter import messagebox, simpledialog
+        from . import host as H
+        from . import remote as RM
+        tk, title = self.tk, 'Host my collection'
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title(title)
+        w.resizable(False, False)
+        w.transient(self.root)
+        w.geometry(f'600x520+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+
+        def lab(text, x, y, wd, h=20, color=None, bold=False):
+            l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
+            l.place(x=x, y=y, width=wd, height=h)
+            return l
+        lab('This computer becomes the server for your own devices: they read your collection and send new games, which wait in a folder '
+            'of their own. Nobody can change or delete a game here. It is off until you start it, and stops when the main window closes.', 16, 8, 568, 52)
+        state = lab('', 16, 66, 330, 20, bold=True)
+        lab('Port:', 356, 68, 34)
+        port = self.entry(w, str(H.read_settings()['Port']), 392, 65, 56)
+        port_box = w.winfo_children()[-1]
+        go = self.button(w, 'Start hosting', 460, 62, 124, 28, 'primary')
+        info = self.text(w, 16, 96, 568, 40)
+        pw_lbl = lab('', 16, 148, 330)
+        lab('Devices with a key (they can log in from anywhere)', 16, 178, 400, bold=True, color=THEME['Gold'])
+        lst = self.listbox(w, 16, 200, 446, 92)
+        lab('Who connected, and what arrived', 16, 302, 400, bold=True, color=THEME['Gold'])
+        act = self.text(w, 16, 324, 568, 148)
+        shown = {}
+
+        def settings():
+            try:
+                return H.read_settings()
+            except SystemExit as e:
+                messagebox.showerror(title, str(e), parent=w)
+                return {'Port': H.PORT, 'HomePassword': None, 'Devices': []}
+
+        def refresh_who():
+            s = settings()
+            pw_lbl.configure(text='Home password: ' + ('set (works on your own network only)' if s['HomePassword'] else 'not set'))
+            lst.delete(0, 'end')
+            for d in s['Devices']:
+                lst.insert('end', f"{d['Name']}   (added {d.get('Added', '')})")
+
+        def refresh():
+            on = self.host_on()
+            up = on and any(l.startswith('Hosting ') for l in self.host_log)
+            state.configure(text='Hosting is on' if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Gold'] if on else THEME['Muted'])
+            go.configure(text='Stop hosting' if on else 'Start hosting')
+            port_box.configure(state='disabled' if on else 'normal', disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
+            top = [l.strip() for l in self.host_log if l.startswith(('  Address: ', '  Fingerprint: '))] if on else []
+            rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
+            for box, lines in ((info, top or ['The address and key fingerprint for your devices show here once it is on.']), (act, rest)):
+                if shown.get(box) != lines:
+                    shown[box] = lines
+                    self.set_text(box, '\n'.join(lines))
+                    box.see('end')
+
+        def toggle():
+            if self.host_on():
+                self.host.end()
+                self.host_tick()
+                return
+            t = self.target.get().strip()
+            if not t or not os.path.isdir(t):
+                messagebox.showinfo(title, 'Choose your target folder first (Collection tab): that is what gets hosted.', parent=w)
+                return
+            if not RM.rclone_exe():
+                messagebox.showinfo(title, 'rclone is needed first: press Get rclone under Your servers (SFTP).', parent=w)
+                return
+            s = settings()
+            if not s['HomePassword'] and not s['Devices']:
+                messagebox.showinfo(title, 'Nobody could log in yet: set a home password, or add a device with its key.', parent=w)
+                return
+            try:
+                n = int(port.get().strip())
+                if not 1 <= n <= 65535:
+                    raise ValueError
+            except ValueError:
+                messagebox.showinfo(title, 'The port is a number from 1 to 65535.', parent=w)
+                return
+            self.host_start(n)
+            refresh()
+
+        def password():
+            had = settings()['HomePassword']
+            new = simpledialog.askstring('Home password', 'New home password (at least 8 characters). Devices on your own network can log in with it; '
+                                         'only a salted hash is kept:', show='\u2022', parent=w)
+            if not new:
+                return
+            if simpledialog.askstring('Home password', 'Once more:', show='\u2022', parent=w) != new:
+                messagebox.showerror('Home password', 'The two did not match; nothing was changed.', parent=w)
+                return
+            try:
+                H.set_password(new)
+            except SystemExit as e:
+                messagebox.showerror('Home password', str(e), parent=w)
+                return
+            refresh_who()
+            messagebox.showinfo('Home password', 'Home password ' + ('changed.' if had else 'set.'), parent=w)
+
+        def no_password():
+            if settings()['HomePassword'] and messagebox.askyesno('Home password', 'Turn the home password off? Only devices with a key can log in then.', parent=w):
+                H.remove_password()
+                refresh_who()
+
+        def revoke():
+            sel, ds = lst.curselection(), settings()['Devices']
+            if not sel or sel[0] >= len(ds):
+                messagebox.showinfo('Revoke', 'Pick a device in the list first.', parent=w)
+                return
+            n = ds[sel[0]]['Name']
+            if messagebox.askyesno('Revoke', f'Stop {n} from logging in with its key? Its open connection is closed at once.', parent=w):
+                try:
+                    H.revoke(n)
+                except SystemExit as e:
+                    messagebox.showerror('Revoke', str(e), parent=w)
+                refresh_who()
+
+        def closed(e):
+            if e.widget is w:
+                self.host_win = None
+        self.button(w, 'Set password...', 352, 144, 110, 26, command=password)
+        self.button(w, 'Remove password', 470, 144, 114, 26, command=no_password)
+        self.button(w, 'Add device...', 470, 200, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
+        self.button(w, 'Revoke', 470, 232, 114, 26, 'danger', command=revoke)
+        go.configure(command=toggle)
+        self.button(w, 'Close', 494, 482, 90, 28, command=w.destroy)
+        lab('Closing this box keeps hosting on. If Windows asks about rclone, allow private networks.', 16, 488, 470)
+        w.bind('<Destroy>', closed)
+        refresh_who()
+        refresh()
+        self.host_win = refresh
+        return w
+
+    def host_device_form(self, parent, done):
+        """Let a device in with its public key."""
+        from tkinter import filedialog, messagebox
+        from . import host as H
+        tk = self.tk
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title('Add a device')
+        w.resizable(False, False)
+        w.transient(parent)
+        w.geometry(f'540x190+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 120}')
+        tk.Label(w, text='On the device: Your servers (SFTP), Key help..., Copy public key. Paste that line here, or pick its .pub file. '
+                         'Never a private key.', font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw',
+                 wraplength=508).place(x=16, y=10, width=508, height=36)
+        for i, t in enumerate(('Name', 'Public key')):
+            tk.Label(w, text=t, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=58 + i * 34, width=80)
+        name = self.entry(w, '', 100, 56, 424)
+        key = self.entry(w, '', 100, 90, 330)
+        self.button(w, 'Browse...', 436, 88, 88, 26, command=lambda: key.set(filedialog.askopenfilename(
+            parent=w, title="The device's public key (.pub)", filetypes=[('Public keys', '*.pub'), ('All files', '*')]) or key.get()))
+
+        def add():
+            try:
+                H.add_device(name.get(), key.get())
+            except SystemExit as e:
+                messagebox.showerror('Add a device', str(e), parent=w)
+                return
+            w.destroy()
+            done()
+        self.button(w, 'Add', 338, 146, 90, 28, 'primary', command=add)
+        self.button(w, 'Cancel', 434, 146, 90, 28, command=w.destroy)
         return w
 
     def on_reset_settings(self):
@@ -2342,6 +2567,10 @@ class App:
             if not messagebox.askyesno('Close', 'A run is still going. Stop it and close?', parent=self.root):
                 return
             self.runner.kill()
+        if self.host_on():
+            if not messagebox.askyesno('Close', 'Hosting is on. Stop it and close? Your devices are cut off.', parent=self.root):
+                return
+            self.host.end()
         if not self.no_save:
             self.save_settings()
         self.music.close()
@@ -2385,6 +2614,12 @@ class App:
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] == 'keyhelp':
             win = self.on_key_help(self.root)
+            win.lift()
+            win.attributes('-topmost', True)
+        elif len(parts) > 2 and parts[2] in ('host', 'hostdevice'):
+            win = self.on_host()
+            if parts[2] == 'hostdevice':
+                win = self.host_device_form(win, lambda: None)
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] in ('remotes', 'remoteform'):
