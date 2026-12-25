@@ -1485,8 +1485,8 @@ def left_out_now(out_dir, report):
 
     gone, swaps = [], {}
     for old in old_rows:
-        if not old.get('Action', '').startswith('kept') or not old.get('Output'):
-            continue
+        if not old.get('Action', '').startswith('kept') or not old.get('Output') or old['Action'] == 'kept (version)':
+            continue   # (another version, kept on purpose: see takein.py)
         rel = rel_out(old['Output'], out_dir)
         same_name = kept_rel.get(rel.lower())
         if (same_name and leaf(same_name['Source']).lower() == leaf(old['Source']).lower()) or not os.path.isfile(os.path.join(out_dir, rel)):

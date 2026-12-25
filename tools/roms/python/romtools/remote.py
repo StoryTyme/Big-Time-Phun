@@ -772,7 +772,7 @@ def _stem(p):
 
 def refusals(rclone, r, env, host, sysname, name, files, cache):
     """Which of these new games a ROM tools host would turn down, {path: why}: those of regions it hasn't ticked, and those
-    it has in another version or region. Told from both collections' reports, so nothing is sent for nothing."""
+    it has in another version or region (unless it takes those too). Told from both collections' reports, so nothing is sent for nothing."""
     from . import pull as PL
     from .update import folder
     files = [f for f in files if not f.startswith('Hacks/')]
@@ -784,16 +784,17 @@ def refusals(rclone, r, env, host, sysname, name, files, cache):
         if x.get('Output') and (x.get('Action') or '').startswith('kept'):
             info[re.split(r'[\\/]', x['Output'])[-1].lower()] = x
     parents = PL.parents_of(sysname)
-    theirs, titles = {}, {}
+    theirs, titles, same = {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         PL._reports(rclone, r, env, [name], tmp, quiet=True)
         got = os.path.join(tmp, 'got', name, PL.REPORT)
         for x in C.read_csv(got) if os.path.exists(got) else []:
-            if x.get('Action') in ('kept', 'kept (translation)') and x.get('Output'):
+            if x.get('Action') in ('kept', 'kept (translation)', 'kept (version)') and x.get('Output'):
                 game = x.get('NoIntro') or os.path.splitext(re.split(r'[\\/]', x['Output'])[-1])[0]
                 p = parents.get((x.get('NoIntro') or '').lower())
                 if p:
                     theirs[p] = game
+                    same.setdefault(p, set()).add(x['NoIntro'])
                 titles.setdefault(C.to_key(PL._title(game)), game)
     out = {}
     for f in files:
@@ -803,9 +804,29 @@ def refusals(rclone, r, env, host, sysname, name, files, cache):
         why = '' if '(Translated)' in f or not host.get('Regions') else C.region_left_out(re.split(r',\s*', x.get('Region') or ''), host['Regions'])
         p = parents.get((x.get('NoIntro') or '').lower())
         has = theirs.get(p) if p else titles.get(C.to_key(PL._title(os.path.splitext(f.split('/')[-1])[0])))
+        if host.get('OtherVersions'):
+            has = ''
+            if p and theirs.get(p) and (x.get('NoIntro') or '') in same.get(p, ()):
+                has = x['NoIntro']
         if why or has:
             out[f] = why or f'the collection already has {has}'
     return out
+
+
+def other_versions(rclone, r, env, sysname, name, files):
+    """Which of these files, there under the same names, are another version of the game than the one there (by both reports)."""
+    from . import pull as PL
+    from .update import folder
+    mine = os.path.join(folder(sysname), PL.REPORT)
+    if not files or sysname == 'ARCADE' or not os.path.exists(mine):
+        return set()
+    names = lambda path: {re.split(r'[\\/]', x['Output'])[-1].lower(): x.get('NoIntro') or '' for x in C.read_csv(path)
+                          if x.get('Output') and x.get('Action') in ('kept', 'kept (version)')}
+    with tempfile.TemporaryDirectory() as tmp:
+        PL._reports(rclone, r, env, [name], tmp, quiet=True)
+        got = os.path.join(tmp, 'got', name, PL.REPORT)
+        a, b = names(mine), names(got) if os.path.exists(got) else {}
+    return {f for f in files if a.get(f.lower()) and b.get(f.lower()) and a[f.lower()] != b[f.lower()]}
 
 
 def delete_on_host(rclone, r, env, files):
@@ -1016,7 +1037,13 @@ def push(r, systems=None, plan=False, mirror=False):
         there = sum(1 for p, (f, _) in fate.items() if f == 'waiting' or not f and box.get(p) == mine[p])   # sent before; the host has yet to add them
         waiting += there
         new = sorted(p for p, (f, _) in fate.items() if not f and box.get(p) != mine[p])
-        got = sorted([p for p in mine if p in have] + [p for p, (f, _) in fate.items() if f == 'there'])
+        clash = set()
+        if host.get('OtherVersions'):   # a host that keeps other versions too: the same name there can be another version
+            look = [p for p in mine if p in have and have[p] >= 0 and have[p] != mine[p] and 'Cover Art/' not in p and box.get(p) != mine[p]]
+            look = {p: (note.get(name + '/' + p) or {}) for p in look}
+            clash = other_versions(rclone, r, env, sysname, name, [p for p, x in look.items() if x.get('Size') != mine[p]]) if look else set()
+            new = sorted(new + list(clash))
+        got = sorted([p for p in mine if p in have and p not in clash] + [p for p, (f, _) in fate.items() if f == 'there'])
         turned = {p: why for p, (f, why) in fate.items() if f in ('rejected', 'left out')}
         if new and r.get('ToolsHost'):   # told before sending, where this computer can tell
             turned.update(refusals(rclone, r, env, host, sysname, name, [p for p in new if 'Cover Art/' not in p], tmp_have))

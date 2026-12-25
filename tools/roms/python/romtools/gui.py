@@ -1385,14 +1385,14 @@ class App:
         w.title(title)
         w.resizable(False, False)
         w.transient(self.root)
-        w.geometry(f'600x552+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+        w.geometry(f'600x640+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
 
         def lab(text, x, y, wd, h=20, color=None, bold=False):
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
-        lab('This computer becomes the server for your own devices. They read your collection; games they send are added when it is missing them and '
-            'their region is ticked here. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
+        lab('This computer becomes the server for your own devices. They read your collection; games they send are added when it is missing them, '
+            'as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
         state = lab('', 16, 66, 330, 20, bold=True)
         lab('Port:', 356, 68, 34)
         port = self.entry(w, str(H.read_settings()['Port']), 392, 65, 56)
@@ -1401,10 +1401,10 @@ class App:
         info = self.text(w, 16, 96, 568, 40)
         pw_lbl = lab('', 16, 148, 330)
         del_lbl = lab('', 16, 178, 334)
-        lab('Devices with a key (they can log in from anywhere)', 16, 210, 400, bold=True, color=THEME['Gold'])
-        lst = self.listbox(w, 16, 232, 446, 92)
-        lab('Who connected, and what arrived', 16, 336, 320, bold=True, color=THEME['Gold'])
-        act = self.text(w, 16, 360, 568, 144)
+        lab('Devices with a key (they can log in from anywhere)', 16, 298, 400, bold=True, color=THEME['Gold'])
+        lst = self.listbox(w, 16, 320, 446, 92)
+        lab('Who connected, and what arrived', 16, 424, 320, bold=True, color=THEME['Gold'])
+        act = self.text(w, 16, 448, 568, 144)
         shown = {}
 
         def settings():
@@ -1412,7 +1412,7 @@ class App:
                 return H.read_settings()
             except SystemExit as e:
                 messagebox.showerror(title, str(e), parent=w)
-                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'Devices': []}
+                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'Devices': [], 'Accept': {}}
 
         def refresh_who():
             s = settings()
@@ -1483,6 +1483,12 @@ class App:
                 H.remove_password(which)
                 refresh_who()
 
+        def accept(key, on):
+            try:
+                H.set_accept(**{key: on})   # (a running host follows by itself)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror(title, str(e), parent=w)
+
         def pair():
             if not self.host_on() or not H.is_running():
                 messagebox.showinfo(title, 'Start hosting first: the new device has to reach this computer.', parent=w)
@@ -1516,17 +1522,27 @@ class App:
         for y, which in ((144, 'HomePassword'), (174, 'DeletePassword')):
             self.button(w, 'Set password...', 352, y, 110, 26, command=lambda x=which: password(x))
             self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
-        self.button(w, 'Open arrivals', 352, 331, 110, 24, command=lambda: show_folder('arrivals'))
-        self.button(w, 'Open trash', 470, 331, 114, 24, command=lambda: show_folder('trash'))
-        b = self.button(w, 'Pair a device...', 470, 232, 114, 26, command=pair)
+        self.button(w, 'Open arrivals', 352, 419, 110, 24, command=lambda: show_folder('arrivals'))
+        self.button(w, 'Open trash', 470, 419, 114, 24, command=lambda: show_folder('trash'))
+        b = self.button(w, 'Pair a device...', 470, 320, 114, 26, command=pair)
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
-        self.button(w, 'Add device...', 470, 264, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
-        self.button(w, 'Revoke', 470, 296, 114, 26, 'danger', command=revoke)
+        self.button(w, 'Add device...', 470, 352, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
+        self.button(w, 'Revoke', 470, 384, 114, 26, 'danger', command=revoke)
+        lab('What to take from your devices', 16, 208, 400, bold=True, color=THEME['Gold'])
+        take = settings()['Accept']
+        # (the first two are shown as what is turned away: ticked is the usual)
+        for y, key, turned, text, tip in (
+                (228, 'AnyRegion', True, 'Only games of regions I ticked (Regions tab)', 'Games of other regions are rejected, and the device is told why.\nUntick to take games of any region.'),
+                (248, 'OtherVersions', True, 'Reject a game I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
+                (268, 'MyRules', False, 'Apply my other rules too (Rules tab: hacks, prototypes, genres...)', 'Unticked, your rules only shape this computer\'s own builds.')):
+            v = self.check(w, text, 16, y, take.get(key, False) != turned, 560)
+            v.trace_add('write', lambda *_, v=v, key=key, turned=turned: accept(key, bool(v.get()) != turned))
+            Tooltip(w.winfo_children()[-1], tip)
         go.configure(command=toggle)
-        b = self.button(w, 'Message board...', 352, 514, 134, 28, command=self.host_board)
+        b = self.button(w, 'Message board...', 352, 602, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
-        self.button(w, 'Close', 494, 514, 90, 28, command=w.destroy)
-        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 512, 330, 34)
+        self.button(w, 'Close', 494, 602, 90, 28, command=w.destroy)
+        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 600, 330, 34)
         w.bind('<Destroy>', closed)
         refresh_who()
         refresh()

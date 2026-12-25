@@ -2,16 +2,20 @@
 and by 'remote pull' for what this computer fetches; the twin of Add-Arrivals.ps1).
 
 The games are in a folder laid out like a collection: <folder>/<system folder>/<game>. A game is added only when the
-collection has no version of it, and then as in any build: identified, cleaned, named and put in its system's folder
+collection has no version of it (or, with --other-versions, not this very version), and then as in any build: identified, cleaned, named and put in its system's folder
 (the same code as adding acquired games). What happened to every file goes to a results file (JSON):
 
   Added     it is in the collection now, as As
   Have      the collection has that very game file already, as As
-  Rejected  the collection has the game in another version or region (As), or its region isn't one of those chosen (Why)
-  Left out  the rules, or the clean-up, leave it out (Why)
+  Rejected  the collection has the game in another version or region (As), its region isn't one of those chosen, or a rule
+            leaves it out (Why)
+  Left out  the clean-up leaves it out (Why)
   Waiting   it can't be added yet (Why)
 
-The files of those three are removed from the folder: the device that sent them still has its own. The rest stays where it is.
+With --other-versions a game the collection has in another version is kept beside it, under a name that tells them apart
+("kept (version)" in the reports; --delete-left-out leaves those alone).
+
+The files of the first three are removed from the folder: the device that sent them still has its own. The rest stays where it is.
 """
 
 import argparse
@@ -26,6 +30,8 @@ from . import common as C
 from .common import I, say, warn
 
 ART = 'cover art'
+# why a rule left a game out (common.board_reason, the pack rules, and the --drop switches), not the clean-up
+RULE = re.compile(r'\(-{1,2}drop|\((genre|title|tag): |^multi-pack|multicart', I)
 SIDE = re.compile(r'\.(m3u|txt|nfo|png|jpe?g|csv|json)$', I)
 
 
@@ -73,8 +79,10 @@ def _add_report_rows(sys_dir, rows, columns):
 
 
 class TakeIn:
-    def __init__(self, box, only_regions, steps, no_art):
+    def __init__(self, box, only_regions, steps, no_art, versions=False, rules=None):
         self.box, self.only_regions, self.steps, self.no_art = box, only_regions, steps, no_art
+        self.versions, self.rules = versions, rules   # rules: the run's arguments when they apply, else None
+        self.beside, self.genres = {}, None
         self.files = files_in(box)
         self.out = {}
 
@@ -92,6 +100,51 @@ class TakeIn:
         self.result(rel, what, as_, why)
         os.remove(p)
 
+    def reject(self, rel, why):
+        self.result(rel, 'Rejected', why=why)
+        os.remove(self.path(rel))
+
+    def rule(self, rel, arcade):
+        """The rule that leaves out an arcade set or a hack, or ''."""
+        if not self.rules:
+            return ''
+        if not arcade:
+            return 'hack (--drop-hacks)' if self.rules.drop_hacks else ''
+        if not C.O.drop_categories:
+            return ''
+        if self.genres is None:
+            from .clean_arcade import genre_list
+            self.genres = genre_list()
+        name = os.path.splitext(rel.split('/')[-1])[0]
+        return C.board_reason(self.genres, [name], name) or ''
+
+    def another_version(self, rel, row, name, sys_dir):
+        """Puts a version of a game the collection has beside the one there, under a name that tells them apart."""
+        from .clean_roms import COLUMNS, safe_name
+        leaf = rel.split('/')[-1]
+        base, ext = os.path.splitext(leaf)
+        m = re.search(r'\s*\(Disc \d+[^)]*\)', base, I)
+        disc = m.group(0) if m else ''
+        game = base.replace(disc, '') if disc else base
+        k = _game(rel)
+        if k not in self.beside:
+            taken = {_game(x) for x in os.listdir(sys_dir)}
+            region = row.get('Region') or ''
+            tags = [t for t in re.findall(r'\(([^)]+)\)', row.get('NoIntro') or '') if t != region]
+            tries = [game] + [f'{game} ({t})' for t in [region] + ([', '.join([x for x in [region] + tags if x])] if tags else []) if t and f'({t})' not in game]
+            tries += [f'{game} (Version {n})' for n in range(2, 100)]
+            self.beside[k] = safe_name(next(t for t in tries if safe_name(t).lower() not in taken)), []
+        new, files = self.beside[k]
+        dst = os.path.join(sys_dir, new + disc + ext.lower())
+        shutil.copyfile(self.path(rel), dst + '.part')
+        os.replace(dst + '.part', dst)
+        files.append(os.path.basename(dst))
+        r = {'Action': 'kept (version)', 'Reason': 'another version, from another device', 'Source': self.path(rel), 'Output': dst,
+             'NoIntro': row.get('NoIntro') or '', 'Region': row.get('Region') or ''}
+        _add_report_rows(sys_dir, [r], COLUMNS)
+        self.done(rel, 'Added', sys_dir, name + '/' + os.path.basename(dst))
+        return r
+
     # Arcade sets go by their set names, and hacks were made and named by these tools: put in place as they are
     def as_they_are(self, name, sys_dir, rels, arcade):
         from .clean_arcade import COLUMNS as ARCADE_COLUMNS
@@ -102,6 +155,10 @@ class TakeIn:
             dst = os.path.join(sys_dir, *inside)
             if os.path.exists(dst):
                 self.done(rel, 'Have', sys_dir, rel)
+                continue
+            why = self.rule(rel, arcade)
+            if why:
+                self.reject(rel, why)
                 continue
             if rel.lower().endswith('.zip'):
                 try:
@@ -194,24 +251,36 @@ class TakeIn:
                     self.result(f, 'Left out', why='not a game these tools know how to add')
                     continue
                 if row['Reason'].startswith('region not ticked'):
-                    self.result(f, 'Rejected', why=row['Reason'])
-                    os.remove(self.path(f))
+                    self.reject(f, row['Reason'])
                     continue
+                mine = row
                 if not row['Action'].startswith('kept'):
                     m = re.match(r'^(?:other version of|identical copy of|another copy of) (.+)$', row['Reason'])
                     if row['Action'] == 'failed' or not (m or row['Reason'].startswith('you have another version')):
-                        self.result(f, 'Waiting' if row['Action'] == 'failed' else 'Left out', why=row['Reason'])
+                        if self.rules and row['Action'] != 'failed' and RULE.search(row['Reason']):
+                            self.reject(f, row['Reason'])
+                        else:
+                            self.result(f, 'Waiting' if row['Action'] == 'failed' else 'Left out', why=row['Reason'])
                         continue
                     row = by_leaf.get(m.group(1).lower(), row) if m else row
                 # its own output, else the version of the game the collection has
                 title = C.to_key(re.sub(r'\s*\(.*$', '', os.path.splitext(os.path.basename(row.get('Output') or f))[0]))
                 own = [r for r in have if row.get('Output') and there(r).lower() == there(row).lower()]
                 same = own or [r for r in have if C.to_key(re.sub(r'\s*\(.*$', '', os.path.splitext(os.path.basename(r['Output']))[0])) == title]
+                if self.versions:   # (another version of it may go by a title of its own)
+                    same += [r for r in have if r not in same and (C.to_key(_game(there(r)).split(' (')[0]) == C.to_key(_game(f).split(' (')[0]) or r.get('NoIntro') and r.get('NoIntro') == mine.get('NoIntro'))]
                 exact = next((r for r in same if same_game_file(self.path(f), os.path.join(sys_dir, rel_out(r['Output'], sys_dir)))), None)
+                if self.versions and same and not exact:
+                    have.append(self.another_version(f, mine, name, sys_dir))
+                    continue
                 self.done(f, 'Have', sys_dir, there(exact or same[0]) if same else '', (same[0].get('NoIntro') or '') if same else '')
         settled = {_game(f) for f in real if self.out.get(f, {}).get('Result') in ('Added', 'Have', 'Rejected')}
         for f in games:
             if SIDE.search(f):
+                new, discs = self.beside.get(_game(f), ('', []))
+                if new and len(discs) > 1 and f.lower().endswith('.m3u'):
+                    with open(os.path.join(sys_dir, new + '.m3u'), 'w', encoding='utf-8', newline='') as m3u:
+                        m3u.write(''.join(x + os.linesep for x in sorted(discs)))
                 if _game(f) in settled or not real:
                     self.done(f, 'Have', sys_dir)
                 else:
@@ -259,6 +328,7 @@ def add_parser(sub):
     p.add_argument('--results', help='Where to write what happened to each file (JSON).')
     p.add_argument('--everything', action='store_true', help='Add every game the collection is missing: the rules given only go to its missing-games lists.')
     p.add_argument('--only-regions', action='store_true', help='Turn down games of regions that are not in the region order.')
+    p.add_argument('--other-versions', action='store_true', help='Keep a version of a game the collection has in another version or region too, beside it.')
     p.add_argument('--no-art', action='store_true', help='No cover art.')
     p.add_argument('--target', help='Where the collection is (default: your chosen target).')
     add_rules(p)
@@ -294,7 +364,8 @@ def run(a):
             before = len(self.failures)
             self.run(title, command, args)
             return len(self.failures) > before
-    t = TakeIn(box, a.only_regions, Quiet(plain if a.everything else rules, a.refresh_dats), a.no_art)
+    t = TakeIn(box, a.only_regions, Quiet(plain if a.everything else rules, a.refresh_dats), a.no_art,
+               a.other_versions, None if a.everything else a)
     names = {os.path.basename(folder(s)).lower(): s for s in ALL}
     present, added = [], []
     for n in dict.fromkeys(f.split('/')[0] for f in sorted(t.files) if '/' in f):

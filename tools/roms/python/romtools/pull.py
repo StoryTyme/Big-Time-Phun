@@ -86,7 +86,7 @@ class Here:
         from .update import folder
         self.sys, self.a, self.dir = sys_, a, folder(sys_)
         self.info = next((s for s in F.SYSTEMS if s['Name'] == sys_), None)
-        self.parent, self.by_key = {}, {}
+        self.parent, self.by_key, self.arcade = {}, {}, None
         for d in self.info['Dats'] if self.info else []:
             try:
                 for g in C.read_dat_games(d):
@@ -136,7 +136,13 @@ class Here:
                 return 'homebrew (--drop-homebrew)'
             if a.drop_prototypes and re.search(r'\((?:[^)]*\b)?(Proto(type)?|Beta|Demo|Sample)\b[^)]*\)', g['Game'] + g['Name'], I):
                 return 'prototype (--drop-prototypes)'
-        why = C.board_reason(self.genres, [g['Name']], title)
+        if self.sys == 'ARCADE':   # its genres go by the set's name
+            if C.O.drop_categories and self.arcade is None:
+                from .clean_arcade import genre_list
+                self.arcade = genre_list()
+            why = C.board_reason(self.arcade or self.genres, [os.path.splitext(g['Paths'][0].split('/')[-1])[0]], title)
+        else:
+            why = C.board_reason(self.genres, [g['Name']], title)
         if why:
             return why
         if C.O.drop_multipacks:

@@ -176,6 +176,25 @@ def read_catver(path):
     return out
 
 
+def rule_genres(catver):
+    """catver.ini's {set: genre} as common.board_reason reads genres."""
+    by_name = {}
+    for name, cat in catver.items():
+        ours = next((ours for pat, ours in _GENRES if re.search(pat, cat, I)), None)
+        if ours:
+            by_name[name] = ours
+    return {'ByName': by_name, 'ByKey': {}}
+
+
+def genre_list():
+    """rule_genres of the arcade genre list, downloaded when this computer has none."""
+    folder = os.path.join(C.O.dat_dir, 'arcade')
+    C.mkdir(folder)
+    path = os.path.join(folder, 'catver.ini')
+    _fetch(CATVER_URL, path, 'the arcade genres (catver.ini)')
+    return rule_genres(read_catver(path))
+
+
 # ------------------------------------------------------------------ what we have
 class Index:
     """Every file found in the sources, by (crc, size): where it is (container, member or None)."""
@@ -397,12 +416,7 @@ class Plan:
             for g in games.values():
                 if not g.bios:
                     groups.setdefault(find(f'{emu}:{g.name}'), []).append(g)
-        genres = {'ByName': {}, 'ByKey': {}}
-        for name, cat in catver.items():
-            for pat, ours in _GENRES:
-                if re.search(pat, cat, I):
-                    genres['ByName'][name] = ours
-                    break
+        genres = rule_genres(catver)
         self.bios_needed = {'FBNeo': {}, 'MAME': {}}
         self.samples_needed = set()
         for members in sorted(groups.values(), key=lambda m: min(g.name for g in m)):

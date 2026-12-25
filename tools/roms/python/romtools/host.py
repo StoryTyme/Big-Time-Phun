@@ -12,10 +12,16 @@
                       with --remove, nobody can. This computer checks it and moves the games to a trash folder next to the
                       collection, where they stay until you empty it. Without one, deletes are off
   host message --text "..."   leave a message on the board all your connected devices see (they: remote connect)
+  host accept         what is taken from devices, each on or off (shown when nothing is given; a running host follows at once):
+                      --any-region      also regions that are not in the region order (off: they are rejected)
+                      --other-versions  also a game the collection has in another version or region, kept beside it (off:
+                                        rejected)
+                      --my-rules        this computer's other rules (hacks, prototypes, genres...) apply too (off: only the
+                                        two above count)
   host start          start hosting, until you stop it (Ctrl+C). It is never started by itself
 
-Devices see the collection read only. What they send waits in an arrivals folder, one per device, next to the collection:
-nobody can change or overwrite a game on this computer, or delete one without the delete password. rclone does the serving (remote get-rclone).
+Devices see the collection read only. A game they send is added when the collection is missing it, as host accept says;
+what is rejected is told to the device, with the reason. Nobody can change or overwrite a game on this computer, or delete one without the delete password. rclone does the serving (remote get-rclone).
 For your own copies and your own devices only."""
 
 import argparse
@@ -61,6 +67,24 @@ def _write(path, data):
     os.replace(path + '.part', path)
 
 
+ACCEPT = {'AnyRegion': 'any region', 'OtherVersions': 'other versions of a game', 'MyRules': 'my other rules'}
+
+
+def accept_text(s, regions=None):
+    """What is taken from devices, in words."""
+    x = s['Accept']
+    return ', '.join([('games of any region' if x['AnyRegion'] else 'only regions ticked here' + (f" ({', '.join(regions)})" if regions else '')),
+                      'other versions of a game are kept too' if x['OtherVersions'] else 'one version of a game',
+                      'your other rules apply' if x['MyRules'] else 'your other rules do not count'])
+
+
+def set_accept(**new):
+    s = read_settings()
+    s['Accept'].update({k: bool(v) for k, v in new.items() if v is not None})
+    _write(SETTINGS, s)
+    return s
+
+
 def read_settings():
     try:
         with open(SETTINGS, encoding='utf-8-sig') as f:
@@ -69,7 +93,8 @@ def read_settings():
         s = {}
     except ValueError:
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
-    return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or []}
+    return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
+            'Accept': {k: bool((s.get('Accept') or {}).get(k)) for k in ACCEPT}}
 
 
 # ------------------------------------------------------------------ who may log in
@@ -289,6 +314,7 @@ def show():
     s = read_settings()
     say(f"Home password: {'set (your own network only)' if s['HomePassword'] else 'not set (romtools host password)'}")
     say(f"Delete password: {'set (deleted games go to the trash folder)' if s['DeletePassword'] else 'not set: no device can delete (romtools host delete-password)'}")
+    say(f'From devices: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
     for d in s['Devices']:
         say(f"  {d['Name']}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}")
@@ -358,7 +384,8 @@ def write_about(s, nonce):
     itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
     p = s['DeletePassword']
     _write(os.path.join(HOST_DIR, 'about', ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
-                                                    'Regions': C.O.region_order,
+                                                    'Regions': [] if s['Accept']['AnyRegion'] else C.O.region_order,
+                                                    'OtherVersions': s['Accept']['OtherVersions'],
                                                     'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})
 
 
@@ -474,6 +501,23 @@ class Arrivals:
         self.seen, self.looked, self.thread, self.proc, self.stopping = {}, 0, None, None, False
         self.quiet = float(os.environ.get('ROM_HOST_QUIET') or QUIET)
 
+    def accept(self, s):
+        """What is taken from now on. When that is not what it was, files rejected before may be sent again."""
+        self.how = s['Accept']
+        now = [self.how, C.O.region_order, self.switches if self.how['MyRules'] else []]
+        path = os.path.join(HOST_DIR, 'arrivals-rules.json')
+        try:
+            with open(path, encoding='utf-8') as f:
+                if json.load(f) == now:
+                    return
+        except (OSError, ValueError):
+            pass
+        for who in os.listdir(self.box) if os.path.isdir(self.box) else []:
+            n = self.note(who)
+            if n and not who.startswith('.'):
+                _write(os.path.join(self.box, who, NOTE), {k: x for k, x in n.items() if x.get('Result') not in ('Rejected', 'Left out')})
+        _write(path, now)
+
     def note(self, who):
         try:
             with open(os.path.join(self.box, who, NOTE), encoding='utf-8') as f:
@@ -535,7 +579,9 @@ class Arrivals:
         rows, tail = [], []
         if files:
             env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
-            self.proc = subprocess.Popen([sys.executable, '-m', 'romtools', 'take-in', '--box', side, '--results', results, '--everything', '--only-regions', '--target', self.root] + self.switches,
+            self.proc = subprocess.Popen([sys.executable, '-m', 'romtools', 'take-in', '--box', side, '--results', results, '--target', self.root] +
+                                         ([] if self.how['MyRules'] else ['--everything']) + ([] if self.how['AnyRegion'] else ['--only-regions']) +
+                                         (['--other-versions'] if self.how['OtherVersions'] else []) + self.switches,
                                          env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
                                          **({'creationflags': 0x08000000} if C.IS_WINDOWS else {}))
             for line in self.proc.stdout:
@@ -716,7 +762,8 @@ def start(port=None, stdin_guard=False, switches=()):
         if t.connect_ex(('127.0.0.1', port)) == 0:
             raise SystemExit(f'Port {port} is already in use: is a host running already? Otherwise pick another with --port.')
     if port != s['Port'] or not os.path.exists(SETTINGS):   # (the login check reads the settings, so they must be there)
-        _write(SETTINGS, dict(s, Port=port))
+        s = dict(s, Port=port)
+        _write(SETTINGS, s)
     key = server_key()
     arrivals = beside(root, 'arrivals')
     C.mkdir(arrivals)
@@ -725,6 +772,7 @@ def start(port=None, stdin_guard=False, switches=()):
     from .board import Board
     board = Board()
     adder = Arrivals(os.path.abspath(root), arrivals, list(switches))
+    adder.accept(s)
     pair_close()
     logins = Logins()
     home_gateways = gateways()
@@ -750,7 +798,7 @@ def start(port=None, stdin_guard=False, switches=()):
         say(f"  Home password: {'on, for your own network only' if s['HomePassword'] else 'not set'}. Devices with a key: {len(s['Devices'])}.")
         if not s['HomePassword'] and not s['Devices']:
             say('  Nobody can log in yet: pair a device, set a home password, or add a device with its key.')
-        say(f"  Games devices send are added when the collection is missing them ({', '.join(C.O.region_order)}); they arrive in {arrivals}")
+        say(f"  Games devices send are added when the collection is missing them: {accept_text(s, C.O.region_order)}. They arrive in {arrivals}")
         say('  Nobody can change your games. ' + (f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
         beat = time.time()
         while p.poll() is None and not ended.wait(0.5):
@@ -770,11 +818,16 @@ def start(port=None, stdin_guard=False, switches=()):
             except OSError:
                 now = stamp
             if now != stamp:
-                stamp = now
-                say('  Who may log in has changed: closing the open connections.')
-                _stop(p)
-                deletes.renew(read_settings())
-                p = _serve(rclone, port)
+                stamp, was, s = now, s, read_settings()
+                if s['Accept'] != was['Accept']:
+                    say(f'  From devices now: {accept_text(s, C.O.region_order)}.')
+                    adder.accept(s)
+                    write_about(s, deletes.nonce)
+                if dict(s, Accept=0) != dict(was, Accept=0):
+                    say('  Who may log in has changed: closing the open connections.')
+                    _stop(p)
+                    deletes.renew(s)
+                    p = _serve(rclone, port)
         if p.poll() is not None and not ended.is_set():
             warn(f"The host stopped by itself: {(p.errors or ['no reason given'])[-1]}")
             code = 1
@@ -797,7 +850,11 @@ def start(port=None, stdin_guard=False, switches=()):
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message', 'accept'])
+    for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
+                       ('other-versions', 'keep other versions of a game the collection has too'),
+                       ('my-rules', "apply this computer's other rules to what devices send")):
+        p.add_argument('--' + flag, choices=['on', 'off'], help=f'accept: {text}.')
     p.add_argument('--text', help='message: what to say.')
     p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
@@ -818,6 +875,10 @@ def run(a):
         return remove_password('DeletePassword') if a.remove else password_cmd('DeletePassword')
     if a.action == 'list':
         return show()
+    if a.action == 'accept':
+        new = {k: v and v == 'on' for k, v in (('AnyRegion', a.any_region), ('OtherVersions', a.other_versions), ('MyRules', a.my_rules))}
+        say(f'From devices: {accept_text(set_accept(**new) if any(v is not None for v in new.values()) else read_settings())}.')
+        return 0
     if a.action == 'message':
         from .board import host_message
         return host_message(a.text)
