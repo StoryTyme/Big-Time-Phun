@@ -3,6 +3,8 @@
 # with the login on its input, and serves what it answers. It stands alone (no RomDats.ps1), so a login takes a moment.
 #   collection   your collection, read only (nothing can be added, changed or deleted through it)
 #   send         the device's own arrivals folder: new games wait there until this computer adds them
+#   remove       the device's own requests folder: what it asks this computer to delete, checked against the delete password
+#                by the host itself (Host-Collection.ps1); this login can't delete anything either
 # A device's key works from anywhere; the home password only from your own network. The Python version (host_login.py) is its twin.
 param([switch]$Define)   # -Define: only the functions, for tests
 $ErrorActionPreference = 'Stop'
@@ -45,7 +47,7 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         $s = [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'settings.json')) | ConvertFrom-Json
     } catch { return & $no 'the host is not running' }
     $user = [string]$Q.user; $ip = [string]$Q.client_ip
-    if ($user -cne 'collection' -and $user -cne 'send') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
+    if ($user -cnotin 'collection', 'send', 'remove') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
     if ($Q.public_key) {
         $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
         if (-not $dev) { return & $no 'an unknown key' }
@@ -70,8 +72,9 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         $up = (@([string]$run.Collection, [IO.Path]::Combine($Dir, 'about')) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + ':ro"' }) -join ' '
         return @{ Who = $who; Answer = [ordered]@{ type = 'union'; _root = ''; upstreams = $up; create_policy = 'ff'; action_policy = 'all'; search_policy = 'ff' } }
     }
+    if ($user -ceq 'remove' -and -not $s.DeletePassword) { return & $no 'deletes are off here (no delete password is set)' }
     $name = ($who -replace '[^\w .()-]', '_').Trim(' ', '.'); if (-not $name) { $name = 'device' }
-    $box = [IO.Path]::Combine([string]$run.Arrivals, $name)
+    $box = [IO.Path]::Combine($(if ($user -ceq 'send') { [string]$run.Arrivals } else { [IO.Path]::Combine($Dir, 'requests') }), $name)
     $null = [IO.Directory]::CreateDirectory($box)
     @{ Who = $who; Answer = [ordered]@{ type = 'local'; _root = $box } }
 }

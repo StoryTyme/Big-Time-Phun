@@ -56,6 +56,12 @@ function Read-Secret ([string]$Prompt) {
     try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
 }
 
+# Proof of a host's delete password for one request: an HMAC with the password's salted hash, so the password is never sent
+function Get-DeleteProof ([byte[]]$Key, [string]$Nonce, [string]$Id, [string[]]$Files) {
+    $h = New-Object Security.Cryptography.HMACSHA256 (, $Key)
+    try { [Convert]::ToBase64String($h.ComputeHash($Utf8.GetBytes((@($Nonce, $Id) + $Files) -join "`n"))) } finally { $h.Dispose() }
+}
+
 function Get-Fingerprint ([string]$Blob) {
     $sha = [Security.Cryptography.SHA256]::Create()
     'SHA256:' + [Convert]::ToBase64String($sha.ComputeHash([Convert]::FromBase64String($Blob))).TrimEnd('=')

@@ -1126,6 +1126,16 @@ Compare it with the server's own (on the server:
 every connection checks it, and stops with a warning, sending nothing, if it
 ever changes.
 
+**A nickname.** Give a remote a **Nickname** ("Living room NAS") to see that in the
+window and the messages. Commands take the name or the nickname.
+
+**What a server doesn't have.** **Missing games...** asks the server what it has and
+shows what it lacks, with a search and filters for system, type and where the game
+can come from: **In your collection** (a push sends it), **Sent, waiting there** (a
+ROM tools host has yet to add it), **In your sets** or **Get a copy first**. A server
+that another copy of these tools fills also has missing-games lists of its own, and
+those are included; for any other, you see what your collection has and it lacks.
+
 **After every run.** Tick **Push after every run (auto-push)** on a remote,
 or run updates with `--push NAME` / `-Push NAME`. At the end of a run, the
 systems it worked on are pushed (step 7). `--no-push` / `-NoPush` skips it for
@@ -1168,7 +1178,7 @@ window closes. It needs rclone (**Get rclone** under **Your servers (SFTP)...**)
 If Windows asks whether rclone may use the network, allow private networks.
 
 **What devices can do.** They read the collection; they can't add to it, change
-it, overwrite it or delete from it. What they send goes to an arrivals folder of
+it or overwrite it, and can't delete from it without the delete password. What they send goes to an arrivals folder of
 their own next to the collection (`Curated ROMs arrivals\Laptop`) and waits there.
 
 **Who can log in.**
@@ -1180,17 +1190,26 @@ their own next to the collection (`Curated ROMs arrivals\Laptop`) and waits ther
   salted hash of it is kept, and ten wrong tries from an address block it for ten
   minutes. **Remove password** turns it off.
 
+**Deleting.** Off until you set a **delete password** on the host. A device that
+mirrors (**Mirror...**, or `push --mirror`) is then asked for it, wherever that device
+is. The host itself checks it: the password is never sent, only proof of it, and ten
+wrong tries block that device for ten minutes. It must differ from the home password.
+The host moves the games to a trash folder next to the collection
+(`Curated ROMs trash\<date> <device>`), where they stay until you delete them; to undo,
+move them back. A later run on the host can add a deleted game again if it is still
+in its sets.
+
 **On the other device.** Under **Your servers (SFTP)...**, add a remote with the
 host's address and tick **It is a ROM tools host** (the port becomes 2022; no user
 or folder is needed). Press **Test**, and compare the fingerprint with the one the
-host shows. Then **Push now** sends what the host doesn't have. Mirror doesn't work
-with a ROM tools host yet.
+host shows. Then **Push now** sends what the host doesn't have.
 
 **From outside your home**, your router has to forward the port to the host. Only
 devices with a key get in that way.
 
 ```powershell
 .\Host-Collection.ps1 Password
+.\Host-Collection.ps1 DeletePassword       # only if devices may delete
 .\Host-Collection.ps1 AddKey Laptop -Key D:\laptop.pub
 .\Host-Collection.ps1 Start                # until Ctrl+C
 .\Host-Collection.ps1 Revoke Laptop
@@ -1198,6 +1217,7 @@ devices with a key get in that way.
 ```
 ```sh
 py romtools.py host password
+py romtools.py host delete-password
 py romtools.py host add-key Laptop laptop.pub
 py romtools.py host start
 py romtools.py host revoke Laptop

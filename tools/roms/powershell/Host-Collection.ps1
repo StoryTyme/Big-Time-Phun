@@ -11,6 +11,11 @@
       Password    set the home password: devices on your own network can log
                   in with it (only a salted hash is kept). -Remove: no
                   password works any more, only the devices' keys
+      DeletePassword  set the delete password: a device that gives it (Push
+                  -Mirror) can have this computer delete games. This computer
+                  checks it and moves the games to a trash folder next to the
+                  collection, where they stay until you empty it. Without
+                  one, deletes are off. -Remove: turn it off again
       AddKey NAME -Key KEY   let a device in with its SSH key, from anywhere:
                   KEY is its public key line, or its .pub file
       List        the devices with a key, and whether a home password is set
@@ -20,14 +25,14 @@
                   started by itself
 
     Devices see the collection read only. What they send waits in an arrivals
-    folder, one per device, next to the collection: nobody can change,
-    overwrite or delete a game on this computer. rclone does the serving
-    (Sync-Remote.ps1 GetRclone). The settings are kept in the host folder in
+    folder, one per device, next to the collection: nobody can change or
+    overwrite a game on this computer, or delete one without the delete
+    password. rclone does the serving (Sync-Remote.ps1 GetRclone). The settings are kept in the host folder in
     your own folder, shared with the Python version.
     For your own copies and your own devices only.
 
 .PARAMETER Action
-    Start, Password, AddKey, List or Revoke.
+    Start, Password, DeletePassword, AddKey, List or Revoke.
 
 .PARAMETER Name
     The device (for AddKey and Revoke).
@@ -42,7 +47,7 @@
     Start: where the collection is (default: your chosen target).
 
 .PARAMETER Remove
-    Password: turn the home password off.
+    Password, DeletePassword: turn it off.
 
 .PARAMETER StdinGuard
     Start: used by the window; hosting stops when the window goes away.
@@ -60,7 +65,7 @@
     Host the collection until you press Ctrl+C.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'AddKey', 'List', 'Revoke')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'AddKey', 'List', 'Revoke')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [Parameter(Position = 2)][string]$Key,
     [int]$Port = 0, [string]$Target, [switch]$Remove, [switch]$StdinGuard
@@ -75,6 +80,8 @@ $RunFile = Join-Path $HostDir 'run.json'
 $ServerKey = Join-Path $HostDir 'server_ed25519'
 $LoginsFile = Join-Path $HostDir 'logins.txt'
 $DefaultPort = 2022
+$RequestsDir = Join-Path $HostDir 'requests'   # what devices ask to delete, a folder each
+$PwNames = @{ HomePassword = 'home password'; DeletePassword = 'delete password' }
 
 function Stop-WithError ([string]$Text) { Write-Host $Text -ForegroundColor Red; exit 1 }
 
@@ -90,24 +97,33 @@ function Read-HostSettings {
         try { $s = [IO.File]::ReadAllText($HostSettings) | ConvertFrom-Json } catch { Stop-WithError "$HostSettings could not be read; move it away to start over." }
     }
     [ordered]@{ Port = [int]$(if ($s.Port) { $s.Port } else { $DefaultPort }); HomePassword = $(if ($s.HomePassword) { $s.HomePassword } else { $null })
+        DeletePassword = $(if ($s.DeletePassword) { $s.DeletePassword } else { $null })
         Devices = [object[]]@($s.Devices | Where-Object { $_ }) }
 }
 
 # ------------------------------------------------------------------ who may log in
-function Set-HomePassword {
-    $new = $env:ROM_HOST_PASSWORD_NEW
+function Test-PwRecord ($Rec, [string]$Pw) { $Rec -and (Test-SameBytes (Get-Derived $Pw ([Convert]::FromBase64String($Rec.Salt)) ([int]$Rec.Iterations)) ([Convert]::FromBase64String($Rec.Hash))) }
+function Test-SameBytes ([byte[]]$A, [byte[]]$B) { if ($A.Length -ne $B.Length) { return $false }; $d = 0; for ($i = 0; $i -lt $A.Length; $i++) { $d = $d -bor ($A[$i] -bxor $B[$i]) }; $d -eq 0 }
+
+# Sets the home password, or the delete password. They must differ: whoever can log in could delete otherwise.
+function Set-HostPassword ([string]$Which) {
+    $label = $PwNames[$Which]
+    $var = $(if ($Which -eq 'HomePassword') { 'ROM_HOST_PASSWORD_NEW' } else { 'ROM_HOST_DELETE_PASSWORD_NEW' })
+    $new = [Environment]::GetEnvironmentVariable($var)
     if (-not $new) {
-        if (-not (Test-CanAsk)) { Stop-WithError 'Set the home password at a console (or give ROM_HOST_PASSWORD_NEW).' }
-        $new = Read-Secret '  New home password (at least 8 characters)'
+        if (-not (Test-CanAsk)) { Stop-WithError "Set the $label at a console (or give $var)." }
+        $new = Read-Secret "  New $label (at least 8 characters)"
         if ((Read-Secret '  Again') -cne $new) { Stop-WithError 'The two did not match; nothing was changed.' }
     }
-    if (-not $new -or $new.Length -lt 8) { Stop-WithError 'The home password needs at least 8 characters.' }
+    if (-not $new -or $new.Length -lt 8) { Stop-WithError "The $label needs at least 8 characters." }
+    $s = Read-HostSettings
+    if (Test-PwRecord $s[$(if ($Which -eq 'HomePassword') { 'DeletePassword' } else { 'HomePassword' })] $new) { Stop-WithError 'The home password and the delete password must be different.' }
     $salt = New-Object byte[] 16
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($salt); $rng.Dispose()
-    $s = Read-HostSettings
-    $s.HomePassword = [ordered]@{ Algorithm = 'PBKDF2-SHA256'; Iterations = $PwIterations; Salt = [Convert]::ToBase64String($salt); Hash = [Convert]::ToBase64String((Get-Derived $new $salt $PwIterations)) }
+    $s[$Which] = [ordered]@{ Algorithm = 'PBKDF2-SHA256'; Iterations = $PwIterations; Salt = [Convert]::ToBase64String($salt); Hash = [Convert]::ToBase64String((Get-Derived $new $salt $PwIterations)) }
     Write-Json $HostSettings $s
-    Write-Host "Home password set (only a salted hash is kept, in $HostSettings). It works on your own network only."
+    if ($Which -eq 'HomePassword') { Write-Host "Home password set (only a salted hash is kept, in $HostSettings). It works on your own network only." }
+    else { Write-Host "Delete password set (only a salted hash is kept, in $HostSettings). A device that gives it can have games moved to the trash here." }
 }
 
 # @(type, key) from a public key line or a .pub file
@@ -156,6 +172,7 @@ function Remove-HostDevice ([string]$N) {
 function Show-HostSettings {
     $s = Read-HostSettings
     Write-Host "Home password: $(if ($s.HomePassword) { 'set (your own network only)' } else { 'not set (.\Host-Collection.ps1 Password)' })"
+    Write-Host "Delete password: $(if ($s.DeletePassword) { 'set (deleted games go to the trash folder)' } else { 'not set: no device can delete (.\Host-Collection.ps1 DeletePassword)' })"
     Write-Host $(if ($s.Devices.Count) { 'Devices with a key:' } else { 'Devices with a key: none yet (.\Host-Collection.ps1 AddKey NAME -Key KEY)' })
     foreach ($d in $s.Devices) { Write-Host "  $($d.Name)  $(Get-Fingerprint $d.Key)  added $($d.Added)" }
 }
@@ -190,13 +207,102 @@ function Get-NetworkInfo {
         Gateways = @($gates | Select-Object -Unique | Where-Object { $_ -ne '0.0.0.0' }) }
 }
 
-# Next to the collection, on the same drive; inside it only when the collection is a whole drive
-function Get-ArrivalsFolder ([string]$Root) {
+# The arrivals or trash folder: next to the collection, on the same drive; inside it only when the collection is a whole drive
+function Get-Beside ([string]$Root, [string]$What) {
     $parent = [IO.Path]::GetDirectoryName($Root)
-    if (-not $parent) { Join-Path $Root '_arrivals' } else { Join-Path $parent ((Split-Path $Root -Leaf) + ' arrivals') }
+    if (-not $parent) { Join-Path $Root "_$What" } else { Join-Path $parent ((Split-Path $Root -Leaf) + " $What") }
 }
 
 function Test-PortBusy ([int]$P) { [bool]@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $P }).Count }
+
+# ------------------------------------------------------------------ deletes a device asks for
+# The note devices can read: this is a ROM tools host, and what a delete request must be signed with. The delete password
+# itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list.
+$script:nonce = ''; $script:requestsSeen = @{}
+function Write-About ($S) {
+    $b = New-Object byte[] 24; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $rng.Dispose()
+    $script:nonce = [Convert]::ToBase64String($b)
+    $p = $S.DeletePassword
+    Write-Json (Join-Path $HostDir 'about\_romtools-host.json') ([ordered]@{ Host = $env:COMPUTERNAME; Version = "$(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1)".Trim()
+        Nonce = $script:nonce; Delete = $(if ($p) { [ordered]@{ Salt = [string]$p.Salt; Iterations = [int]$p.Iterations } } else { $null }) })
+}
+
+# Moves one game of the collection to the trash; gives why not, or $null. Only a file in a system folder: never a list or
+# report of these tools, and never anything outside the collection.
+function Move-ToTrash ([string]$Root, [string]$Trash, [string]$Rel) {
+    $parts = @($Rel -split '/')
+    $bad = @($parts | Where-Object { $_ -in '', '.', '..' -or $_ -match '[\\:*?"<>|\x00-\x1f]' -or $_ -match '[ .]$' }).Count
+    if ($parts.Count -lt 2 -or $bad -or $parts[0].StartsWith('_') -or ($parts.Count -eq 2 -and $parts[1].StartsWith('_'))) { return 'not a game in a system folder' }
+    $src = [IO.Path]::Combine($Root, ($parts -join '\'))
+    if (-not [IO.File]::Exists($src)) { return 'not there' }
+    $at = $Root
+    foreach ($p in $parts) { $at = [IO.Path]::Combine($at, $p); if ((Get-Item -LiteralPath $at -Force).LinkType -in 'SymbolicLink', 'Junction') { return 'outside the collection' } }
+    $dst = [IO.Path]::Combine($Trash, ($parts -join '\'))
+    try { $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst)); [IO.File]::Move($src, $dst) }
+    catch { return $(if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }) }
+    $null
+}
+
+# @{ Files = the files to delete } or @{ Why = why not }
+function Test-DeleteRequest ([string]$Who, $Q, $S) {
+    if (-not $S.DeletePassword) { return @{ Why = 'deletes are off here (no delete password is set)' } }
+    $tries = [IO.Path]::Combine($HostDir, 'tries', (("delete-$Who" -replace '[^0-9a-zA-Z.]', '_') + '.txt'))
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $recent = 0
+    if ([IO.File]::Exists($tries)) { foreach ($x in ([IO.File]::ReadAllText($tries) -split '\s+')) { $n = 0L; if ([long]::TryParse($x, [ref]$n) -and $n -gt $now - 600) { $recent++ } } }
+    if ($recent -ge 10) { return @{ Why = 'too many wrong delete passwords; try again later' } }
+    $files = @($Q['Files'])
+    if (-not $files.Count -or @($files | Where-Object { $_ -isnot [string] }).Count -or $script:requestsSeen.ContainsKey($Q['Id'])) { return @{ Why = 'the request could not be read' } }
+    # not a wrong password: made for another start, or before a change of who may log in
+    if ([string]$Q['Nonce'] -cne $script:nonce) { return @{ Why = 'the host has started again since; try again' } }
+    $want = Get-DeleteProof ([Convert]::FromBase64String($S.DeletePassword.Hash)) $script:nonce $Q['Id'] $files
+    if (-not (Test-SameBytes ($Utf8.GetBytes($want)) ($Utf8.GetBytes([string]$Q['Proof'])))) {
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($tries)); [IO.File]::AppendAllText($tries, "$now`n")
+        return @{ Why = 'the delete password is not right' }
+    }
+    $script:requestsSeen[$Q['Id']] = $true
+    @{ Files = $files }
+}
+
+function Invoke-DeleteRequest ([string]$Root, [string]$TrashRoot, [string]$Who, [string]$Path, [string]$Id) {
+    $answer = [ordered]@{ Id = $Id; Ok = $false; Why = ''; Deleted = 0; Failed = @() }
+    $time = (Get-Date).ToString('HH:mm:ss')
+    $r = $null
+    try {
+        if ((New-Object IO.FileInfo $Path).Length -gt 50000000) { $r = @{ Why = 'the request is too long' } }
+        else {
+            Add-Type -AssemblyName System.Web.Extensions   # (ConvertFrom-Json stops at 2 MB)
+            $js = New-Object Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = [int]::MaxValue
+            $q = $js.DeserializeObject([IO.File]::ReadAllText($Path))
+            if ($q -isnot [Collections.IDictionary] -or $q['Id'] -cne $Id) { $r = @{ Why = 'the request could not be read' } } else { $r = Test-DeleteRequest $Who $q (Read-HostSettings) }
+        }
+    } catch { $r = @{ Why = 'the request could not be read' } }
+    if ($r.Files) {
+        $trash = Join-Path $TrashRoot ((Get-Date).ToString('yyyy-MM-dd HHmmss ') + $Who)
+        Write-Host "  $time  $Who asked to delete $($r.Files.Count) file(s), with the delete password:"
+        $failed = New-Object Collections.Generic.List[object]
+        foreach ($rel in $r.Files) {
+            $why = Move-ToTrash $Root $trash $rel
+            if ($why) { $failed.Add([ordered]@{ File = $rel; Why = $why }); Write-Host "    Not deleted ($why): $rel" }
+            else { $answer.Deleted++; Write-Host "    To the trash: $rel" }
+        }
+        $answer.Failed = [object[]]$failed.ToArray(); $answer.Ok = $true
+        if ($answer.Deleted) { Write-Host "    They stay in $trash until you delete them there." }
+    } else { $answer.Why = $r.Why; Write-Host "  $time  Refused $Who's delete: $($r.Why)" }
+    try { [IO.File]::Delete($Path) } catch { return }   # still being written, or held: looked at again
+    Write-Json ($Path.Substring(0, $Path.Length - 5) + '.answer.json') $answer
+}
+
+# Carries out the delete requests devices leave in their requests folder, once their proof of the delete password holds
+function Invoke-DeleteRequests ([string]$Root, [string]$TrashRoot) {
+    if (-not [IO.Directory]::Exists($RequestsDir)) { return }
+    foreach ($box in [IO.Directory]::GetDirectories($RequestsDir)) {
+        foreach ($f in @([IO.Directory]::GetFiles($box) | Sort-Object)) {
+            $n = [IO.Path]::GetFileName($f)
+            if ($n -like '*.answer.json') { if (([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($f)).TotalMinutes -gt 10) { [IO.File]::Delete($f) } }
+            elseif ($n -cmatch '^[0-9a-f]{32}\.json$') { Invoke-DeleteRequest $Root $TrashRoot ([IO.Path]::GetFileName($box)) $f $n.Substring(0, 32) }
+        }
+    }
+}
 
 # ------------------------------------------------------------------ hosting
 # Ties the server program to this one, so it ends too however this one ends (a job object that is never closed by hand)
@@ -227,7 +333,7 @@ function Start-Serving ([string]$Rclone, [int]$P) {
     # rclone splits --auth-proxy at every space, quotes or not, and folder names have spaces: so PowerShell is found on the
     # PATH, the login check in the current folder, and the host's folder is in the environment
     $psi = New-Object Diagnostics.ProcessStartInfo $Rclone
-    $psi.Arguments = "serve sftp --addr $($env:ROM_HOST_BIND):$P --key `"$ServerKey`" --auth-proxy `"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File HostLogin.ps1`" --dir-cache-time 15s --log-level INFO $NoConfig"
+    $psi.Arguments = "serve sftp --addr $($env:ROM_HOST_BIND):$P --key `"$ServerKey`" --auth-proxy `"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File HostLogin.ps1`" --dir-cache-time 2s --log-level INFO $NoConfig"
     $psi.WorkingDirectory = $PSScriptRoot
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true; $psi.RedirectStandardError = $true; $psi.StandardErrorEncoding = $Utf8
@@ -246,7 +352,7 @@ function Read-ServerLines ($Proc) {
     while ($script:serveLine -and $script:serveLine.IsCompleted) {
         $line = $script:serveLine.Result
         if ($null -eq $line) { $script:serveLine = $null; break }
-        if ($line -match 'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ') { Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  Received $($Matches[1])" }
+        if ($line -match 'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ') { if ($Matches[1] -cnotmatch '^[0-9a-f]{32}\.json$') { Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  Received $($Matches[1])" } }   # (a delete request is reported when it is carried out)
         elseif ($line -match 'CRITICAL|Fatal|failed to listen|bind:') { $script:serveErrors.Add(($line -replace '^\S+ \S+ ', '').Trim()) }
         $script:serveLine = $Proc.StandardError.ReadLineAsync()
     }
@@ -268,7 +374,7 @@ function Show-NewLogins {
     $script:loginsPos += $end + 1
     foreach ($line in ($Utf8.GetString($buf, 0, $end) -split "`n")) {
         try { $x = $line | ConvertFrom-Json } catch { continue }
-        $what = if ($x.Ok) { "$($x.Who) connected ($(if ($x.User -eq 'collection') { 'reading' } else { 'sending' }))$(if ($x.Who -notlike 'Home *') { " from $($x.Ip)" })" } else { "Refused $($x.Ip): $($x.Why)" }
+        $what = if ($x.Ok) { "$($x.Who) connected ($(if ($x.User -eq 'collection') { 'reading' } elseif ($x.User -eq 'send') { 'sending' } else { 'asking to delete' }))$(if ($x.Who -notlike 'Home *') { " from $($x.Ip)" })" } else { "Refused $($x.Ip): $($x.Why)" }
         if ([long]$x.Time - [long]$script:loginsSeen[$what] -ge 60) {
             $script:loginsSeen[$what] = [long]$x.Time
             Write-Host "  $([DateTimeOffset]::FromUnixTimeSeconds([long]$x.Time).ToLocalTime().ToString('HH:mm:ss'))  $what"
@@ -289,10 +395,11 @@ function Start-Hosting {
     if (Test-PortBusy $p) { Stop-WithError "Port $p is already in use: is a host running already? Otherwise pick another with -Port." }
     if ($p -ne $s.Port) { $s.Port = $p; Write-Json $HostSettings $s }
     $keyBlob = Get-ServerKey
-    $arrivals = Get-ArrivalsFolder $root
+    $arrivals = Get-Beside $root 'arrivals'; $trashRoot = Get-Beside $root 'trash'
     $null = [IO.Directory]::CreateDirectory($arrivals)
     $net = Get-NetworkInfo
-    Write-Json (Join-Path $HostDir 'about\_romtools-host.json') ([ordered]@{ Host = $env:COMPUTERNAME; Version = "$(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1)".Trim() })
+    if ([IO.Directory]::Exists($RequestsDir)) { [IO.Directory]::Delete($RequestsDir, $true) }
+    Write-About $s
     if ([IO.File]::Exists($LoginsFile)) { $script:loginsPos = (New-Object IO.FileInfo $LoginsFile).Length }
     Write-Json $RunFile ([ordered]@{ Collection = $root; Arrivals = $arrivals; Gateways = [string[]]$net.Gateways; Port = $p })
     $guard = $null
@@ -312,12 +419,14 @@ function Start-Hosting {
         Write-Host "  Fingerprint: $(Get-Fingerprint $keyBlob)"
         Write-Host "  Home password: $(if ($s.HomePassword) { 'on, for your own network only' } else { 'not set' }). Devices with a key: $($s.Devices.Count)."
         Write-Host "  What devices send waits in $arrivals"
-        Write-Host "  Nobody can change or delete your games.$(if (-not $StdinGuard) { ' Stop: Ctrl+C.' })"
+        Write-Host "  Nobody can change your games. $(if ($s.DeletePassword) { "Deletes need the delete password, and go to $trashRoot" } else { 'Nobody can delete them (no delete password is set).' })"
+        if (-not $StdinGuard) { Write-Host '  Stop: Ctrl+C.' }
         $beat = [DateTime]::UtcNow
         while (-not $proc.HasExited -and -not ($guard -and $guard.IsCompleted)) {
             Start-Sleep -Milliseconds 400
             Read-ServerLines $proc
             Show-NewLogins
+            Invoke-DeleteRequests $root $trashRoot
             if (([DateTime]::UtcNow - $beat).TotalSeconds -ge 10) { $beat = [DateTime]::UtcNow; try { [IO.File]::SetLastWriteTimeUtc($RunFile, $beat) } catch { $null = $_ } }
             if ([IO.File]::Exists($HostSettings)) {
                 $now = [IO.File]::GetLastWriteTimeUtc($HostSettings)
@@ -325,6 +434,7 @@ function Start-Hosting {
                     $stamp = $now
                     Write-Host '  Who may log in has changed: closing the open connections.'
                     Stop-Serving $proc
+                    Write-About (Read-HostSettings)
                     $proc = Start-Serving $rclone $p
                 }
             }
@@ -345,7 +455,12 @@ function Start-Hosting {
 switch ($Action) {
     'Password' {
         if ($Remove) { $s = Read-HostSettings; $s.HomePassword = $null; Write-Json $HostSettings $s; Write-Host 'Home password removed: only devices with a key can log in now.' }
-        else { Set-HomePassword }
+        else { Set-HostPassword 'HomePassword' }
+        exit 0
+    }
+    'DeletePassword' {
+        if ($Remove) { $s = Read-HostSettings; $s.DeletePassword = $null; Write-Json $HostSettings $s; Write-Host 'Delete password removed: no device can have games deleted here now.' }
+        else { Set-HostPassword 'DeletePassword' }
         exit 0
     }
     'List' { Show-HostSettings; exit 0 }

@@ -1052,6 +1052,11 @@ $ListModes = @{
         Filters = @('All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'); TypeHead = 'Type'; Info = 'File'
         None = 'No collection built in this target yet: run a build first.' }
 }
+$ListModes['server'] = @{ Title = 'Missing games of a server'; Head = "Games this server doesn't have"
+    Help = "Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a copy first' (from the server's own missing-games lists)."
+    Filters = @('All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack'); TypeHead = 'Type'; Info = 'No-Intro name or file'
+    None = 'Nothing is missing there: that server has every game in your collection.' }
+$AllSystems = 'All systems'
 $LaterChoices = @('Go to the device too', 'Stay off the device')
 $WhereFilters = @('Anywhere', $WhereSets, $WhereGet)
 # skip reasons an exception overrides: the kinds of game (not bad dumps, other versions, -Drop switches...)
@@ -1172,7 +1177,7 @@ function Save-ExportPicks ([string]$Folder, $Rows, [bool]$Later, [string]$Device
     Move-Item -LiteralPath "$path.part" -Destination $path -Force
 }
 function Get-ListLaterOn { return ($script:lw.Mode -eq 'export' -and [string]$script:lw.Later.SelectedItem -eq $LaterChoices[0]) }
-function Get-ListDirty { @(Get-ListChanges).Count + $(if ($script:lw.Mode -eq 'export' -and (Get-ListLaterOn) -ne $script:lw.LaterOrig) { 1 } else { 0 }) }
+function Get-ListDirty { if ($script:lw.Mode -eq 'server') { return 0 }; @(Get-ListChanges).Count + $(if ($script:lw.Mode -eq 'export' -and (Get-ListLaterOn) -ne $script:lw.LaterOrig) { 1 } else { 0 }) }
 
 # Adds titles to your exceptions file and takes others (exact lines, case ignored) out of it
 function Save-Exceptions ([string[]]$Add, [string[]]$Remove) {
@@ -1190,6 +1195,7 @@ function Save-Exceptions ([string[]]$Add, [string[]]$Remove) {
 
 function Update-ListStatus {
     $lw = $script:lw
+    if ($lw.Mode -eq 'server') { $lw.Status.Text = "Showing $($lw.View.Items.Count) of $($lw.Rows.Count)   |   $($lw.Mine) of them in your collection"; $lw.Status.ForeColor = $Theme.Muted; return }
     $ticked = @($lw.Rows | Where-Object { $_.Checked }).Count; $changed = Get-ListDirty
     $s = "Showing $($lw.View.Items.Count) of $($lw.Rows.Count)   |   $ticked ticked"
     if ($changed) { $s += "   |   $changed change$(if ($changed -ne 1) { 's' }) not saved" }
@@ -1200,6 +1206,12 @@ function Set-ListItemLook ($r) { $r.Item.ForeColor = if ($script:lw.Locked.Conta
 
 function Import-ListRows ([string]$Name) {
     $lw = $script:lw
+    if ($lw.Mode -eq 'server') {
+        $lw.Folder = $Name
+        $lw.Rows = @(if ($Name -eq $AllSystems) { $lw.AllRows } else { foreach ($r in $lw.AllRows) { if ($r.System -eq $Name) { $r } } })
+        $lw.Order = [Collections.Generic.List[object]]::new([object[]]$lw.Rows); $lw.SortCol = -1
+        Update-ListView; return
+    }
     $lw.Folder = Join-Path $lw.Target $Name
     $lw.Exceptions = @(Read-Exceptions)
     try {
@@ -1228,14 +1240,15 @@ function Update-ListView {
     $keep = if ($v.FocusedItem) { $v.FocusedItem.Tag } elseif ($v.SelectedItems.Count) { $v.SelectedItems[0].Tag } else { $null }
     $terms = @($lw.Search.Text.ToLowerInvariant().Split(' ', [StringSplitOptions]::RemoveEmptyEntries))
     $kind = [string]$lw.Kind.SelectedItem; $first = $lw.M.Filters[0]; $show = [string]$lw.Show.SelectedItem; $where = [string]$lw.Where.SelectedItem
-    $items = New-Object Collections.Generic.List[Windows.Forms.ListViewItem]
+    $items = New-Object Collections.Generic.List[Windows.Forms.ListViewItem]; $mine = 0; $isServer = $lw.Mode -eq 'server'
     foreach ($r in $lw.Order) {
         if ($kind -ne $first -and $r.Type -ne $kind) { continue }
-        if ($lw.Mode -eq 'missing' -and $where -ne $WhereFilters[0] -and $r.Where -ne $where) { continue }
+        if (($isServer -or $lw.Mode -eq 'missing') -and $where -ne $WhereFilters[0] -and $r.Where -ne $where) { continue }
         if (($show -eq 'Ticked only' -and -not $r.Checked) -or ($show -eq 'Not ticked' -and $r.Checked)) { continue }
         $ok = $true; foreach ($t in $terms) { if (-not $r.Hay.Contains($t)) { $ok = $false; break } }
-        if ($ok) { $items.Add($r.Item) }
+        if ($ok) { $items.Add($r.Item); if ($isServer -and $r.Where -eq 'In your collection') { $mine++ } }
     }
+    $lw.Mine = $mine
     $lw.Busy = $true
     $v.BeginUpdate(); $v.Items.Clear(); $v.Items.AddRange($items.ToArray()); $v.EndUpdate()
     $lw.Busy = $false
@@ -1289,17 +1302,29 @@ function Confirm-ListSave {
     return $true
 }
 
-function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch) {
+function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch, $Server, [string]$Note, $Owner) {
     $m = $ListModes[$Mode]
+    $isServer = $Mode -eq 'server'
     $target = $txtTarget.Text.Trim()
-    $folders = @(Get-ListSystems $target $Mode)
+    $allRows = New-Object Collections.Generic.List[object]
+    if ($isServer) {
+        $m = $m.Clone(); $m.Title = "Missing games of $(Get-RemoteTitle $Server)"; if ($Note) { $m.Help += " $($Note.Substring(0, 1).ToUpper() + $Note.Substring(1))" }
+        $names = New-Object Collections.Generic.HashSet[string]
+        foreach ($x in (Import-Csv -LiteralPath (Get-ServerMissingFile $Server) -Encoding UTF8)) {
+            [void]$names.Add($x.System)
+            $it = [Windows.Forms.ListViewItem]::new([string[]]@($x.Game, $x.System, $x.Region, $x.Type, $x.Where, $x.Name))
+            $row = [pscustomobject]@{ System = $x.System; Game = $x.Game; Region = $x.Region; Type = $x.Type; Where = $x.Where; Name = $x.Name; Checked = $false; Item = $it; Hay = "$($x.Game) $($x.System) $($x.Region) $($x.Type) $($x.Where) $($x.Name)".ToLowerInvariant() }
+            $it.Tag = $row; $it.ForeColor = $Theme.Text; $allRows.Add($row)
+        }
+        $folders = @(if ($names.Count) { $AllSystems; $names | Sort-Object })
+    } else { $folders = @(Get-ListSystems $target $Mode) }
     if (-not $folders.Count) { [void][Windows.Forms.MessageBox]::Show($m.None, $m.Title); return }
     $lf = New-Object Windows.Forms.Form
     $lwDevice = if ($Mode -eq 'export') { Get-DeviceProfileName } else { $null }   # a saved device has its own picks
     $lf.Text = $m.Title + $(if ($lwDevice) { " ($lwDevice)" } else { '' }); $lf.Font = $font; $lf.Icon = $form.Icon; $lf.ShowInTaskbar = $false
     $lf.StartPosition = 'CenterParent'; $lf.ClientSize = New-Object Drawing.Size(900, 620); $lf.MinimumSize = New-Object Drawing.Size(720, 440)
     $lf.BackColor = $Theme.Back; $lf.KeyPreview = $true
-    $script:lw = @{ Mode = $Mode; M = $m; Target = $target; Device = $lwDevice; Form = $lf; Rows = @(); Busy = $false; AddNow = $false; Switching = $false }
+    $script:lw = @{ Mode = $Mode; M = $m; Target = $target; Device = $lwDevice; Form = $lf; Rows = @(); Busy = $false; AddNow = $false; Switching = $false; AllRows = $allRows; Mine = 0 }
     $lw = $script:lw
 
     $head = New-Object Windows.Forms.Label; $head.Text = $m.Head; $head.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
@@ -1316,25 +1341,26 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $lw.Later = $cmbLater
     $l = New-Object Windows.Forms.Label; $l.Text = 'System'; $l.Location = New-Object Drawing.Point(12, ($y + 4)); $l.AutoSize = $true; $lf.Controls.Add($l)
     $cmbSys = New-Object Windows.Forms.ComboBox; $cmbSys.DropDownStyle = 'DropDownList'; $cmbSys.Location = New-Object Drawing.Point(62, $y); $cmbSys.Width = 150
-    [void]$cmbSys.Items.AddRange($folders); $lf.Controls.Add($cmbSys)
+    [void]$cmbSys.Items.AddRange($folders); $lf.Controls.Add($cmbSys); $cmbSys.MaxDropDownItems = 32
     $l = New-Object Windows.Forms.Label; $l.Text = 'Search'; $l.Location = New-Object Drawing.Point(228, ($y + 4)); $l.AutoSize = $true; $lf.Controls.Add($l)
     # (the missing list has one more filter, Where: the search box is narrower to make room)
-    $narrow = if ($Mode -eq 'missing') { 116 } else { 0 }
+    $narrow = if ($Mode -eq 'missing' -or $isServer) { 116 } else { 0 }
     $txtSearch = New-Object Windows.Forms.TextBox; $txtSearch.Location = New-Object Drawing.Point(276, $y); $txtSearch.Width = (240 - $narrow); $lf.Controls.Add($txtSearch)
     $btnClear = New-Object Windows.Forms.Button; $btnClear.Text = 'x'; $btnClear.Location = New-Object Drawing.Point((518 - $narrow), ($y - 1)); $btnClear.Size = New-Object Drawing.Size(24, 24); $lf.Controls.Add($btnClear)
     $cmbKind = New-Object Windows.Forms.ComboBox; $cmbKind.DropDownStyle = 'DropDownList'; $cmbKind.Location = New-Object Drawing.Point((556 - $narrow), $y); $cmbKind.Width = 110
     [void]$cmbKind.Items.AddRange($m.Filters); $cmbKind.SelectedIndex = 0; $lf.Controls.Add($cmbKind)
-    $cmbWhere = New-Object Windows.Forms.ComboBox; $cmbWhere.DropDownStyle = 'DropDownList'; $cmbWhere.Location = New-Object Drawing.Point(556, $y); $cmbWhere.Width = 110
-    [void]$cmbWhere.Items.AddRange($WhereFilters); $cmbWhere.SelectedIndex = 0
-    if ($Mode -eq 'missing') { $lf.Controls.Add($cmbWhere) }
+    $cmbWhere = New-Object Windows.Forms.ComboBox; $cmbWhere.DropDownStyle = 'DropDownList'; $cmbWhere.Location = New-Object Drawing.Point(556, $y); $cmbWhere.Width = $(if ($isServer) { 140 } else { 110 })
+    [void]$cmbWhere.Items.AddRange($(if ($isServer) { @($WhereFilters[0]) + @($allRows | ForEach-Object { $_.Where } | Select-Object -Unique | Sort-Object) } else { $WhereFilters })); $cmbWhere.SelectedIndex = 0
+    if ($Mode -eq 'missing' -or $isServer) { $lf.Controls.Add($cmbWhere) }
     $cmbShow = New-Object Windows.Forms.ComboBox; $cmbShow.DropDownStyle = 'DropDownList'; $cmbShow.Location = New-Object Drawing.Point(672, $y); $cmbShow.Width = 110
-    [void]$cmbShow.Items.AddRange(@('Ticked or not', 'Ticked only', 'Not ticked')); $cmbShow.SelectedIndex = 0; $lf.Controls.Add($cmbShow)
+    [void]$cmbShow.Items.AddRange(@('Ticked or not', 'Ticked only', 'Not ticked')); $cmbShow.SelectedIndex = 0; if (-not $isServer) { $lf.Controls.Add($cmbShow) }
 
     $v = New-Object Windows.Forms.ListView
-    $v.View = 'Details'; $v.CheckBoxes = $true; $v.FullRowSelect = $true; $v.HideSelection = $false; $v.BorderStyle = 'FixedSingle'
+    $v.View = 'Details'; $v.CheckBoxes = -not $isServer; $v.FullRowSelect = $true; $v.HideSelection = $false; $v.BorderStyle = 'FixedSingle'
     $v.Location = New-Object Drawing.Point(12, ($y + 34)); $v.Size = New-Object Drawing.Size(876, 432); $v.Anchor = 'Top, Bottom, Left, Right'
     $v.BackColor = $Theme.Input; $v.ForeColor = $Theme.Text
-    if ($Mode -eq 'missing') { [void]$v.Columns.Add('Game', 280); [void]$v.Columns.Add('Region', 120); [void]$v.Columns.Add('Type', 90); [void]$v.Columns.Add('Where', 120); [void]$v.Columns.Add($m.Info, 250) }
+    if ($isServer) { foreach ($c in @(@('Game', 250), @('System', 130), @('Region', 110), @('Type', 80), @('Where', 130), @($m.Info, 160))) { [void]$v.Columns.Add($c[0], $c[1]) } }
+    elseif ($Mode -eq 'missing') { [void]$v.Columns.Add('Game', 280); [void]$v.Columns.Add('Region', 120); [void]$v.Columns.Add('Type', 90); [void]$v.Columns.Add('Where', 120); [void]$v.Columns.Add($m.Info, 250) }
     else { [void]$v.Columns.Add('Game', 330); [void]$v.Columns.Add('Region', 130); [void]$v.Columns.Add($m.TypeHead, 100); [void]$v.Columns.Add($m.Info, 290) }
     $v.GetType().GetProperty('DoubleBuffered', [Reflection.BindingFlags]'NonPublic, Instance').SetValue($v, $true, $null)
     # dark column headers; rows are drawn as usual
@@ -1354,9 +1380,11 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $status = New-Object Windows.Forms.Label; $status.Location = New-Object Drawing.Point(12, $fy); $status.Size = New-Object Drawing.Size(500, 30); $status.TextAlign = 'MiddleLeft'
     $status.Anchor = 'Bottom, Left, Right'; $lf.Controls.Add($status)
     $mk = { param($Text, $X, $W) $b = New-Object Windows.Forms.Button; $b.Text = $Text; $b.Location = New-Object Drawing.Point($X, $fy); $b.Size = New-Object Drawing.Size($W, 30); $b.Anchor = 'Bottom, Right'; $lf.Controls.Add($b); $b }
+    if ($isServer) { $btnAgain = & $mk 'Fetch again' 708 100; $btnAgain.Add_Click({ $script:lwAgain = $true; $script:lw.Form.Close() }) }
     $btnTick = & $mk 'Tick shown' 520 100
     $btnUntick = & $mk 'Untick shown' 626 100
     $btnSave = & $mk 'Save' 732 76; $btnSave.Tag = 'primary'
+    if ($isServer) { foreach ($b in $btnTick, $btnUntick, $btnSave) { $lf.Controls.Remove($b) } }
     $btnClose = & $mk 'Close' 814 74
 
     $timer = New-Object Windows.Forms.Timer; $timer.Interval = 120
@@ -1391,9 +1419,9 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     })
     $v.Add_ColumnClick({
         $lw = $script:lw; $c = $_.Column
-        $field = $(if ($lw.Mode -eq 'missing') { @('Game', 'Region', 'Type', 'Where', 'Name') } else { @('Game', 'Region', 'Type', $(if ($lw.Mode -eq 'skipped') { 'Info' } else { 'Name' })) })[$c]
+        $field = $(if ($lw.Mode -eq 'server') { @('Game', 'System', 'Region', 'Type', 'Where', 'Name') } elseif ($lw.Mode -eq 'missing') { @('Game', 'Region', 'Type', 'Where', 'Name') } else { @('Game', 'Region', 'Type', $(if ($lw.Mode -eq 'skipped') { 'Info' } else { 'Name' })) })[$c]
         $desc = $lw.SortCol -eq $c -and -not $lw.SortDesc
-        $sorted = @($lw.Order | Sort-Object -Property @{ Expression = { ([string]$_.$field).ToUpperInvariant() }; Descending = $desc }, @{ Expression = { $_.Game.ToUpperInvariant() }; Descending = $false })
+        $sorted = @(if ($lw.Mode -eq 'server') { $lw.Order | Sort-Object -Property @{ Expression = $field; Descending = $desc }, @{ Expression = 'Game'; Descending = $false } } else { $lw.Order | Sort-Object -Property @{ Expression = { ([string]$_.$field).ToUpperInvariant() }; Descending = $desc }, @{ Expression = { $_.Game.ToUpperInvariant() }; Descending = $false } })
         $lw.Order = New-Object Collections.Generic.List[object]; foreach ($r in $sorted) { $lw.Order.Add($r) }
         $lw.SortCol = $c; $lw.SortDesc = $desc
         Update-ListView
@@ -1420,7 +1448,7 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
         $name = [string]$lw.Sys.SelectedItem
         if ($lw.Folder -and $name -eq (Split-Path $lw.Folder -Leaf)) { return }
         if ($lw.Folder -and -not (Confirm-ListSave)) { $lw.Switching = $true; $lw.Sys.SelectedItem = (Split-Path $lw.Folder -Leaf); $lw.Switching = $false; return }
-        $script:listSystem = $name
+        if ($lw.Mode -ne 'server') { $script:listSystem = $name }
         Import-ListRows $name
     })
     $lf.Add_KeyDown({
@@ -1430,7 +1458,7 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
     $lf.Add_FormClosing({ if (-not $script:lw.AddNow -and -not (Confirm-ListSave)) { $_.Cancel = $true } })
     $lf.Add_Shown({ $script:lw.Search.Focus() })
 
-    $cmbSys.SelectedItem = $(if ($folders -contains $script:listSystem) { $script:listSystem } else { $folders[0] })
+    $cmbSys.SelectedItem = $(if (-not $isServer -and $folders -contains $script:listSystem) { $script:listSystem } else { $folders[0] })
     & $fit
     if ($Snapshot) {
         $lf.Show(); $lf.TopMost = $true
@@ -1439,8 +1467,9 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch)
         $bmp = New-Object Drawing.Bitmap($lf.Width, $lf.Height); $lf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $lf.Width, $lf.Height))); $bmp.Save($Snapshot)
         $lw.AddNow = $true; $lf.Close(); $lf.Dispose(); return
     }
-    [void]$lf.ShowDialog($form)
+    [void]$lf.ShowDialog($(if ($Owner) { $Owner } else { $form }))
     $lf.Dispose()
+    if ($isServer) { return }
     Update-MissingProgress
     if ($lw.AddNow -and $btnAddAcq.Enabled) { $btnAddAcq.PerformClick() }
 }
@@ -2276,15 +2305,20 @@ function Write-RemoteList ($Remotes) {
     $list = @(foreach ($r in $Remotes) {
         [ordered]@{ Name = [string]$r.Name; Host = [string]$r.Host; Port = [int]$(if ($r.Port) { $r.Port } else { 22 }); User = [string]$r.User
             Key = [string]$r.Key; Agent = [bool]$r.Agent; Path = [string]$r.Path; AutoPush = [bool]$r.AutoPush; Systems = [string[]]@($r.Systems | Where-Object { $_ })
-            ToolsHost = [bool]$r.ToolsHost } })
+            ToolsHost = [bool]$r.ToolsHost; Nickname = [string]$r.Nickname } })
     [IO.File]::WriteAllText("$RemotesFile.part", (ConvertTo-Json -InputObject ([ordered]@{ Remotes = [object[]]$list }) -Depth 5), (New-Object Text.UTF8Encoding $false))
     Move-Item -LiteralPath "$RemotesFile.part" -Destination $RemotesFile -Force
 }
+# What a remote is called on screen: its nickname, or its name
+function Get-RemoteTitle ($R) { if ($R.Nickname) { [string]$R.Nickname } else { [string]$R.Name } }
+# The collection this window shows, said outright: a ROM_TARGET set elsewhere must never decide what a push or mirror works on
+function Get-TargetArg { $t = $txtTarget.Text.Trim(); if ($t) { '-Target'; $t } }
 function Get-RemoteLine ($R) {
+    $called = if ($R.Nickname) { "$($R.Nickname) ($($R.Name))" } else { $R.Name }
     $login = if ($R.Key) { "key $($R.Key)" } elseif ($R.Agent) { 'ssh-agent' } else { 'password' }
     $sys = if (@($R.Systems | Where-Object { $_ }).Count) { @($R.Systems) -join ', ' } else { 'all systems' }
-    if ($R.ToolsHost) { return "$($R.Name): ROM tools host $($R.Host):$(if ($R.Port) { $R.Port } else { 22 }) ($login; $sys$(if ($R.AutoPush) { '; auto-push' }))" }
-    "$($R.Name): $($R.User)@$($R.Host):$(if ($R.Port) { $R.Port } else { 22 }) $(if ($R.Path) { $R.Path } else { '.' }) ($login; $sys$(if ($R.AutoPush) { '; auto-push' }))"
+    if ($R.ToolsHost) { return "$($called): ROM tools host $($R.Host):$(if ($R.Port) { $R.Port } else { 22 }) ($login; $sys$(if ($R.AutoPush) { '; auto-push' }))" }
+    "$($called): $($R.User)@$($R.Host):$(if ($R.Port) { $R.Port } else { 22 }) $(if ($R.Path) { $R.Path } else { '.' }) ($login; $sys$(if ($R.AutoPush) { '; auto-push' }))"
 }
 function Get-RemoteToken ($R) { $p = if ($R.Port) { [int]$R.Port } else { 22 }; if ($p -eq 22) { $R.Host } else { "[$($R.Host)]:$p" } }
 function Test-RemoteKnown ($R) {
@@ -2320,7 +2354,7 @@ function Get-RemoteEnv ($Remotes) {
         if (-not $r -or $r.Key -or $r.Agent) { continue }
         $k = $r.Name.ToLower()
         if (-not $script:remotePasswords.ContainsKey($k)) {
-            $pw = Read-TextBox 'Password' "$(if ($r.ToolsHost) { "Home password of $($r.Name) ($($r.Host))" } else { "Password for $($r.User)@$($r.Host) ($($r.Name))" }). Kept only while this window is open; never saved. An SSH key avoids this." '' -Secret
+            $pw = Read-TextBox 'Password' "$(if ($r.ToolsHost) { "Home password of $(Get-RemoteTitle $r) ($($r.Host))" } else { "Password for $($r.User)@$($r.Host) ($(Get-RemoteTitle $r))" }). Kept only while this window is open; never saved. An SSH key avoids this." '' -Secret
             if (-not $pw) { return $null }
             $script:remotePasswords[$k] = $pw
         }
@@ -2373,8 +2407,8 @@ function Send-KeyTo ([string]$Name) {
         $null = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'MakeKey')
         if (-not (Test-Path -LiteralPath "$RomKeyFile.pub")) { [void][Windows.Forms.MessageBox]::Show('Could not make the key (is the OpenSSH Client installed?).', 'Make a key', 'OK', 'Error'); return }
     }
-    if (-not (Test-RemoteKnown $r)) { [void][Windows.Forms.MessageBox]::Show("Test $($r.Name) first, to check the login and trust the server's key.", 'Send my key'); return }
-    $msg = "Add your public key to $($r.User)@$($r.Host) ($($r.Name)), logging in with its password once more? It goes into ~/.ssh/authorized_keys there (the old file is kept), labelled with $($r.Name) and this computer's name; then $($r.Name) logs in with your key."
+    if (-not (Test-RemoteKnown $r)) { [void][Windows.Forms.MessageBox]::Show("Test $(Get-RemoteTitle $r) first, to check the login and trust the server's key.", 'Send my key'); return }
+    $msg = "Add your public key to $($r.User)@$($r.Host) ($(Get-RemoteTitle $r)), logging in with its password once more? It goes into ~/.ssh/authorized_keys there (the old file is kept), labelled with $($r.Name) and this computer's name; then $(Get-RemoteTitle $r) logs in with your key."
     if ([Windows.Forms.MessageBox]::Show($msg, 'Send my key', 'YesNo', 'Question') -ne 'Yes') { return }
     if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Send my key'); return }
     $envs = Get-RemoteEnv @($r); if ($null -eq $envs) { return }
@@ -2382,7 +2416,7 @@ function Send-KeyTo ([string]$Name) {
     if ($script:keyHelp -and $script:keyHelp.Form) { $script:keyHelp.Form.Close() }
     if ($script:rmForm -and $script:rmForm.Form -and -not $script:rmForm.Form.IsDisposed) { $script:rmForm.Form.Close() }
     if ($script:rmUi -and $script:rmUi.Form -and -not $script:rmUi.Form.IsDisposed) { $script:rmUi.Form.Close() }
-    Start-ScriptWith 'Sync-Remote.ps1' @('SendKey', $r.Name) "Send my key to $($r.Name)" $envs
+    Start-ScriptWith 'Sync-Remote.ps1' @('SendKey', $r.Name) "Send my key to $(Get-RemoteTitle $r)" $envs
 }
 function Show-KeyHelp ($Owner, [string]$Snapshot) {
     $kf = New-Object Windows.Forms.Form; $kf.Text = 'SSH key help'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
@@ -2429,24 +2463,24 @@ function Show-KeyHelp ($Owner, [string]$Snapshot) {
 }
 
 function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
-    if (-not $R) { $R = [pscustomobject]@{ Name = ''; Host = ''; Port = 22; User = ''; Path = ''; Key = ''; Agent = $false; AutoPush = $false; Systems = @(); ToolsHost = $false } }
+    if (-not $R) { $R = [pscustomobject]@{ Name = ''; Host = ''; Port = 22; User = ''; Path = ''; Key = ''; Agent = $false; AutoPush = $false; Systems = @(); ToolsHost = $false; Nickname = '' } }
     $f = New-Object Windows.Forms.Form; $f.Text = $(if ($R.Name) { 'Edit remote' } else { 'Add a remote' }); $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
     $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
-    $f.ClientSize = New-Object Drawing.Size(560, 424); $f.BackColor = $Theme.Surface
+    $f.ClientSize = New-Object Drawing.Size(560, 454); $f.BackColor = $Theme.Surface
     $boxes = @{}; $i = 0
-    foreach ($pair in @(@('Name', 'Name'), @('Host', 'Server or handheld'), @('Port', 'SSH port'), @('User', 'User'), @('Path', 'Folder there'))) {
+    foreach ($pair in @(@('Name', 'Name'), @('Nickname', 'Nickname (optional)'), @('Host', 'Server or handheld'), @('Port', 'SSH port'), @('User', 'User'), @('Path', 'Folder there'))) {
         Add-Label $f $pair[1] 16 (18 + $i * 30) 130 | Out-Null
         $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(150, (14 + $i * 30)); $t.Size = New-Object Drawing.Size(394, 23); $t.Text = "$($R.($pair[0]))"; $f.Controls.Add($t)
         $boxes[$pair[0]] = $t; $i++
     }
-    $chkHost = Add-Check $f 'It is a ROM tools host (a computer with "Host my collection" on)' 150 164 ([bool]$R.ToolsHost) '' 394
+    $chkHost = Add-Check $f 'It is a ROM tools host (a computer with "Host my collection" on)' 150 194 ([bool]$R.ToolsHost) '' 394
     if ($R.ToolsHost) { $boxes.User.Text = ''; $boxes.User.Enabled = $false; $boxes.Path.Enabled = $false }
     $chkHost.Add_CheckedChanged({   # a ROM tools host needs no user and no folder
         $on = $script:rmForm.IsHost.Checked; $b = $script:rmForm.Boxes
         $b.User.Enabled = -not $on; $b.Path.Enabled = -not $on
         if ($b.Port.Text.Trim() -in '', '22', '2022') { $b.Port.Text = $(if ($on) { '2022' } else { '22' }) }
     })
-    $y = 194
+    $y = 224
     Add-Label $f 'Log in with' 16 ($y + 2) 130 | Out-Null
     $rbKey = New-Object Windows.Forms.RadioButton; $rbKey.Text = 'SSH key file'; $rbKey.Location = New-Object Drawing.Point(150, $y); $rbKey.Size = New-Object Drawing.Size(108, 22); $f.Controls.Add($rbKey)
     $rbAgent = New-Object Windows.Forms.RadioButton; $rbAgent.Text = 'SSH agent'; $rbAgent.Location = New-Object Drawing.Point(260, $y); $rbAgent.Size = New-Object Drawing.Size(100, 22); $f.Controls.Add($rbAgent)
@@ -2461,10 +2495,10 @@ function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
     Add-Label $f 'Systems (blank = all)' 16 ($y + 64) 134 | Out-Null
     $txtSys = New-Object Windows.Forms.TextBox; $txtSys.Location = New-Object Drawing.Point(150, ($y + 60)); $txtSys.Size = New-Object Drawing.Size(394, 23); $txtSys.Text = (@($R.Systems | Where-Object { $_ }) -join ','); $f.Controls.Add($txtSys)
     $chkAuto = Add-Check $f 'Push after every run (auto-push)' 16 ($y + 94) ([bool]$R.AutoPush) '' 260
-    $note = Add-Label $f 'A push never deletes or overwrites anything there (only Mirror... deletes, with your mirror password).' 16 ($y + 120) 528
+    $note = Add-Label $f 'A push never deletes or overwrites anything there (only Mirror... deletes, with a password).' 16 ($y + 120) 528
     $note.Size = New-Object Drawing.Size(528, 36); $note.ForeColor = $Theme.Muted
-    $ok = Add-Button $f 'Save' 358 380 90 28; $ok.Tag = 'primary'
-    $no = Add-Button $f 'Cancel' 454 380 90 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
+    $ok = Add-Button $f 'Save' 358 410 90 28; $ok.Tag = 'primary'
+    $no = Add-Button $f 'Cancel' 454 410 90 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
     $script:rmForm = @{ Saved = $false; OldName = "$($R.Name)"; Boxes = $boxes; Sys = $txtSys; Key = $txtKey; RbKey = $rbKey; RbAgent = $rbAgent; Auto = $chkAuto; IsHost = $chkHost; Form = $f }
     $ok.Add_Click({
         $F = $script:rmForm
@@ -2477,8 +2511,14 @@ function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
         if ($bad.Count) { [void][Windows.Forms.MessageBox]::Show("Unknown system(s): $($bad -join ', ').`nUse: $(@($SystemList.Keys) -join ' ')", 'Remote'); return }
         $key = if ($F.RbKey.Checked) { $F.Key.Text.Trim() } else { '' }
         if ($F.RbKey.Checked -and -not (Test-Path -LiteralPath $key -PathType Leaf)) { [void][Windows.Forms.MessageBox]::Show('Pick your SSH private key file (Browse...).', 'Remote'); return }
+        $nick = ($n.Nickname -replace '\s+', ' ').Trim()
+        if ($nick.Length -gt 60) { [void][Windows.Forms.MessageBox]::Show('A nickname has up to 60 characters.', 'Remote'); return }
+        foreach ($o in @(Read-RemoteList | Where-Object { $_.Name -ine $F.OldName -and $_.Name -ine $n.Name })) {
+            if ($nick -and ($nick -ieq $o.Name -or $nick -ieq $o.Nickname)) { [void][Windows.Forms.MessageBox]::Show("Another remote is called $nick already ($(Get-RemoteLine $o)).", 'Remote'); return }
+            if ($o.Nickname -and $n.Name -ieq $o.Nickname) { [void][Windows.Forms.MessageBox]::Show("Another remote has the nickname $($n.Name) already ($(Get-RemoteLine $o)).", 'Remote'); return }
+        }
         $rest = @(Read-RemoteList | Where-Object { $_.Name -ine $F.OldName -and $_.Name -ine $n.Name })
-        Write-RemoteList (@($rest) + @([pscustomobject]@{ Name = $n.Name; Host = $n.Host; Port = $port; User = $n.User; Path = $n.Path; Key = $key; Agent = $F.RbAgent.Checked; AutoPush = $F.Auto.Checked; Systems = $sys; ToolsHost = $F.IsHost.Checked }))
+        Write-RemoteList (@($rest) + @([pscustomobject]@{ Name = $n.Name; Host = $n.Host; Port = $port; User = $n.User; Path = $n.Path; Key = $key; Agent = $F.RbAgent.Checked; AutoPush = $F.Auto.Checked; Systems = $sys; ToolsHost = $F.IsHost.Checked; Nickname = $nick }))
         $F.Saved = $true; $F.Form.Close()
     })
     Set-Dark $f
@@ -2524,15 +2564,37 @@ function Get-ServerFingerprints ($R) {
         Text = $(if ($lines.Count) { $lines -join "`n" } else { "The key of $($R.Host) could not be read." }) }
 }
 
+# Fetches the games a server doesn't have (Sync-Remote.ps1 Missing), and shows them
+function Get-ServerMissingFile ($R) { Join-Path (Join-Path $UserDir 'server-missing') ((($R.Name -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.')) + '.csv') }
+function Show-ServerMissing ($R, $Owner) {
+    do {
+        $envs = Get-RemoteEnv @($R); if ($null -eq $envs) { return }
+        Sync-SetsEnv
+        foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
+        Open-Busy "Asking $(Get-RemoteTitle $R) what it has..."
+        try { $out = Invoke-Quiet $PS51 (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'Missing', $R.Name) + @(Get-TargetArg)) }
+        finally { Close-Busy; foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') } }
+        $lines = @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if (-not @($lines | Where-Object { $_ -like 'List: *' }).Count) {
+            $say = @($lines | Where-Object { $_ -notmatch '^(Log: |The full log|Target:|Missing games of)' } | Select-Object -Last 6) -join "`n"
+            if ($say -match 'refused the login') { $script:remotePasswords.Remove($R.Name.ToLower()) }   # asked again next time
+            [void][Windows.Forms.MessageBox]::Show($(if ($say) { $say } else { 'The list could not be fetched.' }), 'Missing games', 'OK', 'Error'); return
+        }
+        $note = "$(@($lines | Where-Object { $_ -like 'Note: *' })[0])" -replace '^Note: ', ''
+        $script:lwAgain = $false
+        Show-ListWindow 'server' '' '' $R $note $Owner
+    } while ($script:lwAgain)
+}
+
 function Show-Remotes ([string]$Snapshot) {
     $rf = New-Object Windows.Forms.Form; $rf.Text = 'Your servers (SFTP)'; $rf.Font = $font; $rf.Icon = $form.Icon; $rf.ShowInTaskbar = $false
     $rf.FormBorderStyle = 'FixedDialog'; $rf.MaximizeBox = $false; $rf.MinimizeBox = $false; $rf.StartPosition = 'CenterParent'
-    $rf.ClientSize = New-Object Drawing.Size(600, 420); $rf.BackColor = $Theme.Surface
+    $rf.ClientSize = New-Object Drawing.Size(600, 452); $rf.BackColor = $Theme.Surface
     $intro = Add-Label $rf ("Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn't have yet; the ones it has are listed as already on the server. " +
-        'Nothing there is overwritten; only Mirror... deletes (with your mirror password). For your own copies only.') 16 8 568
+        'Nothing there is overwritten; only Mirror... deletes (with a password). For your own copies only.') 16 8 568
     $intro.Size = New-Object Drawing.Size(568, 54); $intro.ForeColor = $Theme.Muted
     $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 66); $lst.Size = New-Object Drawing.Size(568, 136); $lst.HorizontalScrollbar = $true; $rf.Controls.Add($lst)
-    $lblRclone = Add-Label $rf '' 16 352 420; $lblRclone.ForeColor = $Theme.Muted
+    $lblRclone = Add-Label $rf '' 16 384 420; $lblRclone.ForeColor = $Theme.Muted
     $script:rmUi = @{ List = $lst; Rclone = $lblRclone; Form = $rf }
     $btns = @(@('Add...', 16), @('Edit...', 112), @('Remove', 208), @('Test', 304), @('Plan push', 400), @('Push now', 496))
     $b = @{}; foreach ($x in $btns) { $b[$x[0]] = Add-Button $rf $x[0] $x[1] 210 90 26 }
@@ -2541,7 +2603,7 @@ function Show-Remotes ([string]$Snapshot) {
     $b['Edit...'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Show-RemoteForm $script:rmUi.Form $r)) { Update-RemoteDialog } })
     $b['Remove'].Add_Click({
         $r = Get-PickedRemote; if (-not $r) { return }
-        if ([Windows.Forms.MessageBox]::Show("Forget $($r.Name)? Nothing on it is touched.", 'Remove', 'YesNo', 'Question') -ne 'Yes') { return }
+        if ([Windows.Forms.MessageBox]::Show("Forget $(Get-RemoteTitle $r)? Nothing on it is touched.", 'Remove', 'YesNo', 'Question') -ne 'Yes') { return }
         Write-RemoteList @(Read-RemoteList | Where-Object { $_.Name -ine $r.Name }); Update-RemoteDialog
     })
     $b['Test'].Add_Click({
@@ -2555,36 +2617,43 @@ function Show-Remotes ([string]$Snapshot) {
             if ([Windows.Forms.MessageBox]::Show($msg, 'Trust this server?', 'YesNo', 'Question') -ne 'Yes') { return }
             $a += '-Trust'
         }
-        Start-RemoteAction $r $a "Test $($r.Name)" $null
+        Start-RemoteAction $r $a "Test $(Get-RemoteTitle $r)" $null
     })
-    $b['Plan push'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r @('Push', $r.Name, '-Plan') "Plan push to $($r.Name)" $null } })
-    $b['Push now'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r @('Push', $r.Name) "Push to $($r.Name)" $null } })
+    $b['Plan push'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r (@('Push', $r.Name, '-Plan') + @(Get-TargetArg)) "Plan push to $(Get-RemoteTitle $r)" $null } })
+    $b['Push now'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r (@('Push', $r.Name) + @(Get-TargetArg)) "Push to $(Get-RemoteTitle $r)" $null } })
+    $btnMiss = Add-Button $rf 'Missing games...' 16 242 138 26
+    $tips.SetToolTip($btnMiss, "The games that server doesn't have: what your collection has and it lacks,`nand, for a computer with these tools, what its own missing-games lists say.")
+    $btnMiss.Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Show-ServerMissing $r $script:rmUi.Form } })
     $help = Add-Label $rf ("Log in with an SSH key (recommended; pushes can then run after every run without asking). A password is asked once while the window is open and never saved. " +
-        "The first test shows the server's key fingerprint to trust; later connections stop if it changes. Auto-push remotes are pushed at the end of every run.") 16 246 568
+        "The first test shows the server's key fingerprint to trust; later connections stop if it changes. Auto-push remotes are pushed at the end of every run.") 16 278 568
     $help.Size = New-Object Drawing.Size(568, 72); $help.ForeColor = $Theme.Muted
-    $btnGet = Add-Button $rf 'Get rclone' 16 376 110 28
+    $btnGet = Add-Button $rf 'Get rclone' 16 408 110 28
     $btnGet.Add_Click({
         if ([Windows.Forms.MessageBox]::Show("Download rclone (free, from rclone.org) for this computer into your own folder? It is checked against rclone's published checksums.", 'Get rclone', 'YesNo', 'Question') -ne 'Yes') { return }
         if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Your servers'); return }
         Start-RemoteAction $null @('GetRclone') 'Get rclone' $null
     })
-    $btnMirror = Add-Button $rf 'Mirror...' 134 376 90 28
+    $btnMirror = Add-Button $rf 'Mirror...' 134 408 90 28
     $tips.SetToolTip($btnMirror, "Push, then delete there what your collection no longer has (asks first).`nNever saved and never automatic: only when you press it, with your mirror password.")
     $btnMirror.Add_Click({
         $r = Get-PickedRemote; if (-not $r) { return }
-        if ($r.ToolsHost) { [void][Windows.Forms.MessageBox]::Show('Mirror does not work with a ROM tools host yet: remove the games on the host itself.', 'Mirror'); return }
         if (-not (Test-RemoteReady $r $true)) { return }
         $sys = if (@($r.Systems | Where-Object { $_ }).Count) { @($r.Systems) -join ', ' } else { 'all systems' }
-        $ans = [Windows.Forms.MessageBox]::Show("Push to $($r.Name), then DELETE there the games your collection no longer has ($sys).`n`nYes: push and delete now (each file is listed in the log).`nNo: only show what would be sent and deleted.`nCancel: nothing.", 'Mirror', 'YesNoCancel', 'Warning')
+        $ans = [Windows.Forms.MessageBox]::Show("Push to $(Get-RemoteTitle $r), then DELETE there the games your collection no longer has ($sys).`n`nYes: push and delete now (each file is listed in the log).`nNo: only show what would be sent and deleted.`nCancel: nothing.", 'Mirror', 'YesNoCancel', 'Warning')
         if ($ans -eq 'Cancel') { return }
-        if ($ans -eq 'No') { Start-RemoteAction $r @('Push', $r.Name, '-Mirror', '-Plan') "Plan mirror to $($r.Name)" $null; return }
+        if ($ans -eq 'No') { Start-RemoteAction $r (@('Push', $r.Name, '-Mirror', '-Plan') + @(Get-TargetArg)) "Plan mirror to $(Get-RemoteTitle $r)" $null; return }
+        if ($r.ToolsHost) {   # the host checks it, and moves the games to its own trash
+            $pw = Read-TextBox 'Delete password of the host' "Delete password of $(Get-RemoteTitle $r). It is set on that computer (Host my collection), which checks it and moves the games to its trash folder:" '' -Secret
+            if ($pw) { Start-RemoteAction $r (@('Push', $r.Name, '-Mirror') + @(Get-TargetArg)) "Mirror to $(Get-RemoteTitle $r)" @{ ROM_DELETE_PASSWORD = $pw } }
+            return
+        }
         if (-not (Get-MirrorPwRecord)) { [void][Windows.Forms.MessageBox]::Show('Deletes need a mirror password, and none is set yet: press "Mirror password..." first.', 'Mirror'); return }
-        $pw = Read-TextBox 'Mirror password (this computer)' "Mirror password, to delete on $($r.Name):" '' -Secret
+        $pw = Read-TextBox 'Mirror password (this computer)' "Mirror password, to delete on $(Get-RemoteTitle $r):" '' -Secret
         if (-not $pw) { return }
         if (-not (Test-MirrorPw $pw)) { [void][Windows.Forms.MessageBox]::Show('That is not the mirror password; nothing was done.', 'Mirror', 'OK', 'Error'); return }
-        Start-RemoteAction $r @('Push', $r.Name, '-Mirror') "Mirror to $($r.Name)" @{ ROM_MIRROR_PASSWORD = $pw }
+        Start-RemoteAction $r (@('Push', $r.Name, '-Mirror') + @(Get-TargetArg)) "Mirror to $(Get-RemoteTitle $r)" @{ ROM_MIRROR_PASSWORD = $pw }
     })
-    $btnMirrorPw = Add-Button $rf 'Mirror password...' 232 376 130 28
+    $btnMirrorPw = Add-Button $rf 'Mirror password...' 232 408 130 28
     $tips.SetToolTip($btnMirrorPw, "The password deletes (Mirror) from this computer need: set or change it here.`nIt guards against deleting by accident. The server doesn't know it,`nso it doesn't protect the server from other programs or computers.`nOnly a salted hash is kept, in your own folder.")
     $btnMirrorPw.Add_Click({
         $envs = @{}
@@ -2605,10 +2674,10 @@ function Show-Remotes ([string]$Snapshot) {
         $ok = $out -match 'Mirror password (set|changed)'
         [void][Windows.Forms.MessageBox]::Show($(if ($ok) { "Mirror password $(if ($envs.ContainsKey('ROM_MIRROR_PASSWORD')) { 'changed' } else { 'set' })." } else { "Could not set it:`n$out" }), 'Mirror password (this computer)')
     })
-    $btnKeyHelp = Add-Button $rf 'Key help...' 370 376 100 28
+    $btnKeyHelp = Add-Button $rf 'Key help...' 370 408 100 28
     $tips.SetToolTip($btnKeyHelp, 'How to make an SSH key and add it to your server as an authorized key.')
     $btnKeyHelp.Add_Click({ [void](Show-KeyHelp $script:rmUi.Form) })
-    $btnClose = Add-Button $rf 'Close' 494 376 90 28; $btnClose.DialogResult = 'Cancel'; $rf.CancelButton = $btnClose
+    $btnClose = Add-Button $rf 'Close' 494 408 90 28; $btnClose.DialogResult = 'Cancel'; $rf.CancelButton = $btnClose
     Update-RemoteDialog
     Set-Dark $rf
     if ($Snapshot) {
@@ -2627,7 +2696,7 @@ function Test-HostOn { [bool]($script:hostRun -and $script:hostRun.Running) }
 function Read-HostSettings {
     $s = $null; $f = Join-Path $UserDir 'host\settings.json'
     if (Test-Path -LiteralPath $f) { try { $s = [IO.File]::ReadAllText($f) | ConvertFrom-Json } catch { [void][Windows.Forms.MessageBox]::Show("$f could not be read; move it away to start over.", $HostTitle, 'OK', 'Error') } }
-    @{ Port = $(if ($s.Port) { [int]$s.Port } else { 2022 }); Password = [bool]$s.HomePassword; Devices = @($s.Devices | Where-Object { $_ }) }
+    @{ Port = $(if ($s.Port) { [int]$s.Port } else { 2022 }); Password = [bool]$s.HomePassword; Delete = [bool]$s.DeletePassword; Devices = @($s.Devices | Where-Object { $_ }) }
 }
 # Runs a Host-Collection.ps1 action and gives what it said (without the log and target lines)
 function Invoke-HostAction ([string[]]$A, $Envs) {
@@ -2641,6 +2710,7 @@ function Invoke-HostAction ([string[]]$A, $Envs) {
 function Update-HostWho {
     $s = Read-HostSettings; $u = $script:hostUi
     $u.Pw.Text = 'Home password: ' + $(if ($s.Password) { 'set (works on your own network only)' } else { 'not set' })
+    $u.Del.Text = 'Delete password: ' + $(if ($s.Delete) { 'set (games go to the trash folder)' } else { 'not set (nobody can delete)' })
     $u.List.Items.Clear(); foreach ($d in $s.Devices) { [void]$u.List.Items.Add("$($d.Name)   (added $($d.Added))") }
 }
 function Update-HostUi {
@@ -2711,12 +2781,39 @@ function Show-HostDeviceForm ($Owner, [string]$Snapshot) {
     $script:hostDev.Added
 }
 
+# The two passwords ('Password': the home password; 'DeletePassword'), set and turned off
+function Set-HostPw ([string]$Which) {
+    $home_ = $Which -eq 'Password'; $label = $(if ($home_) { 'Home password' } else { 'Delete password' })
+    $s = Read-HostSettings; $had = $(if ($home_) { $s.Password } else { $s.Delete })
+    $what = $(if ($home_) { 'Devices on your own network can log in with it' } else { 'A device that gives it (Mirror...) can have games here moved to the trash folder' })
+    $new = Read-TextBox $label "New $($label.ToLower()) (at least 8 characters). $what; only a salted hash is kept:" '' -Secret
+    if (-not $new) { return }
+    if ((Read-TextBox $label 'Once more:' '' -Secret) -cne $new) { [void][Windows.Forms.MessageBox]::Show('The two did not match; nothing was changed.', $label, 'OK', 'Error'); return }
+    $out = Invoke-HostAction @($Which) @{ $(if ($home_) { 'ROM_HOST_PASSWORD_NEW' } else { 'ROM_HOST_DELETE_PASSWORD_NEW' }) = $new }
+    if ($out -notmatch "$label set") { [void][Windows.Forms.MessageBox]::Show($out, $label, 'OK', 'Error'); return }
+    Update-HostWho
+    [void][Windows.Forms.MessageBox]::Show("$label $(if ($had) { 'changed' } else { 'set' }).", $label)
+}
+function Clear-HostPw ([string]$Which) {
+    $home_ = $Which -eq 'Password'; $s = Read-HostSettings
+    if (-not $(if ($home_) { $s.Password } else { $s.Delete })) { return }
+    $ask = $(if ($home_) { 'Turn the home password off? Only devices with a key can log in then.' } else { 'Turn the delete password off? No device can have games deleted here then.' })
+    if ([Windows.Forms.MessageBox]::Show($ask, $(if ($home_) { 'Home password' } else { 'Delete password' }), 'YesNo', 'Question') -ne 'Yes') { return }
+    $null = Invoke-HostAction @($Which, '-Remove'); Update-HostWho
+}
+function Open-HostFolder ([string]$What) {
+    $t = $txtTarget.Text.Trim(); $d = ''
+    if ($t) { $t = [IO.Path]::GetFullPath($t).TrimEnd('\'); $d = "$t $What" }
+    if ($d -and (Test-Path -LiteralPath $d -PathType Container)) { Start-Process explorer.exe -ArgumentList "`"$d`"" }
+    else { [void][Windows.Forms.MessageBox]::Show("There is no $What folder yet.", $HostTitle) }
+}
+
 function Show-Host ([string]$Snapshot) {
     $hf = New-Object Windows.Forms.Form; $hf.Text = $HostTitle; $hf.Font = $font; $hf.Icon = $form.Icon; $hf.ShowInTaskbar = $false
     $hf.FormBorderStyle = 'FixedDialog'; $hf.MaximizeBox = $false; $hf.MinimizeBox = $false; $hf.StartPosition = 'CenterParent'
-    $hf.ClientSize = New-Object Drawing.Size(600, 520); $hf.BackColor = $Theme.Surface
+    $hf.ClientSize = New-Object Drawing.Size(600, 552); $hf.BackColor = $Theme.Surface
     $intro = Add-Label $hf ('This computer becomes the server for your own devices: they read your collection and send new games, which wait in a folder of their own. ' +
-        'Nobody can change or delete a game here. It is off until you start it, and stops when the main window closes.') 16 8 568
+        'Nobody can change a game here, or delete one without the delete password. It is off until you start it, and stops when the main window closes.') 16 8 568
     $intro.Size = New-Object Drawing.Size(568, 52)
     $mk = { param($X, $Y, $W, $H, $Multi) $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point($X, $Y); $t.Multiline = $Multi; $t.Size = New-Object Drawing.Size($W, $H); if ($Multi) { $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.Font = New-Object Drawing.Font('Consolas', 9) }; $hf.Controls.Add($t); $t }
     $state = Add-Label $hf '' 16 66 330 -Bold
@@ -2727,15 +2824,20 @@ function Show-Host ([string]$Snapshot) {
     $pw = Add-Label $hf '' 16 148 330
     $bSet = Add-Button $hf 'Set password...' 352 144 110 26
     $bOff = Add-Button $hf 'Remove password' 470 144 114 26
-    Add-Label $hf 'Devices with a key (they can log in from anywhere)' 16 178 440 -Bold | Out-Null
-    $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 200); $lst.Size = New-Object Drawing.Size(446, 92); $lst.IntegralHeight = $false; $hf.Controls.Add($lst)
-    $bAdd = Add-Button $hf 'Add device...' 470 200 114 26
-    $bRev = Add-Button $hf 'Revoke' 470 232 114 26; $bRev.Tag = 'danger'
-    Add-Label $hf 'Who connected, and what arrived' 16 302 400 -Bold | Out-Null
-    $act = & $mk 16 324 568 148 $true
-    $note = Add-Label $hf 'Closing this box keeps hosting on. If Windows asks, let rclone use private networks.' 16 488 474
-    $bx = Add-Button $hf 'Close' 494 482 90 28; $bx.DialogResult = 'Cancel'; $hf.CancelButton = $bx
-    $script:hostUi = @{ Form = $hf; State = $state; Port = $port; Go = $go; Info = $info; Pw = $pw; List = $lst; Act = $act }
+    $del = Add-Label $hf '' 16 178 334
+    $bSetDel = Add-Button $hf 'Set password...' 352 174 110 26
+    $bOffDel = Add-Button $hf 'Remove password' 470 174 114 26
+    Add-Label $hf 'Devices with a key (they can log in from anywhere)' 16 210 440 -Bold | Out-Null
+    $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 232); $lst.Size = New-Object Drawing.Size(446, 92); $lst.IntegralHeight = $false; $hf.Controls.Add($lst)
+    $bAdd = Add-Button $hf 'Add device...' 470 232 114 26
+    $bRev = Add-Button $hf 'Revoke' 470 264 114 26; $bRev.Tag = 'danger'
+    Add-Label $hf 'Who connected, and what arrived' 16 336 330 -Bold | Out-Null
+    $bArr = Add-Button $hf 'Open arrivals' 352 331 110 24
+    $bTrash = Add-Button $hf 'Open trash' 470 331 114 24
+    $act = & $mk 16 360 568 144 $true
+    $note = Add-Label $hf 'Closing this box keeps hosting on. If Windows asks, let rclone use private networks.' 16 520 474
+    $bx = Add-Button $hf 'Close' 494 514 90 28; $bx.DialogResult = 'Cancel'; $hf.CancelButton = $bx
+    $script:hostUi = @{ Form = $hf; State = $state; Port = $port; Go = $go; Info = $info; Pw = $pw; Del = $del; List = $lst; Act = $act }
     $go.Add_Click({
         if (Test-HostOn) { $script:hostRun.End(8000); Update-HostUi; return }
         $t = $txtTarget.Text.Trim()
@@ -2747,21 +2849,9 @@ function Show-Host ([string]$Snapshot) {
         if (-not [int]::TryParse($script:hostUi.Port.Text.Trim(), [ref]$n) -or $n -lt 1 -or $n -gt 65535) { [void][Windows.Forms.MessageBox]::Show('The port is a number from 1 to 65535.', $HostTitle); return }
         Start-HostRun $n
     })
-    $bSet.Add_Click({
-        $had = (Read-HostSettings).Password
-        $new = Read-TextBox 'Home password' 'New home password (at least 8 characters). Devices on your own network can log in with it; only a salted hash is kept:' '' -Secret
-        if (-not $new) { return }
-        if ((Read-TextBox 'Home password' 'Once more:' '' -Secret) -cne $new) { [void][Windows.Forms.MessageBox]::Show('The two did not match; nothing was changed.', 'Home password', 'OK', 'Error'); return }
-        $out = Invoke-HostAction @('Password') @{ ROM_HOST_PASSWORD_NEW = $new }
-        if ($out -notmatch 'Home password set') { [void][Windows.Forms.MessageBox]::Show($out, 'Home password', 'OK', 'Error'); return }
-        Update-HostWho
-        [void][Windows.Forms.MessageBox]::Show("Home password $(if ($had) { 'changed' } else { 'set' }).", 'Home password')
-    })
-    $bOff.Add_Click({
-        if (-not (Read-HostSettings).Password) { return }
-        if ([Windows.Forms.MessageBox]::Show('Turn the home password off? Only devices with a key can log in then.', 'Home password', 'YesNo', 'Question') -ne 'Yes') { return }
-        $null = Invoke-HostAction @('Password', '-Remove'); Update-HostWho
-    })
+    $bSet.Add_Click({ Set-HostPw 'Password' }); $bSetDel.Add_Click({ Set-HostPw 'DeletePassword' })
+    $bOff.Add_Click({ Clear-HostPw 'Password' }); $bOffDel.Add_Click({ Clear-HostPw 'DeletePassword' })
+    $bArr.Add_Click({ Open-HostFolder 'arrivals' }); $bTrash.Add_Click({ Open-HostFolder 'trash' })
     $bAdd.Add_Click({ if (Show-HostDeviceForm $script:hostUi.Form) { Update-HostWho } })
     $bRev.Add_Click({
         $ds = (Read-HostSettings).Devices; $i = $script:hostUi.List.SelectedIndex
@@ -2783,7 +2873,7 @@ function Show-Host ([string]$Snapshot) {
 }
 $btnHost.Add_Click({ Show-Host })
 
-# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|remotes|remoteform|host|hostdevice|keyhelp|generic:<folder>|list:<missing or skipped>[:<search>]|hacks:<plan file>]]
+# For testing: ROMGUI_SNAPSHOT=<file.png>[|<tab number>[|plan:<seconds>|busy|bug|remotes|remoteform|servermissing[:<search>]|host|hostdevice|keyhelp|generic:<folder>|list:<missing or skipped>[:<search>]|hacks:<plan file>]]
 # saves a picture of the window and closes it; plan:N presses Plan and takes the picture N seconds in (stopping the
 # plan), busy shows the working popup, list: and bug save a picture of the list window or the Report a bug box instead
 if ($env:ROMGUI_SNAPSHOT) {
@@ -2805,6 +2895,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'keyhelp') { [void](Show-KeyHelp $form $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'remotes') { Show-Remotes $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -like 'servermissing*') { Show-ListWindow 'server' $parts[0] "$(@($parts[2] -split ':')[1])" @(Read-RemoteList)[0]; $form.Close(); return }   # the last list fetched for the first remote
         if ($parts.Count -gt 2 -and $parts[2] -eq 'host') { Show-Host $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'hostdevice') { [void](Show-HostDeviceForm $form $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'remoteform') { [void](Show-RemoteForm $form @(Read-RemoteList)[0] $parts[0]); $form.Close(); return }

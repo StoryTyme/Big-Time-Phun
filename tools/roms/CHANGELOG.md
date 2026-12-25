@@ -22,12 +22,21 @@ changes that need you to redo something (renamed options, files in a new format)
   (auto-push, `--push NAME` / `-Push NAME`, `--no-push` / `-NoPush`).
 - **Host my collection...** on the Steps tab (`host` / `Host-Collection.ps1`): this computer as the
   server for your own devices, with nothing to set up on it but rclone. Off until you start it, and it
-  stops when the window closes. Devices read the collection and can't change, overwrite or delete
+  stops when the window closes. Devices read the collection and can't change or overwrite
   anything in it; what they send waits in an arrivals folder of their own next to the collection. They
   log in with a key (from anywhere; **Revoke** takes it away and cuts the connection) or with the home
   password (on your own network only; only a salted hash is kept, and guessing is blocked). The window
   shows the address, the key fingerprint, who connected and what arrived. On the other device, add a
   remote and tick **It is a ROM tools host** (`--tools-host` / `-ToolsHost`).
+- **Deletes on a host need its delete password**: set on the hosting computer, which checks it itself
+  (`host delete-password` / `Host-Collection.ps1 DeletePassword`); off until you set one. **Mirror...** on
+  the other device asks for it. It is never sent (only proof of it is), guessing is blocked, and the games go to
+  a trash folder next to the collection, where they stay until you delete them.
+- **Nicknames for your servers**: a name to show instead of the short one, such as "Living room PC"
+  (`remote add NAME --nickname` / `-Nickname`). Commands take either.
+- **Missing games...** under **Your servers (SFTP)**: fetches the games a server doesn't have and shows
+  them in a window with a search and filters for system, type and where to get them (`remote missing NAME` /
+  `Sync-Remote.ps1 Missing NAME`).
 - **Key help...**: how to make an SSH key and add it to your server as an authorized key (Linux, NAS,
   macOS, handhelds, and Windows' OpenSSH Server, administrators included). **Make a key for me**
   (`remote make-key` / `Sync-Remote.ps1 MakeKey`) makes `romtools_ed25519` in your `.ssh` folder (an
@@ -37,6 +46,9 @@ changes that need you to redo something (renamed options, files in a new format)
   the date; the old file is kept), then switches the remote to the key once logging in with it works.
 - Names with accents show correctly in pushes, and in the PowerShell version count as already on the
   server instead of new.
+- Pushes and mirrors started in the window always use the target folder it shows, even when `ROM_TARGET`
+  names another.
+- The game list windows of the Python version no longer fail when you switch systems with a search on.
 - Logs mask any setting whose name holds PASSWORD.
 - Messages, buttons and labels follow one style in both versions: the first word starts with a capital.
 

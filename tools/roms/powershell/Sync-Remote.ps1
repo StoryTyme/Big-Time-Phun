@@ -31,7 +31,15 @@
                   -Mirror (run by hand, never saved or automatic): afterwards
                   also delete there the games the collection no longer has, in
                   the systems pushed; it lists them and asks for your mirror
-                  password first (or reads ROM_MIRROR_PASSWORD).
+                  password first (or reads ROM_MIRROR_PASSWORD). On a ROM
+                  tools host (another computer running Host-Collection.ps1
+                  Start) the host's delete password is asked instead (or read
+                  from ROM_DELETE_PASSWORD); the host checks it and moves the
+                  games to its trash
+      Missing NAME  the games that server doesn't have: what your collection
+                  has and it lacks, and what its own missing-games lists say.
+                  Written to a CSV file (server-missing in your own folder);
+                  -Only as in Push
       MakeKey     make an SSH key for your remotes (romtools_ed25519 in your
                   .ssh folder; an existing one is kept) and show how to add it
                   to your server as an authorized key
@@ -53,10 +61,15 @@
     server, your handhelds, your other computers.
 
 .PARAMETER Action
-    GetRclone, Add, List, Remove, Test, Push, MakeKey, SendKey or MirrorPassword.
+    GetRclone, Add, List, Remove, Test, Push, Missing, MakeKey, SendKey or
+    MirrorPassword.
 
 .PARAMETER Name
     The remote (for Add, Remove, Test and Push).
+
+.PARAMETER Nickname
+    Add: a name to show for it, such as "Living room NAS" ('' for none).
+    The other actions take either name.
 
 .PARAMETER HostName
     Add: the server or handheld (a name or address).
@@ -126,9 +139,9 @@
     What a push of NES and SNES would send.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'MirrorPassword')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'MirrorPassword', 'Missing')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
-    [string]$HostName, [int]$Port = 0, [string]$User, [string]$Path,
+    [string]$Nickname, [string]$HostName, [int]$Port = 0, [string]$User, [string]$Path,
     [string]$Key, [switch]$Agent, [switch]$Password,
     [switch]$AutoPush, [switch]$NoAutoPush,
     [string[]]$Only = @(),
@@ -199,7 +212,7 @@ function Write-Remotes ($Remotes) {
     $list = @(foreach ($r in $Remotes) {
         [ordered]@{ Name = [string]$r.Name; Host = [string]$r.Host; Port = [int]$(if ($r.Port) { $r.Port } else { 22 }); User = [string]$r.User
             Key = [string]$r.Key; Agent = [bool]$r.Agent; Path = [string]$r.Path; AutoPush = [bool]$r.AutoPush
-            Systems = [string[]]@($r.Systems | Where-Object { $_ }); ToolsHost = [bool]$r.ToolsHost } })
+            Systems = [string[]]@($r.Systems | Where-Object { $_ }); ToolsHost = [bool]$r.ToolsHost; Nickname = [string]$r.Nickname } })
     $json = ConvertTo-Json -InputObject ([ordered]@{ Remotes = [object[]]$list }) -Depth 5
     [IO.File]::WriteAllText("$RemotesFile.part", $json, $Utf8)
     Move-Item -LiteralPath "$RemotesFile.part" -Destination $RemotesFile -Force
@@ -207,6 +220,7 @@ function Write-Remotes ($Remotes) {
 
 function Get-Remote ([string]$N) {
     $r = @(Read-Remotes | Where-Object { $_.Name -ieq $N })[0]
+    if (-not $r -and $N) { $r = @(Read-Remotes | Where-Object { $_.Nickname -ieq $N })[0] }
     if (-not $r) {
         $names = (@(Read-Remotes) | ForEach-Object { $_.Name }) -join ', '
         Write-Host "No remote named '$N'. Saved: $(if ($names) { $names } else { 'none yet (.\Sync-Remote.ps1 Add)' })" -ForegroundColor Red; exit 1
@@ -214,14 +228,29 @@ function Get-Remote ([string]$N) {
     $r
 }
 
+# What a remote is called on screen: its nickname, or its name
+function Get-Title ($R) { if ($R.Nickname) { [string]$R.Nickname } else { [string]$R.Name } }
+
+# A nickname to save (spaces tidied); stops when another remote goes by it
+function Get-CleanNickname ([string]$Nick, [string]$N) {
+    $Nick = ($Nick -replace '\s+', ' ').Trim()
+    if ($Nick.Length -gt 60 -or $Nick -match '[\x00-\x1f]') { Write-Host 'A nickname has up to 60 characters.' -ForegroundColor Red; exit 1 }
+    foreach ($r in @(Read-Remotes | Where-Object { $_.Name -ine $N })) {
+        if ($Nick -and ($Nick -ieq $r.Name -or $Nick -ieq $r.Nickname)) { Write-Host "Another remote is called $Nick already ($(Get-RemoteText $r))." -ForegroundColor Red; exit 1 }
+        if ($r.Nickname -and $N -ieq $r.Nickname) { Write-Host "Another remote has the nickname $N already ($(Get-RemoteText $r))." -ForegroundColor Red; exit 1 }
+    }
+    $Nick
+}
+
 function Get-LoginKind ($R) { if ($R.Key) { "key $($R.Key)" } elseif ($R.Agent) { 'ssh-agent' } else { 'password' } }
 
 function Get-RemoteText ($R) {
     $systems = if (@($R.Systems).Count -and $R.Systems) { @($R.Systems) -join ', ' } else { 'all systems' }
     $p = if ($R.Port) { $R.Port } else { 22 }
-    if ($R.ToolsHost) { return "$($R.Name): ROM tools host $($R.Host):$p ($(Get-LoginKind $R); $systems$(if ($R.AutoPush) { '; auto-push' }))" }
+    $called = if ($R.Nickname) { "$($R.Nickname) ($($R.Name))" } else { $R.Name }
+    if ($R.ToolsHost) { return "$($called): ROM tools host $($R.Host):$p ($(Get-LoginKind $R); $systems$(if ($R.AutoPush) { '; auto-push' }))" }
     $where = if ($R.Path) { $R.Path } else { '.' }
-    "$($R.Name): $($R.User)@$($R.Host):$p $where ($(Get-LoginKind $R); $systems$(if ($R.AutoPush) { '; auto-push' }))"
+    "$($called): $($R.User)@$($R.Host):$p $where ($(Get-LoginKind $R); $systems$(if ($R.AutoPush) { '; auto-push' }))"
 }
 
 # ------------------------------------------------------------------ an SSH key of your own
@@ -303,19 +332,19 @@ function Send-SshKey ($R, [string]$KeyPath) {
             Write-Host "  Added to .ssh/authorized_keys there: $label"
         }
     } finally { Clear-RcloneEnv }
-    $keyed = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = $key; Agent = $false; Path = $R.Path; AutoPush = $R.AutoPush; Systems = @($R.Systems) }
+    $keyed = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = $key; Agent = $false; Path = $R.Path; AutoPush = $R.AutoPush; Systems = @($R.Systems); Nickname = $R.Nickname }
     Write-Host '  Logging in with the key...'
     try {
         Set-RcloneEnv $keyed $rclone
         $t = Invoke-Capture $rclone @('lsf', (Get-RemotePath $keyed), '--max-depth', '1', '--dirs-only', $NoConfig)
     } finally { Clear-RcloneEnv }
     if ($t[0] -and (($t[2] -join "`n").ToLower() -notmatch 'directory not found|file does not exist')) {
-        Write-Warning ("The key was added, but logging in with it failed ($(Get-LastError $t[2])), so $($R.Name) stays on its password. " +
+        Write-Warning ("The key was added, but logging in with it failed ($(Get-LastError $t[2])), so $(Get-Title $R) stays on its password. " +
             'The server may not read ~/.ssh/authorized_keys (a Windows administrator account uses C:\ProgramData\ssh\administrators_authorized_keys: see .\Sync-Remote.ps1 MakeKey), or it needs a moment to see the change.')
         return 1
     }
     Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $R.Name }) + @($keyed))
-    Write-Host "  It works: $($R.Name) now logs in with your key (no password needed any more)."
+    Write-Host "  It works: $(Get-Title $R) now logs in with your key (no password needed any more)."
     0
 }
 
@@ -558,6 +587,155 @@ function Get-ServerFiles ([string]$Rclone, $R, [string]$Folder) {
     $have
 }
 
+# ------------------------------------------------------------------ deletes on a ROM tools host
+# Asks a ROM tools host to delete these files. The host itself checks its delete password and moves them to its trash; this
+# computer can't delete anything there. $true when they are gone. (Set-RcloneEnv has set the login.)
+function Remove-OnHost ([string]$Rclone, $R, [string[]]$Files) {
+    $res = Invoke-Capture $Rclone @('cat', ':sftp:_romtools-host.json', $NoConfig)
+    $note = $null; if (-not $res[0]) { try { $note = ($res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } }
+    if (-not $note -or -not $note.Delete -or -not $note.Nonce) {
+        Write-Warning "Nothing was deleted: $(if ($note) { 'deletes are off on that host. To allow them, set a delete password there (Host my collection, or .\Host-Collection.ps1 DeletePassword).' } else { 'the host could not be asked.' })"
+        return $false
+    }
+    $pw = $env:ROM_DELETE_PASSWORD
+    if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  Delete password of $(Get-Title $R), to delete these $($Files.Count) file(s) there" }
+    if (-not $pw) { Write-Warning 'Nothing was deleted: no delete password was given.'; return $false }
+    $id = [Guid]::NewGuid().ToString('N')
+    $key = Get-Derived $pw ([Convert]::FromBase64String($note.Delete.Salt)) ([int]$note.Delete.Iterations)
+    $q = [ordered]@{ Id = $id; Nonce = [string]$note.Nonce; Files = [string[]]$Files; Proof = (Get-DeleteProof $key $note.Nonce $id $Files) }
+    $env:RCLONE_SFTP_USER = 'remove'
+    $a = $null
+    try {
+        $tmp = [IO.Path]::GetTempFileName()
+        try {
+            [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $q -Depth 3), $Utf8)
+            $res = Invoke-Capture $Rclone @('copyto', $tmp, ":sftp:$id.json", $NoConfig)
+        } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        if ($res[0]) { Write-Warning "Nothing was deleted: the host did not take the request ($(Get-LastError $res[2]))."; return $false }
+        $end = (Get-Date).AddSeconds(120 + $Files.Count / 50)
+        while (-not $a -and (Get-Date) -lt $end) {
+            $res = Invoke-Capture $Rclone @('cat', ":sftp:$id.answer.json", '--retries', '1', $NoConfig)
+            if (-not $res[0]) { try { $a = ($res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } }
+            if (-not $a) { Start-Sleep -Seconds 1 }
+        }
+    } finally { $env:RCLONE_SFTP_USER = $R.User }
+    if (-not $a) { Write-Warning 'The host has not answered: look at its window to see what was deleted before trying again.'; return $false }
+    if (-not $a.Ok) { Write-Warning "Nothing was deleted: the host says $(if ($a.Why) { $a.Why } else { 'no' })."; return $false }
+    $failed = @($a.Failed | Where-Object { $_ })
+    foreach ($x in $failed) { Write-Warning "Not deleted there: $($x.File) ($($x.Why))" }
+    Write-Host "  $($a.Deleted) file(s) moved to the host's trash."
+    -not $failed.Count
+}
+
+# ------------------------------------------------------------------ the missing games of a server
+$MissingDir = Join-Path $UserDir 'server-missing'
+function Get-MissingKind ([string]$N) { if ($N -match '\((Aftermarket|WonderWitch)\)') { 'Homebrew' } elseif ($N -match '\(Unl\)') { 'Unlicensed' } else { 'Licensed' } }
+
+# @{folder = @{path inside it = size}} of these folders on the server, reports included, in one go; $null when it can't be listed
+function Get-ServerListing ([string]$Rclone, $R, [string[]]$Names) {
+    $a = @('lsf', (Get-RemotePath $R), '-R', '--files-only', '--format', 'sp', '--separator', '|', '--filter', '- /*/Cover Art/**')
+    foreach ($n in $Names) { $a += '--filter', "+ /$n/**" }
+    $res = Invoke-Capture $Rclone ($a + @('--filter', '- **', $NoConfig))
+    if ($res[0]) {
+        $text = ($res[2] -join "`n").ToLower()
+        if ($text -match 'directory not found|file does not exist') { return @{} }
+        $hint = Get-Hint $text
+        Write-Warning "Could not list the server's games: $(Get-LastError $res[2])$(if ($hint) { ' ' + $hint })"
+        return $null
+    }
+    $out = @{}
+    foreach ($line in $res[1]) {
+        $i = $line.IndexOf('|'); if ($i -lt 1) { continue }
+        $path = $line.Substring($i + 1); $j = $path.IndexOf('/'); if ($j -lt 1) { continue }
+        $d = $path.Substring(0, $j); if (-not $out.ContainsKey($d)) { $out[$d] = @{} }
+        $n = 0L; $out[$d][$path.Substring($j + 1)] = $(if ([long]::TryParse($line.Substring(0, $i), [ref]$n)) { $n } else { -1 })
+    }
+    $out
+}
+
+# The games a server doesn't have: what your collection has and it lacks, and, when it holds missing-games lists of its own
+# (another computer with these tools), what those say. Written to a CSV file, which the window shows.
+function Get-ServerMissing ($R, [string[]]$Systems) {
+    $rclone = Assert-Rclone
+    $use = if ($Systems.Count) { $Systems } else { @($R.Systems | Where-Object { $_ }) }
+    $picked = if ($use.Count) { @($use | ForEach-Object { $_.ToUpper() }) } else { @($Folders.Keys) }
+    $bad = @($picked | Where-Object { -not $Folders.Contains($_) })
+    if ($bad.Count) { Write-Host "Unknown system(s): $($bad -join ', '). Use: $($Folders.Keys -join ' ')" -ForegroundColor Red; exit 1 }
+    if (-not @(Get-KnownKeys $R).Count) {
+        Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1
+    }
+    Write-Host "Missing games of $(Get-RemoteText $R)"
+    if (-not (Confirm-ServerKey $R $false)) { return 1 }
+    $names = @($picked | ForEach-Object { $Folders[$_] } | Sort-Object)
+    $rows = New-Object Collections.Generic.List[object]
+    $add = { param($S, $G, $Rg, $T, $W, $N) $rows.Add([pscustomobject][ordered]@{ System = $S; Game = $G; Region = $Rg; Type = $T; Where = $W; Name = $N }) }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('romlists-' + [Guid]::NewGuid().ToString('N'))
+    try {
+        $null = [IO.Directory]::CreateDirectory($tmp)
+        Set-RcloneEnv $R $rclone
+        $there = Get-ServerListing $rclone $R $names
+        if ($null -eq $there) { return 1 }
+        $box = @{}
+        if ($R.ToolsHost) {
+            $env:RCLONE_SFTP_USER = 'send'
+            try { $box = Get-ServerListing $rclone $R $names } finally { $env:RCLONE_SFTP_USER = $R.User }
+            if ($null -eq $box) { $box = @{} }
+        }
+        $lists = @($names | Where-Object { $there.ContainsKey($_) -and $there[$_].ContainsKey('_missing games.csv') })
+        if ($lists.Count) {
+            $want = Join-Path $tmp 'want.txt'
+            [IO.File]::WriteAllText($want, ((@($lists | ForEach-Object { "$_/_missing games.csv" }) -join "`n") + "`n"), $Utf8)
+            $res = Invoke-Capture $rclone @('copy', (Get-RemotePath $R), (Join-Path $tmp 'got'), '--files-from-raw', $want, '--no-traverse', $NoConfig)
+            if ($res[0]) { Write-Warning "Could not read the server's missing-games lists: $(Get-LastError $res[2])" }
+        }
+        foreach ($n in $names) {
+            $have = if ($there.ContainsKey($n)) { $there[$n] } else { @{} }
+            $sent = if ($box.ContainsKey($n)) { $box[$n] } else { @{} }
+            $seen = @{}; $info = @{}; $ownWhere = @{}; $haveNames = @{}
+            $mine = if ($CuratedRoot) { Join-Path $CuratedRoot $n } else { '' }
+            if ($mine -and (Test-Path -LiteralPath $mine -PathType Container)) {
+                $report = Join-Path $mine '_cleanup report.csv'
+                if (Test-Path -LiteralPath $report) {
+                    foreach ($x in (Import-AnyCsv $report).Rows) { if ($x.Output) { $info[[IO.Path]::GetFileName([string]$x.Output)] = @([string]$x.NoIntro, [string]$x.Region); if ($x.NoIntro) { $haveNames[[string]$x.NoIntro] = $true } } }
+                }
+                $own = Join-Path $mine '_missing games.csv'
+                if (Test-Path -LiteralPath $own) { foreach ($x in (Import-AnyCsv $own).Rows) { if ($x.'No-Intro name') { $ownWhere[[string]$x.'No-Intro name'] = $(if ($x.Where) { [string]$x.Where } else { $WhereGet }) } } }
+                $files = Get-LocalFiles $mine
+                foreach ($rel in @($files.Keys | Sort-Object)) {
+                    $parts = @($rel -split '/')
+                    if ($have.ContainsKey($rel) -or $parts[0] -eq 'Cover Art') { continue }
+                    $size = $files[$rel]; $game = [IO.Path]::GetFileNameWithoutExtension($parts[-1])
+                    if ($parts[0] -eq 'Hacks' -and $parts.Count -gt 2) {   # a hack in a folder of its own is one game
+                        $rel = $parts[0] + '/' + $parts[1]; $game = $parts[1]
+                        if ($seen.ContainsKey($rel)) { continue }
+                        $seen[$rel] = $true
+                    }
+                    $i = if ($info.ContainsKey($parts[-1])) { $info[$parts[-1]] } else { @('', '') }
+                    if ($i[0]) { $seen[$i[0]] = $true }
+                    & $add $n $game $i[1] $(if ($parts[0] -eq 'Hacks') { 'Hack' } else { Get-MissingKind $(if ($i[0]) { $i[0] } else { $parts[-1] }) }) $(if ($sent.ContainsKey($rel) -and $sent[$rel] -eq $size) { 'Sent, waiting there' } else { 'In your collection' }) $(if ($i[0]) { $i[0] } else { $rel })
+                }
+            }
+            $got = [IO.Path]::Combine($tmp, 'got', $n, '_missing games.csv')
+            if (Test-Path -LiteralPath $got) {
+                foreach ($x in (Import-AnyCsv $got).Rows) {
+                    $k = [string]$x.'No-Intro name'
+                    if (-not $k -or $seen.ContainsKey($k)) { continue }
+                    & $add $n $x.Game $x.Region $x.Type $(if ($haveNames.ContainsKey($k)) { 'In your collection' } elseif ($ownWhere.ContainsKey($k)) { $ownWhere[$k] } else { $WhereGet }) $k
+                }
+            }
+        }
+    } finally { Clear-RcloneEnv; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    $null = [IO.Directory]::CreateDirectory($MissingDir)
+    $out = Join-Path $MissingDir ((($R.Name -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.')) + '.csv')
+    if ($rows.Count) { $rows | Export-Csv -LiteralPath "$out.part" -NoTypeInformation -Encoding UTF8 }
+    else { [IO.File]::WriteAllText("$out.part", "`"System`",`"Game`",`"Region`",`"Type`",`"Where`",`"Name`"`r`n", (New-Object Text.UTF8Encoding $true)) }
+    Move-Item -LiteralPath "$out.part" -Destination $out -Force
+    Write-Host "  $($rows.Count) missing there, $(@($rows | Where-Object { $_.Where -eq 'In your collection' }).Count) of them in your collection."
+    if (-not $lists.Count) { Write-Host '  Note: that server has no missing-games lists of its own, so this is what your collection has and it lacks.' }
+    Write-Host "  List: $out"
+    0
+}
+
 $ShowGot = 20   # "already on the server" names shown per system (the count is always given)
 
 # Sends the games the server doesn't have; the ones it has are reported as already on the server. Never deletes or overwrites.
@@ -568,14 +746,13 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
     }
     $use = if ($Systems.Count) { $Systems } else { @($R.Systems | Where-Object { $_ }) }
     $folders = @(Get-SystemFolders $use)
-    if (-not $folders.Count) { Write-Host "Nothing to push to $($R.Name): none of those systems is built in $CuratedRoot."; return 0 }
+    if (-not $folders.Count) { Write-Host "Nothing to push to $(Get-Title $R): none of those systems is built in $CuratedRoot."; return 0 }
     Write-Host "Push to $(Get-RemoteText $R)"
     Write-Host "  From $($CuratedRoot): $((@($folders | ForEach-Object { $_[0] })) -join ', ')"
     if (-not @(Get-KnownKeys $R).Count) {
         Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1
     }
     if (-not (Confirm-ServerKey $R $false)) { return 1 }   # stops if the server's key has changed
-    if ($DoMirror -and $R.ToolsHost) { Write-Host 'Mirror does not work with a ROM tools host yet: remove the games on the host itself.' -ForegroundColor Red; exit 1 }
     # a ROM tools host: its 'collection' login only reads, 'send' (the same key or password) reaches this device's arrivals
     $asSender = { param([bool]$On) if ($R.ToolsHost) { $env:RCLONE_SFTP_USER = $(if ($On) { 'send' } else { $R.User }) } }
     $waiting = 0
@@ -618,20 +795,21 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
                 & $asSender $true
                 $res = Invoke-Rclone $rclone $a
             } finally { Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue }
-            if ($res[0]) { Write-Warning "Push to $($R.Name) failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
+            if ($res[0]) { Write-Warning "Push to $(Get-Title $R) failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
         }
-        if ($failed.Count) { Write-Warning "Push to $($R.Name): could not check $($failed -join ', '); nothing was sent for them."; return 1 }
+        if ($failed.Count) { Write-Warning "Push to $(Get-Title $R): could not check $($failed -join ', '); nothing was sent for them."; return 1 }
         if ($DoMirror -and $extra.Count) {
             Write-Host "  Mirror: $($extra.Count) file(s) there that the collection no longer has:"
             foreach ($p in $extra) { Write-Host "    $(if ($PlanOnly) { 'Would delete' } else { 'To delete' }): $p" }
             if (-not $PlanOnly) {
                 $ok = $false
-                if (-not (Get-MirrorPwRecord)) {
+                if ($R.ToolsHost) { $env:RCLONE_SFTP_USER = $R.User; $refused = -not (Remove-OnHost $rclone $R $extra.ToArray()) }
+                elseif (-not (Get-MirrorPwRecord)) {
                     $refused = $true
                     Write-Warning 'Nothing was deleted: deletes need a mirror password, and none is set yet (.\Sync-Remote.ps1 MirrorPassword, or the window''s "Mirror password..." button).'
                 } else {
                     $pw = $env:ROM_MIRROR_PASSWORD
-                    if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  Mirror password to delete these $($extra.Count) file(s) on $($R.Name)" }
+                    if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  Mirror password to delete these $($extra.Count) file(s) on $(Get-Title $R)" }
                     $ok = Test-MirrorPassword $pw
                     if (-not $ok) { $refused = $true; Write-Warning "Nothing was deleted: $(if ($pw) { 'the mirror password is not right.' } else { 'no mirror password was given.' })" }
                 }
@@ -640,13 +818,13 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
                     [IO.File]::WriteAllText($list, ($extra -join "`n") + "`n", $Utf8)
                     try { $res = Invoke-Rclone $rclone @('delete', (Get-RemotePath $R), '--files-from-raw', $list, '--no-traverse', '--log-level', 'INFO') }
                     finally { Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue }
-                    if ($res[0]) { Write-Warning "Mirror on $($R.Name): deleting failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
+                    if ($res[0]) { Write-Warning "Mirror on $(Get-Title $R): deleting failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
                     Write-Host "  Deleted $($extra.Count) file(s) there."
                 }
             }
         } elseif ($DoMirror) { Write-Host '  Mirror: the server has nothing the collection lacks.' }
     } finally { Clear-RcloneEnv }
-    Write-Host "Push to $($R.Name) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($waiting) { ", $waiting waiting there to be added" })$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
+    Write-Host "Push to $(Get-Title $R) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($waiting) { ", $waiting waiting there to be added" })$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
     if ($refused) { 1 } else { 0 }
 }
 
@@ -694,17 +872,16 @@ switch ($Action) {
 }
 if (-not $Name) { Write-Host "$Action needs the remote's name." -ForegroundColor Red; exit 1 }
 if ($Action -eq 'Remove') {
-    $all = @(Read-Remotes); $rest = @($all | Where-Object { $_.Name -ine $Name })
-    if ($rest.Count -eq $all.Count) { Write-Host "No remote named '$Name'." -ForegroundColor Red; exit 1 }
-    Write-Remotes $rest
-    Write-Host "Forgot $Name (its server key stays in $KnownHosts)."
+    $r = Get-Remote $Name
+    Write-Remotes @(Read-Remotes | Where-Object { $_.Name -ine $r.Name })
+    Write-Host "Forgot $(Get-Title $r) (its server key stays in $KnownHosts)."
     exit 0
 }
 if ($Action -eq 'Add') {
     $old = @(Read-Remotes | Where-Object { $_.Name -ieq $Name })[0]
     $r = if ($old) { [ordered]@{ Name = $old.Name; Host = $old.Host; Port = $old.Port; User = $old.User; Key = $old.Key; Agent = $old.Agent; Path = $old.Path
-            AutoPush = $old.AutoPush; Systems = @($old.Systems); ToolsHost = [bool]$old.ToolsHost } }
-        else { [ordered]@{ Name = $Name; Host = ''; Port = 22; User = ''; Key = ''; Agent = $false; Path = ''; AutoPush = $false; Systems = @(); ToolsHost = $false } }
+            AutoPush = $old.AutoPush; Systems = @($old.Systems); ToolsHost = [bool]$old.ToolsHost; Nickname = [string]$old.Nickname } }
+        else { [ordered]@{ Name = $Name; Host = ''; Port = 22; User = ''; Key = ''; Agent = $false; Path = ''; AutoPush = $false; Systems = @(); ToolsHost = $false; Nickname = '' } }
     if ($PSBoundParameters.ContainsKey('HostName')) { $r.Host = $HostName }
     if ($Port) { $r.Port = $Port }
     if ($PSBoundParameters.ContainsKey('User')) { $r.User = $User }
@@ -713,6 +890,7 @@ if ($Action -eq 'Add') {
         $r.Port = $(if ($Port) { $Port } elseif ($old -and $old.ToolsHost -and $old.Port) { $old.Port } else { 2022 })
         $r.ToolsHost = $true; $r.User = 'collection'; $r.Path = ''
     } elseif ($User) { $r.ToolsHost = $false }
+    $r.Nickname = Get-CleanNickname $(if ($PSBoundParameters.ContainsKey('Nickname')) { $Nickname } else { $r.Nickname }) $Name
     if ($Key) { $r.Key = [IO.Path]::GetFullPath($Key); $r.Agent = $false }
     elseif ($Agent) { $r.Key = ''; $r.Agent = $true }
     elseif ($Password) { $r.Key = ''; $r.Agent = $false }
@@ -733,6 +911,7 @@ if ($Action -eq 'Add') {
 if ($Target) { $null = Assert-Target $Target }
 $r = Get-Remote $Name
 if ($Action -eq 'Test') { exit (Test-Remote $r $(if ($Trust) { $true } else { $null })) }
+if ($Action -eq 'Missing') { exit (Get-ServerMissing $r $OnlyList) }
 if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key) }
 if ($Action -eq 'Push') {
     exit (Invoke-Push $r $OnlyList ([bool]$Plan) ([bool]$Mirror))
