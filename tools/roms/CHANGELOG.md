@@ -36,6 +36,8 @@ changes that need you to redo something (renamed options, files in a new format)
   password (on your own network only; only a salted hash is kept, and guessing is blocked). The window
   shows the address, the key fingerprint, who connected and what arrived. On the other device, add a
   remote and tick **It is a ROM tools host** (`--tools-host` / `-ToolsHost`).
+- Every window that opens from the main one can be resized and maximised: lists and text grow with it, and it never
+  gets smaller than what it holds.
 - **Collection to host**: a folder of its own to host, apart from the Collection tab's target, so you can host
   one collection while you work on another. Blank: the same one.
 - **What to take from your devices** (`host accept` / `Host-Collection.ps1 Accept`): the host decides whether to

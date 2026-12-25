@@ -1,0 +1,85 @@
+"""Makes a window whose parts have fixed places resizable (the twin of Enable-Resize in Start-RomGui.ps1).
+
+Nothing gets smaller than it was made. When the window grows, its tallest list or text box takes the height and what is
+below it moves down; in each row the widest box or text takes the width and what is right of it moves along."""
+
+EDGE = 40   # this close to the right edge counts as reaching it
+
+
+def plan(parts, width, height):
+    """parts: [(kind, x, y, w, h)] with kind 'text' (a list or text box of several lines), 'entry', 'label',
+    'bar' (a scrollbar) or 'other'.
+    Returns for each (across, down): 'near' (stays), 'far' (moves with the edge) or 'both' (grows)."""
+    tall = [i for i, p in enumerate(parts) if p[0] == 'text' and p[4] >= 80]
+    grow = max(tall, key=lambda i: parts[i][4]) if tall else None
+    if grow is None:   # the buttons at the bottom stay at the bottom
+        low = max((p[2] + p[4] for p in parts), default=0)
+    out = []
+    for i, (kind, x, y, w, h) in enumerate(parts):
+        if grow is not None:
+            g = parts[grow]
+            down = 'both' if i == grow or (kind == 'bar' and y >= g[2] and y + h <= g[2] + g[4]) else 'far' if y >= g[2] + g[4] - 3 else 'near'
+        else:
+            down = 'far' if kind == 'other' and y + h >= low - 4 and low > height - EDGE and y > 0 else 'near'
+        row = sorted((j for j, p in enumerate(parts) if min(y + h, p[2] + p[4]) - max(y, p[2]) > min(h, p[4]) / 2), key=lambda j: parts[j][1])
+        reaches = parts[row[-1]][1] + parts[row[-1]][3] >= width - EDGE
+        across = 'near'
+        if reaches:
+            can = [j for j in row if parts[j][0] == 'text' or (parts[j][0] == 'entry' and parts[j][3] >= 100)] or \
+                  [j for j in row if parts[j][0] == 'label' and parts[j][3] > 200]
+            if can:
+                o = max(can, key=lambda j: parts[j][3])
+                across = 'both' if i == o else 'far' if x >= parts[o][1] + parts[o][3] - 2 else 'near'
+            elif parts[row[0]][1] > width / 3:
+                across = 'far'
+            else:   # buttons at both ends: they part at the widest gap
+                gaps = [(parts[b][1] - parts[a][1] - parts[a][3], parts[b][1]) for a, b in zip(row, row[1:])]
+                if gaps and max(gaps)[0] > 20 and x >= max(gaps)[1]:
+                    across = 'far'
+        out.append((across, down))
+    return out
+
+
+def fit(w, width=0, height=0):
+    """Lets the window w be resized; what it shows now is its smallest size (width and height, if it is not on the screen
+    yet: tkinter only knows the size of a window that is)."""
+    if not w.winfo_exists() or getattr(w, 'fitted', False):
+        return
+    if not width:
+        w.update_idletasks()
+        if not w.winfo_ismapped():
+            w.after(20, lambda: fit(w))
+            return
+        width, height = w.winfo_width(), w.winfo_height()
+    w.fitted = True
+    kids = [c for c in w.winfo_children() if c.winfo_manager() == 'place']
+    info = [{k: int(float(v)) for k, v in c.place_info().items() if k in ('x', 'y', 'width', 'height') and v not in ('', None)} for c in kids]
+    size = [(p.get('x', 0), p.get('y', 0), p.get('width') or c.winfo_reqwidth(), p.get('height') or c.winfo_reqheight()) for c, p in zip(kids, info)]
+    kinds = {'Listbox': 'text', 'Text': 'text', 'Treeview': 'text', 'Frame': 'text', 'Entry': 'entry', 'Label': 'label', 'Scrollbar': 'bar'}
+    parts = [(kinds.get(c.winfo_class(), 'other'),) + s for c, s in zip(kids, size)]
+    for c, (_, x, y, wd, h), (across, down) in zip(kids, parts, plan(parts, width, height)):
+        new = {}
+        if across == 'far':
+            new.update(relx=1, x=x - width)
+        elif across == 'both':
+            new.update(relwidth=1, width=wd - width)
+            if c.winfo_class() == 'Label' and str(c.cget('anchor')) == 'center':
+                c.configure(anchor='nw')   # (its text stays where it was)
+            if c.winfo_class() == 'Label' and int(str(c.cget('wraplength')) or 0):
+                c.bind('<Configure>', lambda e, c=c: c.configure(wraplength=max(e.width - 4, 50)))
+        if down == 'far':
+            new.update(rely=1, y=y - height)
+        elif down == 'both':
+            new.update(relheight=1, height=h - height)
+        if new:
+            c.place_configure(**new)
+    for col in range(w.grid_size()[0]):   # (a table: its first column takes the width)
+        w.grid_columnconfigure(col, weight=1 if col == 0 else 0)
+    w.minsize(width, height)
+    w.resizable(True, True)
+
+
+def soon(w):
+    """fit, once the window has all its parts and is on the screen."""
+    w.resizable(False, False)
+    w.after(1, lambda: fit(w))

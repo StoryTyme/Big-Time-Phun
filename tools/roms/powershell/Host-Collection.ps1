@@ -142,13 +142,18 @@ function Stop-WithError ([string]$Text) { Write-Host $Text -ForegroundColor Red;
 function Write-Json ([string]$Path, $Data) {
     $null = [IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
     [IO.File]::WriteAllText("$Path.part", (ConvertTo-Json -InputObject $Data -Depth 5), $Utf8)
-    if ([IO.File]::Exists($Path)) { [IO.File]::Replace("$Path.part", $Path, [NullString]::Value) } else { [IO.File]::Move("$Path.part", $Path) }
+    for ($try = 1; ; $try++) {   # (a device logging in right now may have it open for a moment)
+        try { if ([IO.File]::Exists($Path)) { [IO.File]::Replace("$Path.part", $Path, [NullString]::Value) } else { [IO.File]::Move("$Path.part", $Path) }; return }
+        catch { if ($try -ge 20) { throw }; Start-Sleep -Milliseconds 50 }
+    }
 }
+# The text of a file, also when it is being replaced right now
+function Read-Shared ([string]$Path) { for ($try = 1; ; $try++) { try { return [IO.File]::ReadAllText($Path) } catch { if ($try -ge 10) { throw }; Start-Sleep -Milliseconds 50 } } }
 
 function Read-HostSettings {
     $s = $null
     if (Test-Path -LiteralPath $HostSettings) {
-        try { $s = [IO.File]::ReadAllText($HostSettings) | ConvertFrom-Json } catch { Stop-WithError "$HostSettings could not be read; move it away to start over." }
+        try { $s = (Read-Shared $HostSettings) | ConvertFrom-Json } catch { Stop-WithError "$HostSettings could not be read; move it away to start over." }
     }
     [ordered]@{ Port = [int]$(if ($s.Port) { $s.Port } else { $DefaultPort }); HomePassword = $(if ($s.HomePassword) { $s.HomePassword } else { $null })
         DeletePassword = $(if ($s.DeletePassword) { $s.DeletePassword } else { $null })

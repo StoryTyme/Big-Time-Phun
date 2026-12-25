@@ -89,8 +89,15 @@ def decide(d, q):
             return None, 'the host is not running'
         with open(run_file, encoding='utf-8-sig') as f:
             run = json.load(f)
-        with open(os.path.join(d, 'settings.json'), encoding='utf-8-sig') as f:
-            s = json.load(f)
+        for n in range(10):   # (it may be being saved right now)
+            try:
+                with open(os.path.join(d, 'settings.json'), encoding='utf-8-sig') as f:
+                    s = json.load(f)
+                break
+            except PermissionError:
+                if n == 9:
+                    raise
+                time.sleep(.05)
     except (OSError, ValueError):
         return None, 'the host is not running'
     user, ip = q.get('user') or '', q.get('client_ip') or ''

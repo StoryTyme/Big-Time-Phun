@@ -301,6 +301,41 @@ function Select-Folder ([string]$Description, [string]$Start) {
     if ($d.ShowDialog($form) -eq 'OK') { return $d.SelectedPath } else { return $null }
 }
 
+# Makes a window whose parts have fixed places resizable (the twin of winfit.py). Nothing gets smaller than it was made. When
+# the window grows, its tallest list or text box takes the height and what is below it moves down; in each row the widest
+# box or text takes the width and what is right of it moves along.
+function Enable-Resize ($F) {
+    $edge = 40; $width = $F.ClientSize.Width; $height = $F.ClientSize.Height
+    $parts = @(foreach ($c in $F.Controls) {
+        $kind = $(if ($c -is [Windows.Forms.TextBox] -and -not $c.Multiline) { 'entry' } elseif ($c -is [Windows.Forms.TextBoxBase] -or $c -is [Windows.Forms.ListBox] -or $c -is [Windows.Forms.ListView] -or $c -is [Windows.Forms.DataGridView] -or $c -is [Windows.Forms.Panel]) { 'text' }
+            elseif ($c -is [Windows.Forms.Label]) { 'label' } else { 'other' })
+        [pscustomobject]@{ C = $c; Kind = $kind; X = $c.Left; Y = $c.Top; R = $c.Right; B = $c.Bottom; W = $c.Width; H = $c.Height }
+    })
+    $grow = @($parts | Where-Object { $_.Kind -eq 'text' -and $_.H -ge 80 } | Sort-Object H -Descending)[0]
+    $low = ($parts | Measure-Object B -Maximum).Maximum
+    $set = @(foreach ($p in $parts) {
+        $down = $(if ($grow) { if ($p -eq $grow) { 'Top, Bottom' } elseif ($p.Y -ge $grow.B - 3) { 'Bottom' } else { 'Top' } }
+            elseif ($p.Kind -eq 'other' -and $p.B -ge $low - 4 -and $low -gt $height - $edge -and $p.Y -gt 0) { 'Bottom' } else { 'Top' })   # (no list: the buttons at the bottom stay there)
+        $row = @($parts | Where-Object { ([Math]::Min($p.B, $_.B) - [Math]::Max($p.Y, $_.Y)) -gt [Math]::Min($p.H, $_.H) / 2 } | Sort-Object X)
+        $across = 'Left'
+        if ($row.Count -and $row[-1].R -ge $width - $edge) {
+            $can = @($row | Where-Object { $_.Kind -eq 'text' -or ($_.Kind -eq 'entry' -and $_.W -ge 100) })
+            if (-not $can.Count) { $can = @($row | Where-Object { $_.Kind -eq 'label' -and $_.W -gt 200 }) }
+            if ($can.Count) {
+                $o = @($can | Sort-Object W -Descending)[0]
+                $across = $(if ($p -eq $o) { 'Left, Right' } elseif ($p.X -ge $o.R - 2) { 'Right' } else { 'Left' })
+            } elseif ($row[0].X -gt $width / 3) { $across = 'Right' }
+            else {   # buttons at both ends: they part at the widest gap
+                $gap = 20; $at = 0; for ($i = 1; $i -lt $row.Count; $i++) { $g = $row[$i].X - $row[$i - 1].R; if ($g -gt $gap) { $gap = $g; $at = $row[$i].X } }
+                if ($at -and $p.X -ge $at) { $across = 'Right' }
+            }
+        }
+        "$across, $down"
+    })
+    $F.FormBorderStyle = 'Sizable'; $F.MaximizeBox = $true; $F.ClientSize = New-Object Drawing.Size($width, $height); $F.MinimumSize = $F.Size
+    for ($i = 0; $i -lt $parts.Count; $i++) { $parts[$i].C.Anchor = $set[$i] }
+}
+
 # ---- Collection tab
 $pgColl = New-Tab 'Collection'
 Add-Label $pgColl 'Sources to scan' 8 8 -Bold | Out-Null
@@ -449,7 +484,7 @@ function Get-DeviceFields ([string]$Name) {
 # A small box asking for one line of text; $null when cancelled
 function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default, [switch]$AllowEmpty, [switch]$Secret, [string]$OkText) {
     $f = New-Object Windows.Forms.Form; $f.Text = $Title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
-    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
     $f.ClientSize = New-Object Drawing.Size(440, 150); $f.BackColor = $Theme.Surface
     $l = Add-Label $f $Prompt 16 12 408; $l.Size = New-Object Drawing.Size(408, 54)
     $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(16, 74); $t.Size = New-Object Drawing.Size(408, 23); $t.Text = $Default; $f.Controls.Add($t)
@@ -661,7 +696,7 @@ function Get-TopLeftText {
 function Show-TopLeft ([string]$Snapshot) {
     $lf = New-Object Windows.Forms.Form
     $lf.Text = 'Top games: what is left out'; $lf.Font = $font; $lf.Icon = $form.Icon; $lf.ShowInTaskbar = $false
-    $lf.StartPosition = 'CenterParent'; $lf.FormBorderStyle = 'FixedDialog'; $lf.MaximizeBox = $false; $lf.MinimizeBox = $false
+    $lf.StartPosition = 'CenterParent'; $lf.Add_Load({ Enable-Resize $this }); $lf.MinimizeBox = $false
     $lf.ClientSize = New-Object Drawing.Size(560, 460); $lf.BackColor = $Theme.Surface; $lf.KeyPreview = $true
     $script:ly = 12
     $text = {
@@ -740,7 +775,7 @@ function Show-TopKnown ([string]$Snapshot) {
     $n = Get-TopSize; $picked = @(Get-SelectedSystems); $inv = [Globalization.CultureInfo]::InvariantCulture
     $kf = New-Object Windows.Forms.Form
     $kf.Text = 'Top games: rated games of each system'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
-    $kf.StartPosition = 'CenterParent'; $kf.FormBorderStyle = 'FixedDialog'; $kf.MaximizeBox = $false; $kf.MinimizeBox = $false
+    $kf.StartPosition = 'CenterParent'; $kf.Add_Load({ Enable-Resize $this }); $kf.MinimizeBox = $false
     $kf.BackColor = $Theme.Surface; $kf.KeyPreview = $true
     $note = { param([string]$s, [int]$y) $lb = New-Object Windows.Forms.Label; $lb.Text = $s; $lb.ForeColor = $Theme.Muted; $lb.Location = New-Object Drawing.Point(16, $y)
               $lb.MaximumSize = New-Object Drawing.Size(560, 0); $lb.AutoSize = $true; $kf.Controls.Add($lb); $lb }
@@ -826,7 +861,7 @@ function Start-TopGames ([switch]$Plan) {
 function Show-TopKeys ([string]$Snapshot) {
     $kf = New-Object Windows.Forms.Form
     $kf.Text = 'Rating keys (optional)'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
-    $kf.StartPosition = 'CenterParent'; $kf.FormBorderStyle = 'FixedDialog'; $kf.MaximizeBox = $false; $kf.MinimizeBox = $false
+    $kf.StartPosition = 'CenterParent'; $kf.Add_Load({ Enable-Resize $this }); $kf.MinimizeBox = $false
     $kf.ClientSize = New-Object Drawing.Size(600, 560); $kf.BackColor = $Theme.Surface; $kf.KeyPreview = $true
     $script:ky = 12
     $text = {
@@ -1809,7 +1844,7 @@ function Show-GenericAsk ([string]$Dest, [string]$Snapshot) {
     if ($prof.Saved) { return '' }
     $gf = New-Object Windows.Forms.Form
     $gf.Text = 'Export: Generic'; $gf.Font = $font; $gf.Icon = $form.Icon; $gf.ShowInTaskbar = $false
-    $gf.StartPosition = 'CenterParent'; $gf.FormBorderStyle = 'FixedDialog'; $gf.MaximizeBox = $false; $gf.MinimizeBox = $false
+    $gf.StartPosition = 'CenterParent'; $gf.Add_Load({ Enable-Resize $this }); $gf.MinimizeBox = $false
     $gf.ClientSize = New-Object Drawing.Size(560, 470); $gf.BackColor = $Theme.Surface
     $head = New-Object Windows.Forms.Label; $head.Text = 'This is what the export will do'; $head.Font = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
     $head.Location = New-Object Drawing.Point(16, 12); $head.AutoSize = $true; $gf.Controls.Add($head)
@@ -2303,7 +2338,7 @@ function Show-BugReport ([string]$Snapshot) {
     $full = Get-BugDetails
     $bf = New-Object Windows.Forms.Form
     $bf.Text = 'Report a bug'; $bf.Font = $font; $bf.Icon = $form.Icon; $bf.ShowInTaskbar = $false
-    $bf.StartPosition = 'CenterParent'; $bf.FormBorderStyle = 'FixedDialog'; $bf.MaximizeBox = $false; $bf.MinimizeBox = $false
+    $bf.StartPosition = 'CenterParent'; $bf.Add_Load({ Enable-Resize $this }); $bf.MinimizeBox = $false
     $bf.ClientSize = New-Object Drawing.Size(520, 430); $bf.BackColor = $Theme.Surface; $bf.KeyPreview = $true
     $head = New-Object Windows.Forms.Label; $head.Text = 'Report a bug'; $head.Font = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
     $head.Location = New-Object Drawing.Point(16, 12); $head.AutoSize = $true; $bf.Controls.Add($head)
@@ -2430,7 +2465,7 @@ function Start-ScriptWith ([string]$Script, [string[]]$Arguments, [string]$What,
 }
 
 $KeyGuideText = @'
-An SSH key logs you in without a password, so there is no password to type.
+An SSH key logs you in without typing a password, from anywhere.
 
 1. Make a key on this computer (once): "Make a key for me" (Sync-Remote.ps1 MakeKey) makes {key}
    and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
@@ -2479,7 +2514,7 @@ function Send-KeyTo ([string]$Name) {
 }
 function Show-KeyHelp ($Owner, [string]$Snapshot) {
     $kf = New-Object Windows.Forms.Form; $kf.Text = 'SSH key help'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
-    $kf.FormBorderStyle = 'FixedDialog'; $kf.MaximizeBox = $false; $kf.MinimizeBox = $false; $kf.StartPosition = 'CenterParent'
+    $kf.Add_Load({ Enable-Resize $this }); $kf.MinimizeBox = $false; $kf.StartPosition = 'CenterParent'
     $kf.ClientSize = New-Object Drawing.Size(760, 560); $kf.BackColor = $Theme.Surface
     $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.WordWrap = $true
     $t.Location = New-Object Drawing.Point(12, 12); $t.Size = New-Object Drawing.Size(736, 490); $kf.Controls.Add($t)
@@ -2524,7 +2559,7 @@ function Show-KeyHelp ($Owner, [string]$Snapshot) {
 function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
     if (-not $R) { $R = [pscustomobject]@{ Name = ''; Host = ''; Port = 22; User = ''; Path = ''; Key = ''; Agent = $false; AutoPush = $false; Systems = @(); ToolsHost = $false; Nickname = '' } }
     $f = New-Object Windows.Forms.Form; $f.Text = $(if ($R.Name) { 'Edit remote' } else { 'Add a remote' }); $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
-    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
     $f.ClientSize = New-Object Drawing.Size(560, 454); $f.BackColor = $Theme.Surface
     $boxes = @{}; $i = 0
     foreach ($pair in @(@('Name', 'Name'), @('Nickname', 'Nickname (optional)'), @('Host', 'Server or handheld'), @('Port', 'SSH port'), @('User', 'User'), @('Path', 'Folder there'))) {
@@ -2594,9 +2629,9 @@ function Update-RemoteDialog {
     if ($l.Items.Count) { $l.SelectedIndex = [Math]::Min($at, $l.Items.Count - 1) }   # (the one picked stays picked; the first one to begin with)
     $exe = Get-RcloneFound; $script:rmUi.Rclone.Text = $(if ($exe) { "rclone: $exe" } else { 'rclone: not found yet (press Get rclone)' })
 }
-function Get-PickedRemote {
+function Get-PickedRemote ([string]$Text = 'Pick a remote in the list first.') {
     $rs = @(Read-RemoteList)
-    if ($script:rmUi.List.SelectedIndex -lt 0 -or $script:rmUi.List.SelectedIndex -ge $rs.Count) { [void][Windows.Forms.MessageBox]::Show('Pick a remote in the list first.', 'Your servers'); return $null }
+    if ($script:rmUi.List.SelectedIndex -lt 0 -or $script:rmUi.List.SelectedIndex -ge $rs.Count) { [void][Windows.Forms.MessageBox]::Show($Text, 'Your servers'); return $null }
     $rs[$script:rmUi.List.SelectedIndex]
 }
 function Test-RemoteReady ($R, [bool]$NeedKey) {
@@ -2701,8 +2736,8 @@ function Initialize-ServersTab ($pg) {
     $b['Missing games...'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Show-ServerMissing $r $script:rmUi.Form } })
     $tips.SetToolTip($b['Pair...'], "For a computer with `"Host my collection`" on: it lets this computer in with its key,`nso no password is needed any more. Type the one-time code it shows, and approve it there.")
     $b['Pair...'].Add_Click({
-        $r = Get-PickedRemote; if (-not $r -or -not (Test-RemoteReady $r $false)) { return }
-        if (-not $r.ToolsHost) { [void][Windows.Forms.MessageBox]::Show("$(Get-RemoteTitle $r) is not a ROM tools host. For another server, press Key help..., Send my key.", 'Pair'); return }
+        $r = Get-PickedRemote "Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).`n`nTo let a device in here, press Host my collection..., Start hosting, then Pair a device..."; if (-not $r -or -not (Test-RemoteReady $r $false)) { return }
+        if (-not $r.ToolsHost) { [void][Windows.Forms.MessageBox]::Show("$(Get-RemoteTitle $r) is not a ROM tools host. For another server, press Key help..., Send my key.`n`nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...", 'Pair'); return }
         $trust = Get-TrustAnswer $r 'Pair'; if ($null -eq $trust) { return }
         $code = Read-TextBox 'Pair' "On $(Get-RemoteTitle $r): Host my collection, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:" '' -OkText 'Pair'
         if (-not "$code".Trim()) { return }
@@ -3055,7 +3090,7 @@ function Start-HostRun ([int]$Port) {
 # Let a device in with its public key; $true when one was added
 function Show-HostDeviceForm ($Owner, [string]$Snapshot) {
     $f = New-Object Windows.Forms.Form; $f.Text = 'Add a device'; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
-    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
     $f.ClientSize = New-Object Drawing.Size(540, 190); $f.BackColor = $Theme.Surface
     $l = Add-Label $f 'On the device: Servers tab, Key help..., Copy public key. Paste that line here, or pick its .pub file. Never a private key.' 16 10 508
     $l.Size = New-Object Drawing.Size(508, 36)
@@ -3131,7 +3166,7 @@ function Show-HostPair ($Owner, [string]$Snapshot) {
         $code = $Matches[1]
     }
     $f = New-Object Windows.Forms.Form; $f.Text = 'Pair a device'; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
-    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
     $f.ClientSize = New-Object Drawing.Size(540, 300); $f.BackColor = $Theme.Surface
     $l = Add-Label $f 'On the new device: Servers tab, Add... this computer (tick "It is a ROM tools host"), then press Pair... and type this code:' 16 10 508
     $l.Size = New-Object Drawing.Size(508, 36)
@@ -3192,7 +3227,7 @@ function Open-HostFolder ([string]$What) {
 
 function Show-Host ([string]$Snapshot) {
     $hf = New-Object Windows.Forms.Form; $hf.Text = $HostTitle; $hf.Font = $font; $hf.Icon = $form.Icon; $hf.ShowInTaskbar = $false
-    $hf.FormBorderStyle = 'FixedDialog'; $hf.MaximizeBox = $false; $hf.MinimizeBox = $false; $hf.StartPosition = 'CenterParent'
+    $hf.Add_Load({ Enable-Resize $this }); $hf.MinimizeBox = $false; $hf.StartPosition = 'CenterParent'
     $hf.ClientSize = New-Object Drawing.Size(600, 640); $hf.BackColor = $Theme.Surface
     $intro = Add-Label $hf ('This computer becomes the server for your own devices. They read your collection; games they send are added when it is missing them, ' +
         'as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.') 16 8 568

@@ -8,6 +8,7 @@ import urllib.parse
 import webbrowser
 
 from . import __version__
+from . import winfit
 from . import common as C
 
 BUG_EMAIL = 'kid-boffo@proton.me'
@@ -97,7 +98,7 @@ def show(app):
     full = details(log_text, log_file=log_file)
     w = tk.Toplevel(app.root, bg=theme['Surface'])
     w.title('Report a bug')
-    w.resizable(False, False)
+    winfit.soon(w)
     w.transient(app.root)
     x = app.panel.winfo_rootx() + (574 - 520) // 2
     y = app.panel.winfo_rooty() + 40

@@ -64,7 +64,14 @@ def _write(path, data):
     C.mkdir(os.path.dirname(path))
     with open(path + '.part', 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=2)
-    os.replace(path + '.part', path)
+    for n in range(20):   # (a device logging in right now may have it open for a moment, which Windows minds)
+        try:
+            os.replace(path + '.part', path)
+            return
+        except PermissionError:
+            if n == 19:
+                raise
+            time.sleep(.05)
 
 
 ACCEPT = {'AnyRegion': 'any region', 'OtherVersions': 'other versions of a game', 'MyRules': 'my other rules'}

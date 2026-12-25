@@ -30,6 +30,7 @@ import time
 
 from . import __version__, read_version
 from . import common as C
+from . import winfit
 from . import picklists as P
 from .music import Music
 
@@ -881,11 +882,11 @@ class App:
             exe = RM.rclone_exe()
             rclone_lbl.configure(text=f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
 
-        def picked():
+        def picked(text='Pick a remote in the list first.'):
             sel = lst.curselection()
             rs = RM.read_remotes()
             if not sel or sel[0] >= len(rs):
-                messagebox.showinfo('Your servers', 'Pick a remote in the list first.', parent=w)
+                messagebox.showinfo('Your servers', text, parent=w)
                 return None
             return rs[sel[0]]
 
@@ -929,11 +930,11 @@ class App:
 
         def pair():
             from tkinter import simpledialog
-            r = picked()
+            r = picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...')
             if not r or not need_rclone():
                 return
             if not r.get('ToolsHost'):
-                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.', parent=w)
+                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.\n\nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...', parent=w)
                 return
             if self.busy:
                 messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
@@ -1207,7 +1208,7 @@ class App:
         tk = self.tk
         w = tk.Toplevel(parent, bg=THEME['Surface'])
         w.title('SSH key help')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(parent)
         w.geometry(f'720x560+{parent.winfo_rootx() + 10}+{max(0, parent.winfo_rooty() - 60)}')
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=10, pady=8,
@@ -1307,7 +1308,7 @@ class App:
         r = dict(r or {'Name': '', 'Host': '', 'Port': 22, 'User': '', 'Path': '', 'Key': '', 'Agent': False, 'AutoPush': False, 'Systems': []})
         w = tk.Toplevel(parent, bg=THEME['Surface'])
         w.title('Edit remote' if r['Name'] else 'Add a remote')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(parent)
         w.geometry(f'560x454+{parent.winfo_rootx() + 20}+{parent.winfo_rooty() + 20}')
         fields, boxes = {}, {}
@@ -1466,7 +1467,7 @@ class App:
         tk, title = self.tk, 'Host my collection'
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title(title)
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'600x640+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
 
@@ -1621,7 +1622,7 @@ class App:
         tk, title = self.tk, 'Pair a device'
         w = tk.Toplevel(parent, bg=THEME['Surface'])
         w.title(title)
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(parent)
         w.geometry(f'540x300+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 120}')
 
@@ -1641,6 +1642,7 @@ class App:
         no = self.button(w, 'Turn it down', 338, 256, 90, 28, 'danger')
         self.button(w, 'Close', 434, 256, 90, 28, command=w.destroy)
         asked = [nl, name_box, yes, no]
+        winfit.fit(w, 540, 300)   # (before some are taken away)
         spots = [x.place_info() for x in asked]
         for x in asked:
             x.place_forget()
@@ -1677,7 +1679,7 @@ class App:
                                fg=THEME['Muted'] if ask['Home'] else THEME['Danger'])
                 name.set(ask['Name'])
                 for x, sp in zip(asked, spots):
-                    x.place(**{k: sp[k] for k in ('x', 'y', 'width', 'height') if sp.get(k)})
+                    x.place(**{k: sp[k] for k in ('x', 'y', 'width', 'height', 'relx', 'rely', 'relwidth', 'relheight') if sp.get(k)})
                 w.lift()
             w.after(300, look)
 
@@ -1698,7 +1700,7 @@ class App:
         tk = self.tk
         w = tk.Toplevel(parent, bg=THEME['Surface'])
         w.title('Add a device')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(parent)
         w.geometry(f'540x190+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 120}')
         tk.Label(w, text='On the device: Servers tab, Key help..., Copy public key. Paste that line here, or pick its .pub file. '
@@ -1830,7 +1832,7 @@ class App:
         tk = self.tk
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title(title)
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'440x170+{self.panel.winfo_rootx() + 60}+{self.panel.winfo_rooty() + 120}')
         tk.Label(w, text=prompt, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], justify='left', anchor='w',
@@ -2104,7 +2106,7 @@ class App:
         picked = set(self.selected_systems())
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title('Top games: rated games of each system')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(self.root)
         tk.Label(w, text=f'How many games each system can give. Asking for Top {n}: a system with fewer gives all it can. '
                          'Systems not ticked on the Collection tab are greyed.', font=self.font, fg=THEME['Muted'],
@@ -2168,7 +2170,7 @@ class App:
         tk = self.tk
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title('Top games: what is left out')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'560x466+{self.panel.winfo_rootx() - 3}+{self.panel.winfo_rooty() + 20}')
         y = [12]
@@ -2285,7 +2287,7 @@ class App:
         tk = self.tk
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title('Rating keys (optional)')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'600x690+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 90)}')
         y = [12]
@@ -2405,7 +2407,7 @@ class App:
             return ''
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title('Export: Generic')
-        w.resizable(False, False)
+        winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'560x470+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 40}')
         tk.Label(w, text='This is what the export will do', font=(self.font[0], 12, 'bold'), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)

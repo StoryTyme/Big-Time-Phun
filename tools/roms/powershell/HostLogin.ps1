@@ -70,7 +70,9 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
     try {
         if (-not [IO.File]::Exists($runFile) -or ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($runFile)).TotalSeconds -gt $Stale) { return & $no 'the host is not running' }
         $run = [IO.File]::ReadAllText($runFile) | ConvertFrom-Json
-        $s = [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'settings.json')) | ConvertFrom-Json
+        $s = $(for ($try = 1; ; $try++) {   # (it may be being saved right now)
+            try { [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'settings.json')) | ConvertFrom-Json; break } catch { if ($try -ge 10) { throw }; [Threading.Thread]::Sleep(50) }
+        })
     } catch { return & $no 'the host is not running' }
     $user = [string]$Q.user; $ip = [string]$Q.client_ip
     if ($user -ceq 'pair') { return Get-PairAnswer $Dir $Q $ip }
