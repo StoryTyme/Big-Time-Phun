@@ -18,7 +18,8 @@ changes that need you to redo something (renamed options, files in a new format)
   against deleting by accident from this computer; it doesn't protect the server. Log in with an SSH key
   (recommended), ssh-agent or a password (never saved, masked in logs). The server's key is checked
   on every connection, and a push stops if it changes (read with `ssh` when Windows' own `ssh-keyscan`
-  can't, as with the newest OpenSSH servers). **Auto push** is off unless you
+  can't, as with the newest OpenSSH servers). A mirror leaves a host's own version
+  of a game alone when the host turned yours down. **Auto push** is off unless you
   tick it while connected, and asks "Proceed with auto push?" after a run before it sends anything
   (`--push NAME` / `-Push NAME` pushes for one run, `--no-push` / `-NoPush` skips it).
 - **Pull new games...** (`remote pull` / `Sync-Remote.ps1 Pull`): fetches what your collection is missing

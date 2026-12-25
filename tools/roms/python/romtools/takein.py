@@ -225,7 +225,7 @@ class TakeIn:
                 plan = C.read_csv(plan_file) if os.path.exists(plan_file) else []
             if code or not plan:
                 for f in real:
-                    self.result(f, 'Waiting', why='adding it failed; see the log')
+                    self.result(f, 'Waiting', why='adding it failed; see the log' if code else 'no game was found inside it')
                 return
             key = lambda p: os.path.normcase(os.path.abspath(p))
             now, planned, by_leaf = {}, {}, {}

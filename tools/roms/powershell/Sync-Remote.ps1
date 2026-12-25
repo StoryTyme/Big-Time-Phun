@@ -919,7 +919,13 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
             foreach ($p in @($turned.Keys | Sort-Object)) { if ($p -notlike '*Cover Art/*') { $rejected++; Write-Host "    Rejected: $p ($($turned[$p]))" } }
             foreach ($p in $new) { $send.Add("$name/$p") }
             # (not games of ours under the host's own names)
-            foreach ($p in @($have.Keys | Sort-Object)) { if (-not $mine.ContainsKey($p) -and @($as.Values) -notcontains "$name/$p") { $extra.Add("$name/$p") } }
+            $only = @(foreach ($p in @($have.Keys | Sort-Object)) { if (-not $mine.ContainsKey($p) -and @($as.Values) -notcontains "$name/$p") { $p } })
+            if ($DoMirror -and $only.Count -and $turned.Count) {
+                $keep = @(Get-KeptThere $rclone $R $f[0] $name @($turned.Keys) $only)
+                foreach ($p in $keep) { if ($p -notlike '*Cover Art/*') { Write-Host "    Mirror leaves it there: $p (your version of it was rejected)" } }
+                $only = @($only | Where-Object { $keep -notcontains $_ })
+            }
+            foreach ($p in $only) { $extra.Add("$name/$p") }
         }
         if ($send.Count) {
             $list = [IO.Path]::GetTempFileName()

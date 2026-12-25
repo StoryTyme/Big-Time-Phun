@@ -234,7 +234,7 @@ function Add-Games ([string[]]$Games, [string]$Name, [string]$Sys, [string]$SysD
         $planFile = Join-Path $tmp "$Sys.csv"
         $plan = @(if (Test-Path -LiteralPath $planFile) { Import-Csv -LiteralPath $planFile })
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-        if ($failures.Count -gt $failed -or -not $plan.Count) { foreach ($f in $real) { Set-Result $f 'Waiting' '' 'adding it failed; see the log' }; return }
+        if ($failures.Count -gt $failed -or -not $plan.Count) { $why = $(if ($failures.Count -gt $failed) { 'adding it failed; see the log' } else { 'no game was found inside it' }); foreach ($f in $real) { Set-Result $f 'Waiting' '' $why }; return }
         $now = @{}; $planned = @{}; $byLeaf = @{}   # (hashtables here ignore case, as file names do)
         foreach ($r in (Import-Csv -LiteralPath $Report)) { if ($r.Action -like 'kept*' -and $r.Output) { $now[[string]$r.Source] = $r } }
         foreach ($r in $plan) { $k = [string]$r.Source; if (-not $planned.ContainsKey($k)) { $planned[$k] = New-Object System.Collections.Generic.List[object] }; $planned[$k].Add($r); $byLeaf[(Split-Path $k -Leaf)] = $r }

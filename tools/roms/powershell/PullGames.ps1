@@ -313,6 +313,28 @@ function Get-Refusals ([string]$Rclone, $R, $HostNote, [string]$Sys, [string]$Na
     $no
 }
 
+# Which of these files only the host has are its own version of a game it turned down here (with their cover art). A mirror
+# leaves those: the host would be left with no version of the game at all.
+function Get-KeptThere ([string]$Rclone, $R, [string]$Sys, [string]$Name, [string[]]$Turned, [string[]]$Extra) {
+    $parents = $(if ($Sys -ne 'ARCADE') { Get-ParentsOf $Sys } else { @{} })
+    $games = { param($Path) $h = @{}; if (Test-Path -LiteralPath $Path) { foreach ($x in (Import-Csv -LiteralPath $Path)) { if ($x.Output) { $h[(Get-Leaf $x.Output)] = [string]$x.NoIntro } } }; $h }
+    # the game a file is: its family in the database, and its plain title
+    $keys = { param($F, $Names) $known = [string]$Names[(Get-Leaf $F)]; "title|$(ConvertTo-Key (Get-PlainTitle $(if ($known) { $known } else { Get-LeafStem $F })))"; if ($known -and $parents[$known]) { "family|$($parents[$known])" } }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('romlists-' + [Guid]::NewGuid().ToString('N')); $null = [IO.Directory]::CreateDirectory($tmp)
+    try {
+        Get-ServerReports $Rclone $R @($Name) $tmp -Quiet
+        $theirs = & $games ([IO.Path]::Combine($tmp, 'got', $Name, $ReportName))
+    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    $mine = & $games (Join-Path (Get-Folder $Sys) $ReportName)
+    $want = @{}; foreach ($f in $Turned) { if ($f -notlike '*Cover Art/*') { foreach ($k in @(& $keys $f $mine)) { $want[$k] = $true } } }
+    $stems = @{}
+    foreach ($f in $Extra) {
+        if ($f -like '*Cover Art/*' -or -not @(& $keys $f $theirs | Where-Object { $want.ContainsKey($_) }).Count) { continue }
+        $stems["$($f.Substring(0, [Math]::Max($f.LastIndexOf('/'), 0)))|$(Get-GameOf $f)"] = $true; $f
+    }
+    foreach ($f in $Extra) { if ($f -like '*Cover Art/*' -and $stems.ContainsKey("$($f.Substring(0, $f.LastIndexOf('Cover Art/')).TrimEnd('/'))|$(Get-GameOf $f)")) { $f } }
+}
+
 # Which of these files, there under the same names, are another version of the game than the one there (by both reports)
 function Get-OtherVersions ([string]$Rclone, $R, [string]$Sys, [string]$Name, [string[]]$Files) {
     $mine = Join-Path (Get-Folder $Sys) $ReportName

@@ -821,6 +821,37 @@ def refusals(rclone, r, env, host, sysname, name, files, cache):
     return out
 
 
+def kept_there(rclone, r, env, sysname, name, turned, extra):
+    """Which of these files only the host has are its own version of a game it turned down here (with their cover art). A
+    mirror leaves those: the host would be left with no version of the game at all."""
+    from . import pull as PL
+    from .update import folder
+    parents = PL.parents_of(sysname) if sysname != 'ARCADE' else {}
+
+    def games(path):
+        return {re.split(r'[\\/]', x['Output'])[-1].lower(): x.get('NoIntro') or '' for x in (C.read_csv(path) if os.path.exists(path) else []) if x.get('Output')}
+
+    def keys(f, names):   # the game a file is: its family in the database, and its plain title
+        leaf = f.split('/')[-1]
+        known = names.get(leaf.lower()) or ''
+        out = {C.to_key(PL._title(known or os.path.splitext(leaf)[0]))}
+        if parents.get(known.lower()):
+            out.add(('family', parents[known.lower()]))
+        return out
+
+    with tempfile.TemporaryDirectory() as tmp:
+        PL._reports(rclone, r, env, [name], tmp, quiet=True)
+        theirs = games(os.path.join(tmp, 'got', name, PL.REPORT))
+    mine = games(os.path.join(folder(sysname), PL.REPORT))
+    want = set()
+    for f in turned:
+        if 'Cover Art/' not in f:
+            want |= keys(f, mine)
+    keep = {f for f in extra if 'Cover Art/' not in f and keys(f, theirs) & want}
+    stems = {(f.rpartition('/')[0], _stem(f)) for f in keep}
+    return keep | {f for f in extra if 'Cover Art/' in f and (f.rpartition('Cover Art/')[0].rstrip('/'), _stem(f)) in stems}
+
+
 def other_versions(rclone, r, env, sysname, name, files):
     """Which of these files, there under the same names, are another version of the game than the one there (by both reports)."""
     from . import pull as PL
@@ -1070,7 +1101,14 @@ def push(r, systems=None, plan=False, mirror=False):
             say(f'    Rejected: {p} ({turned[p]})')
         send += [name + '/' + p for p in new]
         known = {f[1] for f in fate.values() if f[0] == 'there'}   # (games of ours under the host's own names)
-        extra += [name + '/' + p for p in sorted(have) if p not in mine and name + '/' + p not in known]
+        only = [p for p in sorted(have) if p not in mine and name + '/' + p not in known]
+        if mirror and only and turned:
+            keep = kept_there(rclone, r, env, sysname, name, turned, only)
+            for p in only:
+                if p in keep and 'Cover Art/' not in p:
+                    say(f'    Mirror leaves it there: {p} (your version of it was rejected)')
+            only = [p for p in only if p not in keep]
+        extra += [name + '/' + p for p in only]
     if send:
         with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(send) + '\n')
