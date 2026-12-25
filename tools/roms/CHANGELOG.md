@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.15.0 (2026-12-25)
 
 - **Online gems**: every saved server on the Servers tab has a gem, green when it answers and red and
   hollow when it doesn't. On the computer that hosts, a row of gems shows which of your devices are

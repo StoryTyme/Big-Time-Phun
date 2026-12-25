@@ -69,7 +69,7 @@ flowchart LR
 - 🔑 **Pair with a one-time code**: type the code on the new device, check that both show the same fingerprint, and let it in. **Revoke** cuts it off again at once.
 - ⬇️ **Pull or choose**: fetch everything you're missing that fits your rules, or search the full list and tick just the games you want.
 - ⬆️ **Push**: send games the host is missing. It checks, renames and files them like any other, and turns away regions you didn't tick or games it already has, saying why.
-- 💬 **Connect**: see which of your devices are connected, and leave messages on a small **message board** they all share. It keeps the last 500, so a note is still there when you sit down at the other PC.
+- 💬 **Connect**: see at a glance which of your devices are connected (a green or red gem each), and leave messages on a small **message board** they all share. It keeps the last 500, so a note is still there when you sit down at the other PC.
 - 🛡️ **Hard to break**: devices can't change or overwrite your games. Deleting needs a password you set on the host, and the games go to a trash folder first.
 
 It also works with any SFTP server you already have, such as a NAS, a Linux box or a handheld with SSH; hosting, pairing and the message board need the tools on both sides. Hosting has been tested on Windows on a home network, not yet on macOS or Linux. How it all works: [your own servers](tools/roms/README.md#your-own-servers-sftp) and [hosting your collection](tools/roms/README.md#hosting-your-collection).
