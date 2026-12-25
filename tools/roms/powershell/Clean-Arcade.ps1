@@ -73,21 +73,10 @@ $Folder = 'Arcade'
 $Emulators = [ordered]@{ FBNeo = 'FBNeo'; MAME = 'MAME 2003-Plus' }
 $MameRepo = 'libretro/mame2003-plus-libretro'
 $MamePath = 'metadata/mame2003-plus.xml'
-$CatverUrl = "https://raw.githubusercontent.com/$MameRepo/master/metadata/catver.ini"
 $FbneoUrl = 'https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML,%20Arcade%20only).dat'
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
 
-# catver.ini genres -> the rule categories (by the genre names $Categories knows)
-$GenreMap = @(
-    , @('^(Casino|Tabletop|Slot Machine|Medal Game)\b|^Sports / Cards', 'Board')
-    , @('^Puzzle\b', 'Puzzle')
-    , @('^Quiz\b', 'Quiz')
-    , @('^Driving\b', 'Racing')
-    , @('^Sports\b', 'Sports')
-    , @('^Shooter / Gun\b', 'Lightgun Shooter')
-    , @('^(Whac-A-Mole|Music Game / (Dance|Instruments))\b', 'Special Controls')
-)
 # never games: left out whatever the rules
 $NotGames = '(?i)^(System|Utilities|Electromechanical)\b|^Misc\. / (Print Club|Shoot Photos)'
 $RegionWords = @{ us = 'USA'; usa = 'USA'; america = 'USA'; world = 'World'; japan = 'Japan'; jpn = 'Japan'

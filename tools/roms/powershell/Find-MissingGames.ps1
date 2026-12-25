@@ -195,38 +195,9 @@ $AddArgs += @(if (-not $SearchAllSources) { '-QuickAdd' })
 $Today = Get-Date -Format 'yyyy-MM-dd'
 $MarkedColumn = 'Marked on'
 
-$Systems = @(
-    @{ Name = 'NES'; Folder = (Join-Path $CuratedRoot 'NES'); Dats = @('Nintendo Entertainment System (Headerless)'); Genres = @('Nintendo - Nintendo Entertainment System') }
-    @{ Name = 'SNES'; Folder = (Join-Path $CuratedRoot 'SNES'); Dats = @('Super Nintendo Entertainment System (Parent'); Genres = @('Nintendo - Super Nintendo Entertainment System') }
-    @{ Name = 'GB'; Folder = (Join-Path $CuratedRoot 'Game Boy'); Dats = @('Game Boy (Parent'); Genres = @('Nintendo - Game Boy') }
-    @{ Name = 'GBC'; Folder = (Join-Path $CuratedRoot 'Game Boy Color'); Dats = @('Game Boy Color (Parent'); Genres = @('Nintendo - Game Boy Color') }
-    @{ Name = 'GBA'; Folder = (Join-Path $CuratedRoot 'Game Boy Advance'); Dats = @('Game Boy Advance (Parent'); Genres = @('Nintendo - Game Boy Advance') }
-    @{ Name = 'MD'; Folder = (Join-Path $CuratedRoot 'Mega Drive'); Dats = @('Mega Drive - Genesis (Parent', '32X (Parent'); Genres = @('Sega - Mega Drive - Genesis', 'Sega - 32X') }
-    @{ Name = 'N64'; Folder = (Join-Path $CuratedRoot 'Nintendo 64'); Dats = @('Nintendo 64 (BigEndian) (Parent'); Genres = @('Nintendo - Nintendo 64') }
-    @{ Name = 'PCE'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-16'); Dats = @('PC Engine - TurboGrafx-16 (Parent', 'PC Engine SuperGrafx (Parent'); Genres = @('NEC - PC Engine - TurboGrafx 16', 'NEC - PC Engine SuperGrafx') }
-    @{ Name = 'WSC'; Folder = (Join-Path $CuratedRoot 'WonderSwan Color'); Dats = @('WonderSwan Color (Parent', 'WonderSwan (Parent'); Genres = @('Bandai - WonderSwan Color', 'Bandai - WonderSwan') }
-    @{ Name = 'NDS'; Folder = (Join-Path $CuratedRoot 'Nintendo DS'); Dats = @('Nintendo DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo DS') }
-    @{ Name = '3DS'; Folder = (Join-Path $CuratedRoot 'Nintendo 3DS'); Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo 3DS') }
-    @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
-    @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Dats = @('Atari - Atari 2600 (Parent'); Genres = @('Atari - 2600') }
-    @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Dats = @('Sega - Game Gear (Parent'); Genres = @('Sega - Game Gear') }
-    @{ Name = 'SMS'; Folder = (Join-Path $CuratedRoot 'Master System'); Dats = @('Sega - Master System - Mark III (Parent'); Genres = @('Sega - Master System - Mark III') }
-    @{ Name = 'SG1000'; Folder = (Join-Path $CuratedRoot 'SG-1000'); Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Genres = @('Sega - SG-1000') }
-    @{ Name = 'A7800'; Folder = (Join-Path $CuratedRoot 'Atari 7800'); Dats = @('Atari - Atari 7800 (BIN) (Parent'); Genres = @('Atari - 7800') }
-    @{ Name = 'COLECO'; Folder = (Join-Path $CuratedRoot 'ColecoVision'); Dats = @('Coleco - ColecoVision (Parent'); Genres = @('Coleco - ColecoVision') }
-    @{ Name = 'INTV'; Folder = (Join-Path $CuratedRoot 'Intellivision'); Dats = @('Mattel - Intellivision (Parent'); Genres = @('Mattel - Intellivision') }
-    @{ Name = 'CHANF'; Folder = (Join-Path $CuratedRoot 'Channel F'); Dats = @('Fairchild - Channel F (Parent'); Genres = @('Fairchild - Channel F') }
-    @{ Name = 'POKEMINI'; Folder = (Join-Path $CuratedRoot 'Pokemon Mini'); Dats = @('Nintendo - Pokemon Mini (Parent'); Genres = @() }
-    @{ Name = 'VB'; Folder = (Join-Path $CuratedRoot 'Virtual Boy'); Dats = @('Nintendo - Virtual Boy (Parent'); Genres = @('Nintendo - Virtual Boy') }
-    @{ Name = 'NGP'; Folder = (Join-Path $CuratedRoot 'Neo Geo Pocket'); Dats = @('SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'); Genres = @('SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket') }
-    @{ Name = 'C64'; Folder = (Join-Path $CuratedRoot 'Commodore 64'); Dats = @('Commodore - Commodore 64 (Parent'); Genres = @() }
-    @{ Name = 'PS1'; Folder = (Join-Path $CuratedRoot 'PlayStation'); Dats = @('PlayStation (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
-    @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Dats = @('PlayStation 2 (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
-    @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
-    @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Dats = @('Saturn (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
-    @{ Name = 'PCECD'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Dats = @('PC Engine CD & TurboGrafx CD (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
-    @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Dats = @('Dreamcast (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
-)
+. "$PSScriptRoot\Steps.ps1"
+$Systems = $ListSystems
+if ($CuratedRoot) { foreach ($x in $Systems) { $x.Folder = Get-Folder $x.Name } }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Only) { $Systems = @($Systems | Where-Object { $Only -contains $_.Name }) }
 
@@ -310,8 +281,9 @@ foreach ($sys in $Systems) {
         }
 
         $why = $null
-        if ($DropUnlicensed -and $kind -eq 'Unlicensed') { $why = 'unlicensed (-DropUnlicensed)' }
-        elseif ($DropHomebrew -and $kind -eq 'Homebrew') { $why = 'homebrew (-DropHomebrew)' }
+        $spare = Test-KeepTitle $best.Title
+        if ($DropUnlicensed -and $kind -eq 'Unlicensed' -and -not $spare) { $why = 'unlicensed (-DropUnlicensed)' }
+        elseif ($DropHomebrew -and $kind -eq 'Homebrew' -and -not $spare) { $why = 'homebrew (-DropHomebrew)' }
         else {
             $why = Get-BoardReason $genres @($groups[$id] | ForEach-Object { $_.Name }) $best.Title
             $parts = Get-PackContents $best.Title

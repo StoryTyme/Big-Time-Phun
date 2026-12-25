@@ -223,7 +223,9 @@ param(
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
-    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir,
+    # for Add-Arrivals.ps1: nothing of a region that isn't in the region order; a game deleted by hand counts as missing
+    [Parameter(DontShow)][switch]$OnlyRegions, [Parameter(DontShow)][switch]$OnlyMissing
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -935,15 +937,17 @@ function Invoke-System ($System) {
         foreach ($c in $list) {
             $e = $c.Entry
             $title = if ($e) { $e.Title } else { [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '' }
+            $spare = Test-KeepTitle $title
+            if ($e -and $OnlyRegions) { $why = Get-RegionLeftOut @($e.Regions); if ($why) { & $drop $c $why; continue } }
             if (-not $e -and $c.Unit.Path -match $BootDisc) { & $drop $c 'not a game (a boot or swap disc for a real console)'; continue }
             if (-not $e -and [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -match $BiosPack) { & $drop $c 'not a game (BIOS files)'; continue }
             if (-not $e -and $c.Facts.OtherLanguage) { & $drop $c "translation to $($c.Facts.OtherLanguage), not English"; continue }
             if (-not $e -and $c.Facts.Translated -and $DropTranslations) { & $drop $c 'translation (-DropTranslations)'; continue }
-            if (-not $e -and $c.Facts.Homebrew -and $DropHomebrew) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
-            if (-not $e -and $c.Facts.Proto -and $DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)'; continue }
+            if (-not $e -and $c.Facts.Homebrew -and $DropHomebrew -and -not $spare) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
+            if (-not $e -and $c.Facts.Proto -and $DropPrototypes -and -not $spare) { & $drop $c 'prototype (-DropPrototypes)'; continue }
             if ($e -and $e.Category -notin 'Games', 'Educational', 'Preproduction') { & $drop $c "not a game ($($e.Category))"; continue }
-            if ($e -and $DropUnlicensed -and $e.Name -match '\(Unl\)') { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
-            if ($e -and $e.Category -eq 'Preproduction' -and $DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)'; continue }
+            if ($e -and $DropUnlicensed -and -not $spare -and $e.Name -match '\(Unl\)') { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
+            if ($e -and $e.Category -eq 'Preproduction' -and $DropPrototypes -and -not $spare) { & $drop $c 'prototype (-DropPrototypes)'; continue }
             if ($e -and $e.Category -eq 'Educational' -and $DropCategories -contains 'Educational' -and -not ($title -match $NotBoardWords)) { & $drop $c 'educational (Redump category)'; continue }
             $why = Get-BoardReason $noGenres @() $title
             if ($why) { & $drop $c "left out ($why)"; continue }
@@ -1029,6 +1033,7 @@ function Invoke-System ($System) {
         $haveFiles = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
         $haveKeys = New-Object System.Collections.Generic.HashSet[string]
         foreach ($r in (Import-Csv -LiteralPath $folderReport | Where-Object { $_.Action -like 'kept*' -and $_.Output })) {
+            if ($OnlyMissing -and -not (Test-Path -LiteralPath (Join-Path $out (Get-RelOut $r.Output $out)))) { continue }
             [void]$haveFiles.Add($r.Output); [void]$haveKeys.Add((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', '')))
         }
         $todo = @($todo | Where-Object {

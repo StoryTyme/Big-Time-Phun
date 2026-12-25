@@ -3,6 +3,8 @@
 # with the login on its input, and serves what it answers. It stands alone (no RomDats.ps1), so a login takes a moment.
 #   collection   your collection, read only (nothing can be added, changed or deleted through it)
 #   send         the device's own arrivals folder: new games wait there until this computer adds them
+#   board        the device's own folder of the message board: the host puts the board in it and picks up messages
+#                (Board.ps1)
 #   remove       the device's own requests folder: what it asks this computer to delete, checked against the delete password
 #                by the host itself (Host-Collection.ps1); this login can't delete anything either
 #   pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
@@ -72,7 +74,7 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
     } catch { return & $no 'the host is not running' }
     $user = [string]$Q.user; $ip = [string]$Q.client_ip
     if ($user -ceq 'pair') { return Get-PairAnswer $Dir $Q $ip }
-    if ($user -cnotin 'collection', 'send', 'remove') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
+    if ($user -cnotin 'collection', 'send', 'remove', 'board') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
     if ($Q.public_key) {
         $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
         if (-not $dev) { return & $no 'an unknown key' }
@@ -94,8 +96,12 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
     }
     if ($user -ceq 'remove' -and -not $s.DeletePassword) { return & $no 'deletes are off here (no delete password is set)' }
     $name = ($who -replace '[^\w .()-]', '_').Trim(' ', '.'); if (-not $name) { $name = 'device' }
-    $box = [IO.Path]::Combine($(if ($user -ceq 'send') { [string]$run.Arrivals } else { [IO.Path]::Combine($Dir, 'requests') }), $name)
+    $box = [IO.Path]::Combine($(if ($user -ceq 'send') { [string]$run.Arrivals } else { [IO.Path]::Combine($Dir, $(if ($user -ceq 'board') { 'board' } else { 'requests' })) }), $name)
     $null = [IO.Directory]::CreateDirectory($box)
+    if ($user -ceq 'board') {   # a connected device looks every few seconds: noted here, not in the list of logins
+        $seen = [IO.Path]::Combine($Dir, 'seen'); $null = [IO.Directory]::CreateDirectory($seen)
+        [IO.File]::WriteAllText([IO.Path]::Combine($seen, "$name.json"), (ConvertTo-Json -InputObject @{ Who = $who } -Compress), $Utf8)
+    }
     @{ Who = $who; Answer = [ordered]@{ type = 'local'; _root = $box } }
 }
 if ($Define) { return }
@@ -106,10 +112,12 @@ $r = Get-LoginAnswer $env:ROM_HOST_STATE $q
 $u = [string]$q.user
 $note = [ordered]@{ Time = (Get-UnixTime); Ip = [string]$q.client_ip; User = $u.Substring(0, [Math]::Min(40, $u.Length)); Ok = [bool]$r.Answer }
 $note[$(if ($r.Answer) { 'Who' } else { 'Why' })] = [string]$r.Who
+if (-not ($r.Answer -and $u -ceq 'board')) {
 $line = $Utf8.GetBytes((ConvertTo-Json -InputObject $note -Compress) + "`n")
 for ($i = 0; $i -lt 20; $i++) {   # two logins at the same moment take turns
     try { $f = [IO.File]::Open([IO.Path]::Combine($env:ROM_HOST_STATE, 'logins.txt'), 'Append', 'Write', 'Read'); try { $f.Write($line, 0, $line.Length) } finally { $f.Dispose() }; break }
     catch { Start-Sleep -Milliseconds 25 }
+}
 }
 if (-not $r.Answer) { [Console]::Error.WriteLine([string]$r.Who); exit 1 }
 $out = $Utf8.GetBytes((ConvertTo-Json -InputObject $r.Answer -Compress) + "`n")

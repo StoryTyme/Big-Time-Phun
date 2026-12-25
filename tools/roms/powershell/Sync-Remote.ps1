@@ -15,8 +15,8 @@
                   and how to log in: -Key FILE (an SSH key, recommended),
                   -Agent (the keys ssh-agent holds) or neither (a password,
                   asked for each run or read from ROM_SFTP_PASSWORD; never
-                  saved). -AutoPush: push to it after every
-                  Update-Collection.ps1 run. -Only: just these systems.
+                  saved). -AutoPush: offer to push to it after every
+                  Update-Collection.ps1 run (it asks first). -Only: just these systems.
                   Adding a remote that exists changes it.
       List        the saved remotes
       Remove NAME forget one
@@ -40,6 +40,15 @@
                   has and it lacks, and what its own missing-games lists say.
                   Written to a CSV file (server-missing in your own folder);
                   -Only as in Push
+      Games NAME  every game on that server, with which you have and which your
+                  own rules leave out, written to a CSV file (server-games in
+                  your own folder)
+      Pull NAME   fetch the games you don't have that this computer's rules
+                  want, and add them as a build would. -Pick FILE: just those,
+                  whatever the rules say. -Plan shows what would be fetched
+      Connect NAME  stay connected without a push or pull: see your connected
+                  devices and the message board of a ROM tools host
+      Message NAME -Text "..."   leave one message on that board
       MakeKey     make an SSH key for your remotes (romtools_ed25519 in your
                   .ssh folder; an existing one is kept) and show how to add it
                   to your server as an authorized key
@@ -102,8 +111,8 @@
     or ROM_SFTP_PASSWORD; never saved).
 
 .PARAMETER AutoPush
-    Add: push to it at the end of every Update-Collection.ps1 run.
-    -NoAutoPush stops that.
+    Add: offer to push to it at the end of every Update-Collection.ps1 run (it
+    asks first). -NoAutoPush stops that.
 
 .PARAMETER Only
     Add: just these systems (saved; ALL for every system). Push: just these,
@@ -125,6 +134,20 @@
     Push: list what would be sent and what the server already has; send
     nothing.
 
+.PARAMETER Pick
+    Pull: just the games in this list (one a line: <system folder>/<file>),
+    whatever the rules say; they go on your exceptions.
+
+.PARAMETER NoArt
+    Pull: no cover art.
+
+.PARAMETER Text
+    Message: what to say on the board of a ROM tools host.
+
+.PARAMETER DropAll
+    Games, Pull: this computer's rules, the same switches as
+    Update-Collection.ps1.
+
 .PARAMETER Target
     Where the collection is (default: your chosen target).
 
@@ -134,7 +157,7 @@
 
 .EXAMPLE
     .\Sync-Remote.ps1 Add nas -HostName 192.168.1.20 -User me -Path /srv/roms -Key $HOME\.ssh\id_ed25519 -AutoPush
-    Save your NAS; Update-Collection.ps1 then pushes to it after every run.
+    Save your NAS; Update-Collection.ps1 then offers to push to it after every run.
 
 .EXAMPLE
     .\Sync-Remote.ps1 Test nas
@@ -145,18 +168,29 @@
     What a push of NES and SNES would send.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'Pair', 'MirrorPassword', 'Missing')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'Pair', 'MirrorPassword', 'Missing', 'Games', 'Pull', 'Connect', 'Message')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [string]$Nickname, [string]$HostName, [int]$Port = 0, [string]$User, [string]$Path,
     [string]$Key, [switch]$Agent, [switch]$Password,
     [switch]$AutoPush, [switch]$NoAutoPush,
     [string[]]$Only = @(),
     [switch]$Mirror, [switch]$Trust, [switch]$Plan, [switch]$ToolsHost,
+    [string]$Pick, [switch]$NoArt, [string]$Text, [switch]$StdinGuard,
+    [string]$Region, [string[]]$RegionOrder = @(),
+    [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
+    [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
+    [switch]$DropMultiPacks, [switch]$DropAll,
+    [string[]]$KeepTitle = @(), [string]$KeepTitleFile, [switch]$NoZip,
+    [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats, [string[]]$ExtraDat = @(), [string]$ExtraDatFile,
     [string]$Target
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 . "$PSScriptRoot\RemoteTools.ps1"
+. "$PSScriptRoot\Steps.ps1"
+. "$PSScriptRoot\Received.ps1"
+. "$PSScriptRoot\Board.ps1"
+. "$PSScriptRoot\PullGames.ps1"
 
 $RemotesFile = Join-Path $UserDir 'remotes.json'
 $KnownHosts = Join-Path $UserDir 'known_hosts'
@@ -534,7 +568,7 @@ function Get-RemotePath ($R, [string]$Sub = '') {
 $Hints = @(
     @('unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password.'),
     @('knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run .\Sync-Remote.ps1 Test NAME."),
-    @('connection refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
+    @('connection refused|actively refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
     @('permission denied', 'The server would not let this user write there: check the folder and its permissions.'))
 function Get-Hint ([string]$Text) { foreach ($h in $Hints) { if ($Text -match $h[0]) { return $h[1] } }; $null }
 
@@ -571,7 +605,7 @@ function Get-LocalFiles ([string]$Dir) {
     $root = $Dir.TrimEnd('\') + '\'
     foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -Recurse -Force)) {
         $rel = $f.FullName.Substring($root.Length) -replace '\\', '/'
-        if ($f.Name -like '*.part' -or ($rel -notmatch '/' -and $f.Name -like '_*.csv')) { continue }
+        if ($f.Name -like '*.part' -or $f.Name -like '_*.csv') { continue }
         $files[$rel] = $f.Length
     }
     $files
@@ -589,7 +623,7 @@ function Get-ServerFiles ([string]$Rclone, $R, [string]$Folder) {
     }
     $have = @{}
     foreach ($line in $res[1]) { $i = $line.IndexOf('|'); $rel = if ($i -gt 0) { $line.Substring($i + 1) } else { '' }
-        if ($i -gt 0 -and -not ($rel -notmatch '/' -and $rel -like '_*.csv')) { $n = 0; $have[$rel] = $(if ([long]::TryParse($line.Substring(0, $i), [ref]$n)) { $n } else { -1 }) } }
+        if ($i -gt 0 -and $rel -notmatch '(^|/)_[^/]*\.csv$') { $n = 0; $have[$rel] = $(if ([long]::TryParse($line.Substring(0, $i), [ref]$n)) { $n } else { -1 }) } }
     $have
 }
 
@@ -739,7 +773,7 @@ function Get-ServerMissing ($R, [string[]]$Systems) {
         $lists = @($names | Where-Object { $there.ContainsKey($_) -and $there[$_].ContainsKey('_missing games.csv') })
         if ($lists.Count) {
             $want = Join-Path $tmp 'want.txt'
-            [IO.File]::WriteAllText($want, ((@($lists | ForEach-Object { "$_/_missing games.csv" }) -join "`n") + "`n"), $Utf8)
+            [IO.File]::WriteAllText($want, ((@(foreach ($l in $lists) { "$l/_missing games.csv"; if ($there[$l].ContainsKey('_missing games (skipped).csv')) { "$l/_missing games (skipped).csv" } }) -join "`n") + "`n"), $Utf8)
             $res = Invoke-Capture $rclone @('copy', (Get-RemotePath $R), (Join-Path $tmp 'got'), '--files-from-raw', $want, '--no-traverse', $NoConfig)
             if ($res[0]) { Write-Warning "Could not read the server's missing-games lists: $(Get-LastError $res[2])" }
         }
@@ -770,11 +804,14 @@ function Get-ServerMissing ($R, [string[]]$Systems) {
                     & $add $n $game $i[1] $(if ($parts[0] -eq 'Hacks') { 'Hack' } else { Get-MissingKind $(if ($i[0]) { $i[0] } else { $parts[-1] }) }) $(if ($sent.ContainsKey($rel) -and $sent[$rel] -eq $size) { 'Sent, waiting there' } else { 'In your collection' }) $(if ($i[0]) { $i[0] } else { $rel })
                 }
             }
-            $got = [IO.Path]::Combine($tmp, 'got', $n, '_missing games.csv')
-            if (Test-Path -LiteralPath $got) {
+            # its lists in full: what its own rules leave out is missing there all the same
+            foreach ($got in '_missing games.csv', '_missing games (skipped).csv') {
+                $got = [IO.Path]::Combine($tmp, 'got', $n, $got)
+                if (-not (Test-Path -LiteralPath $got)) { continue }
                 foreach ($x in (Import-AnyCsv $got).Rows) {
                     $k = [string]$x.'No-Intro name'
                     if (-not $k -or $seen.ContainsKey($k)) { continue }
+                    $seen[$k] = $true
                     & $add $n $x.Game $x.Region $x.Type $(if ($haveNames.ContainsKey($k)) { 'In your collection' } elseif ($ownWhere.ContainsKey($k)) { $ownWhere[$k] } else { $WhereGet }) $k
                 }
             }
@@ -789,6 +826,26 @@ function Get-ServerMissing ($R, [string[]]$Systems) {
     if (-not $lists.Count) { Write-Host '  Note: that server has no missing-games lists of its own, so this is what your collection has and it lacks.' }
     Write-Host "  List: $out"
     0
+}
+
+# What a ROM tools host did with the files this device sent it: @{path = {Size, Result, As, Why}}. (The login is 'send'.)
+function Get-ArrivalsFate ([string]$Rclone) {
+    $h = @{}
+    $res = Invoke-Capture $Rclone @('cat', ':sftp:_romtools-arrivals.json', $NoConfig)
+    if (-not $res[0]) { try { $x = ($res[1] -join "`n") | ConvertFrom-Json; foreach ($p in $x.PSObject.Properties) { $h[$p.Name] = $p.Value } } catch { $null = $_ } }
+    $h
+}
+
+# What became of a file sent before, that isn't on the server under its own name: @('there', its name there), @('waiting', ''),
+# @('rejected' or 'left out', why), or @('', '') when it is to be sent
+function Get-FateThere ($Note, $Have, [string]$Name, [string]$Rel, [long]$Size) {
+    $x = $Note["$Name/$Rel"]
+    if (-not $x -or [long]$x.Size -ne $Size) { return , @('', '') }
+    $as = [string]$x.As
+    if ($x.Result -in 'Added', 'Have' -and (-not $as -or ($as.StartsWith("$Name/") -and $Have.ContainsKey($as.Substring($Name.Length + 1))))) { return , @('there', $(if ($as) { $as } else { "$Name/$Rel" })) }
+    if ($x.Result -in 'Adding', 'Waiting') { return , @('waiting', '') }
+    if ($x.Result -in 'Rejected', 'Left out') { return , @($x.Result.ToLower(), $(if ($x.Why) { [string]$x.Why } else { 'not a game' })) }
+    , @('', '')
 }
 
 $ShowGot = 20   # "already on the server" names shown per system (the count is always given)
@@ -810,12 +867,17 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
     if (-not (Confirm-ServerKey $R $false)) { return 1 }   # stops if the server's key has changed
     # a ROM tools host: its 'collection' login only reads, 'send' (the same key or password) reaches this device's arrivals
     $asSender = { param([bool]$On) if ($R.ToolsHost) { $env:RCLONE_SFTP_USER = $(if ($On) { 'send' } else { $R.User }) } }
-    $waiting = 0
+    $waiting = 0; $rejected = 0; $note = @{}; $hostNote = $null
     $send = New-Object Collections.Generic.List[string]
     $extra = New-Object Collections.Generic.List[string]
     $newCount = 0; $gotCount = 0; $failed = @(); $refused = $false
     try {
         Set-RcloneEnv $R $rclone
+        if ($R.ToolsHost) {
+            & $asSender $true; try { $note = Get-ArrivalsFate $rclone } finally { & $asSender $false }
+            $res = Invoke-Capture $rclone @('cat', ':sftp:_romtools-host.json', $NoConfig)
+            if (-not $res[0]) { try { $hostNote = ($res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } }
+        }
         foreach ($f in $folders) {
             $name = Split-Path $f[1] -Leaf
             $have = Get-ServerFiles $rclone $R $name
@@ -824,19 +886,40 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
             $box = @{}
             if ($R.ToolsHost) { & $asSender $true; try { $box = Get-ServerFiles $rclone $R $name } finally { & $asSender $false } }
             if ($null -eq $box) { $failed += $f[0]; continue }
-            $there = @($mine.Keys | Where-Object { -not $have.ContainsKey($_) -and $box.ContainsKey($_) -and $box[$_] -eq $mine[$_] }).Count   # sent before; the host has yet to add them
+            $there = 0; $new = @(); $got = @(); $turned = @{}; $as = @{}
+            foreach ($p in @($mine.Keys | Sort-Object)) {
+                if ($have.ContainsKey($p)) { $got += $p; continue }
+                $fate = Get-FateThere $note $have $name $p $mine[$p]
+                if ($fate[0] -eq 'there') { $got += $p; $as[$p] = $fate[1] }
+                elseif ($fate[0] -eq 'waiting') { $there++ }
+                elseif ($fate[0]) { $turned[$p] = $fate[1] }
+                elseif ($box.ContainsKey($p) -and $box[$p] -eq $mine[$p]) { $there++ }   # sent before; the host has yet to add them
+                else { $new += $p }
+            }
+            if ($hostNote.OtherVersions) {   # a host that keeps other versions too: the same name there can be another version
+                $look = @($got | Where-Object { $have.ContainsKey($_) -and $have[$_] -ge 0 -and $have[$_] -ne $mine[$_] -and $_ -notlike '*Cover Art/*' -and
+                        -not ($box.ContainsKey($_) -and $box[$_] -eq $mine[$_]) -and -not ($note["$name/$_"] -and [long]$note["$name/$_"].Size -eq $mine[$_]) })
+                $clash = @(Get-OtherVersions $rclone $R $f[0] $name $look)
+                if ($clash.Count) { $new = @($new) + $clash; $got = @($got | Where-Object { $clash -notcontains $_ }) }
+            }
             $waiting += $there
-            $new = @($mine.Keys | Where-Object { -not $have.ContainsKey($_) -and -not ($box.ContainsKey($_) -and $box[$_] -eq $mine[$_]) } | Sort-Object)
-            $got = @($mine.Keys | Where-Object { $have.ContainsKey($_) } | Sort-Object)
+            if ($new.Count -and $R.ToolsHost) {   # told before sending, where this computer can tell
+                $no = Get-Refusals $rclone $R $hostNote $f[0] $name @($new | Where-Object { $_ -notlike '*Cover Art/*' })
+                foreach ($p in $no.Keys) { $turned[$p] = $no[$p] }
+                $gone = @{}; foreach ($p in $turned.Keys) { $gone["$($p.Substring(0, [Math]::Max($p.LastIndexOf('/'), 0)))|$(Get-GameOf $p)"] = $true }
+                $new = @($new | Where-Object { -not $turned.ContainsKey($_) -and -not ($_ -like '*Cover Art/*' -and $gone.ContainsKey("$($_.Substring(0, $_.LastIndexOf('Cover Art/')).TrimEnd('/'))|$(Get-GameOf $_)")) })
+            }
             $newCount += $new.Count; $gotCount += $got.Count
             Write-Host "  $($f[0]): $($new.Count) new, $($got.Count) already on the server$(if ($there) { ", $there waiting there to be added" })"
             foreach ($p in @($got | Select-Object -First $ShowGot)) {
-                $differs = $have[$p] -ge 0 -and $have[$p] -ne $mine[$p]
-                Write-Host "    Already on the server: $p$(if ($differs) { '  (a different size there; left as it is)' })"
+                $differs = $have.ContainsKey($p) -and $have[$p] -ge 0 -and $have[$p] -ne $mine[$p]
+                Write-Host "    Already on the server: $p$(if ($as.ContainsKey($p)) { "  (as $($as[$p]))" } elseif ($differs) { '  (a different size there; left as it is)' })"
             }
             if ($got.Count -gt $ShowGot) { Write-Host "    ... and $($got.Count - $ShowGot) more already on the server" }
+            foreach ($p in @($turned.Keys | Sort-Object)) { if ($p -notlike '*Cover Art/*') { $rejected++; Write-Host "    Rejected: $p ($($turned[$p]))" } }
             foreach ($p in $new) { $send.Add("$name/$p") }
-            foreach ($p in @($have.Keys | Sort-Object)) { if (-not $mine.ContainsKey($p)) { $extra.Add("$name/$p") } }
+            # (not games of ours under the host's own names)
+            foreach ($p in @($have.Keys | Sort-Object)) { if (-not $mine.ContainsKey($p) -and @($as.Values) -notcontains "$name/$p") { $extra.Add("$name/$p") } }
         }
         if ($send.Count) {
             $list = [IO.Path]::GetTempFileName()
@@ -879,7 +962,7 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
             }
         } elseif ($DoMirror) { Write-Host '  Mirror: the server has nothing the collection lacks.' }
     } finally { Clear-RcloneEnv }
-    Write-Host "Push to $(Get-Title $R) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($waiting) { ", $waiting waiting there to be added" })$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
+    Write-Host "Push to $(Get-Title $R) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($waiting) { ", $waiting waiting there to be added" })$(if ($rejected) { ", $rejected rejected" })$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
     if ($refused) { 1 } else { 0 }
 }
 
@@ -967,6 +1050,16 @@ if ($Target) { $null = Assert-Target $Target }
 $r = Get-Remote $Name
 if ($Action -eq 'Test') { exit (Test-Remote $r $(if ($Trust) { $true } else { $null })) }
 if ($Action -eq 'Missing') { exit (Get-ServerMissing $r $OnlyList) }
+if ($Action -eq 'Connect') { exit (Connect-Server $r ([bool]$StdinGuard)) }
+if ($Action -eq 'Message') { exit (Send-Message $r $Text) }
+if ($Action -in 'Games', 'Pull') {
+    $null = Assert-Target
+    Set-KeepOptions $PSBoundParameters; Set-DatOptions $PSBoundParameters
+    $RegionOrder = Resolve-RegionOrder $PSBoundParameters
+    if ($Action -eq 'Games') { exit (Get-ServerGames $r $OnlyList) }
+    if (-not $Plan) { Enter-Collection }
+    exit (Invoke-Pull $r $OnlyList ([bool]$Plan) $Pick @(Get-RuleSwitches $PSBoundParameters $RegionOrder))
+}
 if ($Action -eq 'Pair') { exit (Invoke-Pair $r $(if ($Trust) { $true } else { $null })) }
 if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key) }
 if ($Action -eq 'Push') {

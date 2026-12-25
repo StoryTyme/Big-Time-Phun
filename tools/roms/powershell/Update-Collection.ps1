@@ -37,8 +37,8 @@
       6. Export    Export-Roms.ps1, only when you give -ExportTo and -Device, or -DeviceProfile.
       7. Push      Sync-Remote.ps1: sends new games to your own servers over
                    SFTP (what they have is "already on the server"; nothing there is
-                   deleted or overwritten): the remotes saved with -AutoPush,
-                   and any given with -Push NAME. Skip with -NoPush.
+                   deleted or overwritten): any given with -Push NAME, and
+                   those saved with -AutoPush, after asking. Skip with -NoPush.
 
     With -Plan nothing is copied, downloaded or changed: the build step writes
     its dry-run reports (tools\roms\reports\<system>.csv), Import-Links,
@@ -140,7 +140,8 @@
 
 .PARAMETER Push
     At the end, push the systems done to these saved remotes (see
-    Sync-Remote.ps1); remotes saved with -AutoPush are pushed anyway.
+    Sync-Remote.ps1); remotes saved with -AutoPush are offered anyway,
+    and only pushed when you say yes.
 
 .PARAMETER NoPush
     Don't push to remotes this run, not even the auto-push ones.
@@ -347,54 +348,14 @@ if ($DeviceProfile) {
 if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, RetroArch, RetroPie, Batocera or Generic)' }
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
-$PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
-$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
-$all = @($Cart.Keys) + @($Disc.Keys) + @('ARCADE')   # ARCADE: built by Clean-Arcade.ps1 into Arcade\FBNeo and Arcade\MAME 2003-Plus
+. "$PSScriptRoot\Steps.ps1"   # the systems, their folders, and running a step
+$all = $AllSystems
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system '$o'. Use: $($all -join ', ')" } }
 $selected = if ($Only) { @($all | Where-Object { $Only -contains $_ }) } else { $all }
 
-function Get-Folder ([string]$Sys) {
-    if ($Cart.Contains($Sys)) { Join-Path $CuratedRoot $Cart[$Sys] } elseif ($Disc.Contains($Sys)) { Join-Path $CuratedRoot $Disc[$Sys] } else { Join-Path $CuratedRoot 'Arcade' }
-}
-function Test-Built ([string]$Sys) { Test-Path -LiteralPath (Join-Path (Get-Folder $Sys) '_cleanup report.csv') }
-
-# The options every step may take; each step gets the ones its script accepts
-$common = New-Object System.Collections.Generic.List[string]
-foreach ($a in @(Get-KeepArgs $PSBoundParameters) + @(Get-DatArgs) + @('-RegionOrder', ($order -join ','))) { $common.Add([string]$a) }
-foreach ($s in 'DropHacks', 'DropTranslations', 'DropPrototypes', 'DropUnlicensed', 'DropHomebrew', 'NoZip') { if ($PSBoundParameters[$s]) { $common.Add("-$s") } }
+$common = @(Get-RuleSwitches $PSBoundParameters $order)   # each step gets the ones its script accepts
 $refreshPending = [bool]$RefreshDats
-$failures = New-Object System.Collections.Generic.List[string]
-$paramCache = @{}
-
-function Get-ScriptParams ([string]$Script) {
-    if (-not $paramCache.ContainsKey($Script)) {
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $Script), [ref]$null, [ref]$null)
-        $paramCache[$Script] = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-    }
-    return $paramCache[$Script]
-}
-
-# Runs one script with its own arguments plus the common options it accepts
-function Invoke-Step ([string]$Title, [string]$Script, [string[]]$Arguments = @()) {
-    Write-Host "`n##### $Title" -ForegroundColor Magenta
-    $accepts = Get-ScriptParams $Script
-    $list = New-Object System.Collections.Generic.List[string]
-    foreach ($a in $Arguments) { $list.Add($a) }
-    $extra = @($common)
-    if ($script:refreshPending) { $extra += '-RefreshDats' }
-    for ($i = 0; $i -lt $extra.Count; $i++) {
-        $name = $extra[$i]
-        $value = if ($i + 1 -lt $extra.Count -and -not $extra[$i + 1].StartsWith('-')) { $i++; $extra[$i] } else { $null }
-        if ($accepts -notcontains $name.TrimStart('-')) { continue }
-        if ($list -contains $name) { continue }
-        $list.Add($name); if ($null -ne $value) { $list.Add($value) }
-        if ($name -eq '-RefreshDats') { $script:refreshPending = $false }
-    }
-    & $PS51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $Script) @list
-    if ($LASTEXITCODE) { $failures.Add("$Title (exit code $LASTEXITCODE)"); Write-Warning "$Title failed; carrying on with the next step" }
-}
 
 $planArg = if ($Plan) { @('-Plan') } else { @() }
 $prune = if ($DeleteLeftOut) { @('-DeleteLeftOut') } else { @() }
@@ -541,6 +502,13 @@ if (-not $Plan -and -not $NoPush -and $built.Count) {
         if (-not ($r.AutoPush -or $named -contains $r.Name.ToLower())) { continue }
         $want = @($r.Systems | Where-Object { $_ })
         $systems = @($built | Where-Object { -not $want.Count -or $want -contains $_ })
+        if ($systems.Count -and $named -notcontains $r.Name.ToLower()) {   # saved with -AutoPush: never without a yes
+            $title = if ($r.Nickname) { $r.Nickname } else { $r.Name }
+            if ($env:ROM_NO_PROMPT -or -not [Environment]::UserInteractive -or [Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+                Write-Host "`nAuto push to $title skipped: nobody to ask here (-Push $($r.Name) pushes without asking)."; continue
+            }
+            if ((Read-Host "`nProceed with auto push to $title ($($systems -join ', '))? [y/N]").Trim() -notmatch '^(y|yes)$') { Write-Host '  Not pushed.'; continue }
+        }
         if ($systems.Count) { Invoke-Step "Push to $($r.Name) ($($r.Host))" 'Sync-Remote.ps1' @('Push', $r.Name, '-Only', ($systems -join ',')) }
     }
 }

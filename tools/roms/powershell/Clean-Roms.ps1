@@ -230,7 +230,9 @@ param(
     [switch]$DropMultiPacks, [switch]$DropAll,
     [switch]$NoZip, [switch]$NoCache,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
-    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir,
+    # for Add-Arrivals.ps1: nothing of a region that isn't in the region order; an unidentified game too only when no game has its title
+    [Parameter(DontShow)][switch]$OnlyRegions, [Parameter(DontShow)][switch]$OnlyMissing
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -716,6 +718,7 @@ function Read-GoodName ([string]$Base, [string]$Folder) {
     foreach ($m in [regex]::Matches($Base, '\(([^)]+)\)')) {
         $g = $m.Groups[1].Value
         if ($g -match '^(Hack|.*\bHack\b.*)$') { $info.Hack = $true; if ($g -ne 'Hack') { $info.HackName = $g }; continue }
+        if ($g -eq 'Translated' -and -not $info.Translation) { $info.Translation = @{ Lang = 'Eng'; Complete = $true; Text = 'T+Eng' }; continue }   # as these tools name one
         if ($g -match '^(beta|Beta|Prototype|Proto|Sample|Demo|Unreleased|Pre-Release)') { $info.Proto = $true; continue }
         if ($g -eq 'Unl' -or $g -eq 'PD') { $info.Unl = $true; if ($g -eq 'PD') { $info.PD = $true }; continue }
         $r = Get-GoodRegions $g
@@ -1095,8 +1098,10 @@ function Invoke-System ($System) {
             # GoodTools' NonGood sets are the files it could not identify: unlabelled hacks, translations, pirate carts
             # and bad dumps. Only those No-Intro knows by checksum are kept.
             if (-not $c.Match -and $c.Source -match '[\\/]NonGood[^\\/]*[\\/]') { & $drop $c 'unverified: in a NonGood set, and not in No-Intro'; continue }
-            if ($DropUnlicensed -and $c.Unl -and -not (Test-Homebrew $c)) { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
-            if ($DropHomebrew -and (Test-Homebrew $c)) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
+            $spare = Test-KeepTitle $c.Title
+            if ($OnlyRegions -and -not $g.Translation -and -not ($g.Hack -and -not $c.Match)) { $why = Get-RegionLeftOut @($c.Regions); if ($why) { & $drop $c $why; continue } }
+            if ($DropUnlicensed -and $c.Unl -and -not (Test-Homebrew $c) -and -not $spare) { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
+            if ($DropHomebrew -and (Test-Homebrew $c) -and -not $spare) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
             if (-not $c.Match -and $g.Hack -and -not $g.Translation) {
                 if ($DropHacks) { & $drop $c 'hack (-DropHacks)' } else { $hacks += $c }
                 continue
@@ -1106,7 +1111,7 @@ function Invoke-System ($System) {
                 elseif ($g.Translation.Lang -match '^(Eng|En)$') { $trans += $c } else { & $drop $c "translation to $($g.Translation.Lang), not English" }
                 continue
             }
-            if ($c.Proto) { if ($DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)' } else { $protos += $c } } else { $retail += $c }
+            if ($c.Proto) { if ($DropPrototypes -and -not $spare) { & $drop $c 'prototype (-DropPrototypes)' } else { $protos += $c } } else { $retail += $c }
         }
         $pick = $null; $why = ''
         $sorted = @($retail | Sort-Object { Get-Score $_ }, { - [double]$_.PdVersion }, { Get-OrdinalKey $_.Source })
@@ -1270,15 +1275,22 @@ function Invoke-System ($System) {
             return $false
         }
         # the acquired folder: games the collection has no version of (any region) yet
-        $haveParents = New-Object System.Collections.Generic.HashSet[string]
+        $haveParents = New-Object System.Collections.Generic.HashSet[string]; $haveKeys = New-Object System.Collections.Generic.HashSet[string]
         $folderRows = Join-Path $System.Out '_cleanup report.csv'
         if (Test-Path -LiteralPath $folderRows) {
-            foreach ($r in (Import-Csv -LiteralPath $folderRows | Where-Object { $_.Action -like 'kept*' -and $_.NoIntro })) { if ($db.ByName.ContainsKey($r.NoIntro)) { [void]$haveParents.Add($db.ByName[$r.NoIntro].Parent) } }
+            foreach ($r in (Import-Csv -LiteralPath $folderRows | Where-Object { $_.Action -like 'kept*' })) {
+                if ($OnlyMissing -and $r.Output -and -not (Test-Path -LiteralPath (Join-Path $System.Out (Get-RelOut $r.Output $System.Out)))) { continue }   # (deleted by hand since: missing)
+                if ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro)) { [void]$haveParents.Add($db.ByName[$r.NoIntro].Parent) }
+                if ($OnlyMissing -and $r.Action -in 'kept', 'kept (translation)' -and $r.Output) { [void]$haveKeys.Add((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', ''))) }
+            }
         }
         $isAcquired = {
             param($r)
             $mine = $fromAcquired.Contains($r.Source) -or ($fromLoose.Contains($r.Source) -and $r.NoIntro)
             if (-not $mine) { return $false }
+            # (not in No-Intro: told by its title)
+            if ($OnlyMissing -and -not ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro)) -and $r.Action -ne 'kept (hack)' -and
+                $haveKeys.Contains((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', '')))) { return $false }
             return -not ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro) -and $haveParents.Contains($db.ByName[$r.NoIntro].Parent))
         }
         # -DeleteLeftOut: games in the folder that the rules now leave out are deleted; a game replaced by a

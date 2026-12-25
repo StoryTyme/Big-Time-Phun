@@ -472,6 +472,14 @@ function Test-RegionToken ([string[]]$Regions, [string]$Token) {
     }
 }
 
+# Why a game of these regions isn't taken when only the regions chosen (ticked) are, or ''
+function Get-RegionLeftOut ([string[]]$Regions, [string[]]$Order = $script:RegionOrder) {
+    $have = @($Regions | Where-Object { $_ })
+    if (-not $have.Count) { return '' }
+    foreach ($t in $Order) { if (Test-RegionToken $have $t) { return '' } }
+    "region not ticked: $($have -join ', ')"
+}
+
 # Lower is better, following $RegionOrder; regions not in it come after, unknown last
 function Get-RegionIndex ([string[]]$Regions) {
     for ($i = 0; $i -lt $RegionOrder.Count; $i++) {
@@ -718,12 +726,28 @@ $KeepTitleHeader = @'
 # card, puzzle, quiz, racing, educational, sports, multi-pack).
 #
 # One title per line, case ignored, matched as whole words anywhere in a game's
-# name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. Lines starting with # are
+# name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. With = in front it is the
+# whole title only: "=Tetris" keeps just Tetris. They hold against leaving out
+# prototypes, unlicensed games and homebrew too. Lines starting with # are
 # notes. Add to it here, or run any script with -KeepTitle "Name","Other name".
 #
 # This file is yours: it is listed in .gitignore and never committed.
 
 '@
+
+# One line of the exceptions as a pattern: anywhere in a title, or (=Title) the whole title, tags aside
+function Get-KeepPattern ([string]$T) {
+    if ($T.StartsWith('=')) { '^' + [regex]::Escape($T.Substring(1).Trim()) + '\s*(?:[(\[].*)?$' } else { '(?<![\p{L}\p{N}])(' + [regex]::Escape($T) + ')(?![\p{L}\p{N}])' }
+}
+
+# Puts these titles on the exceptions list, each as a whole title (the ones already covered are not repeated)
+function Add-Exceptions ([string[]]$Titles) {
+    $new = @($Titles | Where-Object { $_ -and -not (Test-KeepTitle $_) } | Select-Object -Unique | ForEach-Object { "=$_" })
+    if (-not $new.Count) { return }
+    [IO.File]::AppendAllText($script:KeepTitleFile, (@($new | ForEach-Object { "$_`r`n" }) -join ''))
+    $script:KeepTitles = @($script:KeepTitles) + $new
+    Write-Host "Added to your exceptions: $(@($new | ForEach-Object { $_.Substring(1) }) -join ', ')" -ForegroundColor Gray
+}
 
 function Set-KeepTitles ($Bound) {
     if ($Bound['KeepTitleFile']) {
@@ -750,7 +774,7 @@ function Set-KeepTitles ($Bound) {
     }
     $script:KeepTitles = @($titles)
     if ($titles.Count) {
-        $script:NotBoardWords = $script:NotBoardWords + '|(?<![\p{L}\p{N}])(' + (@($titles | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')(?![\p{L}\p{N}])'
+        $script:NotBoardWords = $script:NotBoardWords + '|' + (@($titles | ForEach-Object { Get-KeepPattern $_ }) -join '|')
     }
 }
 
@@ -769,7 +793,7 @@ function Test-Multicart ([string]$Title, [string]$Name, $Good = $null) {
 }
 
 function Test-KeepTitle ([string]$Title) {
-    foreach ($t in $script:KeepTitles) { if ($Title -match ('(?<![\p{L}\p{N}])' + [regex]::Escape($t) + '(?![\p{L}\p{N}])')) { return $true } }
+    foreach ($t in $script:KeepTitles) { if ($Title -match (Get-KeepPattern $t)) { return $true } }
     return $false
 }
 
@@ -889,6 +913,37 @@ function Get-BoardReason ($Genres, [string[]]$Names, [string]$Title) {
         elseif ($Categories[$cat].Words -and $Title -match ('\b(' + $Categories[$cat].Words + ')\b')) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
     }
     return $null
+}
+
+# The arcade genre list (catver.ini) as Get-BoardReason reads genres; downloaded when this computer has none
+$CatverUrl = 'https://raw.githubusercontent.com/libretro/mame2003-plus-libretro/master/metadata/catver.ini'
+# its genres -> the rule categories (by the genre names $Categories knows)
+$GenreMap = @(
+    , @('^(Casino|Tabletop|Slot Machine|Medal Game)\b|^Sports / Cards', 'Board')
+    , @('^Puzzle\b', 'Puzzle')
+    , @('^Quiz\b', 'Quiz')
+    , @('^Driving\b', 'Racing')
+    , @('^Sports\b', 'Sports')
+    , @('^Shooter / Gun\b', 'Lightgun Shooter')
+    , @('^(Whac-A-Mole|Music Game / (Dance|Instruments))\b', 'Special Controls')
+)
+function Get-ArcadeGenres {
+    $path = Join-Path $DatDir 'arcade\catver.ini'
+    if (Test-Stale $path $script:MaxAgeDays) {
+        $null = [IO.Directory]::CreateDirectory((Split-Path $path -Parent))
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        try { Invoke-WebRequest -UseBasicParsing $CatverUrl -OutFile "$path.part"; Move-Item -LiteralPath "$path.part" -Destination $path -Force }
+        catch { Write-Warning "  Could not download the arcade genres (catver.ini): $($_.Exception.Message)" }
+    }
+    $h = @{ ByName = @{}; ByKey = @{} }
+    if (-not (Test-Path -LiteralPath $path)) { return $h }
+    foreach ($line in [IO.File]::ReadAllLines($path, [Text.Encoding]::GetEncoding(28591))) {
+        if (-not $line.Contains('=') -or $line.StartsWith('[') -or $line.StartsWith(';')) { continue }
+        $k, $v = $line.Split('=', 2); $v = $v.Replace('* Mature *', '').Trim()
+        foreach ($m in $GenreMap) { if ($v -match $m[0]) { $h.ByName[$k.Trim().ToLower()] = $m[1]; break } }
+    }
+    $h
 }
 
 # The same for a Homebrew Hub game, by its tags
@@ -1175,7 +1230,7 @@ function Get-LeftOutNow ([string]$OutDir, $Report) {
     }
     $gone = New-Object System.Collections.Generic.List[object]; $swaps = @{}
     foreach ($old in (Import-Csv -LiteralPath (Join-Path $OutDir '_cleanup report.csv'))) {
-        if ($old.Action -notlike 'kept*' -or -not $old.Output) { continue }
+        if ($old.Action -notlike 'kept*' -or -not $old.Output -or $old.Action -eq 'kept (version)') { continue }   # (another version, kept on purpose: see Add-Arrivals.ps1)
         $rel = Get-RelOut $old.Output $OutDir
         $same = $keptRel[$rel.ToLower()]
         if (($same -and (Split-Path $same.Source -Leaf) -eq (Split-Path $old.Source -Leaf)) -or -not [IO.File]::Exists((Join-Path $OutDir $rel))) { continue }
@@ -1227,3 +1282,31 @@ function Start-RomLog ([string]$Caller) {
     } catch { }
 }
 Start-RomLog $MyInvocation.PSCommandPath
+
+# Waits until no other run is changing the collection, then keeps others out until this script is done (however it ends).
+# The steps a run starts are part of it. The Python version holds the same file.
+function Enter-Collection {
+    if ($env:ROM_HOLDS_COLLECTION) { return }
+    $path = Get-UserFile 'collection.lock'
+    $said = $false
+    while ($true) {
+        try {
+            $null = [IO.Directory]::CreateDirectory((Split-Path $path -Parent))
+            $global:RomCollectionLock = [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
+            break
+        } catch [IO.IOException] {
+            if (($_.Exception.HResult -band 0xFFFF) -notin 32, 33) { return }   # (no such file possible here: carry on without)
+            if (-not $said) { $said = $true; Write-Host 'Waiting for another run to finish with the collection...' }
+            Start-Sleep -Seconds 1
+        } catch { return }
+    }
+    $env:ROM_HOLDS_COLLECTION = '1'
+    # typed at a PowerShell prompt, the script ends but this program doesn't: let go when the prompt is back
+    $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -SupportEvent -MaxTriggerCount 1 -Action {
+        if ($global:RomCollectionLock) { $global:RomCollectionLock.Dispose(); $global:RomCollectionLock = $null; $env:ROM_HOLDS_COLLECTION = $null }
+    }
+}
+# the scripts that write to the collection's folders and reports (not when they only plan)
+if ([IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) -in 'Update-Collection', 'Clean-Roms', 'Clean-Discs', 'Clean-Arcade', 'Find-MissingGames', 'Get-FreeHomebrew',
+        'Import-Links', 'Add-RomHacks', 'Get-TopGames', 'Remove-Collection', 'Add-Arrivals' -and
+    -not (Get-Variable -Name Plan -ValueOnly -ErrorAction SilentlyContinue) -and (Get-Variable -Name Mode -ValueOnly -ErrorAction SilentlyContinue) -ne 'Plan') { Enter-Collection }
