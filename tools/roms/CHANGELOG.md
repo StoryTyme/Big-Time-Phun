@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.16.0 (2026-12-25)
 
 - **New tabs in the window**: Collection, Rules, Regions, Add games, Devices, Top games, Servers, Settings, Log.
   The Steps tab is gone: what a run does is on Collection, the rest on Devices and Settings. Your choices are kept.
