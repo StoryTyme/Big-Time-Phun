@@ -699,6 +699,7 @@ def update_redump_dats():
 
 
 def find_dat(name_start):
+    restore_seed_dats()   # (a new copy of the tools has none unpacked yet)
     if os.path.isdir(O.dat_dir):
         for n in sorted(os.listdir(O.dat_dir)):
             if n.lower().startswith('pc - ') and name_start.lower() in n.lower():

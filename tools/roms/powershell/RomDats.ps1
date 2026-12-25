@@ -384,6 +384,7 @@ function Update-RedumpDats {
 
 # Loads one database. Returns its games: Name, Parent, Title, Regions, Roms, Category
 function Read-DatGames ([string]$NameStart) {
+    Restore-SeedDats   # (a new copy of the tools has none unpacked yet)
     $file = Get-ChildItem $DatDir -Filter "pc - *$NameStart*" | Select-Object -First 1
     if (-not $file) { throw "No database for '$NameStart' in $DatDir" }
     [xml]$x = [IO.File]::ReadAllText($file.FullName)
