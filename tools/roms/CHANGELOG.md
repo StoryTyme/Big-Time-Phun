@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.14.0 (2026-12-25)
 
 - **Your own servers (SFTP)**: `remote` / `Sync-Remote.ps1`, and the new **Servers** tab
   in the window. Pushes the collection to your own server, NAS or handheld with rclone (Windows, macOS,
