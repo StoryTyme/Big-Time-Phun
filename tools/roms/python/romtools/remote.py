@@ -701,7 +701,7 @@ def local_files(d):
     for base, dirs, files in os.walk(d):
         for f in files:
             rel = os.path.relpath(os.path.join(base, f), d).replace(os.sep, '/')
-            if f.endswith('.part') or ('/' not in rel and f.startswith('_') and f.endswith('.csv')):
+            if f.endswith('.part') or (f.startswith('_') and f.endswith('.csv')):
                 continue
             out[rel] = os.path.getsize(os.path.join(base, f))
     return out
@@ -721,7 +721,7 @@ def server_files(rclone, r, folder, env):
     out = {}
     for line in res.stdout.splitlines():
         size, _, path = line.partition('\t')
-        if path and not ('/' not in path and path.startswith('_') and path.endswith('.csv')):
+        if path and not re.search(r'(^|/)_[^/]*\.csv$', path):
             out[path] = int(size) if size.isdigit() else -1
     return out
 
@@ -740,6 +740,72 @@ def host_note(rclone, r, env):
         return json.loads(res.stdout) if not res.returncode else None
     except ValueError:
         return None
+
+
+def arrivals_note(rclone, sender):
+    """What a ROM tools host did with the files this device sent it: {path: {Size, Result, As, Why}}."""
+    res = subprocess.run([rclone, 'cat', ':sftp:_romtools-arrivals.json'] + NO_CONFIG, env=sender, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    try:
+        n = json.loads(res.stdout) if not res.returncode else {}
+        return n if isinstance(n, dict) else {}
+    except ValueError:
+        return {}
+
+
+def fate_there(note, have, name, rel, size):
+    """What became of a file sent before, that isn't on the server under its own name: ('there', its name there), ('waiting', ''),
+    ('rejected' or 'left out', why), or ('', '') when it is to be sent."""
+    x = note.get(name + '/' + rel) or {}
+    if x.get('Size') != size:
+        return '', ''
+    what, as_ = x.get('Result'), str(x.get('As') or '')
+    if what in ('Added', 'Have') and (not as_ or as_.startswith(name + '/') and as_[len(name) + 1:] in have):
+        return 'there', as_ or name + '/' + rel
+    if what in ('Adding', 'Waiting'):
+        return 'waiting', ''
+    return ('rejected' if what == 'Rejected' else 'left out', str(x.get('Why') or 'not a game')) if what in ('Rejected', 'Left out') else ('', '')
+
+
+def _stem(p):
+    return re.sub(r'\s*\(Disc \d+[^)]*\)', '', os.path.splitext(p.split('/')[-1])[0], flags=re.I).lower()
+
+
+def refusals(rclone, r, env, host, sysname, name, files, cache):
+    """Which of these new games a ROM tools host would turn down, {path: why}: those of regions it hasn't ticked, and those
+    it has in another version or region. Told from both collections' reports, so nothing is sent for nothing."""
+    from . import pull as PL
+    from .update import folder
+    files = [f for f in files if not f.startswith('Hacks/')]
+    report = os.path.join(folder(sysname), PL.REPORT)
+    if sysname == 'ARCADE' or not files or not os.path.exists(report):
+        return {}
+    info = {}
+    for x in C.read_csv(report):
+        if x.get('Output') and (x.get('Action') or '').startswith('kept'):
+            info[re.split(r'[\\/]', x['Output'])[-1].lower()] = x
+    parents = PL.parents_of(sysname)
+    theirs, titles = {}, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        PL._reports(rclone, r, env, [name], tmp, quiet=True)
+        got = os.path.join(tmp, 'got', name, PL.REPORT)
+        for x in C.read_csv(got) if os.path.exists(got) else []:
+            if x.get('Action') in ('kept', 'kept (translation)') and x.get('Output'):
+                game = x.get('NoIntro') or os.path.splitext(re.split(r'[\\/]', x['Output'])[-1])[0]
+                p = parents.get((x.get('NoIntro') or '').lower())
+                if p:
+                    theirs[p] = game
+                titles.setdefault(C.to_key(PL._title(game)), game)
+    out = {}
+    for f in files:
+        x = info.get(f.split('/')[-1].lower())
+        if not x:
+            continue
+        why = '' if '(Translated)' in f or not host.get('Regions') else C.region_left_out(re.split(r',\s*', x.get('Region') or ''), host['Regions'])
+        p = parents.get((x.get('NoIntro') or '').lower())
+        has = theirs.get(p) if p else titles.get(C.to_key(PL._title(os.path.splitext(f.split('/')[-1])[0])))
+        if why or has:
+            out[f] = why or f'the collection already has {has}'
+    return out
 
 
 def delete_on_host(rclone, r, env, files):
@@ -850,11 +916,13 @@ def missing_there(r, systems=None):
         return 1
     box = (_listing(rclone, r, as_sender(env), names) or {}) if r.get('ToolsHost') else {}
     rows, lists = [], [n for n in names if P.MISSING_FILE in there.get(n, {})]
+    # its lists in full: what its own rules leave out is missing there all the same
+    wanted = [f'{n}/{f}' for n in lists for f in (P.MISSING_FILE, P.SKIPPED_FILE) if f in there[n]]
     with tempfile.TemporaryDirectory() as tmp:
         if lists:
             want = os.path.join(tmp, 'want.txt')
             with open(want, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(''.join(f'{n}/{P.MISSING_FILE}\n' for n in lists))
+                f.write(''.join(x + '\n' for x in wanted))
             res = subprocess.run([rclone, 'copy', remote_path(r), os.path.join(tmp, 'got'), '--files-from-raw', want, '--no-traverse'] + NO_CONFIG,
                                  env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
             if res.returncode:
@@ -888,9 +956,12 @@ def missing_there(r, systems=None):
             got = os.path.join(tmp, 'got', n)
             if os.path.exists(os.path.join(got, P.MISSING_FILE)):
                 have_names = {a.lower() for a, _ in info.values() if a}
-                for x in P.load_missing(got):
+                skipped = os.path.join(got, P.SKIPPED_FILE)
+                for x in P.load_missing(got) + ([{'Key': (y.get('No-Intro name') or '').lower(), 'Game': y.get('Game') or '', 'Region': y.get('Region') or '', 'Type': y.get('Type') or '',
+                                                  'Name': y.get('No-Intro name') or ''} for y in C.read_csv(skipped)] if os.path.exists(skipped) else []):
                     if x['Key'] in seen:
                         continue
+                    seen.add(x['Key'])
                     where = WHERE_MINE if x['Key'] in have_names else own_where.get(x['Key'], C.WHERE_GET)
                     rows.append({'System': n, 'Game': x['Game'], 'Region': x['Region'], 'Type': x['Type'], 'Where': where, 'Name': x['Name']})
     C.mkdir(MISSING_DIR)
@@ -927,7 +998,9 @@ def push(r, systems=None, plan=False, mirror=False):
         return 1
     env = rclone_env(r, rclone)
     sender = as_sender(env) if r.get('ToolsHost') else env
-    send, totals, failed, extra, waiting = [], [0, 0], [], [], 0
+    note = arrivals_note(rclone, sender) if r.get('ToolsHost') else {}
+    host = (host_note(rclone, r, env) or {}) if r.get('ToolsHost') else {}
+    send, totals, failed, extra, waiting, rejected, tmp_have = [], [0, 0], [], [], 0, 0, {}
     for sysname, d in folders:
         name = os.path.basename(d)
         have = server_files(rclone, r, name, env)
@@ -939,20 +1012,30 @@ def push(r, systems=None, plan=False, mirror=False):
         if box is None:
             failed.append(sysname)
             continue
-        there = sum(1 for p in mine if p not in have and box.get(p) == mine[p])   # sent before; the host has yet to add them
+        fate = {p: fate_there(note, have, name, p, mine[p]) for p in mine if p not in have}
+        there = sum(1 for p, (f, _) in fate.items() if f == 'waiting' or not f and box.get(p) == mine[p])   # sent before; the host has yet to add them
         waiting += there
-        new = sorted(p for p in mine if p not in have and box.get(p) != mine[p])
-        got = sorted(p for p in mine if p in have)
+        new = sorted(p for p, (f, _) in fate.items() if not f and box.get(p) != mine[p])
+        got = sorted([p for p in mine if p in have] + [p for p, (f, _) in fate.items() if f == 'there'])
+        turned = {p: why for p, (f, why) in fate.items() if f in ('rejected', 'left out')}
+        if new and r.get('ToolsHost'):   # told before sending, where this computer can tell
+            turned.update(refusals(rclone, r, env, host, sysname, name, [p for p in new if 'Cover Art/' not in p], tmp_have))
+            no = {(p.rpartition('/')[0], _stem(p)) for p in turned}
+            new = [p for p in new if p not in turned and not ('Cover Art/' in p and (p.rpartition('Cover Art/')[0].rstrip('/'), _stem(p)) in no)]
         totals[0] += len(new)
         totals[1] += len(got)
         say(f"  {sysname}: {len(new)} new, {len(got)} already on the server" + (f', {there} waiting there to be added' if there else ''))
         for p in got[:SHOW_GOT]:
-            differs = have[p] >= 0 and have[p] != mine[p]
-            say(f"    Already on the server: {p}" + ('  (a different size there; left as it is)' if differs else ''))
+            differs = have.get(p, -1) >= 0 and have[p] != mine[p]
+            say(f"    Already on the server: {p}" + (f'  (as {fate[p][1]})' if p in fate else '  (a different size there; left as it is)' if differs else ''))
         if len(got) > SHOW_GOT:
             say(f"    ... and {len(got) - SHOW_GOT} more already on the server")
+        for p in sorted(p for p in turned if 'Cover Art/' not in p):
+            rejected += 1
+            say(f'    Rejected: {p} ({turned[p]})')
         send += [name + '/' + p for p in new]
-        extra += [name + '/' + p for p in sorted(have) if p not in mine]
+        known = {f[1] for f in fate.values() if f[0] == 'there'}   # (games of ours under the host's own names)
+        extra += [name + '/' + p for p in sorted(have) if p not in mine and name + '/' + p not in known]
     if send:
         with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(send) + '\n')
@@ -1010,7 +1093,7 @@ def push(r, systems=None, plan=False, mirror=False):
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
     say(f"Push to {title(r)} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
-        + (' (plan only: nothing was sent).' if plan else '.'))
+        + (f', {rejected} rejected' if rejected else '') + (' (plan only: nothing was sent).' if plan else '.'))
     return 1 if refused else 0
 
 
@@ -1038,7 +1121,7 @@ def test(r, accept=None):
 def add_parser(sub):
     p = sub.add_parser('remote', help='Your own collection on your own server or handheld, over SFTP: save remotes, push to them.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing'])
+    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing', 'games', 'pull'])
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
     p.add_argument('--nickname', help='add: a name to show for it, such as "Living room NAS" ("" for none).')
     p.add_argument('--host', help='add: the server or handheld (a name or address).')
@@ -1051,11 +1134,15 @@ def add_parser(sub):
     p.add_argument('--password', action='store_true', help='add: log in with a password (asked for each run, or ROM_SFTP_PASSWORD; never saved).')
     p.add_argument('--auto-push', action='store_true', help='add: push to it at the end of every update run.')
     p.add_argument('--no-auto-push', action='store_true', help='add: stop pushing to it after update runs.')
-    p.add_argument('--only', action='append', default=[], help='add: just these systems (saved); push: just these, this time.')
+    p.add_argument('--only', action='append', default=[], help='add: just these systems (saved); push, pull, games, missing: just these, this time.')
     p.add_argument('--trust', action='store_true', help="test, pair: trust the server's key without asking (check its fingerprint first).")
     p.add_argument('--mirror', action='store_true', help='push: afterwards also delete there what the collection no longer has (in the '
                    'systems pushed); lists it and asks for your mirror password. Never saved, never automatic.')
-    p.add_argument('--plan', action='store_true', help='push: list what would be sent and what the server already has; send nothing.')
+    p.add_argument('--plan', action='store_true', help='push, pull: list what would be sent or fetched; change nothing.')
+    p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your exceptions.')
+    p.add_argument('--no-art', action='store_true', help='pull: no cover art.')
+    from .takein import add_rules
+    add_rules(p)   # pull and games follow this computer's rules
     p.add_argument('--target', help='Where the collection is (default: your chosen target).')
     p.set_defaults(func=run)
     return p
@@ -1131,6 +1218,17 @@ def run(a):
         return pair(r, True if a.trust else None)
     if a.action == 'missing':
         return missing_there(r, _systems(a.only))
+    if a.action in ('games', 'pull'):
+        from . import pull as PL
+        C.require_target()
+        C.apply_keep_options(a)
+        C.apply_dat_options(a)
+        C.apply_region_options(a)
+        if a.action == 'games':
+            return PL.games(r, _systems(a.only), a)
+        if not a.plan:
+            C.hold_collection()
+        return PL.pull(r, _systems(a.only), a)
     if a.action == 'push':
         return push(r, _systems(a.only), a.plan, a.mirror)
     return 1

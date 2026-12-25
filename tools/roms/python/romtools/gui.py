@@ -940,6 +940,34 @@ class App:
                 return
             self.server_missing(r, w)
 
+        def pull():
+            r = ready('Pull new games')
+            if not r:
+                return
+            ans = messagebox.askyesnocancel('Pull new games', f"Fetch from {RM.title(r)} the games your collection is missing and your rules and regions want "
+                                            f"({', '.join(r.get('Systems') or []) or 'all systems'}), and add them?\n\n"
+                                            'Yes: fetch and add them now.\nNo: only list what would be fetched.\nCancel: nothing.', parent=w)
+            if ans is not None:
+                run(['remote', 'pull', r['Name']] + self.target_arg() + self.rule_args(True) + ([] if self.step_art.get() else ['--no-art']) + ([] if ans else ['--plan']),
+                    f"{'Pull' if ans else 'Plan pull'} from {RM.title(r)}", r)
+
+        def ready(what):
+            r = picked()
+            if not r or not need_rclone():
+                return None
+            if not self.target.get().strip():
+                messagebox.showinfo(what, 'Choose your target folder first (Collection tab): that is where the games go.', parent=w)
+                return None
+            if not RM.known_keys(r):
+                messagebox.showinfo(what, 'Test it first, to check the login and trust the server\'s key.', parent=w)
+                return None
+            return r
+
+        def choose():
+            r = ready('Choose games')
+            if r:
+                self.server_games(r, w)
+
         def mirror_pw():
             from tkinter import simpledialog
             old = None
@@ -983,6 +1011,10 @@ class App:
         Tooltip(b, "The games that server doesn't have: what your collection has and it lacks,\n"
                    'and, for a computer with these tools, what its own missing-games lists say.')
         b = self.button(w, 'Pair...', 160, 242, 90, 26, command=pair)
+        b2 = self.button(w, 'Pull new games...', 256, 242, 140, 26, command=pull)
+        Tooltip(b2, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.')
+        b2 = self.button(w, 'Choose games...', 402, 242, 130, 26, command=choose)
+        Tooltip(b2, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.')
         Tooltip(b, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there.')
         tk.Label(w, text='Log in with an SSH key (recommended; pushes can then run after every run without asking). A password is asked '
                          'once while the window is open and never saved. The first test shows the server\'s key fingerprint to trust; '
@@ -1003,11 +1035,30 @@ class App:
 
     def server_missing(self, r, parent):
         """Fetches the games a server doesn't have, and shows them."""
+        return self.server_list(r, parent, 'missing', 'server', 'Missing games')
+
+    def server_games(self, r, parent):
+        """Fetches the list of every game on a server, to tick the ones to get."""
+        return self.server_list(r, parent, 'games', 'games', 'Games on the server', self.rule_args(True))
+
+    def get_games(self, r, files):
+        """Fetches the games ticked in that list."""
+        from . import remote as RM
+        env = self.remote_env([r])
+        if env is None:
+            return
+        path = C.user_file('picked-games.txt')
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(''.join(x + '\n' for x in files))
+        self.start(['remote', 'pull', r['Name'], '--pick', path] + self.target_arg() + self.rule_args(True) + ([] if self.step_art.get() else ['--no-art']),
+                   f'Get games from {RM.title(r)}', env)
+
+    def server_list(self, r, parent, action, mode, title, extra=()):
         from tkinter import messagebox
         from . import remote as RM
         from .listwin import ListWindow
         if self.busy:
-            messagebox.showinfo('Missing games', 'Something is running; wait for it to finish.', parent=parent)
+            messagebox.showinfo(title, 'Something is running; wait for it to finish.', parent=parent)
             return None
         env = self.remote_env([r])
         if env is None:
@@ -1016,16 +1067,16 @@ class App:
         env = dict(tool_env(), PYTHONIOENCODING='utf-8', **env)
         self.open_busy(f'Asking {RM.title(r)} what it has...')
         try:
-            code, text = self.quiet(romtools_cmd() + ['remote', 'missing', r['Name']] + self.target_arg(), env=env, encoding='utf-8')
+            code, text = self.quiet(romtools_cmd() + ['remote', action, r['Name']] + self.target_arg() + list(extra), env=env, encoding='utf-8')
         finally:
             self.close_busy()
         if code:
-            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Missing games of'))]
+            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Missing games of', 'Games on '))]
             self.passwords.pop(r['Name'].lower(), None) if hasattr(self, 'passwords') and 'refused the login' in text else None
-            messagebox.showerror('Missing games', '\n'.join(lines[-6:]) or 'The list could not be fetched.', parent=parent)
+            messagebox.showerror(title, '\n'.join(lines[-6:]) or 'The list could not be fetched.', parent=parent)
             return None
         note = next((l.strip()[6:] for l in text.splitlines() if l.strip().startswith('Note: ')), '')
-        return ListWindow(self, 'server', server=r, note=note, parent=parent)
+        return ListWindow(self, mode, server=r, note=note, parent=parent)
 
     def on_key_help(self, parent, key_var=None, login_var=None):
         """How to make an SSH key and add it to the server; can make one and copy its public key."""
@@ -1217,7 +1268,8 @@ class App:
         self.save_settings()
         self.sync_env()
         self.host_log = []
-        self.host = Runner(['host', 'start', '--stdin-guard', '--port', str(port), '--target', self.target.get().strip()], guard=True)
+        self.host = Runner(['host', 'start', '--stdin-guard', '--port', str(port), '--target', self.target.get().strip()] + self.rule_args(True)
+                           + ([] if self.step_art.get() else ['--no-art']), guard=True)
         self.host_tick()
 
     def host_tick(self):
@@ -1249,8 +1301,8 @@ class App:
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
-        lab('This computer becomes the server for your own devices: they read your collection and send new games, which wait in a folder '
-            'of their own. Nobody can change a game here, or delete one without the delete password. It is off until you start it, and stops when the main window closes.', 16, 8, 568, 52)
+        lab('This computer becomes the server for your own devices. They read your collection; games they send are added when it is missing them and '
+            'their region is ticked here. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
         state = lab('', 16, 66, 330, 20, bold=True)
         lab('Port:', 356, 68, 34)
         port = self.entry(w, str(H.read_settings()['Port']), 392, 65, 56)
@@ -2204,6 +2256,14 @@ class App:
         self.root.wait_window(w)
         return res.get('name')
 
+    def rule_args(self, regions=False):
+        """The Rules tab's switches (with regions, the Regions tab's order too)."""
+        a = ['--drop-all'] if all(v.get() for v in self.cat_vars.values()) else [flag(k) for k, v in self.cat_vars.items() if v.get()]
+        a += [flag(k) for k, v in self.other_vars.items() if v.get()]
+        if regions and self.region_order():
+            a += ['--region-order', ','.join(self.region_order())]
+        return a
+
     def run_args(self, plan=False, ask=True):
         a = ['update']
         sys_ = self.selected_systems()
@@ -2223,11 +2283,7 @@ class App:
             a += ['--workspace', self.work.get().strip()]
         for s in self.lst_src.get(0, 'end'):
             a += ['--scan', s]
-        if all(v.get() for v in self.cat_vars.values()):
-            a.append('--drop-all')
-        else:
-            a += [flag(k) for k, v in self.cat_vars.items() if v.get()]
-        a += [flag(k) for k, v in self.other_vars.items() if v.get()]
+        a += self.rule_args()
         if self.no_zip.get():
             a.append('--no-zip')
         if self.delete_left_out.get():
@@ -2770,10 +2826,10 @@ class App:
                 lw.search.set(search)
                 lw.refilter()
                 lw.into_list()
-        elif len(parts) > 2 and parts[2] == 'servermissing':   # the last list fetched for the first remote
+        elif len(parts) > 2 and parts[2] in ('servermissing', 'servergames'):   # the last list fetched for the first remote
             from . import remote as RM
             from .listwin import ListWindow
-            win = ListWindow(self, 'server', server=RM.read_remotes()[0]).w
+            win = ListWindow(self, 'games' if parts[2] == 'servergames' else 'server', server=RM.read_remotes()[0]).w
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2].startswith('generic:'):

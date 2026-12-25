@@ -368,6 +368,9 @@ def read_good_name(base, folder):
             if g.lower() != 'hack':
                 info['HackName'] = g
             continue
+        if g.lower() == 'translated' and not info['Translation']:   # as these tools name one
+            info['Translation'] = {'Lang': 'Eng', 'Complete': True, 'Text': 'T+Eng'}
+            continue
         if re.match(r'^(beta|Beta|Prototype|Proto|Sample|Demo|Unreleased|Pre-Release)', g, I):
             info['Proto'] = True
             continue
@@ -1132,10 +1135,14 @@ class Run:
                     # pirate carts and bad dumps. Only those No-Intro knows by checksum are kept.
                     drop(c, 'unverified: in a NonGood set, and not in No-Intro')
                     continue
-                if a.drop_unlicensed and c['Unl'] and not is_homebrew(c):
+                spare = C.keep_title(c['Title'])
+                if a.only_regions and not g['Translation'] and not (g['Hack'] and not c['Match']) and C.region_left_out(c['Regions']):
+                    drop(c, C.region_left_out(c['Regions']))
+                    continue
+                if a.drop_unlicensed and c['Unl'] and not is_homebrew(c) and not spare:
                     drop(c, 'unlicensed (--drop-unlicensed)')
                     continue
-                if a.drop_homebrew and is_homebrew(c):
+                if a.drop_homebrew and is_homebrew(c) and not spare:
                     drop(c, 'homebrew (--drop-homebrew)')
                     continue
                 if not c['Match'] and g['Hack'] and not g['Translation']:
@@ -1153,7 +1160,7 @@ class Run:
                         drop(c, f"translation to {g['Translation']['Lang']}, not English")
                     continue
                 if c['Proto']:
-                    if a.drop_prototypes:
+                    if a.drop_prototypes and not spare:
                         drop(c, 'prototype (--drop-prototypes)')
                     else:
                         protos.append(c)
@@ -1352,14 +1359,18 @@ class Run:
             return any(C.under(src, root) for root in self.add_roots + add_dirs)
 
         # the acquired folder: games the collection has no version of (any region) yet
-        have_parents = set()
+        have_parents, have_keys = set(), set()
         folder_rows = os.path.join(out_dir, '_cleanup report.csv')
         if os.path.exists(folder_rows):
             for r in C.read_csv(folder_rows):
+                if a.only_missing and r.get('Output') and not os.path.exists(os.path.join(out_dir, rel_out(r['Output'], out_dir))):
+                    continue   # (deleted by hand since: missing)
                 if r.get('Action', '').startswith('kept') and r.get('NoIntro'):
                     p = parent_of(r['NoIntro'])
                     if p:
                         have_parents.add(p)
+                if a.only_missing and r.get('Action', '') in ('kept', 'kept (translation)') and r.get('Output'):
+                    have_keys.add(out_key(r))
 
         def is_acquired(r):
             src = os.path.normcase(r['Source'])
@@ -1367,6 +1378,8 @@ class Run:
             if not mine:
                 return False
             p = parent_of(r['NoIntro'])
+            if a.only_missing and not p and r['Action'] != 'kept (hack)' and out_key(r) in have_keys:
+                return False   # (not in No-Intro: told by its title)
             return not (p and p in have_parents)
 
         # --delete-left-out: games in the folder that the rules now leave out are deleted; a game replaced by a
@@ -1509,6 +1522,8 @@ def add_parser(sub):
                    "(exclusions, categories, a better version found); a game replaced by a better version gets it. With --mode plan: list them.")
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')
+    p.add_argument('--only-regions', action='store_true', help=__import__('argparse').SUPPRESS)   # take-in: nothing of a region that isn't in the region order
+    p.add_argument('--only-missing', action='store_true', help=__import__('argparse').SUPPRESS)   # take-in: an unidentified game too only when no game has its title
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out prototypes, betas and demos.')
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed games (homebrew stays).')
     p.add_argument('--drop-homebrew', action='store_true', help='Leave out homebrew.')

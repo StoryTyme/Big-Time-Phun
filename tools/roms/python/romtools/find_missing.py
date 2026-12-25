@@ -148,9 +148,10 @@ def system(sys_, a, add_args, today):
         kind = 'Homebrew' if re.search(r'\((Aftermarket|WonderWitch)\)', best['Name'], I) else 'Unlicensed' if re.search(r'\(Unl\)', best['Name'], I) else 'Licensed'
         row = {'Game': C.format_title(best['Title']), 'Region': ', '.join(best['Regions']), 'Type': kind, 'No-Intro name': best['Name']}
         why = None
-        if a.drop_unlicensed and kind == 'Unlicensed':
+        spare = C.keep_title(best['Title'])
+        if a.drop_unlicensed and kind == 'Unlicensed' and not spare:
             why = 'unlicensed (--drop-unlicensed)'
-        elif a.drop_homebrew and kind == 'Homebrew':
+        elif a.drop_homebrew and kind == 'Homebrew' and not spare:
             why = 'homebrew (--drop-homebrew)'
         else:
             why = C.board_reason(genres, [g['Name'] for g in games], best['Title'])

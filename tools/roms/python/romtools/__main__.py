@@ -7,11 +7,14 @@ import traceback
 
 from . import common as C
 from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
-               hacks, host, import_links, remote, remove_collection, runlog, sort_sources, top_games, update)
+               hacks, host, import_links, remote, remove_collection, runlog, sort_sources, takein, top_games, update)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            export_roms, remote, host, top_games, remove_collection, dat_seed, gui]
+            export_roms, remote, host, takein, top_games, remove_collection, dat_seed, gui]
+# those that write to the collection's folders and reports
+CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
+           'remove-collection', 'wipe', 'take-in'}
 
 
 def build_parser():
@@ -42,6 +45,8 @@ def main(argv=None):
     runlog.start(sys.argv[1:] if argv is None else list(argv), a.command)
     code = 1
     try:
+        if a.command in CHANGES and not getattr(a, 'plan', False) and getattr(a, 'mode', 'add') != 'plan':
+            C.hold_collection()   # (one at a time: a host adds what devices send while the window works)
         code = a.func(a) or 0
     except KeyboardInterrupt:
         print('\nStopped.', file=sys.stderr)

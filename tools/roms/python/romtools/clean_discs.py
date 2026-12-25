@@ -458,6 +458,10 @@ class Run:
             ok = []
             for c in lst:
                 e, title = c['Entry'], title_of(c)
+                spare = C.keep_title(title)
+                if e and a.only_regions and C.region_left_out(e['Regions']):
+                    drop(c, C.region_left_out(e['Regions']))
+                    continue
                 if not e and BOOT_DISC.search(c['Unit']['Path']):
                     drop(c, 'not a game (a boot or swap disc for a real console)')
                     continue
@@ -470,19 +474,19 @@ class Run:
                 if not e and c['Facts']['Translated'] and a.drop_translations:
                     drop(c, 'translation (--drop-translations)')
                     continue
-                if not e and c['Facts']['Homebrew'] and a.drop_homebrew:
+                if not e and c['Facts']['Homebrew'] and a.drop_homebrew and not spare:
                     drop(c, 'homebrew (--drop-homebrew)')
                     continue
-                if not e and c['Facts']['Proto'] and a.drop_prototypes:
+                if not e and c['Facts']['Proto'] and a.drop_prototypes and not spare:
                     drop(c, 'prototype (--drop-prototypes)')
                     continue
                 if e and e['Category'].lower() not in ('games', 'educational', 'preproduction'):
                     drop(c, f"not a game ({e['Category']})")
                     continue
-                if e and a.drop_unlicensed and re.search(r'\(Unl\)', e['Name'], I):
+                if e and a.drop_unlicensed and not spare and re.search(r'\(Unl\)', e['Name'], I):
                     drop(c, 'unlicensed (--drop-unlicensed)')
                     continue
-                if e and e['Category'].lower() == 'preproduction' and a.drop_prototypes:
+                if e and e['Category'].lower() == 'preproduction' and a.drop_prototypes and not spare:
                     drop(c, 'prototype (--drop-prototypes)')
                     continue
                 if e and e['Category'].lower() == 'educational' and 'Educational' in C.O.drop_categories and not C._not_board_re.search(title):
@@ -584,7 +588,7 @@ class Run:
             # a game the collection already has in another version (region, revision) is not added again
             have_files, have_keys = set(), set()
             for r in C.read_csv(folder_report):
-                if r.get('Action', '').startswith('kept') and r.get('Output'):
+                if r.get('Action', '').startswith('kept') and r.get('Output') and not (a.only_missing and not os.path.exists(os.path.join(out, rel_out(r['Output'], out)))):
                     have_files.add(os.path.normcase(r['Output']))
                     have_keys.add(C.to_key(re.sub(r'\s*\(.*$', '', stem(r['Output']))))
             keep_todo = []
@@ -826,6 +830,8 @@ def add_parser(sub):
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed discs.')
     p.add_argument('--drop-homebrew', action='store_true', help='Leave out discs whose name says homebrew: (Homebrew), (Indie), (Aftermarket), (PD).')
     p.add_argument('--no-zip', action='store_true', help=argparse.SUPPRESS)
+    p.add_argument('--only-regions', action='store_true', help=argparse.SUPPRESS)   # take-in: nothing of a region that isn't in the region order
+    p.add_argument('--only-missing', action='store_true', help=argparse.SUPPRESS)   # accepted like clean-roms; always so for discs
     C.add_keep_args(p)
     C.add_region_args(p)
     p.add_argument('--report-dir', help='Where to write the plan reports (default tools/roms/reports).')

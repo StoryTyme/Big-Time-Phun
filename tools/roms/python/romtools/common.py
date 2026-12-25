@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -1039,6 +1040,14 @@ def region_index(regions):
     return len(O.region_order) + (0 if regions else 1)
 
 
+def region_left_out(regions, order=None):
+    """Why a game of these regions isn't taken when only the regions chosen (ticked) are, or ''."""
+    regions = [r for r in regions or [] if r]
+    if not regions or any(region_token(regions, t) for t in (O.region_order if order is None else order)):
+        return ''
+    return f"region not ticked: {', '.join(regions)}"
+
+
 # ------------------------------------------------------------------ categories (the -Drop switches)
 _SPORTS_KEEP = [
     'Mario (Golf|Tennis|Power Tennis|Strikers|Hoops|Superstar Baseball|Sports Mix)', 'NFL Blitz', 'NBA Jam', 'Hang Time', 'NBA Hoopz', 'NBA Show ?Time', 'NHL Hitz', 'MLB SlugFest',
@@ -1120,12 +1129,29 @@ KEEP_TITLE_HEADER = """# Your exceptions: games the ROM scripts never leave out 
 # card, puzzle, quiz, racing, educational, sports, multi-pack).
 #
 # One title per line, case ignored, matched as whole words anywhere in a game's
-# name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. Lines starting with # are
+# name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. With = in front it is the
+# whole title only: "=Tetris" keeps just Tetris. They hold against leaving out
+# prototypes, unlicensed games and homebrew too. Lines starting with # are
 # notes. Add to it here, or run any script with -KeepTitle "Name","Other name".
 #
 # This file is yours: it is listed in .gitignore and never committed.
 
 """
+
+
+def _exception(t):
+    """One line of the exceptions as a pattern: anywhere in a title, or (=Title) the whole title, tags aside."""
+    return r'^' + re.escape(t[1:].strip()) + r'\s*(?:[(\[].*)?$' if t.startswith('=') else _WORD + '(' + re.escape(t) + ')' + _WORD_END
+
+
+def add_exceptions(titles):
+    """Puts these titles on the exceptions list, each as a whole title (the ones already covered are not repeated)."""
+    new = ['=' + t for t in dict.fromkeys(titles) if t and not keep_title(t)]
+    if new:
+        with open(O.keep_title_file, 'a', encoding='utf-8', newline='') as f:
+            f.write(''.join(t + '\r\n' for t in new))
+        O.keep_titles += new
+        say(f"Added to your exceptions: {', '.join(t[1:] for t in new)}")
 
 
 def apply_keep_options(a):
@@ -1158,7 +1184,7 @@ def apply_keep_options(a):
     O.keep_titles = titles
     pat = NOT_BOARD_WORDS
     if titles:
-        pat += '|' + _WORD + '(' + '|'.join(re.escape(t) for t in titles) + ')' + _WORD_END
+        pat += '|' + '|'.join(_exception(t) for t in titles)
     _not_board_re = re.compile(pat, I)
     drop_all = bool(getattr(a, 'drop_all', False))
     O.drop_categories = [c for c in CATEGORIES if drop_all or getattr(a, f'drop_{c.lower()}', False)]
@@ -1167,7 +1193,7 @@ def apply_keep_options(a):
 
 def keep_title(title):
     """True when a title is on your exceptions list."""
-    return any(re.search(_WORD + re.escape(t) + _WORD_END, title or '', I) for t in O.keep_titles)
+    return any(re.search(_exception(t), title or '', I) for t in O.keep_titles)
 
 
 _MULTICART = re.compile(r'\b\d+\s*-?\s*in\s*-?\s*(1|one)\b', I)
@@ -1382,6 +1408,49 @@ def has_acquired_files(folder_name, disc=False):
         if os.path.isdir(own) and next(_walk_files(own), None):
             return True
     return not disc and bool(loose_acquired())
+
+
+_held = []
+
+
+def hold_collection():
+    """Waits until no other run is changing the collection, then keeps others out until this program ends (however it ends).
+    The steps a run starts are part of it. The PowerShell version holds the same file."""
+    if os.environ.get('ROM_HOLDS_COLLECTION') or _held:
+        return
+    path = user_file('collection.lock')
+    mkdir(os.path.dirname(path))
+    said = False
+    while True:
+        try:
+            if IS_WINDOWS:
+                import ctypes
+                from ctypes import wintypes as W
+                k = ctypes.WinDLL('kernel32', use_last_error=True)
+                k.CreateFileW.restype = W.HANDLE
+                k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
+                h = k.CreateFileW(path, 0xC0000000, 0, None, 4, 0x80, None)   # shared with nobody, not passed on to other programs
+                if h in (None, W.HANDLE(-1).value):
+                    if ctypes.get_last_error() not in (5, 32, 33):
+                        return   # (no such file possible here: carry on without)
+                    raise BlockingIOError
+                _held.append(h)
+            else:
+                import fcntl
+                f = open(path, 'a')
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    f.close()
+                    raise BlockingIOError
+                _held.append(f)
+            break
+        except BlockingIOError:
+            if not said:
+                said = True
+                say('Waiting for another run to finish with the collection...')
+            time.sleep(1)
+    os.environ['ROM_HOLDS_COLLECTION'] = '1'
 
 
 # ------------------------------------------------------------------ CSV files (as PowerShell writes them)

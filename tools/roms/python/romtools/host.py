@@ -36,6 +36,7 @@ import time
 from . import common as C
 from . import host_login as L
 from . import remote as RM
+from . import takein as TI
 from . import __version__
 from .common import say, warn
 
@@ -356,6 +357,7 @@ def write_about(s, nonce):
     itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
     p = s['DeletePassword']
     _write(os.path.join(HOST_DIR, 'about', ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
+                                                    'Regions': C.O.region_order,
                                                     'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})
 
 
@@ -455,6 +457,147 @@ class Deletes:
         except OSError:
             return   # still being written, or held: looked at again
         _write(path[:-5] + '.answer.json', answer)
+
+
+# ------------------------------------------------------------------ what devices send
+NOTE = '_romtools-arrivals.json'   # in each device's arrivals folder: what became of the files it sent, for its next push
+QUIET = 20                         # seconds without a change before a device's games are added
+
+
+class Arrivals:
+    """Adds the games devices send to the collection, when it is missing them, as any build would (take-in, in a process of
+    its own). A device's games are first moved aside, so it can go on sending meanwhile."""
+    def __init__(self, root, arrivals, switches):
+        self.root, self.box, self.switches = root, arrivals, switches
+        self.aside = os.path.join(arrivals, '.adding')
+        self.seen, self.looked, self.thread, self.proc, self.stopping = {}, 0, None, None, False
+        self.quiet = float(os.environ.get('ROM_HOST_QUIET') or QUIET)
+
+    def note(self, who):
+        try:
+            with open(os.path.join(self.box, who, NOTE), encoding='utf-8') as f:
+                n = json.load(f)
+            return n if isinstance(n, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def write_note(self, who, rows):
+        n = self.note(who)
+        n.update({r['File']: {'Size': r['Size'], 'Result': r['Result'], 'As': r['As'], 'Why': r['Why']} for r in rows})
+        _write(os.path.join(self.box, who, NOTE), n)
+
+    def work(self):
+        if (self.thread and self.thread.is_alive()) or time.time() - self.looked < 2 or self.stopping:
+            return
+        self.looked = time.time()
+        left = sorted(os.listdir(self.aside)) if os.path.isdir(self.aside) else []
+        if left:   # moved aside before the host was stopped
+            return self.start(left[0])
+        for who in sorted(os.listdir(self.box)) if os.path.isdir(self.box) else []:
+            d = os.path.join(self.box, who)
+            if who.startswith('.') or not os.path.isdir(d):
+                continue
+            files = TI.files_in(d)
+            half = any(f.endswith('.partial') for _, _, fs in os.walk(d) for f in fs)
+            note = self.note(who)
+            hour = time.strftime('%Y%m%d%H')   # (one that could not be added yet is tried again every hour)
+            new = {f: s for f, s in files.items() if not (note.get(f, {}).get('Size') == s and (note[f].get('Result') == 'Left out' or
+                                                          note[f].get('Result') == 'Waiting' and note[f].get('Tried', hour) == hour))}
+            state = (tuple(sorted(files.items())), half)
+            if self.seen.get(who, (None, 0))[0] != state:
+                self.seen[who] = (state, time.time())
+            if new and not half and time.time() - self.seen[who][1] >= self.quiet:
+                side = os.path.join(self.aside, who)
+                self.write_note(who, [{'File': f, 'Size': s, 'Result': 'Adding', 'As': '', 'Why': ''} for f, s in new.items()])
+                for f in new:
+                    dst = os.path.join(side, *f.split('/'))
+                    C.mkdir(os.path.dirname(dst))
+                    try:
+                        os.replace(os.path.join(d, *f.split('/')), dst)
+                    except OSError:
+                        pass   # (being written again: next time)
+                return self.start(who)
+
+    def start(self, who):
+        self.thread = threading.Thread(target=self.add, args=(who,), daemon=True)
+        self.thread.start()
+
+    def add(self, who):
+        side, now = os.path.join(self.aside, who), lambda: time.strftime('%H:%M:%S')
+        results = os.path.join(HOST_DIR, 'arrivals-result.json')
+        if os.path.exists(results):
+            os.remove(results)
+        files = TI.files_in(side)
+        games = [f for f in files if TI.ART not in f.lower() and not TI.SIDE.search(f)]
+        if games:
+            say(f'  {now()}  Adding what {who} sent: {len(games)} game file(s)...')
+        rows, tail = [], []
+        if files:
+            env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
+            self.proc = subprocess.Popen([sys.executable, '-m', 'romtools', 'take-in', '--box', side, '--results', results, '--everything', '--only-regions', '--target', self.root] + self.switches,
+                                         env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
+                                         **({'creationflags': 0x08000000} if C.IS_WINDOWS else {}))
+            for line in self.proc.stdout:
+                tail = (tail + [line.rstrip()])[-200:]
+            code = self.proc.wait()
+            if self.stopping:
+                return   # (carried on at the next start)
+            try:
+                with open(results, encoding='utf-8') as f:
+                    rows = json.load(f)
+            except (OSError, ValueError):
+                why = next((x for x in reversed(tail) if x.strip() and not x.startswith('The full log')), f'exit code {code}')
+                say(f'  {now()}  Could not add what {who} sent: {why.strip()}')
+                rows = [{'File': f, 'Size': s, 'Result': 'Waiting', 'As': '', 'Why': 'adding it failed'} for f, s in files.items()]
+        for f in TI.files_in(side):   # what was not added goes back where it was, unless a newer one was sent meanwhile
+            dst = os.path.join(self.box, who, *f.split('/'))
+            C.mkdir(os.path.dirname(dst))
+            if os.path.exists(dst):
+                os.remove(os.path.join(side, *f.split('/')))
+            else:
+                os.replace(os.path.join(side, *f.split('/')), dst)
+        shutil.rmtree(side, ignore_errors=True)
+        self.write_note(who, rows)
+        n = self.note(who)
+        for r in rows:
+            if r['Result'] == 'Waiting':
+                n[r['File']]['Tried'] = time.strftime('%Y%m%d%H')
+        _write(os.path.join(self.box, who, NOTE), n)
+        self.tidy(who)
+        shown = [r for r in rows if TI.ART not in r['File'].lower() and not TI.SIDE.search(r['File'])]
+        for r in shown:
+            if r['Result'] == 'Added':
+                say(f"    Added {r['As']}")
+        for what, text in (('Rejected', 'Rejected'), ('Left out', 'Left in the arrivals folder'), ('Waiting', 'Waiting in the arrivals folder')):
+            for r in shown:
+                if r['Result'] == what:
+                    say(f"    {text} ({r['Why']}): {r['File']}")
+        if shown:
+            count = lambda w: sum(1 for r in shown if r['Result'] == w)
+            say(f"  {now()}  From {who}: {count('Added')} added, {count('Have')} already in the collection"
+                + (f", {count('Rejected')} rejected" if count('Rejected') else '')
+                + (f", {count('Left out') + count('Waiting')} left there" if count('Left out') + count('Waiting') else '') + '.')
+
+    def tidy(self, who):
+        """Empty folders a device's games leave behind (its own arrivals folder stays)."""
+        d = os.path.join(self.box, who)
+        for base, _, _ in os.walk(d, topdown=False):
+            if base != d:
+                try:
+                    os.rmdir(base)
+                except OSError:
+                    pass
+
+    def stop(self):
+        """The host is ending: a game being added gets a moment to finish; the rest carries on at the next start."""
+        t = self.thread
+        if t and t.is_alive():
+            say('  Finishing the games being added...')
+            t.join(60)
+            self.stopping = True
+            if t.is_alive() and self.proc and self.proc.poll() is None:
+                self.proc.terminate()
+                t.join(10)
 
 
 # ------------------------------------------------------------------ hosting
@@ -559,7 +702,7 @@ def _stop(p):
             p.kill()
 
 
-def start(port=None, stdin_guard=False):
+def start(port=None, stdin_guard=False, switches=()):
     rclone = os.path.abspath(RM.need_rclone())
     root = C.CURATED_ROOT
     if not root or not os.path.isdir(root):
@@ -578,6 +721,7 @@ def start(port=None, stdin_guard=False):
     C.mkdir(arrivals)
     deletes = Deletes(os.path.abspath(root))
     deletes.renew(s)
+    adder = Arrivals(os.path.abspath(root), arrivals, list(switches))
     pair_close()
     logins = Logins()
     home_gateways = gateways()
@@ -603,13 +747,14 @@ def start(port=None, stdin_guard=False):
         say(f"  Home password: {'on, for your own network only' if s['HomePassword'] else 'not set'}. Devices with a key: {len(s['Devices'])}.")
         if not s['HomePassword'] and not s['Devices']:
             say('  Nobody can log in yet: pair a device, set a home password, or add a device with its key.')
-        say(f'  What devices send waits in {arrivals}')
+        say(f"  Games devices send are added when the collection is missing them ({', '.join(C.O.region_order)}); they arrive in {arrivals}")
         say('  Nobody can change your games. ' + (f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
         beat = time.time()
         while p.poll() is None and not ended.wait(0.5):
             for line in logins.new():
                 say(line)
             deletes.work()
+            adder.work()
             asks = pair_look(home_gateways)
             if asks:
                 say(f"  {time.strftime('%H:%M:%S')}  {asks}")
@@ -637,6 +782,7 @@ def start(port=None, stdin_guard=False):
         except OSError:
             pass
         _stop(p)
+        adder.stop()
         pair_close()
         if p:
             say('Hosting stopped.')
@@ -654,6 +800,8 @@ def add_parser(sub):
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
     p.add_argument('--target', help='start: where the collection is (default: your chosen target).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
+    TI.add_rules(p)   # for the missing-games lists, renewed when games are added; what devices send is added whatever they say
+    p.add_argument('--no-art', action='store_true', help='start: no cover art for the games devices send.')
     p.set_defaults(func=run)
     return p
 
@@ -678,4 +826,7 @@ def run(a):
         return revoke(a.name)
     if a.target:
         C.require_target(a.target)
-    return start(a.port, a.stdin_guard)
+    from .update import rule_switches
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    return start(a.port, a.stdin_guard, rule_switches(a, C.apply_region_options(a)) + (['--no-art'] if a.no_art else []))

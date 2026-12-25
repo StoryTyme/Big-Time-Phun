@@ -49,8 +49,18 @@ MODES['server'] = {   # a server's missing games (remote missing NAME): only to 
     'info': 'No-Intro name or file',
     'none': "Nothing is missing there: that server has every game in your collection.",
 }
-ALL_SYSTEMS = 'All systems'
+MODES['games'] = {    # every game of a server (remote games NAME): tick the ones to get
+    'title': 'Games on a server',
+    'head': 'Tick the games you want from this server',
+    'help': ('Everything it has, whatever your rules say. Ticked games are fetched and added, and go on your exceptions, so your rules keep '
+             'them from then on. The grey ones are in your collection already.'),
+    'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack', 'Arcade'],
+    'info': 'Your rules',
+    'none': 'No games found on that server.',
+}
+ALL_SYSTEMS, ALL_GENRES = 'All systems', 'All genres'
 LATER_CHOICES = ['Go to the device too', 'Stay off the device']
+RULE_FILTERS = ['Whatever your rules say', 'Your rules take it', 'Your rules leave it out']
 WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
 
 
@@ -58,15 +68,21 @@ class ListWindow:
     def __init__(self, app, mode, server=None, note='', parent=None):
         self.app, self.mode, self.m = app, mode, MODES[mode]
         self.server, self.parent, self.view_only = server, parent, mode == 'server'
+        self.remote, self.ticks = mode in ('server', 'games'), set()
         # export picks: the saved device picked on the Steps tab has its own; else the shared ones
         self.device = app.device_profile() if mode == 'export' and hasattr(app, 'device_profile') else None
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.target = app.target.get().strip()
-        if self.view_only:
+        if self.remote:
+            from . import pull as PL
             from . import remote as RM
             self.all_rows = []
-            for r in C.read_csv(RM.missing_file(server)):
-                self.all_rows.append(dict(r, Info=r['System'] + ' ' + r['Where'], Key=f"{r['System']}/{r['Name']}".lower(), Checked=False))
+            for r in C.read_csv(PL.games_file(server) if mode == 'games' else RM.missing_file(server)):
+                if mode == 'games':
+                    r['Where'] = r['Here']
+                    self.all_rows.append(dict(r, Info=' '.join((r['System'], r['Genre'], r['Rule'])), Key=f"{r['System']}/{r['Files']}".lower(), Checked=False))
+                else:
+                    self.all_rows.append(dict(r, Info=r['System'] + ' ' + r['Where'], Key=f"{r['System']}/{r['Name']}".lower(), Checked=False))
             names = sorted({r['System'] for r in self.all_rows}, key=str.upper)
             self.folders = [ALL_SYSTEMS] + names if names else []
         else:
@@ -78,7 +94,7 @@ class ListWindow:
         self.folder = None
         self.pending = None
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
-        w.title(f'Missing games of {RM.title(server)}' if self.view_only else self.m['title'] + (f' ({self.device})' if self.device else ''))
+        w.title(f"{'Games on' if mode == 'games' else 'Missing games of'} {RM.title(server)}" if self.remote else self.m['title'] + (f' ({self.device})' if self.device else ''))
         w.transient(app.root)
         w.geometry('900x620')
         w.minsize(700, 420)
@@ -96,7 +112,7 @@ class ListWindow:
         bar = tk.Frame(w, bg=T['Back'])
         bar.pack(fill='x', padx=12, pady=(8, 4))
         tk.Label(bar, text='System', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
-        last = app.get('ListSystem', '') if not self.view_only else ALL_SYSTEMS
+        last = app.get('ListSystem', '') if not self.remote else ALL_SYSTEMS
         self.sys_var = tk.StringVar(value=last if last in self.folders else self.folders[0])
         self.menu(bar, self.sys_var, self.folders, self.on_system).pack(side='left', padx=(6, 16))
         tk.Label(bar, text='Search', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
@@ -108,6 +124,7 @@ class ListWindow:
         self.kind = tk.StringVar(value=self.m['filters'][0])
         self.menu(bar, self.kind, self.m['filters'], lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
         self.where = tk.StringVar(value=WHERE_FILTERS[0])
+        self.genre = tk.StringVar(value=ALL_GENRES)
         if self.view_only:
             self.menu(bar, self.where, WHERE_FILTERS[:1] + sorted({r['Where'] for r in self.all_rows}), lambda *_: self.refilter()).pack(side='left')
         if mode == 'missing':
@@ -119,6 +136,23 @@ class ListWindow:
         style = ttk.Style(w)
         if 'clam' in style.theme_names():
             style.theme_use('clam')
+        if mode == 'games':
+            row = tk.Frame(w, bg=T['Back'])
+            row.pack(fill='x', padx=12, pady=(0, 4))
+            tk.Label(row, text='Genre', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+            style.configure('Pick.TCombobox', fieldbackground=T['Input'], background=T['Surface'], foreground=T['Text'], arrowcolor=T['Muted'], bordercolor=T['Border'],
+                            selectbackground=T['Input'], selectforeground=T['Text'])
+            style.map('Pick.TCombobox', fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
+            for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
+                w.option_add('*TCombobox*Listbox.' + k, v)
+            self.genre_box = ttk.Combobox(row, textvariable=self.genre, state='readonly', style='Pick.TCombobox', font=f, width=30, height=20,
+                                          values=[ALL_GENRES] + sorted({r['Genre'] for r in self.all_rows if r['Genre']}, key=str.upper))
+            self.genre_box.pack(side='left', padx=(6, 16))
+            self.genre_box.bind('<<ComboboxSelected>>', lambda e: (self.genre_box.selection_clear(), self.refilter()))
+            self.menu(row, self.where, WHERE_FILTERS[:1] + sorted({r['Where'] for r in self.all_rows}), lambda *_: self.refilter()).pack(side='left')
+            self.rules = tk.StringVar(value='Any')
+            self.menu(row, self.rules, RULE_FILTERS, lambda *_: self.refilter()).pack(side='left', padx=6)
+            self.rules.set(RULE_FILTERS[0])
         style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
                         font=f, bordercolor=T['Border'], borderwidth=0)
         style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
@@ -137,6 +171,9 @@ class ListWindow:
         if self.view_only:
             spec = [('game', 'Game', 260, True), ('system', 'System', 130, False), ('region', 'Region', 110, False), ('type', 'Type', 80, False),
                     ('where', 'Where', 130, False), ('info', self.m['info'], 200, True)]
+        if mode == 'games':
+            spec = [('game', 'Game', 250, True), ('system', 'System', 120, False), ('region', 'Region', 90, False), ('genre', 'Genre', 110, False),
+                    ('type', 'Type', 75, False), ('size', 'Size', 70, False), ('info', self.m['info'], 150, True)]
         cols = tuple(s[0] for s in spec)
         self.tree = tv = ttk.Treeview(mid, columns=cols, show='headings' if self.view_only else 'tree headings', style='Pick.Treeview', selectmode='extended')
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
@@ -155,9 +192,10 @@ class ListWindow:
         foot.pack(fill='x', padx=12, pady=10)
         self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
         self.status.pack(side='left', fill='x', expand=True)
-        for text, cmd, kind in (('Close', self.on_close, ''), ('Fetch again', self.fetch_again, '')) if self.view_only else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
+        for text, cmd, kind in (('Close', self.on_close, ''), ('Get ticked games', self.get_ticked, 'primary'), ('Fetch again', self.fetch_again, ''), ('Untick shown', lambda: self.set_shown(False), ''),
+                                ('Tick shown', lambda: self.set_shown(True), '')) if mode == 'games' else (('Close', self.on_close, ''), ('Fetch again', self.fetch_again, '')) if self.view_only else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
-            b = app.button(foot, text, 0, 0, 100 if kind else 110, 28, kind=kind, command=cmd)
+            b = app.button(foot, text, 0, 0, 130 if text.startswith('Get') else 100 if kind else 110, 28, kind=kind, command=cmd)
             b.pack(side='right', padx=(6, 0), ipady=3)
 
         tv.bind('<Button-1>', self.on_click)
@@ -197,9 +235,10 @@ class ListWindow:
 
     # ------------------------------------------------------------------ data
     def load(self, name):
-        if self.view_only:
+        if self.remote:
             self.folder = name
-            self.rows = [r for r in self.all_rows if name in (ALL_SYSTEMS, r['System'])]
+            self.rows = [dict(r, Checked=r['Key'] in self.ticks) for r in self.all_rows if name in (ALL_SYSTEMS, r['System'])]
+            self.locked = {r['Key'] for r in self.rows if self.mode == 'games' and r['Where'] == 'In your collection'}
             return self.fill()
         self.folder = os.path.join(self.target, name)
         self.exceptions = P.read_exceptions(C.O.keep_title_file)
@@ -233,6 +272,8 @@ class ListWindow:
     def values(self, r):
         if self.view_only:
             return (r['Game'], r['System'], r['Region'], r['Type'], r['Where'], r['Name'])
+        if self.mode == 'games':
+            return (r['Game'], r['System'], r['Region'], r['Genre'], r['Type'], self.size(r['Size']), r['Rule'] or ('In your collection' if r['Key'] in self.locked else ''))
         if self.mode == 'missing':
             return (r['Game'], r['Region'], r['Type'], r['Where'], r['Name'])
         return (r['Game'], r['Region'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
@@ -240,11 +281,18 @@ class ListWindow:
     def tags(self, r):
         return ('locked',) if r['Key'] in self.locked else ('on',) if self.state[r['Key']] else ()
 
+    @staticmethod
+    def size(n):
+        n = int(n or 0)
+        return f'{n / 1024 ** 3:.1f} GB' if n >= 1024 ** 3 else f'{max(n / 1024 ** 2, 0.1):.1f} MB'
+
     def later_on(self):
         return self.later.get() == LATER_CHOICES[0]
 
     def dirty(self):
         """How many changes are not saved yet."""
+        if self.mode == 'games':
+            return 0   # (nothing to save: Get ticked games fetches them)
         return len(self.changes()) + (1 if self.mode == 'export' and self.later_on() != self.later_orig else 0)
 
     def changes(self):
@@ -270,7 +318,9 @@ class ListWindow:
             r = self.by_iid[iid]
             if kind != first and r['Type'] != kind:
                 continue
-            if self.mode in ('missing', 'server') and where != WHERE_FILTERS[0] and r['Where'] != where:
+            if self.mode == 'games' and (self.genre.get() not in (ALL_GENRES, r['Genre']) or self.rules.get() != RULE_FILTERS[0] and bool(r['Rule']) != (self.rules.get() == RULE_FILTERS[2])):
+                continue
+            if self.mode in ('missing', 'server', 'games') and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
             on = self.state[r['Key']]
             if (show == 'Ticked only' and not on) or (show == 'Not ticked' and on):
@@ -304,8 +354,9 @@ class ListWindow:
         if col == 'tick':
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
-            field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'info': 'Info' if self.mode == 'skipped' else 'Name'}[col]
-            key = lambda iid: (self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
+            field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'genre': 'Genre', 'size': 'Size',
+                     'info': 'Info' if self.mode == 'skipped' else 'Rule' if self.mode == 'games' else 'Name'}[col]
+            key = lambda iid: (int(self.by_iid[iid][field] or 0) if col == 'size' else self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
         self.sort = (col, rev)
         self.order.sort(key=key, reverse=rev)
@@ -339,9 +390,10 @@ class ListWindow:
                 locked += 1
                 continue
             self.state[r['Key']] = on
+            (self.ticks.add if on else self.ticks.discard)(r['Key'])
             self.tree.item(iid, image=self.img_on if on else self.img_off, tags=self.tags(r))
         self.update_status()
-        if locked:
+        if locked and self.mode != 'games':
             self.status.configure(text=self.status.cget('text') + f'   ({locked} kept by a wider exception: edit your exceptions file to change)')
         elif self.mode == 'skipped' and on:
             # exceptions match whole words: ticking 'Baseball' keeps every game with Baseball in its name
@@ -361,6 +413,11 @@ class ListWindow:
         if self.view_only:
             mine = sum(1 for i in self.visible if self.by_iid[i]['Where'] == 'In your collection')
             self.status.configure(text=f'Showing {len(self.visible)} of {len(self.rows)}   |   {mine} of them in your collection')
+            return
+        if self.mode == 'games':
+            size = sum(int(r['Size'] or 0) for r in self.all_rows if r['Key'] in self.ticks)
+            self.status.configure(text=f'Showing {len(self.visible)} of {len(self.rows)}   |   {len(self.ticks)} ticked' + (f' ({self.size(size)})' if self.ticks else ''),
+                                  fg=self.app.theme['Gold'] if self.ticks else self.app.theme['Muted'])
             return
         ticked = sum(1 for v in self.state.values() if v)
         changed = self.dirty()
@@ -406,12 +463,12 @@ class ListWindow:
         return self.save() if ans else True
 
     def on_system(self, name):
-        if self.folder and name == os.path.basename(self.folder):
+        if self.folder and name == (self.folder if self.remote else os.path.basename(self.folder)):
             return
         if not self.ask_save():
             self.sys_var.set(os.path.basename(self.folder))
             return
-        if not self.view_only:
+        if not self.remote:
             self.app.settings['ListSystem'] = name
         self.sort = ('', False)
         self.load(name)
@@ -440,10 +497,20 @@ class ListWindow:
 
     def fetch_again(self):
         self.close()
-        self.app.server_missing(self.server, self.parent)
+        (self.app.server_games if self.mode == 'games' else self.app.server_missing)(self.server, self.parent)
+
+    def get_ticked(self):
+        files = [f"{r['System']}/{p}" for r in self.all_rows if r['Key'] in self.ticks for p in r['Files'].split('|')]
+        if not files:
+            self.app.message('Tick the games you want first.', self.m['title'])
+            return
+        self.close()
+        if self.parent is not None and self.parent.winfo_exists():
+            self.parent.destroy()   # the log shows what happens
+        self.app.get_games(self.server, files)
 
     def close(self):
-        if not self.view_only:
+        if not self.remote:
             self.app.settings['ListSystem'] = self.sys_var.get()
         self.w.grab_release()
         self.w.destroy()
