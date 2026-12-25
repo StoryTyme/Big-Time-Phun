@@ -296,7 +296,7 @@ function Get-RemoteText ($R) {
 # ------------------------------------------------------------------ an SSH key of your own
 $KeyFile = Join-Path (Join-Path $HOME '.ssh') 'romtools_ed25519'
 $KeyGuide = @'
-An SSH key logs you in without a password, so pushes can run after every run by themselves.
+An SSH key logs you in without typing a password, from anywhere.
 
 1. Make a key on this computer (once): "Make a key for me" (Sync-Remote.ps1 MakeKey) makes {key}
    and {key}.pub. Or make one yourself: ssh-keygen -t ed25519

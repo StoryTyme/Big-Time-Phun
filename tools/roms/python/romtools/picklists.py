@@ -201,7 +201,7 @@ def export_files(folder):
     out = []
     for r, dirs, fs in os.walk(folder):
         rel_dir = os.path.relpath(r, folder)
-        if rel_dir.split(os.sep)[0] == 'Cover Art':
+        if 'Cover Art' in rel_dir.split(os.sep):   # (an arcade set's own folder has one too)
             dirs[:] = []
             continue
         dirs.sort(key=str.upper)

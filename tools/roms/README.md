@@ -1056,7 +1056,7 @@ downloads the current rclone from rclone.org into your own folder and checks it
 against rclone's published checksums. An rclone you installed yourself is used
 too. Your own rclone setup is never read or changed.
 
-In the window: **Steps** tab, **Your servers (SFTP)...**. Add a remote (a name,
+In the window: the **Servers** tab. **Add...** a remote (a name,
 the server, its SSH port, your user, the folder there, how you log in, and
 optionally which systems), press **Test**, then **Push now**.
 
@@ -1092,7 +1092,7 @@ program. To prevent that, limit what the account may do on the server itself.
   never saved, and it is masked in the logs. Use a password only on your home
   network; over the internet, use a key.
 
-**Making a key.** **Key help...** (in **Your servers** and next to the key
+**Making a key.** **Key help...** (on the **Servers** tab and next to the key
 box) walks through it. **Make a key for me** (`remote make-key` /
 `Sync-Remote.ps1 MakeKey`) makes `romtools_ed25519` and `romtools_ed25519.pub`
 in your `.ssh` folder (an existing one is kept, never overwritten), with no
@@ -1169,7 +1169,7 @@ disconnects. (`remote connect NAME`, and `remote message NAME --text "..."` to l
 one / `Sync-Remote.ps1 Connect NAME`, `Message NAME -Text "..."`.)
 
 **Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
-a run ends** on the Steps tab or in the connected window. After a run it asks **Proceed with
+a run ends** on the Servers tab or in the connected window. After a run it asks **Proceed with
 auto push? Yes / No**, and sends nothing without a yes. On the command line, a remote saved
 with `--auto-push` / `-AutoPush` is offered the same way at the end of an update;
 `--push NAME` / `-Push NAME` pushes for that run without asking, and `--no-push` / `-NoPush`
@@ -1204,11 +1204,16 @@ Another computer of yours can be the server: no NAS and no SSH server to set
 up. It hosts its collection, and your other devices read it and send it new
 games. For your own copies and your own devices only.
 
-In the window: **Steps** tab, **Host my collection...**, **Start hosting**. Then
-pair your devices, or set a home password. The box shows the address, the key fingerprint, who connected and what arrived. Hosting is off
+In the window: **Servers** tab, **Start hosting**. Then press **Host my collection...** to
+pair your devices, or set a home password. That box shows the address, the key fingerprint, who connected and what arrived. Hosting is off
 until you start it, goes on when you close the box, and stops when the main
-window closes. It needs rclone (**Get rclone** under **Your servers (SFTP)...**).
+window closes. It needs rclone (**Get rclone** on the same tab).
 If Windows asks whether rclone may use the network, allow private networks.
+
+**Which collection.** The target folder of the Collection tab, unless you pick another
+folder at **Collection to host** (`--target` / `-Target`). That one is only for hosting, so you
+can host your finished collection while runs, pushes and pulls on this computer work on
+another. Games your devices send go into the hosted one. It can't be changed while hosting is on.
 
 **What devices can do.** They read the collection; they can't change or overwrite anything
 in it, and can't delete from it without the delete password. What they send lands in an
@@ -1233,8 +1238,8 @@ written while it was away.
 **Who can log in.**
 
 - **A device with a key**, from anywhere. **Pair a device...** lets one in (below), or
-  **Add device...** takes its public key by hand (on the device: **Your servers
-  (SFTP)...**, **Key help...**, **Copy public key**). **Revoke** takes it away and cuts
+  **Add device...** takes its public key by hand (on the device: **Servers**
+  tab, **Key help...**, **Copy public key**). **Revoke** takes it away and cuts
   its open connection.
 - **The home password**: any of your devices, on your own network only. Only a
   salted hash of it is kept, and ten wrong tries from an address block it for ten
@@ -1243,7 +1248,7 @@ written while it was away.
 **Pairing a device.** No password and no copying of keys:
 
 1. On the host: **Pair a device...** shows a code. It works once, for ten minutes.
-2. On the device: **Your servers (SFTP)...**, **Add...** the host's address, tick **It is a
+2. On the device: **Servers** tab, **Add...** the host's address, tick **It is a
    ROM tools host**, save it, then press **Pair...** Compare the host's fingerprint with
    the one it shows, and type the code.
 3. The host shows the device's name, its address, whether that is your own network, and
@@ -1261,7 +1266,7 @@ The host moves the games to a trash folder next to the collection
 move them back. A later run on the host can add a deleted game again if it is still
 in its sets.
 
-**On the other device.** Under **Your servers (SFTP)...**, add a remote with the
+**On the other device.** On the **Servers** tab, add a remote with the
 host's address and tick **It is a ROM tools host** (the port becomes 2022; no user
 or folder is needed). Press **Pair...**, or **Test** to use the home password, and
 compare the fingerprint with the one the host shows. Then **Push now** sends what the host doesn't have.

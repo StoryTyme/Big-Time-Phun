@@ -9,8 +9,8 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
-- **Your own servers (SFTP)**: `remote` / `Sync-Remote.ps1`, and **Your servers (SFTP)...** on the
-  Steps tab. Pushes the collection to your own server, NAS or handheld with rclone (Windows, macOS,
+- **Your own servers (SFTP)**: `remote` / `Sync-Remote.ps1`, and the new **Servers** tab
+  in the window. Pushes the collection to your own server, NAS or handheld with rclone (Windows, macOS,
   Linux; **Get rclone** downloads it and checks its checksum). A push sends only the games the server
   doesn't have and lists the rest as "already on the server"; it never deletes or overwrites anything there.
   **Mirror** also deletes there what the collection no longer has: never saved, never automatic, and
@@ -28,7 +28,7 @@ changes that need you to redo something (renamed options, files in a new format)
   say and go on your exceptions (`=Title`: only the game with exactly that name).
 - **Connect** (`remote connect`, `remote message` / `Connect`, `Message`): a window of its own showing which of your
   devices are connected to a host, and a message board they share. Closing it only disconnects.
-- **Host my collection...** on the Steps tab (`host` / `Host-Collection.ps1`): this computer as the
+- **Host my collection...** on the Servers tab (`host` / `Host-Collection.ps1`): this computer as the
   server for your own devices, with nothing to set up on it but rclone. Off until you start it, and it
   stops when the window closes. Devices read the collection and can't change or overwrite
   anything in it. A game they send is added when the collection is missing it, checked, renamed and
@@ -36,6 +36,8 @@ changes that need you to redo something (renamed options, files in a new format)
   password (on your own network only; only a salted hash is kept, and guessing is blocked). The window
   shows the address, the key fingerprint, who connected and what arrived. On the other device, add a
   remote and tick **It is a ROM tools host** (`--tools-host` / `-ToolsHost`).
+- **Collection to host**: a folder of its own to host, apart from the Collection tab's target, so you can host
+  one collection while you work on another. Blank: the same one.
 - **What to take from your devices** (`host accept` / `Host-Collection.ps1 Accept`): the host decides whether to
   take only the regions it ticked (on), reject other versions of a game it has (on), and apply its other
   rules too (off).
@@ -49,7 +51,7 @@ changes that need you to redo something (renamed options, files in a new format)
   a trash folder next to the collection, where they stay until you delete them.
 - **Nicknames for your servers**: a name to show instead of the short one, such as "Living room PC"
   (`remote add NAME --nickname` / `-Nickname`). Commands take either.
-- **Missing games...** under **Your servers (SFTP)**: fetches the games a server doesn't have and shows
+- **Missing games...** on the Servers tab: fetches the games a server doesn't have and shows
   them in a window with a search and filters for system, type and where to get them (`remote missing NAME` /
   `Sync-Remote.ps1 Missing NAME`).
 - **Key help...**: how to make an SSH key and add it to your server as an authorized key (Linux, NAS,
@@ -64,6 +66,9 @@ changes that need you to redo something (renamed options, files in a new format)
 - Pushes and mirrors started in the window always use the target folder it shows, even when `ROM_TARGET`
   names another.
 - The game list windows of the Python version no longer fail when you switch systems with a search on.
+- Every window was checked for text and buttons that didn't fit: clipped buttons and labels, squeezed
+  scrollbars in the Python game lists and overlaps are fixed in both versions.
+- **Pick games...** no longer lists arcade cover pictures as games.
 - Logs mask any setting whose name holds PASSWORD.
 - Messages, buttons and labels follow one style in both versions: the first word starts with a capital.
 

@@ -228,7 +228,7 @@ def can_ask():
 # ------------------------------------------------------------------ an SSH key of your own
 KEY_NAME = 'romtools_ed25519'
 
-KEY_GUIDE = r"""An SSH key logs you in without a password, so pushes can run after every run by themselves.
+KEY_GUIDE = r"""An SSH key logs you in without typing a password, from anywhere.
 
 1. Make a key on this computer (once): "Make a key for me" (romtools make-key) makes {key}
    and {key}.pub. Or make one yourself: ssh-keygen -t ed25519

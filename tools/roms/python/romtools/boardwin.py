@@ -69,7 +69,7 @@ class BoardWindow:
             self.box.focus_set()
         else:
             tk.Label(w, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
-                             'push and pull from Your servers, or tick auto push here.', font=app.font, fg=T['Muted'], bg=T['Surface'],
+                             'push and pull from the Servers tab, or tick auto push here.', font=app.font, fg=T['Muted'], bg=T['Surface'],
                      anchor='nw', justify='left', wraplength=590).pack(fill='both', expand=True, padx=12)
         w.protocol('WM_DELETE_WINDOW', self.close)
         w.bind('<FocusIn>', lambda e: self.read_all())

@@ -31,10 +31,9 @@ MODES = {
     'export': {
         'title': 'Games to export: choose what goes on the device',
         'head': 'Tick the games you want on your device',
-        'help': ("Your collection stays as it is: this only decides what an export copies (to an SD card, RetroArch, "
-                 "RetroPie, Batocera). A saved device (Steps tab) has its own picks, saved in the system folder as "
-                 "_export picks (<device>).csv; otherwise _export picks.csv, shared by the rest. To pick from nothing, "
-                 "clear the search and press Untick shown. Ticking everything again goes back to exporting all."),
+        'help': "Your collection stays as it is: this only decides what an export copies. A saved device (Steps tab) has its own picks; "
+                 "the others share one list. To pick from nothing, clear the search and press Untick shown; ticking everything again "
+                 "goes back to exporting all.",
         'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'],
         'info': 'File',
         'none': "No collection built in this target yet: run a build first.",
@@ -179,12 +178,12 @@ class ListWindow:
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
         tv.column('#0', width=36, minwidth=36, stretch=False)
         for c, text, width, stretch in spec:
-            tv.heading(c, text=text, command=lambda c=c: self.sort_by(c))
+            tv.heading(c, text=text, anchor='w', command=lambda c=c: self.sort_by(c))
             tv.column(c, width=width, stretch=stretch, anchor='w')
         sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
         tv.configure(yscrollcommand=sb.set)
+        sb.pack(side='right', fill='y')   # (first: the list must not push it out)
         tv.pack(side='left', fill='both', expand=True)
-        sb.pack(side='right', fill='y')
         tv.tag_configure('on', foreground=T['Good'])
         tv.tag_configure('locked', foreground=T['Muted'])
 
@@ -196,7 +195,7 @@ class ListWindow:
                                 ('Tick shown', lambda: self.set_shown(True), '')) if mode == 'games' else (('Close', self.on_close, ''), ('Fetch again', self.fetch_again, '')) if self.view_only else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
             b = app.button(foot, text, 0, 0, 130 if text.startswith('Get') else 100 if kind else 110, 28, kind=kind, command=cmd)
-            b.pack(side='right', padx=(6, 0), ipady=3)
+            b.pack(side='right', padx=(6, 0), ipady=3, ipadx=10)
 
         tv.bind('<Button-1>', self.on_click)
         tv.bind('<Double-1>', lambda e: 'break')

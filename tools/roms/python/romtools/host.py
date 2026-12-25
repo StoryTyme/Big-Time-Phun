@@ -274,7 +274,7 @@ def pair_answer(yes, name=None):
 def pair_cmd():
     code = pair_open()
     say(f'Pairing code: {code}   (works once, for {PAIR_MINUTES} minutes)')
-    say('On the new device: add this computer under Your servers (SFTP), press Pair... and type the code (or: romtools remote pair NAME).')
+    say('On the new device: add this computer on the Servers tab, press Pair... and type the code (or: romtools remote pair NAME).')
     if not RM.can_ask():
         say('When it asks: romtools host approve [NAME], or romtools host deny.')
         return 0

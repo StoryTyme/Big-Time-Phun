@@ -297,7 +297,7 @@ function Send-PairAnswer ([bool]$Yes, [string]$As) {
 function Invoke-Pairing {
     $code = Open-Pairing
     Write-Host "Pairing code: $code   (works once, for $PairMinutes minutes)"
-    Write-Host 'On the new device: add this computer under Your servers (SFTP), press Pair... and type the code (or: .\Sync-Remote.ps1 Pair NAME).'
+    Write-Host 'On the new device: add this computer on the Servers tab, press Pair... and type the code (or: .\Sync-Remote.ps1 Pair NAME).'
     if (-not (Test-CanAsk)) { Write-Host 'When it asks: .\Host-Collection.ps1 Approve [NAME], or .\Host-Collection.ps1 Deny.'; return 0 }
     Write-Host 'Waiting for the device... (Ctrl+C stops pairing)'
     $over = $false

@@ -133,6 +133,11 @@ def tool_env():
     return env
 
 
+def short_path(path, n=46):
+    """A long path with its middle left out, for a label."""
+    return path if len(path) <= n else path[:12] + '...' + path[15 - n:]
+
+
 def open_path(path):
     if C.IS_WINDOWS:
         os.startfile(path)
@@ -255,6 +260,7 @@ class App:
         panel.place(x=pic_w, y=0, width=574, height=600)
         tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
         self.runner = None
+        self.connection, self.host_folder = None, ''   # the window of the server this computer is connected to; the folder being hosted
         self.host, self.host_log, self.host_win = None, [], None   # hosting: its process, what it said, its window's refresh
         self.busy = None
         self.no_save = False   # Reset window settings: closing doesn't save the old choices again
@@ -350,19 +356,27 @@ class App:
         host = tk.Frame(panel, bg=THEME['Surface'])
         host.place(x=10, y=78, width=554, height=438)
         self.pages, self.tab_buttons = {}, {}
-        for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Steps', 'Missing', 'Top games', 'Log']):
+        for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Steps', 'Missing', 'Top games', 'Servers', 'Log']):
             f = tk.Frame(host, bg=THEME['Surface'])
             f.place(x=0, y=0, width=554, height=438)
             self.pages[name] = f
             b = tk.Button(panel, text=name, relief='flat', bd=0, cursor='hand2', command=lambda n=name: self.show(n))
-            b.place(x=10 + 79 * i, y=44, width=76, height=30)
             self.tab_buttons[name] = b
+        from tkinter import font as tkfont
+        m = tkfont.Font(font=(self.font[0], 10, 'bold'))   # each tab as wide as its name needs
+        names = list(self.pages)
+        room, x = (554 - sum(m.measure(n) for n in names) - 2 * (len(names) - 1)) / len(names), 10.0
+        for n in names:
+            wd = m.measure(n) + room
+            self.tab_buttons[n].place(x=round(x), y=44, width=int(wd), height=30)
+            x += wd + 2
         self.build_collection(self.pages['Collection'])
         self.build_rules(self.pages['Rules'])
         self.build_regions(self.pages['Regions'])
         self.build_steps(self.pages['Steps'])
         self.build_missing(self.pages['Missing'])
         self.build_top(self.pages['Top games'])
+        self.build_servers(self.pages['Servers'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 430, THEME['Log'], THEME['LogText'])
         self.btn_plan = self.button(panel, 'Plan', 10, 524, 100, 34, command=self.on_plan)
         self.btn_run = self.button(panel, 'Run', 116, 524, 100, 34, 'primary', command=self.on_run)
@@ -542,6 +556,8 @@ class App:
             on = n == name
             b.configure(bg=THEME['Input'] if on else THEME['Back'], fg=THEME['Gold'] if on else THEME['Muted'],
                         activebackground=THEME['Input'], activeforeground=THEME['Gold'], font=(self.font[0], 10, 'bold' if on else 'normal'))
+        if name == 'Servers':
+            self.refresh_servers()
         if name == 'Missing':
             self.update_missing_progress()
         if name == 'Top games':
@@ -570,13 +586,13 @@ class App:
         saved = self.get('Systems', list(SYSTEM_LIST))
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
-        box.place(x=8, y=251, width=546, height=164)
+        box.place(x=8, y=251, width=534, height=164)
         rows = -(-len(SYSTEM_LIST) // 4)   # four columns
         for i, (k, name) in enumerate(SYSTEM_LIST.items()):
             v = self.tk.BooleanVar(value=k in saved)
             self.tk.Checkbutton(box, text=SYSTEM_SHORT.get(k, name), variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
                                 activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
-                                highlightthickness=0).place(x=3 + 136 * (i // rows), y=3 + 19 * (i % rows), width=135, height=18)
+                                highlightthickness=0).place(x=3 + 132 * (i // rows), y=3 + 19 * (i % rows), width=131, height=18)
             self.sys_vars[k] = v
         self.button(pg, 'All', 380, 226, 70, 24, command=lambda: [v.set(True) for v in self.sys_vars.values()])
         self.button(pg, 'None', 456, 226, 70, 24, command=lambda: [v.set(False) for v in self.sys_vars.values()])
@@ -687,22 +703,11 @@ class App:
     def build_steps(self, pg):
         self.label(pg, 'Steps to run', 8, 8, bold=True)
         saved = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
-        self.step_build = self.check(pg, 'Build systems not built yet, add new games (clean-roms / clean-discs)', 24, 28, 'Build' in saved)
-        self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 49, 'Homebrew' in saved)
-        self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 70, 'Art' in saved, 520)
-        self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 91, 'Missing' in saved)
-        self.label(pg, 'Copy to a device afterwards', 8, 116, 206, bold=True)
-        self.btn_host = self.button(pg, 'Host my collection...', 222, 112, 150, 22, command=self.on_host)
-        Tooltip(self.btn_host, 'This computer as the server: your other devices read the collection and send new games (SFTP).\n'
-                               'Off until you start it; it stops when this window closes. For your own devices only.')
-        self.btn_remotes = b = self.button(pg, 'Your servers (SFTP)...', 380, 112, 150, 22, command=self.on_remotes)
-        Tooltip(b, 'Your own server, NAS or handheld over Wi-Fi: connect to it, push the collection there or\n'
-                   'pull games from it (SFTP). For your own copies only.')
-        self.connection = None   # the window of the server this computer is connected to
-        self.auto_push = self.check(pg, '', 24, 134, False, 520)
-        self.auto_push_box = pg.winfo_children()[-1]
-        self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
-        self.show_connection()
+        self.step_build = self.check(pg, 'Build systems not built yet, add new games (clean-roms / clean-discs)', 24, 30, 'Build' in saved)
+        self.step_homebrew = self.check(pg, 'Download free homebrew from Homebrew Hub (GB, GBC, GBA, NES)', 24, 52, 'Homebrew' in saved)
+        self.step_art = self.check(pg, 'Cover art: fetch it, and copy it to devices (untick for none at all, to save space)', 24, 74, 'Art' in saved, 520)
+        self.step_missing = self.check(pg, 'Missing-games lists, and add the games you marked X (find-missing)', 24, 96, 'Missing' in saved)
+        self.label(pg, 'Copy to a device afterwards', 8, 130, 300, bold=True)
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
         # a saved device fills in the rows below, and has its own game picks
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
@@ -723,7 +728,7 @@ class App:
         self.button(pg, 'Pick games...', 440, 212, command=lambda: self.open_list('export'))
         self.refresh_saved_devices()
         self.saved_device.trace_add('write', lambda *_: self.on_pick_device())
-        self.label(pg, 'Game databases', 8, 248, bold=True)
+        self.label(pg, 'Game databases', 8, 248, 300, bold=True)
         self.refresh = self.check(pg, 'Download all again now (--refresh-dats)', 24, 270, False, 270)
         self.label(pg, 'Refresh older than (days):', 300, 272, 170)
         self.max_age = self.tk.Spinbox(pg, from_=1, to=365, font=self.font, bg=THEME['Input'], fg=THEME['Text'], buttonbackground=THEME['Input'],
@@ -750,10 +755,10 @@ class App:
         Tooltip(om, 'How many games are read and zipped at the same time (--threads).\n'
                     'Automatic: up to 8, leaving one processor free. As many as possible: one per processor\n'
                     f'({os.cpu_count() or 1} on this computer); disc games stay at 4, as each needs room for a whole disc.')
-        self.label(pg, 'Folder holding your game sets (blank = ' + (C.SETS_ROOT or 'none') + '):', 8, 378, bold=True)
-        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 400, 410)
-        self.button(pg, 'Browse...', 440, 398, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
-        b = self.button(pg, 'Reset window settings...', 370, 375, 160, 22, command=self.on_reset_settings)
+        self.label(pg, 'Folder holding your game sets (blank = ' + short_path(C.SETS_ROOT or 'none') + '):', 8, 372, 534, bold=True)
+        self.sets = self.entry(pg, self.get('SetsFolder', ''), 24, 394, 410)
+        self.button(pg, 'Browse...', 440, 392, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
+        b = self.button(pg, 'Reset window settings...', 370, 246, 160, 22, command=self.on_reset_settings)
         Tooltip(b, 'Every choice in this window back to its default (a copy of your current ones is kept).\n'
                    'Your sources file, exceptions, saved devices and Generic profiles stay as they are.')
 
@@ -824,13 +829,12 @@ class App:
         from . import remote as RM
         r = self.connected() if self.connection else None
         self.auto_push_box.configure(state='normal' if r else 'disabled', text=f'Auto push to {RM.title(r)} when a run ends (asks first)' if r else
-                                     'Auto push to a server when a run ends (connect to it first: Your servers)')
+                                     'Auto push to a server when a run ends (connect to it first)')
         if not r:
             self.auto_push.set(False)
         elif not getattr(self, 'push_for', None):
             self.auto_push.set(bool(RM.get_remote(r['Name']).get('AutoPush')))
         self.push_for = r and r['Name']
-        self.btn_remotes.configure(text='Connected to a server...' if r else 'Your servers (SFTP)...', fg=THEME['Gold'] if r else THEME['Text'])
 
     def save_auto_push(self):
         """Remembered with the server, for the next time this computer is connected to it."""
@@ -857,26 +861,23 @@ class App:
         if env is not None:
             self.start(['remote', 'push', r['Name'], '--only', ','.join(mine)] + self.target_arg(), f'Auto push to {RM.title(r)}', env)
 
-    def on_remotes(self):
+    def build_servers(self, pg):
+        """The Servers tab: your servers at the top, this computer as one below."""
         from tkinter import messagebox
         from . import remote as RM
         tk = self.tk
-        w = tk.Toplevel(self.root, bg=THEME['Surface'])
-        w.title('Your servers (SFTP)')
-        w.resizable(False, False)
-        w.transient(self.root)
-        w.geometry(f'600x484+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
-        tk.Label(w, text='Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn\'t have yet; the ones it has '
-                         'are listed as already on the server. Nothing there is overwritten; only Mirror... deletes (with a password). For your own copies only.', font=self.font, fg=THEME['Muted'],
-                 bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=8, width=568, height=56)
-        lst = self.listbox(w, 16, 66, 568, 136)
-        rclone_lbl = tk.Label(w, font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], anchor='w')
-        rclone_lbl.place(x=16, y=384, width=420)
+        w = self.panel   # (what the boxes it opens belong to)
+        self.label(pg, 'Your servers', 8, 6, 200, bold=True)
+        lst = self.listbox(pg, 8, 26, 534, 86)
+        rclone_lbl = self.label(pg, '', 8, 282, 534)
 
         def refresh():
+            sel, rs = lst.curselection(), RM.read_remotes()
             lst.delete(0, 'end')
-            for r in RM.read_remotes():
+            for r in rs:
                 lst.insert('end', RM.describe(r))
+            if rs:   # (the one picked stays picked; the first one to begin with)
+                lst.selection_set(min(sel[0] if sel else 0, len(rs) - 1))
             exe = RM.rclone_exe()
             rclone_lbl.configure(text=f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
 
@@ -901,7 +902,6 @@ class App:
             env = self.remote_env([r]) if r else {'ROM_NO_PROMPT': '1'}
             if env is None:
                 return
-            w.destroy()
             self.start(args, what, env)
 
         def ask_trust(r, what):
@@ -944,7 +944,6 @@ class App:
             code = simpledialog.askstring('Pair', f'On {RM.title(r)}: Host my collection, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
             if not (code or '').strip():
                 return
-            w.destroy()
             self.start(['remote', 'pair', r['Name']] + (['--trust'] if trusted == '--trust' else []), f'Pair with {RM.title(r)}', {'ROM_NO_PROMPT': '1', 'ROM_PAIR_CODE': code.strip()})
 
         def push(plan):
@@ -996,7 +995,6 @@ class App:
             if env is None:
                 return
             env.update(extra)
-            w.destroy()
             self.start(['remote', 'push', r['Name'], '--mirror'] + self.target_arg() + ([] if ans else ['--plan']), f"{'Mirror' if ans else 'Plan mirror'} to {RM.title(r)}", env)
 
         def missing():
@@ -1006,7 +1004,7 @@ class App:
             if not RM.known_keys(r):
                 messagebox.showinfo('Missing games', 'Test it first, to check the login and trust the server\'s key.', parent=w)
                 return
-            self.server_missing(r, w)
+            self.server_missing(r, None)
 
         def pull():
             r = ready('Pull new games')
@@ -1034,7 +1032,7 @@ class App:
         def choose():
             r = ready('Choose games')
             if r:
-                self.server_games(r, w)
+                self.server_games(r, None)
 
         def mirror_pw():
             from tkinter import simpledialog
@@ -1078,40 +1076,84 @@ class App:
             if not RM.known_keys(r):
                 messagebox.showinfo('Connect', 'Test it first, to check the login and trust the server\'s key.', parent=w)
                 return
-            if self.connect(r):
-                w.destroy()
-        b = [('Add...', lambda: self.remote_form(w, None, refresh)), ('Edit...', lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked())),
-             ('Remove', remove), ('Test', test), ('Plan push', lambda: push(True)), ('Push now', lambda: push(False))]
-        for i, (t, cmd) in enumerate(b):
-            self.button(w, t, 16 + i * 96, 210, 90, 26, 'primary' if t == 'Push now' else '', command=cmd)
-        b = self.button(w, 'Connect', 16, 274, 138, 26, 'primary', command=connect)
-        Tooltip(b, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
-                   'connected now, and a message board they all share. Close it to disconnect.')
-        b = self.button(w, 'Missing games...', 16, 242, 138, 26, command=missing)
-        Tooltip(b, "The games that server doesn't have: what your collection has and it lacks,\n"
-                   'and, for a computer with these tools, what its own missing-games lists say.')
-        b = self.button(w, 'Pair...', 160, 242, 90, 26, command=pair)
-        b2 = self.button(w, 'Pull new games...', 256, 242, 140, 26, command=pull)
-        Tooltip(b2, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.')
-        b2 = self.button(w, 'Choose games...', 402, 242, 130, 26, command=choose)
-        Tooltip(b2, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.')
-        Tooltip(b, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there.')
-        tk.Label(w, text='Log in with an SSH key (recommended: no password to type). A password is asked '
-                         'once while the window is open and never saved. The first test shows the server\'s key fingerprint to trust; '
-                         'later connections stop if it changes. Auto push, off unless you tick it (Steps tab, while connected), asks before it sends.',
-                 font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=310, width=568, height=72)
-        self.button(w, 'Get rclone', 16, 440, 110, 28, command=get_rclone)
-        b = self.button(w, 'Mirror...', 134, 440, 90, 28, command=mirror)
-        Tooltip(b, 'Push, then delete there what your collection no longer has (asks first).\n'
-                   'Never saved and never automatic: only when you press it, with your mirror password.')
-        b = self.button(w, 'Key help...', 370, 440, 100, 28, command=lambda: self.on_key_help(w))
-        Tooltip(b, 'How to make an SSH key and add it to your server as an authorized key.')
-        b = self.button(w, 'Mirror password...', 232, 440, 130, 28, command=mirror_pw)
-        Tooltip(b, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
-                   'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')
-        self.button(w, 'Close', 494, 440, 90, 28, command=w.destroy)
+            self.connect(r)
+
+        def buttons(y, row):
+            x = 8
+            for text, wd, cmd, tip in row:
+                b = self.button(pg, text, x, y, wd, 26, 'primary' if text == 'Connect' else '', command=cmd)
+                if tip:
+                    Tooltip(b, tip)
+                x += wd + 6
+        buttons(118, [
+            ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'Your own server, NAS or handheld, or a computer of yours with "Host my collection" on.'),
+            ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
+            ('Remove', 84, remove, ''),
+            ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
+            ('Pair...', 84, pair, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there.'),
+            ('Key help...', 84, lambda: self.on_key_help(w), 'How to make an SSH key and add it to your server as an authorized key.')])
+        buttons(148, [
+            ('Connect', 84, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
+                                     'connected now, and a message board they all share. Close it to disconnect.'),
+            ('Push now', 92, lambda: push(False), "Sends the games it doesn't have yet. Nothing there is overwritten or deleted."),
+            ('Plan push', 92, lambda: push(True), 'Only shows what a push would send.'),
+            ('Mirror...', 84, mirror, 'Push, then delete there what your collection no longer has (asks first).\n'
+                                      'Never saved and never automatic: only when you press it, with a password.'),
+            ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
+                                                   'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
+        buttons(178, [
+            ('Pull new games...', 128, pull, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.'),
+            ('Choose games...', 128, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
+            ('Missing games...', 128, missing, "The games that server doesn't have: what your collection has and it lacks,\n"
+                                               'and, for a computer with these tools, what its own missing-games lists say.'),
+            ('Get rclone', 132, get_rclone, 'The free program that does the copying (rclone.org).')])
+        self.auto_push = self.check(pg, '', 8, 208, False, 534)
+        self.auto_push_box = pg.winfo_children()[-1]
+        self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
+        Tooltip(self.auto_push_box, 'After a run, offers to push what it worked on to the server you are connected to.\nIt always asks first; untick it for a run that should stay on this computer.')
+        self.label(pg, 'A push never deletes or overwrites anything there; only Mirror... deletes, with a password. Log in with an SSH key '
+                       '(recommended) or a password, which is asked once and never saved. For your own copies only.', 8, 234, 534).configure(wraplength=530)
+
+        # this computer as the server
+        self.label(pg, 'This computer as the server', 8, 308, 220, bold=True)
+        self.host_state = self.label(pg, '', 232, 308, 310)
+        self.label(pg, 'Collection to host:', 8, 334, 110)
+        self.host_target = self.entry(pg, self.get('HostTarget', ''), 122, 332, 238)
+        self.host_target_box = pg.winfo_children()[-1]
+        self.host_target_box.configure(disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
+        Tooltip(self.host_target_box, 'Blank: the target folder of the Collection tab. Another folder here is only for hosting: runs, pushes and pulls\n'
+                                      'on this computer keep using the Collection tab. Games your devices send go into the hosted collection.')
+        self.host_same = self.label(pg, '', 126, 335, 230)
+        self.host_same.configure(bg=THEME['Input'])
+        self.host_same.bind('<Button-1>', lambda e: self.host_target_box.focus_set())
+        self.host_target_box.bind('<FocusIn>', lambda e: self.show_host_target())
+        self.host_target_box.bind('<FocusOut>', lambda e: self.show_host_target())
+        self.host_target.trace_add('write', lambda *_: self.show_host_target())
+        self.host_browse = self.button(pg, 'Browse...', 366, 330, 84, command=lambda: self._browse(self.host_target, 'The collection to host'))
+        self.host_clear = self.button(pg, 'Same', 456, 330, 86, command=lambda: self.host_target.set(''))
+        Tooltip(self.host_clear, 'Back to the target folder of the Collection tab.')
+        self.btn_go = self.button(pg, 'Start hosting', 8, 364, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
+        self.btn_host = self.button(pg, 'Host my collection...', 142, 364, 150, 28, command=self.on_host)
+        Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what to take from them,\nand who connected.')
+        b = self.button(pg, 'Message board...', 298, 364, 134, 28, command=self.host_board)
+        Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
+        self.label(pg, 'Your own devices read the collection and can send it games. Off until you start it; it stops when this program closes.', 8, 400, 534).configure(wraplength=530)
+        self.refresh_servers = refresh
         refresh()
-        return w
+        self.show_connection()
+        self.show_host()
+
+    def show_host_target(self):
+        """Says 'Same as the Collection tab' in the empty box."""
+        if self.host_target.get().strip() or self.root.focus_get() is self.host_target_box:
+            self.host_same.place_forget()
+        else:
+            self.host_same.configure(text='Same as the Collection tab')
+            self.host_same.place(x=126, y=335, width=230)
+
+    def hosted(self):
+        """The collection that is hosted, or would be: a folder of its own, else the target folder."""
+        return (self.host_on() and self.host_folder) or self.host_target.get().strip() or self.target.get().strip()
 
     def server_missing(self, r, parent):
         """Fetches the games a server doesn't have, and shows them."""
@@ -1292,7 +1334,7 @@ class App:
         tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y, width=130)
         for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'SSH agent'), ('password', 'Password (asked, never saved)'))):
             tk.Radiobutton(w, text=t, variable=login, value=v, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], selectcolor=THEME['Input'],
-                           activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 110 if i < 2 else 370, y=y, width=200 if i == 2 else 108)
+                           activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 110 if i < 2 else 370, y=y, width=182 if i == 2 else 108)
         key = self.entry(w, r.get('Key') or '', 150, y + 28, 300)
         b = self.button(w, 'Key help...', 16, y + 26, 100, 26, command=lambda: self.on_key_help(w, key, login))
         Tooltip(b, 'How to make an SSH key and add it to your server (can make one for you).')
@@ -1343,11 +1385,52 @@ class App:
     def host_on(self):
         return bool(self.host and self.host.running)
 
+    def host_toggle(self, w, port=None):
+        """Starts or stops hosting; w: the window asking."""
+        from tkinter import messagebox
+        from . import host as H
+        from . import remote as RM
+        title = 'Host my collection'
+        if self.host_on():
+            self.host.end()
+            self.host_tick()
+            return
+        t = self.hosted()
+        if not t or not os.path.isdir(t):
+            messagebox.showinfo(title, f'The collection to host is not there: {t}' if t else 'Choose your target folder first (Collection tab), or a collection to host (Servers tab).', parent=w)
+            return
+        if not RM.rclone_exe():
+            messagebox.showinfo(title, 'rclone is needed first: press Get rclone on the Servers tab.', parent=w)
+            return
+        try:
+            n = int(port if port is not None else H.read_settings()['Port'])
+            if not 1 <= n <= 65535:
+                raise ValueError
+        except ValueError:
+            messagebox.showinfo(title, 'The port is a number from 1 to 65535.', parent=w)
+            return
+        except SystemExit as e:
+            messagebox.showerror(title, str(e), parent=w)
+            return
+        self.host_folder = t
+        self.host_start(n)
+
+    def show_host(self):
+        """The Servers tab, for hosting being on or off."""
+        on = self.host_on()
+        up = on and any(l.startswith('Hosting ') for l in self.host_log)
+        at = next((l.strip()[9:] for l in self.host_log if l.startswith('  Address: ')), '') if on else ''
+        self.host_state.configure(text=(f'Hosting is on: {at}' if at else 'Hosting is on') if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Good'] if up else THEME['Muted'])
+        self.btn_go.configure(text='Stop hosting' if on else 'Start hosting')
+        for b in (self.host_target_box, self.host_browse, self.host_clear):
+            b.configure(state='disabled' if on else 'normal')
+        self.show_host_target()
+
     def host_start(self, port):
         self.save_settings()
         self.sync_env()
         self.host_log = []
-        self.host = Runner(['host', 'start', '--stdin-guard', '--port', str(port), '--target', self.target.get().strip()] + self.rule_args(True)
+        self.host = Runner(['host', 'start', '--stdin-guard', '--port', str(port), '--target', self.host_folder] + self.rule_args(True)
                            + ([] if self.step_art.get() else ['--no-art']), guard=True)
         self.host_tick()
 
@@ -1359,7 +1442,7 @@ class App:
             self.host_log.append(h.lines.get_nowait())
             new = True
         del self.host_log[:-500]
-        self.btn_host.configure(text='Hosting is on...' if going else 'Host my collection...', fg=THEME['Gold'] if going else THEME['Text'])
+        self.show_host()
         if self.host_win and (new or not going):
             self.host_win()
         if going:
@@ -1437,25 +1520,7 @@ class App:
                     box.see('end')
 
         def toggle():
-            if self.host_on():
-                self.host.end()
-                self.host_tick()
-                return
-            t = self.target.get().strip()
-            if not t or not os.path.isdir(t):
-                messagebox.showinfo(title, 'Choose your target folder first (Collection tab): that is what gets hosted.', parent=w)
-                return
-            if not RM.rclone_exe():
-                messagebox.showinfo(title, 'rclone is needed first: press Get rclone under Your servers (SFTP).', parent=w)
-                return
-            try:
-                n = int(port.get().strip())
-                if not 1 <= n <= 65535:
-                    raise ValueError
-            except ValueError:
-                messagebox.showinfo(title, 'The port is a number from 1 to 65535.', parent=w)
-                return
-            self.host_start(n)
+            self.host_toggle(w, port.get().strip())
             refresh()
 
         def password(which):
@@ -1496,7 +1561,7 @@ class App:
             self.host_pair_box(w, refresh_who)
 
         def show_folder(what):
-            t = self.target.get().strip()
+            t = self.hosted()
             d = H.beside(t, what) if t else ''
             if d and os.path.isdir(d):
                 open_path(d)
@@ -1564,8 +1629,8 @@ class App:
             l = tk.Label(w, text=text, font=font or self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
-        lab('On the new device: Your servers (SFTP), Add... this computer (tick "It is a ROM tools host"), then press Pair... and type this code:', 16, 10, 508, 36)
-        lab(H.pair_open(), 16, 48, 250, 40, THEME['Gold'], (self.font[0], 22, 'bold'))
+        lab('On the new device: Servers tab, Add... this computer (tick "It is a ROM tools host"), then press Pair... and type this code:', 16, 10, 508, 36)
+        lab(H.pair_open(), 16, 44, 250, 48, THEME['Gold'], (self.font[0], 22, 'bold'))
         left = lab('', 280, 62, 244, 20)
         state = lab('Waiting for the device...', 16, 100, 508, 20, THEME['Text'], self.bold)
         info = lab('', 16, 124, 508, 76)
@@ -1636,7 +1701,7 @@ class App:
         w.resizable(False, False)
         w.transient(parent)
         w.geometry(f'540x190+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 120}')
-        tk.Label(w, text='On the device: Your servers (SFTP), Key help..., Copy public key. Paste that line here, or pick its .pub file. '
+        tk.Label(w, text='On the device: Servers tab, Key help..., Copy public key. Paste that line here, or pick its .pub file. '
                          'Never a private key.', font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw',
                  wraplength=508).place(x=16, y=10, width=508, height=36)
         for i, t in enumerate(('Name', 'Public key')):
@@ -2043,7 +2108,7 @@ class App:
         w.transient(self.root)
         tk.Label(w, text=f'How many games each system can give. Asking for Top {n}: a system with fewer gives all it can. '
                          'Systems not ticked on the Collection tab are greyed.', font=self.font, fg=THEME['Muted'],
-                 bg=THEME['Surface'], justify='left', anchor='w', wraplength=560).grid(row=0, column=0, columnspan=5, sticky='w', padx=16, pady=(12, 8))
+                 bg=THEME['Surface'], justify='left', anchor='w', wraplength=470).grid(row=0, column=0, columnspan=5, sticky='w', padx=16, pady=(12, 8))
         heads = ('System', 'Rated games', 'Ranked', 'Can be kept', f'Top {n}')
         for c, h in enumerate(heads):
             tk.Label(w, text=h, font=self.bold, fg=THEME['Gold'], bg=THEME['Input'], anchor='w' if c == 0 else 'e',
@@ -2148,6 +2213,7 @@ class App:
             w.destroy()
             self.update_top_info()
         self.button(w, 'OK', 360, y[0] + 8, 90, 28, 'primary', command=save)
+        w.geometry(f'560x{y[0] + 50}')   # as high as its text turned out
         self.button(w, 'Cancel', 456, y[0] + 8, 90, 28, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
@@ -2295,7 +2361,7 @@ class App:
             max_age = int(self.max_age.get())
         except ValueError:
             max_age = 30
-        o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
+        o = {'Sources': list(self.lst_src.get(0, 'end')), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
@@ -2973,7 +3039,8 @@ class App:
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] in ('remotes', 'remoteform'):
-            win = self.on_remotes()
+            self.show('Servers')
+            win = self.root
             if parts[2] == 'remoteform':
                 from . import remote as RM
                 rs = RM.read_remotes()
