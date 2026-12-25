@@ -805,11 +805,11 @@ def run(a):
         extra = sum(1 for j in g if j['Kind'] == 'extra')
         pics = (f', {art} pictures' if art else '') + (f', {extra} sound samples' if extra else '')
         say(f"  {s['Name']:<8} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
-    say(f'  needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
+    say(f'  Needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
     if a.device == 'RetroArch':
-        say(f"  playlists: {os.path.join(dest, 'playlists')}, games listed as {ra_path(a.retroarch_path or dest, 'roms/...')}")
+        say(f"  Playlists: {os.path.join(dest, 'playlists')}, games listed as {ra_path(a.retroarch_path or dest, 'roms/...')}")
     if a.plan:
         say('  --plan: nothing copied.')
         return 0
@@ -852,7 +852,7 @@ def run(a):
         except Exception as e:
             failed += 1
             warn(f"{j['From']}: {e}")
-    say(f'  copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
+    say(f'  Copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
     if a.device == 'RetroArch':
         # one playlist per system: every game that is now on the destination
         root = a.retroarch_path or dest
@@ -863,7 +863,7 @@ def run(a):
             if items:
                 write_playlist(os.path.join(dest, 'playlists', s['Playlist'] + '.lpl'), s['Playlist'], sorted(items, key=lambda i: i[1].upper()),
                                ra_path(root, 'roms/' + s['Playlist']))
-                say(f"  playlist: {s['Playlist']}.lpl ({len(items)} games)")
+                say(f"  Playlist: {s['Playlist']}.lpl ({len(items)} games)")
     # Onion shows arcade games by their short names (sf2) unless a miyoogamelist.xml gives the full ones
     if a.device == 'Onion':
         for s in layout:

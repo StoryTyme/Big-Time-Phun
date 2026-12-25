@@ -206,7 +206,7 @@ foreach ($sys in $Systems) {
         # saved under the game's title, so Clean-Roms.ps1 names it the same way on a re-run
         $src = Join-Path (Join-Path $Downloads $sys.Name) ((Get-SafeHubName $g.Game) + $ext)
         $null = [IO.Directory]::CreateDirectory((Split-Path $src -Parent))
-        try { $http.DownloadFile($url, $src) } catch { Write-Warning "  download failed: $url ($($_.Exception.Message))"; continue }
+        try { $http.DownloadFile($url, $src) } catch { Write-Warning "  Download failed: $url ($($_.Exception.Message))"; continue }
         if ($ext -eq '.zip') { Copy-Item -LiteralPath $src -Destination $out }
         else {
             Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
@@ -223,5 +223,5 @@ foreach ($sys in $Systems) {
         $got++
     }
     if (-not $Plan -and $got) { $report | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $reportPath -NoTypeInformation -Encoding UTF8 }
-    Write-Host "  on Homebrew Hub: $wanted; downloaded $got"
+    Write-Host "  On Homebrew Hub: $wanted; downloaded $got"
 }

@@ -111,7 +111,7 @@ def get_units(roots, quiet=False):
         inside = lambda f: any(os.path.normcase(f).startswith(e + os.sep) for e in emus)
         if not quiet:
             for e in sorted(emus):
-                say(f'  skipped {emus[e]}: an emulator (its BIOS, saves and states are not games)')
+                say(f'  Skipped {emus[e]}: an emulator (its BIOS, saves and states are not games)')
         files = [f for f in files if not inside(f)]
     used = set()
     units = []
@@ -152,7 +152,7 @@ def get_units(roots, quiet=False):
         elif re.match(r'^\.(iso|bin|img)$', e):
             if os.path.getsize(f) < MIN_DISC:
                 if not quiet:
-                    say(f'  skipped {f}: too small for a disc (a BIOS or save file)')
+                    say(f'  Skipped {f}: too small for a disc (a BIOS or save file)')
                 continue
             units.append({'Kind': 'single', 'Path': f, 'Files': [f]})
     return units
@@ -358,7 +358,7 @@ class Run:
         cands, report = [], []
         for i, u in enumerate(units, 1):
             if i % 25 == 0:
-                say(f'  identifying {i} of {len(units)}...')
+                say(f'  Identifying {i} of {len(units)}...')
             if u['Kind'] == 'archive':
                 try:
                     members = [n for n, _, _ in self.archive_list(u['Path'])]
@@ -474,7 +474,7 @@ class Run:
             report.append({'Join': '', 'Action': 'kept', 'Reason': 'identified by name' if c['How'] == 'name' else '' if e else 'not in Redump',
                            'Source': c['Unit']['Path'], 'Output': c['Output'], 'NoIntro': e['Name'] if e else '',
                            'Region': ', '.join(e['Regions']) if e else '', 'Entry': ''})
-        say('  kept {0} games ({1} discs), dropped {2}; identified by checksum {3}, by name {4}, unknown {5}'.format(
+        say('  Kept {0} games ({1} discs), dropped {2}; identified by checksum {3}, by name {4}, unknown {5}'.format(
             len(games), len(kept), sum(r['Action'] == 'dropped' for r in report), sum(c['How'] == 'checksum' for c in cands),
             sum(c['How'] == 'name' for c in cands), sum(c['How'] == 'unknown' for c in cands)))
 
@@ -487,10 +487,10 @@ class Run:
         if a.delete_left_out and self.mode in ('plan', 'add') and os.path.exists(folder_report):
             self.delete_left_out(out, report, folder_report)
         if self.mode == 'plan':
-            say(f'  plan: {plan_csv}')
+            say(f'  Plan: {plan_csv}')
             return
         if self.mode == 'copy' and not kept:
-            say(f'  nothing to copy: no games found in its sources, so {out} was not created')
+            say(f'  Nothing to copy: no games found in its sources, so {out} was not created')
             return
         C.mkdir(out)
         todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
@@ -514,7 +514,7 @@ class Run:
             todo = keep_todo
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
         if self.mode == 'add':
-            say(f'  adding {len(todo)} not in the folder yet')
+            say(f'  Adding {len(todo)} not in the folder yet')
         # several games at a time, biggest first (each unpacks to its own folder and zips on its own: the zips are the
         # same as one at a time), as many as fit in the space budget (see run_in_space)
         sizes = {name: self.space_of(grp) for name, grp in todo}
@@ -567,7 +567,7 @@ class Run:
                 for f in dict.fromkeys([rel, game + '.m3u', os.path.join('Cover Art', base + '.png'), os.path.join('Cover Art', game + '.png')]):
                     if os.path.isfile(os.path.join(out, f)):
                         os.remove(os.path.join(out, f))
-            say(f"  {'deleted' if self.mode == 'add' else 'would delete'} {rel} ({now['Reason']})")
+            say(f"  {'Deleted' if self.mode == 'add' else 'Would delete'} {rel} ({now['Reason']})")
         say(f"  --delete-left-out: {len(gone)} disc(s) {'deleted' if self.mode == 'add' else 'would be deleted'}")
         if self.mode == 'add' and gone:
             deleted = {(old['Source'], old['Output']): now for old, now in gone}

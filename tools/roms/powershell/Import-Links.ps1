@@ -413,7 +413,7 @@ foreach ($link in $links) {
         $file = Join-Path $work $name
         Move-Item -LiteralPath $tmp -Destination $file
         $entry.File = $name
-        Write-Host "  downloaded $name ($([math]::Round((Get-Item -LiteralPath $file).Length / 1MB, 1)) MB)"
+        Write-Host "  Downloaded $name ($([math]::Round((Get-Item -LiteralPath $file).Length / 1MB, 1)) MB)"
 
         $disc = Get-DiscSystem $file
         $roms = if ($disc) { @($file) } else { @(Expand-Download $file $work) }
@@ -478,6 +478,6 @@ foreach ($sys in $placed.Keys) {
     }
     & $PS51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Get-CoverArt.ps1') -Only $sys @(Get-DatArgs) | Out-Null
     & $PS51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Find-MissingGames.ps1') -Only $sys -NoAdd @missingArgs | Out-Null
-    Write-Host '  cover art and missing list updated'
+    Write-Host '  Cover art and missing list updated'
 }
 Write-Host "`nLog: $LogPath"

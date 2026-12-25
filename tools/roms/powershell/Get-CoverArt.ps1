@@ -232,7 +232,7 @@ foreach ($sys in $Systems) {
     Write-Host "`n=== $($sys.Name)" -ForegroundColor Cyan
     if (-not (Test-Path -LiteralPath $sys.Folder)) {
         $how = if ($sys.Arcade) { 'Clean-Arcade.ps1 -Mode Copy' } else { "Clean-Roms.ps1 -Mode Copy -Only $($sys.Name)" }
-        Write-Host "  not built yet: run $how first" -ForegroundColor Gray; continue
+        Write-Host "  Not built yet: run $how first" -ForegroundColor Gray; continue
     }
     # one system's trouble (GitHub unreachable for a moment) never stops the others
     try { $index = Get-ArtIndex $sys.Repos }

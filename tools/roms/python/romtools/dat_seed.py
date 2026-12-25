@@ -143,7 +143,7 @@ def run(a):
         if rel not in src and k in keys:
             os.remove(local(rel))
             removed += 1
-            say(f'  removed  {rel} (replaced by {keys[k]})')
+            say(f'  Removed  {rel} (replaced by {keys[k]})')
 
     # the date of each shipped file (git does not keep file dates)
     old = {('\\'.join(k.split(os.sep))): v for k, v in C.seed_info().items()}

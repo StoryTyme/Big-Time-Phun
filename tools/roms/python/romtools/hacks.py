@@ -1930,7 +1930,7 @@ def place_disc(group, replace):
     done, tmp = {}, path + '.tmp'
     try:
         for n, r in enumerate(group):
-            say(f"  patching {r['_disc']['Cand']['Inner']} ({r['_disc']['Cand']['Size'] / 1048576:,.0f} MB)...")
+            say(f"  Patching {r['_disc']['Cand']['Inner']} ({r['_disc']['Cand']['Size'] / 1048576:,.0f} MB)...")
             done[r['_disc']['Cand']['Entry']] = patch_disc_track(r, work, n)
         old = base['NoIntro']
         if os.path.exists(tmp):

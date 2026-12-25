@@ -2167,7 +2167,7 @@ function Save-DiscHack ($Group) {
         $n = 0
         foreach ($r in $Group) {
             $c = $r._Disc.Cand
-            Write-Host "  patching $($c.Inner) ($(([double]$c.Size / 1MB).ToString('N0', $Inv)) MB)..."
+            Write-Host "  Patching $($c.Inner) ($(([double]$c.Size / 1MB).ToString('N0', $Inv)) MB)..."
             $out = Join-Path $work "$n.bin"
             try { Invoke-DiscPatch $r $out (Join-Path $work "$n.src") } catch { if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Force }; throw }
             $patched[[int]$c.Entry] = $out; $crcs.Add((Format-Crc ([RomPatch3]::FileCrc($out)))); $n++

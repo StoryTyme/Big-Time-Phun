@@ -75,13 +75,13 @@ def _fetch(url, to, label):
     """Downloads a database when missing or older than --max-age-days. False when it could not be had."""
     if os.path.exists(to) and not C.stale(to, C.O.max_age_days) and not C.O.refresh_dats:
         return True
-    say(f'  downloading {label}')
+    say(f'  Downloading {label}')
     try:
         C.download(url, to + '.part')
         os.replace(to + '.part', to)
         return True
     except OSError as e:
-        warn(f'  could not download {label}: {e}' + (' (using the copy from before)' if os.path.exists(to) else ''))
+        warn(f'  Could not download {label}: {e}' + (' (using the copy from before)' if os.path.exists(to) else ''))
         return os.path.exists(to)
 
 
@@ -96,7 +96,7 @@ def mame_xml(folder):
     to = os.path.join(folder, 'mame2003-plus.xml')
     if os.path.exists(to) and _complete_xml(to) and not C.stale(to, C.O.max_age_days) and not C.O.refresh_dats:
         return to
-    say('  downloading the MAME 2003-Plus game list')
+    say('  Downloading the MAME 2003-Plus game list')
     try:
         refs = ['master']
         req = urllib.request.Request(f'https://api.github.com/repos/{MAME_REPO}/commits?path={MAME_PATH}&per_page=15',
@@ -117,7 +117,7 @@ def mame_xml(folder):
         raise OSError('every recent copy is cut short')
     except OSError as e:
         if os.path.exists(to) and _complete_xml(to):
-            warn(f'  could not download the MAME 2003-Plus game list ({e}); using the copy from before')
+            warn(f'  Could not download the MAME 2003-Plus game list ({e}); using the copy from before')
             return to
         raise RuntimeError(f'No MAME 2003-Plus game list: {e}')
 
@@ -220,7 +220,7 @@ def _unpack(seven, src):
                 return dest
     except OSError:
         pass
-    say(f'  unpacking {src} (this can take a while)')
+    say(f'  Unpacking {src} (this can take a while)')
     shutil.rmtree(dest, ignore_errors=True)
     r = subprocess.run([seven, 'x', src, f'-o{dest}', '-y', '-bso0', '-bsp0', '-r', '-i!*.zip', '-i!*.7z']
                        + [f'-xr!{p}' for p in PROGRAMS])
@@ -645,7 +645,7 @@ def run(a):
     report = os.path.join(out_dir, 'ARCADE.csv')
     C.write_csv(report, [{k: r.get(k, '') for k in COLUMNS} for r in plan.rows], COLUMNS)
     left = sum(1 for r in plan.rows if r['Action'] == 'left out')
-    say(f'  kept {len(kept)} games ({by_emu["FBNeo"]} FBNeo, {by_emu["MAME"]} MAME 2003-Plus), left out {left}; report: {report}')
+    say(f'  Kept {len(kept)} games ({by_emu["FBNeo"]} FBNeo, {by_emu["MAME"]} MAME 2003-Plus), left out {left}; report: {report}')
 
     target = os.path.join(C.CURATED_ROOT, FOLDER)
     if a.delete_left_out and a.mode in ('plan', 'add') and os.path.exists(os.path.join(target, '_cleanup report.csv')):
@@ -656,7 +656,7 @@ def run(a):
                 pic = os.path.join(os.path.dirname(path), 'Cover Art', os.path.splitext(os.path.basename(path))[0] + '.png')
                 if os.path.isfile(pic):
                     os.remove(pic)
-            say(f"  {'deleted' if a.mode == 'add' else 'would delete'} {os.path.relpath(path, target)} ({why})")
+            say(f"  {'Deleted' if a.mode == 'add' else 'Would delete'} {os.path.relpath(path, target)} ({why})")
         say(f"  --delete-left-out: {len(gone)} game(s) {'deleted' if a.mode == 'add' else 'would be deleted'}")
     if a.mode in ('copy', 'add'):
         if a.mode == 'copy' and os.path.exists(target):
@@ -687,6 +687,6 @@ def run(a):
                 C.mkdir(os.path.dirname(r['Output']))
                 shutil.copy2(r['Sources'], r['Output'])
         C.write_csv(os.path.join(target, '_cleanup report.csv'), [{k: r.get(k, '') for k in COLUMNS} for r in plan.rows], COLUMNS)
-        say(f"  wrote {done['copied'] + done['rebuilt']} zips ({done['copied']} copied as they were, {done['rebuilt']} rebuilt) to {target}")
-    say(f'  took {time.time() - start:.0f} s')
+        say(f"  Wrote {done['copied'] + done['rebuilt']} zips ({done['copied']} copied as they were, {done['rebuilt']} rebuilt) to {target}")
+    say(f'  Took {time.time() - start:.0f} s')
     return 0

@@ -365,7 +365,7 @@ $chkArt = Add-Check $pgSteps 'Cover art: fetch it, and copy it to devices (untic
 $chkMissing = Add-Check $pgSteps 'Missing-games lists, and add the games you marked X (Find-MissingGames)' 24 102 ($savedSteps -contains 'Missing') '' 500
 Add-Label $pgSteps 'Copy to a device afterwards' 8 136 300 -Bold | Out-Null
 $btnRemotes = Add-Button $pgSteps 'Your servers (SFTP)...' 380 132 150 22
-$tips.SetToolTip($btnRemotes, "Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),`nby hand or after every Run. For your own copies only.")
+$tips.SetToolTip($btnRemotes, "Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),`nby hand or after every run. For your own copies only.")
 $chkExport = Add-Check $pgSteps 'Export to:' 24 158 ([bool](Get-Setting 'Export' $false)) 'Export-Roms.ps1: copies the collection in the folders the device expects. Never deletes anything on the card.' 90
 # a saved device fills in the rows below, and has its own game picks
 $NotSaved = '(not saved)'
@@ -2321,7 +2321,7 @@ function Start-ScriptWith ([string]$Script, [string[]]$Arguments, [string]$What,
 }
 
 $KeyGuideText = @'
-An SSH key logs you in without a password, so pushes can run after every Run by themselves.
+An SSH key logs you in without a password, so pushes can run after every run by themselves.
 
 1. Make a key on this computer (once): "Make a key for me" (Sync-Remote.ps1 MakeKey) makes {key}
    and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
@@ -2427,7 +2427,7 @@ function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
     $y = 170
     Add-Label $f 'Log in with' 16 ($y + 2) 130 | Out-Null
     $rbKey = New-Object Windows.Forms.RadioButton; $rbKey.Text = 'SSH key file'; $rbKey.Location = New-Object Drawing.Point(150, $y); $rbKey.Size = New-Object Drawing.Size(108, 22); $f.Controls.Add($rbKey)
-    $rbAgent = New-Object Windows.Forms.RadioButton; $rbAgent.Text = 'ssh-agent'; $rbAgent.Location = New-Object Drawing.Point(260, $y); $rbAgent.Size = New-Object Drawing.Size(100, 22); $f.Controls.Add($rbAgent)
+    $rbAgent = New-Object Windows.Forms.RadioButton; $rbAgent.Text = 'SSH agent'; $rbAgent.Location = New-Object Drawing.Point(260, $y); $rbAgent.Size = New-Object Drawing.Size(100, 22); $f.Controls.Add($rbAgent)
     $rbPw = New-Object Windows.Forms.RadioButton; $rbPw.Text = 'Password (asked, never saved)'; $rbPw.Location = New-Object Drawing.Point(362, $y); $rbPw.Size = New-Object Drawing.Size(196, 22); $f.Controls.Add($rbPw)
     if ($R.Key) { $rbKey.Checked = $true } elseif ($R.Agent) { $rbAgent.Checked = $true } else { $rbPw.Checked = $true }
     $txtKey = New-Object Windows.Forms.TextBox; $txtKey.Location = New-Object Drawing.Point(150, ($y + 28)); $txtKey.Size = New-Object Drawing.Size(300, 23); $txtKey.Text = "$($R.Key)"; $f.Controls.Add($txtKey)
@@ -2438,7 +2438,7 @@ function Show-RemoteForm ($Owner, $R, [string]$Snapshot) {
     $btnKey.Add_Click({ $d = New-Object Windows.Forms.OpenFileDialog; $d.Title = 'Your SSH private key'; if ($d.ShowDialog() -eq 'OK') { $script:rmForm.Key.Text = $d.FileName; $script:rmForm.RbKey.Checked = $true } })
     Add-Label $f 'Systems (blank = all)' 16 ($y + 64) 134 | Out-Null
     $txtSys = New-Object Windows.Forms.TextBox; $txtSys.Location = New-Object Drawing.Point(150, ($y + 60)); $txtSys.Size = New-Object Drawing.Size(394, 23); $txtSys.Text = (@($R.Systems | Where-Object { $_ }) -join ','); $f.Controls.Add($txtSys)
-    $chkAuto = Add-Check $f 'Push after every Run (auto-push)' 16 ($y + 94) ([bool]$R.AutoPush) '' 260
+    $chkAuto = Add-Check $f 'Push after every run (auto-push)' 16 ($y + 94) ([bool]$R.AutoPush) '' 260
     $note = Add-Label $f 'A push never deletes or overwrites anything there (only Mirror... deletes, with your mirror password).' 16 ($y + 120) 528
     $note.Size = New-Object Drawing.Size(528, 36); $note.ForeColor = $Theme.Muted
     $ok = Add-Button $f 'Save' 358 356 90 28; $ok.Tag = 'primary'
@@ -2505,7 +2505,7 @@ function Show-Remotes ([string]$Snapshot) {
     $rf = New-Object Windows.Forms.Form; $rf.Text = 'Your servers (SFTP)'; $rf.Font = $font; $rf.Icon = $form.Icon; $rf.ShowInTaskbar = $false
     $rf.FormBorderStyle = 'FixedDialog'; $rf.MaximizeBox = $false; $rf.MinimizeBox = $false; $rf.StartPosition = 'CenterParent'
     $rf.ClientSize = New-Object Drawing.Size(600, 420); $rf.BackColor = $Theme.Surface
-    $intro = Add-Label $rf ("Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn't have yet; the ones it has are listed as already got. " +
+    $intro = Add-Label $rf ("Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn't have yet; the ones it has are listed as already on the server. " +
         'Nothing there is overwritten; only Mirror... deletes (with your mirror password). For your own copies only.') 16 8 568
     $intro.Size = New-Object Drawing.Size(568, 54); $intro.ForeColor = $Theme.Muted
     $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 66); $lst.Size = New-Object Drawing.Size(568, 136); $lst.HorizontalScrollbar = $true; $rf.Controls.Add($lst)
@@ -2536,8 +2536,8 @@ function Show-Remotes ([string]$Snapshot) {
     })
     $b['Plan push'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r @('Push', $r.Name, '-Plan') "Plan push to $($r.Name)" $null } })
     $b['Push now'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r @('Push', $r.Name) "Push to $($r.Name)" $null } })
-    $help = Add-Label $rf ("Log in with an SSH key (recommended; pushes can then run after every Run without asking). A password is asked once while the window is open and never saved. " +
-        "The first Test shows the server's key fingerprint to trust; later connections stop if it changes. Auto-push remotes are pushed at the end of every Run.") 16 246 568
+    $help = Add-Label $rf ("Log in with an SSH key (recommended; pushes can then run after every run without asking). A password is asked once while the window is open and never saved. " +
+        "The first test shows the server's key fingerprint to trust; later connections stop if it changes. Auto-push remotes are pushed at the end of every run.") 16 246 568
     $help.Size = New-Object Drawing.Size(568, 72); $help.ForeColor = $Theme.Muted
     $btnGet = Add-Button $rf 'Get rclone' 16 376 110 28
     $btnGet.Add_Click({

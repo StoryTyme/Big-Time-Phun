@@ -9,7 +9,7 @@ In order, each step only when it applies:
   5. find-missing   the missing-games lists (adding the games you marked or put in your acquired folder)
   6. export         copies the collection to a handheld's SD card, or for RetroArch / RetroPie / Batocera
                     (--export-to with --device, or --device-profile NAME for a saved device)
-  7. remote push    sends new games to your own servers over SFTP (what they have is "already got"; nothing there
+  7. remote push    sends new games to your own servers over SFTP (what they have is "already on the server"; nothing there
                     is deleted or overwritten): the remotes saved with auto-push, and any given with --push NAME
                     (romtools remote --help)
 A step that fails is reported at the end; the others still run.
@@ -115,7 +115,7 @@ def update_tools():
     warn(f'Could not update: {why}. Carrying on with the version you have.')
     first = ' / '.join([l for l in out.split('\n') if l.strip()][:2])
     if first:
-        say(f'  git said: {first}')
+        say(f'  Git said: {first}')
 
 
 class Steps:

@@ -307,7 +307,7 @@ def run(a):
             file = os.path.join(work, name)
             os.replace(tmp, file)
             entry['File'] = name
-            say(f'  downloaded {name} ({os.path.getsize(file) / 1048576:.1f} MB)')
+            say(f'  Downloaded {name} ({os.path.getsize(file) / 1048576:.1f} MB)')
             disc = imp.disc_system(file)
             roms = [file] if disc else imp.expand(file, work)
             if not roms:
@@ -370,6 +370,6 @@ def run(a):
             C.run_tool(['clean-roms', '--mode', 'add', '--only', sys_, '--add-source', where] + passed)
         C.run_tool(['cover-art', '--only', sys_] + dat[2:])
         C.run_tool(['find-missing', '--only', sys_, '--no-add'] + missing_args)
-        say('  cover art and missing list updated')
+        say('  Cover art and missing list updated')
     say(f'\nLog: {log_path}')
     return 0

@@ -36,7 +36,7 @@
                    adds the games you marked X in them. Skip with -NoMissing.
       6. Export    Export-Roms.ps1, only when you give -ExportTo and -Device, or -DeviceProfile.
       7. Push      Sync-Remote.ps1: sends new games to your own servers over
-                   SFTP (what they have is "already got"; nothing there is
+                   SFTP (what they have is "already on the server"; nothing there is
                    deleted or overwritten): the remotes saved with -AutoPush,
                    and any given with -Push NAME. Skip with -NoPush.
 
@@ -439,7 +439,7 @@ function Update-Tools {
     }
     Write-Warning "Could not update: $why. Carrying on with the version you have."
     $first = @($out -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 2) -join ' / '
-    if ($first) { Write-Host "  git said: $first" -ForegroundColor DarkGray }
+    if ($first) { Write-Host "  Git said: $first" -ForegroundColor DarkGray }
 }
 $doUpdate = $false
 if ($CheckUpdates) { $doUpdate = $true }

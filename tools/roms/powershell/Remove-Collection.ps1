@@ -151,7 +151,7 @@ foreach ($d in $systems) {
     Write-Host ("  {0,-18} {1,6} files to delete{2}" -f $d.Name, $n, $(if ($other.Count) { "; $($other.Count) other files will be left" } else { '' }))
 }
 Write-Host ("  {0:N1} MB in all" -f ($bytes / 1MB))
-foreach ($w in $wsDirs) { Write-Host "  workspace (links to your files): $w" }
+foreach ($w in $wsDirs) { Write-Host "  Workspace (links to your files): $w" }
 if ($Plan) { Write-Host "`n-Plan: nothing was deleted." -ForegroundColor Gray; return }
 if (-not $Force) {
     $answer = Read-Host "Type YES to delete these files"
@@ -170,6 +170,6 @@ foreach ($d in $systems) {
         Get-ChildItem -LiteralPath $d.FullName -Recurse -File | Select-Object -First 10 | ForEach-Object { Write-Host "    $($_.FullName)" -ForegroundColor Yellow }
     }
 }
-foreach ($w in $wsDirs) { Remove-Item -LiteralPath $w -Recurse -Force; Write-Host "  removed workspace $w" }
+foreach ($w in $wsDirs) { Remove-Item -LiteralPath $w -Recurse -Force; Write-Host "  Removed workspace $w" }
 if ($wsDirs.Count) { Set-SourceList @(Get-SourceList | Where-Object { $e = $_; -not @($wsDirs | Where-Object { $e.Where.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }).Count }) }
 Write-Host "Deleted $($delete.Count) files." -ForegroundColor Green

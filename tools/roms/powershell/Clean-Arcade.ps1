@@ -287,7 +287,7 @@ public static class ArcadeTool {
 # Downloads a database when missing or older than -MaxAgeDays. $false when it could not be had.
 function Get-Database ([string]$Url, [string]$To, [string]$Label) {
     if (-not (Test-Stale $To $script:MaxAgeDays)) { return $true }
-    Write-Host "  downloading $Label" -ForegroundColor Gray
+    Write-Host "  Downloading $Label" -ForegroundColor Gray
     try {
         Invoke-WebRequest -UseBasicParsing $Url -OutFile "$To.part"
         Move-Item -LiteralPath "$To.part" -Destination $To -Force
@@ -296,7 +296,7 @@ function Get-Database ([string]$Url, [string]$To, [string]$Label) {
     } catch {
         if (Test-Path -LiteralPath "$To.part") { Remove-Item -LiteralPath "$To.part" }
         $kept = if (Test-Path -LiteralPath $To) { ' (using the copy from before)' } else { '' }
-        Write-Warning "  could not download ${Label}: $($_.Exception.Message)$kept"
+        Write-Warning "  Could not download ${Label}: $($_.Exception.Message)$kept"
         return (Test-Path -LiteralPath $To)
     }
 }
@@ -314,7 +314,7 @@ function Test-CompleteXml ([string]$Path) {
 function Get-MameXml ([string]$Dir) {
     $to = Join-Path $Dir 'mame2003-plus.xml'
     if ((Test-Path -LiteralPath $to) -and (Test-CompleteXml $to) -and -not (Test-Stale $to $script:MaxAgeDays)) { return $to }
-    Write-Host '  downloading the MAME 2003-Plus game list' -ForegroundColor Gray
+    Write-Host '  Downloading the MAME 2003-Plus game list' -ForegroundColor Gray
     try {
         $refs = @('master')
         try {
@@ -334,7 +334,7 @@ function Get-MameXml ([string]$Dir) {
         throw 'every recent copy is cut short'
     } catch {
         if ((Test-Path -LiteralPath $to) -and (Test-CompleteXml $to)) {
-            Write-Warning "  could not download the MAME 2003-Plus game list ($($_.Exception.Message)); using the copy from before"
+            Write-Warning "  Could not download the MAME 2003-Plus game list ($($_.Exception.Message)); using the copy from before"
             return $to
         }
         throw "No MAME 2003-Plus game list: $($_.Exception.Message)"
@@ -377,7 +377,7 @@ function Expand-ArcadeArchive ([string]$Src) {
     $fi = Get-Item -LiteralPath $Src
     $stamp = "$($fi.Length) $([long][Math]::Floor(([DateTimeOffset]$fi.LastWriteTimeUtc).ToUnixTimeMilliseconds() / 1000))"
     if ((Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker).Trim() -eq $stamp) { return $dest }
-    Write-Host "  unpacking $Src (this can take a while)" -ForegroundColor Gray
+    Write-Host "  Unpacking $Src (this can take a while)" -ForegroundColor Gray
     if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue }
     & $SevenZip x $Src "-o$dest" -y -bso0 -bsp0 -r '-i!*.zip' '-i!*.7z' @($Programs | ForEach-Object { "-xr!$_" })
     if ($LASTEXITCODE -gt 1) { throw "7-Zip could not unpack $Src" }
@@ -677,7 +677,7 @@ $report = Join-Path $ReportDir 'ARCADE.csv'
 $Rows | ForEach-Object { [pscustomobject]$_ } | Select-Object $Columns | Export-Csv -LiteralPath $report -NoTypeInformation -Encoding UTF8
 $left = @($Rows | Where-Object { $_.Action -eq 'left out' }).Count
 $fb = @($kept | Where-Object { $_.Emulator -eq 'FBNeo' }).Count
-Write-Host "  kept $($kept.Count) games ($fb FBNeo, $($kept.Count - $fb) MAME 2003-Plus), left out $left; report: $report"
+Write-Host "  Kept $($kept.Count) games ($fb FBNeo, $($kept.Count - $fb) MAME 2003-Plus), left out $left; report: $report"
 
 $target = Join-Path $CuratedRoot $Folder
 if ($DeleteLeftOut -and $Mode -in 'Plan', 'Add' -and (Test-Path -LiteralPath (Join-Path $target '_cleanup report.csv'))) {
@@ -688,7 +688,7 @@ if ($DeleteLeftOut -and $Mode -in 'Plan', 'Add' -and (Test-Path -LiteralPath (Jo
             $pic = Join-Path (Split-Path $g[0] -Parent) ('Cover Art\' + [IO.Path]::GetFileNameWithoutExtension($g[0]) + '.png')
             if ([IO.File]::Exists($pic)) { Remove-Item -LiteralPath $pic -Force }
         }
-        Write-Host "  $(if ($Mode -eq 'Add') { 'deleted' } else { 'would delete' }) $($g[0].Substring($target.Length + 1)) ($($g[1]))"
+        Write-Host "  $(if ($Mode -eq 'Add') { 'Deleted' } else { 'Would delete' }) $($g[0].Substring($target.Length + 1)) ($($g[1]))"
     }
     Write-Host "  -DeleteLeftOut: $($gone.Count) game(s) $(if ($Mode -eq 'Add') { 'deleted' } else { 'would be deleted' })"
 }
@@ -715,6 +715,6 @@ if ($Mode -in 'Copy', 'Add') {
         }
     }
     $Rows | ForEach-Object { [pscustomobject]$_ } | Select-Object $Columns | Export-Csv -LiteralPath (Join-Path $target '_cleanup report.csv') -NoTypeInformation -Encoding UTF8
-    Write-Host "  wrote $($done.copied + $done.rebuilt) zips ($($done.copied) copied as they were, $($done.rebuilt) rebuilt) to $target" -ForegroundColor Green
+    Write-Host "  Wrote $($done.copied + $done.rebuilt) zips ($($done.copied) copied as they were, $($done.rebuilt) rebuilt) to $target" -ForegroundColor Green
 }
-Write-Host "  took $([int]((Get-Date) - $start).TotalSeconds) s"
+Write-Host "  Took $([int]((Get-Date) - $start).TotalSeconds) s"

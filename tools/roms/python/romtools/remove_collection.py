@@ -122,7 +122,7 @@ def run(a):
         say(f'  {os.path.basename(d):<18} {n:>6} files to delete{left}')
     say(f'  {size / 1048576:,.1f} MB in all')
     for w in ws_dirs:
-        say(f'  workspace (links to your files): {w}')
+        say(f'  Workspace (links to your files): {w}')
     if a.plan:
         say('\n--plan: nothing was deleted.')
         return 0
@@ -151,7 +151,7 @@ def run(a):
                 say(f'    {f}')
     for w in ws_dirs:
         shutil.rmtree(w)
-        say(f'  removed workspace {w}')
+        say(f'  Removed workspace {w}')
     if ws_dirs:
         C.write_source_list([(s, w) for s, w in C.source_list() if not any(C.under(w, x) for x in ws_dirs)])
     say(f'Deleted {len(delete)} files.')

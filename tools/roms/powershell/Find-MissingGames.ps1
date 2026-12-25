@@ -244,7 +244,7 @@ Update-Dats
 foreach ($sys in $Systems) {
     Write-Host "`n=== $($sys.Name)" -ForegroundColor Cyan
     $report = Join-Path $sys.Folder '_cleanup report.csv'
-    if (-not (Test-Path -LiteralPath $report)) { Write-Host "  not built yet: run $(if ($sys.Tool) { $sys.Tool } else { 'Clean-Roms.ps1' }) -Mode Copy -Only $($sys.Name) first" -ForegroundColor Gray; continue }
+    if (-not (Test-Path -LiteralPath $report)) { Write-Host "  Not built yet: run $(if ($sys.Tool) { $sys.Tool } else { 'Clean-Roms.ps1' }) -Mode Copy -Only $($sys.Name) first" -ForegroundColor Gray; continue }
     $listPath = Join-Path $sys.Folder '_missing games.csv'
 
     # What you wrote in the list's own columns, kept by No-Intro name
@@ -356,14 +356,14 @@ foreach ($sys in $Systems) {
     $skipPath = Join-Path $sys.Folder '_missing games (skipped).csv'
     if ($skipped.Count) { @($skipped | Sort-Object Reason, Game, 'No-Intro name') | Export-Csv -LiteralPath $skipPath -NoTypeInformation -Encoding UTF8 }
     elseif (Test-Path -LiteralPath $skipPath) { Remove-Item -LiteralPath $skipPath }
-    $missing | Group-Object Type | ForEach-Object { Write-Host ("  missing {0,-11} {1}" -f $_.Name, $_.Count) }
+    $missing | Group-Object Type | ForEach-Object { Write-Host ("  Missing {0,-11} {1}" -f $_.Name, $_.Count) }
     $inSets = @($missing | Where-Object { $_.Where -eq $WhereSets }).Count
     if ($inSets) { Write-Host "  $inSets of them are in your sets: tick them (or mark X) to add them" }
     if ($skipped.Count) {
         $s = @($skipped | Group-Object { if ($_.Reason -like 'multi-pack*') { 'multi-packs you have' } elseif ($_.Reason -like 'unlicensed multicart*') { 'bootleg multicarts' } elseif ($_.Reason -like '*(-Drop*') { 'by -Drop switches' } else { 'by genre' } } | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '
-        Write-Host "  skipped $s"
+        Write-Host "  Skipped $s"
     }
-    Write-Host "  have $($have.Count) games; list saved to $(Join-Path $sys.Folder '_missing games.csv')"
+    Write-Host "  Have $($have.Count) games; list saved to $(Join-Path $sys.Folder '_missing games.csv')"
 
     # one line per run, to see how far you've come and pick up where you left off
     $histPath = Join-Path $sys.Folder '_missing games history.csv'
@@ -374,12 +374,12 @@ foreach ($sys in $Systems) {
     $hist = @(Import-Csv -LiteralPath $histPath)
     if ($hist.Count -gt 1) {
         $first = $hist[0]; $gained = $have.Count - [int]$first.Have; $total = @(if (Test-Path -LiteralPath $acqLog) { Import-Csv -LiteralPath $acqLog }).Count
-        Write-Host ("  progress: {0:+#;-#;0} games since your first list on {1} ({2} then, {3} now); {4} acquired in all, {5} this run" -f $gained, $first.Date.Substring(0, 10), $first.Have, $have.Count, $total, $gotNow.Count) -ForegroundColor Green
-        foreach ($g in @($gotNow | Select-Object -First 5)) { Write-Host "    got $($g.Game)" -ForegroundColor Green }
+        Write-Host ("  Progress: {0:+#;-#;0} games since your first list on {1} ({2} then, {3} now); {4} acquired in all, {5} this run" -f $gained, $first.Date.Substring(0, 10), $first.Have, $have.Count, $total, $gotNow.Count) -ForegroundColor Green
+        foreach ($g in @($gotNow | Select-Object -First 5)) { Write-Host "    Got $($g.Game)" -ForegroundColor Green }
         if ($gotNow.Count -gt 5) { Write-Host "    ... and $($gotNow.Count - 5) more (see _acquired games.csv)" -ForegroundColor Green }
-    } else { Write-Host "  progress is tracked from today: each run is added to _missing games history.csv" -ForegroundColor Gray }
+    } else { Write-Host "  Progress is tracked from today: each run is added to _missing games history.csv" -ForegroundColor Gray }
     if ($stillMarked.Count) {
         $oldest = @($stillMarked | ForEach-Object { "$($_.$MarkedColumn)" } | Where-Object { $_ } | Sort-Object)[0]
-        if ($oldest) { Write-Host "  still to find: $($stillMarked.Count) marked X, the oldest since $oldest" -ForegroundColor Yellow }
+        if ($oldest) { Write-Host "  Still to find: $($stillMarked.Count) marked X, the oldest since $oldest" -ForegroundColor Yellow }
     }
 }

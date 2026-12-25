@@ -215,7 +215,7 @@ if ($Reconnect) {
             foreach ($r in $roots) { if (-not $new) { $new = Get-MovedTo $e.Where $r } }
             $taken = @($before | Where-Object { $_.System -eq $e.System -and $_.Where -ieq $new }).Count + @($out | Where-Object { $_.System -eq $e.System -and $_.Where -ieq $new }).Count
             if ($new -and -not $taken) {
-                Write-Host "  moved $($e.System): $($e.Where) -> $new"
+                Write-Host "  Moved $($e.System): $($e.Where) -> $new"
                 $out.Add([pscustomobject]@{ System = $e.System; Where = $new }); $moved++; continue
             }
         }
@@ -225,7 +225,7 @@ if ($Reconnect) {
         if ($Only.Count -and $Only -notcontains $name) { continue }
         $dir = Join-Path $Workspace $Sys[$name].Folder
         if ((Test-Path -LiteralPath $dir -PathType Container) -and -not @($out | Where-Object { $_.System -eq $name -and $_.Where -ieq $dir }).Count) {
-            $out.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  recorded as a $name source: $dir"; $added++
+            $out.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  Recorded as a $name source: $dir"; $added++
         }
     }
     Set-SourceList $out.ToArray()
@@ -400,7 +400,7 @@ function Invoke-Folder ([string]$Root, [string]$RelBase) {
     }
     foreach ($f in $files) {
         if ($used.Contains($f.FullName)) { continue }
-        $n++; if ($n % 200 -eq 0) { Write-Host "  looked at $n files..." -ForegroundColor Gray }
+        $n++; if ($n % 200 -eq 0) { Write-Host "  Looked at $n files..." -ForegroundColor Gray }
         $ext = $f.Extension.ToLower()
         if ($ext -match $TextExt) { continue }
         $rel = Join-Rel $RelBase $f.FullName.Substring($Root.Length).TrimStart('\')
@@ -454,7 +454,7 @@ function Get-IsoNames ([string]$File) {
 function Invoke-UnpackSort ($f, [string]$RelBase, [string[]]$What) {
     if ($Plan) { Write-Host "  $($f.Name): holds $($What -join ', '); would be unpacked and sorted" -ForegroundColor Gray; return }
     $dest = Join-Path $unpackRoot ([guid]::NewGuid().ToString('n').Substring(0, 8))
-    Write-Host "  unpacking $($f.Name) (it holds several games or systems)" -ForegroundColor Gray
+    Write-Host "  Unpacking $($f.Name) (it holds several games or systems)" -ForegroundColor Gray
     & $SevenZip x $f.FullName "-o$dest" -y -bso0 -bsp0
     if ($LASTEXITCODE) { $unknown.Add("$($f.FullName) (could not unpack)"); return }
     Invoke-Folder $dest (Join-Rel $RelBase ([IO.Path]::GetFileNameWithoutExtension($f.Name)))
@@ -471,7 +471,7 @@ foreach ($g in @($placements | Group-Object System | Sort-Object Name)) {
     $hows = ($g.Group | Group-Object How | ForEach-Object { "$($_.Count) by $($_.Name)" }) -join ', '
     Write-Host ("  {0,-8} {1,6} files -> {2}   ({3})" -f $g.Name, $g.Count, (Join-Path $Workspace $Sys[$g.Name].Folder), $hows)
 }
-if ($skippedNames.Count) { Write-Host "  skipped $($skippedNames.Count) files of bad dumps, overdumps, trainers, sound rips or emulators: $((@($skippedNames | ForEach-Object { Split-Path $_ -Leaf }) | Select-Object -First 6) -join ', ')" -ForegroundColor Gray }
+if ($skippedNames.Count) { Write-Host "  Skipped $($skippedNames.Count) files of bad dumps, overdumps, trainers, sound rips or emulators: $((@($skippedNames | ForEach-Object { Split-Path $_ -Leaf }) | Select-Object -First 6) -join ', ')" -ForegroundColor Gray }
 if ($unknown.Count) {
     Write-Host "  $($unknown.Count) files of unknown system, left out:" -ForegroundColor Yellow
     $unknown | Select-Object -First 15 | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
@@ -508,7 +508,7 @@ $list = New-Object System.Collections.Generic.List[object]
 foreach ($e in @(Get-SourceList)) { $list.Add($e) }
 foreach ($name in @($placements | ForEach-Object { $_.System } | Sort-Object -Unique)) {
     $dir = Join-Path $Workspace $Sys[$name].Folder
-    if (-not @($list | Where-Object { $_.System -eq $name -and $_.Where -eq $dir }).Count) { $list.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  recorded as a $name source: $dir" }
+    if (-not @($list | Where-Object { $_.System -eq $name -and $_.Where -eq $dir }).Count) { $list.Add([pscustomobject]@{ System = $name; Where = $dir }); Write-Host "  Recorded as a $name source: $dir" }
 }
 Set-SourceList $list.ToArray()   # (not @($list): PowerShell 5.1 fails on a list of these)
 Write-WorkspaceNotes

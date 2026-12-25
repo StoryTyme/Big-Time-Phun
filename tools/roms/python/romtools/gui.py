@@ -684,7 +684,7 @@ class App:
         self.label(pg, 'Copy to a device afterwards', 8, 136, 300, bold=True)
         b = self.button(pg, 'Your servers (SFTP)...', 380, 132, 150, 22, command=self.on_remotes)
         Tooltip(b, 'Your own server, NAS or handheld over Wi-Fi: push the collection there (SFTP),\n'
-                   'by hand or after every Run. For your own copies only.')
+                   'by hand or after every run. For your own copies only.')
         self.export = self.check(pg, 'Export to:', 24, 158, self.get('Export', False), 90)
         # a saved device fills in the rows below, and has its own game picks
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
@@ -780,7 +780,7 @@ class App:
         w.transient(self.root)
         w.geometry(f'600x420+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
         tk.Label(w, text='Your own server, NAS or handheld over Wi-Fi. Push sends the games it doesn\'t have yet; the ones it has '
-                         'are listed as already got. Nothing there is overwritten; only Mirror... deletes (with your mirror password). For your own copies only.', font=self.font, fg=THEME['Muted'],
+                         'are listed as already on the server. Nothing there is overwritten; only Mirror... deletes (with your mirror password). For your own copies only.', font=self.font, fg=THEME['Muted'],
                  bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=8, width=568, height=56)
         lst = self.listbox(w, 16, 66, 568, 136)
         rclone_lbl = tk.Label(w, font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], anchor='w')
@@ -921,9 +921,9 @@ class App:
              ('Remove', remove), ('Test', test), ('Plan push', lambda: push(True)), ('Push now', lambda: push(False))]
         for i, (t, cmd) in enumerate(b):
             self.button(w, t, 16 + i * 96, 210, 90, 26, 'primary' if t == 'Push now' else '', command=cmd)
-        tk.Label(w, text='Log in with an SSH key (recommended; pushes can then run after every Run without asking). A password is asked '
-                         'once while the window is open and never saved. The first Test shows the server\'s key fingerprint to trust; '
-                         'later connections stop if it changes. Auto-push remotes are pushed at the end of every Run.',
+        tk.Label(w, text='Log in with an SSH key (recommended; pushes can then run after every run without asking). A password is asked '
+                         'once while the window is open and never saved. The first test shows the server\'s key fingerprint to trust; '
+                         'later connections stop if it changes. Auto-push remotes are pushed at the end of every run.',
                  font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568).place(x=16, y=246, width=568, height=72)
         self.button(w, 'Get rclone', 16, 376, 110, 28, command=get_rclone)
         b = self.button(w, 'Mirror...', 134, 376, 90, 28, command=mirror)
@@ -1056,7 +1056,7 @@ class App:
         login = tk.StringVar(value='key' if r.get('Key') else 'agent' if r.get('Agent') else 'password')
         y = 170
         tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y, width=130)
-        for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'ssh-agent'), ('password', 'Password (asked, never saved)'))):
+        for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'SSH agent'), ('password', 'Password (asked, never saved)'))):
             tk.Radiobutton(w, text=t, variable=login, value=v, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], selectcolor=THEME['Input'],
                            activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 110 if i < 2 else 370, y=y, width=200 if i == 2 else 108)
         key = self.entry(w, r.get('Key') or '', 150, y + 28, 300)
@@ -1065,7 +1065,7 @@ class App:
         self.button(w, 'Browse...', 456, y + 26, 88, 26, command=lambda: key.set(filedialog.askopenfilename(parent=w, title='Your SSH private key') or key.get()))
         tk.Label(w, text='Systems (blank = all)', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 62, width=134)
         systems = self.entry(w, ','.join(r.get('Systems') or []), 150, y + 60, 394)
-        auto = self.check(w, 'Push after every Run (auto-push)', 16, y + 94, r.get('AutoPush'), 260)
+        auto = self.check(w, 'Push after every run (auto-push)', 16, y + 94, r.get('AutoPush'), 260)
         tk.Label(w, text='A push never deletes or overwrites anything there (only Mirror... deletes, with your mirror password).', font=self.font,
                  fg=THEME['Muted'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 120, width=528)
 
@@ -1940,7 +1940,7 @@ class App:
         if m:
             p.update(Sys=m.group(1), Detail='starting', Total=0, Done=-1)
             return
-        m = re.match(r'^unpacking (.+?)(\s+\(.*\))?$', t)
+        m = re.match(r'^unpacking (.+?)(\s+\(.*\))?$', t, re.I)
         if m:
             p.update(Detail=f'unpacking {os.path.basename(m.group(1))} (big archives take minutes)', Total=0, Done=-1)
             return
@@ -1948,7 +1948,7 @@ class App:
         if m:
             p.update(Total=int(m.group(1)), Done=0, Detail=f'identifying {m.group(1)} files')
             return
-        m = re.match(r'^identified (\d+)$', t)
+        m = re.match(r'^identified (\d+)$', t, re.I)
         if m and p['Total']:
             p.update(Done=int(m.group(1)), Detail=f"identified {m.group(1)} of {p['Total']} files")
             return

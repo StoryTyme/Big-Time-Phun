@@ -135,7 +135,7 @@ foreach ($rel in ($src.Keys | Sort-Object)) {
 foreach ($f in @(Get-ChildItem -LiteralPath $SeedDir -Recurse -File | Where-Object { $_.Extension -in '.dat', '.tsv' })) {
     $rel = $f.FullName.Substring($SeedDir.Length + 1)
     $k = Get-DatKey $rel
-    if (-not $src.ContainsKey($rel) -and $keys.ContainsKey($k)) { Remove-Item -LiteralPath $f.FullName; $removed++; Write-Host "  removed  $rel (replaced by $($keys[$k]))" }
+    if (-not $src.ContainsKey($rel) -and $keys.ContainsKey($k)) { Remove-Item -LiteralPath $f.FullName; $removed++; Write-Host "  Removed  $rel (replaced by $($keys[$k]))" }
 }
 
 # the date of each shipped file (git does not keep file dates)
@@ -165,8 +165,8 @@ if ($Check) {
         $pending | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }
         if ($pending.Count -gt 10) { Write-Host "  ... and $($pending.Count - 10) more" }
         Write-Host 'Commit them, then push again:' -ForegroundColor Yellow
-        Write-Host '  git add tools/roms/dat-seed'
-        Write-Host '  git commit -m "Refresh the shipped game databases"'
+        Write-Host '  Git add tools/roms/dat-seed'
+        Write-Host '  Git commit -m "Refresh the shipped game databases"'
         Write-Host '(To push without them this once: git push --no-verify)'
         exit 1
     }

@@ -743,7 +743,7 @@ function Read-Dats ([string[]]$Patterns, $Extra = @()) {
         $pat = $src.Pat
         try { [xml]$x = [IO.File]::ReadAllText($src.Path) } catch { Write-Warning "Could not read database $($src.Path): $($_.Exception.Message)"; continue }
         if (-not $x.datafile) { Write-Warning "Not a Logiqx XML database, skipped: $($src.Path)"; continue }
-        if ($src.Extra) { Write-Host "  extra database: $(Split-Path $src.Path -Leaf)" -ForegroundColor Gray }
+        if ($src.Extra) { Write-Host "  Extra database: $(Split-Path $src.Path -Leaf)" -ForegroundColor Gray }
         foreach ($g in $x.datafile.game) {
             $name = $g.name
             if ($src.Extra -and $byName.ContainsKey($name)) { continue }
@@ -983,10 +983,10 @@ function Invoke-System ($System) {
         $wanted = @(Get-AcquiredNames (Join-Path $System.Out '_missing games.csv'))
         $acqFolder = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf)) -join ', '
         $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -Disc:(-not $QuickAdd)   # loose files are read only with -QuickAdd
-        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired -and -not $DeleteLeftOut -and -not ($ListFound -and -not $QuickAdd)) { Write-Host "  nothing marked as acquired, nothing in $acqFolder"; return }
-        if ($QuickAdd) { Write-Host "  looking only in $(Get-AcquiredWhere) (not the full sets)" }
+        if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired -and -not $DeleteLeftOut -and -not ($ListFound -and -not $QuickAdd)) { Write-Host "  Nothing marked as acquired, nothing in $acqFolder"; return }
+        if ($QuickAdd) { Write-Host "  Looking only in $(Get-AcquiredWhere) (not the full sets)" }
         if ($wanted.Count) { Write-Host "  $($wanted.Count) marked as acquired; searching the sources" }
-        if ($AddRoots.Count) { Write-Host "  adding what is in: $($AddSource -join ', ')" }
+        if ($AddRoots.Count) { Write-Host "  Adding what is in: $($AddSource -join ', ')" }
     }
     $db = Read-Dats $System.Dats @(Get-ExtraDatFiles $System.Name)
     # files from the acquired folder: its games are added without an X (loose ones only when identified)
@@ -1016,7 +1016,7 @@ function Invoke-System ($System) {
     foreach ($f in $files) {
         $n++
         # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
-        if ($n % 100 -eq 0 -or $tick.ElapsedMilliseconds -ge 3000) { Write-Host "  identified $n"; $tick.Restart() }
+        if ($n % 100 -eq 0 -or $tick.ElapsedMilliseconds -ge 3000) { Write-Host "  Identified $n"; $tick.Restart() }
         try { $c = Get-Candidate $System $db $f } catch {
             $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = "unreadable: $($_.Exception.Message)"; Source = $f.FullName; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
             continue
@@ -1222,21 +1222,21 @@ function Invoke-System ($System) {
     $csv = Join-Path $ReportDir "$($System.Name).csv"
     $report | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
     $kept = @($report | Where-Object { $_.Action -like 'kept*' })
-    Write-Host ("  kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}" -f $kept.Count,
+    Write-Host ("  Kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}" -f $kept.Count,
         @($kept | Where-Object { $_.Action -eq 'kept (hack)' }).Count, @($kept | Where-Object { $_.Action -eq 'kept (translation)' }).Count,
         @($report | Where-Object { $_.Action -eq 'dropped' }).Count, @($cands | Where-Object { $_.Match }).Count, $cands.Count)
 
-    if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  nothing to copy: no games found in its sources, so $($System.Out) was not created" -ForegroundColor Yellow; return }
+    if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  Nothing to copy: no games found in its sources, so $($System.Out) was not created" -ForegroundColor Yellow; return }
     if ($Mode -eq 'Copy') {
         foreach ($r in $kept) { Copy-Kept $r }
         Copy-Item -LiteralPath $csv -Destination (Join-Path $System.Out '_cleanup report.csv')
-        Write-Host "  copied to $($System.Out)" -ForegroundColor Green
+        Write-Host "  Copied to $($System.Out)" -ForegroundColor Green
     }
     if ($Mode -eq 'Plan' -and $DeleteLeftOut -and (Test-Path -LiteralPath (Join-Path $System.Out '_cleanup report.csv'))) {
         $lo = Get-LeftOutNow $System.Out $report
         foreach ($g in $lo.Gone) {
             $also = if ($lo.Swaps.ContainsKey($g.Old)) { "; and add $(Split-Path $lo.Swaps[$g.Old].Output -Leaf) in its place" } else { '' }
-            Write-Host "  would delete $(Get-RelOut $g.Old.Output $System.Out) ($($g.Now.Reason))$also"
+            Write-Host "  Would delete $(Get-RelOut $g.Old.Output $System.Out) ($($g.Now.Reason))$also"
         }
         Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) game(s) in $($System.Out) would be deleted"
     }
@@ -1289,20 +1289,20 @@ function Invoke-System ($System) {
             foreach ($f in @((Join-Path $System.Out $rel), (Join-Path $System.Out ('Cover Art\' + [IO.Path]::ChangeExtension($rel, '.png'))))) {
                 if ([IO.File]::Exists($f)) { Remove-Item -LiteralPath $f -Force }
             }
-            Write-Host "  deleted $rel ($($g.Now.Reason))" -ForegroundColor Yellow
+            Write-Host "  Deleted $rel ($($g.Now.Reason))" -ForegroundColor Yellow
         }
         $new = @($kept | Where-Object { (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
         foreach ($s in $lo.Swaps.Values) { if (-not (Test-Path -LiteralPath $s.Output) -and -not ($new -contains $s)) { $new += $s } }
-        foreach ($r in $new) { Copy-Kept $r; Write-Host "  added $($r.Output)" -ForegroundColor Green }
+        foreach ($r in $new) { Copy-Kept $r; Write-Host "  Added $($r.Output)" -ForegroundColor Green }
         $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) }).Count
         if ($already) { Write-Host "  $already file(s) in $(Get-AcquiredWhere) are games you already have (or not this system's); left there" -ForegroundColor Gray }
         foreach ($r in @($report | Where-Object { (& $isAdded $_) -and -not ($new -contains $_) })) {
             $file = Split-Path $r.Source -Leaf
-            if ($r.Action -like 'kept*') { Write-Host "  already in the collection: $file -> $(Split-Path $r.Output -Leaf)" -ForegroundColor Gray }
-            else { Write-Host "  not added: $file ($($r.Reason))" -ForegroundColor Yellow }
+            if ($r.Action -like 'kept*') { Write-Host "  Already in the collection: $file -> $(Split-Path $r.Output -Leaf)" -ForegroundColor Gray }
+            else { Write-Host "  Not added: $file ($($r.Reason))" -ForegroundColor Yellow }
         }
 
-        if ($lo.Gone.Count) { Write-Host "  deleted $($lo.Gone.Count) game(s) the rules now leave out" }
+        if ($lo.Gone.Count) { Write-Host "  Deleted $($lo.Gone.Count) game(s) the rules now leave out" }
         if ($new.Count -or $lo.Gone.Count) {
             $folderReport = Join-Path $System.Out '_cleanup report.csv'
             $sources = New-Object System.Collections.Generic.HashSet[string]
@@ -1330,7 +1330,7 @@ function Invoke-System ($System) {
             @($found | Where-Object { ($p -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $p) -or
                                       ((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($_.Output) -replace '\s*\(.*$', '')) -eq $k) }).Count -eq 0
         })
-        Write-Host "  added $($new.Count)"
+        Write-Host "  Added $($new.Count)"
         foreach ($n in $notFound) {
             $pn = if ($db.ByName.ContainsKey($n)) { $db.ByName[$n].Parent } else { $null }
             $why = @($report | Where-Object { $pn -and $_.Action -eq 'dropped' -and $_.Reason -notlike 'other version*' -and $_.Reason -notlike 'identical copy*' -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $pn } | Select-Object -First 1)
@@ -1399,7 +1399,7 @@ function Get-SourceFolder ([string]$Source, [switch]$PerGame) {
         $ok = (([IO.File]::ReadAllText($marker).Trim()) -split '\s+' -join ' ') -eq "$stamp $(Get-UnpackedCount $dest)"
     }
     if (-not $ok) {
-        if (-not $PerGame) { Write-Host "  unpacking $Source (this can take a while)" -ForegroundColor Gray }
+        if (-not $PerGame) { Write-Host "  Unpacking $Source (this can take a while)" -ForegroundColor Gray }
         if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue }
         & $SevenZip x $Source "-o$dest" -y -bso0 -bsp0
         if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $Source" }

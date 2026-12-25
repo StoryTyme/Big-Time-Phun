@@ -158,7 +158,7 @@ def run(a):
                 with urllib.request.urlopen(req, timeout=120) as r, open(src, 'wb') as f:
                     f.write(r.read())
             except Exception as ex:
-                warn(f'  download failed: {url} ({ex})')
+                warn(f'  Download failed: {url} ({ex})')
                 continue
             with open(src, 'rb') as f:
                 data = f.read()
@@ -177,5 +177,5 @@ def run(a):
         if not a.plan and got:
             report.sort(key=lambda r: (sort_key(r.get('Action')), sort_key(r.get('Output')), sort_key(r.get('Source'))))
             C.write_csv(report_path, report, COLUMNS)
-        say(f'  on Homebrew Hub: {wanted}; downloaded {got}')
+        say(f'  On Homebrew Hub: {wanted}; downloaded {got}')
     return 0

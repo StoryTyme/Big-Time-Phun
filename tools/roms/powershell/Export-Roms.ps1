@@ -852,12 +852,12 @@ foreach ($g in ($jobs | Group-Object System)) {
     $extra = @($g.Group | Where-Object { $_.Kind -eq 'extra' }).Count
     Write-Host ("  {0,-8} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), (Join-Path $Destination (Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0])), $new.Count)
 }
-Write-Host ("  needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB))
+Write-Host ("  Needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB))
 if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Count -and -not $chdman) {
     Write-Host '  Disc games: chdman.exe not found, so they are unpacked as a folder per game. For .chd, put chdman.exe in tools\roms\bin.' -ForegroundColor Yellow
 }
 $RaRoot = if ($RetroArchPath) { $RetroArchPath } else { $Destination }
-if ($Device -eq 'RetroArch') { Write-Host "  playlists: $(Join-Path $Destination 'playlists'), games listed as $(Get-RaPath $RaRoot 'roms\...')" }
+if ($Device -eq 'RetroArch') { Write-Host "  Playlists: $(Join-Path $Destination 'playlists'), games listed as $(Get-RaPath $RaRoot 'roms\...')" }
 if ($Plan) { Write-Host '  -Plan: nothing copied.'; return }
 if ($need -gt $free) { throw ("Not enough space on {0}: needs about {1:N1} GB, {2:N1} GB free. Use -Only to copy fewer systems." -f $Destination, ($need / 1GB), ($free / 1GB)) }
 
@@ -902,7 +902,7 @@ foreach ($j in $todo) {
         $failed++; Write-Warning "$($j.From): $($_.Exception.Message)"
     }
 }
-Write-Host "  copied $done, failed $failed, already there $($jobs.Count - $todo.Count)" -ForegroundColor Green
+Write-Host "  Copied $done, failed $failed, already there $($jobs.Count - $todo.Count)" -ForegroundColor Green
 if ($Device -eq 'RetroArch') {
     # one playlist per system: every game that is now on the destination
     foreach ($sys in $Layout) {
@@ -915,7 +915,7 @@ if ($Device -eq 'RetroArch') {
         if ($items.Count -gt 1) { [Array]::Sort($labelKeys, $order, [StringComparer]::Ordinal); $items = @(foreach ($i in $order) { $items[$i] }) }
         if ($items.Count) {
             Write-Playlist (Join-Path $Destination "playlists\$($sys.Playlist).lpl") $sys.Playlist $items (Get-RaPath $RaRoot "roms\$($sys.Playlist)")
-            Write-Host "  playlist: $($sys.Playlist).lpl ($($items.Count) games)"
+            Write-Host "  Playlist: $($sys.Playlist).lpl ($($items.Count) games)"
         }
     }
 }

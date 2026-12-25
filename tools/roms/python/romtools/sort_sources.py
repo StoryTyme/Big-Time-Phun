@@ -264,7 +264,7 @@ class Sorter:
                 continue
             n += 1
             if n % 200 == 0:
-                say(f'  looked at {n} files...')
+                say(f'  Looked at {n} files...')
             ext = ext_of(f).lower()
             if TEXT_EXT.match(ext):
                 continue
@@ -332,7 +332,7 @@ class Sorter:
             say(f"  {leaf(f)}: holds {', '.join(what)}; would be unpacked and sorted")
             return
         dest = os.path.join(self.unpack_root, uuid.uuid4().hex[:8])
-        say(f'  unpacking {leaf(f)} (it holds several games or systems)')
+        say(f'  Unpacking {leaf(f)} (it holds several games or systems)')
         seven = C.seven_zip()
         if not seven or subprocess.run([seven, 'x', f, f'-o{dest}', '-y', '-bso0', '-bsp0']).returncode:
             self.unknown.append(f'{f} (could not unpack)')
@@ -394,7 +394,7 @@ def run(a):
             hows[p['How']] = hows.get(p['How'], 0) + 1
         say(f"  {name:<8} {len(g):>6} files -> {os.path.join(workspace, SYS[name]['Folder'])}   ({', '.join(f'{n} by {h}' for h, n in hows.items())})")
     if s.skipped:
-        say(f"  skipped {len(s.skipped)} files of bad dumps, overdumps, trainers, sound rips or emulators: {', '.join(leaf(x) for x in s.skipped[:6])}")
+        say(f"  Skipped {len(s.skipped)} files of bad dumps, overdumps, trainers, sound rips or emulators: {', '.join(leaf(x) for x in s.skipped[:6])}")
     if s.unknown:
         say(f'  {len(s.unknown)} files of unknown system, left out:')
         for u in s.unknown[:15]:
@@ -446,7 +446,7 @@ def run(a):
         d = os.path.join(workspace, SYS[name]['Folder'])
         if not any(sy == name and w == d for sy, w in lst):
             lst.append((name, d))
-            say(f'  recorded as a {name} source: {d}')
+            say(f'  Recorded as a {name} source: {d}')
     C.write_source_list(lst)
     write_notes(workspace, roots[0])
     say('Next: romtools update (with your usual switches) builds or updates those systems.')
@@ -518,7 +518,7 @@ def reconnect(roots, workspace, only):
         if not os.path.exists(w):
             new = next((n for n in (moved_to(w, r) for r in roots) if n), None)
             if new and not any(sy == s2 and C.same_path(new, w2) for s2, w2 in lst + out):
-                say(f'  moved {sy}: {w} -> {new}')
+                say(f'  Moved {sy}: {w} -> {new}')
                 out.append((sy, new))
                 moved += 1
                 continue
@@ -529,7 +529,7 @@ def reconnect(roots, workspace, only):
         d = os.path.join(workspace, info['Folder'])
         if os.path.isdir(d) and not any(sy == name and C.same_path(w, d) for sy, w in out):
             out.append((name, d))
-            say(f'  recorded as a {name} source: {d}')
+            say(f'  Recorded as a {name} source: {d}')
             added += 1
     gone = [(sy, w) for sy, w in out if not os.path.exists(w)]
     C.write_source_list(out)

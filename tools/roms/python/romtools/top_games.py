@@ -328,7 +328,7 @@ def _restore_seed_ratings(tpath):
     when = C.seed_info().get(SEED_RATINGS)
     if when:
         os.utime(tpath, (when.timestamp(), when.timestamp()))
-    say(f'  using the LaunchBox ratings shipped with the tools (packed {C.file_date(tpath)}); newer ones are downloaded when '
+    say(f'  Using the LaunchBox ratings shipped with the tools (packed {C.file_date(tpath)}); newer ones are downloaded when '
         'they are out of date and the internet works.')
 
 
@@ -345,7 +345,7 @@ def launchbox(days):
     if os.path.exists(jpath) and not zip_newer and not C.stale(jpath, days):
         return read_launchbox(jpath)
     if C.stale(zpath, days):
-        say('  downloading the LaunchBox Games Database (about 110 MB)...')
+        say('  Downloading the LaunchBox Games Database (about 110 MB)...')
         try:
             C.download('https://gamesdb.launchbox-app.com/Metadata.zip', zpath + '.part', USER_AGENT, timeout=600)
             os.replace(zpath + '.part', zpath)
@@ -356,7 +356,7 @@ def launchbox(days):
             warn(f'Could not refresh the LaunchBox ratings ({e}); using the ones from {C.file_date(have)}.')
     if not os.path.exists(zpath) or (os.path.exists(jpath) and os.path.getmtime(jpath) >= os.path.getmtime(zpath) - 1):
         return read_launchbox(jpath)
-    say('  reading the LaunchBox ratings (a minute or so, once per download)...')
+    say('  Reading the LaunchBox ratings (a minute or so, once per download)...')
     import xml.etree.ElementTree as ET
     wanted = {p for v in SOURCES.values() for p in v[0]}
     games, alts = {}, {}
@@ -1086,7 +1086,7 @@ def clear_previous(t):
             os.remove(p)
             n += 1
     os.remove(m)
-    say(f'  cleared the last top-games build ({n} folders and files)')
+    say(f'  Cleared the last top-games build ({n} folders and files)')
 
 
 def write_marker(t, names, top):

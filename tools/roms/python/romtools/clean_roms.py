@@ -417,7 +417,7 @@ def read_dats(patterns, extra=()):
             warn(f'Not a Logiqx XML database, skipped: {path}')
             continue
         if is_extra:
-            say(f'  extra database: {leaf(path)}')
+            say(f'  Extra database: {leaf(path)}')
         for g in root.findall('game'):
             name = g.get('name', '')
             if is_extra and name in by_name:
@@ -893,7 +893,7 @@ class Run:
             ok = False
         if not ok:
             if not per_game:
-                say(f'  unpacking {src} (this can take a while)')
+                say(f'  Unpacking {src} (this can take a while)')
             if os.path.isdir(dest):
                 shutil.rmtree(dest, ignore_errors=True)
             r = subprocess.run([self.seven, 'x', src, f'-o{dest}', '-y', '-bso0', '-bsp0'])
@@ -969,14 +969,14 @@ class Run:
             wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
             has_acq = C.has_acquired_files(system['Folder'], disc=not a.quick_add)   # loose files are read only with --quick-add
             if not wanted and not self.add_roots and not has_acq and not a.delete_left_out and not (a.list_found and not a.quick_add):
-                say(f'  nothing marked as acquired, nothing in {acq_folder}')
+                say(f'  Nothing marked as acquired, nothing in {acq_folder}')
                 return
             if a.quick_add:
-                say(f'  looking only in {C.acquired_where()} (not the full sets)')
+                say(f'  Looking only in {C.acquired_where()} (not the full sets)')
             if wanted:
                 say(f'  {len(wanted)} marked as acquired; searching the sources')
             if self.add_roots:
-                say(f"  adding what is in: {', '.join(a.add_source)}")
+                say(f"  Adding what is in: {', '.join(a.add_source)}")
         db = read_dats(system['Dats'], C.extra_dat_files(system['Name']))
         # files from the acquired folder: its games are added without an X (loose ones only when identified)
         from_acq, from_loose = set(), set()
@@ -1025,7 +1025,7 @@ class Run:
         for n, (f, c, err) in enumerate(C.pmap(identify, files, C.workers(heavy)), 1):
             # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
             if n % 100 == 0 or time.monotonic() - tick >= 3:
-                say(f'  identified {n}')
+                say(f'  Identified {n}')
                 tick = time.monotonic()
             if err:
                 report.append(row(f, 'dropped', f'unreadable: {err}'))
@@ -1292,24 +1292,24 @@ class Run:
         report_sorted = sorted(report, key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source'])))
         C.write_csv(csv_path, report_sorted, COLUMNS)
         kept = [r for r in report if r['Action'].startswith('kept')]
-        say('  kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}'.format(
+        say('  Kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}'.format(
             len(kept), sum(r['Action'] == 'kept (hack)' for r in kept), sum(r['Action'] == 'kept (translation)' for r in kept),
             sum(r['Action'] == 'dropped' for r in report), sum(1 for c in cands if c['Match']), len(cands)))
 
         if self.mode == 'copy' and not kept:
-            say(f'  nothing to copy: no games found in its sources, so {out_dir} was not created')
+            say(f'  Nothing to copy: no games found in its sources, so {out_dir} was not created')
             return
         if self.mode == 'copy':
             # zipped a few at a time (each zip is made on its own, so the files are the same as one at a time)
             for _ in C.pmap(lambda r: self.copy_kept(r, system), kept, C.workers(system['Kind'] == 'nds')):
                 pass
             shutil.copyfile(csv_path, os.path.join(out_dir, '_cleanup report.csv'))
-            say(f'  copied to {out_dir}')
+            say(f'  Copied to {out_dir}')
 
         if self.mode == 'plan' and a.delete_left_out and os.path.exists(os.path.join(out_dir, '_cleanup report.csv')):
             gone, swaps = left_out_now(out_dir, report)
             for old, new_row in gone:
-                say(f"  would delete {rel_out(old['Output'], out_dir)} ({new_row['Reason']})"
+                say(f"  Would delete {rel_out(old['Output'], out_dir)} ({new_row['Reason']})"
                     + (f"; and add {leaf(swaps[id(old)]['Output'])} in its place" if id(old) in swaps else ''))
             say(f'  --delete-left-out: {len(gone)} game(s) in {out_dir} would be deleted')
         if self.mode == 'add':
@@ -1377,7 +1377,7 @@ class Run:
             for f in [os.path.join(out_dir, rel), os.path.join(out_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')]:
                 if os.path.isfile(f):
                     os.remove(f)
-            say(f"  deleted {rel} ({new_row['Reason']})")
+            say(f"  Deleted {rel} ({new_row['Reason']})")
         new = [r for r in kept if ((r['Action'] != 'kept (hack)' and is_wanted(r)) or is_added(r) or is_acquired(r)) and not os.path.exists(r['Output'])]
         for s in swaps.values():
             if not os.path.exists(s['Output']) and not any(s is x for x in new):
@@ -1386,7 +1386,7 @@ class Run:
             self.copy_kept(r, system)
             return r
         for r in C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')):
-            say(f"  added {r['Output']}")
+            say(f"  Added {r['Output']}")
         already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
                       and not any(r is x for x in new))
         if already:
@@ -1395,12 +1395,12 @@ class Run:
             if is_added(r) and not any(r is x for x in new):
                 f = leaf(r['Source'])
                 if r['Action'].startswith('kept'):
-                    say(f"  already in the collection: {f} -> {leaf(r['Output'])}")
+                    say(f"  Already in the collection: {f} -> {leaf(r['Output'])}")
                 else:
-                    say(f"  not added: {f} ({r['Reason']})")
+                    say(f"  Not added: {f} ({r['Reason']})")
 
         if gone:
-            say(f'  deleted {len(gone)} game(s) the rules now leave out')
+            say(f'  Deleted {len(gone)} game(s) the rules now leave out')
         if new or gone:
             sources = {r['Source'] for r in new}
             deleted = {(old['Source'], old['Output']): now for old, now in gone}
@@ -1425,7 +1425,7 @@ class Run:
             p = parent_of(n)
             if not [r for r in found if (p and parent_of(r['NoIntro']) == p) or out_key(r) == k]:
                 not_found.append(n)
-        say(f'  added {len(new)}')
+        say(f'  Added {len(new)}')
         for n in not_found:
             pn = parent_of(n)
             why = next((r for r in report if pn and r['Action'] == 'dropped' and not r['Reason'].startswith('other version')

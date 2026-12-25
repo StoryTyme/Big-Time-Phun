@@ -11,7 +11,7 @@
   remote test NAME    connect, show the server's key fingerprint and, once you confirm it (or with --trust), remember
                       it: later connections stop if the server's key ever changes
   remote push NAME    send the collection's games the server doesn't have yet into their system folders; the ones it
-                      has are listed as "already got" and left as they are. A push never deletes or overwrites
+                      has are listed as "already on the server" and left as they are. A push never deletes or overwrites
                       anything there: removing games from the server is done on the server itself. --plan lists
                       what it would send. --mirror (run by hand, never saved or automatic): afterwards also delete
                       there the games the collection no longer has, in the systems pushed; it lists them and asks
@@ -189,7 +189,7 @@ def can_ask():
 # ------------------------------------------------------------------ an SSH key of your own
 KEY_NAME = 'romtools_ed25519'
 
-KEY_GUIDE = r"""An SSH key logs you in without a password, so pushes can run after every Run by themselves.
+KEY_GUIDE = r"""An SSH key logs you in without a password, so pushes can run after every run by themselves.
 
 1. Make a key on this computer (once): "Make a key for me" (romtools make-key) makes {key}
    and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
@@ -277,7 +277,7 @@ def send_key(r, key=None):
     if r.get('Key') or r.get('Agent'):
         raise SystemExit(f"{r['Name']} logs in with {login_kind(r)} already; send-key is for remotes that use a password.")
     say(f"Sending your key to {describe(r)}")
-    say(f'  key: {key} ({fingerprint(blob)})')
+    say(f'  Key: {key} ({fingerprint(blob)})')
     if not known_keys(r):
         raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")
     if not trust(r, accept=False):
@@ -295,7 +295,7 @@ def send_key(r, key=None):
     else:
         old = res.stdout
     if any(blob in l.split() for l in old.splitlines()):
-        say('  your key is already in .ssh/authorized_keys there.')
+        say('  Your key is already in .ssh/authorized_keys there.')
     else:
         def put(target, text):
             p = subprocess.run([rclone, 'rcat', target] + NO_CONFIG, env=env, input=text, capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -304,14 +304,14 @@ def send_key(r, key=None):
                 raise SystemExit(f"Could not write {target.split(':', 2)[-1]} there: {_last_error(p.stderr)}" + (f' {hint}' if hint else ''))
         if old.strip():
             put(':sftp:.ssh/authorized_keys.romtools-bak', old)
-            say('  kept the old file as .ssh/authorized_keys.romtools-bak')
+            say('  Kept the old file as .ssh/authorized_keys.romtools-bak')
         else:
             subprocess.run([rclone, 'mkdir', ':sftp:.ssh'] + NO_CONFIG, env=env, capture_output=True)
         put(ak, (old if not old or old.endswith('\n') else old + '\n') + line + '\n')
-        say(f'  added to .ssh/authorized_keys there: {line.split(" ", 2)[2]}')
+        say(f'  Added to .ssh/authorized_keys there: {line.split(" ", 2)[2]}')
     # now log in with the key
     keyed = dict(r, Key=key, Agent=False)
-    say('  logging in with the key...')
+    say('  Logging in with the key...')
     env2 = rclone_env(keyed, rclone)
     t = subprocess.run([rclone, 'lsf', remote_path(keyed), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env2, capture_output=True, text=True, errors='replace')
     text = (t.stderr or '').lower()
@@ -321,7 +321,7 @@ def send_key(r, key=None):
              "C:\\ProgramData\\ssh\\administrators_authorized_keys: see romtools remote make-key), or it needs a moment to see the change.")
         return 1
     save_remote(keyed)
-    say(f"  it works: {r['Name']} now logs in with your key (no password needed any more).")
+    say(f"  It works: {r['Name']} now logs in with your key (no password needed any more).")
     return 0
 
 
@@ -487,7 +487,7 @@ def trust(r, accept=None):
     known = known_keys(r)
     if known:
         if any(k in known for k in scanned):
-            say(f"  server key: {fingerprint(next(k for k in scanned if k in known)[1])} (as remembered)")
+            say(f"  Server key: {fingerprint(next(k for k in scanned if k in known)[1])} (as remembered)")
             return True
         warn(f"THE SERVER'S KEY HAS CHANGED for {r['Host']}. It may have been reinstalled, or someone may be in between. "
              f"Remembered: {', '.join(fingerprint(b) for _, b in known)}; now: {', '.join(fingerprint(b) for _, b in scanned)}. "
@@ -509,7 +509,7 @@ def trust(r, accept=None):
     with open(KNOWN_HOSTS, 'a', encoding='utf-8', newline='\n') as f:
         for t, b in scanned:
             f.write(f'{_host_token(r)} {t} {b}\n')
-    say('  trusted and remembered.')
+    say('  Trusted and remembered.')
     return True
 
 
@@ -620,11 +620,11 @@ def server_files(rclone, r, folder, env):
     return out
 
 
-SHOW_GOT = 20   # "already got" names shown per system (the count is always given)
+SHOW_GOT = 20   # "already on the server" names shown per system (the count is always given)
 
 
 def push(r, systems=None, plan=False, mirror=False):
-    """Sends the games the server doesn't have; the ones it has are reported as already got. Never overwrites; deletes
+    """Sends the games the server doesn't have; the ones it has are reported as already on the server. Never overwrites; deletes
     only with mirror, after the list is shown and confirmed."""
     rclone = need_rclone()
     root = C.CURATED_ROOT
@@ -635,7 +635,7 @@ def push(r, systems=None, plan=False, mirror=False):
         say(f"Nothing to push to {r['Name']}: none of those systems is built in {root}.")
         return 0
     say(f"Push to {describe(r)}")
-    say(f"  from {root}: {', '.join(s for s, _ in folders)}")
+    say(f"  From {root}: {', '.join(s for s, _ in folders)}")
     if not known_keys(r):
         raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")
     if not trust(r, accept=False):   # stops if the server's key has changed
@@ -653,12 +653,12 @@ def push(r, systems=None, plan=False, mirror=False):
         got = sorted(p for p in mine if p in have)
         totals[0] += len(new)
         totals[1] += len(got)
-        say(f"  {sysname}: {len(new)} new, {len(got)} already got")
+        say(f"  {sysname}: {len(new)} new, {len(got)} already on the server")
         for p in got[:SHOW_GOT]:
             differs = have[p] >= 0 and have[p] != mine[p]
-            say(f"    already got: {p}" + ('  (a different size there; left as it is)' if differs else ''))
+            say(f"    Already on the server: {p}" + ('  (a different size there; left as it is)' if differs else ''))
         if len(got) > SHOW_GOT:
-            say(f"    ... and {len(got) - SHOW_GOT} more already got")
+            say(f"    ... and {len(got) - SHOW_GOT} more already on the server")
         send += [name + '/' + p for p in new]
         extra += [name + '/' + p for p in sorted(have) if p not in mine]
     if send:
@@ -683,7 +683,7 @@ def push(r, systems=None, plan=False, mirror=False):
     if mirror and extra:
         say(f"  Mirror: {len(extra)} file(s) there that the collection no longer has:")
         for p in extra:
-            say(f'    {"would delete" if plan else "to delete"}: {p}')
+            say(f'    {"Would delete" if plan else "To delete"}: {p}')
         if not plan:
             ok = False
             if not mirror_pw_set():
@@ -712,10 +712,10 @@ def push(r, systems=None, plan=False, mirror=False):
                 if code:
                     warn(f"Mirror on {r['Name']}: deleting failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
                     return 1
-                say(f'  deleted {len(extra)} file(s) there.')
+                say(f'  Deleted {len(extra)} file(s) there.')
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
-    say(f"Push to {r['Name']} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already got"
+    say(f"Push to {r['Name']} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server"
         + (' (plan only: nothing was sent).' if plan else '.'))
     return 1 if refused else 0
 
@@ -730,13 +730,13 @@ def test(r, accept=None):
     if res.returncode:
         text = (res.stderr or '').lower()
         if 'directory not found' in text or 'file does not exist' in text:
-            say(f"  logged in; {r.get('Path') or '.'} does not exist yet there: the first push makes it.")
+            say(f"  Logged in; {r.get('Path') or '.'} does not exist yet there: the first push makes it.")
             return 0
         hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
         warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
         return 1
     dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]
-    say(f"  logged in; {r.get('Path') or '.'} holds {len(dirs)} folder(s)" + (f": {', '.join(dirs[:12])}" + (' ...' if len(dirs) > 12 else '') if dirs else '') + '.')
+    say(f"  Logged in; {r.get('Path') or '.'} holds {len(dirs)} folder(s)" + (f": {', '.join(dirs[:12])}" + (' ...' if len(dirs) > 12 else '') if dirs else '') + '.')
     return 0
 
 

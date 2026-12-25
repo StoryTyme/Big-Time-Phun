@@ -425,7 +425,7 @@ function Restore-SeedRatings ([string]$TPath) {
     Copy-Item -LiteralPath $src -Destination $TPath
     $when = (Get-SeedInfo)[$rel]
     if ($when) { (Get-Item -LiteralPath $TPath).LastWriteTimeUtc = $when }
-    Write-Host "  using the LaunchBox ratings shipped with the tools (packed $((Get-Item -LiteralPath $TPath).LastWriteTime.ToString('yyyy-MM-dd'))); newer ones are downloaded when they are out of date and the internet works."
+    Write-Host "  Using the LaunchBox ratings shipped with the tools (packed $((Get-Item -LiteralPath $TPath).LastWriteTime.ToString('yyyy-MM-dd'))); newer ones are downloaded when they are out of date and the internet works."
 }
 
 # @{ Platforms = @{ platform = list of @(name, rating, votes, others[], kind, genres[]) }; Mame = ordered @{ set = name } }
@@ -440,7 +440,7 @@ function Get-LaunchBox {
     $fresh = (Test-Path -LiteralPath $tpath) -and -not $zipNewer -and -not (Test-RatingStale $tpath)
     if (-not $fresh) {
         if (Test-RatingStale $zpath) {
-            Write-Host '  downloading the LaunchBox Games Database (about 110 MB)...'
+            Write-Host '  Downloading the LaunchBox Games Database (about 110 MB)...'
             try {
                 $wc = New-Object Net.WebClient; $wc.Headers['User-Agent'] = 'rom-tools/1.0 (top-games)'
                 $wc.DownloadFile('https://gamesdb.launchbox-app.com/Metadata.zip', "$zpath.part")
@@ -452,7 +452,7 @@ function Get-LaunchBox {
             }
         }
         if ((Test-Path -LiteralPath $zpath) -and (-not (Test-Path -LiteralPath $tpath) -or (& $mtime $tpath) -lt (& $mtime $zpath).AddSeconds(-1))) {
-            Write-Host '  reading the LaunchBox ratings (a minute or so, once per download)...'
+            Write-Host '  Reading the LaunchBox ratings (a minute or so, once per download)...'
             $want = [string[]]@($Sources.Values | ForEach-Object { $_[0] } | ForEach-Object { $_ })
             [void][TopGamesLaunchBox2]::Write($zpath, $tpath, $want)
             (Get-Item -LiteralPath $tpath).LastWriteTimeUtc = (& $mtime $zpath)   # as old as the download it was read from
@@ -948,11 +948,11 @@ function Get-Catver {
     $dir = Join-Path $DatDir 'arcade'; $null = [IO.Directory]::CreateDirectory($dir)
     $path = Join-Path $dir 'catver.ini'
     if (Test-RatingStale $path) {
-        Write-Host '  downloading the arcade genres (catver.ini)' -ForegroundColor Gray
+        Write-Host '  Downloading the arcade genres (catver.ini)' -ForegroundColor Gray
         try { Invoke-WebRequest -UseBasicParsing $CatverUrl -OutFile "$path.part"; Move-Item -LiteralPath "$path.part" -Destination $path -Force }
         catch {
             if (Test-Path -LiteralPath "$path.part") { Remove-Item -LiteralPath "$path.part" }
-            Write-Warning "  could not download the arcade genres (catver.ini): $($_.Exception.Message)$(if (Test-Path -LiteralPath $path) { ' (using the copy from before)' })"
+            Write-Warning "  Could not download the arcade genres (catver.ini): $($_.Exception.Message)$(if (Test-Path -LiteralPath $path) { ' (using the copy from before)' })"
         }
     }
     $out = @{}
@@ -1250,7 +1250,7 @@ if (Test-Path -LiteralPath $markerPath) {
         elseif (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; $n++ }
     }
     Remove-Item -LiteralPath $markerPath -Force
-    Write-Host "  cleared the last top-games build ($n folders and files)"
+    Write-Host "  Cleared the last top-games build ($n folders and files)"
 }
 $null = [IO.Directory]::CreateDirectory($T)
 $written = @($selected | ForEach-Object { Get-FolderName $_ }) + @('_reports')

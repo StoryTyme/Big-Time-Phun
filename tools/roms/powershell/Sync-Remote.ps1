@@ -25,7 +25,7 @@
                   stop if the server's key ever changes
       Push NAME   send the collection's games the server doesn't have yet
                   into their system folders; the ones it has are listed as
-                  "already got" and left as they are. A push never deletes or
+                  "already on the server" and left as they are. A push never deletes or
                   overwrites anything there: removing games from the server is
                   done on the server itself. -Plan lists what it would send.
                   -Mirror (run by hand, never saved or automatic): afterwards
@@ -257,7 +257,7 @@ function Test-CanAsk { -not $env:ROM_NO_PROMPT -and [Environment]::UserInteracti
 # ------------------------------------------------------------------ an SSH key of your own
 $KeyFile = Join-Path (Join-Path $HOME '.ssh') 'romtools_ed25519'
 $KeyGuide = @'
-An SSH key logs you in without a password, so pushes can run after every Run by themselves.
+An SSH key logs you in without a password, so pushes can run after every run by themselves.
 
 1. Make a key on this computer (once): "Make a key for me" (Sync-Remote.ps1 MakeKey) makes {key}
    and {key}.pub. Or make one yourself: ssh-keygen -t ed25519
@@ -309,7 +309,7 @@ function Send-SshKey ($R, [string]$KeyPath) {
     $label = "romtools: $($R.Name) from $(if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { 'this computer' }), $((Get-Date).ToString('yyyy-MM-dd'))" -replace '[\r\n]', ' '
     $line = "$($parts[0]) $($parts[1]) $label"
     Write-Host "Sending your key to $(Get-RemoteText $R)"
-    Write-Host "  key: $key ($(Get-Fingerprint $parts[1]))"
+    Write-Host "  Key: $key ($(Get-Fingerprint $parts[1]))"
     if (-not @(Get-KnownKeys $R).Count) { Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1 }
     if (-not (Confirm-ServerKey $R $false)) { return 1 }
     try {
@@ -325,20 +325,20 @@ function Send-SshKey ($R, [string]$KeyPath) {
         } else { $old = ($res[1] -join "`n"); if ($old) { $old += "`n" } }
         $present = $false
         foreach ($l in ($old -split "`n")) { if (@($l.Trim() -split '\s+') -contains $parts[1]) { $present = $true } }
-        if ($present) { Write-Host '  your key is already in .ssh/authorized_keys there.' }
+        if ($present) { Write-Host '  Your key is already in .ssh/authorized_keys there.' }
         else {
             if ($old.Trim()) {
                 $w = Invoke-Capture $rclone @('rcat', ':sftp:.ssh/authorized_keys.romtools-bak', $NoConfig) $old
                 if ($w[0]) { Write-Warning "Could not keep a copy of .ssh/authorized_keys there: $(Get-LastError $w[2])"; return 1 }
-                Write-Host '  kept the old file as .ssh/authorized_keys.romtools-bak'
+                Write-Host '  Kept the old file as .ssh/authorized_keys.romtools-bak'
             } else { $null = Invoke-Capture $rclone @('mkdir', ':sftp:.ssh', $NoConfig) }
             $w = Invoke-Capture $rclone @('rcat', ':sftp:.ssh/authorized_keys', $NoConfig) ($old + $line + "`n")
             if ($w[0]) { $hint = Get-Hint (($w[2] -join "`n").ToLower()); Write-Warning "Could not write .ssh/authorized_keys there: $(Get-LastError $w[2])$(if ($hint) { ' ' + $hint })"; return 1 }
-            Write-Host "  added to .ssh/authorized_keys there: $label"
+            Write-Host "  Added to .ssh/authorized_keys there: $label"
         }
     } finally { Clear-RcloneEnv }
     $keyed = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = $key; Agent = $false; Path = $R.Path; AutoPush = $R.AutoPush; Systems = @($R.Systems) }
-    Write-Host '  logging in with the key...'
+    Write-Host '  Logging in with the key...'
     try {
         Set-RcloneEnv $keyed $rclone
         $t = Invoke-Capture $rclone @('lsf', (Get-RemotePath $keyed), '--max-depth', '1', '--dirs-only', $NoConfig)
@@ -349,7 +349,7 @@ function Send-SshKey ($R, [string]$KeyPath) {
         return 1
     }
     Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $R.Name }) + @($keyed))
-    Write-Host "  it works: $($R.Name) now logs in with your key (no password needed any more)."
+    Write-Host "  It works: $($R.Name) now logs in with your key (no password needed any more)."
     0
 }
 
@@ -491,7 +491,7 @@ function Confirm-ServerKey ($R, $Accept) {
     $scanned = @(Get-ServerKeys $R)
     $known = @(Get-KnownKeys $R)
     if ($known.Count) {
-        foreach ($k in $scanned) { if (Test-SameKey $k $known) { Write-Host "  server key: $(Get-Fingerprint $k[1]) (as remembered)"; return $true } }
+        foreach ($k in $scanned) { if (Test-SameKey $k $known) { Write-Host "  Server key: $(Get-Fingerprint $k[1]) (as remembered)"; return $true } }
         Write-Warning ("THE SERVER'S KEY HAS CHANGED for $($R.Host). It may have been reinstalled, or someone may be in between. " +
             "Remembered: $((@($known | ForEach-Object { Get-Fingerprint $_[1] })) -join ', '); now: $((@($scanned | ForEach-Object { Get-Fingerprint $_[1] })) -join ', '). " +
             "Nothing was sent. If you know why it changed, remove its line from $KnownHosts and test again.")
@@ -505,7 +505,7 @@ function Confirm-ServerKey ($R, $Accept) {
     $null = [IO.Directory]::CreateDirectory($UserDir)
     $lines = (@($scanned | ForEach-Object { "$(Get-HostToken $R) $($_[0]) $($_[1])" }) -join "`n") + "`n"
     [IO.File]::AppendAllText($KnownHosts, $lines, $Utf8)
-    Write-Host '  trusted and remembered.'
+    Write-Host '  Trusted and remembered.'
     $true
 }
 
@@ -605,9 +605,9 @@ function Get-ServerFiles ([string]$Rclone, $R, [string]$Folder) {
     $have
 }
 
-$ShowGot = 20   # "already got" names shown per system (the count is always given)
+$ShowGot = 20   # "already on the server" names shown per system (the count is always given)
 
-# Sends the games the server doesn't have; the ones it has are reported as already got. Never deletes or overwrites.
+# Sends the games the server doesn't have; the ones it has are reported as already on the server. Never deletes or overwrites.
 function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) {
     $rclone = Assert-Rclone
     if (-not $CuratedRoot -or -not (Test-Path -LiteralPath $CuratedRoot -PathType Container)) {
@@ -617,7 +617,7 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
     $folders = @(Get-SystemFolders $use)
     if (-not $folders.Count) { Write-Host "Nothing to push to $($R.Name): none of those systems is built in $CuratedRoot."; return 0 }
     Write-Host "Push to $(Get-RemoteText $R)"
-    Write-Host "  from $($CuratedRoot): $((@($folders | ForEach-Object { $_[0] })) -join ', ')"
+    Write-Host "  From $($CuratedRoot): $((@($folders | ForEach-Object { $_[0] })) -join ', ')"
     if (-not @(Get-KnownKeys $R).Count) {
         Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1
     }
@@ -635,12 +635,12 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
             $new = @($mine.Keys | Where-Object { -not $have.ContainsKey($_) } | Sort-Object)
             $got = @($mine.Keys | Where-Object { $have.ContainsKey($_) } | Sort-Object)
             $newCount += $new.Count; $gotCount += $got.Count
-            Write-Host "  $($f[0]): $($new.Count) new, $($got.Count) already got"
+            Write-Host "  $($f[0]): $($new.Count) new, $($got.Count) already on the server"
             foreach ($p in @($got | Select-Object -First $ShowGot)) {
                 $differs = $have[$p] -ge 0 -and $have[$p] -ne $mine[$p]
-                Write-Host "    already got: $p$(if ($differs) { '  (a different size there; left as it is)' })"
+                Write-Host "    Already on the server: $p$(if ($differs) { '  (a different size there; left as it is)' })"
             }
-            if ($got.Count -gt $ShowGot) { Write-Host "    ... and $($got.Count - $ShowGot) more already got" }
+            if ($got.Count -gt $ShowGot) { Write-Host "    ... and $($got.Count - $ShowGot) more already on the server" }
             foreach ($p in $new) { $send.Add("$name/$p") }
             foreach ($p in @($have.Keys | Sort-Object)) { if (-not $mine.ContainsKey($p)) { $extra.Add("$name/$p") } }
         }
@@ -659,7 +659,7 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
         if ($failed.Count) { Write-Warning "Push to $($R.Name): could not check $($failed -join ', '); nothing was sent for them."; return 1 }
         if ($DoMirror -and $extra.Count) {
             Write-Host "  Mirror: $($extra.Count) file(s) there that the collection no longer has:"
-            foreach ($p in $extra) { Write-Host "    $(if ($PlanOnly) { 'would delete' } else { 'to delete' }): $p" }
+            foreach ($p in $extra) { Write-Host "    $(if ($PlanOnly) { 'Would delete' } else { 'To delete' }): $p" }
             if (-not $PlanOnly) {
                 $ok = $false
                 if (-not (Get-MirrorPwRecord)) {
@@ -677,12 +677,12 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
                     try { $res = Invoke-Rclone $rclone @('delete', (Get-RemotePath $R), '--files-from-raw', $list, '--no-traverse', '--log-level', 'INFO') }
                     finally { Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue }
                     if ($res[0]) { Write-Warning "Mirror on $($R.Name): deleting failed (rclone exit code $($res[0])).$(if ($res[1]) { ' ' + $res[1] })"; return 1 }
-                    Write-Host "  deleted $($extra.Count) file(s) there."
+                    Write-Host "  Deleted $($extra.Count) file(s) there."
                 }
             }
         } elseif ($DoMirror) { Write-Host '  Mirror: the server has nothing the collection lacks.' }
     } finally { Clear-RcloneEnv }
-    Write-Host "Push to $($R.Name) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already got$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
+    Write-Host "Push to $($R.Name) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
     if ($refused) { 1 } else { 0 }
 }
 
@@ -698,14 +698,14 @@ function Test-Remote ($R, $Accept) {
     $code = $res[0]; $out = $res[1]; $err = $res[2]
     if ($code) {
         $text = ($err -join "`n").ToLower()
-        if ($text -match 'directory not found|file does not exist') { Write-Host "  logged in; $where does not exist yet there: the first push makes it."; return 0 }
+        if ($text -match 'directory not found|file does not exist') { Write-Host "  Logged in; $where does not exist yet there: the first push makes it."; return 0 }
         $hint = Get-Hint $text
         Write-Warning "Could not log in or list $($where): $(if ($err) { $err[-1] })$(if ($hint) { ' ' + $hint })"
         return 1
     }
     $dirs = @($out | Where-Object { "$_".Trim() } | ForEach-Object { "$_".TrimEnd('/') })
     $list = if ($dirs.Count) { ': ' + (@($dirs | Select-Object -First 12) -join ', ') + $(if ($dirs.Count -gt 12) { ' ...' }) } else { '' }
-    Write-Host "  logged in; $where holds $($dirs.Count) folder(s)$list."
+    Write-Host "  Logged in; $where holds $($dirs.Count) folder(s)$list."
     0
 }
 

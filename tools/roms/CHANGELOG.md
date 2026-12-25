@@ -12,7 +12,7 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Your own servers (SFTP)**: `remote` / `Sync-Remote.ps1`, and **Your servers (SFTP)...** on the
   Steps tab. Pushes the collection to your own server, NAS or handheld with rclone (Windows, macOS,
   Linux; **Get rclone** downloads it and checks its checksum). A push sends only the games the server
-  doesn't have and lists the rest as "already got"; it never deletes or overwrites anything there.
+  doesn't have and lists the rest as "already on the server"; it never deletes or overwrites anything there.
   **Mirror** also deletes there what the collection no longer has: never saved, never automatic, and
   only after you give the mirror password you set (only a salted hash is kept). That password guards
   against deleting by accident from this computer; it doesn't protect the server. Log in with an SSH key
@@ -28,6 +28,7 @@ changes that need you to redo something (renamed options, files in a new format)
   to a password remote's `~/.ssh/authorized_keys` (labelled with the remote's name, this computer and
   the date; the old file is kept), then switches the remote to the key once logging in with it works.
 - Logs mask any setting whose name holds PASSWORD.
+- Messages, buttons and labels follow one style in both versions: the first word starts with a capital.
 
 - Your own files now live in your user profile instead of the tools folder, so a newer version unzipped
   into a new folder still has them: the window's settings, your sources file, exceptions, extra

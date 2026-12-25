@@ -87,7 +87,7 @@ def system(sys_, a, add_args, today):
     say(f"\n=== {sys_['Name']}")
     report = os.path.join(folder, '_cleanup report.csv')
     if not os.path.exists(report):
-        say(f"  not built yet: run romtools {sys_.get('Tool', 'clean-roms')} --mode copy --only {sys_['Name']} first")
+        say(f"  Not built yet: run romtools {sys_.get('Tool', 'clean-roms')} --mode copy --only {sys_['Name']} first")
         return
     list_path = os.path.join(folder, '_missing games.csv')
 
@@ -204,7 +204,7 @@ def system(sys_, a, add_args, today):
     for r in missing:
         counts[r['Type']] = counts.get(r['Type'], 0) + 1
     for t, n in counts.items():
-        say(f'  missing {t:<11} {n}')
+        say(f'  Missing {t:<11} {n}')
     in_sets = sum(1 for r in missing if r[WHERE] == C.WHERE_SETS)
     if in_sets:
         say(f"  {in_sets} of them are in your sets: tick them (or mark X) to add them")
@@ -213,8 +213,8 @@ def system(sys_, a, add_args, today):
         for r in skipped:
             label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'bootleg multicarts' if r['Reason'].startswith('unlicensed multicart') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by genre'
             by[label] = by.get(label, 0) + 1
-        say('  skipped ' + ', '.join(f'{n} {k}' for k, n in by.items()))
-    say(f'  have {len(have)} games; list saved to {list_path}')
+        say('  Skipped ' + ', '.join(f'{n} {k}' for k, n in by.items()))
+    say(f'  Have {len(have)} games; list saved to {list_path}')
 
     # one line per run, to see how far you've come and pick up where you left off
     hist_path = os.path.join(folder, '_missing games history.csv')
@@ -229,18 +229,18 @@ def system(sys_, a, add_args, today):
         gained = len(have) - int(first['Have'])
         total = len(C.read_csv(acq_log)) if os.path.exists(acq_log) else 0
         sign = f'+{gained}' if gained > 0 else str(gained)
-        say(f"  progress: {sign} games since your first list on {first['Date'][:10]} ({first['Have']} then, {len(have)} now); "
+        say(f"  Progress: {sign} games since your first list on {first['Date'][:10]} ({first['Have']} then, {len(have)} now); "
             f'{total} acquired in all, {len(got_now)} this run')
         for g in got_now[:5]:
-            say(f"    got {g['Game']}")
+            say(f"    Got {g['Game']}")
         if len(got_now) > 5:
             say(f'    ... and {len(got_now) - 5} more (see _acquired games.csv)')
     else:
-        say('  progress is tracked from today: each run is added to _missing games history.csv')
+        say('  Progress is tracked from today: each run is added to _missing games history.csv')
     if still:
         dates = sorted(r[MARKED_COLUMN] for r in still if r[MARKED_COLUMN])
         if dates:
-            say(f'  still to find: {len(still)} marked X, the oldest since {dates[0]}')
+            say(f'  Still to find: {len(still)} marked X, the oldest since {dates[0]}')
 
 
 def add_parser(sub):

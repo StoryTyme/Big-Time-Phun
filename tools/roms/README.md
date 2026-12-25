@@ -45,7 +45,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
 | `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
-| `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already got", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Can run after every update. See [Your own servers (SFTP)](#your-own-servers-sftp). |
+| `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already on the server", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Can run after every update. See [Your own servers (SFTP)](#your-own-servers-sftp). |
 | `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
 | `Update-DatSeed.ps1` | `dat-seed` | Refreshes the copy of the game databases (and top-games' LaunchBox ratings) shipped with the tools (`dat-seed`), used when there is no internet. `-InstallHook` makes every `git push` check it first. For whoever publishes updates. |
 | `RomDats.ps1` | `common.py` | Shared helper: the game databases, the category rules and the exceptions. Not run on its own. |
@@ -1050,7 +1050,7 @@ optionally which systems), press **Test**, then **Push now**.
 **How a push works.** It asks the server what it already has, system by
 system. Games it doesn't have are sent into their system folders, already
 cleaned up and named by your rules (they come from your collection). Games it
-has are listed as **already got** and left as they are, even if the copy there
+has are listed as **already on the server** and left as they are, even if the copy there
 differs (it says so). **A push never deletes or overwrites anything on the
 server**: removing games there is something you do on the server yourself.
 `--plan` / `-Plan` (**Plan push**) shows what would be sent.
@@ -1072,7 +1072,7 @@ program. To prevent that, limit what the account may do on the server itself.
 
 **Logging in.**
 
-- **An SSH key (recommended)**: pushes can then run after every Run without
+- **An SSH key (recommended)**: pushes can then run after every run without
   asking. See [Making a key](#making-a-key) below.
 - **ssh-agent**: the keys your agent holds.
 - **A password**: asked once while the window is open, or at each command-line
@@ -1124,7 +1124,7 @@ Compare it with the server's own (on the server:
 every connection checks it, and stops with a warning, sending nothing, if it
 ever changes.
 
-**After every run.** Tick **Push after every Run (auto-push)** on a remote,
+**After every run.** Tick **Push after every run (auto-push)** on a remote,
 or run updates with `--push NAME` / `-Push NAME`. At the end of a run, the
 systems it worked on are pushed (step 7). `--no-push` / `-NoPush` skips it for
 one run. Handhelds often have no checksum tools, so sizes and dates decide what

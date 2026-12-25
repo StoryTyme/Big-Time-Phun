@@ -524,7 +524,7 @@ function Remove-LeftOutDiscs ([string]$Out, $Report, [string]$FolderReport) {
                 if ([IO.File]::Exists($p)) { Remove-Item -LiteralPath $p -Force }
             }
         }
-        Write-Host "  $(if ($Mode -eq 'Add') { 'deleted' } else { 'would delete' }) $rel ($($g.Now.Reason))"
+        Write-Host "  $(if ($Mode -eq 'Add') { 'Deleted' } else { 'Would delete' }) $rel ($($g.Now.Reason))"
     }
     Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) disc(s) $(if ($Mode -eq 'Add') { 'deleted' } else { 'would be deleted' })"
     if ($Mode -eq 'Add' -and $lo.Gone.Count) {
@@ -579,7 +579,7 @@ function Get-Units ([string[]]$Roots, [switch]$Quiet) {
     $emus = @{}
     foreach ($f in $files) { if ($f.Extension -match '^\.(exe|dll)$') { $emus[$f.DirectoryName.ToLowerInvariant()] = $f.DirectoryName } }
     if ($emus.Count) {
-        if (-not $Quiet) { foreach ($k in ([string[]]@($emus.Keys) | Sort-Object -CaseSensitive)) { Write-Host "  skipped $($emus[$k]): an emulator (its BIOS, saves and states are not games)" } }
+        if (-not $Quiet) { foreach ($k in ([string[]]@($emus.Keys) | Sort-Object -CaseSensitive)) { Write-Host "  Skipped $($emus[$k]): an emulator (its BIOS, saves and states are not games)" } }
         $files = @($files | Where-Object { $p = $_.FullName.ToLowerInvariant(); -not @($emus.Keys | Where-Object { $p.StartsWith($_ + '\') }).Count })
     }
     $have = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
@@ -609,7 +609,7 @@ function Get-Units ([string[]]$Roots, [switch]$Quiet) {
             '^\.(zip|7z|rar)$' { if ($f.Name -match '\.part0*(\d+)\.rar$' -and [int]$Matches[1] -ne 1) { break }; [pscustomobject]@{ Kind = 'archive'; Path = $f.FullName; Files = @($f.FullName) } }
             '^\.(chd|cso)$'    { [pscustomobject]@{ Kind = 'chd'; Path = $f.FullName; Files = @($f.FullName) } }
             '^\.(iso|bin|img)$' {
-                if ($f.Length -lt $MinDisc) { if (-not $Quiet) { Write-Host "  skipped $($f.FullName): too small for a disc (a BIOS or save file)" }; break }
+                if ($f.Length -lt $MinDisc) { if (-not $Quiet) { Write-Host "  Skipped $($f.FullName): too small for a disc (a BIOS or save file)" }; break }
                 [pscustomobject]@{ Kind = 'single'; Path = $f.FullName; Files = @($f.FullName) }
             }
         }
@@ -776,7 +776,7 @@ function Invoke-System ($System) {
     $report = New-Object System.Collections.Generic.List[object]
     $i = 0
     foreach ($u in $units) {
-        $i++; if ($i % 25 -eq 0) { Write-Host "  identifying $i of $($units.Count)..." }
+        $i++; if ($i % 25 -eq 0) { Write-Host "  Identifying $i of $($units.Count)..." }
         if ($u.Kind -eq 'archive') {
             $members = @(Get-ArchiveList $u.Path)
             if ($LASTEXITCODE -eq 0 -and -not @($members | Where-Object { $_.Name -match $DiscMember }).Count) {
@@ -870,7 +870,7 @@ function Invoke-System ($System) {
             Source = $c.Unit.Path; Output = $c.Output; NoIntro = $(if ($e) { $e.Name } else { '' }); Region = $(if ($e) { $e.Regions -join ', ' } else { '' }); Entry = '' })
     }
     $games = @($kept | Group-Object Game)
-    Write-Host ("  kept {0} games ({1} discs), dropped {2}; identified by checksum {3}, by name {4}, unknown {5}" -f $games.Count, $kept.Count,
+    Write-Host ("  Kept {0} games ({1} discs), dropped {2}; identified by checksum {3}, by name {4}, unknown {5}" -f $games.Count, $kept.Count,
         @($report | Where-Object Action -eq 'dropped').Count, @($cands | Where-Object How -eq 'checksum').Count, @($cands | Where-Object How -eq 'name').Count, @($cands | Where-Object How -eq 'unknown').Count)
 
     $null = [IO.Directory]::CreateDirectory($ReportDir)
@@ -878,9 +878,9 @@ function Invoke-System ($System) {
     $rows | Export-Csv -LiteralPath (Join-Path $ReportDir "$($System.Name).csv") -NoTypeInformation -Encoding UTF8
     $folderReport = Join-Path $out '_cleanup report.csv'
     if ($DeleteLeftOut -and $Mode -in 'Plan', 'Add' -and (Test-Path -LiteralPath $folderReport)) { Remove-LeftOutDiscs $out $report $folderReport }
-    if ($Mode -eq 'Plan') { Write-Host "  plan: $(Join-Path $ReportDir "$($System.Name).csv")"; return }
+    if ($Mode -eq 'Plan') { Write-Host "  Plan: $(Join-Path $ReportDir "$($System.Name).csv")"; return }
 
-    if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  nothing to copy: no games found in its sources, so $out was not created" -ForegroundColor Yellow; return }
+    if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  Nothing to copy: no games found in its sources, so $out was not created" -ForegroundColor Yellow; return }
     $null = [IO.Directory]::CreateDirectory($out)
     $todo = @($games | Where-Object { @($_.Group | Where-Object { -not (Test-Path -LiteralPath $_.Output) }).Count })
     if ($Mode -eq 'Add' -and (Test-Path -LiteralPath $folderReport)) {
@@ -898,7 +898,7 @@ function Invoke-System ($System) {
         })
         $rows = @($rows | Where-Object { $_.Action -ne 'dropped' -or $_.Reason -ne 'you have another version of this game' })
     }
-    if ($Mode -eq 'Add') { Write-Host "  adding $($todo.Count) not in the folder yet" }
+    if ($Mode -eq 'Add') { Write-Host "  Adding $($todo.Count) not in the folder yet" }
     $n = 0
     foreach ($g in $todo) {
         $n++; Write-Host "  [$n/$($todo.Count)] $($g.Name)"
