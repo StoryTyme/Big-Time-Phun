@@ -1170,25 +1170,38 @@ Another computer of yours can be the server: no NAS and no SSH server to set
 up. It hosts its collection, and your other devices read it and send it new
 games. For your own copies and your own devices only.
 
-In the window: **Steps** tab, **Host my collection...**. Set a home password or
-add a device with its key, then press **Start hosting**. The box shows the
-address, the key fingerprint, who connected and what arrived. Hosting is off
+In the window: **Steps** tab, **Host my collection...**, **Start hosting**. Then
+pair your devices, or set a home password. The box shows the address, the key fingerprint, who connected and what arrived. Hosting is off
 until you start it, goes on when you close the box, and stops when the main
 window closes. It needs rclone (**Get rclone** under **Your servers (SFTP)...**).
 If Windows asks whether rclone may use the network, allow private networks.
 
 **What devices can do.** They read the collection; they can't add to it, change
-it or overwrite it, and can't delete from it without the delete password. What they send goes to an arrivals folder of
-their own next to the collection (`Curated ROMs arrivals\Laptop`) and waits there.
+it or overwrite it, and can't delete from it without the delete password. What they
+send goes to an arrivals folder of their own next to the collection
+(`Curated ROMs arrivals\Laptop`) and waits there.
 
 **Who can log in.**
 
-- **A device with a key**: **Add device...** takes the device's public key (on the
-  device: **Your servers (SFTP)...**, **Key help...**, **Copy public key**). It works
-  from anywhere. **Revoke** takes it away and cuts its open connection.
+- **A device with a key**, from anywhere. **Pair a device...** lets one in (below), or
+  **Add device...** takes its public key by hand (on the device: **Your servers
+  (SFTP)...**, **Key help...**, **Copy public key**). **Revoke** takes it away and cuts
+  its open connection.
 - **The home password**: any of your devices, on your own network only. Only a
   salted hash of it is kept, and ten wrong tries from an address block it for ten
   minutes. **Remove password** turns it off.
+
+**Pairing a device.** No password and no copying of keys:
+
+1. On the host: **Pair a device...** shows a code. It works once, for ten minutes.
+2. On the device: **Your servers (SFTP)...**, **Add...** the host's address, tick **It is a
+   ROM tools host**, save it, then press **Pair...** Compare the host's fingerprint with
+   the one it shows, and type the code.
+3. The host shows the device's name, its address, whether that is your own network, and
+   its key fingerprint. If the device shows the same one, press **Let it in**.
+
+Only the device's public key is sent, and the code alone lets nobody in: you do, on
+the host. Ten wrong codes end the pairing. Closing the box does too.
 
 **Deleting.** Off until you set a **delete password** on the host. A device that
 mirrors (**Mirror...**, or `push --mirror`) is then asked for it, wherever that device
@@ -1201,27 +1214,31 @@ in its sets.
 
 **On the other device.** Under **Your servers (SFTP)...**, add a remote with the
 host's address and tick **It is a ROM tools host** (the port becomes 2022; no user
-or folder is needed). Press **Test**, and compare the fingerprint with the one the
-host shows. Then **Push now** sends what the host doesn't have.
+or folder is needed). Press **Pair...**, or **Test** to use the home password, and
+compare the fingerprint with the one the host shows. Then **Push now** sends what the host doesn't have.
 
 **From outside your home**, your router has to forward the port to the host. Only
 devices with a key get in that way.
 
 ```powershell
-.\Host-Collection.ps1 Password
+.\Host-Collection.ps1 Start                # until Ctrl+C
+.\Host-Collection.ps1 Pair                 # in a second window, while it hosts
+.\Host-Collection.ps1 Password             # or a home password
 .\Host-Collection.ps1 DeletePassword       # only if devices may delete
 .\Host-Collection.ps1 AddKey Laptop -Key D:\laptop.pub
-.\Host-Collection.ps1 Start                # until Ctrl+C
 .\Host-Collection.ps1 Revoke Laptop
-.\Sync-Remote.ps1 Add pc -HostName 192.168.1.20 -ToolsHost -Password   # on the other device
+.\Sync-Remote.ps1 Add pc -HostName 192.168.1.20 -ToolsHost             # on the other device
+.\Sync-Remote.ps1 Pair pc
 ```
 ```sh
+py romtools.py host start
+py romtools.py host pair
 py romtools.py host password
 py romtools.py host delete-password
 py romtools.py host add-key Laptop laptop.pub
-py romtools.py host start
 py romtools.py host revoke Laptop
-py romtools.py remote add pc --host 192.168.1.20 --tools-host --password
+py romtools.py remote add pc --host 192.168.1.20 --tools-host
+py romtools.py remote pair pc
 ```
 
 ## Adding ROM hacks

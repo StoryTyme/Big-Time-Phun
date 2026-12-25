@@ -18,6 +18,11 @@
                   one, deletes are off. -Remove: turn it off again
       AddKey NAME -Key KEY   let a device in with its SSH key, from anywhere:
                   KEY is its public key line, or its .pub file
+      Pair        let a new device in without copying its key by hand, while
+                  hosting is on: shows a one-time code for ten minutes; type
+                  it on the device (Sync-Remote.ps1 Pair NAME). You then see
+                  its name, address and key fingerprint, and approve it or
+                  not (elsewhere: Approve [NAME], Deny)
       List        the devices with a key, and whether a home password is set
       Revoke NAME take a device's key away; a running host closes its
                   connections at once
@@ -32,10 +37,11 @@
     For your own copies and your own devices only.
 
 .PARAMETER Action
-    Start, Password, DeletePassword, AddKey, List or Revoke.
+    Start, Password, DeletePassword, AddKey, Pair, Approve, Deny, List or
+    Revoke.
 
 .PARAMETER Name
-    The device (for AddKey and Revoke).
+    The device (for AddKey and Revoke; Approve: another name than its own).
 
 .PARAMETER Key
     AddKey: its public key line in quotes, or its .pub file.
@@ -65,7 +71,7 @@
     Host the collection until you press Ctrl+C.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'AddKey', 'List', 'Revoke')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'AddKey', 'Pair', 'Approve', 'Deny', 'List', 'Revoke')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [Parameter(Position = 2)][string]$Key,
     [int]$Port = 0, [string]$Target, [switch]$Remove, [switch]$StdinGuard
@@ -73,6 +79,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 . "$PSScriptRoot\RemoteTools.ps1"
+. "$PSScriptRoot\HostLogin.ps1" -Define   # what counts as your own network
 
 $HostDir = Join-Path $UserDir 'host'
 $HostSettings = Join-Path $HostDir 'settings.json'
@@ -81,6 +88,10 @@ $ServerKey = Join-Path $HostDir 'server_ed25519'
 $LoginsFile = Join-Path $HostDir 'logins.txt'
 $DefaultPort = 2022
 $RequestsDir = Join-Path $HostDir 'requests'   # what devices ask to delete, a folder each
+$PairFile = Join-Path $HostDir 'pairing.json'          # the one-time code (salted hash) and until when it works
+$PairAsk = Join-Path $HostDir 'pairing-request.json'   # the device waiting for a yes or no
+$PairBox = Join-Path $HostDir 'pairing'                # what new devices leave, a folder per address
+$PairMinutes = 10
 $PwNames = @{ HomePassword = 'home password'; DeletePassword = 'delete password' }
 
 function Stop-WithError ([string]$Text) { Write-Host $Text -ForegroundColor Red; exit 1 }
@@ -126,6 +137,17 @@ function Set-HostPassword ([string]$Which) {
     else { Write-Host "Delete password set (only a salted hash is kept, in $HostSettings). A device that gives it can have games moved to the trash here." }
 }
 
+# @(type, key) from a line that holds a public key; nothing when it doesn't
+function Get-KeyParts ([string]$Text) {
+    if ($Text -notmatch 'PRIVATE KEY' -and $Text -cmatch '\b(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))\s+([A-Za-z0-9+/]+={0,2})') {
+        $kind = $Matches[1]; $blob = $Matches[2]
+        try {
+            $b = [Convert]::FromBase64String($blob)
+            if ($b.Length -gt 4 + $kind.Length -and [Text.Encoding]::ASCII.GetString($b, 4, $kind.Length) -ceq $kind) { return @($kind, $blob) }
+        } catch { $null = $_ }
+    }
+}
+
 # @(type, key) from a public key line or a .pub file
 function Read-PublicKey ([string]$Text) {
     $Text = "$Text".Trim()
@@ -133,13 +155,7 @@ function Read-PublicKey ([string]$Text) {
         if ((Get-Item -LiteralPath $Text).Length -gt 20000) { $Text = '' } else { $Text = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Resolve-Path -LiteralPath $Text).ProviderPath)) }
     }
     if ($Text -match 'PRIVATE KEY') { Stop-WithError 'That is a private key: it stays on the device. Give its .pub file.' }
-    if ($Text -cmatch '\b(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521))\s+([A-Za-z0-9+/]+={0,2})') {
-        $kind = $Matches[1]; $blob = $Matches[2]
-        try {
-            $b = [Convert]::FromBase64String($blob)
-            if ($b.Length -gt 4 + $kind.Length -and [Text.Encoding]::ASCII.GetString($b, 4, $kind.Length) -ceq $kind) { return @($kind, $blob) }
-        } catch { $null = $_ }
-    }
+    $parts = @(Get-KeyParts $Text); if ($parts.Count) { return $parts }
     Stop-WithError 'That is not an SSH public key (a line that starts with ssh-ed25519, or a .pub file).'
 }
 
@@ -155,6 +171,100 @@ function Add-HostDevice ([string]$N, [string]$K) {
     $s.Devices = [object[]](@($s.Devices) + @([ordered]@{ Name = $N; Type = $kind; Key = $blob; Added = (Get-Date).ToString('yyyy-MM-dd') }))
     Write-Json $HostSettings $s
     Write-Host "$N can now log in with its key ($(Get-Fingerprint $blob))."
+}
+
+# ------------------------------------------------------------------ pairing: a one-time code, then your yes
+function Read-Json ([string]$Path) { try { [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { $null } }
+function Get-UnixNow { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+function Test-Hosting { [IO.File]::Exists($RunFile) -and ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($RunFile)).TotalSeconds -le 60 }
+
+function Close-Pairing {
+    foreach ($f in $PairFile, $PairAsk, ([IO.Path]::Combine($HostDir, 'tries', 'pair.txt'))) { if ([IO.File]::Exists($f)) { [IO.File]::Delete($f) } }
+    if ([IO.Directory]::Exists($PairBox)) { try { [IO.Directory]::Delete($PairBox, $true) } catch { $null = $_ } }
+}
+
+# Starts pairing: gives the one-time code to type on the device. Only its salted hash is kept.
+function Open-Pairing {
+    if (-not (Test-Hosting)) { Stop-WithError 'Start hosting first: the new device has to reach this computer.' }
+    Close-Pairing
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $b = New-Object byte[] 8; $rng.GetBytes($b); $salt = New-Object byte[] 16; $rng.GetBytes($salt); $rng.Dispose()
+    $code = -join ($b | ForEach-Object { 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[$_ -band 31] })   # no 0/O or 1/I to mix up
+    Write-Json $PairFile ([ordered]@{ Until = (Get-UnixNow) + $PairMinutes * 60; Iterations = $PwIterations; Salt = [Convert]::ToBase64String($salt); Hash = [Convert]::ToBase64String((Get-Derived $code $salt $PwIterations)) })
+    $code.Substring(0, 4) + '-' + $code.Substring(4)
+}
+
+# Seconds the code still works; 0 when nobody is pairing (or the device has its answer)
+function Get-PairLeft { $p = Read-Json $PairFile; if (-not $p -or $p.Done) { 0 } else { [Math]::Max(0, [long]$p.Until - (Get-UnixNow)) } }
+
+# A device's own words made into a name that can be saved and shown
+function Get-DeviceName ([string]$Text) {
+    $n = (($Text -replace '[^\w .()-]', ' ') -replace '\s+', ' ').Trim(' .()-'.ToCharArray())
+    if ($n.Length -gt 40) { $n = $n.Substring(0, 40).Trim() }
+    if ($n -and $n -notlike 'home *') { $n } else { 'Device' }
+}
+
+# Run by the host: the first readable request becomes the one to answer
+function Find-PairRequest ([string[]]$Gateways) {
+    if (-not [IO.Directory]::Exists($PairBox) -or [IO.File]::Exists($PairAsk) -or -not (Get-PairLeft)) { return }
+    $found = @(foreach ($box in [IO.Directory]::GetDirectories($PairBox)) {
+            foreach ($f in @([IO.Directory]::GetFiles($box) | Select-Object -First 20)) {
+                $i = New-Object IO.FileInfo $f
+                if ($i.Name -cmatch '^[0-9a-f]{32}\.json$' -and $i.Length -le 20000) { $i }
+            }
+        })
+    foreach ($i in @($found | Sort-Object LastWriteTimeUtc)) {
+        $q = Read-Json $i.FullName; $id = $i.Name.Substring(0, 32)
+        if ($q -isnot [Management.Automation.PSCustomObject] -or [string]$q.Id -cne $id) { continue }
+        $k = @(Get-KeyParts (([string]$q.Key -split "[\r\n]")[0])); if (-not $k.Count) { continue }
+        $ip = $i.Directory.Name.Replace('_', ':'); $home_ = Test-HomeAddress $ip $Gateways
+        $ask = [ordered]@{ Id = $id; Box = $i.Directory.Name; Name = (Get-DeviceName $q.Name); Computer = (Get-DeviceName $q.Computer); Key = "$($k[0]) $($k[1])"
+            Fingerprint = (Get-Fingerprint $k[1]); Ip = $ip; Home = [bool]$home_; Where = $(if ($home_) { 'your own network' } else { 'NOT your own network (the internet)' }) }
+        Write-Json $PairAsk $ask
+        Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  $($ask.Name) asks to be let in, from $ip ($($ask.Where)).`n    Its key: $($ask.Fingerprint)`n    Let it in or not: Pair a device, or .\Host-Collection.ps1 Approve / Deny."
+        return
+    }
+}
+
+# Your yes or no to the device that waits
+function Send-PairAnswer ([bool]$Yes, [string]$As) {
+    $ask = if (Get-PairLeft) { Read-Json $PairAsk } else { $null }
+    if (-not $ask) { Stop-WithError 'No device is waiting to be let in.' }
+    $blob = ([string]$ask.Key -split ' ')[1]
+    $known = @((Read-HostSettings).Devices | Where-Object { $_.Key -ceq $blob })[0]
+    if ($Yes -and -not $known) {
+        Add-HostDevice $(if ($As) { $As } else { [string]$ask.Name }) ([string]$ask.Key)
+        $known = @((Read-HostSettings).Devices | Where-Object { $_.Key -ceq $blob })[0]
+    }
+    Write-Json ([IO.Path]::Combine($PairBox, [string]$ask.Box, "$($ask.Id).answer.json")) ([ordered]@{ Id = [string]$ask.Id; Ok = $Yes; Name = $(if ($Yes) { [string]$known.Name } else { '' }) })
+    # the code is used up: it only lets the device read its answer, for a minute
+    $p = Read-Json $PairFile
+    Write-Json $PairFile ([ordered]@{ Until = (Get-UnixNow) + 60; Iterations = [int]$p.Iterations; Salt = [string]$p.Salt; Hash = [string]$p.Hash; Done = $true })
+    [IO.File]::Delete($PairAsk)
+    if (-not $Yes) { Write-Host "$($ask.Name) was not let in." } else { Write-Host "Approved: $($known.Name)" }
+}
+
+function Invoke-Pairing {
+    $code = Open-Pairing
+    Write-Host "Pairing code: $code   (works once, for $PairMinutes minutes)"
+    Write-Host 'On the new device: add this computer under Your servers (SFTP), press Pair... and type the code (or: .\Sync-Remote.ps1 Pair NAME).'
+    if (-not (Test-CanAsk)) { Write-Host 'When it asks: .\Host-Collection.ps1 Approve [NAME], or .\Host-Collection.ps1 Deny.'; return 0 }
+    Write-Host 'Waiting for the device... (Ctrl+C stops pairing)'
+    $over = $false
+    try {
+        while (Get-PairLeft) {
+            $ask = Read-Json $PairAsk
+            if (-not $ask) { Start-Sleep -Milliseconds 500; continue }
+            Write-Host "`n$($ask.Name) (computer: $($ask.Computer)) asks to be let in.`n  From: $($ask.Ip), $($ask.Where)`n  Its key: $($ask.Fingerprint)"
+            Write-Host '  The device shows the same fingerprint; if they differ, it is not your device.'
+            $yes = (Read-Host '  Let it in? [y/N]').Trim() -match '^(y|yes)$'
+            $as = if ($yes) { (Read-Host "  Name for it [$($ask.Name)]").Trim() } else { '' }
+            Send-PairAnswer $yes $as; $over = $true
+            return $(if ($yes) { 0 } else { 1 })
+        }
+        Write-Host 'No device asked in time. The code no longer works.'
+    } finally { if (-not $over) { Close-Pairing } }
+    1
 }
 
 function Remove-HostDevice ([string]$N) {
@@ -352,7 +462,7 @@ function Read-ServerLines ($Proc) {
     while ($script:serveLine -and $script:serveLine.IsCompleted) {
         $line = $script:serveLine.Result
         if ($null -eq $line) { $script:serveLine = $null; break }
-        if ($line -match 'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ') { if ($Matches[1] -cnotmatch '^[0-9a-f]{32}\.json$') { Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  Received $($Matches[1])" } }   # (a delete request is reported when it is carried out)
+        if ($line -match 'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ') { if ($Matches[1] -cnotmatch '^[0-9a-f]{32}\.json$') { Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  Received $($Matches[1])" } }   # (a delete or pairing request is reported when it is dealt with)
         elseif ($line -match 'CRITICAL|Fatal|failed to listen|bind:') { $script:serveErrors.Add(($line -replace '^\S+ \S+ ', '').Trim()) }
         $script:serveLine = $Proc.StandardError.ReadLineAsync()
     }
@@ -374,6 +484,7 @@ function Show-NewLogins {
     $script:loginsPos += $end + 1
     foreach ($line in ($Utf8.GetString($buf, 0, $end) -split "`n")) {
         try { $x = $line | ConvertFrom-Json } catch { continue }
+        if ($x.Ok -and $x.User -ceq 'pair') { continue }   # the request itself is what gets shown
         $what = if ($x.Ok) { "$($x.Who) connected ($(if ($x.User -eq 'collection') { 'reading' } elseif ($x.User -eq 'send') { 'sending' } else { 'asking to delete' }))$(if ($x.Who -notlike 'Home *') { " from $($x.Ip)" })" } else { "Refused $($x.Ip): $($x.Why)" }
         if ([long]$x.Time - [long]$script:loginsSeen[$what] -ge 60) {
             $script:loginsSeen[$what] = [long]$x.Time
@@ -389,16 +500,17 @@ function Start-Hosting {
     if (-not $CuratedRoot -or -not (Test-Path -LiteralPath $CuratedRoot -PathType Container)) { Stop-WithError 'No collection to host: choose your target first (the window, -Target or ROM_TARGET).' }
     $root = [IO.Path]::GetFullPath($CuratedRoot)
     $s = Read-HostSettings
-    if (-not $s.HomePassword -and -not $s.Devices.Count) { Stop-WithError 'Nobody could log in yet: set a home password (.\Host-Collection.ps1 Password) or let a device in (.\Host-Collection.ps1 AddKey).' }
     $p = if ($Port) { $Port } else { $s.Port }
     if ($p -lt 1 -or $p -gt 65535) { Stop-WithError 'The port is a number from 1 to 65535.' }
     if (Test-PortBusy $p) { Stop-WithError "Port $p is already in use: is a host running already? Otherwise pick another with -Port." }
-    if ($p -ne $s.Port) { $s.Port = $p; Write-Json $HostSettings $s }
+    if ($p -ne $s.Port -or -not [IO.File]::Exists($HostSettings)) {   # (the login check reads the settings, so they must be there)
+        $s.Port = $p; Write-Json $HostSettings $s }
     $keyBlob = Get-ServerKey
     $arrivals = Get-Beside $root 'arrivals'; $trashRoot = Get-Beside $root 'trash'
     $null = [IO.Directory]::CreateDirectory($arrivals)
     $net = Get-NetworkInfo
     if ([IO.Directory]::Exists($RequestsDir)) { [IO.Directory]::Delete($RequestsDir, $true) }
+    Close-Pairing
     Write-About $s
     if ([IO.File]::Exists($LoginsFile)) { $script:loginsPos = (New-Object IO.FileInfo $LoginsFile).Length }
     Write-Json $RunFile ([ordered]@{ Collection = $root; Arrivals = $arrivals; Gateways = [string[]]$net.Gateways; Port = $p })
@@ -418,6 +530,7 @@ function Start-Hosting {
         Write-Host "  Address: $(if ($net.Addresses.Count) { $net.Addresses -join ' or ' } else { $env:COMPUTERNAME }), port $p"
         Write-Host "  Fingerprint: $(Get-Fingerprint $keyBlob)"
         Write-Host "  Home password: $(if ($s.HomePassword) { 'on, for your own network only' } else { 'not set' }). Devices with a key: $($s.Devices.Count)."
+        if (-not $s.HomePassword -and -not $s.Devices.Count) { Write-Host '  Nobody can log in yet: pair a device, set a home password, or add a device with its key.' }
         Write-Host "  What devices send waits in $arrivals"
         Write-Host "  Nobody can change your games. $(if ($s.DeletePassword) { "Deletes need the delete password, and go to $trashRoot" } else { 'Nobody can delete them (no delete password is set).' })"
         if (-not $StdinGuard) { Write-Host '  Stop: Ctrl+C.' }
@@ -427,6 +540,7 @@ function Start-Hosting {
             Read-ServerLines $proc
             Show-NewLogins
             Invoke-DeleteRequests $root $trashRoot
+            Find-PairRequest $net.Gateways
             if (([DateTime]::UtcNow - $beat).TotalSeconds -ge 10) { $beat = [DateTime]::UtcNow; try { [IO.File]::SetLastWriteTimeUtc($RunFile, $beat) } catch { $null = $_ } }
             if ([IO.File]::Exists($HostSettings)) {
                 $now = [IO.File]::GetLastWriteTimeUtc($HostSettings)
@@ -447,6 +561,7 @@ function Start-Hosting {
     } finally {
         Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
         Stop-Serving $proc
+        Close-Pairing
         if ($proc) { Write-Host 'Hosting stopped.' }
     }
     $code
@@ -464,6 +579,9 @@ switch ($Action) {
         exit 0
     }
     'List' { Show-HostSettings; exit 0 }
+    'Pair' { exit (Invoke-Pairing) }
+    'Approve' { Send-PairAnswer $true $Name; exit 0 }
+    'Deny' { Send-PairAnswer $false; exit 0 }
     'Start' { if ($Target) { $null = Assert-Target $Target }; exit (Start-Hosting) }
 }
 if (-not $Name) { Stop-WithError "$Action needs the device's name." }

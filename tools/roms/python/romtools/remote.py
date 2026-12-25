@@ -26,6 +26,9 @@
   remote send-key NAME  add your key to a remote you log into with a password (its ~/.ssh/authorized_keys; an older
                       copy is kept as authorized_keys.romtools-bak), then switch the remote to the key and test it.
                       --key FILE: another key than romtools_ed25519
+  remote pair NAME    let this computer into a ROM tools host without copying keys by hand: on the host press Pair a device
+                      (or: host pair) and type its one-time code here (or ROM_PAIR_CODE). Sends your public key only;
+                      once it is approved there, the remote logs in with your key, from anywhere
   remote mirror-password   set or change the mirror password deletes need (only a salted hash is kept, in
                       mirror-password.json in your own folder; changing it asks for the old one). It guards against deleting
                       by accident from this computer; the server doesn't know it, so it doesn't protect the server
@@ -300,7 +303,7 @@ def send_key(r, key=None):
     """Adds your public key to the authorized_keys of a remote you log into with a password, then moves the remote to
     the key and tests it. The server account is the one you already log into, so no other approval is needed."""
     if r.get('ToolsHost'):
-        raise SystemExit("A ROM tools host lets keys in on its own side. There: romtools host add-key NAME KEY (this computer's .pub file).")
+        raise SystemExit(f"A ROM tools host lets keys in on its own side: pair with it instead (romtools remote pair {r['Name']}).")
     rclone = need_rclone()
     key = os.path.abspath(os.path.expanduser(key)) if key else key_file()
     line, blob = _key_line(key, r)
@@ -352,6 +355,74 @@ def send_key(r, key=None):
         return 1
     save_remote(keyed)
     say(f"  It works: {title(r)} now logs in with your key (no password needed any more).")
+    return 0
+
+
+def pair(r, accept=None):
+    """Asks a ROM tools host to let this computer in with its key: a one-time code opens the request, a yes there grants it."""
+    import time
+    if not r.get('ToolsHost'):
+        raise SystemExit(f"{title(r)} is not a ROM tools host. For another server, send your key: romtools remote send-key {r['Name']}")
+    rclone = need_rclone()
+    say(f'Pairing with {describe(r)}')
+    if not trust(r, accept):
+        return 1
+    key = os.path.expanduser(r['Key']) if r.get('Key') else make_key()[0]
+    parts = public_key(key).split()
+    if len(parts) < 2:
+        raise SystemExit(f'No public key at {key}.pub: make one first (romtools remote make-key).')
+    code = os.environ.get('ROM_PAIR_CODE')
+    if not code and can_ask():
+        try:
+            code = input('  The code the host shows (Pair a device): ')
+        except EOFError:
+            code = ''
+    code = re.sub(r'[^A-Z0-9]', '', (code or '').upper())
+    if not code:
+        raise SystemExit('No pairing code was given: press Pair a device on the host, and type its code here (or set ROM_PAIR_CODE).')
+    asker = rclone_env(dict(r, Key='', Agent=False, User='pair'), rclone, code)
+    rid = os.urandom(16).hex()
+    me = platform.node() or 'Device'
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+        json.dump({'Id': rid, 'Name': me, 'Computer': me, 'Key': f'{parts[0]} {parts[1]}'}, f)
+    try:
+        res = subprocess.run([rclone, 'copyto', f.name, f':sftp:{rid}.json', '--retries', '1'] + NO_CONFIG, env=asker, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    finally:
+        os.remove(f.name)
+    if res.returncode:
+        why = _last_error(res.stderr)
+        warn('The host did not take the code: it may be mistyped, used already or older than ten minutes. Press Pair a device there for a new one.'
+             if re.search(HINTS[0][0], (res.stderr or '').lower()) else f'The host could not be asked ({why}).')
+        return 1
+    say(f'  Asked. Now approve it on the host. It should show this key fingerprint:\n    {fingerprint(parts[1])}')
+    end, a = time.time() + 600, None
+    while not a and time.time() < end:
+        time.sleep(2)
+        res = subprocess.run([rclone, 'cat', f':sftp:{rid}.answer.json', '--retries', '1', '--low-level-retries', '1'] + NO_CONFIG, env=asker, capture_output=True, text=True, encoding='utf-8', errors='replace')
+        try:
+            a = json.loads(res.stdout) if not res.returncode else None
+        except ValueError:
+            a = None
+        if not a and re.search(HINTS[0][0], (res.stderr or '').lower()):
+            break   # the code is over: closed there, or run out
+    if not a:
+        warn('Nobody approved it on the host in time; nothing was changed.')
+        return 1
+    if not a.get('Ok'):
+        warn('The host said no; nothing was changed.')
+        return 1
+    keyed = dict(r, Key=key, Agent=False)
+    env = rclone_env(keyed, rclone)
+    for _ in range(10):   # the host restarts its server to let the key in
+        res = subprocess.run([rclone, 'lsf', ':sftp:', '--max-depth', '1', '--dirs-only', '--retries', '1'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if not res.returncode:
+            break
+        time.sleep(1)
+    else:
+        warn(f'It was approved, but logging in with the key failed ({_last_error(res.stderr)}). Edit the remote to use {key}, and test it.')
+        return 1
+    save_remote(keyed)
+    say(f"  Paired: the host knows this computer as {a.get('Name')}, and {title(r)} now logs in with your key (no password needed any more).")
     return 0
 
 
@@ -564,7 +635,7 @@ def as_sender(env):
     return dict(env, RCLONE_SFTP_USER='send')
 
 
-def rclone_env(r, rclone):
+def rclone_env(r, rclone, password=None):
     """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file."""
     env = {k: v for k, v in os.environ.items() if not k.startswith('RCLONE_')}
     env.update({'RCLONE_SFTP_HOST': r['Host'], 'RCLONE_SFTP_USER': r['User'], 'RCLONE_SFTP_PORT': str(int(r.get('Port') or 22)),
@@ -576,7 +647,7 @@ def rclone_env(r, rclone):
     elif r.get('Agent'):
         env['RCLONE_SFTP_KEY_USE_AGENT'] = 'true'
     else:
-        ob = subprocess.run([rclone, 'obscure', '-'] + NO_CONFIG, input=_password(r), capture_output=True, text=True)
+        ob = subprocess.run([rclone, 'obscure', '-'] + NO_CONFIG, input=password or _password(r), capture_output=True, text=True)
         if ob.returncode:
             raise SystemExit(f'rclone could not take the password: {ob.stderr.strip()}')
         env['RCLONE_SFTP_PASS'] = ob.stdout.strip()
@@ -967,7 +1038,7 @@ def test(r, accept=None):
 def add_parser(sub):
     p = sub.add_parser('remote', help='Your own collection on your own server or handheld, over SFTP: save remotes, push to them.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'mirror-password', 'missing'])
+    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing'])
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
     p.add_argument('--nickname', help='add: a name to show for it, such as "Living room NAS" ("" for none).')
     p.add_argument('--host', help='add: the server or handheld (a name or address).')
@@ -981,7 +1052,7 @@ def add_parser(sub):
     p.add_argument('--auto-push', action='store_true', help='add: push to it at the end of every update run.')
     p.add_argument('--no-auto-push', action='store_true', help='add: stop pushing to it after update runs.')
     p.add_argument('--only', action='append', default=[], help='add: just these systems (saved); push: just these, this time.')
-    p.add_argument('--trust', action='store_true', help="test: trust the server's key without asking (check its fingerprint first).")
+    p.add_argument('--trust', action='store_true', help="test, pair: trust the server's key without asking (check its fingerprint first).")
     p.add_argument('--mirror', action='store_true', help='push: afterwards also delete there what the collection no longer has (in the '
                    'systems pushed); lists it and asks for your mirror password. Never saved, never automatic.')
     p.add_argument('--plan', action='store_true', help='push: list what would be sent and what the server already has; send nothing.')
@@ -1056,6 +1127,8 @@ def run(a):
         return test(r, True if a.trust else None)
     if a.action == 'send-key':
         return send_key(r, a.key)
+    if a.action == 'pair':
+        return pair(r, True if a.trust else None)
     if a.action == 'missing':
         return missing_there(r, _systems(a.only))
     if a.action == 'push':

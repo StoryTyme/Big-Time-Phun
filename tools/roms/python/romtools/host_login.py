@@ -5,6 +5,8 @@ and serves what it answers. It stands alone (no imports from the tools), so a lo
   send         the device's own arrivals folder: new games wait there until this computer adds them
   remove       the device's own requests folder: what it asks this computer to delete, checked against the delete password
                by the host itself (host.py); this login can't delete anything either
+  pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
+               its public key and a name. Nothing is let in by that: whoever sits at the host approves it, or not
 
 A device's key (host add-key) works from anywhere; the home password only from your own network."""
 import hashlib
@@ -52,6 +54,32 @@ def recent_tries(path):
         return 0
 
 
+def clean_code(code):
+    return re.sub(r'[^A-Z0-9]', '', (code or '').upper())
+
+
+def pair(d, q, ip):
+    """A new device with the one-time code: its own folder, named after its address, which is all it can reach."""
+    try:
+        with open(os.path.join(d, 'pairing.json'), encoding='utf-8-sig') as f:
+            p = json.load(f)
+    except (OSError, ValueError):
+        p = {}
+    if time.time() > float(p.get('Until') or 0):
+        return None, 'nobody is pairing a device here now (Pair a device, on the host)'
+    tries = tries_file(d, 'pair')   # all addresses together: a code is guessed at ten times at most
+    if recent_tries(tries) >= MAX_TRIES:
+        return None, 'too many wrong pairing codes; start pairing again on the host'
+    if q.get('public_key') or not check_password(p, clean_code(q.get('pass'))):
+        os.makedirs(os.path.dirname(tries), exist_ok=True)
+        with open(tries, 'a', encoding='ascii') as f:
+            f.write(f'{time.time():.0f}\n')
+        return None, 'a wrong pairing code'
+    box = os.path.join(d, 'pairing', re.sub(r'[^0-9a-zA-Z.]', '_', ip.split('%')[0]) or 'unknown')
+    os.makedirs(box, exist_ok=True)
+    return {'type': 'local', '_root': box}, 'A new device'
+
+
 def decide(d, q):
     """(the folder to serve as rclone's settings, None) or (None, why not)."""
     run_file = os.path.join(d, 'run.json')
@@ -65,6 +93,8 @@ def decide(d, q):
     except (OSError, ValueError):
         return None, 'the host is not running'
     user, ip = q.get('user') or '', q.get('client_ip') or ''
+    if user == 'pair':
+        return pair(d, q, ip)
     if user not in ('collection', 'send', 'remove'):
         return None, f'no login named {user[:40]!r}'
     if q.get('public_key'):

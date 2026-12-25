@@ -3,6 +3,9 @@
   host password       set the home password: devices on your own network can log in with it (only a salted hash is kept);
                       with --remove, no password works any more, only the devices' keys
   host add-key NAME KEY   let a device in with its SSH key, from anywhere: KEY is its public key line, or its .pub file
+  host pair           let a new device in without copying its key by hand, while hosting is on: shows a one-time code for ten
+                      minutes; type it on the device (remote pair NAME). You then see its name, address and key fingerprint,
+                      and approve it or not (elsewhere: host approve [NAME], host deny)
   host list           the devices with a key, and whether a home password is set
   host revoke NAME    take a device's key away; a running host closes its connections at once
   host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
@@ -42,6 +45,10 @@ RUN_FILE = os.path.join(HOST_DIR, 'run.json')
 SERVER_KEY = os.path.join(HOST_DIR, 'server_ed25519')
 ABOUT = '_romtools-host.json'   # in the read-only view: tells a client this is a ROM tools host
 PORT = 2022
+PAIRING = os.path.join(HOST_DIR, 'pairing.json')            # the one-time code (salted hash) and until when it works
+PAIR_ASK = os.path.join(HOST_DIR, 'pairing-request.json')   # the device waiting for a yes or no
+PAIR_BOX = os.path.join(HOST_DIR, 'pairing')                # what new devices leave, a folder per address
+PAIR_MINUTES = 10
 REQUESTS = os.path.join(HOST_DIR, 'requests')   # what devices ask to delete, a folder each
 
 
@@ -137,6 +144,133 @@ def add_device(name, key):
     _write(SETTINGS, s)
     say(f'{name} can now log in with its key ({RM.fingerprint(blob)}).')
     return 0
+
+
+# ------------------------------------------------------------------ pairing: a one-time code, then your yes
+def _read(path):
+    try:
+        with open(path, encoding='utf-8-sig') as f:
+            x = json.load(f)
+        return x if isinstance(x, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def is_running():
+    try:
+        return time.time() - os.path.getmtime(RUN_FILE) <= L.STALE
+    except OSError:
+        return False
+
+
+def pair_open():
+    """Starts pairing: returns the one-time code to type on the device. Only its salted hash is kept."""
+    if not is_running():
+        raise SystemExit('Start hosting first: the new device has to reach this computer.')
+    pair_close()
+    import secrets
+    code = ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(8))   # no 0/O or 1/I to mix up
+    salt = os.urandom(16)
+    h = hashlib.pbkdf2_hmac('sha256', code.encode(), salt, RM.PW_ITERATIONS)
+    _write(PAIRING, {'Until': int(time.time()) + PAIR_MINUTES * 60, 'Iterations': RM.PW_ITERATIONS, 'Salt': base64.b64encode(salt).decode(), 'Hash': base64.b64encode(h).decode()})
+    return code[:4] + '-' + code[4:]
+
+
+def pair_close():
+    for f in (PAIRING, PAIR_ASK, L.tries_file(HOST_DIR, 'pair')):
+        if os.path.exists(f):
+            os.remove(f)
+    shutil.rmtree(PAIR_BOX, ignore_errors=True)
+
+
+def pair_left():
+    """Seconds the code still works; 0 when nobody is pairing (or the device has its answer)."""
+    p = _read(PAIRING)
+    return 0 if p.get('Done') else max(0, int(p.get('Until') or 0) - int(time.time()))
+
+
+def pair_waiting():
+    """The device waiting for your yes: {Id, Box, Name, Computer, Key, Fingerprint, Ip, Where}, or None."""
+    return (_read(PAIR_ASK) or None) if pair_left() else None
+
+
+def device_name(text):
+    """A device's own words made into a name that can be saved and shown."""
+    n = re.sub(r'\s+', ' ', re.sub(r'[^\w .()-]', ' ', str(text or ''))).strip(' .()-')[:40].strip()
+    return n if n and not n.lower().startswith('home ') else 'Device'
+
+
+def pair_look(gateways_=()):
+    """Run by the host: the first readable request becomes the one to answer. Returns a line to show, or None."""
+    if not pair_left() or os.path.exists(PAIR_ASK) or not os.path.isdir(PAIR_BOX):
+        return None
+    found = []
+    for box in os.listdir(PAIR_BOX):
+        for name in os.listdir(os.path.join(PAIR_BOX, box))[:20]:
+            path = os.path.join(PAIR_BOX, box, name)
+            if re.fullmatch(r'[0-9a-f]{32}\.json', name) and os.path.getsize(path) <= 20000:
+                found.append((os.path.getmtime(path), box, name[:32], path))
+    for _, box, rid, path in sorted(found):
+        q = _read(path)
+        try:
+            kind, blob = parse_key('' if q.get('Id') != rid else str(q.get('Key') or '').splitlines()[0])
+        except (SystemExit, IndexError):
+            continue
+        ip = box.replace('_', ':')
+        home = L.is_home(ip, gateways_)
+        ask = {'Id': rid, 'Box': box, 'Name': device_name(q.get('Name')), 'Computer': device_name(q.get('Computer')), 'Key': f'{kind} {blob}',
+               'Fingerprint': RM.fingerprint(blob), 'Ip': ip, 'Home': home, 'Where': 'your own network' if home else 'NOT your own network (the internet)'}
+        _write(PAIR_ASK, ask)
+        return (f"{ask['Name']} asks to be let in, from {ip} ({ask['Where']}).\n    Its key: {ask['Fingerprint']}\n"
+                '    Let it in or not: Pair a device, or romtools host approve / host deny.')
+    return None
+
+
+def pair_answer(yes, name=None):
+    """Your yes or no to the device that waits. Returns the name it was let in under (None for no)."""
+    ask = pair_waiting()
+    if not ask:
+        raise SystemExit('No device is waiting to be let in.')
+    known = next((d['Name'] for d in read_settings()['Devices'] if d['Key'] == ask['Key'].split()[1]), None)
+    if yes and not known:
+        add_device(name or ask['Name'], ask['Key'])
+        known = next(d['Name'] for d in read_settings()['Devices'] if d['Key'] == ask['Key'].split()[1])
+    _write(os.path.join(PAIR_BOX, ask['Box'], ask['Id'] + '.answer.json'), {'Id': ask['Id'], 'Ok': bool(yes), 'Name': known if yes else ''})
+    # the code is used up: it only lets the device read its answer, for a minute
+    _write(PAIRING, dict(_read(PAIRING), Done=True, Until=int(time.time()) + 60))
+    os.remove(PAIR_ASK)
+    if not yes:
+        say(f"{ask['Name']} was not let in.")
+    return known if yes else None
+
+
+def pair_cmd():
+    code = pair_open()
+    say(f'Pairing code: {code}   (works once, for {PAIR_MINUTES} minutes)')
+    say('On the new device: add this computer under Your servers (SFTP), press Pair... and type the code (or: romtools remote pair NAME).')
+    if not RM.can_ask():
+        say('When it asks: romtools host approve [NAME], or romtools host deny.')
+        return 0
+    say('Waiting for the device... (Ctrl+C stops pairing)')
+    try:
+        while pair_left():
+            ask = pair_waiting()
+            if not ask:
+                time.sleep(0.5)
+                continue
+            say(f"\n{ask['Name']} (computer: {ask['Computer']}) asks to be let in.\n  From: {ask['Ip']}, {ask['Where']}\n  Its key: {ask['Fingerprint']}")
+            say('  The device shows the same fingerprint; if they differ, it is not your device.')
+            if input('  Let it in? [y/N] ').strip().lower() not in ('y', 'yes'):
+                pair_answer(False)
+                return 1
+            pair_answer(True, input(f"  Name for it [{ask['Name']}]: ").strip() or None)
+            return 0
+    except (KeyboardInterrupt, EOFError):
+        pair_close()
+        say('Pairing stopped.')
+        return 1
+    say('No device asked in time. The code no longer works.')
+    return 1
 
 
 def revoke(name):
@@ -346,6 +480,8 @@ class Logins:
                 x = json.loads(line)
             except ValueError:
                 continue
+            if x.get('User') == 'pair' and x.get('Ok'):   # the request itself is what gets shown
+                continue
             what = (f"{x['Who']} connected ({'reading' if x['User'] == 'collection' else 'sending' if x['User'] == 'send' else 'asking to delete'})" + ('' if x['Who'].startswith('Home ') else f" from {x['Ip']}")
                     if x['Ok'] else f"Refused {x['Ip']}: {x['Why']}")
             if x['Time'] - self.seen.get(what, 0) >= 60:
@@ -406,7 +542,7 @@ def _serve(rclone, port):
     def read():
         for line in p.stdout:
             m = re.search(r'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ', line)
-            if m and not re.fullmatch(r'[0-9a-f]{32}\.json', m.group(1)):   # (a delete request is reported when it is carried out)
+            if m and not re.fullmatch(r'[0-9a-f]{32}\.json', m.group(1)):   # (a delete or pairing request is reported when it is dealt with)
                 say(f"  {time.strftime('%H:%M:%S')}  Received {m.group(1)}")
             elif re.search(r'CRITICAL|Fatal|failed to listen|bind:', line, re.I):
                 p.errors.append(re.sub(r'^\S+ \S+ ', '', line.strip()))
@@ -429,23 +565,23 @@ def start(port=None, stdin_guard=False):
     if not root or not os.path.isdir(root):
         raise SystemExit('No collection to host: choose your target first (the window, --target or ROM_TARGET).')
     s = read_settings()
-    if not s['HomePassword'] and not s['Devices']:
-        raise SystemExit('Nobody could log in yet: set a home password (romtools host password) or let a device in (romtools host add-key).')
     port = port or s['Port']
     if not 1 <= port <= 65535:
         raise SystemExit('The port is a number from 1 to 65535.')
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as t:
         if t.connect_ex(('127.0.0.1', port)) == 0:
             raise SystemExit(f'Port {port} is already in use: is a host running already? Otherwise pick another with --port.')
-    if port != s['Port']:
+    if port != s['Port'] or not os.path.exists(SETTINGS):   # (the login check reads the settings, so they must be there)
         _write(SETTINGS, dict(s, Port=port))
     key = server_key()
     arrivals = beside(root, 'arrivals')
     C.mkdir(arrivals)
     deletes = Deletes(os.path.abspath(root))
     deletes.renew(s)
+    pair_close()
     logins = Logins()
-    _write(RUN_FILE, {'Collection': os.path.abspath(root), 'Arrivals': arrivals, 'Gateways': gateways(), 'Port': port})
+    home_gateways = gateways()
+    _write(RUN_FILE, {'Collection': os.path.abspath(root), 'Arrivals': arrivals, 'Gateways': home_gateways, 'Port': port})
     ended = threading.Event()
     if stdin_guard:   # started by the window: stops when the window goes away, however it goes
         threading.Thread(target=lambda: (sys.stdin.buffer.read(), ended.set()), daemon=True).start()
@@ -465,6 +601,8 @@ def start(port=None, stdin_guard=False):
         say(f"  Address: {' or '.join(addresses()) or socket.gethostname()}, port {port}")
         say(f'  Fingerprint: {RM.fingerprint(key)}')
         say(f"  Home password: {'on, for your own network only' if s['HomePassword'] else 'not set'}. Devices with a key: {len(s['Devices'])}.")
+        if not s['HomePassword'] and not s['Devices']:
+            say('  Nobody can log in yet: pair a device, set a home password, or add a device with its key.')
         say(f'  What devices send waits in {arrivals}')
         say('  Nobody can change your games. ' + (f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
         beat = time.time()
@@ -472,6 +610,9 @@ def start(port=None, stdin_guard=False):
             for line in logins.new():
                 say(line)
             deletes.work()
+            asks = pair_look(home_gateways)
+            if asks:
+                say(f"  {time.strftime('%H:%M:%S')}  {asks}")
             if time.time() - beat >= 10:
                 beat = time.time()
                 os.utime(RUN_FILE)
@@ -496,6 +637,7 @@ def start(port=None, stdin_guard=False):
         except OSError:
             pass
         _stop(p)
+        pair_close()
         if p:
             say('Hosting stopped.')
     return code
@@ -505,8 +647,8 @@ def start(port=None, stdin_guard=False):
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'list', 'revoke'])
-    p.add_argument('name', nargs='?', help='The device (for add-key and revoke).')
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke'])
+    p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
     p.add_argument('--remove', action='store_true', help='password, delete-password: turn it off.')
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
@@ -523,6 +665,11 @@ def run(a):
         return remove_password('DeletePassword') if a.remove else password_cmd('DeletePassword')
     if a.action == 'list':
         return show()
+    if a.action == 'pair':
+        return pair_cmd()
+    if a.action in ('approve', 'deny'):
+        pair_answer(a.action == 'approve', a.name)
+        return 0
     if a.action in ('add-key', 'revoke') and not a.name:
         raise SystemExit(f"host {a.action} needs the device's name.")
     if a.action == 'add-key':

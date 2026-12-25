@@ -836,26 +836,48 @@ class App:
             w.destroy()
             self.start(args, what, env)
 
-        def test():
-            r = picked()
-            if not r or not need_rclone():
-                return
-            trusted = '--trust'
+        def ask_trust(r, what):
+            """True: remembered already; '--trust': you just agreed to its key; None: no."""
             if not RM.known_keys(r):
                 try:
                     keys = RM.scan_keys(r)
                 except SystemExit as e:
-                    messagebox.showerror('Test', str(e), parent=w)
-                    return
+                    messagebox.showerror(what, str(e), parent=w)
+                    return None
                 fps = '\n'.join(f'{t}  {RM.fingerprint(b)}' for t, b in keys)
                 if not messagebox.askyesno('Trust this server?', f"{r['Host']} has not been seen before. Its key fingerprints:\n\n{fps}\n\n"
                                            + ('Compare them with the one the host shows in its window (Host my collection). ' if r.get('ToolsHost') else
                                               'Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). ') +
                                            'Trust it? Later connections stop if its key ever changes.', parent=w):
-                    return
-            else:
-                trusted = None
-            run(['remote', 'test', r['Name']] + ([trusted] if trusted else []), f"Test {RM.title(r)}", r)
+                    return None
+                return '--trust'
+            return True
+
+        def test():
+            r = picked()
+            trusted = ask_trust(r, 'Test') if r and need_rclone() else None
+            if trusted:
+                run(['remote', 'test', r['Name']] + (['--trust'] if trusted == '--trust' else []), f"Test {RM.title(r)}", r)
+
+        def pair():
+            from tkinter import simpledialog
+            r = picked()
+            if not r or not need_rclone():
+                return
+            if not r.get('ToolsHost'):
+                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.', parent=w)
+                return
+            if self.busy:
+                messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
+                return
+            trusted = ask_trust(r, 'Pair')
+            if not trusted:
+                return
+            code = simpledialog.askstring('Pair', f'On {RM.title(r)}: Host my collection, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
+            if not (code or '').strip():
+                return
+            w.destroy()
+            self.start(['remote', 'pair', r['Name']] + (['--trust'] if trusted == '--trust' else []), f'Pair with {RM.title(r)}', {'ROM_NO_PROMPT': '1', 'ROM_PAIR_CODE': code.strip()})
 
         def push(plan):
             r = picked()
@@ -960,6 +982,8 @@ class App:
         b = self.button(w, 'Missing games...', 16, 242, 138, 26, command=missing)
         Tooltip(b, "The games that server doesn't have: what your collection has and it lacks,\n"
                    'and, for a computer with these tools, what its own missing-games lists say.')
+        b = self.button(w, 'Pair...', 160, 242, 90, 26, command=pair)
+        Tooltip(b, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there.')
         tk.Label(w, text='Log in with an SSH key (recommended; pushes can then run after every run without asking). A password is asked '
                          'once while the window is open and never saved. The first test shows the server\'s key fingerprint to trust; '
                          'later connections stop if it changes. Auto-push remotes are pushed at the end of every run.',
@@ -1055,7 +1079,7 @@ class App:
             rs = [r for r in RM.read_remotes() if not r.get('Key') and not r.get('Agent') and not r.get('ToolsHost')]
             if not rs:
                 messagebox.showinfo('Send my key', 'None of your remotes logs in with a password. Add the remote first (with its password), '
-                                    'press Test once, then send your key to it. (For a ROM tools host: copy your public key and add it there, under Host my collection.)', parent=w)
+                                    'press Test once, then send your key to it. (For a ROM tools host: press Pair... instead.)', parent=w)
                 return
             menu = tk.Menu(w, tearoff=0, bg=THEME['Input'], fg=THEME['Text'])
             for r in rs:
@@ -1282,10 +1306,6 @@ class App:
             if not RM.rclone_exe():
                 messagebox.showinfo(title, 'rclone is needed first: press Get rclone under Your servers (SFTP).', parent=w)
                 return
-            s = settings()
-            if not s['HomePassword'] and not s['Devices']:
-                messagebox.showinfo(title, 'Nobody could log in yet: set a home password, or add a device with its key.', parent=w)
-                return
             try:
                 n = int(port.get().strip())
                 if not 1 <= n <= 65535:
@@ -1321,6 +1341,12 @@ class App:
                 H.remove_password(which)
                 refresh_who()
 
+        def pair():
+            if not self.host_on() or not H.is_running():
+                messagebox.showinfo(title, 'Start hosting first: the new device has to reach this computer.', parent=w)
+                return
+            self.host_pair_box(w, refresh_who)
+
         def show_folder(what):
             t = self.target.get().strip()
             d = H.beside(t, what) if t else ''
@@ -1350,8 +1376,10 @@ class App:
             self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
         self.button(w, 'Open arrivals', 352, 331, 110, 24, command=lambda: show_folder('arrivals'))
         self.button(w, 'Open trash', 470, 331, 114, 24, command=lambda: show_folder('trash'))
-        self.button(w, 'Add device...', 470, 232, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
-        self.button(w, 'Revoke', 470, 264, 114, 26, 'danger', command=revoke)
+        b = self.button(w, 'Pair a device...', 470, 232, 114, 26, command=pair)
+        Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
+        self.button(w, 'Add device...', 470, 264, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
+        self.button(w, 'Revoke', 470, 296, 114, 26, 'danger', command=revoke)
         go.configure(command=toggle)
         self.button(w, 'Close', 494, 514, 90, 28, command=w.destroy)
         lab('Closing this box keeps hosting on. If Windows asks, let rclone use private networks.', 16, 520, 474)
@@ -1359,6 +1387,83 @@ class App:
         refresh_who()
         refresh()
         self.host_win = refresh
+        return w
+
+    def host_pair_box(self, parent, done):
+        """Shows the one-time code, then the device that used it, for your yes or no."""
+        from tkinter import messagebox
+        from . import host as H
+        tk, title = self.tk, 'Pair a device'
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title(title)
+        w.resizable(False, False)
+        w.transient(parent)
+        w.geometry(f'540x300+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 120}')
+
+        def lab(text, x, y, wd, h, color=None, font=None):
+            l = tk.Label(w, text=text, font=font or self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
+            l.place(x=x, y=y, width=wd, height=h)
+            return l
+        lab('On the new device: Your servers (SFTP), Add... this computer (tick "It is a ROM tools host"), then press Pair... and type this code:', 16, 10, 508, 36)
+        lab(H.pair_open(), 16, 48, 250, 40, THEME['Gold'], (self.font[0], 22, 'bold'))
+        left = lab('', 280, 62, 244, 20)
+        state = lab('Waiting for the device...', 16, 100, 508, 20, THEME['Text'], self.bold)
+        info = lab('', 16, 124, 508, 76)
+        nl = lab('Name for it', 16, 212, 80, 20, THEME['Text'])
+        name = self.entry(w, '', 100, 208, 424)
+        name_box = w.winfo_children()[-1]
+        yes = self.button(w, 'Let it in', 242, 256, 90, 28, 'primary')
+        no = self.button(w, 'Turn it down', 338, 256, 90, 28, 'danger')
+        self.button(w, 'Close', 434, 256, 90, 28, command=w.destroy)
+        asked = [nl, name_box, yes, no]
+        spots = [x.place_info() for x in asked]
+        for x in asked:
+            x.place_forget()
+        seen = {'id': None, 'over': False}
+
+        def answer(ok):
+            try:
+                n = H.pair_answer(ok, name.get().strip() or None)
+            except SystemExit as e:
+                messagebox.showerror(title, str(e), parent=w)
+                return
+            seen['over'] = True
+            done()
+            w.destroy()
+            messagebox.showinfo(title, f'{n} can now log in with its key.' if ok else 'It was not let in.', parent=parent)
+
+        def look():
+            if seen['over'] or not w.winfo_exists():
+                return
+            ask, s = H.pair_waiting(), H.pair_left()
+            if not s or not self.host_on():
+                seen['over'] = True
+                for x in asked:
+                    x.place_forget()
+                left.configure(text='')
+                state.configure(text='Hosting has stopped.' if not self.host_on() else 'The code no longer works. Close this box and pair again for a new one.')
+                info.configure(text='')
+                return
+            left.configure(text=f'Works once, for {s // 60}:{s % 60:02}')
+            if ask and seen['id'] != ask['Id']:
+                seen['id'] = ask['Id']
+                state.configure(text=f"{ask['Name']} asks to be let in")
+                info.configure(text=f"From: {ask['Ip']}, {ask['Where']}\nIts key: {ask['Fingerprint']}\nThe device shows the same fingerprint; if they differ, it is not your device.",
+                               fg=THEME['Muted'] if ask['Home'] else THEME['Danger'])
+                name.set(ask['Name'])
+                for x, sp in zip(asked, spots):
+                    x.place(**{k: sp[k] for k in ('x', 'y', 'width', 'height') if sp.get(k)})
+                w.lift()
+            w.after(300, look)
+
+        def closed(e):
+            if e.widget is w and not seen['over']:   # closed without an answer: the code ends with the box
+                seen['over'] = True
+                H.pair_close()
+        yes.configure(command=lambda: answer(True))
+        no.configure(command=lambda: answer(False))
+        w.bind('<Destroy>', closed)
+        look()
         return w
 
     def host_device_form(self, parent, done):
@@ -2691,10 +2796,15 @@ class App:
             win = self.on_key_help(self.root)
             win.lift()
             win.attributes('-topmost', True)
-        elif len(parts) > 2 and parts[2] in ('host', 'hostdevice'):
+        elif len(parts) > 2 and parts[2] in ('host', 'hostdevice', 'hostpair'):
             win = self.on_host()
             if parts[2] == 'hostdevice':
                 win = self.host_device_form(win, lambda: None)
+            if parts[2] == 'hostpair':   # with an example device asking, so the whole box shows
+                from . import host as H
+                H.pair_open, H.pair_left, H.pair_close, self.host_on = lambda: 'K7PM-3XQD', lambda: 541, lambda: None, lambda: True
+                H.pair_waiting = lambda: {'Id': '1', 'Name': 'LAPTOP', 'Ip': '192.168.1.44', 'Where': 'your own network', 'Home': True, 'Fingerprint': 'SHA256:FPGulZjDt+GoaPgD2HiXXcldK47N7HUNVUlgC4y6Vko'}
+                win = self.host_pair_box(win, lambda: None)
             win.lift()
             win.attributes('-topmost', True)
         elif len(parts) > 2 and parts[2] in ('remotes', 'remoteform'):

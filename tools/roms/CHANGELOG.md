@@ -28,6 +28,10 @@ changes that need you to redo something (renamed options, files in a new format)
   password (on your own network only; only a salted hash is kept, and guessing is blocked). The window
   shows the address, the key fingerprint, who connected and what arrived. On the other device, add a
   remote and tick **It is a ROM tools host** (`--tools-host` / `-ToolsHost`).
+- **Pair a device...** on the host, **Pair...** on the device (`host pair` and `remote pair NAME` /
+  `Host-Collection.ps1 Pair` and `Sync-Remote.ps1 Pair NAME`): lets a device in with its key without copying
+  it by hand. The host shows a one-time code for ten minutes; the device sends its public key with it, and the
+  host shows its name, address and key fingerprint for you to let it in or turn it down.
 - **Deletes on a host need its delete password**: set on the hosting computer, which checks it itself
   (`host delete-password` / `Host-Collection.ps1 DeletePassword`); off until you set one. **Mirror...** on
   the other device asks for it. It is never sent (only proof of it is), guessing is blocked, and the games go to

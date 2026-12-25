@@ -43,6 +43,12 @@
       MakeKey     make an SSH key for your remotes (romtools_ed25519 in your
                   .ssh folder; an existing one is kept) and show how to add it
                   to your server as an authorized key
+      Pair NAME   let this computer into a ROM tools host without copying keys
+                  by hand: on the host press Pair a device (or:
+                  Host-Collection.ps1 Pair) and type its one-time code here
+                  (or ROM_PAIR_CODE). Sends your public key only; once it is
+                  approved there, the remote logs in with your key, from
+                  anywhere
       SendKey NAME  add your key to a remote you log into with a password
                   (its ~/.ssh/authorized_keys; the older copy is kept as
                   authorized_keys.romtools-bak), then switch the remote to the
@@ -61,7 +67,7 @@
     server, your handhelds, your other computers.
 
 .PARAMETER Action
-    GetRclone, Add, List, Remove, Test, Push, Missing, MakeKey, SendKey or
+    GetRclone, Add, List, Remove, Test, Push, Missing, MakeKey, SendKey, Pair or
     MirrorPassword.
 
 .PARAMETER Name
@@ -139,7 +145,7 @@
     What a push of NES and SNES would send.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'MirrorPassword', 'Missing')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'Pair', 'MirrorPassword', 'Missing')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [string]$Nickname, [string]$HostName, [int]$Port = 0, [string]$User, [string]$Path,
     [string]$Key, [switch]$Agent, [switch]$Password,
@@ -295,7 +301,7 @@ function Get-LastError ($Lines) { $l = @($Lines | Where-Object { "$_".Trim() });
 # key and tests it. The server account is the one you already log into, so no other approval is needed.
 function Send-SshKey ($R, [string]$KeyPath) {
     $rclone = Assert-Rclone
-    if ($R.ToolsHost) { Write-Host "A ROM tools host lets keys in on its own side. There: .\Host-Collection.ps1 AddKey NAME -Key KEY (this computer's .pub file)." -ForegroundColor Red; exit 1 }
+    if ($R.ToolsHost) { Write-Host "A ROM tools host lets keys in on its own side: pair with it instead (.\Sync-Remote.ps1 Pair $($R.Name))." -ForegroundColor Red; exit 1 }
     $key = if ($KeyPath) { [IO.Path]::GetFullPath($KeyPath) } else { $KeyFile }
     $pubText = if (Test-Path -LiteralPath "$key.pub") { ([IO.File]::ReadAllText("$key.pub")).Trim() } else { '' }
     $parts = @($pubText -split '\s+')
@@ -502,7 +508,7 @@ function Get-RemotePassword ($R) {
 }
 
 # rclone's settings for this remote, as environment variables of this process, so no password is on a command line or in a file
-function Set-RcloneEnv ($R, [string]$Rclone) {
+function Set-RcloneEnv ($R, [string]$Rclone, [string]$Password) {
     foreach ($v in @(Get-ChildItem env: | Where-Object { $_.Name -like 'RCLONE_*' })) { Remove-Item "env:$($v.Name)" }
     $env:RCLONE_SFTP_HOST = $R.Host; $env:RCLONE_SFTP_USER = $R.User
     $env:RCLONE_SFTP_PORT = [string]$(if ($R.Port) { [int]$R.Port } else { 22 })
@@ -511,7 +517,7 @@ function Set-RcloneEnv ($R, [string]$Rclone) {
     if ($R.Key) { $env:RCLONE_SFTP_KEY_FILE = $R.Key }
     elseif ($R.Agent) { $env:RCLONE_SFTP_KEY_USE_AGENT = 'true' }
     else {
-        $pw = Get-RemotePassword $R
+        $pw = if ($Password) { $Password } else { Get-RemotePassword $R }
         $res = Invoke-Capture $Rclone @('obscure', '-', $NoConfig) $pw
         if ($res[0]) { Write-Host "rclone could not take the password: $($res[2] -join ' ')" -ForegroundColor Red; exit 1 }
         $env:RCLONE_SFTP_PASS = "$($res[1])".Trim()
@@ -625,6 +631,55 @@ function Remove-OnHost ([string]$Rclone, $R, [string[]]$Files) {
     foreach ($x in $failed) { Write-Warning "Not deleted there: $($x.File) ($($x.Why))" }
     Write-Host "  $($a.Deleted) file(s) moved to the host's trash."
     -not $failed.Count
+}
+
+# ------------------------------------------------------------------ pairing with a ROM tools host
+# Asks a ROM tools host to let this computer in with its key: a one-time code opens the request, a yes there grants it
+function Invoke-Pair ($R, $Accept) {
+    if (-not $R.ToolsHost) { Write-Host "$(Get-Title $R) is not a ROM tools host. For another server, send your key: .\Sync-Remote.ps1 SendKey $($R.Name)" -ForegroundColor Red; return 1 }
+    $rclone = Assert-Rclone
+    Write-Host "Pairing with $(Get-RemoteText $R)"
+    if (-not (Confirm-ServerKey $R $Accept)) { return 1 }
+    $key = if ($R.Key) { [string]$R.Key } else { $null = New-SshKey; $KeyFile }
+    $parts = @(if (Test-Path -LiteralPath "$key.pub") { ([IO.File]::ReadAllText("$key.pub")).Trim() -split '\s+' })
+    if ($parts.Count -lt 2) { Write-Host "No public key at $key.pub: make one first (.\Sync-Remote.ps1 MakeKey)." -ForegroundColor Red; return 1 }
+    $code = $env:ROM_PAIR_CODE
+    if (-not $code -and (Test-CanAsk)) { $code = Read-Host '  The code the host shows (Pair a device)' }
+    $code = "$code".ToUpperInvariant() -creplace '[^A-Z0-9]', ''
+    if (-not $code) { Write-Host 'No pairing code was given: press Pair a device on the host, and type its code here (or set ROM_PAIR_CODE).' -ForegroundColor Red; return 1 }
+    $asker = $R.PSObject.Copy(); $asker.Key = ''; $asker.Agent = $false; $asker.User = 'pair'
+    Set-RcloneEnv $asker $rclone $code
+    $id = [Guid]::NewGuid().ToString('N'); $tmp = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject ([ordered]@{ Id = $id; Name = [Net.Dns]::GetHostName(); Computer = [Net.Dns]::GetHostName(); Key = "$($parts[0]) $($parts[1])" })), $Utf8)
+        $res = Invoke-Capture $rclone @('copyto', $tmp, ":sftp:$id.json", '--retries', '1', $NoConfig)
+    } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    if ($res[0]) {
+        if ((($res[2] -join "`n").ToLower()) -match $Hints[0][0]) { Write-Warning 'The host did not take the code: it may be mistyped, used already or older than ten minutes. Press Pair a device there for a new one.' }
+        else { Write-Warning "The host could not be asked ($(Get-LastError $res[2]))." }
+        return 1
+    }
+    Write-Host "  Asked. Now approve it on the host. It should show this key fingerprint:`n    $(Get-Fingerprint $parts[1])"
+    $end = (Get-Date).AddMinutes(10); $a = $null
+    while (-not $a -and (Get-Date) -lt $end) {
+        Start-Sleep -Seconds 2
+        $res = Invoke-Capture $rclone @('cat', ":sftp:$id.answer.json", '--retries', '1', '--low-level-retries', '1', $NoConfig)
+        if (-not $res[0]) { try { $a = ($res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } }
+        elseif ((($res[2] -join "`n").ToLower()) -match $Hints[0][0]) { break }   # the code is over: closed there, or run out
+    }
+    if (-not $a) { Write-Warning 'Nobody approved it on the host in time; nothing was changed.'; return 1 }
+    if (-not $a.Ok) { Write-Warning 'The host said no; nothing was changed.'; return 1 }
+    $keyed = $R.PSObject.Copy(); $keyed.Key = $key; $keyed.Agent = $false
+    Set-RcloneEnv $keyed $rclone
+    for ($i = 0; $i -lt 10; $i++) {   # the host restarts its server to let the key in
+        $res = Invoke-Capture $rclone @('lsf', ':sftp:', '--max-depth', '1', '--dirs-only', '--retries', '1', $NoConfig)
+        if (-not $res[0]) { break }
+        Start-Sleep -Seconds 1
+    }
+    if ($res[0]) { Write-Warning "It was approved, but logging in with the key failed ($(Get-LastError $res[2])). Edit the remote to use $key, and test it."; return 1 }
+    Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $R.Name }) + @($keyed))
+    Write-Host "  Paired: the host knows this computer as $($a.Name), and $(Get-Title $R) now logs in with your key (no password needed any more)."
+    0
 }
 
 # ------------------------------------------------------------------ the missing games of a server
@@ -912,6 +967,7 @@ if ($Target) { $null = Assert-Target $Target }
 $r = Get-Remote $Name
 if ($Action -eq 'Test') { exit (Test-Remote $r $(if ($Trust) { $true } else { $null })) }
 if ($Action -eq 'Missing') { exit (Get-ServerMissing $r $OnlyList) }
+if ($Action -eq 'Pair') { exit (Invoke-Pair $r $(if ($Trust) { $true } else { $null })) }
 if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key) }
 if ($Action -eq 'Push') {
     exit (Invoke-Push $r $OnlyList ([bool]$Plan) ([bool]$Mirror))

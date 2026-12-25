@@ -5,6 +5,8 @@
 #   send         the device's own arrivals folder: new games wait there until this computer adds them
 #   remove       the device's own requests folder: what it asks this computer to delete, checked against the delete password
 #                by the host itself (Host-Collection.ps1); this login can't delete anything either
+#   pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
+#                its public key and a name. Nothing is let in by that: whoever sits at the host approves it, or not
 # A device's key works from anywhere; the home password only from your own network. The Python version (host_login.py) is its twin.
 param([switch]$Define)   # -Define: only the functions, for tests
 $ErrorActionPreference = 'Stop'
@@ -35,6 +37,28 @@ function Test-HomePassword ($Rec, [string]$Pw) {
     $d -eq 0
 }
 
+# Wrong tries of the last minutes kept in this file
+function Get-RecentTries ([string]$File) {
+    $recent = 0; $now = Get-UnixTime
+    if ([IO.File]::Exists($File)) { foreach ($x in ([IO.File]::ReadAllText($File) -split '\s+')) { $n = 0L; if ([long]::TryParse($x, [ref]$n) -and $n -gt $now - $TryMinutes * 60) { $recent++ } } }
+    $recent
+}
+function Add-Try ([string]$File) { $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($File)); [IO.File]::AppendAllText($File, "$(Get-UnixTime)`n") }
+
+# A new device with the one-time code: its own folder, named after its address, which is all it can reach
+function Get-PairAnswer ([string]$Dir, $Q, [string]$Ip) {
+    $no = { param($Why) @{ Answer = $null; Who = $Why } }
+    $p = $null; try { $p = [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'pairing.json')) | ConvertFrom-Json } catch { $null = $_ }
+    if (-not $p -or (Get-UnixTime) -gt [long]$p.Until) { return & $no 'nobody is pairing a device here now (Pair a device, on the host)' }
+    $tries = [IO.Path]::Combine($Dir, 'tries', 'pair.txt')   # all addresses together: a code is guessed at ten times at most
+    if ((Get-RecentTries $tries) -ge $MaxTries) { return & $no 'too many wrong pairing codes; start pairing again on the host' }
+    if ($Q.public_key -or -not (Test-HomePassword $p (([string]$Q.pass).ToUpperInvariant() -creplace '[^A-Z0-9]', ''))) { Add-Try $tries; return & $no 'a wrong pairing code' }
+    $name = ($Ip -split '%')[0] -replace '[^0-9a-zA-Z.]', '_'; if (-not $name) { $name = 'unknown' }
+    $box = [IO.Path]::Combine($Dir, 'pairing', $name)
+    $null = [IO.Directory]::CreateDirectory($box)
+    @{ Who = 'A new device'; Answer = [ordered]@{ type = 'local'; _root = $box } }
+}
+
 function Get-UnixTime { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
 # @{ Answer = the folder to serve, as rclone's settings, or $null; Who = the device, or why not }
@@ -47,6 +71,7 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         $s = [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'settings.json')) | ConvertFrom-Json
     } catch { return & $no 'the host is not running' }
     $user = [string]$Q.user; $ip = [string]$Q.client_ip
+    if ($user -ceq 'pair') { return Get-PairAnswer $Dir $Q $ip }
     if ($user -cnotin 'collection', 'send', 'remove') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
     if ($Q.public_key) {
         $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
@@ -55,14 +80,9 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
     } else {
         if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no 'a password from outside your network (a key is needed there)' }
         $tries = [IO.Path]::Combine($Dir, 'tries', (($ip -replace '[^0-9a-zA-Z.]', '_') + '.txt'))
-        $now = Get-UnixTime; $recent = 0
-        if ([IO.File]::Exists($tries)) {
-            foreach ($x in ([IO.File]::ReadAllText($tries) -split '\s+')) { $n = 0L; if ([long]::TryParse($x, [ref]$n) -and $n -gt $now - $TryMinutes * 60) { $recent++ } }
-        }
-        if ($recent -ge $MaxTries) { return & $no 'too many wrong passwords; try again later' }
+        if ((Get-RecentTries $tries) -ge $MaxTries) { return & $no 'too many wrong passwords; try again later' }
         if (-not (Test-HomePassword $s.HomePassword ([string]$Q.pass))) {
-            $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($tries))
-            [IO.File]::AppendAllText($tries, "$now`n")
+            Add-Try $tries
             return & $no 'a wrong password'
         }
         $who = "Home $ip"
