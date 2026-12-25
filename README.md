@@ -45,6 +45,7 @@ flowchart LR
 - 🩹 **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
 - 🕹️ **One-click export** to OnionOS, Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses.
 - 🏅 **Top games** *(experimental)*: build a separate "best of" collection of the top 25 to 500 games per system, from community and critic ratings (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
+- ⚡ **Multi-core builds**: the Python version identifies and zips several games at once, up to 8 by default and always leaving one processor free so your PC stays usable, or one per processor if you choose **As many as possible**. Disc games are built biggest first, as many at a time as fit in the temporary space. A full build of 24 systems takes 22 minutes instead of 73 (PowerShell), or 9 if you keep unpacked sets. [Details](tools/roms/README.md#faster-builds-python-only)
 - 🛡️ **Safe by design**: your original files are never changed, and **Plan** shows exactly what would happen before anything does.
 
 > [!IMPORTANT]
