@@ -1995,6 +1995,7 @@ function Save-Settings {
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
         TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom }
+    foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
