@@ -7,6 +7,12 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.11.2 (2026-12-24)
+
+- Docs: a new guide section, "A golden set: unpack the big packs once", on turning huge multi-game
+  packs into a tidy one-zip-per-game collection to build and export from, with tips for speed. The
+  front page lists the multi-core builds and links to the new section.
+
 ## 1.11.1 (2026-12-24)
 
 - Docs, help and the window call the Onion device kind OnionOS, not "Miyoo Mini": OnionOS runs on

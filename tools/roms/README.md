@@ -1370,6 +1370,80 @@ one by one (a fifth). Now:
   a full disc image stays a full disc image (they can differ, in CD audio for
   one).
 
+## A golden set: unpack the big packs once
+
+Game sets often come as a few huge archives: a whole system in one 4 GB
+`.7z`, a flash-cart "pack" of thousands of games, a multi-part `.rar`. They
+are packed that way to be as small as possible to share, but they are slow
+to work from. To read one game, the tools have to unpack the whole archive,
+and they do that every time you build from it. On a USB hard drive, a first
+build from a few hundred such packs can take hours.
+
+The answer is to unpack them **once**, into a **golden set**: a full,
+tidy collection of every game you have, one zip per game, that you build
+everything else from.
+
+### Making one
+
+1. Keep your original packs where they are, as a fallback. You never need to
+   touch them again unless you want to rebuild everything from scratch.
+2. Build a collection of **everything**, with no category rules, to its own
+   folder, ideally on a drive with room to spare:
+
+   ```sh
+   py romtools.py update --target "F:\Golden set" --scan "F:\ROM dump" --region-order USA,Japan,Europe --delete-left-out
+   ```
+
+   (or in the window: add the folder of packs under *Sources to scan* on the
+   **Collection** tab, choose the target, leave every category on the Rules
+   tab unticked, and press **Run**). You still get one version per game, in your
+   region order, with clean names, box art and missing-games lists.
+3. Let the first run take as long as it needs. It is the only slow one.
+4. From then on, add new games through your [acquired folder](#adding-games-you-acquire)
+   (**Add acquired games now**). That reads only the acquired folder, so it
+   takes seconds, and works through your missing-games lists.
+5. Export to your devices, and your friends' devices, from the golden set: in
+   the window, with the golden set as your target, use the export step on the
+   **Steps** tab (`Export-Roms.ps1 -Source "F:\Golden set"`; Python:
+   `py romtools.py export --source "F:\Golden set"`). Choose what goes on each
+   device with a [saved device](#saved-devices) and
+   **[Pick games...](#picking-the-games-for-a-device)**, so the golden set
+   stays complete. For a smaller "best of" folder, build
+   [top games](#top-games-experimental) from it.
+
+Why it pays off:
+
+- **No more unpacking.** One zip per game means a later build or export
+  reads only the games it needs.
+- **Small, quick updates.** New games go in a few at a time, not by
+  rebuilding from the packs.
+- **One source for every device.** Each device gets its own selection without
+  you keeping several collections up to date.
+- **Easy to back up**: one folder, already free of duplicates.
+
+### Tips for speed
+
+- **Use the Python version.** It works on several games at once
+  ([Faster builds](#faster-builds-python-only)); PowerShell does one at a time.
+- **Put the temporary folder on a fast drive**, ideally an internal SSD
+  (the window's **Steps** tab, or `--workspace`). Unpacking writes every game
+  there first ([Storage speed](#storage-speed-put-the-workspace-on-a-fast-drive)).
+- **Keep the sets on a fast drive too**, if you can, for the first build.
+  7-Zip reads a big archive slowly from an SD card or USB stick.
+- **Don't run other copies to or from the same USB drive during a build.**
+  Several programs reading and writing one drive at once slow every one of
+  them down (Windows may even log retried reads in Event Viewer).
+- **Keep unpacked sets** (Steps tab) if you will build from the packs again
+  soon: later builds skip unpacking, at the cost of the space the unpacked
+  games take.
+- **Keep fingerprints on** ([Fingerprints](#fingerprints-faster-repeat-runs)):
+  files already identified aren't read again.
+- **Use an NTFS drive for the sets** rather than exFAT: the sorted view of
+  your sets is then made of hard links, which take no time or space; on
+  exFAT the files are copied.
+- **Leave Work on at once on Automatic.** It keeps one processor free so the
+  computer stays usable while it runs.
+
 ## Versions
 
 The version is in the `VERSION` file next to this README; the window title and `--version` show it.

@@ -91,6 +91,7 @@ flowchart LR
 ## 📚 Learn more
 
 - 📖 **[The full guide](tools/roms/README.md)**: every tool, option, rule and device, explained.
+- 🌟 **[A golden set, and tips for speed](tools/roms/README.md#a-golden-set-unpack-the-big-packs-once)**: start from huge packs? Unpack them once into a tidy one-zip-per-game set and build everything from that.
 - 🐍 **[Python version notes](tools/roms/python/README.md)**
 - 📝 **[Changelog](tools/roms/CHANGELOG.md)**
 
