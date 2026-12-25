@@ -7,6 +7,18 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.12.0 (2026-12-25)
+
+- Every run keeps a log in `tools/roms/logs` (the newest 30 runs): everything it showed, with the
+  version, system, command and settings at the top, and the full details of any error. Before, an
+  error such as a file that could not be read showed only one line, and nothing was kept once the
+  window closed. A failed run says where its log is; the window names it when a run finishes; Report
+  a bug names it and has **Open log folder**. PowerShell keeps a transcript of each script in the
+  same folder.
+- A folder in your sources file that isn't there (moved, renamed, or on a drive that isn't plugged
+  in) now gets a warning naming it. Before, it was skipped quietly, so a build after moving your
+  sets could miss whole systems without saying why.
+
 ## 1.11.2 (2026-12-24)
 
 - Docs: a new guide section, "A golden set: unpack the big packs once", on turning huge multi-game

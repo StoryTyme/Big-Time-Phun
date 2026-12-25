@@ -1880,14 +1880,17 @@ function Start-Script ([string]$Script, [string[]]$Arguments, [string]$What) {
     $tabs.SelectedTab = $pgLog
     $script:runner = New-Object RomGuiRunner
     $script:runner.Start($PS51, $line)
-    $script:runWhat = $What; Reset-Progress; $prog.Visible = $true
+    $script:runWhat = $What; $script:logPath = ''; Reset-Progress; $prog.Visible = $true
     Set-Busy $true; $status.Text = "$What..."
     $timer.Start()
 }
 
 $timer.Add_Tick({
     $l = $null; $n = 0; $sb = New-Object Text.StringBuilder
-    while ($n -lt 500 -and $script:runner.Lines.TryDequeue([ref]$l)) { [void]$sb.AppendLine($l); Read-ProgressLine $l; $n++ }
+    while ($n -lt 500 -and $script:runner.Lines.TryDequeue([ref]$l)) {
+        if (-not $script:logPath -and $l -like 'Log: *') { $script:logPath = $l.Substring(5).Trim() }
+        [void]$sb.AppendLine($l); Read-ProgressLine $l; $n++
+    }
     if ($sb.Length) { $txtLog.AppendText($sb.ToString()) }
     if (-not $script:runner.Running -and $script:runner.Lines.IsEmpty) {
         $timer.Stop(); Set-Busy $false; $prog.Visible = $false
@@ -1895,6 +1898,7 @@ $timer.Add_Tick({
         $code = $script:runner.ExitCode
         $status.Text = if ($code -eq 0) { "$($script:runWhat): finished$took." } else { "$($script:runWhat): finished with problems (exit code $code)$took; see the log." }
         Add-Log ''; Add-Log "[$($status.Text)]"
+        if ($script:logPath) { Add-Log "The log is saved in $($script:logPath) (Report a bug can open its folder)." }
         Update-TargetStatus; Update-MissingProgress; Update-Devices
         $after = $script:afterRun; $script:afterRun = $null
         if ($after) { & $after $code }
@@ -2121,10 +2125,19 @@ function Get-ToolsVersion {
     if (Test-Path -LiteralPath $f) { $v = @(Get-Content -LiteralPath $f -TotalCount 1); if ($v -and $v[0].Trim()) { return $v[0].Trim() } }
     return $script:ToolsVer
 }
+# The run's log file (tools\roms\logs), else the newest there
+function Get-BugLogFile {
+    if ($script:logPath -and (Test-Path -LiteralPath $script:logPath)) { return $script:logPath }
+    if (-not (Test-Path -LiteralPath $RomLogDir)) { return '' }
+    $f = Get-ChildItem -LiteralPath $RomLogDir -Filter '*.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($f) { return $f.FullName } else { return '' }
+}
 # What a report should say about this copy, and the end of the log
 function Get-BugDetails ([int]$Lines = 40) {
     $out = @("Kid-Boffo's ROM Utilities, PowerShell version", "Tools version: $script:toolsVersion",
              "System: $([Environment]::OSVersion.VersionString)", "PowerShell: $($PSVersionTable.PSVersion)")
+    $lf = Get-BugLogFile
+    if ($lf) { $out += "Full log (please attach it): $([IO.Path]::GetFileName($lf))" }
     $log = @($txtLog.Text.TrimEnd() -split "`r?`n")
     if ($Lines -gt 0 -and $txtLog.Text.Trim()) {
         $log = @($log | Select-Object -Last $Lines)
@@ -2167,6 +2180,7 @@ function Show-BugReport ([string]$Snapshot) {
     $note = Add-Label $bf '' 16 336 488
     $access = Add-Label $bf 'A GitHub issue needs a free GitHub account (github.com/signup); no account? Email works just as well.' 16 358 488
     $access.Height = 34
+    $btnLogs = Add-Button $bf 'Open log folder' 16 394 140 28
     $btnClose = Add-Button $bf 'Close' 414 394 90 28
     Set-Dark $bf
     $head.ForeColor = $Theme.Gold; $intro.ForeColor = $Theme.Text; $note.ForeColor = $Theme.Good; $box.BackColor = $Theme.Input; $box.ForeColor = $Theme.Text
@@ -2182,6 +2196,11 @@ function Show-BugReport ([string]$Snapshot) {
         Copy-BugDetails
         try { Start-Process (Get-BugLink "$($IssuesUrl)?" 'title' 'Bug: ' 7000); $script:bug.Note.Text = 'GitHub should open in your browser. The details are on your clipboard too.' }
         catch { $script:bug.Note.Text = "Open $IssuesUrl in your browser." }
+    })
+    $btnLogs.Add_Click({
+        $lf = Get-BugLogFile
+        if ($lf) { Start-Process explorer.exe "/select,`"$lf`"" }
+        else { $script:bug.Note.ForeColor = $Theme.Gold; $script:bug.Note.Text = 'No logs yet: they are saved from the next run on.' }
     })
     $btnClose.Add_Click({ $script:bug.Form.Close() })
     $bf.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $script:bug.Form.Close() } })

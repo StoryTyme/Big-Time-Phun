@@ -13,5 +13,7 @@ custom-picture.png
 custom-picture.png.new
 export-profiles.json
 devices.json
+# your run logs (see Logs in the README)
+logs/
 __pycache__/
 *.pyc

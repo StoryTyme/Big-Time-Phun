@@ -3,10 +3,11 @@
 import argparse
 import os
 import sys
+import traceback
 
 from . import common as C
 from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
-               hacks, import_links, remove_collection, sort_sources, top_games, update)
+               hacks, import_links, remove_collection, runlog, sort_sources, top_games, update)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
@@ -38,14 +39,27 @@ def main(argv=None):
             os.environ.pop('ROM_THREADS', None)
         else:
             os.environ['ROM_THREADS'] = a.threads   # the steps a command starts use it too
+    runlog.start(sys.argv[1:] if argv is None else list(argv), a.command)
+    code = 1
     try:
-        return a.func(a) or 0
+        code = a.func(a) or 0
     except KeyboardInterrupt:
         print('\nStopped.', file=sys.stderr)
-        return 130
+        code = 130
     except (RuntimeError, OSError) as e:
         print(f'ERROR: {e}', file=sys.stderr)
-        return 1
+        runlog.error(e)
+        code = 1
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        if not isinstance(e.code, int) and e.code is not None:
+            print(e.code, file=sys.stderr)
+    except BaseException as e:
+        traceback.print_exc()
+        runlog.end(1)
+        raise SystemExit(1) from e
+    runlog.end(code)
+    return code
 
 
 if __name__ == '__main__':

@@ -243,6 +243,7 @@ class App:
         self.busy = None
         self.progress = {}
         self.run_what = ''
+        self.log_path = ''
         self.after_run = None   # called with the exit code when a run ends (the ROM hacks scan opens its window)
         self.syncing = False
         self.music = Music()
@@ -1510,6 +1511,7 @@ class App:
         self.show('Log')
         self.runner = Runner(args)
         self.run_what = what
+        self.log_path = ''
         self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
         self.prog.place(x=12, y=565, width=552, height=6)
         self.set_busy(True)
@@ -1519,6 +1521,9 @@ class App:
     def read_progress(self, line):
         t = line.strip()
         if not t or t.startswith('> '):
+            return
+        if t.startswith('Log: ') and not self.log_path:
+            self.log_path = t[5:].strip()
             return
         p = self.progress
         p['Last'] = time.time()
@@ -1588,7 +1593,8 @@ class App:
             code = self.runner.p.returncode
             msg = f'{self.run_what}: finished{took}.' if code == 0 else f'{self.run_what}: finished with problems (exit code {code}){took}; see the log.'
             self.status.configure(text=msg)
-            self.set_text(self.log, f'\n[{msg}]\n', append=True)
+            saved = f'\nThe log is saved in {self.log_path} (Report a bug can open its folder).' if self.log_path else ''
+            self.set_text(self.log, f'\n[{msg}]{saved}\n', append=True)
             self.update_target_status()
             self.update_missing_progress()
             after, self.after_run = self.after_run, None

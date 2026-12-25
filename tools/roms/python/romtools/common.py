@@ -1218,8 +1218,23 @@ def write_source_list(entries):
         f.write('\n'.join(lines) + '\n')
 
 
+_missing_warned = set()
+
+
 def extra_sources(system):
-    return [w for s, w in source_list() if s == system and os.path.exists(w)]
+    """The system's folders in your sources file. One that isn't there is skipped, with a warning (once a run): a
+    moved folder or an unplugged drive would otherwise leave the build quietly short of those games."""
+    out = []
+    for s, w in source_list():
+        if s != system:
+            continue
+        if os.path.exists(w):
+            out.append(w)
+        elif (s, w) not in _missing_warned:
+            _missing_warned.add((s, w))
+            warn(f'{s} source not found, skipped: {w} (moved, renamed, or on a drive that is not plugged in? '
+                 f'Correct or remove it in {SOURCES_FILE})')
+    return out
 
 
 def apply_acquired_option(a):

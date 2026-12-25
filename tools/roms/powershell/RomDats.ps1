@@ -902,7 +902,21 @@ function Set-SourceList ($Entries) {
     [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
 }
 # The extra sources of one system that exist
-function Get-ExtraSources ([string]$System) { @(Get-SourceList | Where-Object { $_.System -eq $System -and (Test-Path -LiteralPath $_.Where) } | ForEach-Object { $_.Where }) }
+# A folder that isn't there is skipped, with a warning (once a run): a moved folder or an unplugged drive would
+# otherwise leave the build quietly short of those games
+$MissingSourcesWarned = @{}
+function Get-ExtraSources ([string]$System) {
+    $out = @()
+    foreach ($e in @(Get-SourceList | Where-Object { $_.System -eq $System })) {
+        if (Test-Path -LiteralPath $e.Where) { $out += $e.Where; continue }
+        $k = "$($e.System) $($e.Where)"
+        if (-not $script:MissingSourcesWarned.ContainsKey($k)) {
+            $script:MissingSourcesWarned[$k] = $true
+            Write-Warning "$($e.System) source not found, skipped: $($e.Where) (moved, renamed, or on a drive that is not plugged in? Correct or remove it in $SourcesFile)"
+        }
+    }
+    return $out
+}
 # Where you put games you acquire from the missing lists: in a folder named after the system
 # ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. One folder or several
 # (separated by ;). -AcquiredPath sets them and is remembered (user environment variable
@@ -1105,3 +1119,34 @@ function Get-LeftOutNow ([string]$OutDir, $Report) {
     }
     return @{ Gone = $gone.ToArray(); Swaps = $swaps }   # (not @($gone): PowerShell 5.1 fails on some lists)
 }
+
+# A log of every run in tools\roms\logs, as the Python version keeps: everything the script shows (a PowerShell
+# transcript), with the command and settings at the top. The steps Update-Collection starts get files named after
+# the run's own ("<run> - Clean-Roms.log"). The newest 30 runs are kept.
+$RomLogDir = Join-Path $ToolsRoot 'logs'
+function Start-RomLog ([string]$Caller) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($Caller)
+    if (-not $name -or $name -eq 'Start-RomGui' -or $name -eq 'RomDats') { return }
+    if ($name -eq 'Update-DatSeed' -and (Get-Variable -Name Check -ValueOnly -ErrorAction SilentlyContinue)) { return }
+    try {
+        $null = [IO.Directory]::CreateDirectory($script:RomLogDir)
+        $top = -not $env:ROM_LOG_FILE
+        if ($top) {
+            $path = Join-Path $script:RomLogDir ("{0} {1}.log" -f (Get-Date -Format 'yyyy-MM-dd HHmmss'), $name)
+            $env:ROM_LOG_FILE = $path   # the steps it starts log next to it
+            $runs = @(Get-ChildItem -LiteralPath $script:RomLogDir -Filter '*.log' | Group-Object { $_.Name.Substring(0, [Math]::Min(17, $_.Name.Length)) } |
+                      Sort-Object Name -Descending)
+            foreach ($old in ($runs | Select-Object -Skip 30)) { $old.Group | Remove-Item -Force -ErrorAction SilentlyContinue }
+        } else {
+            $path = $env:ROM_LOG_FILE -replace '\.log$', " - $name.log"
+        }
+        $head = @("===== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $name $([Environment]::CommandLine)",
+                  "Kid-Boffo's ROM Utilities $(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1), PowerShell version",
+                  "System: $([Environment]::OSVersion.VersionString); PowerShell $($PSVersionTable.PSVersion); $([Environment]::ProcessorCount) processors") +
+                @(Get-ChildItem Env: | Where-Object { $_.Name -like 'ROM_*' -and $_.Name -ne 'ROM_LOG_FILE' } | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })
+        [IO.File]::AppendAllText($path, (($head -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
+        $null = Start-Transcript -LiteralPath $path -Append
+        if ($top) { Write-Host "Log: $path" }
+    } catch { }
+}
+Start-RomLog $MyInvocation.PSCommandPath
