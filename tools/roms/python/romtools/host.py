@@ -779,7 +779,7 @@ def start(port=None, stdin_guard=False, switches=()):
     _write(RUN_FILE, {'Collection': os.path.abspath(root), 'Arrivals': arrivals, 'Gateways': home_gateways, 'Port': port})
     ended = threading.Event()
     if stdin_guard:   # started by the window: stops when the window goes away, however it goes
-        threading.Thread(target=lambda: (sys.stdin.buffer.read(), ended.set()), daemon=True).start()
+        threading.Thread(target=lambda: (C.wait_for_end(), ended.set()), daemon=True).start()
     p, code, stamp = None, 0, os.path.getmtime(SETTINGS)
     try:
         p = _serve(rclone, port)

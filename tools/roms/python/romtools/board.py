@@ -9,7 +9,8 @@ The host keeps the board: it shows it to every device that logs in as 'board', i
 up what the device leaves there. Messages are plain text between your own devices; nothing else travels this way.
 The window (boardwin.py) reads and writes the same small files, on the host and on a device alike:
   board.json   {Host, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, From, Text}]}
-  <id>.json    a message to leave: {Id, Text}"""
+  <id>.json    a message to leave: {Id, Text}
+  me.json      a connected device is still here, every few seconds: {Computer} (with Once: only for the name)"""
 
 import json
 import os
@@ -27,12 +28,15 @@ from .common import say, warn
 HOST_DIR = os.path.join(C.USER_DIR, 'host')
 BOXES = os.path.join(HOST_DIR, 'board')     # a folder per device, and HERE for this computer's own window
 HERE = '.host'                              # (no device's folder can start with a dot)
-SEEN = os.path.join(HOST_DIR, 'seen')       # written by the login check: when each device last looked at the board
+SEEN = os.path.join(HOST_DIR, 'seen')       # written by the login check: which device each folder belongs to
 MESSAGES = os.path.join(HOST_DIR, 'messages.json')
 BOARD, ME, BYE = 'board.json', 'me.json', 'bye.json'
 KEEP, MAX_TEXT = 200, 1000                  # messages kept; letters in one
 AWAY = 25                                   # seconds without a look before a device counts as gone
 LOOK = 4                                    # seconds between a device's looks
+# the host has yet to make the board, or is just writing it
+NOT_YET = r"not found|doesn't exist|does not exist|no such file|unexpected eof"
+HERE_EVERY = 8                              # seconds between a device's notes that it is still here
 CONNECT_DIR = os.path.join(C.USER_DIR, 'connect')
 
 
@@ -101,14 +105,14 @@ class Board:
             except OSError:
                 continue
             box = os.path.splitext(f)[0]
-            d = self.devices.setdefault(box, {'Who': read(path).get('Who') or box, 'Computer': '', 'Seen': 0, 'Now': False, 'Left': 0})
-            d['Seen'] = at
+            d = self.devices.setdefault(box, {'Who': read(path).get('Who') or box, 'Computer': '', 'Seen': 0, 'Here': 0, 'Now': False, 'Left': 0})
+            d['Seen'] = max(at, d['Seen'])   # (rclone remembers a login for minutes, so this doesn't tell who is still here)
         for box in sorted(os.listdir(BOXES)):
             d = os.path.join(BOXES, box)
             for f in sorted(os.listdir(d), key=lambda f: (f != ME, os.path.getmtime(os.path.join(d, f)) if os.path.exists(os.path.join(d, f)) else 0))[:50] if os.path.isdir(d) else []:
                 self.one(box, os.path.join(d, f), f)
         for box, d in self.devices.items():
-            on = now - d['Seen'] < AWAY and d['Seen'] > d['Left']
+            on = now - d['Here'] < AWAY and d['Here'] > d['Left']
             if on != d['Now']:
                 d['Now'] = on
                 say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}")
@@ -137,7 +141,10 @@ class Board:
             if f == ME:
                 from .host import device_name
                 if box in self.devices:
-                    self.devices[box]['Computer'] = device_name(q.get('Computer'))
+                    x = self.devices[box]
+                    x['Computer'] = device_name(q.get('Computer'))
+                    if not q.get('Once'):
+                        x['Here'] = x['Seen'] = time.time()
             elif f == BYE:
                 if box in self.devices:
                     self.devices[box]['Left'] = max(time.time(), at)
@@ -213,7 +220,7 @@ def connect(r, guard=False):
         tell('refused', str(e))
         return 1
     if guard:
-        threading.Thread(target=lambda: (sys.stdin.buffer.read(), ended.set()), daemon=True).start()
+        threading.Thread(target=lambda: (C.wait_for_end(), ended.set()), daemon=True).start()
     elif RM.can_ask() and r.get('ToolsHost'):
         def typed():
             for line in sys.stdin:
@@ -222,16 +229,20 @@ def connect(r, guard=False):
         threading.Thread(target=typed, daemon=True).start()
     say(f'Connecting to {RM.describe(r)}' + ('' if guard else '\nType a message and press Enter to leave it on the board. Stop: Ctrl+C.' if r.get('ToolsHost') and RM.can_ask() else ''))
     old, devices, seen, code, missed = None, None, set(), 0, 0
-    if r.get('ToolsHost'):
-        write(os.path.join(out, ME), {'Computer': platform.node() or 'Device'})
+    here = 0
     try:
         while not ended.is_set():
             wait = LOOK
             if r.get('ToolsHost'):
                 err = ''
+                if time.time() - here > HERE_EVERY:
+                    write(os.path.join(out, ME), {'Computer': platform.node() or 'Device'})
+                    here = time.time()
                 if [f for f in os.listdir(out) if f.endswith('.json')]:
                     res, _, err = _rclone(rclone, ['move', out, ':sftp:', '--include', '*.json', '--no-traverse'], env)
-                    if not res:
+                    if res:
+                        here = 0
+                    else:
                         time.sleep(1)   # the host looks every second: what was sent is on the board then
                 res, text, err = _rclone(rclone, ['cat', ':sftp:' + BOARD], env)
                 try:
@@ -253,7 +264,7 @@ def connect(r, guard=False):
                                 if m['Id'] not in seen:
                                     seen.add(m['Id'])
                                     say(f"  {_when(m['Time'])}  {m['From']}: {m['Text']}")
-                elif not res or re.search(r"not found|doesn't exist|does not exist|no such file", err or '', re.I):
+                elif not res or re.search(NOT_YET, err or '', re.I):
                     wait, missed = 1, missed + 1   # the host makes the board as soon as it sees the login
                     if missed == 15:
                         tell('lost', f'{RM.title(r)} has no message board: are its ROM tools up to date?')
@@ -263,7 +274,7 @@ def connect(r, guard=False):
                 if not res or 'directory not found' in err:
                     res = 0
                     tell('on')
-            if res and not re.search(r"not found|doesn't exist|does not exist|no such file", err or '', re.I):
+            if res and not re.search(NOT_YET, err or '', re.I):
                 hint = next((h for pat, h in RM.HINTS if re.search(pat, err.lower())), None) or RM._last_error(err)
                 if re.search(RM.HINTS[0][0] + '|' + RM.HINTS[1][0], err.lower()):   # (not again and again: the server counts wrong logins)
                     tell('refused', hint)
@@ -295,7 +306,7 @@ def message(r, text):
     d = folder(r) + ' message'
     shutil.rmtree(d, ignore_errors=True)
     leave(d, text)
-    write(os.path.join(d, ME), {'Computer': platform.node() or 'Device'})
+    write(os.path.join(d, ME), {'Computer': platform.node() or 'Device', 'Once': 1})
     res, _, err = _rclone(rclone, ['move', d, ':sftp:', '--include', '*.json', '--no-traverse'], env)
     shutil.rmtree(d, ignore_errors=True)
     if res:

@@ -1321,6 +1321,16 @@ def tag_reason(tags, title):
     return None
 
 
+def wait_for_end():
+    """Returns when the window that started this run closes its end of the input. (Read past sys.stdin: a thread waiting in
+    that keeps Python from ending cleanly.)"""
+    try:
+        while os.read(0, 4096):
+            pass
+    except OSError:
+        pass
+
+
 # ------------------------------------------------------------------ sources and the acquired folder
 def source_list():
     out = []

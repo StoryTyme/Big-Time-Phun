@@ -3,15 +3,18 @@
 # and the window. The Python version (board.py) is its twin, and describes the files:
 #   board.json   {Host, You, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, From, Text}]}
 #   <id>.json    a message to leave: {Id, Text}
+#   me.json      a connected device is still here, every few seconds: {Computer} (with Once: only for the name)
 # Messages are plain text between your own devices; nothing else travels this way.
 $BoardBoxes = Join-Path $UserDir 'host\board'       # a folder per device, and .host for this computer's own window
 $BoardHere = '.host'                                # (no device's folder can start with a dot)
-$BoardSeen = Join-Path $UserDir 'host\seen'         # written by the login check: when each device last looked at the board
+$BoardSeen = Join-Path $UserDir 'host\seen'         # written by the login check: which device each folder belongs to
 $BoardMessages = Join-Path $UserDir 'host\messages.json'
 $ConnectDir = Join-Path $UserDir 'connect'
+$BoardMe = [Net.Dns]::GetHostName()                  # as the Python version calls it
 $BoardKeep = 200; $BoardMaxText = 1000              # messages kept; letters in one
 $BoardAway = 25                                     # seconds without a look before a device counts as gone
 $BoardLook = 4                                      # seconds between a device's looks
+$BoardHereEvery = 8                                 # seconds between its notes that it is still here
 
 function Get-UnixNowBoard { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
@@ -51,8 +54,8 @@ function Update-Board {
     $b.Looked = $utc
     foreach ($f in [IO.Directory]::GetFiles($BoardSeen)) {   # who looked, and when
         $box = [IO.Path]::GetFileNameWithoutExtension($f)
-        if (-not $b.Devices.ContainsKey($box)) { $w = (Read-JsonFile $f).Who; $b.Devices[$box] = @{ Who = $(if ($w) { [string]$w } else { $box }); Computer = ''; Seen = [DateTime]::MinValue; Now = $false; Left = [DateTime]::MinValue } }
-        try { $b.Devices[$box].Seen = [IO.File]::GetLastWriteTimeUtc($f) } catch { $null = $_ }
+        if (-not $b.Devices.ContainsKey($box)) { $w = (Read-JsonFile $f).Who; $b.Devices[$box] = @{ Who = $(if ($w) { [string]$w } else { $box }); Computer = ''; Seen = [DateTime]::MinValue; Here = [DateTime]::MinValue; Now = $false; Left = [DateTime]::MinValue } }
+        try { $at = [IO.File]::GetLastWriteTimeUtc($f); if ($at -gt $b.Devices[$box].Seen) { $b.Devices[$box].Seen = $at } } catch { $null = $_ }   # (rclone remembers a login for minutes, so this doesn't tell who is still here)
     }
     foreach ($d in @([IO.Directory]::GetDirectories($BoardBoxes) | Sort-Object)) {
         $files = @([IO.Directory]::GetFiles($d) | Sort-Object { [IO.Path]::GetFileName($_) -ne 'me.json' }, { [IO.File]::GetLastWriteTimeUtc($_) } | Select-Object -First 50)
@@ -60,14 +63,14 @@ function Update-Board {
     }
     foreach ($box in @($b.Devices.Keys)) {
         $d = $b.Devices[$box]
-        $on = ($utc - $d.Seen).TotalSeconds -lt $BoardAway -and $d.Seen -gt $d.Left
+        $on = ([DateTime]::UtcNow - $d.Here).TotalSeconds -lt $BoardAway -and $d.Here -gt $d.Left
         if ($on -ne $d.Now) { $d.Now = $on; Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  $(Get-BoardName $box) $(if ($on) { 'is connected' } else { 'has left' })" }
     }
     $list = @($b.Devices.Keys | Sort-Object { -not $b.Devices[$_].Now }, { Get-BoardName $_ } | ForEach-Object {
         $d = $b.Devices[$_]; [ordered]@{ Name = Get-BoardName $_; Now = [bool]$d.Now; Seen = $(if ($d.Now) { 0 } else { ([DateTimeOffset]$d.Seen).ToUnixTimeSeconds() }) } })
     foreach ($dir in [IO.Directory]::GetDirectories($BoardBoxes)) {
         $box = [IO.Path]::GetFileName($dir); $path = Join-Path $dir 'board.json'
-        $view = [ordered]@{ Host = $env:COMPUTERNAME; Messages = [object[]]@($b.Messages); Devices = [object[]]$list; You = $(if ($box -eq $BoardHere) { '' } else { Get-BoardName $box }) }
+        $view = [ordered]@{ Host = $BoardMe; Messages = [object[]]@($b.Messages); Devices = [object[]]$list; You = $(if ($box -eq $BoardHere) { '' } else { Get-BoardName $box }) }
         $json = ConvertTo-Json -InputObject $view -Depth 5 -Compress
         if ($b.Shown[$box] -cne $json -or -not [IO.File]::Exists($path)) { try { Write-JsonFile $path $view; $b.Shown[$box] = $json } catch { $null = $_ } }   # (being read: next time)
     }
@@ -82,12 +85,12 @@ function Read-BoardFile ([string]$Box, [string]$Path) {
         [IO.File]::Delete($Path)
     } catch { return }   # (still being written)
     $d = $b.Devices[$Box]
-    if ($n -eq 'me.json') { if ($d) { $d.Computer = Get-DeviceName ([string]$q.Computer) } }
+    if ($n -eq 'me.json') { if ($d) { $d.Computer = Get-DeviceName ([string]$q.Computer); if (-not $q.Once) { $d.Here = $d.Seen = [DateTime]::UtcNow } } }
     elseif ($n -eq 'bye.json') { if ($d) { $d.Left = [DateTime]::UtcNow } }
     else {
         $id = $n.Substring(0, 32); $text = Get-CleanMessage ([string]$q.Text)
         if ([string]$q.Id -cne $id -or -not $text -or @($b.Messages | Where-Object { $_.Id -ceq $id }).Count) { return }
-        $m = [pscustomobject][ordered]@{ Id = $id; Time = Get-UnixNowBoard; From = $(if ($Box -eq $BoardHere) { "$env:COMPUTERNAME (server)" } else { Get-BoardName $Box }); Text = $text }
+        $m = [pscustomobject][ordered]@{ Id = $id; Time = Get-UnixNowBoard; From = $(if ($Box -eq $BoardHere) { "$BoardMe (server)" } else { Get-BoardName $Box }); Text = $text }
         $b.Messages = @(@($b.Messages) + $m | Select-Object -Last $BoardKeep)
         Write-JsonFile $BoardMessages ([ordered]@{ Messages = [object[]]$b.Messages })
         Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  Message from $($m.From): $($m.Text)"
@@ -96,7 +99,7 @@ function Read-BoardFile ([string]$Box, [string]$Path) {
 
 # ------------------------------------------------------------------ on a device
 $BoardQuick = @('--retries', '1', '--low-level-retries', '1', '--contimeout', '8s', '--timeout', '20s', '--config=')
-$BoardNotYet = "not found|doesn't exist|does not exist|no such file"
+$BoardNotYet = "not found|doesn't exist|does not exist|no such file|unexpected EOF"
 
 # Where the window finds the board of this server, and leaves messages (in out)
 function Get-ConnectFolder ($R) { Join-Path $ConnectDir (($R.Name -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.')) }
@@ -134,13 +137,14 @@ function Connect-Server ($R, [bool]$Guard) {
         Write-Host "Connecting to $(Get-RemoteText $R)"
         if ($typing) { Write-Host 'Type a message and press Enter to leave it on the board. Stop: Ctrl+C.' }
         $old = $null; $devices = ''; $seen = @{}; $missed = 0
-        if ($R.ToolsHost) { Write-JsonFile (Join-Path $out 'me.json') ([ordered]@{ Computer = $env:COMPUTERNAME }) }
+        $here = [DateTime]::MinValue
         while (-not (& $ended)) {
             $wait = $BoardLook
             if ($R.ToolsHost) {
+                if (([DateTime]::UtcNow - $here).TotalSeconds -gt $BoardHereEvery) { Write-JsonFile (Join-Path $out 'me.json') ([ordered]@{ Computer = $BoardMe }); $here = [DateTime]::UtcNow }
                 if ([IO.Directory]::GetFiles($out, '*.json').Count) {
                     $res = Invoke-Capture $rclone (@('move', $out, ':sftp:', '--include', '*.json', '--no-traverse') + $BoardQuick)
-                    if (-not $res[0]) { Start-Sleep -Seconds 1 }   # the host looks every second: what was sent is on the board then
+                    if ($res[0]) { $here = [DateTime]::MinValue } else { Start-Sleep -Seconds 1 }   # the host looks every second: what was sent is on the board then
                 }
                 $res = Invoke-Capture $rclone (@('cat', ':sftp:board.json') + $BoardQuick)
                 $err = $res[2] -join "`n"; $text = $res[1] -join "`n"
@@ -199,7 +203,7 @@ function Send-Message ($R, [string]$Text) {
     $d = (Get-ConnectFolder $R) + ' message'
     Remove-Folder $d
     if (-not (Add-Message $d $Text)) { Write-Host 'There is no message to leave.' -ForegroundColor Red; return 1 }
-    Write-JsonFile (Join-Path $d 'me.json') ([ordered]@{ Computer = $env:COMPUTERNAME })
+    Write-JsonFile (Join-Path $d 'me.json') ([ordered]@{ Computer = $BoardMe; Once = 1 })
     try {
         $why = Set-BoardLogin $R $rclone
         if ($why) { Write-Host $why -ForegroundColor Red; return 1 }
