@@ -1037,6 +1037,12 @@ class App:
 
         def mirror_pw():
             from tkinter import simpledialog
+            sel, rs = lst.curselection(), RM.read_remotes()
+            if sel and sel[0] < len(rs) and rs[sel[0]].get('ToolsHost'):   # (it has a password of its own)
+                messagebox.showinfo('Mirror password', f"{RM.title(rs[sel[0]])} is a ROM tools host: its delete password is set on that computer. There: "
+                                    'Host my collection..., then Set password... next to "Delete password".\n\nMirror asks you for that one. '
+                                    'The mirror password here is only for other servers (a NAS...).', parent=w)
+                return
             old = None
             if RM.mirror_pw_set():
                 old = simpledialog.askstring('Mirror password (this computer)', 'Current mirror password:', show='\u2022', parent=w)

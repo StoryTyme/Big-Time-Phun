@@ -1108,6 +1108,9 @@ def push(r, systems=None, plan=False, mirror=False):
                 if p in keep and 'Cover Art/' not in p:
                     say(f'    Mirror leaves it there: {p} (your version of it was rejected)')
             only = [p for p in only if p not in keep]
+        if mirror and only:   # a picture goes only with its game
+            stays = {(p.rpartition('/')[0], _stem(p)) for p in set(have) - set(only) if 'Cover Art/' not in p}
+            only = [p for p in only if 'Cover Art/' not in p or (p.rpartition('Cover Art/')[0].rstrip('/'), _stem(p)) not in stays]
         extra += [name + '/' + p for p in only]
     if send:
         with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8', newline='\n') as f:

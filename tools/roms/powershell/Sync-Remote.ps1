@@ -925,6 +925,11 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
                 foreach ($p in $keep) { if ($p -notlike '*Cover Art/*') { Write-Host "    Mirror leaves it there: $p (your version of it was rejected)" } }
                 $only = @($only | Where-Object { $keep -notcontains $_ })
             }
+            if ($DoMirror -and $only.Count) {   # a picture goes only with its game
+                $going = @{}; foreach ($p in $only) { $going[$p] = $true }
+                $stays = @{}; foreach ($p in $have.Keys) { if ($p -notlike '*Cover Art/*' -and -not $going.ContainsKey($p)) { $stays["$($p.Substring(0, [Math]::Max($p.LastIndexOf('/'), 0)))|$(Get-GameOf $p)"] = $true } }
+                $only = @($only | Where-Object { $_ -notlike '*Cover Art/*' -or -not $stays.ContainsKey("$($_.Substring(0, $_.LastIndexOf('Cover Art/')).TrimEnd('/'))|$(Get-GameOf $_)") })
+            }
             foreach ($p in $only) { $extra.Add("$name/$p") }
         }
         if ($send.Count) {

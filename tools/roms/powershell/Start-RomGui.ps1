@@ -2797,6 +2797,10 @@ function Initialize-ServersTab ($pg) {
     $tips.SetToolTip($b['Mirror password...'], "The password deletes (Mirror) from this computer need: set or change it here.`nIt guards against deleting by accident. The server doesn't know it,`nso it doesn't protect the server from other programs or computers.`nOnly a salted hash is kept, in your own folder.")
     $b['Mirror password...'].Add_Click({
         $envs = @{}
+        $rs = @(Read-RemoteList); $at = $script:rmUi.List.SelectedIndex
+        if ($at -ge 0 -and $at -lt $rs.Count -and $rs[$at].ToolsHost) {   # (it has a password of its own)
+            [void][Windows.Forms.MessageBox]::Show("$(Get-RemoteTitle $rs[$at]) is a ROM tools host: its delete password is set on that computer. There: Host my collection..., then Set password... next to `"Delete password`".`n`nMirror asks you for that one. The mirror password here is only for other servers (a NAS...).", 'Mirror password'); return
+        }
         if (Get-MirrorPwRecord) {
             $old = Read-TextBox 'Mirror password (this computer)' 'Current mirror password:' '' -Secret
             if ($null -eq $old) { return }
