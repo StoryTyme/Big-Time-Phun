@@ -4,7 +4,7 @@
 
 # Kid-Boffo's ROM Utilities
 
-**Turn a messy pile of ROM sets into one clean, well-named retro game collection, then put it on your handheld.**
+**Turn a messy pile of ROM sets into one clean, well-named retro game collection, put it on your handheld, and keep all your own devices in step.**
 
 [![Latest release](https://img.shields.io/github/v/release/StoryTyme/Big-Time-Phun?label=latest%20release&color=f5c542&style=for-the-badge)](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/StoryTyme/Big-Time-Phun/total?color=5b8def&style=for-the-badge)](https://github.com/StoryTyme/Big-Time-Phun/releases)
@@ -44,12 +44,38 @@ flowchart LR
 - 📋 **Missing-games lists** for every system, showing which released games you don't have yet, and **box art** for everything you do.
 - 🩹 **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
 - 🕹️ **One-click export** to OnionOS, Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses.
+- 📡 **Your own servers**: push your collection over SFTP to your NAS, server or handheld, or turn a computer into the server for your own devices, with a message board they share. [See below](#-your-own-devices-in-step).
+- 💿 **Dreamcast `.cdi` images** as well as official discs, and English fan translations of disc games.
 - 🏅 **Top games** *(experimental)*: build a separate "best of" collection of the top 25 to 500 games per system, from community and critic ratings (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
 - ⚡ **Multi-core builds**: the Python version identifies and zips several games at once, up to 8 by default and always leaving one processor free so your PC stays usable, or one per processor if you choose **As many as possible**. Disc games are built biggest first, as many at a time as fit in the temporary space. A full build of 24 systems takes 22 minutes instead of 73 (PowerShell), or 9 if you keep unpacked sets. [Details](tools/roms/README.md#faster-builds-python-only)
 - 🛡️ **Safe by design**: your original files are never changed, and **Plan** shows exactly what would happen before anything does.
 
 > [!IMPORTANT]
 > These tools **never download games**. They organise the ROMs you already have. Use them only with games you have the right to own.
+
+## 📡 Your own devices, in step
+
+New in 1.14.0: the **Servers** tab keeps one collection on all the devices you own, over SFTP (encrypted, with [rclone](https://rclone.org), which the tools can fetch for you).
+
+```mermaid
+flowchart LR
+    H["🖥️ Your PC<br/>Host my collection"] -- "pull what's missing,<br/>or choose games" --> L["💻 Your laptop"]
+    L -- "push new games" --> H
+    H <-- "💬 message board" --> L
+    L -- "push" --> N["🗄️ Your NAS, server<br/>or handheld"]
+```
+
+- 🖥️ **Host my collection**: one button makes your PC the server for your other devices. It's off until you start it, and stops when you close the window.
+- 🔑 **Pair with a one-time code**: type the code on the new device, check that both show the same fingerprint, and let it in. **Revoke** cuts it off again at once.
+- ⬇️ **Pull or choose**: fetch everything you're missing that fits your rules, or search the full list and tick just the games you want.
+- ⬆️ **Push**: send games the host is missing. It checks, renames and files them like any other, and turns away regions you didn't tick or games it already has, saying why.
+- 💬 **Connect**: see which of your devices are connected, and leave messages on a small **message board** they all share. It keeps the last 500, so a note is still there when you sit down at the other PC.
+- 🛡️ **Hard to break**: devices can't change or overwrite your games. Deleting needs a password you set on the host, and the games go to a trash folder first.
+
+It also works with any SFTP server you already have, such as a NAS, a Linux box or a handheld with SSH; hosting, pairing and the message board need the tools on both sides. Hosting has been tested on Windows on a home network, not yet on macOS or Linux. How it all works: [your own servers](tools/roms/README.md#your-own-servers-sftp) and [hosting your collection](tools/roms/README.md#hosting-your-collection).
+
+> [!NOTE]
+> This is for **your own copies on your own devices**, not for sharing games with other people.
 
 ## 🕹️ Systems
 
