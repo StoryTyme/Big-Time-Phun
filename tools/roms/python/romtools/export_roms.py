@@ -276,7 +276,7 @@ def detect(dest, chdman):
             if os.path.isdir(full):
                 if any(a.lower() == low for a in ART_DIRS) and any(x.lower().endswith('.png') for x in os.listdir(full)):
                     art[n] = art.get(n, 0) + 1
-                elif s.get('Disc') and any(x.lower().endswith(('.cue', '.gdi')) for x in os.listdir(full)):
+                elif s.get('Disc') and any(x.lower().endswith(('.cue', '.gdi', '.cdi')) for x in os.listdir(full)):
                     cue += 1
             elif low.endswith(('.zip', '.7z')):
                 zips += 1
@@ -284,7 +284,7 @@ def detect(dest, chdman):
                 chd += 1
             elif ROM_EXT.search(low) or low.endswith(('.a26', '.nds', '.lnx')):
                 raw += 1
-            elif low.endswith(('.cue', '.gdi')):
+            elif low.endswith(('.cue', '.gdi', '.cdi')):
                 cue += 1
     discs = 'folder' if (cue > chd or not chdman) else 'chd'
     return {'Destination': dest, 'Root': os.path.relpath(root, dest).replace(os.sep, '/') if root != dest else '',
@@ -468,7 +468,7 @@ def disc_plan(f, out_dir, chdman):
     with zipfile.ZipFile(f) as z:
         names = [leaf(n) for n in z.namelist() if not n.endswith('/')]
     desc = [n for n in names if re.search(r'\.(cue|gdi)$', n, re.I)]
-    isos = [n for n in names if re.search(r'\.iso$', n, re.I)]
+    isos = [n for n in names if re.search(r'\.(iso|cdi)$', n, re.I)]
     m3u = [n for n in names if n.lower().endswith('.m3u')]
     if desc and chdman:
         load = game + '.m3u' if len(desc) > 1 else os.path.splitext(desc[0])[0] + '.chd'
@@ -500,7 +500,7 @@ def unpack_disc(j, chdman):
                 with open(j['To'], 'w', encoding='utf-8', newline='\n') as f:
                     f.write('\n'.join(made) + '\n')
         elif j['Mode'] == 'iso':
-            iso = next(p for p in files if p.lower().endswith('.iso'))
+            iso = next(p for p in files if p.lower().endswith(('.iso', '.cdi')))
             shutil.copyfile(iso, j['To'] + '.part')
             os.replace(j['To'] + '.part', j['To'])
         else:

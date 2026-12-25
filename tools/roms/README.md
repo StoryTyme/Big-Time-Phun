@@ -902,7 +902,7 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
 
 1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
-   `.chd`, (PSP) a `.cso`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
+   `.chd`, (PSP) a `.cso`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
    (Alcohol 120%) or `.ccd` + `.img` (CloneCD); loose or in folders. PSP, Saturn and TurboGrafx-CD
    have no default folder yet (see [More systems](#more-systems)):
    add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
@@ -936,14 +936,24 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   subchannel data is dropped and byte-swapped CD audio is put right. An archive
   holding several discs (`DISK1.nrg`, `DISK2.nrg`...) becomes one game with
   `(Disc 1)`, `(Disc 2)`... and an `.m3u`.
+- A Dreamcast `.cdi` (DiscJuggler) goes in the game's zip as it is: Flycast,
+  Redream and the like read it, and a `.cue` can't hold its two sessions properly.
+  It is checked first (whole, and a Dreamcast disc). Redump lists no `.cdi`, so one is
+  never taken for the official release: an official disc of the same game wins,
+  and a `.cdi` is kept for homebrew, prototypes, translations and games you have no
+  other disc of. Several in one archive (`CD1.cdi`, `CD2.cdi`...) become one game.
+- An English fan translation, told by its name (`(T)`, `[T+Eng]`, `(English v1.0)`),
+  is kept as `Game (Translated)` when the game has no official English version;
+  `-DropTranslations` keeps the original instead. `-DropHomebrew` leaves out
+  `(Homebrew)`, `(Indie)`, `(Aftermarket)` and `(PD)` discs.
 - Not games, so skipped: a folder holding a program (`.exe`/`.dll`), such as
   an emulator shipped with a set along with its BIOS, saves and states;
-  `.bin`/`.img`/`.iso` files under 2 MB (BIOS dumps and saves); archives with
-  no disc image inside (a video, a text guide); boot and swap discs for real
-  consoles.
+  `.bin`/`.img`/`.iso` files up to 2 MB (BIOS dumps and saves); archives with
+  no disc image inside (a video, a text guide, a tool) or holding an emulator;
+  BIOS packs; boot and swap discs for real consoles.
 - Every curated game is one `.zip` holding all its files: the `.cue`/`.gdi`
   and tracks (renamed after the game, the `.cue`/`.gdi` rewritten to match) or
-  the `.iso`. A multi-disc game has all its discs in its one zip, with an `.m3u`
+  the `.iso` or `.cdi`. A multi-disc game has all its discs in its one zip, with an `.m3u`
   playlist. Zips are tested before they are kept. A game you only have as
   `.chd` stays `.chd`; when you have both, the zip-able copy is used.
 - One version per game by region, released over preproduction, latest

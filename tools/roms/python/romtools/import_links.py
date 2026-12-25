@@ -58,7 +58,7 @@ DISC_SYSTEMS = {
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi)$', re.I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$', re.I)
 LOG_COLUMNS = ['Url', 'Time', 'File', 'System', 'Result']
 
@@ -167,8 +167,9 @@ class Importer:
         for c in sums:
             if c in idx:
                 return idx[c], 'checksum'
-        if '.gdi' in exts:
-            return 'DC', 'extension .gdi'
+        for x in ('.gdi', '.cdi'):
+            if x in exts:
+                return 'DC', f'extension {x}'
         if '.cso' in exts:
             return 'PSP', 'extension .cso'
         if ext == '.iso' and C.iso_system(path):
@@ -365,7 +366,7 @@ def run(a):
             continue
         if is_disc:
             # clean-discs reads <acquired>/<system> every time, so the batch folder is already a source
-            C.run_tool(['clean-discs', '--mode', 'add', '--only', sys_] + [x for x in passed if x not in ('--drop-hacks', '--drop-translations', '--drop-homebrew', '--no-zip')])
+            C.run_tool(['clean-discs', '--mode', 'add', '--only', sys_] + [x for x in passed if x not in ('--drop-hacks', '--no-zip')])
         else:
             C.run_tool(['clean-roms', '--mode', 'add', '--only', sys_, '--add-source', where] + passed)
         C.run_tool(['cover-art', '--only', sys_] + dat[2:])

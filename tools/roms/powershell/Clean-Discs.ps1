@@ -23,8 +23,9 @@
     Change the folders in the $Systems table near the top of this script.
 
     WHAT COUNTS AS A GAME
-    A zip/7z/rar, a .cue or .gdi with its track files, an .iso, a .chd, or an
-    older image (.nrg, .mds + .mdf, .ccd + .img), loose or in folders. Each is
+    A zip/7z/rar, a .cue or .gdi with its track files, an .iso, a .chd, a
+    Dreamcast .cdi (DiscJuggler), or an older image (.nrg, .mds + .mdf,
+    .ccd + .img), loose or in folders. Each is
     identified by the checksums of its tracks against the Redump database
     (downloaded for you and refreshed after -MaxAgeDays), or by its file name
     for .chd files and older images, which carry no track checksums. Names
@@ -32,14 +33,18 @@
     and tags like (US), (EUR), (JAP) give the region; a game whose region
     Redump doesn't list keeps its own name.
     Skipped as not games: folders holding a program (.exe/.dll), such as an
-    emulator with its BIOS, saves and states; .bin/.img/.iso files under 2 MB;
-    archives with no disc image inside; boot and swap discs for real consoles.
+    emulator with its BIOS, saves and states; .bin/.img/.iso files up to 2 MB;
+    archives with no disc image inside; BIOS packs; boot and swap discs for
+    real consoles.
 
     WHICH VERSION IS KEPT
     For each game: released before preproduction, then your region order
     (-Region / -RegionOrder), then the latest revision. Every disc of the
     chosen release is kept. Demos, coverdiscs, applications, videos, bonus
     discs and add-ons are left out; so are any categories you drop.
+    A .cdi is never taken for the official release: an official disc of the
+    same game wins. An English fan translation is kept when the game has no
+    official English version (-DropTranslations leaves them out).
 
     NAMES AND OUTPUT
     Plain names, with "The" moved to the end ("Getaway, The") and the region
@@ -48,7 +53,8 @@
     the .cue/.gdi rewritten to match), or the .iso. A multi-disc game has every
     disc in its one zip, plus an .m3u playlist. .nrg/.mds/.ccd images are
     turned into a .cue with one .bin per track (an archive holding several,
-    e.g. DISK1.nrg ... DISK4.nrg, becomes one game with "(Disc N)" discs). Each
+    e.g. DISK1.nrg ... DISK4.nrg, becomes one game with "(Disc N)" discs). A
+    .cdi is checked and stays as it is: Dreamcast emulators read it. Each
     zip is tested before it is kept. Zips are preferred; a game you only have as .chd stays .chd (one file
     per disc, an .m3u beside them), and when you have both the zip-able copy is
     used.
@@ -100,6 +106,9 @@
     The whole order of preference, e.g. -RegionOrder Europe,USA,Japan. With
     -Region, that region goes first and this list follows.
 
+.PARAMETER DropTranslations
+    Leave out English fan translations; keep the original game instead.
+
 .PARAMETER DropPrototypes
     Leave out preproduction discs (betas, prototypes) even when no released
     version exists. By default they are kept only when nothing else exists.
@@ -108,8 +117,8 @@
     Leave out unlicensed discs, marked (Unl).
 
 .PARAMETER DropHomebrew
-    Accepted so the same switches work on every script; disc sets here have no
-    homebrew to leave out.
+    Leave out discs whose name says homebrew: (Homebrew), (Indie),
+    (Aftermarket) or (PD).
 
 .PARAMETER NoZip
     Accepted so the same switches work on every script; disc games are always
@@ -208,8 +217,8 @@ param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
     [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$DeleteLeftOut,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
-    [switch]$DropPrototypes, [switch]$DropUnlicensed,
-    [switch]$DropHomebrew, [switch]$NoZip,   # accepted for the other scripts; nothing to do for discs
+    [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
+    [switch]$NoZip,   # accepted for the other scripts; nothing to do for discs
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [switch]$DropMultiPacks, [switch]$DropAll,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
@@ -293,6 +302,68 @@ public static class DiscImage {
         var outp = new List<string>();
         foreach (var e in want) { if (File.Exists(b + e)) outp.Add(b + e); else if (File.Exists(b + e.ToUpperInvariant())) outp.Add(b + e.ToUpperInvariant()); }
         return outp.ToArray();
+    }
+
+    // .cdi (DiscJuggler) of a Dreamcast game: checked, never converted (the same as disc_images.py)
+    public class CdiTrack { public int Session; public int Size; public long Pregap; public long Sectors; public long Start; }
+    static readonly byte[] CdiMark = { 0, 0, 1, 0, 0, 0, 255, 255, 255, 255, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255 };
+    static uint Le32(byte[] b, int o) { if (o < 0 || o + 4 > b.Length) throw new IndexOutOfRangeException(); return BitConverter.ToUInt32(b, o); }
+    static int Le16(byte[] b, int o) { if (o < 0 || o + 2 > b.Length) throw new IndexOutOfRangeException(); return BitConverter.ToUInt16(b, o); }
+
+    public static List<CdiTrack> CdiTracks(string path) {
+        var tracks = new List<CdiTrack>();
+        using (var f = File.OpenRead(path)) {
+            long size = f.Length;
+            if (size < 16) throw new IOException("the track list is missing");
+            var tail = new byte[8]; f.Seek(-8, SeekOrigin.End); ReadFull(f, tail, 8);
+            uint version = Le32(tail, 0); long where = Le32(tail, 4);
+            if (version != 0x80000004 && version != 0x80000005 && version != 0x80000006) throw new IOException("the track list at its end is missing");
+            long at = version == 0x80000006 ? size - where : where;   // (3.5 counts from the end)
+            if (at <= 0 || at >= size - 8) throw new IOException("the track list is not where it should be");
+            f.Seek(at, SeekOrigin.Begin);
+            var d = new byte[(int)Math.Min(1 << 20, size - at)]; ReadFull(f, d, d.Length);
+            long start = 0; int p = 2;
+            try {
+                int sessions = Le16(d, 0);
+                for (int session = 1; session <= sessions; session++) {
+                    int count = Le16(d, p); p += 2;
+                    for (int n = 0; n < count; n++) {
+                        p += Le32(d, p) != 0 ? 12 : 4;
+                        for (int i = 0; i < 20; i++) if (d[p + i] != CdiMark[i]) throw new IOException("the track list is damaged");
+                        p += 24; p += 1 + d[p] + 19;
+                        p += Le32(d, p) == 0x80000000 ? 12 : 4; p += 2;
+                        long pregap = Le32(d, p), length = Le32(d, p + 4);
+                        p += 8 + 6 + 4 + 12 + 4;   // (6 unknown, the mode, 12 unknown, the disc address)
+                        long total = Le32(d, p); p += 4 + 16;
+                        uint kind = Le32(d, p); p += 4 + 29;
+                        if (version != 0x80000004) { p += 5; p += 4 + (Le32(d, p) == 0xFFFFFFFF ? 78 : 0); }
+                        if (kind > 4) throw new IOException("the track list is damaged");
+                        int bytes = new[] { 2048, 2336, 2352, 2368, 2448 }[kind];
+                        long sectors = Math.Max(total, pregap + length);
+                        tracks.Add(new CdiTrack { Session = session, Size = bytes, Pregap = pregap, Sectors = sectors, Start = start });
+                        start += sectors * bytes;
+                    }
+                    p += version == 0x80000004 ? 12 : 13;
+                }
+            } catch (IndexOutOfRangeException) { throw new IOException("the track list is damaged"); }
+            if (tracks.Count == 0) throw new IOException("no tracks in it");
+            if (start > at) throw new IOException("it is cut short (tracks are missing)");
+        }
+        return tracks;
+    }
+
+    // Why a .cdi can't be used as a Dreamcast game, or "" when it is a whole Dreamcast disc
+    public static string CdiProblem(string path) {
+        List<CdiTrack> tracks;
+        try { tracks = CdiTracks(path); } catch (IOException e) { return "not a whole .cdi: " + e.Message; }
+        using (var f = File.OpenRead(path)) {
+            for (int i = tracks.Count - 1; i >= 0; i--) {   // (the game is in the last session)
+                f.Seek(tracks[i].Start + tracks[i].Pregap * tracks[i].Size, SeekOrigin.Begin);
+                var b = new byte[64]; int n = ReadFull(f, b, 64);
+                if (Encoding.ASCII.GetString(b, 0, n).Contains("SEGA SEGAKATANA")) return "";
+            }
+        }
+        return "not a Dreamcast disc";
     }
 
     public static List<DiscTrack> Nrg(string path) {
@@ -565,13 +636,36 @@ function Get-ArchiveList ([string]$Path) {
     return $list
 }
 
-# A disc image is far bigger than this; smaller .bin/.img/.iso files are BIOS dumps, saves and the like
+# A disc image is far bigger than this; .bin/.img/.iso files up to it are BIOS dumps, saves and the like
 $MinDisc = 2MB
 # Archive members that make it a disc game (anything else, e.g. a video or a text guide, is not one)
-$DiscMember = '\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd)$'
+$DiscMember = '\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd|cdi)$'
+$DiscData = '\.(iso|bin|img|chd|cso|nrg|mdf|cdi|raw)$'   # those holding the disc's data
 $DiscImageExt = '\.(nrg|mds|ccd)$'
 
-# The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso,
+# What an archive's files (Name, Size, Crc) say about it: Why it is not a disc game (or ''), and whether its only discs are .cdi images
+function Get-ArchiveDiscs ($Members) {
+    $res = { param($why, $cdi) [pscustomobject]@{ Why = $why; Cdi = [bool]$cdi } }
+    if (-not @($Members | Where-Object { $_.Name -match $DiscMember }).Count) {
+        if (@($Members | Where-Object { $_.Name -match '\.(zip|7z|rar)$' }).Count) { return & $res 'no disc image inside, only other archives: unpack it first' $false }
+        return & $res 'no disc image inside (not a game)' $false
+    }
+    $dirOf = { param($n) $i = $n.LastIndexOfAny([char[]]'\/'); if ($i -lt 0) { '' } else { $n.Substring(0, $i + 1).Replace('/', '\').ToLowerInvariant() } }
+    $programs = @($Members | Where-Object { $_.Name -match '\.(exe|dll)$' } | ForEach-Object { & $dirOf $_.Name } | Select-Object -Unique)
+    $data = @($Members | Where-Object { $_.Name -match $DiscData -and $_.Size -gt $MinDisc })
+    if (-not $data.Count) { return & $res 'no disc image inside, only small files (a BIOS, saves or a tool)' $false }
+    $data = @($data | Where-Object { $d = & $dirOf $_.Name; -not @($programs | Where-Object { $d.StartsWith($_, [StringComparison]::Ordinal) }).Count })
+    if (-not $data.Count) { return & $res 'not a game (an emulator or another program)' $false }
+    if (-not @($data | Where-Object { $_.Name -notmatch '\.cdi$' }).Count -and -not @($Members | Where-Object { $_.Name -match '\.(cue|gdi|mds|ccd)$' }).Count) {
+        if (@($data | ForEach-Object { ($_.Name -replace '^.*[\\/]', '' -replace '\d+', '#').ToLowerInvariant() } | Select-Object -Unique).Count -gt 1) {
+            return & $res 'several different .cdi images inside: unpack it first' $false
+        }
+        return & $res '' $true
+    }
+    return & $res '' $false
+}
+
+# The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso, .cdi,
 # and .nrg / .mds / .ccd images (converted to .cue/.bin when the game is built).
 # Folders holding a program (.exe/.dll) are an emulator bundled with the set (its BIOS, saves and states): skipped.
 function Get-Units ([string[]]$Roots, [switch]$Quiet) {
@@ -607,9 +701,10 @@ function Get-Units ([string[]]$Roots, [switch]$Quiet) {
         if ($used.Contains($f.FullName)) { continue }
         switch -Regex ($f.Extension.ToLower()) {
             '^\.(zip|7z|rar)$' { if ($f.Name -match '\.part0*(\d+)\.rar$' -and [int]$Matches[1] -ne 1) { break }; [pscustomobject]@{ Kind = 'archive'; Path = $f.FullName; Files = @($f.FullName) } }
+            '^\.cdi$'          { [pscustomobject]@{ Kind = 'cdi'; Path = $f.FullName; Files = @($f.FullName) } }
             '^\.(chd|cso)$'    { [pscustomobject]@{ Kind = 'chd'; Path = $f.FullName; Files = @($f.FullName) } }
             '^\.(iso|bin|img)$' {
-                if ($f.Length -lt $MinDisc) { if (-not $Quiet) { Write-Host "  Skipped $($f.FullName): too small for a disc (a BIOS or save file)" }; break }
+                if ($f.Length -le $MinDisc) { if (-not $Quiet) { Write-Host "  Skipped $($f.FullName): too small for a disc (a BIOS or save file)" }; break }
                 [pscustomobject]@{ Kind = 'single'; Path = $f.FullName; Files = @($f.FullName) }
             }
         }
@@ -655,7 +750,7 @@ function Get-LooseRows ($Db) {
 # Redump entries for a set's own title when the exact title isn't there: a title differing only in 'The' and numerals,
 # then one with the name as a part between ' - ', then the same with spaces ignored, then a single title starting with
 # it (also a plural), then a single title holding all its words in order. Nothing when it stays unclear.
-function Get-LooseMatch ($Db, [string]$Name) {
+function Get-LooseMatch ($Db, [string]$Name, [switch]$Whole) {   # (-Whole: only a whole title, or a whole part of one)
     $want = Get-TitleWords $Name
     if (-not $want.Count) { return $null }
     $rows = Get-LooseRows $Db
@@ -664,7 +759,7 @@ function Get-LooseMatch ($Db, [string]$Name) {
         $hit = @(foreach ($r in $rows) { if (& $test $r) { $r.Entries } })
         if ($hit.Count) { return ,$hit }
     }
-    if ($joined.Length -lt 6) { return $null }
+    if ($Whole -or $joined.Length -lt 6) { return $null }
     $plural = (@($want | Select-Object -First ($want.Count - 1)) + @($want[$want.Count - 1] + 's')) -join ' '
     $titles = @($rows | Where-Object { ($_.Text + ' ').StartsWith($text + ' ', [StringComparison]::Ordinal) -or ($_.Text + ' ').StartsWith($plural + ' ', [StringComparison]::Ordinal) })
     if ($titles.Count -eq 1) { return ,$titles[0].Entries }
@@ -725,18 +820,21 @@ function Read-DiscDb ($System) {
 # Which Redump entry a unit is: by track checksums (most matching tracks wins), else by name
 function Find-Entry ($Db, $Unit) {
     $sums = @()
+    $translated = (Get-NameFacts $Unit).Translated   # (its audio tracks can still be the official disc's)
     switch ($Unit.Kind) {
-        'archive' { $sums = @(Get-ArchiveList $Unit.Path | ForEach-Object { "$($_.Crc):$($_.Size)" }) }
+        'archive' { $sums = @($(if ($Unit.List) { $Unit.List } else { Get-ArchiveList $Unit.Path }) | ForEach-Object { "$($_.Crc):$($_.Size)" }) }
         'chd'     { }
         'image'   { }   # (an .nrg/.mds/.ccd is checked by name: its tracks are only known once converted)
         default   { $sums = @($Unit.Files | ForEach-Object { "{0}:{1}" -f [DiscCrc]::OfFile($_), (Get-Item -LiteralPath $_).Length }) }
     }
     $score = @{}
+    if ($translated) { $sums = @() }
     foreach ($s in $sums) { if ($Db.ByCrc.ContainsKey($s)) { foreach ($e in $Db.ByCrc[$s]) { $score[$e.Name] = 1 + [int]$score[$e.Name] } } }
     if ($score.Count) {
         $best = @($score.Keys | Sort-Object { - $score[$_] }, { $_ })[0]
         return @(@($Db.All | Where-Object { $_.Name -eq $best })[0], 'checksum')
     }
+    if ($Unit.Cdi -or $translated) { return @($null, 'unknown') }   # (Redump has no .cdi: one is a remade disc, a translation, a prototype or homebrew)
     # by name: same title, then the same region and disc
     $base = [IO.Path]::GetFileNameWithoutExtension($Unit.Path)
     $title = $base -replace '\s*\(.*$', ''
@@ -751,6 +849,27 @@ function Find-Entry ($Db, $Unit) {
         return @($pick, 'name')
     }
     return @($null, 'unknown')
+}
+
+# A pack of BIOS files ("Dreamcast BIOS", "psx_bios_all")
+$BiosPack = '(?<![a-z])bios(?![a-z])'
+# What a set's own name says about a disc Redump doesn't list: (T), [T+Eng], (English v1.0), (Jul 13, 2001 Prototype)...
+$TranslationName = '[(\[](?:T|T[+-]?En[^)\]]*|English\s*(?:v\.?\s*\d|patch|trans|dub|sub)[^)\]]*|[^)\]]*\btranslat[^)\]]*)[)\]]'
+$OtherTranslation = '[(\[]T[+-](?!En)([a-z]{2,})[^)\]]*[)\]]'
+$ProtoName = '\([^)]*\b(?:proto(?:type)?|beta|alpha|preview)\b[^)]*\)'
+$HomebrewName = '\((?:homebrew|indie|aftermarket|pd|public domain)\)'
+$DiscTag = '\s*[(\[](?:disc|disk|cd)\s*(\d+)[^)\]]*[)\]]'
+$EnglishName = '\([^)]*\b(?:USA|World|Europe|UK|United Kingdom|Australia|Canada|En)\b[^)]*\)'
+
+# What the unit's file name says: Translated, OtherLanguage, Proto, Homebrew, Disc, Release (the name without its disc
+# number) and Tags (how many tags it carries)
+function Get-NameFacts ($Unit) {
+    $n = [IO.Path]::GetFileNameWithoutExtension($Unit.Path)
+    $other = if ($n -match $OtherTranslation) { $Matches[1] } else { '' }
+    $disc = if ($n -match $DiscTag) { [int]$Matches[1] } else { 0 }
+    return [pscustomobject]@{ Translated = [bool]($other -or $n -match $TranslationName); OtherLanguage = $other; Proto = $n -match $ProtoName
+        Homebrew = $n -match $HomebrewName; Disc = $disc; Tags = [regex]::Matches($n, '[(\[]').Count
+        Release = ($n -replace $DiscTag, '' -replace '\s*\[[A-Z]{4}-\d+\]', '').ToLowerInvariant() }
 }
 
 # Region shown in a name: none for your first region choice
@@ -777,15 +896,22 @@ function Invoke-System ($System) {
     $i = 0
     foreach ($u in $units) {
         $i++; if ($i % 25 -eq 0) { Write-Host "  Identifying $i of $($units.Count)..." }
+        $why = ''; $list = $null; $cdi = $u.Kind -eq 'cdi'
         if ($u.Kind -eq 'archive') {
-            $members = @(Get-ArchiveList $u.Path)
-            if ($LASTEXITCODE -eq 0 -and -not @($members | Where-Object { $_.Name -match $DiscMember }).Count) {
-                $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = 'no disc image inside (not a game)'; Source = $u.Path; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
-                continue
-            }
+            $list = @(Get-ArchiveList $u.Path)
+            if ($LASTEXITCODE -eq 0) { $said = Get-ArchiveDiscs $list; $why = $said.Why; $cdi = $said.Cdi }
+        }
+        $u | Add-Member NoteProperty List $list
+        $u | Add-Member NoteProperty Cdi $cdi
+        if ($cdi -and $System.Name -ne 'DC') { $why = 'a .cdi image: read for Dreamcast only' }
+        elseif ($u.Kind -eq 'cdi') { $why = [DiscImage]::CdiProblem($u.Path) }
+        if ($why) {
+            $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = $why; Source = $u.Path; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
+            continue
         }
         try { $e, $how = Find-Entry $db $u } catch { Write-Warning "  $($u.Path): $($_.Exception.Message)"; continue }
-        $cands.Add([pscustomobject]@{ Unit = $u; Entry = $e; How = $how })
+        $facts = Get-NameFacts $u
+        $cands.Add([pscustomobject]@{ Unit = $u; Entry = $e; How = $how; Facts = $facts; Disc = $(if ($e) { $e.Disc } else { $facts.Disc }) })
     }
 
     # Unknown discs (not in Redump): kept under a cleaned file name
@@ -793,6 +919,10 @@ function Invoke-System ($System) {
     foreach ($c in $cands) {
         $title = if ($c.Entry) { $c.Entry.Title } else { [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '' }
         $k = ConvertTo-Key $title
+        if ($c.Facts.Translated -and -not $c.Entry -and -not $db.ByKey[$k]) {   # ("Segagaga (T)" with "SGGG - Segagaga")
+            $near = Get-LooseMatch $db $title -Whole
+            if ($near) { $k = ConvertTo-Key @($near)[0].Title }
+        }
         if (-not $groups.ContainsKey($k)) { $groups[$k] = New-Object System.Collections.Generic.List[object] }
         $groups[$k].Add($c)
     }
@@ -806,6 +936,11 @@ function Invoke-System ($System) {
             $e = $c.Entry
             $title = if ($e) { $e.Title } else { [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '' }
             if (-not $e -and $c.Unit.Path -match $BootDisc) { & $drop $c 'not a game (a boot or swap disc for a real console)'; continue }
+            if (-not $e -and [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -match $BiosPack) { & $drop $c 'not a game (BIOS files)'; continue }
+            if (-not $e -and $c.Facts.OtherLanguage) { & $drop $c "translation to $($c.Facts.OtherLanguage), not English"; continue }
+            if (-not $e -and $c.Facts.Translated -and $DropTranslations) { & $drop $c 'translation (-DropTranslations)'; continue }
+            if (-not $e -and $c.Facts.Homebrew -and $DropHomebrew) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
+            if (-not $e -and $c.Facts.Proto -and $DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)'; continue }
             if ($e -and $e.Category -notin 'Games', 'Educational', 'Preproduction') { & $drop $c "not a game ($($e.Category))"; continue }
             if ($e -and $DropUnlicensed -and $e.Name -match '\(Unl\)') { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
             if ($e -and $e.Category -eq 'Preproduction' -and $DropPrototypes) { & $drop $c 'prototype (-DropPrototypes)'; continue }
@@ -815,15 +950,20 @@ function Invoke-System ($System) {
             $ok += $c
         }
         if (-not $ok.Count) { continue }
-        # released before preproduction, then region, revision, checksum-identified, name
+        # an English translation, when the game has no official English version; then released before preproduction,
+        # region, revision, checksum-identified, a full disc before a .cdi, the fewest tags, name
+        $english = @($ok | Where-Object { $_.Entry -and $_.Entry.Name -cmatch $EnglishName }).Count -gt 0
+        $whole = @($ok | Where-Object { -not $_.Entry -and $_.Disc -in 0, 1 } | ForEach-Object { $_.Facts.Release })   # (not a disc 2 on its own)
+        $isProto = { param($c) if ($c.Entry) { $c.Entry.Category -eq 'Preproduction' } else { $c.Facts.Proto } }
         $rank = { param($c) if ($c.Entry) { Get-RegionIndex @($c.Entry.Regions) } else { 99 } }
-        $best = @($ok | Sort-Object { $_.Entry -and $_.Entry.Category -eq 'Preproduction' }, { & $rank $_ }, { if ($_.Entry) { - $_.Entry.Revision } else { 0 } }, { $_.How -ne 'checksum' }, { $_.Unit.Path })[0]
-        $release = if ($best.Entry) { $best.Entry.Release } else { $null }
+        $best = @($ok | Sort-Object { -not ($_.Facts.Translated -and -not $_.Entry -and -not $english -and $whole -contains $_.Facts.Release) }, { [bool](& $isProto $_) }, { & $rank $_ },
+            { if ($_.Entry) { - $_.Entry.Revision } else { 0 } }, { $_.How -ne 'checksum' }, { [bool]$_.Unit.Cdi }, { if ($_.Unit.Cdi) { $_.Facts.Tags } else { 0 } }, { $_.Unit.Path })[0]
+        $releaseOf = { param($c) if ($c.Entry) { $c.Entry.Release } else { $c.Facts.Release } }
         $seenDisc = @{}
         foreach ($c in @($ok | Sort-Object { $_.How -ne 'checksum' }, { $_.Unit.Kind -eq 'chd' }, { $_.Unit.Path })) {
-            $same = if ($release) { $c.Entry -and $c.Entry.Release -eq $release } else { $c -eq $best }
+            $same = [bool]$c.Entry -eq [bool]$best.Entry -and (& $releaseOf $c) -eq (& $releaseOf $best)
             if (-not $same) { & $drop $c "other version of $(if ($best.Entry) { $best.Entry.Name } else { Split-Path $best.Unit.Path -Leaf })"; continue }
-            $d = if ($c.Entry) { $c.Entry.Disc } else { 0 }
+            $d = $c.Disc
             if ($seenDisc.ContainsKey($d)) { & $drop $c "another copy of $(Split-Path $seenDisc[$d] -Leaf)"; continue }
             $seenDisc[$d] = $c.Unit.Path
             $kept.Add($c)
@@ -855,8 +995,9 @@ function Invoke-System ($System) {
             $c | Add-Member NoteProperty Game (Get-SafeName ((Format-Title $e.Title) + $(if ($tags) { ' (' + ($tags -join ') (') + ')' } else { '' })))
             $c | Add-Member NoteProperty Base ($c.Game + $(if ($e.Disc) { " (Disc $($e.Disc))" } else { '' }))
         } else {
-            $c | Add-Member NoteProperty Game (Get-SafeName (Format-Title ([IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '')))
-            $c | Add-Member NoteProperty Base $c.Game
+            $tag = if ($c.Facts.Translated) { ' (Translated)' } elseif ($c.Facts.Proto -and $c.Unit.Cdi) { ' (Prototype)' } else { '' }
+            $c | Add-Member NoteProperty Game (Get-SafeName ((Format-Title ([IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '')) + $tag))
+            $c | Add-Member NoteProperty Base ($c.Game + $(if ($c.Disc) { " (Disc $($c.Disc))" } else { '' }))
         }
     }
     # A zip per game (preferred); a game you only have as .chd (or .cso) stays as it is, one file per disc
@@ -902,7 +1043,7 @@ function Invoke-System ($System) {
     $n = 0
     foreach ($g in $todo) {
         $n++; Write-Host "  [$n/$($todo.Count)] $($g.Name)"
-        $discs = @($g.Group | Sort-Object { if ($_.Entry) { $_.Entry.Disc } else { 0 } })
+        $discs = @($g.Group | Sort-Object Disc)
         try {
             if ($discs[0].Output -match '\.(chd|cso)$') {
                 foreach ($c in $discs) { if (-not (Test-Path -LiteralPath $c.Output)) { Copy-Item -LiteralPath $c.Unit.Path -Destination "$($c.Output).part"; Move-Item -LiteralPath "$($c.Output).part" -Destination $c.Output } }
@@ -930,6 +1071,7 @@ function Add-DiscFiles ($c, [string]$Dir, [string]$Work) {
         if ($LASTEXITCODE) { throw "7-Zip could not unpack $(Split-Path $unit.Path -Leaf)" }
         $inner = @(Get-Units @($x) -Quiet | Where-Object { $_.Kind -ne 'archive' })
         $best = @($inner | Where-Object { $_.Kind -in 'set', 'image' })
+        if (-not $best.Count) { $best = @($inner | Where-Object { $_.Kind -ne 'cdi' }) }
         if ($best.Count) { $inner = $best }
         if (-not $inner.Count) { throw "no disc image inside $(Split-Path $unit.Path -Leaf)" }
         # (an archive can hold several discs, e.g. DISK1.nrg ... DISK4.nrg: in number order)
@@ -952,6 +1094,7 @@ function Add-OneDisc ($unit, [string]$Base, [string]$Dir) {
         return $cue
     }
     $first = $unit.Files[0]
+    if ($unit.Kind -eq 'cdi') { $why = [DiscImage]::CdiProblem($first); if ($why) { throw "$(Split-Path $first -Leaf): $why" } }
     if ($unit.Kind -ne 'set') {
         $name = $Base + [IO.Path]::GetExtension($first).ToLower()
         Copy-Item -LiteralPath $first -Destination (Join-Path $Dir $name)

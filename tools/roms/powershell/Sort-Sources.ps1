@@ -148,12 +148,12 @@ $Sys = [ordered]@{
     PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }
     SAT  = @{ Folder = 'Saturn';           Redump = 'Sega - Saturn (Redump)' }
     PCECD = @{ Folder = 'TurboGrafx-CD';   Redump = 'NEC - PC Engine CD & TurboGrafx CD (Redump)' }
-    DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.gdi$' }
+    DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.(gdi|cdi)$' }
 }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if (-not $Sys.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Sys.Keys -join ', ')" } }
 $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$'
-$DiscExt = '^\.(cue|gdi|iso|chd|cso)$'
+$DiscExt = '^\.(cue|gdi|iso|chd|cso|cdi)$'
 # Folders and archives of non-games in GoodTools sets: skipped
 $SkipNames = '(?i)^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$'
 
@@ -316,7 +316,7 @@ function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
     if ($ext -in '.cue', '.gdi') { $sums = @($Tracks | ForEach-Object { "$([SortCrc]::OfFile($_)):$((Get-Item -LiteralPath $_).Length)" }) }
     elseif ($ext -eq '.iso') { $sums = @("$([SortCrc]::OfFile($File)):$((Get-Item -LiteralPath $File).Length)") }
     foreach ($c in $sums) { if ($crcIdx.ContainsKey($c)) { return @($crcIdx[$c], 'checksum') } }
-    if ($ext -eq '.gdi') { return @('DC', 'file type .gdi') }
+    if ($ext -in '.gdi', '.cdi') { return @('DC', "file type $ext") }
     if ($ext -eq '.cso') { return @('PSP', 'file type .cso') }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $File; if ($iso) { return @($iso, 'disc header') } }
     # a TurboGrafx-CD's data is on its second track, after an audio warning
@@ -347,7 +347,7 @@ function Get-ArchiveSystems ([string]$File) {
         if ($ext -match '^\.(zip|7z|rar)$') { $found['archive'] = 1 + [int]$found['archive']; continue }
         $s = $crcIdx["$($e.Crc):$($e.Size)"]
         if (-not $s -and -not $disc) { $s = Get-ByExt $ext }
-        if (-not $s -and $disc -and $ext -eq '.gdi') { $s = 'DC' }
+        if (-not $s -and $disc -and $ext -in '.gdi', '.cdi') { $s = 'DC' }
         if (-not $s -and $disc -and $ext -eq '.cso') { $s = 'PSP' }
         if ($s) { $found[$s] = 1 + [int]$found[$s] } elseif (-not $disc) { $found['?'] = 1 + [int]$found['?'] }
     }
@@ -423,7 +423,7 @@ function Invoke-Folder ([string]$Root, [string]$RelBase) {
             } else { $unknown.Add($f.FullName) }
             continue
         }
-        if ($ext -in '.iso', '.chd', '.cso') {
+        if ($ext -in '.iso', '.chd', '.cso', '.cdi') {
             $s, $how = Get-DiscFileSystem $f.FullName @()
             if (-not $s -and $ext -eq '.iso') {
                 # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive

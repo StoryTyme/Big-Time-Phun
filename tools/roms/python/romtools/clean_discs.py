@@ -5,8 +5,10 @@ Identifies discs by track checksums against the Redump databases (by name when t
 one version of each game (best region, latest revision, released before preproduction), and stores
 each game as one zip holding all its discs, with the .cue/.gdi rewritten to the new track names and
 an .m3u for multi-disc games. A game you only have as .chd (or, for PSP, .cso) stays as it is.
-Older .nrg / .mds / .ccd images are converted to .cue/.bin (disc_images.py). Emulator folders (holding an
-.exe/.dll), files under 2 MB, archives with no disc inside and boot/swap discs are skipped.
+Older .nrg / .mds / .ccd images are converted to .cue/.bin (disc_images.py). A Dreamcast .cdi goes in the zip as
+it is; it is never taken for the official release, so an official disc of the same game wins. An English fan
+translation is kept when the game has no official English version. Emulator folders (holding an .exe/.dll), files
+up to 2 MB, archives with no disc inside, BIOS packs and boot/swap discs are skipped.
 
   plan  (default) writes tools/roms/reports/<system>.csv only
   copy  builds <target>/<system folder> (it must not exist yet)
@@ -85,10 +87,11 @@ def walk(folder):
     return out
 
 
-# A disc image is far bigger than this; smaller .bin/.img/.iso files are BIOS dumps, saves and the like
+# A disc image is far bigger than this; .bin/.img/.iso files up to it are BIOS dumps, saves and the like
 MIN_DISC = 2 << 20
 # Archive members that make it a disc game (anything else, e.g. a video or a text guide, is not one)
-DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd)$', I)
+DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd|cdi)$', I)
+DISC_DATA = re.compile(r'\.(iso|bin|img|chd|cso|nrg|mdf|cdi|raw)$', I)   # those holding the disc's data
 
 
 def emulator_dirs(files):
@@ -97,8 +100,30 @@ def emulator_dirs(files):
     return {os.path.normcase(os.path.dirname(f)): os.path.dirname(f) for f in files if re.search(r'\.(exe|dll)$', f, I)}
 
 
+def archive_discs(members):
+    """What an archive's files (name, size, crc) say about it: ('', its .cdi images when those are its only discs),
+    or (why it is not a disc game, [])."""
+    if not any(DISC_MEMBER.search(n) for n, _, _ in members):
+        if any(re.search(r'\.(zip|7z|rar)$', n, I) for n, _, _ in members):
+            return 'no disc image inside, only other archives: unpack it first', []
+        return 'no disc image inside (not a game)', []
+    split = [(re.split(r'[\\/]', n.lower()), n, s) for n, s, _ in members]
+    programs = {tuple(p[:-1]) for p, n, _ in split if re.search(r'\.(exe|dll)$', n, I)}
+    data = [(p, n, s) for p, n, s in split if DISC_DATA.search(n) and s > MIN_DISC]
+    if not data:
+        return 'no disc image inside, only small files (a BIOS, saves or a tool)', []
+    data = [n for p, n, _ in data if not any(tuple(p[:len(e)]) == e for e in programs)]
+    if not data:
+        return 'not a game (an emulator or another program)', []
+    if all(n.lower().endswith('.cdi') for n in data) and not any(re.search(r'\.(cue|gdi|mds|ccd)$', n, I) for _, n, _ in split):
+        if len({re.sub(r'\d+', '#', leaf(n.replace('/', os.sep)).lower()) for n in data}) > 1:
+            return 'several different .cdi images inside: unpack it first', []
+        return '', data
+    return '', []
+
+
 def get_units(roots, quiet=False):
-    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso,
+    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso, .cdi,
     and .nrg / .mds / .ccd images (converted to .cue/.bin when the game is built)."""
     files = []
     for r in roots:
@@ -150,11 +175,13 @@ def get_units(roots, quiet=False):
         elif e in ('.chd', '.cso'):
             units.append({'Kind': 'chd', 'Path': f, 'Files': [f]})
         elif re.match(r'^\.(iso|bin|img)$', e):
-            if os.path.getsize(f) < MIN_DISC:
+            if os.path.getsize(f) <= MIN_DISC:
                 if not quiet:
                     say(f'  Skipped {f}: too small for a disc (a BIOS or save file)')
                 continue
             units.append({'Kind': 'single', 'Path': f, 'Files': [f]})
+        elif e == '.cdi':
+            units.append({'Kind': 'cdi', 'Path': f, 'Files': [f]})
     return units
 
 
@@ -184,10 +211,11 @@ def loose_keys(db):
     return db['Loose']
 
 
-def loose_match(db, name):
+def loose_match(db, name, whole=False):
     """Redump entries for a set's own title when the exact title isn't there: a title differing only in 'The' and
     numerals, then one with the name as a part between ' - ', then the same with spaces ignored, then a single title
-    starting with it (also a plural), then a single title holding all its words in order. None when it stays unclear."""
+    starting with it (also a plural), then a single title holding all its words in order. None when it stays unclear.
+    whole=True: only the first three (a whole title, or a whole part of one)."""
     want = words_of(name)
     if not want:
         return None
@@ -198,7 +226,7 @@ def loose_match(db, name):
         hit = [e for r in rows if test(r) for e in r[3]]
         if hit:
             return hit
-    if len(''.join(want)) < 6:
+    if whole or len(''.join(want)) < 6:
         return None
 
     def starts(words):
@@ -220,6 +248,29 @@ def loose_match(db, name):
 
 # Discs that aren't games: boot and swap discs for playing copies on a real console
 BOOT_DISC = re.compile(r'(\bboot\b|system dis[ck]|swap ?(dis[ck]|trick)|\bswap\b)', I)
+
+# A pack of BIOS files ("Dreamcast BIOS", "psx_bios_all")
+BIOS_PACK = re.compile(r'(?<![a-z])bios(?![a-z])', I)
+
+# What a set's own name says about a disc Redump doesn't list: (T), [T+Eng], (English v1.0), (Jul 13, 2001 Prototype)...
+TRANSLATION = re.compile(r'[(\[](?:T|T[+-]?En[^)\]]*|English\s*(?:v\.?\s*\d|patch|trans|dub|sub)[^)\]]*|[^)\]]*\btranslat[^)\]]*)[)\]]', I)
+OTHER_TRANSLATION = re.compile(r'[(\[]T[+-](?!En)([a-z]{2,})[^)\]]*[)\]]', I)
+PROTO_NAME = re.compile(r'\([^)]*\b(?:proto(?:type)?|beta|alpha|preview)\b[^)]*\)', I)
+HOMEBREW_NAME = re.compile(r'\((?:homebrew|indie|aftermarket|pd|public domain)\)', I)
+DISC_TAG = re.compile(r'\s*[(\[](?:disc|disk|cd)\s*(\d+)[^)\]]*[)\]]', I)
+SERIAL_TAG = re.compile(r'\s*\[[A-Z]{4}-\d+\]', I)
+ENGLISH = re.compile(r'\([^)]*\b(?:USA|World|Europe|UK|United Kingdom|Australia|Canada|En)\b[^)]*\)')
+
+
+def name_facts(unit):
+    """What the unit's file name says: Translated, OtherLanguage, Proto, Homebrew, Disc, Release (the name without its
+    disc number) and Tags (how many tags it carries)."""
+    n = stem(unit['Path'])
+    d, other = DISC_TAG.search(n), OTHER_TRANSLATION.search(n)
+    return {'Translated': bool(other or TRANSLATION.search(n)), 'OtherLanguage': other.group(1) if other else '',
+            'Proto': bool(PROTO_NAME.search(n)), 'Homebrew': bool(HOMEBREW_NAME.search(n)), 'Disc': int(d.group(1)) if d else 0,
+            'Release': SERIAL_TAG.sub('', DISC_TAG.sub('', n)).lower(), 'Tags': len(re.findall(r'[(\[]', n))}
+
 
 # Region tags in set names that aren't No-Intro/Redump style: (US), (EUR), (JAP)...
 SHORT_REGIONS = [(re.compile(r'\((?:US|USA|U|NTSC-U)\)', I), 'usa'), (re.compile(r'\((?:EUR?|E|PAL)\)', I), 'europe'),
@@ -304,18 +355,21 @@ class Run:
     def find_entry(self, db, unit):
         """Which Redump entry a unit is: by track checksums (most matching tracks wins), else by name."""
         if unit['Kind'] == 'archive':
-            sums = [f'{c}:{s}' for _, s, c in self.archive_list(unit['Path'])]
+            sums = [f'{c}:{s}' for _, s, c in unit.get('List') or self.archive_list(unit['Path'])]
         elif unit['Kind'] in ('chd', 'image'):
             sums = []   # (an .nrg/.mds/.ccd is checked by name: its tracks are only known once converted)
         else:
             sums = [f'{file_crc(f)}:{os.path.getsize(f)}' for f in unit['Files']]
+        translated = name_facts(unit)['Translated']   # (its audio tracks can still be the official disc's)
         score = {}
-        for s in sums:
+        for s in [] if translated else sums:
             for e in db['ByCrc'].get(s, []):
                 score[e['Name']] = score.get(e['Name'], 0) + 1
         if score:
             best = sorted(score, key=lambda n: (-score[n], sort_key(n)))[0]
             return next(e for e in db['All'] if e['Name'] == best), 'checksum'
+        if unit.get('Cdi') or translated:
+            return None, 'unknown'   # (Redump has no .cdi: one is a remade disc, a translation, a prototype or homebrew)
         # by name: same title, then the same region and disc
         base = stem(unit['Path'])
         cands = db['ByKey'].get(C.to_key(re.sub(r'\s*\(.*$', '', base))) or loose_match(db, re.sub(r'\s*\(.*$', '', base))
@@ -359,21 +413,29 @@ class Run:
         for i, u in enumerate(units, 1):
             if i % 25 == 0:
                 say(f'  Identifying {i} of {len(units)}...')
+            why, u['Cdi'] = '', u['Kind'] == 'cdi'
             if u['Kind'] == 'archive':
                 try:
-                    members = [n for n, _, _ in self.archive_list(u['Path'])]
+                    u['List'] = self.archive_list(u['Path'])
+                    why, cdis = archive_discs(u['List'])
+                    u['Cdi'] = bool(cdis)
                 except Exception:
-                    members = None
-                if members is not None and not any(DISC_MEMBER.search(n) for n in members):
-                    report.append({'Join': '', 'Action': 'dropped', 'Reason': 'no disc image inside (not a game)', 'Source': u['Path'],
-                                   'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
-                    continue
+                    pass
+            if u['Cdi'] and system['Name'] != 'DC':
+                why = 'a .cdi image: read for Dreamcast only'
+            elif u['Kind'] == 'cdi':
+                why = DI.cdi_problem(u['Path'])
+            if why:
+                report.append({'Join': '', 'Action': 'dropped', 'Reason': why, 'Source': u['Path'],
+                               'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
+                continue
             try:
                 e, how = self.find_entry(db, u)
             except Exception as ex:
                 warn(f"  {u['Path']}: {ex}")
                 continue
-            cands.append({'Unit': u, 'Entry': e, 'How': how})
+            facts = name_facts(u)
+            cands.append({'Unit': u, 'Entry': e, 'How': how, 'Facts': facts, 'Disc': e['Disc'] if e else facts['Disc']})
 
         def title_of(c):
             return c['Entry']['Title'] if c['Entry'] else re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))
@@ -386,7 +448,10 @@ class Run:
         # Unknown discs (not in Redump): kept under a cleaned file name
         groups = {}
         for c in cands:
-            groups.setdefault(C.to_key(title_of(c)), []).append(c)
+            k = C.to_key(title_of(c))
+            if c['Facts']['Translated'] and not c['Entry'] and k not in db['ByKey']:   # ("Segagaga (T)" with "SGGG - Segagaga")
+                k = C.to_key((loose_match(db, title_of(c), whole=True) or [{'Title': title_of(c)}])[0]['Title'])
+            groups.setdefault(k, []).append(c)
         no_genres = {'ByName': {}, 'ByKey': {}}
         kept = []
         for lst in groups.values():
@@ -395,6 +460,21 @@ class Run:
                 e, title = c['Entry'], title_of(c)
                 if not e and BOOT_DISC.search(c['Unit']['Path']):
                     drop(c, 'not a game (a boot or swap disc for a real console)')
+                    continue
+                if not e and BIOS_PACK.search(stem(c['Unit']['Path'])):
+                    drop(c, 'not a game (BIOS files)')
+                    continue
+                if not e and c['Facts']['OtherLanguage']:
+                    drop(c, f"translation to {c['Facts']['OtherLanguage']}, not English")
+                    continue
+                if not e and c['Facts']['Translated'] and a.drop_translations:
+                    drop(c, 'translation (--drop-translations)')
+                    continue
+                if not e and c['Facts']['Homebrew'] and a.drop_homebrew:
+                    drop(c, 'homebrew (--drop-homebrew)')
+                    continue
+                if not e and c['Facts']['Proto'] and a.drop_prototypes:
+                    drop(c, 'prototype (--drop-prototypes)')
                     continue
                 if e and e['Category'].lower() not in ('games', 'educational', 'preproduction'):
                     drop(c, f"not a game ({e['Category']})")
@@ -415,18 +495,22 @@ class Run:
                 ok.append(c)
             if not ok:
                 continue
-            # released before preproduction, then region, revision, checksum-identified, name
+            # an English translation, when the game has no official English version; then released before preproduction,
+            # region, revision, checksum-identified, a full disc before a .cdi, the fewest tags, name
+            english = any(c['Entry'] and ENGLISH.search(c['Entry']['Name']) for c in ok)
+            whole = {c['Facts']['Release'] for c in ok if not c['Entry'] and c['Disc'] in (0, 1)}   # (not a disc 2 on its own)
             rank = lambda c: C.region_index(c['Entry']['Regions']) if c['Entry'] else 99
-            best = sorted(ok, key=lambda c: (bool(c['Entry'] and c['Entry']['Category'].lower() == 'preproduction'), rank(c),
-                                             -c['Entry']['Revision'] if c['Entry'] else 0, c['How'] != 'checksum', sort_key(c['Unit']['Path'])))[0]
-            release = best['Entry']['Release'] if best['Entry'] else None
+            first = lambda c: 0 if c['Facts']['Translated'] and not c['Entry'] and not english and c['Facts']['Release'] in whole else 1
+            proto = lambda c: c['Entry']['Category'].lower() == 'preproduction' if c['Entry'] else c['Facts']['Proto']
+            best = sorted(ok, key=lambda c: (first(c), bool(proto(c)), rank(c), -c['Entry']['Revision'] if c['Entry'] else 0, c['How'] != 'checksum',
+                                             c['Unit']['Cdi'], c['Facts']['Tags'] if c['Unit']['Cdi'] else 0, sort_key(c['Unit']['Path'])))[0]
+            release_of = lambda c: c['Entry']['Release'].lower() if c['Entry'] else c['Facts']['Release']
             seen_disc = {}
             for c in sorted(ok, key=lambda c: (c['How'] != 'checksum', c['Unit']['Kind'] == 'chd', sort_key(c['Unit']['Path']))):
-                same = (c['Entry'] is not None and c['Entry']['Release'].lower() == release.lower()) if release else c is best
-                if not same:
+                if bool(c['Entry']) != bool(best['Entry']) or release_of(c) != release_of(best):
                     drop(c, f"other version of {best['Entry']['Name'] if best['Entry'] else leaf(best['Unit']['Path'])}")
                     continue
-                d = c['Entry']['Disc'] if c['Entry'] else 0
+                d = c['Disc']
                 if d in seen_disc:
                     drop(c, f'another copy of {leaf(seen_disc[d])}')
                     continue
@@ -459,8 +543,10 @@ class Run:
                 c['Game'] = safe_name(C.format_title(e['Title']) + (' (' + ') ('.join(tags) + ')' if tags else ''))
                 c['Base'] = c['Game'] + (f" (Disc {e['Disc']})" if e['Disc'] else '')
             else:
-                c['Game'] = safe_name(C.format_title(re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))))
-                c['Base'] = c['Game']
+                f = c['Facts']
+                tag = ' (Translated)' if f['Translated'] else ' (Prototype)' if f['Proto'] and c['Unit']['Cdi'] else ''
+                c['Game'] = safe_name(C.format_title(re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))) + tag)
+                c['Base'] = c['Game'] + (f" (Disc {c['Disc']})" if c['Disc'] else '')
         games = {}
         for c in kept:
             games.setdefault(c['Game'].lower(), []).append(c)
@@ -527,7 +613,7 @@ class Run:
             with lock:
                 started[0] += 1
                 say(f'  [{started[0]}/{len(todo)}] {name}')
-            discs = sorted(grp, key=lambda c: c['Entry']['Disc'] if c['Entry'] else 0)
+            discs = sorted(grp, key=lambda c: c['Disc'])
             try:
                 if re.search(r'\.(chd|cso)$', discs[0]['Output'], I):
                     for c in discs:
@@ -589,7 +675,7 @@ class Run:
             elif subprocess.run([self.seven(), 'x', unit['Path'], f'-o{x}', '-y', '-bso0', '-bsp0']).returncode:
                 raise RuntimeError(f"7-Zip could not unpack {leaf(unit['Path'])}")
             inner = [u for u in get_units([x], quiet=True) if u['Kind'] != 'archive']
-            inner = [u for u in inner if u['Kind'] in ('set', 'image')] or inner
+            inner = [u for u in inner if u['Kind'] in ('set', 'image')] or [u for u in inner if u['Kind'] != 'cdi'] or inner
             if not inner:
                 raise RuntimeError(f"no disc image inside {leaf(unit['Path'])}")
             units = sorted(inner, key=lambda u: [int(p) if p.isdigit() else p.lower() for p in re.split(r'(\d+)', u['Path'])])
@@ -608,6 +694,10 @@ class Run:
         if unit['Kind'] == 'image':
             return DI.convert(unit['Path'], dest, base, say)
         first = unit['Files'][0]
+        if unit['Kind'] == 'cdi':
+            why = DI.cdi_problem(first)
+            if why:
+                raise RuntimeError(f'{leaf(first)}: {why}')
         if unit['Kind'] != 'set':
             name = base + ext_of(first).lower()
             put(first, name)
@@ -639,7 +729,7 @@ class Run:
             u = c['Unit']
             try:
                 if u['Kind'] == 'archive':
-                    listed = sum(s for _, s, _ in self.archive_list(u['Path']))
+                    listed = sum(s for _, s, _ in u.get('List') or self.archive_list(u['Path']))
                     total += listed or 2 * os.path.getsize(u['Path'])
                 elif u['Kind'] == 'image':
                     total += os.path.getsize(u['Path'])
@@ -731,9 +821,10 @@ def add_parser(sub):
     p.add_argument('--fast-zip', action='store_true', help='Zip discs faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger. The window\'s Rules tab remembers this; ROM_FAST_DISC_ZIP=1 does the same.')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the collection that the rules now leave out. '
                    'With --mode plan: list them.')
+    p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out preproduction discs.')
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed discs.')
-    p.add_argument('--drop-homebrew', action='store_true', help=argparse.SUPPRESS)   # accepted like the other tools; nothing to do for discs
+    p.add_argument('--drop-homebrew', action='store_true', help='Leave out discs whose name says homebrew: (Homebrew), (Indie), (Aftermarket), (PD).')
     p.add_argument('--no-zip', action='store_true', help=argparse.SUPPRESS)
     C.add_keep_args(p)
     C.add_region_args(p)

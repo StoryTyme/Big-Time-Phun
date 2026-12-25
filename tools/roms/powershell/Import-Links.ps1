@@ -216,7 +216,7 @@ $DiscSystems = [ordered]@{
     PCECD = @{ Folder = 'TurboGrafx-CD'; Dat = 'NEC - PC Engine CD & TurboGrafx CD (Redump)' }
     DC  = @{ Folder = 'Dreamcast';     Dat = 'Sega - Dreamcast (Redump)' }
 }
-$DiscExt = '^\.(cue|gdi|iso|chd|cso)$'
+$DiscExt = '^\.(cue|gdi|iso|chd|cso|cdi)$'
 $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$'
 
 if (-not ('LinkCrc' -as [type])) {
@@ -318,7 +318,7 @@ function Get-DiscSystem ([string]$Path) {
     if ($Only) { return @($Only, '-Only') }
     $idx = Get-DiscIndex
     foreach ($c in $sums) { if ($idx.ContainsKey($c)) { return @($idx[$c], 'checksum') } }
-    if ($exts -contains '.gdi') { return @('DC', 'extension .gdi') }
+    foreach ($x in '.gdi', '.cdi') { if ($exts -contains $x) { return @('DC', "extension $x") } }
     if ($exts -contains '.cso') { return @('PSP', 'extension .cso') }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $Path; if ($iso) { return @($iso, 'disc header') } }
     return @($null, 'disc image of unknown system (use -Only PS2, -Only PSP, -Only SAT, -Only DC or -Only PCECD)')
@@ -471,7 +471,7 @@ foreach ($sys in $placed.Keys) {
     }
     if ($isDisc) {
         # Clean-Discs reads <acquired folder>\<system> every time, so the batch folder is already a source
-        $discPass = @($pass | Where-Object { $_ -notin '-DropHacks', '-DropTranslations' })
+        $discPass = @($pass | Where-Object { $_ -ne '-DropHacks' })
         & $PS51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Clean-Discs.ps1') -Mode Add -Only $sys @discPass
     } else {
         & $PS51 -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Clean-Roms.ps1') -Mode Add -Only $sys -AddSource $placed[$sys] @pass

@@ -56,10 +56,10 @@ SYS = {
     'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},
     'SAT': {'Folder': 'Saturn', 'Redump': 'Sega - Saturn (Redump)'},
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Redump': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
-    'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.gdi$'},
+    'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.(gdi|cdi)$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi)$', re.I)
 # Folders and archives of non-games in GoodTools sets: skipped
 SKIP_NAMES = re.compile(r'^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$', re.I)
 
@@ -157,8 +157,8 @@ class Sorter:
         for c in sums:
             if c in self.crc_idx:
                 return self.crc_idx[c], 'checksum'
-        if ext == '.gdi':
-            return 'DC', 'file type .gdi'
+        if ext in ('.gdi', '.cdi'):
+            return 'DC', f'file type {ext}'
         if ext == '.cso':
             return 'PSP', 'file type .cso'
         if ext == '.iso' and C.iso_system(path):
@@ -204,7 +204,7 @@ class Sorter:
             s = self.crc_idx.get(f'{c}:{size}')
             if not s and not disc:
                 s = self.by_ext(ext)
-            if not s and disc and ext == '.gdi':
+            if not s and disc and ext in ('.gdi', '.cdi'):
                 s = 'DC'
             if not s and disc and ext == '.cso':
                 s = 'PSP'
@@ -293,7 +293,7 @@ class Sorter:
                 else:
                     self.unknown.append(f)
                 continue
-            if ext in ('.iso', '.chd', '.cso'):
+            if ext in ('.iso', '.chd', '.cso', '.cdi'):
                 s, how = self.disc_system(f, [])
                 if not s and ext == '.iso':
                     # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive

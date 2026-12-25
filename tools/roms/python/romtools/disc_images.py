@@ -8,6 +8,9 @@ Tracks are written as stored: a data track kept as 2048-byte sectors becomes MOD
 chdman read it; the image never held the raw sector headers), raw 2352-byte sectors stay raw, and
 subchannel data (2448-byte sectors) is dropped. Each track's file starts at its pregap (INDEX 00), as on
 Redump, except the first track's, which is never stored. CD audio in the wrong byte order is put right.
+
+A .cdi (DiscJuggler) of a Dreamcast game is not converted: it is a disc in two sessions, which a .cue can't hold
+properly, and the Dreamcast emulators read it as it is. It is only checked (cdi_problem).
 """
 
 import array
@@ -197,6 +200,76 @@ def ccd_tracks(path):
 def tracks_of(path):
     e = os.path.splitext(path)[1].lower()
     return {'.nrg': nrg_tracks, '.mds': mds_tracks, '.ccd': ccd_tracks}[e](path)
+
+
+# ------------------------------------------------------------------ .cdi (DiscJuggler): checked, never converted
+CDI_SECTOR = {0: 2048, 1: 2336, 2: 2352, 3: 2368, 4: 2448}
+CDI_MARK = bytes([0, 0, 1, 0, 0, 0, 255, 255, 255, 255])
+
+
+def cdi_tracks(path):
+    """A .cdi's tracks: Session, Size (bytes per sector), Pregap, Sectors (pregap included), Start (byte offset)."""
+    size = os.path.getsize(path)
+    with open(path, 'rb') as f:
+        if size < 16:
+            raise ImageError('the track list is missing')
+        f.seek(-8, 2)
+        version, where = struct.unpack('<II', f.read(8))
+        if version not in (0x80000004, 0x80000005, 0x80000006):
+            raise ImageError('the track list at its end is missing')
+        at = size - where if version == 0x80000006 else where   # (3.5 counts from the end)
+        if not 0 < at < size - 8:
+            raise ImageError('the track list is not where it should be')
+        f.seek(at)
+        d = f.read(1 << 20)
+    p, tracks, start = 2, [], 0
+    try:
+        for session in range(1, struct.unpack_from('<H', d, 0)[0] + 1):
+            count = struct.unpack_from('<H', d, p)[0]
+            p += 2
+            for _ in range(count):
+                p += 12 if struct.unpack_from('<I', d, p)[0] else 4
+                if d[p:p + 10] != CDI_MARK or d[p + 10:p + 20] != CDI_MARK:
+                    raise ImageError('the track list is damaged')
+                p += 24
+                p += 1 + d[p] + 19
+                p += 12 if struct.unpack_from('<I', d, p)[0] == 0x80000000 else 4
+                p += 2
+                pregap, length = struct.unpack_from('<II', d, p)
+                p += 8 + 6 + 4 + 12 + 4   # (6 unknown, the mode, 12 unknown, the disc address)
+                total = struct.unpack_from('<I', d, p)[0]
+                p += 4 + 16
+                kind = struct.unpack_from('<I', d, p)[0]
+                p += 4 + 29
+                if version != 0x80000004:
+                    p += 5
+                    p += 4 + (78 if struct.unpack_from('<I', d, p)[0] == 0xFFFFFFFF else 0)
+                if kind not in CDI_SECTOR:
+                    raise ImageError('the track list is damaged')
+                tracks.append({'Session': session, 'Size': CDI_SECTOR[kind], 'Pregap': pregap, 'Sectors': max(total, pregap + length), 'Start': start})
+                start += tracks[-1]['Sectors'] * CDI_SECTOR[kind]
+            p += 12 if version == 0x80000004 else 13
+    except (struct.error, IndexError):
+        raise ImageError('the track list is damaged')
+    if not tracks:
+        raise ImageError('no tracks in it')
+    if start > at:
+        raise ImageError('it is cut short (tracks are missing)')
+    return tracks
+
+
+def cdi_problem(path):
+    """Why a .cdi can't be used as a Dreamcast game, or '' when it is a whole Dreamcast disc."""
+    try:
+        tracks = cdi_tracks(path)
+    except ImageError as e:
+        return f'not a whole .cdi: {e}'
+    with open(path, 'rb') as f:
+        for t in reversed(tracks):   # (the game is in the last session)
+            f.seek(t['Start'] + t['Pregap'] * t['Size'])
+            if b'SEGA SEGAKATANA' in f.read(64):
+                return ''
+    return 'not a Dreamcast disc'
 
 
 # ------------------------------------------------------------------ writing the .cue and .bin files

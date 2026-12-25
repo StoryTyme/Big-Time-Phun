@@ -56,6 +56,15 @@ changes that need you to redo something (renamed options, files in a new format)
 - Logs mask any setting whose name holds PASSWORD.
 - Messages, buttons and labels follow one style in both versions: the first word starts with a capital.
 
+- **Dreamcast `.cdi` images** (DiscJuggler), loose or in archives, in both versions: homebrew, prototypes,
+  translations and games you have no other disc of. They are checked and go in the game's zip as they
+  are, since Dreamcast emulators read them. An official disc of the same game always wins. Exporting, sorting
+  and importing links know them too.
+- **English fan translations of disc games** are kept as `Game (Translated)` when there is no official English
+  version, as for cartridges, and are no longer mistaken for the official release. `--drop-translations` /
+  `-DropTranslations` and the homebrew and prototype rules now work on disc games by the tags in their names.
+- Disc builds no longer keep BIOS packs, emulators and tools found in a set as if they were games, and say
+  so when an archive only holds other archives. A game Redump doesn't list keeps all its discs, not just the first.
 - Your own files now live in your user profile instead of the tools folder, so a newer version unzipped
   into a new folder still has them: the window's settings, your sources file, exceptions, extra
   databases, saved devices, Generic profiles, the window's picture and the logs. Windows:

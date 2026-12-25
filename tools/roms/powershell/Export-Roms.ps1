@@ -439,12 +439,12 @@ function Find-GenericLayout ([string]$Dest) {
                 $inside = @(Get-ChildItem -LiteralPath $e.FullName -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.ToLower() })
                 if (@($ArtDirs | Where-Object { $_.ToLower() -eq $low }).Count -and @($inside | Where-Object { $_.EndsWith('.png') }).Count) {
                     $art[$e.Name] = 1 + $(if ($art.Contains($e.Name)) { $art[$e.Name] } else { 0 })
-                } elseif ($s.Disc -and @($inside | Where-Object { $_ -match '\.(cue|gdi)$' }).Count) { $cue++ }
+                } elseif ($s.Disc -and @($inside | Where-Object { $_ -match '\.(cue|gdi|cdi)$' }).Count) { $cue++ }
             }
             elseif ($low -match '\.(zip|7z)$') { $zips++ }
             elseif ($low.EndsWith('.chd')) { $chd++ }
             elseif ($low -match $RomExt -or $low -match '\.(a26|nds|lnx)$') { $raw++ }
-            elseif ($low -match '\.(cue|gdi)$') { $cue++ }
+            elseif ($low -match '\.(cue|gdi|cdi)$') { $cue++ }
         }
     }
     $artDir = $null; $artMost = 0
@@ -658,7 +658,7 @@ function Get-DiscPlan ([string]$Zip, [string]$OutDir) {
     $z = [IO.Compression.ZipFile]::OpenRead($Zip)
     try { $names = @($z.Entries | Where-Object { $_.Name } | ForEach-Object { $_.Name }) } finally { $z.Dispose() }
     $desc = @($names | Where-Object { $_ -match '\.(cue|gdi)$' })
-    $isos = @($names | Where-Object { $_ -match '\.iso$' })
+    $isos = @($names | Where-Object { $_ -match '\.(iso|cdi)$' })
     $m3u = @($names | Where-Object { $_ -match '\.m3u$' })
     if ($desc.Count -and $chdman) {
         $load = if ($desc.Count -gt 1) { "$game.m3u" } else { [IO.Path]::GetFileNameWithoutExtension($desc[0]) + '.chd' }
@@ -688,7 +688,7 @@ function Expand-Disc ($j) {
                 if ($made.Count -gt 1) { [IO.File]::WriteAllText($j.To, (($made -join "`n") + "`n")) }
             }
             'iso' {
-                $iso = @($files | Where-Object { $_.Extension -eq '.iso' })[0]
+                $iso = @($files | Where-Object { $_.Extension -in '.iso', '.cdi' })[0]
                 Copy-Item -LiteralPath $iso.FullName -Destination ($j.To + '.part') -Force
                 Move-Item -LiteralPath ($j.To + '.part') -Destination $j.To -Force
             }
