@@ -157,6 +157,8 @@ if ($added + $changed + $removed) { Write-Host ("dat-seed: {0} added, {1} update
 else { Write-Host ("dat-seed is up to date ({0:N1} MB)." -f $size) -ForegroundColor Green }
 
 if ($Check) {
+    # (in a hook git sets these, and in a second working copy they would point it at the wrong folder)
+    foreach ($v in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX') { [Environment]::SetEnvironmentVariable($v, $null, 'Process') }
     $pending = @(& git -C $SeedDir status --porcelain -- . 2>$null)
     if ($LASTEXITCODE) { Write-Warning 'Could not ask git about tools\roms\dat-seed; not checked.'; exit 0 }
     if ($pending.Count) {

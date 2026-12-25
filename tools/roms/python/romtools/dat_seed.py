@@ -23,7 +23,9 @@ OURS = re.compile(r'# installed by tools/roms/(powershell/)?Update-DatSeed\.ps1 
 
 
 def git(*args):
-    return subprocess.run(['git'] + list(args), capture_output=True, text=True)
+    # (in a hook git sets GIT_DIR, and in a second working copy that would point it at the wrong folder)
+    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX')}
+    return subprocess.run(['git'] + list(args), capture_output=True, text=True, env=env)
 
 
 def install_hook():
