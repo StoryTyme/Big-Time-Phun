@@ -40,18 +40,37 @@ MODES = {
         'none': "No collection built in this target yet: run a build first.",
     },
 }
+MODES['server'] = {   # a server's missing games (remote missing NAME): only to look at
+    'title': "Missing games of a server",
+    'head': "Games this server doesn't have",
+    'help': ("Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a "
+             "copy first' (from the server's own missing-games lists)."),
+    'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack'],
+    'info': 'No-Intro name or file',
+    'none': "Nothing is missing there: that server has every game in your collection.",
+}
+ALL_SYSTEMS = 'All systems'
 LATER_CHOICES = ['Go to the device too', 'Stay off the device']
 WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
 
 
 class ListWindow:
-    def __init__(self, app, mode):
+    def __init__(self, app, mode, server=None, note='', parent=None):
         self.app, self.mode, self.m = app, mode, MODES[mode]
+        self.server, self.parent, self.view_only = server, parent, mode == 'server'
         # export picks: the saved device picked on the Steps tab has its own; else the shared ones
         self.device = app.device_profile() if mode == 'export' and hasattr(app, 'device_profile') else None
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.target = app.target.get().strip()
-        self.folders = P.systems(self.target, mode)
+        if self.view_only:
+            from . import remote as RM
+            self.all_rows = []
+            for r in C.read_csv(RM.missing_file(server)):
+                self.all_rows.append(dict(r, Info=r['System'] + ' ' + r['Where'], Key=f"{r['System']}/{r['Name']}".lower(), Checked=False))
+            names = sorted({r['System'] for r in self.all_rows}, key=str.upper)
+            self.folders = [ALL_SYSTEMS] + names if names else []
+        else:
+            self.folders = P.systems(self.target, mode)
         if not self.folders:
             app.message(self.m['none'], self.m['title'])
             return
@@ -59,13 +78,13 @@ class ListWindow:
         self.folder = None
         self.pending = None
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
-        w.title(self.m['title'] + (f' ({self.device})' if self.device else ''))
+        w.title(f'Missing games of {RM.title(server)}' if self.view_only else self.m['title'] + (f' ({self.device})' if self.device else ''))
         w.transient(app.root)
         w.geometry('900x620')
         w.minsize(700, 420)
         f = app.font
         tk.Label(w, text=self.m['head'], font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
-        tk.Label(w, text=self.m['help'], font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
+        tk.Label(w, text=self.m['help'] + (f' {note}' if note else ''), font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
         self.later = tk.StringVar(value=LATER_CHOICES[0])
         self.later_orig = True
         if mode == 'export':
@@ -77,7 +96,7 @@ class ListWindow:
         bar = tk.Frame(w, bg=T['Back'])
         bar.pack(fill='x', padx=12, pady=(8, 4))
         tk.Label(bar, text='System', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
-        last = app.get('ListSystem', '')
+        last = app.get('ListSystem', '') if not self.view_only else ALL_SYSTEMS
         self.sys_var = tk.StringVar(value=last if last in self.folders else self.folders[0])
         self.menu(bar, self.sys_var, self.folders, self.on_system).pack(side='left', padx=(6, 16))
         tk.Label(bar, text='Search', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
@@ -89,10 +108,13 @@ class ListWindow:
         self.kind = tk.StringVar(value=self.m['filters'][0])
         self.menu(bar, self.kind, self.m['filters'], lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
         self.where = tk.StringVar(value=WHERE_FILTERS[0])
+        if self.view_only:
+            self.menu(bar, self.where, WHERE_FILTERS[:1] + sorted({r['Where'] for r in self.all_rows}), lambda *_: self.refilter()).pack(side='left')
         if mode == 'missing':
             self.menu(bar, self.where, WHERE_FILTERS, lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
         self.show = tk.StringVar(value='Ticked or not')
-        self.menu(bar, self.show, ['Ticked or not', 'Ticked only', 'Not ticked'], lambda *_: self.refilter()).pack(side='left')
+        if not self.view_only:
+            self.menu(bar, self.show, ['Ticked or not', 'Ticked only', 'Not ticked'], lambda *_: self.refilter()).pack(side='left')
 
         style = ttk.Style(w)
         if 'clam' in style.theme_names():
@@ -112,8 +134,11 @@ class ListWindow:
         if mode == 'missing':
             spec = [('game', 'Game', 260, True), ('region', 'Region', 120, False), ('type', 'Type', 90, False),
                     ('where', 'Where', 120, False), ('info', self.m['info'], 250, True)]
+        if self.view_only:
+            spec = [('game', 'Game', 260, True), ('system', 'System', 130, False), ('region', 'Region', 110, False), ('type', 'Type', 80, False),
+                    ('where', 'Where', 130, False), ('info', self.m['info'], 200, True)]
         cols = tuple(s[0] for s in spec)
-        self.tree = tv = ttk.Treeview(mid, columns=cols, show='tree headings', style='Pick.Treeview', selectmode='extended')
+        self.tree = tv = ttk.Treeview(mid, columns=cols, show='headings' if self.view_only else 'tree headings', style='Pick.Treeview', selectmode='extended')
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
         tv.column('#0', width=36, minwidth=36, stretch=False)
         for c, text, width, stretch in spec:
@@ -130,7 +155,7 @@ class ListWindow:
         foot.pack(fill='x', padx=12, pady=10)
         self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
         self.status.pack(side='left', fill='x', expand=True)
-        for text, cmd, kind in (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
+        for text, cmd, kind in (('Close', self.on_close, ''), ('Fetch again', self.fetch_again, '')) if self.view_only else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
             b = app.button(foot, text, 0, 0, 100 if kind else 110, 28, kind=kind, command=cmd)
             b.pack(side='right', padx=(6, 0), ipady=3)
@@ -172,6 +197,10 @@ class ListWindow:
 
     # ------------------------------------------------------------------ data
     def load(self, name):
+        if self.view_only:
+            self.folder = name
+            self.rows = [r for r in self.all_rows if name in (ALL_SYSTEMS, r['System'])]
+            return self.fill()
         self.folder = os.path.join(self.target, name)
         self.exceptions = P.read_exceptions(C.O.keep_title_file)
         try:
@@ -185,11 +214,15 @@ class ListWindow:
             self.rows = []
         lower = {e.lower() for e in self.exceptions}
         self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and r['Checked'] and r['Key'] not in lower}
+        self.fill()
+
+    def fill(self):
+        """Shows self.rows."""
         self.state = {r['Key']: r['Checked'] for r in self.rows}
         self.orig = dict(self.state)
         self.by_iid = {}
         tv = self.tree
-        tv.delete(*tv.get_children())
+        tv.delete(*getattr(self, 'order', ()))
         for i, r in enumerate(self.rows):
             iid = str(i)
             self.by_iid[iid] = r
@@ -198,6 +231,8 @@ class ListWindow:
         self.refilter()
 
     def values(self, r):
+        if self.view_only:
+            return (r['Game'], r['System'], r['Region'], r['Type'], r['Where'], r['Name'])
         if self.mode == 'missing':
             return (r['Game'], r['Region'], r['Type'], r['Where'], r['Name'])
         return (r['Game'], r['Region'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
@@ -235,16 +270,14 @@ class ListWindow:
             r = self.by_iid[iid]
             if kind != first and r['Type'] != kind:
                 continue
-            if self.mode == 'missing' and where != WHERE_FILTERS[0] and r['Where'] != where:
+            if self.mode in ('missing', 'server') and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
             on = self.state[r['Key']]
             if (show == 'Ticked only' and not on) or (show == 'Not ticked' and on):
                 continue
             if P.matches(r, terms):
                 visible.append(iid)
-        tv.detach(*tv.get_children())
-        for i, iid in enumerate(visible):
-            tv.move(iid, '', i)
+        tv.set_children('', *visible)
         self.visible = visible
         if keep and tv.exists(keep) and keep in set(visible):
             tv.see(keep)
@@ -271,7 +304,7 @@ class ListWindow:
         if col == 'tick':
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
-            field = {'game': 'Game', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'info': 'Info' if self.mode == 'skipped' else 'Name'}[col]
+            field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'info': 'Info' if self.mode == 'skipped' else 'Name'}[col]
             key = lambda iid: (self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
         self.sort = (col, rev)
@@ -293,7 +326,7 @@ class ListWindow:
 
     def toggle(self, iids):
         iids = [i for i in iids if i in self.by_iid]
-        if not iids:
+        if not iids or self.view_only:
             return
         on = not all(self.state[self.by_iid[i]['Key']] for i in iids)
         self.set_rows(iids, on)
@@ -325,6 +358,10 @@ class ListWindow:
         self.set_rows(list(self.visible), on)
 
     def update_status(self):
+        if self.view_only:
+            mine = sum(1 for i in self.visible if self.by_iid[i]['Where'] == 'In your collection')
+            self.status.configure(text=f'Showing {len(self.visible)} of {len(self.rows)}   |   {mine} of them in your collection')
+            return
         ticked = sum(1 for v in self.state.values() if v)
         changed = self.dirty()
         s = f'Showing {len(self.visible)} of {len(self.rows)}   |   {ticked} ticked'
@@ -374,7 +411,8 @@ class ListWindow:
         if not self.ask_save():
             self.sys_var.set(os.path.basename(self.folder))
             return
-        self.app.settings['ListSystem'] = name
+        if not self.view_only:
+            self.app.settings['ListSystem'] = name
         self.sort = ('', False)
         self.load(name)
 
@@ -400,7 +438,12 @@ class ListWindow:
         if self.ask_save():
             self.close()
 
+    def fetch_again(self):
+        self.close()
+        self.app.server_missing(self.server, self.parent)
+
     def close(self):
-        self.app.settings['ListSystem'] = self.sys_var.get()
+        if not self.view_only:
+            self.app.settings['ListSystem'] = self.sys_var.get()
         self.w.grab_release()
         self.w.destroy()

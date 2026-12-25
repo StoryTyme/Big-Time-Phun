@@ -3,6 +3,8 @@ and serves what it answers. It stands alone (no imports from the tools), so a lo
 
   collection   your collection, read only (nothing can be added, changed or deleted through it)
   send         the device's own arrivals folder: new games wait there until this computer adds them
+  remove       the device's own requests folder: what it asks this computer to delete, checked against the delete password
+               by the host itself (host.py); this login can't delete anything either
 
 A device's key (host add-key) works from anywhere; the home password only from your own network."""
 import hashlib
@@ -63,7 +65,7 @@ def decide(d, q):
     except (OSError, ValueError):
         return None, 'the host is not running'
     user, ip = q.get('user') or '', q.get('client_ip') or ''
-    if user not in ('collection', 'send'):
+    if user not in ('collection', 'send', 'remove'):
         return None, f'no login named {user[:40]!r}'
     if q.get('public_key'):
         dev = next((x for x in s.get('Devices') or [] if x.get('Key') == q['public_key']), None)
@@ -86,7 +88,9 @@ def decide(d, q):
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
         up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about')))
         return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'all', 'search_policy': 'ff'}, who
-    box = os.path.join(run['Arrivals'], re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device')
+    if user == 'remove' and not s.get('DeletePassword'):
+        return None, 'deletes are off here (no delete password is set)'
+    box = os.path.join(run['Arrivals'] if user == 'send' else os.path.join(d, 'requests'), re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device')
     os.makedirs(box, exist_ok=True)
     return {'type': 'local', '_root': box}, who
 

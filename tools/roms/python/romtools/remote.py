@@ -5,7 +5,8 @@
   remote add NAME     save a remote: --host, --user, --path (the folder there), and how to log in: --key FILE (an SSH
                       key, recommended), --agent (keys held by ssh-agent) or neither (a password, asked for each run or
                       read from ROM_SFTP_PASSWORD; never saved). --auto-push: push to it after every update run.
-                      --only: just these systems. Adding a remote that exists changes it.
+                      --only: just these systems. --nickname "Living room NAS": a name to show for it (commands take
+                      either). Adding a remote that exists changes it.
   remote list         the saved remotes
   remote remove NAME  forget one
   remote test NAME    connect, show the server's key fingerprint and, once you confirm it (or with --trust), remember
@@ -16,6 +17,10 @@
                       what it would send. --mirror (run by hand, never saved or automatic): afterwards also delete
                       there the games the collection no longer has, in the systems pushed; it lists them and asks
                       for your mirror password first (or reads ROM_MIRROR_PASSWORD).
+                      On a ROM tools host (another computer running "host start") the host's delete password is asked
+                      instead (or read from ROM_DELETE_PASSWORD); the host checks it and moves the games to its trash
+  remote missing NAME   the games that server doesn't have: what your collection has and it lacks, and what its own
+                      missing-games lists say. Written to a CSV file (server-missing in your own folder); --only as in push
   remote make-key     make an SSH key for your remotes (romtools_ed25519 in your .ssh folder; an existing one is kept)
                       and show how to add it to your server as an authorized key
   remote send-key NAME  add your key to a remote you log into with a password (its ~/.ssh/authorized_keys; an older
@@ -54,7 +59,7 @@ BIN_DIR = os.path.join(C.USER_DIR, 'bin')
 MIRROR_PW_FILE = os.path.join(C.USER_DIR, 'mirror-password.json')
 PW_ITERATIONS = 200000
 RCLONE_SITE = 'https://downloads.rclone.org/'
-REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost']
+REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost', 'Nickname']
 
 
 # ------------------------------------------------------------------ rclone
@@ -147,7 +152,8 @@ def _write_remotes(remotes):
 
 
 def get_remote(name):
-    r = next((r for r in read_remotes() if r['Name'].lower() == (name or '').lower()), None)
+    n = (name or '').lower()
+    r = next((r for r in read_remotes() if r['Name'].lower() == n), None) or next((r for r in read_remotes() if n and (r.get('Nickname') or '').lower() == n), None)
     if not r:
         names = ', '.join(x['Name'] for x in read_remotes()) or 'none yet (romtools remote add)'
         raise SystemExit(f"No remote named '{name}'. Saved: {names}")
@@ -167,15 +173,35 @@ def delete_remote(name):
     return True
 
 
+def title(r):
+    """What a remote is called on screen: its nickname, or its name."""
+    return r.get('Nickname') or r['Name']
+
+
+def clean_nickname(nick, name, old=None):
+    """A nickname to save (spaces tidied), or raises when another remote goes by it."""
+    nick = re.sub(r'\s+', ' ', nick or '').strip()
+    if len(nick) > 60 or re.search(r'[\x00-\x1f]', nick):
+        raise SystemExit('A nickname has up to 60 characters.')
+    for r in read_remotes():
+        if r['Name'].lower() not in (name.lower(), (old or '').lower()):
+            if nick and nick.lower() in (r['Name'].lower(), (r.get('Nickname') or '').lower()):
+                raise SystemExit(f"Another remote is called {nick} already ({describe(r)}).")
+            if name.lower() == (r.get('Nickname') or '').lower():
+                raise SystemExit(f"Another remote has the nickname {name} already ({describe(r)}).")
+    return nick
+
+
 def login_kind(r):
     return 'key ' + r['Key'] if r.get('Key') else 'ssh-agent' if r.get('Agent') else 'password'
 
 
 def describe(r):
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
+    called = f"{r['Nickname']} ({r['Name']})" if r.get('Nickname') else r['Name']
     if r.get('ToolsHost'):
-        return (f"{r['Name']}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
-    return (f"{r['Name']}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
+        return (f"{called}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
+    return (f"{called}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
 
 
@@ -320,12 +346,12 @@ def send_key(r, key=None):
     t = subprocess.run([rclone, 'lsf', remote_path(keyed), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env2, capture_output=True, text=True, encoding='utf-8', errors='replace')
     text = (t.stderr or '').lower()
     if t.returncode and not ('directory not found' in text or 'file does not exist' in text):
-        warn(f"The key was added, but logging in with it failed ({_last_error(t.stderr)}), so {r['Name']} stays on "
+        warn(f"The key was added, but logging in with it failed ({_last_error(t.stderr)}), so {title(r)} stays on "
              "its password. The server may not read ~/.ssh/authorized_keys (a Windows administrator account uses "
              "C:\\ProgramData\\ssh\\administrators_authorized_keys: see romtools remote make-key), or it needs a moment to see the change.")
         return 1
     save_remote(keyed)
-    say(f"  It works: {r['Name']} now logs in with your key (no password needed any more).")
+    say(f"  It works: {title(r)} now logs in with your key (no password needed any more).")
     return 0
 
 
@@ -629,6 +655,185 @@ def server_files(rclone, r, folder, env):
     return out
 
 
+# ------------------------------------------------------------------ deletes on a ROM tools host
+def delete_proof(key, nonce, rid, files):
+    """Proof of the delete password for one request: an HMAC with the password's salted hash, so the password is never sent."""
+    import hmac
+    return base64.b64encode(hmac.new(key, '\n'.join([nonce, rid] + files).encode('utf-8'), 'sha256').digest()).decode()
+
+
+def host_note(rclone, r, env):
+    """What a ROM tools host says about itself: {Host, Version, Nonce, Delete}; None when it could not be read."""
+    res = subprocess.run([rclone, 'cat', ':sftp:_romtools-host.json'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    try:
+        return json.loads(res.stdout) if not res.returncode else None
+    except ValueError:
+        return None
+
+
+def delete_on_host(rclone, r, env, files):
+    """Asks a ROM tools host to delete these files. The host itself checks its delete password and moves them to its trash;
+    this computer can't delete anything there. True when they are gone."""
+    note = host_note(rclone, r, env)
+    if not note or not note.get('Delete') or not note.get('Nonce'):
+        warn('Nothing was deleted: ' + ('deletes are off on that host. To allow them, set a delete password there (Host my collection, or romtools host delete-password).'
+                                        if note else 'the host could not be asked.'))
+        return False
+    pw = os.environ.get('ROM_DELETE_PASSWORD')
+    if not pw and can_ask():
+        try:
+            pw = getpass.getpass(f'  Delete password of {title(r)}, to delete these {len(files)} file(s) there: ')
+        except EOFError:
+            pw = ''
+    if not pw:
+        warn('Nothing was deleted: no delete password was given.')
+        return False
+    import time
+    rid = os.urandom(16).hex()
+    key = _derive(pw, base64.b64decode(note['Delete']['Salt']), int(note['Delete']['Iterations']))
+    asker = dict(env, RCLONE_SFTP_USER='remove')
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+        json.dump({'Id': rid, 'Nonce': note['Nonce'], 'Files': files, 'Proof': delete_proof(key, note['Nonce'], rid, files)}, f)
+    try:
+        res = subprocess.run([rclone, 'copyto', f.name, f':sftp:{rid}.json'] + NO_CONFIG, env=asker, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    finally:
+        os.remove(f.name)
+    if res.returncode:
+        warn(f'Nothing was deleted: the host did not take the request ({_last_error(res.stderr)}).')
+        return False
+    end = time.time() + 120 + len(files) / 50
+    while time.time() < end:
+        res = subprocess.run([rclone, 'cat', f':sftp:{rid}.answer.json', '--retries', '1'] + NO_CONFIG, env=asker, capture_output=True, text=True, encoding='utf-8', errors='replace')
+        try:
+            a = json.loads(res.stdout) if not res.returncode else None
+        except ValueError:
+            a = None
+        if a:
+            break
+        time.sleep(1)
+    else:
+        warn('The host has not answered: look at its window to see what was deleted before trying again.')
+        return False
+    if not a.get('Ok'):
+        warn(f"Nothing was deleted: the host says {a.get('Why') or 'no'}.")
+        return False
+    for x in a.get('Failed') or []:
+        warn(f"Not deleted there: {x.get('File')} ({x.get('Why')})")
+    say(f"  {a.get('Deleted')} file(s) moved to the host's trash.")
+    return not a.get('Failed')
+
+
+# ------------------------------------------------------------------ the missing games of a server
+MISSING_DIR = os.path.join(C.USER_DIR, 'server-missing')
+MISSING_COLS = ['System', 'Game', 'Region', 'Type', 'Where', 'Name']
+WHERE_MINE, WHERE_SENT = 'In your collection', 'Sent, waiting there'
+
+
+def missing_file(r):
+    return os.path.join(MISSING_DIR, re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', r['Name']).strip(' .') + '.csv')
+
+
+def _kind(name):
+    return 'Homebrew' if re.search(r'\((Aftermarket|WonderWitch)\)', name, re.I) else 'Unlicensed' if re.search(r'\(Unl\)', name, re.I) else 'Licensed'
+
+
+def _listing(rclone, r, env, names):
+    """{folder: {path inside it: size}} of these folders on the server, reports included, in one go; None when it can't be listed."""
+    args = ['lsf', remote_path(r), '-R', '--files-only', '--format', 'sp', '--separator', '\t', '--filter', '- /*/Cover Art/**']
+    for n in names:
+        args += ['--filter', f'+ /{n}/**']
+    res = subprocess.run([rclone] + args + ['--filter', '- **'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if res.returncode:
+        text = (res.stderr or '').lower()
+        if 'directory not found' in text or 'file does not exist' in text:
+            return {}
+        hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+        warn(f"Could not list the server's games: {_last_error(res.stderr)}" + (f' {hint}' if hint else ''))
+        return None
+    out = {}
+    for line in res.stdout.splitlines():
+        size, _, path = line.partition('\t')
+        d, _, rel = path.partition('/')
+        if rel:
+            out.setdefault(d, {})[rel] = int(size) if size.isdigit() else -1
+    return out
+
+
+def missing_there(r, systems=None):
+    """The games a server doesn't have: what your collection has and it lacks, and, when it holds missing-games lists of its own
+    (another computer with these tools), what those say. Written to a CSV file, which the window shows."""
+    from . import picklists as P
+    from .update import ALL, folder
+    rclone = need_rclone()
+    picked = [s.upper() for s in (systems or r.get('Systems') or ALL)]
+    system_folders(picked)   # stops on an unknown system
+    if not known_keys(r):
+        raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")
+    say(f'Missing games of {describe(r)}')
+    if not trust(r, accept=False):
+        return 1
+    names = {os.path.basename(folder(s)): s for s in picked}
+    env = rclone_env(r, rclone)
+    there = _listing(rclone, r, env, names)
+    if there is None:
+        return 1
+    box = (_listing(rclone, r, as_sender(env), names) or {}) if r.get('ToolsHost') else {}
+    rows, lists = [], [n for n in names if P.MISSING_FILE in there.get(n, {})]
+    with tempfile.TemporaryDirectory() as tmp:
+        if lists:
+            want = os.path.join(tmp, 'want.txt')
+            with open(want, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(''.join(f'{n}/{P.MISSING_FILE}\n' for n in lists))
+            res = subprocess.run([rclone, 'copy', remote_path(r), os.path.join(tmp, 'got'), '--files-from-raw', want, '--no-traverse'] + NO_CONFIG,
+                                 env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+            if res.returncode:
+                warn(f"Could not read the server's missing-games lists: {_last_error(res.stderr)}")
+        for n in sorted(names, key=str.upper):
+            have, sent, seen = there.get(n, {}), box.get(n, {}), set()
+            mine, info, own_where = folder(names[n]) if C.CURATED_ROOT else '', {}, {}
+            if mine and os.path.isdir(mine):
+                report = os.path.join(mine, P.REPORT_FILE)
+                if os.path.exists(report):
+                    for x in C.read_csv(report):
+                        if x.get('Output'):
+                            info[os.path.basename(x['Output'].replace('\\', '/')).lower()] = (x.get('NoIntro') or '', x.get('Region') or '')
+                own = os.path.join(mine, P.MISSING_FILE)
+                if os.path.exists(own):
+                    own_where = {x['Key']: x['Where'] for x in P.load_missing(mine)}
+                for rel, size in sorted(local_files(mine).items(), key=lambda x: x[0].upper()):
+                    parts = rel.split('/')
+                    if rel in have or parts[0] == 'Cover Art':
+                        continue
+                    if parts[0] == 'Hacks' and len(parts) > 2:   # a hack in a folder of its own is one game
+                        rel = '/'.join(parts[:2])
+                        if rel in seen:
+                            continue
+                        seen.add(rel)
+                    nointro, region = info.get(parts[-1].lower(), ('', ''))
+                    seen.add(nointro.lower())
+                    rows.append({'System': n, 'Game': os.path.splitext(rel.split('/')[-1])[0] if len(rel.split('/')) == len(parts) else rel.split('/')[-1], 'Region': region,
+                                 'Type': 'Hack' if parts[0] == 'Hacks' else _kind(nointro or parts[-1]),
+                                 'Where': WHERE_SENT if sent.get(rel) == size else WHERE_MINE, 'Name': nointro or rel})
+            got = os.path.join(tmp, 'got', n)
+            if os.path.exists(os.path.join(got, P.MISSING_FILE)):
+                have_names = {a.lower() for a, _ in info.values() if a}
+                for x in P.load_missing(got):
+                    if x['Key'] in seen:
+                        continue
+                    where = WHERE_MINE if x['Key'] in have_names else own_where.get(x['Key'], C.WHERE_GET)
+                    rows.append({'System': n, 'Game': x['Game'], 'Region': x['Region'], 'Type': x['Type'], 'Where': where, 'Name': x['Name']})
+    C.mkdir(MISSING_DIR)
+    out = missing_file(r)
+    C.write_csv(out + '.part', rows, MISSING_COLS)
+    os.replace(out + '.part', out)
+    can = sum(1 for x in rows if x['Where'] == WHERE_MINE)
+    say(f"  {len(rows)} missing there, {can} of them in your collection.")
+    if not lists:
+        say('  Note: that server has no missing-games lists of its own, so this is what your collection has and it lacks.')
+    say(f'  List: {out}')
+    return 0
+
+
 SHOW_GOT = 20   # "already on the server" names shown per system (the count is always given)
 
 
@@ -641,7 +846,7 @@ def push(r, systems=None, plan=False, mirror=False):
         raise SystemExit('No collection to push: choose your target first (the window, --target or ROM_TARGET).')
     folders = system_folders(systems or r.get('Systems') or [])
     if not folders:
-        say(f"Nothing to push to {r['Name']}: none of those systems is built in {root}.")
+        say(f"Nothing to push to {title(r)}: none of those systems is built in {root}.")
         return 0
     say(f"Push to {describe(r)}")
     say(f"  From {root}: {', '.join(s for s, _ in folders)}")
@@ -651,8 +856,6 @@ def push(r, systems=None, plan=False, mirror=False):
         return 1
     env = rclone_env(r, rclone)
     sender = as_sender(env) if r.get('ToolsHost') else env
-    if mirror and r.get('ToolsHost'):
-        raise SystemExit('Mirror does not work with a ROM tools host yet: remove the games on the host itself.')
     send, totals, failed, extra, waiting = [], [0, 0], [], [], 0
     for sysname, d in folders:
         name = os.path.basename(d)
@@ -692,10 +895,10 @@ def push(r, systems=None, plan=False, mirror=False):
         finally:
             os.remove(listfile)
         if code:
-            warn(f"Push to {r['Name']} failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
+            warn(f"Push to {title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
             return 1
     if failed:
-        warn(f"Push to {r['Name']}: could not check {', '.join(failed)}; nothing was sent for them.")
+        warn(f"Push to {title(r)}: could not check {', '.join(failed)}; nothing was sent for them.")
         return 1
     refused = False
     if mirror and extra:
@@ -704,7 +907,9 @@ def push(r, systems=None, plan=False, mirror=False):
             say(f'    {"Would delete" if plan else "To delete"}: {p}')
         if not plan:
             ok = False
-            if not mirror_pw_set():
+            if r.get('ToolsHost'):
+                refused = not delete_on_host(rclone, r, env, extra)
+            elif not mirror_pw_set():
                 refused = True
                 warn('Nothing was deleted: deletes need a mirror password, and none is set yet (romtools remote mirror-password, '
                      'or the window\'s "Mirror password..." button).')
@@ -712,7 +917,7 @@ def push(r, systems=None, plan=False, mirror=False):
                 pw = os.environ.get('ROM_MIRROR_PASSWORD')
                 if not pw and can_ask():
                     try:
-                        pw = getpass.getpass(f"  Mirror password to delete these {len(extra)} file(s) on {r['Name']}: ")
+                        pw = getpass.getpass(f"  Mirror password to delete these {len(extra)} file(s) on {title(r)}: ")
                     except EOFError:
                         pw = ''
                 ok = check_mirror_pw(pw)
@@ -728,12 +933,12 @@ def push(r, systems=None, plan=False, mirror=False):
                 finally:
                     os.remove(listfile)
                 if code:
-                    warn(f"Mirror on {r['Name']}: deleting failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
+                    warn(f"Mirror on {title(r)}: deleting failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
                     return 1
                 say(f'  Deleted {len(extra)} file(s) there.')
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
-    say(f"Push to {r['Name']} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
+    say(f"Push to {title(r)} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
         + (' (plan only: nothing was sent).' if plan else '.'))
     return 1 if refused else 0
 
@@ -762,8 +967,9 @@ def test(r, accept=None):
 def add_parser(sub):
     p = sub.add_parser('remote', help='Your own collection on your own server or handheld, over SFTP: save remotes, push to them.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'mirror-password'])
+    p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'mirror-password', 'missing'])
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
+    p.add_argument('--nickname', help='add: a name to show for it, such as "Living room NAS" ("" for none).')
     p.add_argument('--host', help='add: the server or handheld (a name or address).')
     p.add_argument('--port', type=int, help='add: its SSH port (default 22; 2022 for a ROM tools host).')
     p.add_argument('--tools-host', action='store_true', help='add: the server is a computer hosting with these tools (romtools host start); no user or folder needed.')
@@ -803,9 +1009,9 @@ def run(a):
     if not a.name:
         raise SystemExit(f'remote {a.action} needs the remote\'s name.')
     if a.action == 'remove':
-        if not delete_remote(a.name):
-            raise SystemExit(f"No remote named '{a.name}'.")
-        say(f'Forgot {a.name} (its server key stays in {KNOWN_HOSTS}).')
+        r = get_remote(a.name)
+        delete_remote(r['Name'])
+        say(f'Forgot {title(r)} (its server key stays in {KNOWN_HOSTS}).')
         return 0
     if a.action == 'add':
         old = next((r for r in read_remotes() if r['Name'].lower() == a.name.lower()), {})
@@ -817,6 +1023,7 @@ def run(a):
             r.update(ToolsHost=True, User='collection', Path='', Port=a.port or (old.get('Port') if old.get('ToolsHost') else None) or 2022)
         elif a.user:
             r['ToolsHost'] = False
+        r['Nickname'] = clean_nickname(r.get('Nickname') if a.nickname is None else a.nickname, a.name)
         if a.key:
             r['Key'], r['Agent'] = os.path.abspath(os.path.expanduser(a.key)), False
         elif a.agent:
@@ -849,6 +1056,8 @@ def run(a):
         return test(r, True if a.trust else None)
     if a.action == 'send-key':
         return send_key(r, a.key)
+    if a.action == 'missing':
+        return missing_there(r, _systems(a.only))
     if a.action == 'push':
         return push(r, _systems(a.only), a.plan, a.mirror)
     return 1

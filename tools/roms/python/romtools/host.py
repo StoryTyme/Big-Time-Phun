@@ -5,20 +5,25 @@
   host add-key NAME KEY   let a device in with its SSH key, from anywhere: KEY is its public key line, or its .pub file
   host list           the devices with a key, and whether a home password is set
   host revoke NAME    take a device's key away; a running host closes its connections at once
+  host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
+                      with --remove, nobody can. This computer checks it and moves the games to a trash folder next to the
+                      collection, where they stay until you empty it. Without one, deletes are off
   host start          start hosting, until you stop it (Ctrl+C). It is never started by itself
 
 Devices see the collection read only. What they send waits in an arrivals folder, one per device, next to the collection:
-nobody can change, overwrite or delete a game on this computer. rclone does the serving (remote get-rclone).
+nobody can change or overwrite a game on this computer, or delete one without the delete password. rclone does the serving (remote get-rclone).
 For your own copies and your own devices only."""
 
 import argparse
 import base64
 import getpass
 import hashlib
+import hmac
 import json
 import os
 import platform
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -37,6 +42,7 @@ RUN_FILE = os.path.join(HOST_DIR, 'run.json')
 SERVER_KEY = os.path.join(HOST_DIR, 'server_ed25519')
 ABOUT = '_romtools-host.json'   # in the read-only view: tells a client this is a ROM tools host
 PORT = 2022
+REQUESTS = os.path.join(HOST_DIR, 'requests')   # what devices ask to delete, a folder each
 
 
 def _write(path, data):
@@ -54,35 +60,46 @@ def read_settings():
         s = {}
     except ValueError:
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
-    return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'Devices': s.get('Devices') or []}
+    return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or []}
 
 
 # ------------------------------------------------------------------ who may log in
-def set_password(new):
+NAMES = {'HomePassword': 'home password', 'DeletePassword': 'delete password'}
+
+
+def set_password(new, which='HomePassword'):
+    """Sets the home password, or the delete password. They must differ: whoever can log in could delete otherwise."""
     if not new or len(new) < 8:
-        raise SystemExit('The home password needs at least 8 characters.')
+        raise SystemExit(f'The {NAMES[which]} needs at least 8 characters.')
+    if L.check_password(read_settings()['DeletePassword' if which == 'HomePassword' else 'HomePassword'], new):
+        raise SystemExit('The home password and the delete password must be different.')
     salt = os.urandom(16)
     h = hashlib.pbkdf2_hmac('sha256', new.encode('utf-8'), salt, RM.PW_ITERATIONS)
-    _write(SETTINGS, dict(read_settings(), HomePassword={'Algorithm': 'PBKDF2-SHA256', 'Iterations': RM.PW_ITERATIONS,
-                                                         'Salt': base64.b64encode(salt).decode(), 'Hash': base64.b64encode(h).decode()}))
+    _write(SETTINGS, dict(read_settings(), **{which: {'Algorithm': 'PBKDF2-SHA256', 'Iterations': RM.PW_ITERATIONS,
+                                                      'Salt': base64.b64encode(salt).decode(), 'Hash': base64.b64encode(h).decode()}}))
 
 
-def remove_password():
-    _write(SETTINGS, dict(read_settings(), HomePassword=None))
-    say('Home password removed: only devices with a key can log in now.')
+def remove_password(which='HomePassword'):
+    _write(SETTINGS, dict(read_settings(), **{which: None}))
+    say('Home password removed: only devices with a key can log in now.' if which == 'HomePassword' else
+        'Delete password removed: no device can have games deleted here now.')
     return 0
 
 
-def password_cmd():
-    new = os.environ.get('ROM_HOST_PASSWORD_NEW')
+def password_cmd(which='HomePassword'):
+    var = 'ROM_HOST_PASSWORD_NEW' if which == 'HomePassword' else 'ROM_HOST_DELETE_PASSWORD_NEW'
+    new = os.environ.get(var)
     if not new:
         if not RM.can_ask():
-            raise SystemExit('Set the home password at a terminal (or give ROM_HOST_PASSWORD_NEW).')
-        new = getpass.getpass('  New home password (at least 8 characters): ')
+            raise SystemExit(f'Set the {NAMES[which]} at a terminal (or give {var}).')
+        new = getpass.getpass(f'  New {NAMES[which]} (at least 8 characters): ')
         if getpass.getpass('  Again: ') != new:
             raise SystemExit('The two did not match; nothing was changed.')
-    set_password(new)
-    say(f'Home password set (only a salted hash is kept, in {SETTINGS}). It works on your own network only.')
+    set_password(new, which)
+    if which == 'HomePassword':
+        say(f'Home password set (only a salted hash is kept, in {SETTINGS}). It works on your own network only.')
+    else:
+        say(f'Delete password set (only a salted hash is kept, in {SETTINGS}). A device that gives it can have games moved to the trash here.')
     return 0
 
 
@@ -135,6 +152,7 @@ def revoke(name):
 def show():
     s = read_settings()
     say(f"Home password: {'set (your own network only)' if s['HomePassword'] else 'not set (romtools host password)'}")
+    say(f"Delete password: {'set (deleted games go to the trash folder)' if s['DeletePassword'] else 'not set: no device can delete (romtools host delete-password)'}")
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
     for d in s['Devices']:
         say(f"  {d['Name']}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}")
@@ -191,11 +209,118 @@ def gateways():
         return []
 
 
-def arrivals_folder(root):
-    """Next to the collection, on the same drive; inside it only when the collection is a whole drive."""
+def beside(root, what):
+    """The arrivals or trash folder: next to the collection, on the same drive; inside it only when the collection is a whole drive."""
     root = os.path.abspath(root)
     parent = os.path.dirname(root.rstrip('\\/'))
-    return os.path.join(root, '_arrivals') if not os.path.basename(root) or parent == root else os.path.join(parent, os.path.basename(root) + ' arrivals')
+    return os.path.join(root, '_' + what) if not os.path.basename(root) or parent == root else os.path.join(parent, os.path.basename(root) + ' ' + what)
+
+
+# ------------------------------------------------------------------ deletes a device asks for
+def write_about(s, nonce):
+    """The note devices can read: this is a ROM tools host, and what a delete request must be signed with. The delete password
+    itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
+    p = s['DeletePassword']
+    _write(os.path.join(HOST_DIR, 'about', ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
+                                                    'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})
+
+
+def to_trash(root, trash, rel):
+    """Moves one game of the collection to the trash; returns why not, or None. Only a file in a system folder: never a list
+    or report of these tools, and never anything outside the collection."""
+    parts = rel.split('/') if isinstance(rel, str) else []
+    if len(parts) < 2 or any(x in ('', '.', '..') or re.search(r'[\\:*?"<>|\x00-\x1f]', x) or x[-1] in ' .' for x in parts):
+        return 'not a game in a system folder'
+    if parts[0].startswith('_') or (len(parts) == 2 and parts[1].startswith('_')):
+        return 'not a game in a system folder'
+    src = os.path.join(root, *parts)
+    if os.path.islink(src) or not os.path.isfile(src):
+        return 'not there'
+    real, top = os.path.normcase(os.path.realpath(src)), os.path.normcase(os.path.realpath(root))
+    if not real.startswith(top.rstrip(os.sep) + os.sep):
+        return 'outside the collection'
+    dst = os.path.join(trash, *parts)
+    try:
+        C.mkdir(os.path.dirname(dst))
+        os.rename(src, dst)
+    except OSError as e:
+        return e.strerror or str(e)
+    return None
+
+
+class Deletes:
+    """Carries out the delete requests devices leave in their requests folder, once their proof of the delete password holds."""
+    def __init__(self, root):
+        self.root, self.trash, self.seen, self.nonce = root, beside(root, 'trash'), set(), ''
+        shutil.rmtree(REQUESTS, ignore_errors=True)
+
+    def renew(self, s):
+        self.nonce = base64.b64encode(os.urandom(24)).decode()
+        write_about(s, self.nonce)
+
+    def check(self, who, q, s):
+        """The files to delete, or raises ValueError with why not."""
+        tries = L.tries_file(HOST_DIR, 'delete-' + who)
+        if not s['DeletePassword']:
+            raise ValueError('deletes are off here (no delete password is set)')
+        if L.recent_tries(tries) >= L.MAX_TRIES:
+            raise ValueError('too many wrong delete passwords; try again later')
+        files = q.get('Files')
+        if not isinstance(files, list) or not files or not all(isinstance(x, str) for x in files) or q['Id'] in self.seen:
+            raise ValueError('the request could not be read')
+        if q.get('Nonce') != self.nonce:   # not a wrong password: made for another start, or before a change of who may log in
+            raise ValueError('the host has started again since; try again')
+        want = RM.delete_proof(base64.b64decode(s['DeletePassword']['Hash']), self.nonce, q['Id'], files)
+        if not hmac.compare_digest(want, str(q.get('Proof') or '')):
+            C.mkdir(os.path.dirname(tries))
+            with open(tries, 'a', encoding='ascii') as f:
+                f.write(f'{time.time():.0f}\n')
+            raise ValueError('the delete password is not right')
+        self.seen.add(q['Id'])
+        return files
+
+    def work(self):
+        for box in [os.path.join(REQUESTS, x) for x in (os.listdir(REQUESTS) if os.path.isdir(REQUESTS) else [])]:
+            for name in sorted(os.listdir(box)) if os.path.isdir(box) else []:
+                path = os.path.join(box, name)
+                if name.endswith('.answer.json'):
+                    if time.time() - os.path.getmtime(path) > 600:
+                        os.remove(path)
+                elif re.fullmatch(r'[0-9a-f]{32}\.json', name):
+                    self.one(os.path.basename(box), path, name[:32])
+
+    def one(self, who, path, rid):
+        answer = {'Id': rid, 'Ok': False, 'Why': '', 'Deleted': 0, 'Failed': []}
+        now = time.strftime('%H:%M:%S')
+        try:
+            if os.path.getsize(path) > 50_000_000:
+                raise ValueError('the request is too long')
+            with open(path, encoding='utf-8') as f:
+                q = json.load(f)
+            if not isinstance(q, dict) or q.get('Id') != rid:
+                raise ValueError('the request could not be read')
+            files = self.check(who, q, read_settings())
+            trash = os.path.join(self.trash, time.strftime('%Y-%m-%d %H%M%S ') + who)
+            say(f'  {now}  {who} asked to delete {len(files)} file(s), with the delete password:')
+            for rel in files:
+                why = to_trash(self.root, trash, rel)
+                if why:
+                    answer['Failed'].append({'File': rel, 'Why': why})
+                    say(f'    Not deleted ({why}): {rel}')
+                else:
+                    answer['Deleted'] += 1
+                    say(f'    To the trash: {rel}')
+            answer['Ok'] = True
+            if answer['Deleted']:
+                say(f'    They stay in {trash} until you delete them there.')
+        except (ValueError, OSError, KeyError) as e:
+            answer['Why'] = str(e) if type(e) is ValueError else 'the request could not be read'
+            say(f"  {now}  Refused {who}'s delete: {answer['Why']}")
+        try:
+            os.remove(path)
+        except OSError:
+            return   # still being written, or held: looked at again
+        _write(path[:-5] + '.answer.json', answer)
 
 
 # ------------------------------------------------------------------ hosting
@@ -221,7 +346,7 @@ class Logins:
                 x = json.loads(line)
             except ValueError:
                 continue
-            what = (f"{x['Who']} connected ({'reading' if x['User'] == 'collection' else 'sending'})" + ('' if x['Who'].startswith('Home ') else f" from {x['Ip']}")
+            what = (f"{x['Who']} connected ({'reading' if x['User'] == 'collection' else 'sending' if x['User'] == 'send' else 'asking to delete'})" + ('' if x['Who'].startswith('Home ') else f" from {x['Ip']}")
                     if x['Ok'] else f"Refused {x['Ip']}: {x['Why']}")
             if x['Time'] - self.seen.get(what, 0) >= 60:
                 self.seen[what] = x['Time']
@@ -270,7 +395,7 @@ def _serve(rclone, port):
     env['ROM_HOST_STATE'] = HOST_DIR
     hook = os.path.basename(sys.executable) + ' -I ' + os.path.basename(L.__file__)
     kw = {'creationflags': 0x08000000} if C.IS_WINDOWS else {'preexec_fn': _die_with_parent} if sys.platform.startswith('linux') else {}
-    p = subprocess.Popen([rclone, 'serve', 'sftp', '--addr', f"{os.environ.get('ROM_HOST_BIND', '')}:{port}", '--key', SERVER_KEY, '--auth-proxy', hook, '--dir-cache-time', '15s',
+    p = subprocess.Popen([rclone, 'serve', 'sftp', '--addr', f"{os.environ.get('ROM_HOST_BIND', '')}:{port}", '--key', SERVER_KEY, '--auth-proxy', hook, '--dir-cache-time', '2s',
                           '--log-level', 'INFO'] + RM.NO_CONFIG, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, encoding='utf-8', errors='replace', cwd=os.path.dirname(os.path.abspath(L.__file__)), **kw)
     if C.IS_WINDOWS and not _tie(p):
@@ -281,7 +406,7 @@ def _serve(rclone, port):
     def read():
         for line in p.stdout:
             m = re.search(r'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ', line)
-            if m:
+            if m and not re.fullmatch(r'[0-9a-f]{32}\.json', m.group(1)):   # (a delete request is reported when it is carried out)
                 say(f"  {time.strftime('%H:%M:%S')}  Received {m.group(1)}")
             elif re.search(r'CRITICAL|Fatal|failed to listen|bind:', line, re.I):
                 p.errors.append(re.sub(r'^\S+ \S+ ', '', line.strip()))
@@ -315,10 +440,10 @@ def start(port=None, stdin_guard=False):
     if port != s['Port']:
         _write(SETTINGS, dict(s, Port=port))
     key = server_key()
-    arrivals = arrivals_folder(root)
+    arrivals = beside(root, 'arrivals')
     C.mkdir(arrivals)
-    C.mkdir(os.path.join(HOST_DIR, 'about'))
-    _write(os.path.join(HOST_DIR, 'about', ABOUT), {'Host': platform.node(), 'Version': __version__})
+    deletes = Deletes(os.path.abspath(root))
+    deletes.renew(s)
     logins = Logins()
     _write(RUN_FILE, {'Collection': os.path.abspath(root), 'Arrivals': arrivals, 'Gateways': gateways(), 'Port': port})
     ended = threading.Event()
@@ -341,11 +466,12 @@ def start(port=None, stdin_guard=False):
         say(f'  Fingerprint: {RM.fingerprint(key)}')
         say(f"  Home password: {'on, for your own network only' if s['HomePassword'] else 'not set'}. Devices with a key: {len(s['Devices'])}.")
         say(f'  What devices send waits in {arrivals}')
-        say('  Nobody can change or delete your games.' + ('' if stdin_guard else ' Stop: Ctrl+C.'))
+        say('  Nobody can change your games. ' + (f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
         beat = time.time()
         while p.poll() is None and not ended.wait(0.5):
             for line in logins.new():
                 say(line)
+            deletes.work()
             if time.time() - beat >= 10:
                 beat = time.time()
                 os.utime(RUN_FILE)
@@ -357,6 +483,7 @@ def start(port=None, stdin_guard=False):
                 stamp = now
                 say('  Who may log in has changed: closing the open connections.')
                 _stop(p)
+                deletes.renew(read_settings())
                 p = _serve(rclone, port)
         if p.poll() is not None and not ended.is_set():
             warn(f"The host stopped by itself: {(p.errors or ['no reason given'])[-1]}")
@@ -378,10 +505,10 @@ def start(port=None, stdin_guard=False):
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'add-key', 'list', 'revoke'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'list', 'revoke'])
     p.add_argument('name', nargs='?', help='The device (for add-key and revoke).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
-    p.add_argument('--remove', action='store_true', help='password: turn the home password off.')
+    p.add_argument('--remove', action='store_true', help='password, delete-password: turn it off.')
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
     p.add_argument('--target', help='start: where the collection is (default: your chosen target).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
@@ -392,6 +519,8 @@ def add_parser(sub):
 def run(a):
     if a.action == 'password':
         return remove_password() if a.remove else password_cmd()
+    if a.action == 'delete-password':
+        return remove_password('DeletePassword') if a.remove else password_cmd('DeletePassword')
     if a.action == 'list':
         return show()
     if a.action in ('add-key', 'revoke') and not a.name:
