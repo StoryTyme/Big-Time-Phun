@@ -9,12 +9,12 @@
 
 `romtools` is the Python version of the PowerShell scripts one folder up, and **the
 preferred version from now on**: it is much faster, especially on big sets, and runs
-on Windows, Linux and macOS. New features land here first; we will *try* to keep the
-PowerShell scripts at feature parity, but can't guarantee it.
+on Windows, Linux and macOS. New features come here first; after version 1.20.0,
+the PowerShell version catches up at major milestones only (important fixes still come to both right away).
 
 It applies the same rules, uses the same names and writes the same reports, so a
 collection built with one version can be updated with the other. The databases (`dat`, `dat-seed`), the exceptions file,
-`sources.txt`, `reports` and the window's `gui-settings.json` are shared too (your own files are in your user
+`sources.txt`, the reports and the window's `gui-settings.json` are shared too (your own files are in your user
 profile: see "Your own files" in the main README).
 
 ## What you need
@@ -99,7 +99,7 @@ with one of these:
 ## Faster repeat runs
 
 `clean-roms` saves the checksums of every file it had to read in
-`tools/roms/reports/fingerprints.tsv` (shared with the PowerShell version). Later
+`reports/fingerprints.tsv` in your user folder (shared with the PowerShell version). Later
 runs read only new or changed files, so a repeat dry run takes seconds.
 `--no-cache` reads everything again. The main README's
 [Fingerprints](../README.md#fingerprints-faster-repeat-runs) section has the details.

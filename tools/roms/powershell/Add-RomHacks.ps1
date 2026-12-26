@@ -42,7 +42,7 @@
     window reads.
 
 .PARAMETER PlanFile
-    Where -Plan writes its list (default tools\roms\reports\hacks-plan.csv).
+    Where -Plan writes its list (default romtools\reports\hacks-plan.csv).
 
 .PARAMETER ApplyPlan
     Do what a plan file says: its ticked rows (Use = 1), with their titles and
@@ -2233,7 +2233,7 @@ function Complete-Rows ($Rows) {
 }
 
 # ------------------------------------------------------------------ main
-if (-not $PlanFile) { $PlanFile = Join-Path $ToolsRoot 'reports\hacks-plan.csv' }
+if (-not $PlanFile) { $PlanFile = Join-Path $ReportsHome 'hacks-plan.csv' }
 if (-not $script:BuiltSystems.Count -and -not $script:BuiltDiscs.Count) { throw "No built system folders in ${CuratedRoot}: build the collection first (a hack goes in its system's folder)." }
 Write-Host '##### ROM hacks'
 if ($ApplyPlan) {
@@ -2253,7 +2253,7 @@ if ($ApplyPlan) {
     Complete-Rows $rows
 }
 if (-not $Path.Count) { throw 'Name a patch, an archive or a folder (or -ApplyPlan FILE).' }
-$keep = Join-Path $ToolsRoot 'reports\hack-patches'
+$keep = Join-Path $ReportsHome 'hack-patches'
 if (Test-Path -LiteralPath $keep) { Remove-Item -LiteralPath $keep -Recurse -Force }
 $unpack = Join-Path $keep 'unpacked'
 [void](New-Item -ItemType Directory -Force -Path $unpack)

@@ -36,7 +36,7 @@
     <acquired folder>\<system folder name>, for games you acquire later.
 
 .PARAMETER Mode
-    Plan  (default) Decide everything and write the reports to tools\roms\reports;
+    Plan  (default) Decide everything and write the reports to romtools\reports;
           copy nothing.
     Copy  Copy the kept games. The system folders must not exist yet.
     Add   Copy only the games marked with an X in the "Manually Acquired" column
@@ -180,7 +180,7 @@
 
 .PARAMETER NoCache
     Read every file again instead of using the fingerprints saved by earlier
-    runs (tools\roms\reports\fingerprints.tsv). They are saved afresh.
+    runs (romtools\reports\fingerprints.tsv). They are saved afresh.
 
 .PARAMETER DatPath
     Folder for the downloaded game databases (No-Intro, genres, Homebrew Hub).
@@ -211,11 +211,11 @@
     Download all the databases again now, whatever their age.
 
 .PARAMETER ReportDir
-    Where to write the plan reports. Default: tools\roms\reports.
+    Where to write the plan reports. Default: romtools\reports.
 
 .EXAMPLE
     .\Clean-Roms.ps1
-    Dry run for every system; read tools\roms\reports\*.csv before copying.
+    Dry run for every system; read romtools\reports\*.csv before copying.
 
 .EXAMPLE
     .\Clean-Roms.ps1 -Mode Copy -Only GBA -DropBoard -DropPuzzle -DropHacks
@@ -253,7 +253,7 @@ if ($QuickAdd) { $Staging = Join-Path $WorkRoot "quick-add-$PID" }
 if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
 $Unpacked = New-Object System.Collections.Generic.List[string]   # the folders this run unpacked to (removed after a copy or add)
 $PerGameOf = @{}   # a per-game unpack folder -> the archive it came from (for -AddSource)
-$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
+$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { $ReportsHome }
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 
 $Systems = @(
@@ -591,7 +591,7 @@ public static class Rom3ds {
         File.Move(tmp, to);
     }
 }
-// The fingerprints of earlier runs (tools\roms\reports\fingerprints.tsv, shared with the Python version).
+// The fingerprints of earlier runs (romtools\reports\fingerprints.tsv, shared with the Python version).
 // One line per file, tab-separated: path, size, modified (UTC ticks), system kind, the five values of
 // Fingerprint, crc and length of joined chip files, and RomHeader. Only checksums, never matches: new databases still apply.
 public class FpCache {
@@ -1489,7 +1489,7 @@ if ($Mode -eq 'Add') {
 }
 Update-Dats
 # the fingerprints of earlier runs (see Get-Candidate)
-$Fingerprints = [FpCache]::new((Join-Path (Join-Path $ToolsRoot 'reports') 'fingerprints.tsv'), [bool](-not $NoCache))
+$Fingerprints = [FpCache]::new((Join-Path $ReportsHome 'fingerprints.tsv'), [bool](-not $NoCache))
 foreach ($s in $Systems) { Invoke-System $s }
 # unpacked sets are removed after a copy or add (only this run's: the workspace also holds other tools' folders)
 if ($Mode -ne 'Plan') {

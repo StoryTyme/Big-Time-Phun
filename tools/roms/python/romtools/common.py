@@ -21,7 +21,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-# tools/roms: the databases and reports live here, shared with the PowerShell scripts (your own files are in
+# tools/roms: the databases live here, shared with the PowerShell scripts (your own files are in
 # USER_DIR, below)
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IS_WINDOWS = os.name == 'nt'
@@ -161,6 +161,25 @@ def move_personal_files():
 
 
 move_personal_files()
+# The plan reports, saved checksums and import list: on this computer, beside the logs (the tools may be opened from another one)
+REPORT_DIR = os.path.join(os.path.dirname(LOG_DIR), 'reports')
+
+
+def copy_reports():
+    """Once: the reports kept in tools/roms before 1.20.0. They are copied, not moved: each computer that opens these tools takes them."""
+    import shutil
+    old, part = os.path.join(TOOLS_DIR, 'reports'), f'{REPORT_DIR}.{os.getpid()}.part'
+    if os.environ.get('ROM_USER_DIR', '').strip() or os.path.exists(REPORT_DIR) or not os.path.isdir(old):
+        return
+    try:
+        shutil.copytree(old, part, ignore=shutil.ignore_patterns('hack-patches', '*.tmp'))
+        os.rename(part, REPORT_DIR)
+        say(f'Reports now live in {REPORT_DIR}, on this computer. (They were in {old}, and are copied from there.)')
+    except (OSError, shutil.Error):
+        shutil.rmtree(part, ignore_errors=True)   # (only plans and saved time: they are made again)
+
+
+copy_reports()
 
 
 # ------------------------------------------------------------------ doing several things at once
@@ -299,7 +318,6 @@ def gui_regions():
 # ------------------------------------------------------------------ paths
 DEFAULT_DAT_DIR = os.path.join(TOOLS_DIR, 'dat')
 SEED_DIR = os.path.join(TOOLS_DIR, 'dat-seed')
-REPORT_DIR = os.path.join(TOOLS_DIR, 'reports')
 # Where the collection is written (ROM_TARGET, --target, or the window's choice). There is no default: no drive
 # is assumed, and a command that needs one stops until you choose (require_target).
 CURATED_ROOT = setting('ROM_TARGET', gui_saved('Target') or '')
@@ -1636,9 +1654,99 @@ def leaf_of(path):
 _held = []
 
 
-def hold_collection():
-    """Waits until no other run is changing the collection, then keeps others out until this program ends (however it ends).
-    The steps a run starts are part of it. The PowerShell version holds the same file."""
+IN_USE = '_collection in use.lock'   # in the collection's folder while a run changes it, for runs on other computers
+
+
+def _open_file(path, access, share, how, flags=0x80):
+    """Windows' own way to open a file: (handle or None, error number)."""
+    import ctypes
+    from ctypes import wintypes as W
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype = W.HANDLE
+    k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
+    h = k.CreateFileW(path, access, share, None, how, flags, None)
+    return (None, ctypes.get_last_error()) if h in (None, W.HANDLE(-1).value) else (h, 0)
+
+
+def _who_holds(path):
+    """[computer, since] of the run that has the collection; None when that can't be read."""
+    try:
+        if IS_WINDOWS:   # (the run that holds it lets others read it, if they let it go on writing and deleting)
+            import msvcrt
+            h = _open_file(path, 0x80000000, 7, 3)[0]
+            if not h:
+                return None
+            fd = msvcrt.open_osfhandle(h, os.O_RDONLY)
+        else:
+            fd = os.open(path, os.O_RDONLY)
+        with os.fdopen(fd, 'rb') as f:
+            p = f.read(500).decode('utf-8', 'replace').strip().split('\t')
+        return p[:2] if len(p) > 1 and p[0] else None
+    except OSError:
+        return None
+
+
+def _hold_folder(root, wait):
+    """The same for other computers: a file in the collection's folder, gone when this program ends. A run on another computer has it:
+    stops (wait: waits). A folder that takes no such file (read-only...) is used without."""
+    import platform
+    path, me, said, odd = os.path.join(root, IN_USE), platform.node() or 'this computer', False, 0
+    note = f"{me}\t{time.strftime('%Y-%m-%d %H:%M')}\t{os.getpid()}\n".encode('utf-8')
+    while os.path.isdir(root):
+        busy = False
+        if IS_WINDOWS:
+            import ctypes
+            from ctypes import wintypes as W
+            h, err = _open_file(path, 0xC0000000, 1, 4, 0x04000080)   # others may only read it; deleted when closed
+            if h:
+                n = W.DWORD()
+                k = ctypes.WinDLL('kernel32')
+                k.WriteFile.argtypes = [W.HANDLE, ctypes.c_char_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+                k.WriteFile(h, note, len(note), ctypes.byref(n), None)
+                _held.append(h)
+                return
+            busy = err in (32, 33)
+        else:
+            import atexit
+            import fcntl
+            try:
+                f = open(path, 'a+b')
+            except OSError:
+                return
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if os.path.exists(path) and os.path.samestat(os.fstat(f.fileno()), os.stat(path)):
+                    f.truncate(0)
+                    f.write(note)
+                    f.flush()
+                    _held.append(f)
+                    atexit.register(lambda p=os.getpid(): os.getpid() == p and os.path.exists(path) and os.remove(path))
+                    return
+                f.close()   # (deleted meanwhile by the run that had it: again)
+                continue
+            except OSError as e:
+                f.close()
+                import errno
+                busy = e.errno in (errno.EAGAIN, errno.EACCES)
+        if not busy:   # (being deleted this moment, or no such file possible here)
+            odd += 1
+            if odd > 10:
+                return
+            time.sleep(0.2)
+            continue
+        who = _who_holds(path)
+        if who and who[0].lower() != me.lower() and not wait:
+            raise SystemExit(f'{who[0]} is working on this collection now (since {who[1]}), so nothing was changed here. Run this again when it has finished.')
+        if not said:
+            said = True
+            say(f"Waiting for {'the run on ' + who[0] if who and who[0].lower() != me.lower() else 'another run'} to finish with the collection...")
+        time.sleep(1)
+
+
+def hold_collection(target=None, wait=False):
+    """Waits until no other run on this computer is changing the collection, then keeps others out until this program ends (however it
+    ends). A run on another computer stops this one (wait: is waited for). The steps a run starts are part of it. The PowerShell version
+    holds the same files."""
     if os.environ.get('ROM_HOLDS_COLLECTION') or _held:
         return
     path = user_file('collection.lock')
@@ -1647,15 +1755,10 @@ def hold_collection():
     while True:
         try:
             if IS_WINDOWS:
-                import ctypes
-                from ctypes import wintypes as W
-                k = ctypes.WinDLL('kernel32', use_last_error=True)
-                k.CreateFileW.restype = W.HANDLE
-                k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
-                h = k.CreateFileW(path, 0xC0000000, 0, None, 4, 0x80, None)   # shared with nobody, not passed on to other programs
-                if h in (None, W.HANDLE(-1).value):
-                    if ctypes.get_last_error() not in (5, 32, 33):
-                        return   # (no such file possible here: carry on without)
+                h, err = _open_file(path, 0xC0000000, 0, 4)   # shared with nobody, not passed on to other programs
+                if not h:
+                    if err not in (5, 32, 33):
+                        break   # (no such file possible here: carry on without)
                     raise BlockingIOError
                 _held.append(h)
             else:
@@ -1673,6 +1776,9 @@ def hold_collection():
                 said = True
                 say('Waiting for another run to finish with the collection...')
             time.sleep(1)
+    root = (target or CURATED_ROOT or '').strip()
+    if root:
+        _hold_folder(os.path.abspath(root), wait)
     os.environ['ROM_HOLDS_COLLECTION'] = '1'
 
 

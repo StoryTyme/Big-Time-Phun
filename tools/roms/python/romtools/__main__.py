@@ -46,7 +46,8 @@ def main(argv=None):
     code = 1
     try:
         if a.command in CHANGES and not getattr(a, 'plan', False) and getattr(a, 'mode', 'add') != 'plan':
-            C.hold_collection()   # (one at a time: a host adds what devices send while the window works)
+            # (one at a time: a host adds what devices send while the window works, so that waits its turn)
+            C.hold_collection(getattr(a, 'target', None), wait=a.command == 'take-in')
         code = a.func(a) or 0
     except KeyboardInterrupt:
         print('\nStopped.', file=sys.stderr)

@@ -27,7 +27,7 @@
          refreshes the system's missing list. A system not built yet is left
          for Clean-Roms/Clean-Discs -Mode Copy (or Update-Collection.ps1).
 
-    Every link is logged in tools\roms\reports\link-imports.csv. Links already
+    Every link is logged in romtools\reports\link-imports.csv. Links already
     imported are skipped next time unless you add -Force.
 
     Use the same rule switches you build the collection with (e.g.
@@ -177,7 +177,7 @@ Set-DatOptions $PSBoundParameters
 $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $Staging = Join-Path $WorkRoot 'links'
-$LogPath = Join-Path $ToolsRoot 'reports\link-imports.csv'
+$LogPath = Join-Path $ReportsHome 'link-imports.csv'
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 # The systems, as Clean-Roms.ps1 names them, with their folders and file types

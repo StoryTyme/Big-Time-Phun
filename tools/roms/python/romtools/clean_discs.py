@@ -10,7 +10,7 @@ it is; it is never taken for the official release, so an official disc of the sa
 translation is kept when the game has no official English version. Emulator folders (holding an .exe/.dll), files
 up to 2 MB, archives with no disc inside, BIOS packs and boot/swap discs are skipped.
 
-  plan  (default) writes tools/roms/reports/<system>.csv only
+  plan  (default) writes romtools/reports/<system>.csv only
   copy  builds <target>/<system folder> (it must not exist yet)
   add   adds discs not in an existing folder yet (a game you have in another version is not added)
 """
@@ -840,7 +840,7 @@ def add_parser(sub):
     p.add_argument('--only-missing', action='store_true', help=argparse.SUPPRESS)   # accepted like clean-roms; always so for discs
     C.add_keep_args(p)
     C.add_region_args(p)
-    p.add_argument('--report-dir', help='Where to write the plan reports (default tools/roms/reports).')
+    p.add_argument('--report-dir', help='Where to write the plan reports (default romtools/reports).')
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p

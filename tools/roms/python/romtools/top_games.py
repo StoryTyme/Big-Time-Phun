@@ -1062,7 +1062,7 @@ def check_target(t):
         if C.under(t, main) or C.under(main, t):
             raise SystemExit(f'{t} is (or is inside, or holds) your main collection ({main}). top-games clears its folder on every build: '
                              'give it a folder of its own.')
-    if os.path.isdir(t) and os.listdir(t) and not os.path.exists(os.path.join(t, MARKER)):
+    if os.path.isdir(t) and [n for n in os.listdir(t) if n != C.IN_USE] and not os.path.exists(os.path.join(t, MARKER)):
         raise SystemExit(f'{t} is not empty and was not made by top-games. Give it a new or empty folder: it is cleared on every build.')
     return t
 

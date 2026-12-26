@@ -293,7 +293,7 @@ if ($CuratedRoot -and ((Test-Under $T $CuratedRoot) -or (Test-Under $CuratedRoot
                 'Get-TopGames clears its folder on every build: give it a folder of its own.') -ForegroundColor Red
     exit 1
 }
-if ((Test-Path -LiteralPath $T -PathType Container) -and @(Get-ChildItem -LiteralPath $T -Force | Select-Object -First 1).Count -and
+if ((Test-Path -LiteralPath $T -PathType Container) -and @(Get-ChildItem -LiteralPath $T -Force | Where-Object { $_.Name -ne $InUseName } | Select-Object -First 1).Count -and
     -not (Test-Path -LiteralPath (Join-Path $T $Marker))) {
     Write-Host "$T is not empty and was not made by Get-TopGames. Give it a new or empty folder: it is cleared on every build." -ForegroundColor Red
     exit 1
@@ -1234,7 +1234,7 @@ function Invoke-Step ([string]$Title, [string]$Script, [string[]]$Arguments = @(
 $cartSel = @($selected | Where-Object { $Cart.Contains($_) })
 $discSel = @($selected | Where-Object { $Disc.Contains($_) })
 if ($Plan) {
-    $rep = Join-Path (Join-Path $ToolsRoot 'reports') 'top games plan'
+    $rep = Join-Path $ReportsHome 'top games plan'
     if ($cartSel.Count) { Invoke-Step "Plan: $($cartSel -join ', ')" 'Clean-Roms.ps1' @('-Mode', 'Plan', '-Only', ($cartSel -join ','), '-ReportDir', $rep) }
     if ($discSel.Count) { Invoke-Step "Plan: $($discSel -join ', ')" 'Clean-Discs.ps1' @('-Mode', 'Plan', '-Only', ($discSel -join ','), '-ReportDir', $rep) }
     if ($selected -contains 'ARCADE') { Invoke-Step 'Plan: ARCADE' 'Clean-Arcade.ps1' @('-Mode', 'Plan', '-ReportDir', $rep) }

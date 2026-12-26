@@ -3,7 +3,7 @@
 One copy of each game, the best region and version, named cleanly and zipped. Identifies
 ROMs by CRC against the No-Intro databases; reads GoodTools-style names for the rest.
 
-  plan  (default) writes tools/roms/reports/<system>.csv only: what would be kept or dropped and why
+  plan  (default) writes romtools/reports/<system>.csv only: what would be kept or dropped and why
   copy  builds <target>/<system folder> from that plan (the folder must not exist yet)
   add   adds the games marked X in '_missing games.csv' (and what is in the acquired folder)
         to a folder built before
@@ -451,7 +451,7 @@ def find_match(db, crc, size):
 
 # ------------------------------------------------------------------ identifying one file
 # ------------------------------------------------------------------ fingerprints
-# What a file's contents say, saved so the next run needn't read it again (tools/roms/reports/fingerprints.tsv,
+# What a file's contents say, saved so the next run needn't read it again (romtools/reports/fingerprints.tsv,
 # shared with Clean-Roms.ps1). Only checksums are kept, never matches, so new databases still apply.
 # One line per file, tab-separated: path, size, modified (UTC .NET ticks), system kind, then
 # crc and length of the contents, crc and length without a header / in .z64 order / un-split from .smd,
@@ -1612,7 +1612,7 @@ def add_parser(sub):
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
     p.add_argument('--keep-unpacked', action='store_true', help='Keep the unpacked sets in the workspace after a build, so the next build skips unpacking them (they take as much space as the sets unpacked). The window\'s Settings tab remembers this; ROM_KEEP_UNPACKED=1 does the same.')
     p.add_argument('--no-cache', action='store_true', help="Read every file again instead of using the fingerprints saved by earlier runs (they are saved afresh).")
-    p.add_argument('--report-dir', help='Where to write the plan reports (default tools/roms/reports).')
+    p.add_argument('--report-dir', help='Where to write the plan reports (default romtools/reports).')
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p

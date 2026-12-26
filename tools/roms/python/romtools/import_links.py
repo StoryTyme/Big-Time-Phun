@@ -5,7 +5,7 @@ Only for files you may download (your own uploads, free homebrew, public domain)
 unpacked if needed, each game's system worked out (by checksum, else file type), and moved to
 <acquired folder>/<system>/Links <date>/, then added to the curated folder (clean-roms / clean-discs
 in add mode), with cover art and the missing list updated. Links already imported are skipped
-(log: tools/roms/reports/link-imports.csv) unless --force.
+(log: romtools/reports/link-imports.csv) unless --force.
 """
 
 import argparse

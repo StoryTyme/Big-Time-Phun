@@ -2090,11 +2090,11 @@ function Start-HackScan ([bool]$Folder) {
     }
     if (-not $p) { return }
     $script:hacksFrom = if ($Folder) { $p } else { Split-Path $p -Parent }
-    $plan = Join-Path $ToolsRoot 'reports\hacks-plan.csv'
+    $plan = Join-Path $ReportsHome 'hacks-plan.csv'
     Remove-Item -LiteralPath $plan -Force -ErrorAction SilentlyContinue   # (a scan that finds nothing leaves none)
     Start-Hacks @('-Path', $p, '-Plan', '-PlanFile', $plan) 'Scan ROM hacks' {
         param($Code)
-        $plan = Join-Path $ToolsRoot 'reports\hacks-plan.csv'
+        $plan = Join-Path $ReportsHome 'hacks-plan.csv'
         if (Test-Path -LiteralPath $plan) { Show-HackWindow $plan }
         elseif ($Code -eq 0) { [void][Windows.Forms.MessageBox]::Show($NoPatchesText, 'ROM hacks') }
     }

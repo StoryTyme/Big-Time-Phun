@@ -4,7 +4,7 @@
 
 # Where the downloaded databases are kept: -DatPath, else the folder remembered
 # from an earlier -DatPath (user environment variable ROM_DAT_PATH), else tools\roms\dat
-# The scripts live in tools\roms\powershell; what both versions share (databases, reports, settings,
+# The scripts live in tools\roms\powershell; what both versions share (databases, settings,
 # assets) is one folder up, in tools\roms
 $ToolsRoot = Split-Path $PSScriptRoot -Parent
 
@@ -70,6 +70,20 @@ function Move-PersonalFiles {
     if ($moved.Count) { Write-Host "Your own files ($($moved -join ', ')) now live in $($script:UserDir), so new copies of the tools find them. (They were in $ToolsRoot.)" }
 }
 Move-PersonalFiles
+# The plan reports, saved checksums and import list: on this computer, beside the logs (the tools may be opened from another one)
+$ReportsHome = Join-Path (Split-Path $RomLogDir -Parent) 'reports'
+# Once: the reports kept in tools\roms before 1.20.0. They are copied, not moved: each computer that opens these tools takes them.
+function Copy-Reports {
+    $old = Join-Path $ToolsRoot 'reports'; $part = "$($script:ReportsHome).$PID.part"
+    if (($env:ROM_USER_DIR -and $env:ROM_USER_DIR.Trim()) -or (Test-Path -LiteralPath $script:ReportsHome) -or -not (Test-Path -LiteralPath $old -PathType Container)) { return }
+    try {
+        $null = [IO.Directory]::CreateDirectory($part)
+        foreach ($f in @(Get-ChildItem -LiteralPath $old -Force | Where-Object { $_.Name -ne 'hack-patches' -and $_.Name -notlike '*.tmp' })) { Copy-Item -LiteralPath $f.FullName -Destination $part -Recurse -Force -ErrorAction Stop }
+        [IO.Directory]::Move($part, $script:ReportsHome)
+        Write-Host "Reports now live in $($script:ReportsHome), on this computer. (They were in $old, and are copied from there.)"
+    } catch { Remove-Item -LiteralPath $part -Recurse -Force -ErrorAction SilentlyContinue }   # (only plans and saved time: they are made again)
+}
+Copy-Reports
 $DefaultDatDir = Join-Path $ToolsRoot 'dat'
 $SavedDatDir = [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User')
 $DatDir = $(if ($SavedDatDir) { $SavedDatDir } else { $DefaultDatDir })
@@ -1504,9 +1518,48 @@ function Start-RomLog ([string]$Caller) {
 }
 Start-RomLog $MyInvocation.PSCommandPath
 
-# Waits until no other run is changing the collection, then keeps others out until this script is done (however it ends).
-# The steps a run starts are part of it. The Python version holds the same file.
-function Enter-Collection {
+$InUseName = '_collection in use.lock'   # in the collection's folder while a run changes it, for runs on other computers
+# @(computer, since) of the run that has the collection; $null when that can't be read
+function Get-CollectionHolder ([string]$Path) {
+    try {   # (the run that holds it lets others read it, if they let it go on writing and deleting)
+        $fs = New-Object IO.FileStream $Path, 'Open', 'Read', 'ReadWrite, Delete'
+        try { $buf = New-Object byte[] 500; $n = $fs.Read($buf, 0, 500) } finally { $fs.Dispose() }
+        $p = [Text.Encoding]::UTF8.GetString($buf, 0, $n).Trim() -split "`t"
+        if ($p.Count -gt 1 -and $p[0]) { return , @($p[0], $p[1]) }
+    } catch { }
+    return $null
+}
+# The same for other computers: a file in the collection's folder, gone when this program ends. A run on another computer has it:
+# stops (-Wait: waits). A folder that takes no such file (read-only...) is used without.
+function Enter-CollectionFolder ([string]$Root, [switch]$Wait) {
+    $path = Join-Path $Root $InUseName; $me = [Environment]::MachineName; $said = $false; $odd = 0
+    while (Test-Path -LiteralPath $Root -PathType Container) {
+        $code = 0
+        try {
+            $fs = [IO.FileStream]::new($path, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read, 512, [IO.FileOptions]::DeleteOnClose)   # others may only read it
+            $note = [Text.Encoding]::UTF8.GetBytes("$me`t$(Get-Date -Format 'yyyy-MM-dd HH:mm')`t$PID`n"); $fs.Write($note, 0, $note.Length); $fs.Flush()
+            $global:RomFolderLock = $fs
+            return
+        } catch { $x = $_.Exception; while ($x.InnerException) { $x = $x.InnerException }; $code = $x.HResult -band 0xFFFF }
+        if ($code -notin 32, 33) {   # (being deleted this moment, or no such file possible here)
+            $odd++; if ($odd -gt 10) { return }
+            Start-Sleep -Milliseconds 200; continue
+        }
+        $who = Get-CollectionHolder $path
+        $other = $who -and $who[0] -ine $me
+        if ($other -and -not $Wait) {
+            if ($global:RomCollectionLock) { $global:RomCollectionLock.Dispose(); $global:RomCollectionLock = $null }
+            # (not "exit": while this file is being loaded, that would leave only this file and the script would carry on)
+            throw "$($who[0]) is working on this collection now (since $($who[1])), so nothing was changed here. Run this again when it has finished."
+        }
+        if (-not $said) { $said = $true; Write-Host "Waiting for $(if ($other) { "the run on $($who[0])" } else { 'another run' }) to finish with the collection..." }
+        Start-Sleep -Seconds 1
+    }
+}
+# Waits until no other run on this computer is changing the collection, then keeps others out until this script is done (however it
+# ends). A run on another computer stops this one (-Wait: is waited for). The steps a run starts are part of it. The Python version
+# holds the same files.
+function Enter-Collection ([string]$Root, [switch]$Wait) {
     if ($env:ROM_HOLDS_COLLECTION) { return }
     $path = Get-UserFile 'collection.lock'
     $said = $false
@@ -1516,18 +1569,22 @@ function Enter-Collection {
             $global:RomCollectionLock = [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
             break
         } catch [IO.IOException] {
-            if (($_.Exception.HResult -band 0xFFFF) -notin 32, 33) { return }   # (no such file possible here: carry on without)
+            if (($_.Exception.HResult -band 0xFFFF) -notin 32, 33) { break }   # (no such file possible here: carry on without)
             if (-not $said) { $said = $true; Write-Host 'Waiting for another run to finish with the collection...' }
             Start-Sleep -Seconds 1
-        } catch { return }
+        } catch { break }
     }
+    if (-not $Root) { $Root = $CuratedRoot }
+    if ($Root) { Enter-CollectionFolder ([IO.Path]::GetFullPath($Root)) -Wait:$Wait }
     $env:ROM_HOLDS_COLLECTION = '1'
     # typed at a PowerShell prompt, the script ends but this program doesn't: let go when the prompt is back
     $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -SupportEvent -MaxTriggerCount 1 -Action {
-        if ($global:RomCollectionLock) { $global:RomCollectionLock.Dispose(); $global:RomCollectionLock = $null; $env:ROM_HOLDS_COLLECTION = $null }
+        foreach ($n in 'RomCollectionLock', 'RomFolderLock') { $v = Get-Variable -Name $n -Scope Global -ValueOnly -ErrorAction SilentlyContinue; if ($v) { $v.Dispose(); Set-Variable -Name $n -Scope Global -Value $null; $env:ROM_HOLDS_COLLECTION = $null } }
     }
 }
 # the scripts that write to the collection's folders and reports (not when they only plan)
 if ([IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) -in 'Update-Collection', 'Clean-Roms', 'Clean-Discs', 'Clean-Arcade', 'Find-MissingGames', 'Get-FreeHomebrew',
         'Import-Links', 'Add-RomHacks', 'Get-TopGames', 'Remove-Collection', 'Add-Arrivals' -and
-    -not (Get-Variable -Name Plan -ValueOnly -ErrorAction SilentlyContinue) -and (Get-Variable -Name Mode -ValueOnly -ErrorAction SilentlyContinue) -ne 'Plan') { Enter-Collection }
+    -not (Get-Variable -Name Plan -ValueOnly -ErrorAction SilentlyContinue) -and (Get-Variable -Name Mode -ValueOnly -ErrorAction SilentlyContinue) -ne 'Plan') {
+    Enter-Collection ([string](Get-Variable -Name Target -ValueOnly -ErrorAction SilentlyContinue)) -Wait:([IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) -eq 'Add-Arrivals')   # (what devices send waits its turn)
+}

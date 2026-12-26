@@ -9,6 +9,17 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+**From now on, Python comes first.** In this release the Python and PowerShell versions still have the same features
+(only Python's faster builds are its own). After it, new features come to the Python version, and the PowerShell version
+catches up at major milestones only. It isn't going away, and these still come to both right away: fixes for anything
+that could lose or damage files, security fixes, and changes to the files both versions share. Each release says which
+features are Python only for now. If you use the PowerShell version, you can switch any time: Python uses the same
+collection, settings and saved devices. [How to start it](README.md#use-the-python-version-if-you-can).
+
+- **Using the tools from several PCs** (opened from a shared folder): each PC now keeps its own reports, in its user folder
+  beside the logs, so one PC's plan no longer replaces another's. The first run copies the ones you have.
+- **One PC at a time changes a collection.** While a run does, a run on another PC stops and says which PC is working on it.
+  Games that devices send to a hosted collection wait their turn.
 - The list on the **Regions** tab has a scroll bar in the Python version too, so it shows that there are more regions below.
 
 ## 1.19.0 (2026-12-26)

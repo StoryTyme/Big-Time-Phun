@@ -41,7 +41,7 @@
                    those saved with -AutoPush, after asking. Skip with -NoPush.
 
     With -Plan nothing is copied, downloaded or changed: the build step writes
-    its dry-run reports (tools\roms\reports\<system>.csv), Import-Links,
+    its dry-run reports (romtools\reports\<system>.csv), Import-Links,
     Get-FreeHomebrew and Export-Roms show what they would do, and the art and
     missing-list steps are skipped.
 

@@ -1994,7 +1994,7 @@ def add_parser(sub):
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('path', nargs='*', help='Patches, archives holding them (.zip, .7z, .rar) or folders of them.')
     p.add_argument('--plan', action='store_true', help='Only show what would be done (and write the plan file).')
-    p.add_argument('--plan-file', help='Where --plan writes its list (default tools/roms/reports/hacks-plan.csv).')
+    p.add_argument('--plan-file', help='Where --plan writes its list (default romtools/reports/hacks-plan.csv).')
     p.add_argument('--apply-plan', metavar='FILE', help="Do what a plan file says: its ticked rows (Use = 1), with their titles and bases.")
     p.add_argument('--base', help='The game the hack is for: a file (zip or ROM), or a game name in your collection. For one patch.')
     p.add_argument('--system', type=str.upper, choices=sorted(SYSTEMS) + sorted(DISCS), help='The base\'s system, when --base is a file outside your collection.')

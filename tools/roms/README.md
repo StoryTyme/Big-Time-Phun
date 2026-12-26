@@ -18,11 +18,11 @@ drives.
 tools/roms/
   powershell/   the scripts below, and Start-RomGui.cmd: run them from here
   python/       the same tools in Python (Linux, macOS, Windows)
-  assets/ dat/ dat-seed/ reports/                                  shared by both
+  assets/ dat/ dat-seed/                                           shared by both
   START HERE.txt  the quick start, for people given the tools as a zip
 ```
 
-Your own files (settings, sources file, exceptions, saved devices, logs) are
+Your own files (settings, sources file, exceptions, saved devices, reports, logs) are
 kept in your user profile, not here: see [Your own files](#your-own-files).
 
 The two versions share the databases, reports, settings and exceptions, so a
@@ -60,8 +60,11 @@ or `py romtools.py clean-roms --help`.
 **The Python version (`python/`) is the preferred one from now on.** It is much
 faster than the PowerShell scripts, especially on big sets, and it runs on
 Windows, Linux and macOS, and only it has the [faster builds](#faster-builds-python-only)
-(several games read and zipped at once). New features land there first. We will *try* to keep
-the PowerShell scripts at feature parity, but can't guarantee it. Both versions
+(several games read and zipped at once). New features come there first.
+After version 1.20.0, the PowerShell version catches up at major milestones only;
+fixes for anything that could lose or damage files, security fixes and changes to
+the files both versions share still come to both right away. The
+[changelog](CHANGELOG.md) says which features are Python only for now. Both versions
 share the same files, so you can switch at any time without rebuilding anything.
 
 **Windows: getting Python**
@@ -154,7 +157,7 @@ Or step by step, each script on its own:
 
 ```powershell
 cd tools\roms\powershell
-powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes ..\reports\*.csv
+powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes the reports
 powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1 -Mode Copy   # builds the target (ROM_TARGET, or the window's)
 powershell -ExecutionPolicy Bypass -File .\Get-FreeHomebrew.ps1
 powershell -ExecutionPolicy Bypass -File .\Get-CoverArt.ps1
@@ -164,7 +167,7 @@ powershell -ExecutionPolicy Bypass -File .\Export-Roms.ps1 -Destination F:\ -Dev
 
 ```sh
 cd tools/roms/python
-py romtools.py clean-roms --drop-all                # dry run: writes ../reports/*.csv
+py romtools.py clean-roms --drop-all                # dry run: writes the reports
 py romtools.py clean-roms --drop-all --mode copy    # builds the target (ROM_TARGET, or the window's)
 py romtools.py free-homebrew --drop-all
 py romtools.py cover-art
@@ -202,6 +205,8 @@ In it:
 - `remotes.json` (your [servers](#your-own-servers-sftp)), `known_hosts`
   (their keys), `mirror-password.json` (a salted hash of your mirror password,
   never the password) and `bin` (rclone, if the tools downloaded it).
+- `reports`: what each plan would do (`<system>.csv`), and the saved
+  [fingerprints](#fingerprints-faster-repeat-runs). On Linux they are beside the logs.
 - `logs` (see [Logs](#logs)).
 
 Both versions use the same folder, on the same computer. It is per computer on
@@ -214,8 +219,27 @@ purpose: most choices name drives and folders of that computer.
 - **Somewhere else:** set `ROM_USER_DIR` to a folder of your choice.
 - **Portable (a copy on a USB stick):** put an empty file named `portable.txt`
   in `tools/roms`, and everything stays in `tools/roms` as before.
-- The databases (`dat`), the reports and the temporary folder stay where they
-  were: they are big, and the tools make them again when needed.
+- The databases (`dat`) and the temporary folder stay where they were: they are
+  big, and the tools make them again when needed.
+- **Updating from 1.19 or older:** the reports were in `tools/roms/reports`. The
+  first run copies them to your user folder and leaves the old ones, which you
+  can delete.
+
+### Opening the tools from another computer
+
+You can share the tools' folder on your network and start the window from another
+PC, for example with a shortcut. The tools then run on that PC, with its own
+settings, saved devices, reports and logs; only the program and the databases are
+shared. Pick the target there by the path that PC sees (a network path or its own
+drive letter).
+
+Only one PC at a time changes a collection. While a run does, a small file named
+`_collection in use.lock` is in the collection's folder, and a run on another PC
+stops and says which PC is working on it. Games your devices send to a hosted
+collection wait their turn. The file goes away by itself when the run ends, also
+when it is stopped or the PC is switched off (a network drive may take a few
+minutes to notice). Both PCs need version 1.20.0 or newer. Plans and exports change
+nothing in the collection, so they never wait.
 
 ## Options
 

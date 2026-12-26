@@ -64,7 +64,7 @@
 
 .PARAMETER Mode
     Plan  (default) Dry run: decide everything and write
-          tools\roms\reports\<system>.csv. Copies nothing.
+          romtools\reports\<system>.csv. Copies nothing.
     Copy  Build the system folder. Refuses if the folder already exists.
           A system with no games in its sources is skipped (no empty folder).
     Add   Add the kept games that are not in the folder yet: new discs in the
@@ -194,11 +194,11 @@
     tools\roms\extra-dats.txt. A path you give is remembered (ROM_EXTRA_DATS).
 
 .PARAMETER ReportDir
-    Where to write the plan reports. Default: tools\roms\reports.
+    Where to write the plan reports. Default: romtools\reports.
 
 .EXAMPLE
     .\Clean-Discs.ps1 -Only PS2 -DropAll
-    Dry run for PlayStation 2: read tools\roms\reports\PS2.csv to see what
+    Dry run for PlayStation 2: read romtools\reports\PS2.csv to see what
     would be kept, renamed or left out, and why.
 
 .EXAMPLE
@@ -243,7 +243,7 @@ $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
 $Staging = Join-Path $WorkRoot 'discs'
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "discs-quick-add-$PID" }
 if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }
-$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
+$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { $ReportsHome }
 
 $Systems = @(
     @{ Name = 'PS1'; Dat = 'Sony - PlayStation (Redump)';   Out = (Join-Path $CuratedRoot 'PlayStation');   Sources = @(Join-SetsPath 'Playstation') }

@@ -25,7 +25,7 @@
     The Python version is "romtools clean-arcade"; both give the same result.
 
 .PARAMETER Mode
-    Plan  (default) writes tools\roms\reports\ARCADE.csv only: what would be built and why
+    Plan  (default) writes romtools\reports\ARCADE.csv only: what would be built and why
     Copy  builds <target>\Arcade from that plan (the folder must not exist yet)
     Add   writes the games not in <target>\Arcade yet (new sets you added); nothing is removed
           unless -DeleteLeftOut is given
@@ -44,7 +44,7 @@
     in Clean-Roms.ps1.
 
 .PARAMETER ReportDir
-    Where to write the plan reports. Default: tools\roms\reports.
+    Where to write the plan reports. Default: romtools\reports.
 
 .EXAMPLE
     .\Clean-Arcade.ps1 -DropAll
@@ -75,7 +75,7 @@ $MameRepo = 'libretro/mame2003-plus-libretro'
 $MamePath = 'metadata/mame2003-plus.xml'
 $FbneoUrl = 'https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML,%20Arcade%20only).dat'
 $SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
-$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $ToolsRoot 'reports' }
+$ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { $ReportsHome }
 
 # never games: left out whatever the rules
 $NotGames = '(?i)^(System|Utilities|Electromechanical)\b|^Misc\. / (Print Club|Shoot Photos)'

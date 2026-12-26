@@ -20,7 +20,7 @@ casino and mahjong are Board, light gun, whac-a-mole and dance or drum cabinets 
 Sources: lines starting ARCADE in your sources file (folders of zips, or .rar/.7z archives of
 them, unpacked to the workspace once), and the Arcade folder in your acquired folders.
 
-  plan  (default) writes tools/roms/reports/ARCADE.csv only: what would be built and why
+  plan  (default) writes romtools/reports/ARCADE.csv only: what would be built and why
   copy  builds <target>/Arcade from that plan (the folder must not exist yet)
   add   writes the games not in <target>/Arcade yet (new sets you added); nothing is removed
 """
@@ -594,7 +594,7 @@ def add_parser(sub):
     p.add_argument('--drop-homebrew', action='store_true', help='Leave out homebrew.')
     C.add_keep_args(p)
     C.add_region_args(p)
-    p.add_argument('--report-dir', help='Where to write the plan report (default tools/roms/reports).')
+    p.add_argument('--report-dir', help='Where to write the plan report (default romtools/reports).')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the folder that the rules now leave out, '
                    'or that moved to the other emulator. With --mode plan: list them.')
     C.add_dat_args(p)
