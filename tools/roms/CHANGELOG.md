@@ -15,6 +15,15 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Export to BananaOS and AmberELEC**: two more kinds of device, with games in their own folders, box art where they
   show it, and missing BIOS files named. Famicom Disk System games go to the folder both keep for them. On AmberELEC the
   box art is added to each system's `gamelist.xml`; everything already in that file stays. Both also work over Wi-Fi.
+- **On this device...** on the Devices tab lists every game for a device: on it, not copied yet, or left out and why, and
+  the games only the device has. Tick a left-out game to make it an exception of that device; the next export copies it.
+  Works for a card and over Wi-Fi. Command line: `--games-list` / `-GamesList`.
+- Fixed: adding a source folder could add a game you already have a second time under another name ("Baseball (2)"), and
+  skip a different game with the same title. A run with **Also delete left-out games** removes such doubles.
+- Fixed: Russia counted as part of Europe, so Russian releases were taken as European ones. It is a region of its own now.
+- When a game exists in none of your regions, or only in single European countries, a version in English is preferred.
+- Fixed: arcade games unticked in **Pick games...** were exported all the same.
+- Fixed: a device saved by the PowerShell version without systems of its own could end in "Nothing to export".
 - Fixed: on some Windows PCs, opening `romtools-gui.pyw` also opened a command prompt.
 - **Four more systems on the Analogue Pocket**: Nintendo 64, Nintendo DS, PlayStation and TurboGrafx-CD now export
   to it. Nintendo 64 games are converted to the byte order its core reads, and each disc gets a folder with its

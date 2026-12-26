@@ -41,8 +41,9 @@ function Get-RatedNames ($G) {
     @($title, $(if ($G.Name.Contains('/')) { '' } else { $G.Name -replace '\s*\(.*$', '' }))
 }
 
-# $Files: @{ system of the export's list = @{ Dir; Files } }. Leaves only the files the device takes in it, and says what was left out
-function Select-DeviceGames ([string]$Source, $Files, $Names, [string[]]$Kinds, [int]$Top) {
+# $Files: @{ system of the export's list = @{ Dir; Files } }. Leaves only the files the device takes in it, and says what was left out.
+# $Always: the full names of files that go along whatever the rules say; $Reasons: a hashtable that gets why the rules leave out each file (those too)
+function Select-DeviceGames ([string]$Source, $Files, $Names, [string[]]$Kinds, [int]$Top, $Always, $Reasons, [switch]$Quiet) {
     if (-not $Kinds.Count -and -not $Top) { return }
     $script:CuratedRoot = $Source
     $bound = @{}; foreach ($k in $Kinds) { $bound[$DeviceKinds[$k]] = $true }
@@ -80,16 +81,24 @@ function Select-DeviceGames ([string]$Source, $Files, $Names, [string[]]$Kinds, 
                 $here = Get-Here $sys
                 foreach ($g in $play) { $g.Why = [string](Get-GameRule $here $g) }
             }
-            $ruled = @($all | Where-Object { $_.Why }).Count; $isRated = $false
+            $ruled = 0; foreach ($g in $all) { $g.Ruled = [bool]$g.Why; if ($g.Why) { $ruled++ } }
+            $isRated = $false
             if ($Top) {
                 $t = Get-TopRanks $sys; $isRated = [bool]($t.Keys.Count + $t.Sets.Count)
                 if ($isRated) { $null = Select-TopGames $sys @($play | Where-Object { -not $_.Why }) { param($g) Get-RatedNames $g } { param($g, $why) $g.Why = $why } }
                 else { Write-Warning "${sys}: no ratings found, so all its games go to the device" }
             }
+            $ours = 0
+            foreach ($g in $all) {
+                if (-not $g.Why) { continue }
+                if ($null -ne $Reasons) { $Reasons[$g.File.FullName] = $g.Why }
+                if ($Always -and $Always.Contains($g.File.FullName)) { $ours++; if ($g.Ruled) { $ruled-- }; $g.Why = '' }
+            }
             $out = @($all | Where-Object { $_.Why }).Count
             foreach ($n in $bySys[$sys]) { $Files[$n].Files = @($games[$n] | Where-Object { -not $_.Why } | ForEach-Object { $_.File }) }
+            if ($Quiet) { continue }
             Write-Host ("  ${sys}: $($all.Count - $out) of $($all.Count) games for this device" +
-                $(if ($out) { " ($ruled left out by its rules$(if ($isRated) { ", $($out - $ruled) not in its top $Top" }))" }))
+                $(if ($out) { " ($ruled left out by its rules$(if ($isRated) { ", $($out - $ruled) not in its top $Top" }))" }) + $(if ($ours) { "; $ours kept as its exceptions" }))
         }
     } finally {
         if ($ranks) { Remove-Item Env:ROM_TOP_RANKS -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $ranks -Recurse -Force -ErrorAction SilentlyContinue }

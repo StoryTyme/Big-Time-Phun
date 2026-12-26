@@ -186,14 +186,80 @@ def picks_file(device=None):
 
 
 def remove_device_picks(target, device):
-    """Deletes a device's picks files in every system folder of a collection (when the device is deleted)."""
-    name, n = picks_file(device), 0
+    """Deletes a device's picks and exceptions in every system folder of a collection (when the device is deleted)."""
+    names, n = (picks_file(device), always_file(device)), 0
     if device and target and os.path.isdir(target):
         for d, _, fs in os.walk(target):
-            if name in fs:
-                os.remove(os.path.join(d, name))
-                n += 1
+            for name in names:
+                if name in fs:
+                    os.remove(os.path.join(d, name))
+                    n += 1
     return n
+
+
+# '<system folder>/_export always.csv': a device's exceptions, the games its own rules (kinds left out, top games, no hacks)
+# never leave out. One row per game, by its path as in the picks. A saved device has its own, as with the picks.
+ALWAYS_FILE = '_export always.csv'
+
+
+def always_file(device=None):
+    return picks_file(device).replace('_export picks', '_export always', 1)
+
+
+def device_folder(target, source):
+    """Where the picks of one of the export's systems are: (system folder, the start of its games' paths there). An arcade set's
+    are in the Arcade folder, with the set's own folder in front."""
+    parts = source.split('/')
+    return os.path.join(target, parts[0]), ''.join(p + '/' for p in parts[1:])
+
+
+def read_always(folder, device=None):
+    """The games a device always gets, as lower-case paths (its own list, else the shared one)."""
+    path = os.path.join(folder, always_file(device))
+    if device and not os.path.exists(path):
+        path = os.path.join(folder, ALWAYS_FILE)
+    if not os.path.exists(path):
+        return set()
+    return {(r.get('File') or '').replace('\\', '/').strip().lower() for r in C.read_any_csv(path)[0]} - {''}
+
+
+def save_always(folder, files, device=None):
+    """Writes that list; without games it is removed (a device's stays, empty, while there is a shared one it would fall back to)."""
+    path = os.path.join(folder, always_file(device))
+    if not files and not (device and os.path.exists(os.path.join(folder, ALWAYS_FILE))):
+        if os.path.exists(path):
+            os.remove(path)
+        return
+    C.write_csv(path + '.part', [{'File': f} for f in sorted(files, key=str.lower)], ['File'])
+    os.replace(path + '.part', path)
+
+
+def save_device_choices(target, device, changes):
+    """Saves ticks of the device's list: [(system folder, path in it, ticked, its rules leave it out)]. A ticked game its rules
+    leave out becomes an exception of the device; unticked, it is one no longer. The others go in the picks."""
+    by = {}
+    for folder, rel, on, ruled in changes:
+        by.setdefault(folder, []).append((rel, on, ruled))
+    for name, ch in by.items():
+        folder = os.path.join(target, name)
+        rows, later = load_export(folder, device)
+        by_key = {r['Key']: r for r in rows}
+        always = {r: r for r in read_always(folder, device)}
+        was, picks = set(always), False
+        for rel, on, ruled in ch:
+            k = rel.lower()
+            if ruled:
+                if on:
+                    always[k] = by_key[k]['Name'] if k in by_key else rel
+                else:
+                    always.pop(k, None)
+            if k in by_key and (on or not ruled) and by_key[k]['Checked'] != on:
+                by_key[k]['Checked'], picks = on, True
+        if picks:
+            save_picks(folder, rows, later, device)
+        if set(always) != was:
+            names = {k: r['Name'] for k, r in by_key.items()}
+            save_always(folder, [names.get(k, v) for k, v in always.items()], device)
 
 
 def export_files(folder):

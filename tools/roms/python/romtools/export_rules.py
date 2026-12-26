@@ -69,9 +69,10 @@ def _names(g):
     return [title, re.sub(r'\s*\(.*$', '', g['Name']) if '/' not in g['Name'] else '']
 
 
-def choose(source, files, kinds, top):
+def choose(source, files, kinds, top, always=(), reasons=None, quiet=False):
     """files: {system of the export's list: (its folder, [files])}. Returns the same with only the files the device takes,
-    saying what was left out."""
+    saying what was left out. always: files that go along whatever the rules say; reasons: a dict that gets why the rules
+    leave out each file (those in always too)."""
     if not kinds and not top:
         return files
     from .pull import Here
@@ -109,11 +110,18 @@ def choose(source, files, kinds, top):
                            _names, lambda g, r: why.__setitem__(g['File'], r))
             else:
                 warn(f'{sys_}: no ratings found, so all its games go to the device')
+        if reasons is not None:
+            reasons.update(why)
+        ours = [f for f in why if f in always]
+        ruled -= sum(1 for f in list(why)[:ruled] if f in always)
+        for f in ours:
+            del why[f]
         for n in names:
             out[n] = (files[n][0], [g['File'] for g in games[n] if g['File'] not in why])
-        if total:
+        if total and not quiet:
             say(f"  {sys_}: {total - len(why)} of {total} games for this device"
-                + (f" ({ruled} left out by its rules" + (f', {len(why) - ruled} not in its top {top}' if rated else '') + ')' if why else ''))
+                + (f" ({ruled} left out by its rules" + (f', {len(why) - ruled} not in its top {top}' if rated else '') + ')' if why else '')
+                + (f'; {len(ours)} kept as its exceptions' if ours else ''))
     if ranks:
         import shutil
         os.environ.pop('ROM_TOP_RANKS', None)

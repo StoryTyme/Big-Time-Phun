@@ -54,6 +54,9 @@ NAME exports to it again, with its own game picks (_export picks (NAME).csv); --
 What a device gets: --only (its systems), --leave-out (kinds of games: board, puzzle, quiz, racing, educational, sports,
 hardware, multipacks, translations, prototypes, unlicensed, homebrew) and --top N (the best-rated N of each system; needs
 internet). --save-device keeps them with the device. Your collection never changes, and games already on the card stay.
+--games-list copies nothing: it lists every game with whether it is on the device, not copied yet or left out, and why, and the games
+that are only on the device. In the window (On this device...) you can tick left-out games there: they become exceptions of that
+device, kept in '_export always (NAME).csv' in each system folder.
 Over Wi-Fi: --destination server:NAME copies to a saved server (remote add; an OnionOS handheld with SSH on, a phone, a PC with
 RetroArch) over SFTP, in the same layout; server:NAME/folder, to a folder in it. RetroArch there needs --retroarch-path.
 """
@@ -791,6 +794,100 @@ def add_gamelist_art(path, pics):
     return True
 
 
+GAMES_LIST = C.user_file('device games.csv')
+LIST_COLUMNS = ['System', 'Game', 'Region', 'Type', 'Size', 'Status', 'Why', 'Reason', 'Rule', 'Ticked', 'Locked', 'Folder', 'File']
+ON, NOT_YET, LEFT_OUT, ONLY_THERE = 'On the device', 'Not copied yet', 'Left out', 'Only on the device'
+GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|cso|pbp|m3u|3ds|cci|cia|dsi)$', re.I)
+
+
+def no_disc(name):
+    """A file or folder name in lower case, without its extension's and disc number's part."""
+    return re.sub(r'\s*\(disc \d.*$', '', name.lower())
+
+
+def only_there(s, target, ours, listing, discs):
+    """The games in a system's folder on the device that aren't ours: [(path in it, size)]. ours: names our games have there."""
+    out = []
+    for rel, size in listing(target):
+        parts = rel.split('/')
+        if not GAME_FILE.search(rel) or any(p.lower() in NOT_SYSTEMS or p.startswith('.') for p in parts[:-1]):
+            continue
+        if discs and rel.lower().endswith('.bin') and len(parts) > 1:   # (a disc's tracks: its .cue stands for it)
+            continue
+        if any(no_disc(p) in ours for p in parts[:-1] + [os.path.splitext(parts[-1])[0]]):
+            continue
+        out.append((rel, size))
+    return out
+
+
+def games_list(a, source, layout, prof, jobs, everything, info, done, there, listing):
+    """--games-list: a file with every game of the collection for this device, and those only on it. everything: {system: (folder, files)};
+    info: file -> dict(Picked, Rule, Always, Cant)."""
+    rows, by_file = [], {j['From']: j for j in jobs if j['Kind'] not in ('art', 'extra')}
+    say('')
+    seen_dirs, same_dir = set(), {}
+    for s in LAYOUT:   # (also the systems not asked for, where several share a folder there)
+        t = target_of(s, a.device, prof)
+        if t:
+            same_dir.setdefault(t.lower(), []).append(s)
+    for s in [s for s in layout if s['Name'] in everything]:
+        src_dir, files = everything[s['Name']]
+        folder, prefix = P.device_folder(source, s['Source'])
+        regions, count = {}, dict.fromkeys((ON, NOT_YET, LEFT_OUT, ONLY_THERE), 0)
+        report = os.path.join(folder, P.REPORT_FILE)
+        for x in C.read_csv(report) if os.path.exists(report) else []:
+            if x.get('Output'):
+                regions[re.split(r'[\\/]', x['Output'])[-1].lower()] = x.get('Region') or ''
+        ours, dirs = {}, {target_of(s, a.device, prof)}
+        dirs |= set(BY_TYPE.get(a.device, {}).get(s['Name'], {}).values())
+
+        def row(game, status, why, reason, **more):
+            rows.append(dict({'System': s['Source'], 'Game': game, 'Region': '', 'Type': 'Game', 'Size': 0, 'Status': status, 'Why': why, 'Reason': reason,
+                              'Rule': '', 'Ticked': '', 'Locked': '', 'Folder': os.path.basename(folder), 'File': ''}, **more))
+            count[status] += 1
+
+        for f in files:
+            rel = os.path.relpath(f, src_dir).replace(os.sep, '/')
+            name = os.path.splitext(leaf(f))[0]
+            i, j = info[f], by_file.get(f)
+            ours[no_disc(name)] = 1
+            if j:
+                ours[no_disc(os.path.splitext(leaf(j['To']))[0])] = 1
+            rule = re.sub(r'\s*\(--?[\w-]+\)', '', i['Rule'])
+            short = re.split(r' \(|;| #', rule)[0].strip()
+            goes = i['Picked'] and (not rule or i['Always']) and not i['Cant'] and j is not None
+            if i['Cant'] or j is None:
+                why, reason = i['Cant'] or 'It could not be read', "Can't run there"
+            elif not i['Picked']:
+                why, reason = 'Unticked by you', 'Unticked by you'
+            elif rule:
+                why, reason = ('Your exception: ' if i['Always'] else 'Left out: ') + rule, short[:1].upper() + short[1:]
+            else:
+                why, reason = '', ''
+            on = j is not None and (done(j) or (j['Kind'] == 'copy' and there(j['To'])))
+            kind = 'Arcade' if s.get('Arcade') else 'Hack' if i['Hack'] else '32X' if s['Name'] == '32X' else 'SuperGrafx' if s['Name'] == 'SGX' else 'Game'
+            row(name, ON if on else NOT_YET if goes else LEFT_OUT, why, reason, Region=regions.get(leaf(f).lower(), ''), Type=kind, Size=os.path.getsize(f),
+                Rule=rule, Ticked='X' if goes else '', Locked='X' if i['Cant'] or j is None else '', File=prefix + rel)
+        for t in sorted(dirs):
+            if t.lower() in seen_dirs:
+                continue
+            seen_dirs.add(t.lower())
+            names, discs = set(ours), bool(s.get('Disc'))
+            for other in same_dir.get(t.lower(), []):
+                d = os.path.join(source, *other['Source'].split('/'))
+                discs = discs or bool(other.get('Disc'))
+                if other['Name'] != s['Name'] and os.path.isdir(d):
+                    names |= {no_disc(os.path.splitext(x)[0]) for _, _, fs in os.walk(d) for x in fs}
+            for rel, size in only_there(s, t, names, listing, discs):
+                row(os.path.splitext(leaf(rel))[0], ONLY_THERE, 'Not in your collection', 'Not in your collection', Size=size, Locked='X', File=t + '/' + rel)
+        say(f"  {s['Name']:<8} " + ', '.join(f'{count[k]} {k[:1].lower() + k[1:]}' for k in (ON, NOT_YET, LEFT_OUT, ONLY_THERE)))
+    C.write_csv(GAMES_LIST + '.part', rows, LIST_COLUMNS)
+    os.replace(GAMES_LIST + '.part', GAMES_LIST)
+    say(f'  List: {GAMES_LIST}')
+    say('  --games-list: nothing copied.')
+    return 0
+
+
 def games_card(device, dest, srv):
     """Checks that the destination is a BananaOS or AmberELEC games card; returns the files in its bios folder (None when it has none)."""
     if device == 'BananaOS':
@@ -957,6 +1054,8 @@ def add_parser(sub):
     p.add_argument('--source', help='The collection (default: the usual one).')
     p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
+    p.add_argument('--games-list', action='store_true', help='Copies nothing: lists what is on the device, what is not copied yet, what is left out '
+                   'and why, and what only the device has.')
     p.add_argument('--all-games', action='store_true', help="Copy every game, also where a system's _export picks.csv (the games you picked "
                    'in the window) leaves some out.')
     p.add_argument('--leave-out', action='append', metavar='KINDS', help='Kinds of games this device does not get, whatever your collection holds: '
@@ -1085,6 +1184,7 @@ def export(a, source, layout, srv, kinds, top):
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs, chosen = [], {}
+    everything, info, always = {}, {}, set()   # --games-list: what is known of each file; the files this device always gets
     for s in layout:
         target = target_of(s, a.device, prof)
         src_dir = os.path.join(source, *s['Source'].split('/'))
@@ -1094,44 +1194,77 @@ def export(a, source, layout, srv, kinds, top):
         if not os.path.isdir(src_dir):
             say(f"  {s['Name']}: no {src_dir}")
             continue
-        files = []
+        files, hacks = [], set()
         for r, dirs, fs in os.walk(src_dir):
             rel_dir = os.path.relpath(r, src_dir)
             first = rel_dir.split(os.sep)[0]
-            if first in ('Cover Art', 'samples') or (a.no_hacks and first == 'Hacks'):
+            if first in ('Cover Art', 'samples'):
                 dirs[:] = []
                 continue
             dirs.sort(key=str.upper)
             # (--no-hacks: also the ROM hacks add-hacks patched into the system folder itself, and MSU-1 hacks' own folders)
-            patched = hack_files(r) if a.no_hacks else set()
-            if r == src_dir and patched:
-                own = {f.split('/')[0] for f in patched if '/' in f}
-                dirs[:] = [x for x in dirs if x.lower() not in own]
-            files += [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_') and f.lower() not in patched]
+            patched = hack_files(r) if a.no_hacks or a.games_list else set()
+            if r == src_dir:
+                own = {f.split('/')[0] for f in patched if '/' in f} | {'hacks'}
+            here = [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_')]
+            files += here
+            hacks |= {f for f in here if first.lower() in own or leaf(f).lower() in patched}
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]
+        pick_dir, prefix = P.device_folder(source, s['Source'])
+        keep, mine = P.read_always(pick_dir, a.device_profile), set()
+        if keep:
+            mine = {f for f in files if (prefix + os.path.relpath(f, src_dir).replace(os.sep, '/')).lower() in keep}
+            always |= mine
+        if a.games_list:
+            for f in files:
+                info[f] = {'Hack': f in hacks, 'Picked': True, 'Rule': 'hack' if a.no_hacks and f in hacks else '', 'Always': f in mine, 'Cant': ''}
+            whole = files
+        if a.no_hacks:
+            files = [f for f in files if f not in hacks or f in mine]
         takes = s.get('Takes', {}).get(a.device)
         if takes:
             files, cant = split_takes(files, takes)
-            if cant:
+            if cant and a.games_list:
+                for f in cant:
+                    info[f]['Cant'] = f"Its emulator there can't load it (only {', '.join(sorted(takes))})"
+            elif cant:
                 names = [os.path.splitext(leaf(f))[0] for f in cant]
                 warn(f"{s['Name']}: {len(cant)} games left out for {a.device}, as its emulator for them loads only "
                      f"{', '.join(sorted(takes))}: {', '.join(names[:10])}" + (f' and {len(names) - 10} more' if len(names) > 10 else ''))
         if a.device == 'Pocket' and s.get('Disc'):
-            cant = [os.path.splitext(leaf(f))[0] for f in files if not f.lower().endswith('.zip')]
+            if a.games_list:
+                for f in files:
+                    if not f.lower().endswith('.zip'):
+                        info[f]['Cant'] = "Its cores load only .cue and .bin, not .chd"
+            cant = [] if a.games_list else [os.path.splitext(leaf(f))[0] for f in files if not f.lower().endswith('.zip')]
             files = [f for f in files if f.lower().endswith('.zip')]
             if cant:
                 warn(f"{s['Name']}: {len(cant)} games left out for Pocket, as its cores load only .cue and .bin (not .chd): "
                      f"{', '.join(cant[:10])}" + (f' and {len(cant) - 10} more' if len(cant) > 10 else ''))
-        picks = None if a.all_games else P.read_picks(src_dir, a.device_profile)
+        picks = None if a.all_games else P.read_picks(pick_dir, a.device_profile)
         if picks is not None:
             before = len(files)
-            files = [f for f in files if P.picked(picks, os.path.relpath(f, src_dir))]
+            files = [f for f in files if P.picked(picks, prefix + os.path.relpath(f, src_dir))]
+            if a.games_list:
+                for f in whole:
+                    info[f]['Picked'] = P.picked(picks, prefix + os.path.relpath(f, src_dir))
             used = P.picks_file(a.device_profile)
-            used = used if os.path.exists(os.path.join(src_dir, used)) else P.PICKS_FILE
+            used = used if os.path.exists(os.path.join(pick_dir, used)) else P.PICKS_FILE
             say(f"  {s['Name']}: {len(files)} of {before} games picked ({used}; --all-games ignores it)")
         chosen[s['Name']] = (src_dir, files)
-    chosen = R.choose(source, chosen, kinds, top)
+        if a.games_list:
+            everything[s['Name']] = (src_dir, whole)
+    reasons = {}
+    if a.games_list:   # (the ones unticked don't count for the best N; their rules are worked out apart)
+        took = {f for _, fs in chosen.values() for f in fs}
+        R.choose(source, {n: (d, [f for f in fs if f not in took]) for n, (d, fs) in everything.items()}, kinds, 0, always, reasons, quiet=True)
+        R.choose(source, chosen, kinds, top, always, reasons)
+        for f, why in reasons.items():
+            info[f]['Rule'] = info[f]['Rule'] or why
+        chosen = everything
+    else:
+        chosen = R.choose(source, chosen, kinds, top, always)
     for s in [s for s in layout if s['Name'] in chosen]:
         src_dir, files = chosen[s['Name']]
         main_dir = os.path.join(dest, *target_of(s, a.device, prof).split('/'))
@@ -1150,7 +1283,10 @@ def export(a, source, layout, srv, kinds, top):
                     out = os.path.join(out_dir, os.path.dirname(rel))
                     to, mode = pocket_disc_plan(f, out) if a.device == 'Pocket' else disc_plan(f, out, chdman)
                 except (OSError, ValueError, zipfile.BadZipFile) as e:
-                    warn(f'{f}: {e}')
+                    if a.games_list:
+                        info[f]['Cant'] = str(e)[:1].upper() + str(e)[1:]
+                    else:
+                        warn(f'{f}: {e}')
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
                              'Mode': mode, 'Size': size * 3})
@@ -1203,8 +1339,10 @@ def export(a, source, layout, srv, kinds, top):
     listed = {}
     if srv:
         say(f'  Looking at what is on {shown}...')
-        list(srv.look({'/'.join(srv.rel(j['To']).split('/')[:-1]) for j in jobs} | {srv.rel(d) for d in lists} | ({'playlists'} if a.device == 'RetroArch' else set())
-                      | ({d for s in layout for d in POCKET_BIOS.get(s['Pocket'], ([],))[0]} if a.device == 'Pocket' else set())))
+        paths = list(srv.look({'/'.join(srv.rel(j['To']).split('/')[:-1]) for j in jobs} | {srv.rel(d) for d in lists} | ({'playlists'} if a.device == 'RetroArch' else set())
+                      | ({d for s in layout for d in POCKET_BIOS.get(s['Pocket'], ([],))[0]} if a.device == 'Pocket' else set())
+                              | ({target_of(s, a.device, prof) for s in layout if s['Name'] in everything} | set().union(*(
+                                  BY_TYPE.get(a.device, {}).get(n, {}).values() for n in everything)) if everything else set())))
 
     def there(path):
         return srv.size(path) is not None if srv else os.path.exists(path)
@@ -1221,6 +1359,20 @@ def export(a, source, layout, srv, kinds, top):
             return there(j['To'])
         return there(j['To']) and (srv.size(j['To']) if srv else os.path.getsize(j['To'])) == os.path.getsize(j['From'])
 
+    if a.games_list:
+        def listing(target):
+            """Every file in one of the device's folders: (path in it, size)."""
+            if srv:
+                t = target.lower() + '/'
+                yield from ((p[len(t):], max(srv.have.get(p.lower(), 0), 0)) for p in paths if p.lower().startswith(t))
+                return
+            top_dir = os.path.join(dest, *target.split('/'))
+            for r, dirs, fs in os.walk(top_dir):
+                dirs.sort(key=str.upper)
+                for n in sorted(fs, key=str.upper):
+                    yield os.path.relpath(os.path.join(r, n), top_dir).replace(os.sep, '/'), os.path.getsize(os.path.join(r, n))
+        return games_list(a, source, layout, prof, jobs, everything, info, done, there, listing)
+
     todo = [j for j in jobs if not done(j)]
     need = sum(j['Size'] for j in todo)
     free = srv.free() if srv else shutil.disk_usage(dest).free
@@ -1236,6 +1388,8 @@ def export(a, source, layout, srv, kinds, top):
         pics = (f', {art} pictures' if art else '') + (f', {extra} sound samples' if extra else '')
         say(f"  {s['Name']:<8} {games:>5} games{pics}  -> {target_of(s, a.device, prof) if srv else os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
     say(f'  Needs about {need / 2**30:,.1f} GB; ' + (f'{free / 2**30:,.1f} GB free' if free is not None else "the server doesn't say how much is free"))
+    if kinds or top:
+        say('  What this device does not get, and why: On this device... in the window (--games-list)')
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
     if a.device == 'RetroArch':

@@ -813,6 +813,8 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
         b = self.button(pg, 'Systems and rules...', 256, 236, 150, command=self.on_device_choices)
         Tooltip(b, 'Which systems this device gets, kinds of games it does not, and only the best-rated ones.\nYour collection is not changed.')
+        b = self.button(pg, 'On this device...', 412, 236, 130, command=self.on_device_list)
+        Tooltip(b, 'What is on it, what is not copied yet, and what was left out and why.\nTick a left-out game to make it an exception of this device. Nothing is copied yet.')
         self.dest_env = {}   # the password of the server exported to, for one run
         self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0)}
         self.dev_says = self.label(pg, '', 122, 268, 420)
@@ -3112,26 +3114,54 @@ class App:
 
     def on_export(self, plan):
         """Plan export, Export now: only the copy to the device, without a run."""
+        a = self.export_command(plan)
+        if a:
+            self.start(a + (['--plan'] if plan else []), 'Plan export' if plan else 'Export', self.dest_env)
+
+    def on_device_list(self):
+        """On this device...: looks at the device, and shows its games and those it doesn't get."""
+        from .listwin import ListWindow
+        if self.busy:
+            self.message('Something is running; wait for it to finish.', 'On this device')
+            return
+        a = self.export_command(True)
+        if not a:
+            return
+        self.sync_env()
+        self.open_busy('Looking at your collection and the device...')
+        try:
+            code, text = self.quiet(romtools_cmd() + a + ['--games-list'], env=dict(tool_env(), PYTHONIOENCODING='utf-8', **(self.dest_env or {})), encoding='utf-8', timeout=3600)
+        finally:
+            self.close_busy()
+        if code or '  List: ' not in text:
+            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Device '))]
+            self.message('\n'.join(lines[-6:]) or 'The device could not be read.', 'On this device', 'error')
+            return
+        dev = self.device_profile()
+        self.list_window = ListWindow(self, 'device', note='' if dev else 'No saved device is picked, so your ticks count for every device without picks of its own.')
+
+    def export_command(self, plan):
+        """The export the Devices tab stands for, as a command; None (having said why) when something is missing."""
         t = self.target.get().strip()
         if not os.path.isdir(t):
             self.message('There is no collection to copy yet: the target folder (Collection tab) is not there.', 'Export')
-            return
+            return None
         systems = self.selected_systems()
         if not systems:
             self.message('Tick at least one system (Collection tab).', 'Export')
-            return
+            return None
         try:
             a = self.export_args(plan)
         except ValueError as e:
             if str(e):
                 self.message(str(e), 'Export')
-            return
+            return None
         a = [{'--export-to': '--destination', '--no-device-art': '--no-art', '--device-leave-out': '--leave-out', '--device-top': '--top'}.get(x, x) for x in a]
         if not self.step_art.get() and '--no-art' not in a:
             a.append('--no-art')
         if len(systems) < len(SYSTEM_LIST) and not self.dev_choice['Systems']:   # (the device's own systems, whatever is ticked for runs)
             a += ['--only', ','.join(x for s in systems for x in EXPORT_NAMES.get(s, [s]))]
-        self.start(['export', '--source', t] + a + (['--plan'] if plan else []), 'Plan export' if plan else 'Export', self.dest_env)
+        return ['export', '--source', t] + a
 
     def on_open_export(self):
         t = self.export_to.get().strip()

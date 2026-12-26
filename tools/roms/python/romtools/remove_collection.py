@@ -19,7 +19,7 @@ FOLDERS = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Colo
            'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket',
            'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD',
            'ARCADE': 'Arcade'}
-OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv',
+OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv', '_export always.csv',
              '_hacks.csv']
 
 
@@ -97,7 +97,7 @@ def run(a):
                         add(os.path.join(r, x))
             add(os.path.join(d, f))
             add(os.path.join(d, 'Cover Art', os.path.splitext(f)[0] + '.png'))
-        for f in OUR_FILES + [f for f in os.listdir(d) if re.match(r'_export picks \(.+\)\.csv$', f, re.I)]:   # each device's picks too
+        for f in OUR_FILES + [f for f in os.listdir(d) if re.match(r'_export (picks|always) \(.+\)\.csv$', f, re.I)]:   # each device's picks too
             add(os.path.join(d, f))
         add(os.path.join(d, 'Cover Art', '_cover art report.csv'))
         for sub in ('FBNeo', 'MAME 2003-Plus'):

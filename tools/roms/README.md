@@ -345,6 +345,7 @@ your region order decides.
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
 | `-NoArt` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
+| `-GamesList` | Copies nothing: lists what is [on the device](#what-is-on-a-device), not copied yet, left out and why, and only there. |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
 | `-Plan` | Show what would be copied, the space it needs and the space free. Copy nothing. |
 
@@ -391,6 +392,24 @@ can fill a small card, a phone and a PC, each with its own choice. [Picked
 games](#picking-the-games-for-a-device) count first; the rules choose among those. Games already on the
 device stay there. On the command line: `-DeviceOnly`, `-LeaveOut`, `-Top` (Python: `--device-only`,
 `--leave-out`, `--top`); in a full run `-DeviceOnly`, `-DeviceLeaveOut`, `-DeviceTop`.
+
+#### What is on a device
+
+**On this device...** on the Devices tab looks at the card, folder or server and lists every game of your collection
+for that device, with a word on each:
+
+- **On the device**, or **Not copied yet**: the next export copies it.
+- **Left out**, with the reason: a rule of the device, not among its best-rated, a hack, or unticked by you.
+- **Only on the device**: a game there that your collection doesn't have. Nothing on the device is ever deleted.
+
+Search, or filter by system, status and reason. **Tick a left-out game** and press Save: it becomes an exception of
+that device, and the next export copies it. Your collection's rules and your other devices don't change. Untick a game
+and exports skip it from then on; if it is on the device already, it stays there. Grey games can't be ticked (the
+device can't run them, or your collection doesn't have them).
+
+The exceptions are saved per system in its folder: `_export always (<device>).csv` for a saved device, else
+`_export always.csv`. In a terminal, `-GamesList` (Python: `--games-list`) makes the same list, in `device games.csv`
+among [your own files](#your-own-files). With a big collection the PowerShell version needs about a minute for it.
 
 #### Exporting over Wi-Fi
 
@@ -859,6 +878,7 @@ list to tick:
 
 | Opened with | Shows | A tick means |
 | --- | --- | --- |
+| **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game becomes an exception of that device. See [What is on a device](#what-is-on-a-device). |
 | **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](#picking-the-games-for-a-device). |
 | **Choose games to add...** (Add games tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
 | **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |

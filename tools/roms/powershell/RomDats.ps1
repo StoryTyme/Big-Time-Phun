@@ -440,8 +440,8 @@ function Format-Title ([string]$Title) {
 # ------------------------------------------------------------------ regions
 # Which release of a game to prefer. "USA" covers World and Canada releases,
 # "Europe" (or "PAL") every PAL country; any other No-Intro region means itself.
-$PalCountries = 'Europe|Australia|Germany|France|Spain|Italy|UK|United Kingdom|Sweden|Netherlands|Scandinavia|Denmark|Finland|Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand|Russia'
-$KnownRegions = @(@('USA', 'World', 'Canada', 'Japan', 'Asia', 'Korea', 'China', 'Taiwan', 'Hong Kong', 'Brazil', 'Mexico', 'Latin America', 'Argentina', 'India', 'South Africa', 'Israel', 'Turkey') + ($PalCountries -split '\|')) | Select-Object -Unique
+$PalCountries = 'Europe|Australia|Germany|France|Spain|Italy|UK|United Kingdom|Sweden|Netherlands|Scandinavia|Denmark|Finland|Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand'   # (not Russia: releases there are its own, in Russian)
+$KnownRegions = @(@('USA', 'World', 'Canada', 'Japan', 'Asia', 'Korea', 'China', 'Taiwan', 'Hong Kong', 'Brazil', 'Mexico', 'Latin America', 'Argentina', 'India', 'South Africa', 'Israel', 'Turkey', 'Russia') + ($PalCountries -split '\|')) | Select-Object -Unique
 $DefaultRegionOrder = @('USA', 'Japan', 'Europe')
 $RegionOrder = $DefaultRegionOrder
 
@@ -1279,11 +1279,39 @@ function Get-PicksFile ([string]$Device) {
     if (-not $Device) { return $ExportPicksFile }
     return "_export picks ($(($Device -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.'))).csv"
 }
-# Deletes a device's picks files in every system folder of a collection (when the device is deleted)
+# "<system folder>\_export always.csv": a device's exceptions, the games its own rules (kinds left out, top games, no hacks)
+# never leave out. One row per game, by its path as in the picks. A saved device has its own, as with the picks.
+$ExportAlwaysFile = '_export always.csv'
+function Get-AlwaysFile ([string]$Device) { return ((Get-PicksFile $Device) -replace '^_export picks', '_export always') }
+# Where the picks of one of the export's systems are: Folder (the system's) and Prefix (the start of its games' paths there).
+# An arcade set's are in the Arcade folder, with the set's own folder in front.
+function Get-DeviceFolder ([string]$Target, [string]$Source) {
+    $p = @($Source -split '[\\/]')
+    @{ Folder = (Join-Path $Target $p[0]); Name = $p[0]; Prefix = -join @($p | Select-Object -Skip 1 | ForEach-Object { "$_/" }) }
+}
+# The games a device always gets (its own list, else the shared one): lower-case path -> the path as written
+function Read-ExportAlways ([string]$Folder, [string]$Device) {
+    $path = Join-Path $Folder (Get-AlwaysFile $Device); $all = @{}
+    if ($Device -and -not (Test-Path -LiteralPath $path)) { $path = Join-Path $Folder $ExportAlwaysFile }
+    if (Test-Path -LiteralPath $path) { foreach ($r in (Import-AnyCsv $path).Rows) { $f = ([string]$r.File).Replace('\', '/').Trim(); if ($f) { $all[$f.ToLowerInvariant()] = $f } } }
+    return $all
+}
+# Writes that list; without games it is removed (a device's stays, empty, while there is a shared one it would fall back to)
+function Save-ExportAlways ([string]$Folder, [string[]]$Files, [string]$Device) {
+    $path = Join-Path $Folder (Get-AlwaysFile $Device)
+    if (-not $Files.Count -and -not ($Device -and (Test-Path -LiteralPath (Join-Path $Folder $ExportAlwaysFile)))) {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        return
+    }
+    $lines = @('"File"') + @($Files | Sort-Object | ForEach-Object { '"' + $_.Replace('"', '""') + '"' })
+    [IO.File]::WriteAllText("$path.part", ($lines -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding $true))
+    Move-Item -LiteralPath "$path.part" -Destination $path -Force
+}
+# Deletes a device's picks and exceptions in every system folder of a collection (when the device is deleted)
 function Remove-DevicePicks ([string]$Target, [string]$Device) {
     if (-not $Device -or -not $Target -or -not (Test-Path -LiteralPath $Target)) { return 0 }
-    $name = Get-PicksFile $Device; $n = 0
-    foreach ($f in @(Get-ChildItem -LiteralPath $Target -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $name })) {
+    $names = @((Get-PicksFile $Device), (Get-AlwaysFile $Device)); $n = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $Target -Recurse -File -Filter '_export *.csv' -ErrorAction SilentlyContinue | Where-Object { $names -contains $_.Name })) {
         Remove-Item -LiteralPath $f.FullName -Force; $n++
     }
     return $n
@@ -1312,7 +1340,10 @@ $DevicesFile = Get-UserFile 'devices.json'
 $DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Systems', 'LeaveOut', 'Top'
 function Read-Devices {
     if (-not (Test-Path -LiteralPath $DevicesFile)) { return @() }
-    try { return @((Get-Content -LiteralPath $DevicesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Devices | Where-Object { $_.Name }) } catch { return @() }
+    try { $all = @((Get-Content -LiteralPath $DevicesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Devices | Where-Object { $_.Name }) } catch { return @() }
+    # (up to 1.17 an empty list was written as {}, which then counted as one system without a name)
+    foreach ($d in $all) { foreach ($k in 'Systems', 'LeaveOut') { if ($d.$k -is [Management.Automation.PSCustomObject]) { $d.$k = @() } } }
+    return $all
 }
 function Write-Devices ($Devices) {
     $json = ConvertTo-Json -Depth 4 -InputObject ([ordered]@{ Devices = @($Devices) })
@@ -1326,7 +1357,11 @@ function Get-Device ([string]$Name) {
 # Adds or replaces a saved device (by name, case ignored); returns it
 function Save-Device ($Dev) {
     $d = [ordered]@{}
-    foreach ($k in $DeviceKeys) { $v = $Dev.$k; $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($k -in 'Systems', 'LeaveOut') { [string[]]@($v | Where-Object { $_ }) } elseif ($k -eq 'Top') { [int]$v } elseif ($null -eq $v) { '' } else { [string]$v } }
+    foreach ($k in $DeviceKeys) {
+        $v = $Dev.$k
+        if ($k -in 'Systems', 'LeaveOut') { $d[$k] = [string[]]@($v | Where-Object { $_ }); continue }   # (an empty list out of an if is nothing at all)
+        $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($k -eq 'Top') { [int]$v } elseif ($null -eq $v) { '' } else { [string]$v }
+    }
     Write-Devices (@(Read-Devices | Where-Object { $_.Name -ne $d.Name }) + [pscustomobject]$d)
     return [pscustomobject]$d
 }
@@ -1374,6 +1409,25 @@ function Get-RelOut ([string]$Out, [string]$OutDir) {
     $parts = $Out -split '[\\/]'
     if ($parts.Count -gt 1 -and $parts[-2] -eq 'Hacks') { return "Hacks\$($parts[-1])" }
     return $parts[-1]
+}
+
+# Games that are in a system folder twice, under two names (up to 1.17 adding a source folder could add one again): @{ Old = the
+# report row of the copy to delete; Now = its row from now on }. The shortest name stays. $Gone: those left out already.
+function Get-SameTwice ([string]$OutDir, $Gone) {
+    $same = @{}; $have = @{}; foreach ($g in $Gone) { $have[$g.Old.Output] = $true }
+    foreach ($r in (Import-Csv -LiteralPath (Join-Path $OutDir '_cleanup report.csv'))) {
+        if ($r.Action -ne 'kept' -or -not $r.NoIntro -or -not $r.Output -or -not [IO.File]::Exists((Join-Path $OutDir (Get-RelOut $r.Output $OutDir)))) { continue }
+        if (-not $same.ContainsKey($r.NoIntro)) { $same[$r.NoIntro] = @() }; $same[$r.NoIntro] += $r
+    }
+    foreach ($k in @($same.Keys | Sort-Object)) {
+        if ($same[$k].Count -lt 2) { continue }
+        $rows = @($same[$k] | Sort-Object { (Split-Path $_.Output -Leaf).Length }, { (Split-Path $_.Output -Leaf).ToLower() }); $stays = Split-Path $rows[0].Output -Leaf
+        foreach ($r in @($rows | Select-Object -Skip 1)) {
+            if ((Split-Path $r.Output -Leaf) -eq $stays -or $have.ContainsKey($r.Output)) { continue }
+            $now = $r.PSObject.Copy(); $now.Action = 'dropped'; $now.Reason = "identical copy of $stays"; $now.Output = ''
+            @{ Old = $r; Now = $now }
+        }
+    }
 }
 
 # Games in a system folder that this run's rules leave out: Gone = @{ Old = old report row; Now = this run's row for its

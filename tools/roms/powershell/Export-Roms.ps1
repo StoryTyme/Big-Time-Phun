@@ -209,6 +209,13 @@
     picked in the window with Pick games...) leaves some out. Without it, a
     system with picks exports only the games ticked there.
 
+.PARAMETER GamesList
+    Copies nothing: lists every game with whether it is on the device, not
+    copied yet or left out, and why, and the games that are only on the device.
+    In the window (On this device...) you can tick left-out games there: they
+    become exceptions of that device, kept in "_export always (NAME).csv" in
+    each system folder.
+
 .PARAMETER NoArt
     Do not copy cover art (Onion, RetroArch, Generic).
 
@@ -248,7 +255,7 @@ param(
     [string]$Source,
     [string[]]$Only = @(),
     [string[]]$DeviceOnly, [string[]]$LeaveOut, [int]$Top = 0,
-    [switch]$NoHacks, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
+    [switch]$NoHacks, [switch]$GamesList, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
     # Generic: use this saved profile / don't ask, save what it finds under this name / don't ask, go with the best guess
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt,
     [switch]$DetectOnly   # the window: prints the plan as JSON
@@ -1162,9 +1169,94 @@ function Get-FreeBytes ([string]$Path) {
 }
 
 # ------------------------------------------------------------------ what to copy
+# -GamesList: a file with every game of the collection for this device, and those only on it
+$GamesListFile = Get-UserFile 'device games.csv'
+$GameFile = $RomExt + '|\.(zip|7z|chd|cue|gdi|cdi|iso|cso|pbp|m3u|3ds|cci|cia|dsi)$'
+# A file or folder name in lower case, without its disc number's part
+function Get-NoDisc ([string]$Name) { $n = $Name.ToLowerInvariant(); if ($n.Contains('(disc ')) { $n -replace '\s*\(disc \d.*$', '' } else { $n } }
+# Every file in one of the device's folders: its path in it (with /) and size
+function Get-FilesThere ([string]$Target) {
+    if ($Srv) {
+        $t = $Target.Replace('\', '/').Trim('/') + '/'
+        foreach ($p in @($Srv.Have.Keys)) { if ($p.StartsWith($t, [StringComparison]::OrdinalIgnoreCase)) { [pscustomobject]@{ Rel = $p.Substring($t.Length); Size = [Math]::Max(0L, [long]$Srv.Have[$p]) } } }
+        return
+    }
+    $dir = Join-Path $Destination $Target
+    if (Test-Path -LiteralPath $dir) { $n = (Get-Item -LiteralPath $dir).FullName.TrimEnd('\').Length + 1; Get-ChildItem -LiteralPath $dir -Recurse -File -Force | ForEach-Object { [pscustomobject]@{ Rel = $_.FullName.Substring($n).Replace('\', '/'); Size = $_.Length } } }
+}
+# The games there that aren't ours ($Ours: the names our games have there)
+function Get-OnlyThere ([string]$Target, $Ours, [bool]$Discs) {
+    foreach ($f in @(Get-FilesThere $Target | Sort-Object Rel)) {
+        if (-not $f.Rel.Contains('/') -and $Ours.Contains((Get-NoDisc ([IO.Path]::GetFileNameWithoutExtension($f.Rel))))) { continue }   # (most of them)
+        if ($f.Rel -notmatch $GameFile) { continue }
+        $parts = @($f.Rel -split '/'); $dirs = @($parts | Select-Object -First ($parts.Count - 1))
+        if (@($dirs | Where-Object { $_.StartsWith('.') -or $NotSystems -contains $_ }).Count) { continue }
+        if ($Discs -and $dirs.Count -and $f.Rel -like '*.bin') { continue }   # (a disc's tracks: its .cue stands for it)
+        if (@($dirs + [IO.Path]::GetFileNameWithoutExtension($parts[-1]) | Where-Object { $Ours.Contains((Get-NoDisc $_)) }).Count) { continue }
+        $f
+    }
+}
+# $Everything: system -> Dir, Files; $Info: a file's full name -> Hack, Picked, Rule, Always, Cant
+function Write-GamesList ($Everything, $Info) {
+    $rows = New-Object System.Collections.Generic.List[object]; $byFile = @{}; $seenDirs = @{}; $sameDir = @{}
+    foreach ($j in $jobs) { if ($j.Kind -notin 'art', 'extra') { $byFile[$j.From] = $j } }
+    Write-Host ''
+    foreach ($s in $AllLayout) {   # (also the systems not asked for, where several share a folder there)
+        $t = Get-Target $s
+        if ($t) { if (-not $sameDir.ContainsKey($t)) { $sameDir[$t] = @() }; $sameDir[$t] += $s }
+    }
+    $statuses = 'On the device', 'Not copied yet', 'Left out', 'Only on the device'
+    foreach ($s in @($Layout | Where-Object { $Everything.ContainsKey($_.Name) })) {
+        $at = Get-DeviceFolder $Source $s.Source; $dir = $Everything[$s.Name].Dir; $regions = @{}; $count = @{}; foreach ($k in $statuses) { $count[$k] = 0 }
+        $report = Join-Path $at.Folder '_cleanup report.csv'; $system = $s.Source.Replace('\', '/')
+        if (Test-Path -LiteralPath $report) { foreach ($x in (Import-Csv -LiteralPath $report -Encoding UTF8)) { if ($x.Output) { $regions[@($x.Output -split '[\\/]')[-1]] = $x.Region } } }
+        $ours = New-Object 'System.Collections.Generic.HashSet[string]'
+        foreach ($f in $Everything[$s.Name].Files) {
+            $i = $Info[$f.FullName]; $j = $byFile[$f.FullName]
+            $base = $f.BaseName; [void]$ours.Add((Get-NoDisc $base))
+            if ($j) { $to = [IO.Path]::GetFileNameWithoutExtension($j.To); if ($to -ne $base) { [void]$ours.Add((Get-NoDisc $to)) } }
+            $rule = ''; if ($i.Rule) { $rule = $i.Rule -replace '\s*\(--?[\w-]+\)', ''; $short = @($rule -split ' \(|;| #')[0].Trim() }
+            $goes = $i.Picked -and (-not $rule -or $i.Always) -and -not $i.Cant -and $j
+            if ($i.Cant -or -not $j) { $why = $(if ($i.Cant) { $i.Cant } else { 'It could not be read' }); $reason = "Can't run there" }
+            elseif (-not $i.Picked) { $why = 'Unticked by you'; $reason = $why }
+            elseif ($rule) { $why = $(if ($i.Always) { 'Your exception: ' } else { 'Left out: ' }) + $rule; $reason = $short.Substring(0, 1).ToUpper() + $short.Substring(1) }
+            else { $why = ''; $reason = '' }
+            $on = $j -and $(if ($j.Kind -ne 'copy') { Test-Done $j } elseif ($Srv) { Test-There $j.To } else { [IO.File]::Exists($j.To) })   # (also one of another size)
+            $status = if ($on) { $statuses[0] } elseif ($goes) { $statuses[1] } else { $statuses[2] }; $count[$status]++
+            $rows.Add([pscustomobject]@{ System = $system; Game = $base; Region = [string]$regions[$f.Name]
+                Type = $(if ($s.Arcade) { 'Arcade' } elseif ($i.Hack) { 'Hack' } elseif ($s.Name -eq '32X') { '32X' } elseif ($s.Name -eq 'SGX') { 'SuperGrafx' } else { 'Game' }); Size = $f.Length
+                Status = $status; Why = $why; Reason = $reason; Rule = $rule; Ticked = $(if ($goes) { 'X' } else { '' }); Locked = $(if ($i.Cant -or -not $j) { 'X' } else { '' })
+                Folder = $at.Name; File = $at.Prefix + $f.FullName.Substring($dir.Length + 1).Replace('\', '/') })
+        }
+        $dirs = @(Get-Target $s) + @(if ($ByType[$Device] -and $ByType[$Device][$s.Name]) { $ByType[$Device][$s.Name].Values })
+        foreach ($t in @($dirs | Sort-Object -Unique)) {
+            if ($seenDirs.ContainsKey($t)) { continue }
+            $seenDirs[$t] = $true; $discs = [bool]$s.Disc; $names = New-Object 'System.Collections.Generic.HashSet[string]' $ours
+            foreach ($other in @($sameDir[$t] | Where-Object { $_ })) {
+                if ($other.Disc) { $discs = $true }
+                $d = Join-Path $Source $other.Source
+                if ($other.Name -ne $s.Name -and (Test-Path -LiteralPath $d)) { foreach ($x in @(Get-ChildItem -LiteralPath $d -Recurse -File)) { [void]$names.Add((Get-NoDisc $x.BaseName)) } }
+            }
+            foreach ($f in @(Get-OnlyThere $t $names $discs)) {
+                $count['Only on the device']++
+                $rows.Add([pscustomobject]@{ System = $system; Game = [IO.Path]::GetFileNameWithoutExtension(@($f.Rel -split '/')[-1]); Region = ''; Type = 'Game'; Size = $f.Size
+                    Status = 'Only on the device'; Why = 'Not in your collection'; Reason = 'Not in your collection'; Rule = ''; Ticked = ''; Locked = 'X'; Folder = $at.Name; File = $t.Replace('\', '/') + '/' + $f.Rel })
+            }
+        }
+        Write-Host ("  {0,-8} {1}" -f $s.Name, (@($statuses | ForEach-Object { "$($count[$_]) $($_.Substring(0, 1).ToLower() + $_.Substring(1))" }) -join ', '))
+    }
+    if ($rows.Count) { $rows | Export-Csv -LiteralPath "$GamesListFile.part" -NoTypeInformation -Encoding UTF8 }
+    else { [IO.File]::WriteAllText("$GamesListFile.part", '"System","Game","Region","Type","Size","Status","Why","Reason","Rule","Ticked","Locked","Folder","File"' + "`r`n", (New-Object Text.UTF8Encoding $true)) }
+    Move-Item -LiteralPath "$GamesListFile.part" -Destination $GamesListFile -Force
+    Write-Host "  List: $GamesListFile"
+    Write-Host '  -GamesList: nothing copied.'
+}
+
 # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
 $jobs = New-Object System.Collections.Generic.List[object]
 $chosen = @{}
+$everything = @{}; $info = @{}   # -GamesList: every file of each system, and what is known of it
+$always = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)   # the files this device always gets
 $Muos = if ($Device -eq 'MustardOS') { Read-MuosCard } else { $null }
 $GamesCard = if ($CardBiosNeed.ContainsKey($Device)) { Read-GamesCard } else { $null }
 $Split = New-Object System.Collections.Generic.HashSet[string]   # the ROM types that went to a folder of their own
@@ -1190,17 +1282,29 @@ foreach ($sys in $Layout) {
     $patched = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
     $hackList = Join-Path $srcDir '_hacks.csv'
     $ownDirs = New-Object System.Collections.Generic.List[string]   # (and MSU-1 hacks' own folders)
-    if ($NoHacks -and (Test-Path -LiteralPath $hackList)) {
+    if (($NoHacks -or $GamesList) -and (Test-Path -LiteralPath $hackList)) {
         foreach ($h in @(Import-Csv -LiteralPath $hackList)) {
             if (-not $h.File) { continue }
             if ($h.File.Contains('/')) { $ownDirs.Add((Join-Path $srcDir ($h.File.Split('/')[0])) + '\') } else { [void]$patched.Add((Join-Path $srcDir $h.File)) }
         }
     }
     $files = @(Get-ChildItem -LiteralPath $srcDir -Recurse -File | Where-Object {
-        $fn = $_.FullName
-        $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' -and
-        -not ($NoHacks -and ($_.FullName -like "$srcDir\Hacks\*" -or $patched.Contains($_.FullName) -or @($ownDirs | Where-Object { $fn.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count)) })
+        $_.FullName -notlike "$srcDir\Cover Art\*" -and $_.FullName -notlike "$srcDir\samples\*" -and $_.Name -notlike '_*' })
     if ($sys.Filter) { $files = @($files | Where-Object -FilterScript $sys.Filter) }
+    $at = Get-DeviceFolder $Source $sys.Source; $keep = Read-ExportAlways $at.Folder $DeviceProfile
+    if ($keep.Count) { foreach ($f in $files) { if ($keep.ContainsKey(($at.Prefix + $f.FullName.Substring($srcDir.Length + 1).Replace('\', '/')).ToLowerInvariant())) { [void]$always.Add($f.FullName) } } }
+    if ($NoHacks -or $GamesList) {
+        $hacks = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase); $hackDirs = @("$srcDir\Hacks\") + $ownDirs.ToArray()
+        foreach ($f in $files) {
+            if ($patched.Contains($f.FullName)) { [void]$hacks.Add($f.FullName); continue }
+            foreach ($d in $hackDirs) { if ($f.FullName.StartsWith($d, [StringComparison]::OrdinalIgnoreCase)) { [void]$hacks.Add($f.FullName); break } }
+        }
+    }
+    if ($GamesList) {
+        foreach ($f in $files) { $h = $hacks.Contains($f.FullName); $info[$f.FullName] = @{ Hack = $h; Picked = $true; Rule = $(if ($NoHacks -and $h) { 'hack' } else { '' }); Always = $always.Contains($f.FullName); Cant = '' } }
+        $everything[$sys.Name] = @{ Dir = $srcDir; Files = $files }
+    }
+    if ($NoHacks) { $files = @($files | Where-Object { -not $hacks.Contains($_.FullName) -or $always.Contains($_.FullName) }) }
     $takes = if ($sys.Takes) { $sys.Takes[$Device] } else { $null }
     if ($takes) {
         $ok = New-Object System.Collections.Generic.List[object]; $cant = New-Object System.Collections.Generic.List[object]
@@ -1209,32 +1313,46 @@ foreach ($sys in $Layout) {
             if ($takes -contains $ext -or $ext -eq '.zip') { $ok.Add($f) } else { $cant.Add($f) }
         }
         $files = $ok.ToArray()
-        if ($cant.Count) {
+        if ($GamesList) { foreach ($f in $cant) { $info[$f.FullName].Cant = "Its emulator there can't load it (only $((@($takes) | Sort-Object) -join ', '))" } }
+        elseif ($cant.Count) {
             $names = @($cant.ToArray() | ForEach-Object { $_.BaseName })
             $more = if ($names.Count -gt 10) { " and $($names.Count - 10) more" } else { '' }
             Write-Warning "$($sys.Name): $($cant.Count) games left out for $Device, as its emulator for them loads only $((@($takes) | Sort-Object) -join ', '): $(@($names | Select-Object -First 10) -join ', ')$more"
         }
     }
     if ($Device -eq 'Pocket' -and $sys.Disc) {
-        $cant = @($files | Where-Object { $_.Extension -ne '.zip' } | ForEach-Object { $_.BaseName })
+        if ($GamesList) { foreach ($f in $files) { if ($f.Extension -ne '.zip') { $info[$f.FullName].Cant = 'Its cores load only .cue and .bin, not .chd' } } }
+        $cant = @(if (-not $GamesList) { $files | Where-Object { $_.Extension -ne '.zip' } | ForEach-Object { $_.BaseName } })
         $files = @($files | Where-Object { $_.Extension -eq '.zip' })
         if ($cant.Count) {
             $more = if ($cant.Count -gt 10) { " and $($cant.Count - 10) more" } else { '' }
             Write-Warning "$($sys.Name): $($cant.Count) games left out for Pocket, as its cores load only .cue and .bin (not .chd): $(@($cant | Select-Object -First 10) -join ', ')$more"
         }
     }
-    $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir $DeviceProfile }
+    $picks = if ($AllGames) { $null } else { Read-ExportPicks $at.Folder $DeviceProfile }
     if ($null -ne $picks) {
         $before = $files.Count
-        $files = @($files | Where-Object { Test-ExportPicked $picks $_.FullName.Substring($srcDir.Length + 1) })
+        $files = @($files | Where-Object { Test-ExportPicked $picks ($at.Prefix + $_.FullName.Substring($srcDir.Length + 1)) })
+        if ($GamesList) { foreach ($f in $everything[$sys.Name].Files) { $info[$f.FullName].Picked = Test-ExportPicked $picks ($at.Prefix + $f.FullName.Substring($srcDir.Length + 1)) } }
         $used = Get-PicksFile $DeviceProfile
-        if (-not (Test-Path -LiteralPath (Join-Path $srcDir $used))) { $used = $ExportPicksFile }
+        if (-not (Test-Path -LiteralPath (Join-Path $at.Folder $used))) { $used = $ExportPicksFile }
         Write-Host "  $($sys.Name): $($files.Count) of $before games picked ($used; -AllGames ignores it)"
     }
     $chosen[$sys.Name] = @{ Dir = $srcDir; Files = $files }
 }
 $Layout = @($Layout)
-Select-DeviceGames $Source $chosen @($Layout | Where-Object { $chosen.ContainsKey($_.Name) } | ForEach-Object { $_.Name }) $Kinds $Top
+$chosenNames = @($Layout | Where-Object { $chosen.ContainsKey($_.Name) } | ForEach-Object { $_.Name })
+if ($GamesList) {   # (the ones unticked don't count for the best N; their rules are worked out apart)
+    $rest = @{}; $reasons = @{}
+    foreach ($n in $chosenNames) {
+        $took = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase); foreach ($f in $chosen[$n].Files) { [void]$took.Add($f.FullName) }
+        $rest[$n] = @{ Dir = $chosen[$n].Dir; Files = @($everything[$n].Files | Where-Object { -not $took.Contains($_.FullName) }) }
+    }
+    Select-DeviceGames $Source $rest $chosenNames $Kinds 0 $always $reasons -Quiet
+    Select-DeviceGames $Source $chosen $chosenNames $Kinds $Top $always $reasons
+    foreach ($f in $reasons.Keys) { if (-not $info[$f].Rule) { $info[$f].Rule = $reasons[$f] } }
+    $chosen = @{}; foreach ($n in $everything.Keys) { $chosen[$n] = @{ Dir = $everything[$n].Dir; Files = $everything[$n].Files } }
+} else { Select-DeviceGames $Source $chosen $chosenNames $Kinds $Top $always }
 foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
     $srcDir = $chosen[$sys.Name].Dir; $files = @($chosen[$sys.Name].Files); $mainDir = Join-Path $Destination (Get-Target $sys)
     $types = if ($GamesCard) { $ByType[$Device][$sys.Name] } else { $null }
@@ -1249,7 +1367,7 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
         $rel = $f.FullName.Substring($srcDir.Length + 1)
         if ($sys.Disc -and $f.Extension -eq '.zip') {
             $out = Split-Path (Join-Path $outDir $rel) -Parent
-            try { $to, $mode = $(if ($Device -eq 'Pocket') { Get-PocketDiscPlan $f.FullName $out } else { Get-DiscPlan $f.FullName $out }) } catch { Write-Warning "$($f.FullName): $($_.Exception.Message)"; continue }
+            try { $to, $mode = $(if ($Device -eq 'Pocket') { Get-PocketDiscPlan $f.FullName $out } else { Get-DiscPlan $f.FullName $out }) } catch { $m = $_.Exception.Message; if ($GamesList) { $info[$f.FullName].Cant = $m.Substring(0, 1).ToUpper() + $m.Substring(1) } else { Write-Warning "$($f.FullName): $m" }; continue }
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'disc'; From = $f.FullName; To = $to; Out = $out; Mode = $mode; Size = $f.Length * 3 })
         }
         elseif (-not $sys.Arcade -and $f.Extension -eq '.zip' -and ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip))) {
@@ -1311,6 +1429,7 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
 if ($Srv) {
     Write-Host "  Looking at what is on $Shown..."
     Read-ExportServer $Srv (@($jobs | ForEach-Object { (Get-ServerRel $Srv (Split-Path $_.To -Parent)) }) + @($GameLists.Keys | ForEach-Object { Get-ServerRel $Srv $_ }) + @(if ($Device -eq 'RetroArch') { 'playlists' }) +
+        @(foreach ($sys in $Layout) { if ($everything.ContainsKey($sys.Name)) { (Get-Target $sys).Replace('\', '/'); if ($ByType[$Device] -and $ByType[$Device][$sys.Name]) { $ByType[$Device][$sys.Name].Values | ForEach-Object { $_.Replace('\', '/') } } } }) +
         @(if ($Device -eq 'Pocket') { foreach ($sys in $Layout) { if ($sys.Pocket -and $PocketBios.ContainsKey($sys.Pocket)) { $PocketBios[$sys.Pocket].In | ForEach-Object { $_.Replace('\', '/') } } } }))
 }
 # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
@@ -1332,6 +1451,7 @@ function Test-Done ($j) {
         default { return ((Test-There $j.To) -and (Get-SizeThere $j.To) -eq (Get-Item -LiteralPath $j.From).Length) }
     }
 }
+if ($GamesList) { Write-GamesList $everything $info; return }
 $todo = @($jobs | Where-Object { -not (Test-Done $_) })
 $need = ($todo | Measure-Object Size -Sum).Sum; if (-not $need) { $need = 0 }
 $free = if ($Srv) { Get-ServerFree $Srv } else { Get-FreeBytes $Destination }
@@ -1345,6 +1465,7 @@ foreach ($g in ($jobs | Group-Object System)) {
     Write-Host ("  {0,-8} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), $(Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0] | ForEach-Object { if ($Srv) { $_.Replace('\', '/') } else { Join-Path $Destination $_ } }), $new.Count)
 }
 Write-Host $(if ($null -ne $free) { "  Needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB) } else { "  Needs about {0:N1} GB; the server doesn't say how much is free" -f ($need / 1GB) })
+if ($Kinds.Count -or $Top) { Write-Host '  What this device does not get, and why: On this device... in the window (-GamesList)' }
 if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Count -and -not $chdman) {
     Write-Host '  Disc games: chdman.exe not found, so they are unpacked as a folder per game. For .chd, put chdman.exe in tools\roms\bin.' -ForegroundColor Yellow
 }

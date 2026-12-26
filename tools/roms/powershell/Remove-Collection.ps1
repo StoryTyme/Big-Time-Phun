@@ -79,7 +79,7 @@ if (-not (Test-Path -LiteralPath $Target)) { Write-Host "Nothing to wipe: $Targe
 
 function Join-Rel ([string]$A, [string]$B) { if ($A) { Join-Path $A $B } else { $B } }
 
-$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv',
+$ourFiles = '_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv', '_export always.csv',
     '_hacks.csv'
 $delete = New-Object System.Collections.Generic.List[string]
 $systems = @()
@@ -131,7 +131,7 @@ foreach ($dir in @(Get-ChildItem -LiteralPath $Target -Directory)) {
         }
     }
     $artReports = @('Cover Art', 'FBNeo\Cover Art', 'MAME 2003-Plus\Cover Art') | ForEach-Object { Join-Path $dir.FullName "$_\_cover art report.csv" }
-    $devicePicks = @(Get-ChildItem -LiteralPath $dir.FullName -Filter '_export picks (*).csv' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })   # each device's picks
+    $devicePicks = @(Get-ChildItem -LiteralPath $dir.FullName -Filter '_export *.csv' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^_export (picks|always) \(.+\)\.csv$' } | ForEach-Object { $_.FullName })   # each device's picks
     foreach ($f in @($ourFiles | ForEach-Object { Join-Path $dir.FullName $_ }) + $artReports + $devicePicks) {
         if ((Test-Path -LiteralPath $f) -and $games.Add($f)) { $delete.Add($f) }
     }

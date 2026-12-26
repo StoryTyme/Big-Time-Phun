@@ -804,6 +804,18 @@ def is_homebrew(c):
     return bool((c['Match'] and re.search(r'\((Aftermarket|WonderWitch)\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
 
 
+# where a game without a language in its No-Intro name is in English
+ENGLISH_REGIONS = re.compile(r'^(USA|World|Canada|Europe|United Kingdom|Australia|New Zealand|Ireland|Asia|Unknown)$', I)
+
+
+def in_english(c):
+    """By its No-Intro name; True when that doesn't tell."""
+    langs = re.search(r'\(((?:[A-Z][a-z](?:-[A-Z][a-z]+)?[,+])*[A-Z][a-z](?:-[A-Z][a-z]+)?)\)', c['Match']['Name']) if c['Match'] else None
+    if langs:
+        return 'En' in re.split(r'[,+-]', langs.group(1))
+    return not c['Match'] or not c['Regions'] or any(ENGLISH_REGIONS.match(r) for r in c['Regions'])
+
+
 def score(c):
     """Lower is better. Region first; then quality."""
     g = c['Good']
@@ -816,6 +828,8 @@ def score(c):
     if g['Trained']: s += 300
     if g['Patched']: s += 500
     if c['Rerelease']: s += 100
+    # none of your regions, or somewhere in Europe: the one in English, when there is one
+    if (c['Rank'] >= len(C.O.region_order) or C.O.region_order[int(c['Rank'])] == 'Europe') and not in_english(c): s += 200
     if not c['Match']: s += 50
     if g['Alt']: s += 20
     if not g['Verified'] and not c['Match']: s += 10
@@ -1335,6 +1349,7 @@ class Run:
 
         if self.mode == 'plan' and a.delete_left_out and os.path.exists(os.path.join(out_dir, '_cleanup report.csv')):
             gone, swaps = left_out_now(out_dir, report)
+            gone = with_twice(gone, out_dir)
             for old, new_row in gone:
                 say(f"  Would delete {rel_out(old['Output'], out_dir)} ({new_row['Reason']})"
                     + (f"; and add {leaf(swaps[id(old)]['Output'])} in its place" if id(old) in swaps else ''))
@@ -1405,13 +1420,35 @@ class Run:
         # --delete-left-out: games in the folder that the rules now leave out are deleted; a game replaced by a
         # better version of it gets that version
         gone, swaps = left_out_now(out_dir, report) if a.delete_left_out else ([], {})
+        if a.delete_left_out:
+            gone = with_twice(gone, out_dir)
         for old, new_row in gone:
             rel = rel_out(old['Output'], out_dir)
             for f in [os.path.join(out_dir, rel), os.path.join(out_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')]:
                 if os.path.isfile(f):
                     os.remove(f)
             say(f"  Deleted {rel} ({new_row['Reason']})")
-        new = [r for r in kept if ((r['Action'] != 'kept (hack)' and is_wanted(r)) or is_added(r) or is_acquired(r)) and not os.path.exists(r['Output'])]
+        # (the same game may be in the folder under another name, and another game under this one: this run saw other files, so
+        # it told the names apart differently)
+        have_names, file_game = set(), {}
+        for r in C.read_csv(folder_rows) if os.path.exists(folder_rows) else []:
+            if r.get('NoIntro') and r.get('Output') and r.get('Action', '') in ('kept', 'kept (version)') and os.path.exists(os.path.join(out_dir, rel_out(r['Output'], out_dir))):
+                have_names.add(r['NoIntro'].lower())
+                file_game[rel_out(r['Output'], out_dir).lower()] = parent_of(r['NoIntro'])
+        used = {r['Output'].lower() for r in kept}
+        for r in kept:
+            theirs, ours = file_game.get(rel_out(r['Output'], out_dir).lower()), parent_of(r['NoIntro'])
+            if r['Action'] != 'kept' or not theirs or not ours or theirs == ours or r['NoIntro'].lower() in have_names or not (is_wanted(r) or is_added(r) or is_acquired(r)):
+                continue
+            base, ext = os.path.splitext(r['Output'])
+            tags = [t for t in re.findall(r'\(([^)]+)\)', r['NoIntro'])[1:] if not re.match(r'^(([A-Z][a-z][,+-]?)+|Rev .*|V\d.*)$', t) and f'({t})' not in base]
+            for name in [f'{base} ({safe_name(t)}){ext}' for t in tags] + [f'{base} ({n}){ext}' for n in range(2, 100)]:
+                if name.lower() not in used and not os.path.exists(name):
+                    r['Output'] = name
+                    used.add(name.lower())
+                    break
+        new = [r for r in kept if ((r['Action'] != 'kept (hack)' and is_wanted(r)) or is_added(r) or is_acquired(r)) and not os.path.exists(r['Output'])
+               and not (r['Action'] == 'kept' and r['NoIntro'] and r['NoIntro'].lower() in have_names)]
         for s in swaps.values():
             if not os.path.exists(s['Output']) and not any(s is x for x in new):
                 new.append(s)
@@ -1474,6 +1511,12 @@ class Run:
                 warn(f'Not found in the sources yet: {n}. Put the ROM in {acq_folder}')
 
 
+def with_twice(gone, out_dir):
+    """The games left out now, and the second copies of those that stay."""
+    have = {old['Output'] for old, _ in gone}
+    return gone + [x for x in same_twice(out_dir) if x[0]['Output'] not in have]
+
+
 def rel_out(out, out_dir):
     """A report's Output path inside its system folder (reports may hold paths from before the folder moved)."""
     root = out_dir.rstrip('\\/') + os.sep
@@ -1481,6 +1524,20 @@ def rel_out(out, out_dir):
         return out[len(root):]
     parts = re.split(r'[\\/]', out)
     return os.path.join('Hacks', parts[-1]) if len(parts) > 1 and parts[-2] == 'Hacks' else parts[-1]
+
+
+def same_twice(out_dir):
+    """Games that are in a system folder twice, under two names (up to 1.17 adding a source folder could add one again):
+    [(report row of the copy to delete, its row from now on)]. The shortest name stays."""
+    same, gone = {}, []
+    for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')):
+        if r.get('Action') == 'kept' and r.get('NoIntro') and r.get('Output') and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir))):
+            same.setdefault(r['NoIntro'].lower(), []).append(r)
+    for rows in same.values():
+        rows.sort(key=lambda r: (len(leaf(r['Output'])), leaf(r['Output']).lower()))
+        gone += [(r, dict(r, Action='dropped', Reason='identical copy of ' + leaf(rows[0]['Output']), Output='')) for r in rows[1:]
+                 if leaf(r['Output']).lower() != leaf(rows[0]['Output']).lower()]
+    return gone
 
 
 def left_out_now(out_dir, report):

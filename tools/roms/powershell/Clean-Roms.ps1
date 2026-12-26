@@ -958,6 +958,12 @@ function Test-Homebrew ($c) {
     return (($c.Match -and $c.Match.Name -match '\((Aftermarket|WonderWitch)\)') -or ($HomebrewRoot -and $c.Source.StartsWith($HomebrewRoot + '\', [StringComparison]::OrdinalIgnoreCase)))
 }
 
+# Whether a game is in English, by its No-Intro name ($true when that doesn't tell)
+function Test-InEnglish ($c) {
+    if (-not $c.Match) { return $true }
+    if ($c.Match.Name -cmatch '\(((?:[A-Z][a-z](?:-[A-Z][a-z]+)?[,+])*[A-Z][a-z](?:-[A-Z][a-z]+)?)\)') { return (@($Matches[1] -split '[,+-]') -ccontains 'En') }
+    return (-not @($c.Regions).Count -or @($c.Regions | Where-Object { $_ -match '^(USA|World|Canada|Europe|United Kingdom|Australia|New Zealand|Ireland|Asia|Unknown)$' }).Count -gt 0)
+}
 function Get-Score ($c) {
     # Lower is better. Region first, as asked; then quality.
     $s = $c.Rank * 1000
@@ -969,6 +975,8 @@ function Get-Score ($c) {
     if ($c.Good.Trained) { $s += 300 }
     if ($c.Good.Patched) { $s += 500 }
     if ($c.Rerelease) { $s += 100 }
+    # none of your regions, or somewhere in Europe: the one in English, when there is one
+    if (($c.Rank -ge @($RegionOrder).Count -or @($RegionOrder)[[int][math]::Floor($c.Rank)] -eq 'Europe') -and -not (Test-InEnglish $c)) { $s += 200 }
     if (-not $c.Match) { $s += 50 }
     if ($c.Good.Alt) { $s += 20 }
     if (-not $c.Good.Verified -and -not $c.Match) { $s += 10 }
@@ -1250,7 +1258,7 @@ function Invoke-System ($System) {
         Write-Host "  Copied to $($System.Out)" -ForegroundColor Green
     }
     if ($Mode -eq 'Plan' -and $DeleteLeftOut -and (Test-Path -LiteralPath (Join-Path $System.Out '_cleanup report.csv'))) {
-        $lo = Get-LeftOutNow $System.Out $report
+        $lo = Get-LeftOutNow $System.Out $report; $lo.Gone = @($lo.Gone) + @(Get-SameTwice $System.Out $lo.Gone)
         foreach ($g in $lo.Gone) {
             $also = if ($lo.Swaps.ContainsKey($g.Old)) { "; and add $(Split-Path $lo.Swaps[$g.Old].Output -Leaf) in its place" } else { '' }
             Write-Host "  Would delete $(Get-RelOut $g.Old.Output $System.Out) ($($g.Now.Reason))$also"
@@ -1308,6 +1316,7 @@ function Invoke-System ($System) {
         # -DeleteLeftOut: games in the folder that the rules now leave out are deleted; a game replaced by a
         # better version of it gets that version
         $lo = if ($DeleteLeftOut) { Get-LeftOutNow $System.Out $report } else { @{ Gone = @(); Swaps = @{} } }
+        if ($DeleteLeftOut) { $lo.Gone = @($lo.Gone) + @(Get-SameTwice $System.Out $lo.Gone) }
         foreach ($g in $lo.Gone) {
             $rel = Get-RelOut $g.Old.Output $System.Out
             foreach ($f in @((Join-Path $System.Out $rel), (Join-Path $System.Out ('Cover Art\' + [IO.Path]::ChangeExtension($rel, '.png'))))) {
@@ -1315,7 +1324,30 @@ function Invoke-System ($System) {
             }
             Write-Host "  Deleted $rel ($($g.Now.Reason))" -ForegroundColor Yellow
         }
-        $new = @($kept | Where-Object { (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
+        # (the same game may be in the folder under another name, and another game under this one: this run saw other files, so
+        # it told the names apart differently)
+        $haveNames = @{}; $fileGame = @{}
+        if (Test-Path -LiteralPath $folderRows) {
+            foreach ($r in (Import-Csv -LiteralPath $folderRows)) {
+                if ($r.NoIntro -and $r.Output -and $r.Action -in 'kept', 'kept (version)' -and [IO.File]::Exists((Join-Path $System.Out (Get-RelOut $r.Output $System.Out)))) {
+                    $haveNames[$r.NoIntro] = $true
+                    if ($db.ByName.ContainsKey($r.NoIntro)) { $fileGame[(Get-RelOut $r.Output $System.Out)] = $db.ByName[$r.NoIntro].Parent }
+                }
+            }
+        }
+        $usedNames = @{}; foreach ($r in $kept) { $usedNames[$r.Output] = $true }
+        foreach ($r in $kept) {
+            if ($r.Action -ne 'kept' -or -not $r.NoIntro -or $haveNames.ContainsKey($r.NoIntro) -or -not $db.ByName.ContainsKey($r.NoIntro)) { continue }
+            $theirs = $fileGame[(Get-RelOut $r.Output $System.Out)]
+            if (-not $theirs -or $theirs -eq $db.ByName[$r.NoIntro].Parent -or -not ((& $isWanted $r) -or (& $isAdded $r) -or (& $isAcquired $r))) { continue }
+            $ext = [IO.Path]::GetExtension($r.Output); $base = $r.Output.Substring(0, $r.Output.Length - $ext.Length)
+            $tags = @([regex]::Matches($r.NoIntro, '\(([^)]+)\)') | Select-Object -Skip 1 | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotmatch '^(([A-Z][a-z][,+-]?)+|Rev .*|V\d.*)$' -and -not $base.Contains("($_)") })
+            foreach ($t in $tags + @(2..99)) {
+                $name = "$base ($(Get-SafeName "$t"))$ext"
+                if (-not $usedNames.ContainsKey($name) -and -not (Test-Path -LiteralPath $name)) { $r.Output = $name; $usedNames[$name] = $true; break }
+            }
+        }
+        $new = @($kept | Where-Object { -not ($_.Action -eq 'kept' -and $_.NoIntro -and $haveNames.ContainsKey($_.NoIntro)) -and (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
         foreach ($s in $lo.Swaps.Values) { if (-not (Test-Path -LiteralPath $s.Output) -and -not ($new -contains $s)) { $new += $s } }
         foreach ($r in $new) { Copy-Kept $r; Write-Host "  Added $($r.Output)" -ForegroundColor Green }
         $unknown = @($report | Where-Object { $fromLoose.Contains($_.Source) -and -not $_.NoIntro -and -not ($new -contains $_) })

@@ -1007,9 +1007,9 @@ def top_pick(system, items, names_of, drop):
 
 # ------------------------------------------------------------------ regions
 PAL_COUNTRIES = ('Europe|Australia|Germany|France|Spain|Italy|UK|United Kingdom|Sweden|Netherlands|Scandinavia|Denmark|Finland|'
-                 'Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand|Russia')
+                 'Norway|Portugal|Greece|Poland|Austria|Switzerland|Belgium|New Zealand')   # (not Russia: releases there are its own, in Russian)
 KNOWN_REGIONS = list(dict.fromkeys(['USA', 'World', 'Canada', 'Japan', 'Asia', 'Korea', 'China', 'Taiwan', 'Hong Kong', 'Brazil', 'Mexico',
-                                    'Latin America', 'Argentina', 'India', 'South Africa', 'Israel', 'Turkey'] + PAL_COUNTRIES.split('|')))
+                                    'Latin America', 'Argentina', 'India', 'South Africa', 'Israel', 'Turkey', 'Russia'] + PAL_COUNTRIES.split('|')))
 DEFAULT_REGION_ORDER = ['USA', 'Japan', 'Europe']
 _PAL_RE = re.compile(r'^(' + PAL_COUNTRIES + r')$', I)
 
