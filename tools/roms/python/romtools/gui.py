@@ -53,6 +53,13 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
                'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
                'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
+# a system's names in an export, where they are not its own (export_roms.LAYOUT)
+EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'ARCADE': ['FBNEO', 'MAME']}
+# the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
+DEVICE_KINDS = {'board': ('Board, card, casino', ''), 'puzzle': ('Puzzle games', ''), 'quiz': ('Quiz and trivia', ''), 'racing': ('Racing games', 'Kart and combat racers stay.'),
+                'educational': ('Learning games', ''), 'sports': ('Sports games', 'Arcade and character sports stay.'),
+                'hardware': ('Needs extra hardware', 'Light gun, Power Pad, R.O.B., microphone...'), 'multipacks': ('Multi-game carts', 'When you have each game, and bootleg N-in-1s.'),
+                'translations': ('Fan translations', ''), 'prototypes': ('Prototypes and betas', ''), 'unlicensed': ('Unlicensed games', ''), 'homebrew': ('Homebrew', '')}
 # shorter names for the Collection tab's four columns of systems
 SYSTEM_SHORT = {'MD': 'Genesis / MD / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
                 'GBA': 'GB Advance', 'GBC': 'Game Boy Color', 'PS2': 'PlayStation 2', 'PCECD': 'TurboGrafx-CD'}
@@ -792,20 +799,28 @@ class App:
                     'Generic: any other card or front end; it fits the folders already there and shows you the plan first.')
         self.refresh_devices()
         self.label(pg, 'Card or folder:', 8, 144, 110)
-        self.export_to = self.entry(pg, self.get('ExportTo', ''), 122, 142, 316)
-        self.button(pg, 'Browse...', 444, 140, 98, command=self.on_export_browse)
+        self.export_to = self.entry(pg, self.get('ExportTo', ''), 122, 142, 216)
+        self.button(pg, 'Browse...', 344, 140, 94, command=self.on_export_browse)
+        b = self.button(pg, 'Over Wi-Fi...', 444, 140, 98, command=self.on_export_server)
+        Tooltip(b, 'Copies to one of your saved servers over SFTP: a handheld with SSH on (OnionOS), a phone, another computer.')
         self.label(pg, 'Leave out:', 8, 178, 110)
         self.no_hacks = self.check(pg, 'Hacks', 122, 177, self.get('NoHacks', False), 90)
         self.no_device_art = self.check(pg, 'Cover art', 218, 177, self.get('NoDeviceArt', False), 120)
         self.dont_ask = self.check(pg, 'Generic: go ahead without showing the plan first', 122, 202, self.get('GenericNoPrompt', False), 400)
         self.button(pg, 'Pick games...', 122, 236, 128, command=lambda: self.open_list('export'))
-        self.label(pg, 'Which games go on it. Without picks, every game in your target.', 258, 240, 284).configure(wraplength=280)
-        self.btn_export_plan = self.button(pg, 'Plan export', 122, 290, 128, 34, command=lambda: self.on_export(True))
-        self.btn_export = self.button(pg, 'Export now', 256, 290, 128, 34, 'primary', command=lambda: self.on_export(False))
-        self.button(pg, 'Open folder', 390, 290, 128, 34, command=self.on_open_export)
+        Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
+        b = self.button(pg, 'Systems and rules...', 256, 236, 150, command=self.on_device_choices)
+        Tooltip(b, 'Which systems this device gets, kinds of games it does not, and only the best-rated ones.\nYour collection is not changed.')
+        self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0)}
+        self.dev_says = self.label(pg, '', 122, 268, 420)
+        self.dev_says.configure(wraplength=416, height=2, anchor='nw', justify='left')
+        self.show_device_choices()
+        self.btn_export_plan = self.button(pg, 'Plan export', 122, 312, 128, 34, command=lambda: self.on_export(True))
+        self.btn_export = self.button(pg, 'Export now', 256, 312, 128, 34, 'primary', command=lambda: self.on_export(False))
+        self.button(pg, 'Open folder', 390, 312, 128, 34, command=self.on_open_export)
         Tooltip(self.btn_export_plan, 'Only shows what would be copied.')
-        Tooltip(self.btn_export, 'Copies what the device does not have yet, for the systems ticked on the Collection tab.')
-        self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 340, self.get('Export', False), 400)
+        Tooltip(self.btn_export, 'Copies what the device does not have yet: its own systems (Systems and rules...), else those ticked on the Collection tab.')
+        self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
         self.refresh_saved_devices()
         self.saved_device.trace_add('write', lambda *_: self.on_pick_device())
 
@@ -1921,7 +1936,138 @@ class App:
         dev = self.device.get()
         return {'Name': name, 'Device': 'Generic' if dev.startswith('Generic') else dev,
                 'Layout': dev[len('Generic: '):] if dev.startswith('Generic: ') else '', 'Destination': self.export_to.get().strip(),
-                'RetroArchPath': '', 'NoHacks': self.no_hacks.get(), 'NoArt': self.no_device_art.get()}
+                'RetroArchPath': '', 'NoHacks': self.no_hacks.get(), 'NoArt': self.no_device_art.get(), **self.dev_choice}
+
+    def show_device_choices(self):
+        """What the device gets, in words under its buttons."""
+        from . import export_rules as R
+        c = self.dev_choice
+        full = [x for s in SYSTEM_LIST for x in EXPORT_NAMES.get(s, [s])]
+        n = len({R.PART_OF.get(x, x) for x in c['Systems'] if x in full})
+        what = [f"{n} system{'s' if n != 1 else ''}" if c['Systems'] else 'The systems ticked on the Collection tab',
+                f"the best {c['Top']} games of each" if c['Top'] else 'every game you picked']
+        self.dev_says.configure(text=', '.join(what) + (f"; without {', '.join(DEVICE_KINDS[k][0].lower() for k in c['LeaveOut'])}" if c['LeaveOut'] else '') + '.')
+
+    def on_device_choices(self):
+        """Systems and rules...: what this device gets of the collection."""
+        from . import export_rules as R
+        tk, c = self.tk, self.dev_choice
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Systems and rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
+        winfit.soon(w)
+        w.transient(self.root)
+        w.geometry(f'600x560+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 10}')
+        self.label(w, 'What this device gets. Your collection is not changed, and nothing on the device is deleted.', 16, 12, 568)
+        self.label(w, 'Systems', 16, 38, bold=True)
+        ticks = {}
+        for i, (s, name) in enumerate(SYSTEM_LIST.items()):
+            on = not c['Systems'] or any(x in c['Systems'] for x in EXPORT_NAMES.get(s, [s]))
+            ticks[s] = self.check(w, name, 16 + 190 * (i // 11), 60 + 20 * (i % 11), on, 188)
+        self.button(w, 'All', 396, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
+        self.button(w, 'None', 492, 34, 88, 22, command=lambda: [v.set(False) for v in ticks.values()])
+        self.label(w, 'Leave out these kinds of games', 16, 292, 400, bold=True)
+        kinds = {}
+        for i, (k, (name, tip)) in enumerate(DEVICE_KINDS.items()):
+            kinds[k] = self.check(w, name, 16 + 190 * (i // 5), 314 + 20 * (i % 5), k in c['LeaveOut'], 188)
+            if tip:
+                Tooltip(w.winfo_children()[-1], tip)
+        self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, 418, 568)
+        best = self.check(w, 'Only the best-rated games of each system:', 16, 446, bool(c['Top']), 280)
+        num = tk.Spinbox(w, from_=1, to=9999, font=self.font, bg=THEME['Input'], fg=THEME['Text'], insertbackground=THEME['Text'], buttonbackground=THEME['Border'],
+                         relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
+        num.delete(0, 'end')
+        num.insert(0, str(c['Top'] or 50))
+        num.place(x=300, y=446, width=70, height=23)
+        self.label(w, 'Uses the ratings of the Top games tab (internet). Hacks and unrated games stay off then.', 16, 472, 568)
+
+        def ok():
+            some = [s for s, v in ticks.items() if v.get()]
+            if not some:
+                self.message('Tick at least one system.', 'Systems and rules')
+                return
+            try:
+                top = max(1, int(num.get())) if best.get() else 0
+            except ValueError:
+                self.message('Give the number of games as a number.', 'Systems and rules')
+                return
+            self.dev_choice = {'Systems': [] if len(some) == len(ticks) else [x for s in some for x in EXPORT_NAMES.get(s, [s])],
+                               'LeaveOut': [k for k in R.KINDS if kinds[k].get()], 'Top': top}
+            w.destroy()
+            self.show_device_choices()
+            self.save_device_changes()
+            self.save_settings()
+        self.button(w, 'OK', 396, 512, 88, 30, 'primary', command=ok)
+        self.button(w, 'Cancel', 492, 512, 88, 30, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        return w
+
+    def save_device_changes(self):
+        """The saved device picked keeps what its rows say now."""
+        from . import export_roms as E
+        old = E.get_device(self.device_profile()) if self.device_profile() else None
+        if old:
+            fields = dict(self.device_fields(self.device_profile()), RetroArchPath=old.get('RetroArchPath', ''))
+            if self.device.get() == 'Generic':
+                fields['Layout'] = old.get('Layout', '')
+            if {k: old.get(k) for k in fields} != fields:
+                E.save_device(fields)
+
+    def on_export_server(self):
+        """Over Wi-Fi...: one of the saved servers as the place to copy to."""
+        from . import remote as RM
+        tk = self.tk
+        w = tk.Toplevel(self.root, bg=THEME['Surface'])
+        w.title('Copy over Wi-Fi')
+        winfit.soon(w)
+        w.transient(self.root)
+        w.geometry(f'520x330+{self.panel.winfo_rootx() + 27}+{self.panel.winfo_rooty() + 80}')
+        self.label(w, 'Copies the games over SFTP to a device on your network, in the folders it expects. Nothing there is ever deleted.', 16, 12, 488).configure(wraplength=484)
+        self.label(w, 'Your servers', 16, 52, bold=True)
+        lst = tk.Listbox(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], selectbackground=THEME['Border'], selectforeground=THEME['Text'], relief='flat',
+                         highlightthickness=1, highlightbackground=THEME['Border'], activestyle='none', exportselection=False)
+        lst.place(x=16, y=72, width=488, height=90)
+        found = [r for r in RM.read_remotes() if not r.get('ToolsHost')]
+        for r in found:
+            lst.insert('end', f"{RM.title(r)}: {r['User']}@{r['Host']}, folder {r.get('Path') or '(where the login starts)'}")
+        now = self.export_to.get().strip()
+        cur = re.split(r'[\\/]', now[7:], maxsplit=1) if now.lower().startswith('server:') else ['', '']
+        at = next((i for i, r in enumerate(found) if r['Name'].lower() == cur[0].lower()), 0)
+        if found:
+            lst.selection_set(at)
+        self.label(w, 'Folder in it (blank: the server\'s own folder):', 16, 172, 300)
+        sub = self.entry(w, cur[1] if len(cur) > 1 else '', 16, 192, 488)
+        self.label(w, 'Not in the list? Add the device on the Servers tab and press Test. A handheld with OnionOS: turn on SSH there (Apps, Tweaks, Network), '
+                      'user and password onion, folder usually /mnt/SDCARD.', 16, 226, 488).configure(wraplength=484)
+
+        def ok():
+            sel = lst.curselection()
+            if not sel:
+                self.message('Pick a server first. Add one on the Servers tab.', 'Copy over Wi-Fi')
+                return
+            s = sub.get().strip().replace('\\', '/').strip('/')
+            self.export_to.set('server:' + found[sel[0]]['Name'] + ('/' + s if s else ''))
+            w.destroy()
+        self.button(w, 'Servers tab', 16, 284, 110, 30, command=lambda: (w.destroy(), self.show('Servers')))
+        self.button(w, 'OK', 320, 284, 88, 30, 'primary', command=ok)
+        self.button(w, 'Cancel', 416, 284, 88, 30, command=w.destroy)
+        lst.bind('<Double-Button-1>', lambda e: ok())
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        return w
+
+    def export_env(self):
+        """The password an export over Wi-Fi needs ({} for a folder), or None when it was not given."""
+        from . import export_server as S
+        from . import remote as RM
+        dest = self.export_to.get().strip()
+        if not S.is_server(dest):
+            return {}
+        try:
+            r = RM.get_remote(re.split(r'[\\/]', dest[len(S.PREFIX):], maxsplit=1)[0].strip())
+        except SystemExit as e:
+            raise ValueError(str(e))
+        return self.remote_env([r])
 
     def on_pick_device(self):
         """A saved device was picked: fill in its kind, place and settings."""
@@ -1934,6 +2080,8 @@ class App:
         self.export_to.set(d.get('Destination', ''))
         self.no_hacks.set(bool(d.get('NoHacks')))
         self.no_device_art.set(bool(d.get('NoArt')))
+        self.dev_choice = {'Systems': list(d.get('Systems') or []), 'LeaveOut': list(d.get('LeaveOut') or []), 'Top': int(d.get('Top') or 0)}
+        self.show_device_choices()
 
     def on_save_device(self):
         from . import export_roms as E
@@ -1941,7 +2089,7 @@ class App:
             self.message('Choose where this device is first (Card or folder).', 'Save device', 'warning')
             return
         name = self.ask_text('Save device', 'A name for this device (for example "Handheld" or "Phone"). It keeps its kind, place, '
-                             'hacks and cover art settings, and its own game picks (Pick games...).', self.device_profile() or '')
+                             'hacks and cover art settings, its systems and rules, and its own game picks (Pick games...).', self.device_profile() or '')
         if not name:
             return
         old = E.get_device(name)
@@ -2506,6 +2654,7 @@ class App:
         o = {'Sources': list(self.sources), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
+             'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
@@ -2536,7 +2685,7 @@ class App:
         self.open_busy(f'Looking at {dest}...')
         try:
             code, out = self.quiet(romtools_cmd() + ['export', '--device', 'Generic', '--destination', dest, '--detect-only',
-                                                     '--source', self.target.get().strip()], 120, env=tool_env())
+                                                     '--source', self.target.get().strip()], 120, env=dict(tool_env(), **self.dest_env))
         finally:
             self.close_busy()
         line = next((l for l in out.splitlines() if l.startswith('PLAN-JSON ')), None)
@@ -2585,6 +2734,9 @@ class App:
         if not self.export_to.get().strip():
             raise ValueError('Choose where to export to (Devices tab: Card or folder).')
         dest, dev = self.export_to.get().strip(), self.device.get()
+        self.dest_env = self.export_env()
+        if self.dest_env is None:
+            raise ValueError('')
         a = ['--export-to', dest]
         if dev.startswith('Generic: '):
             a += ['--device', 'Generic', '--profile', dev[len('Generic: '):]]
@@ -2604,15 +2756,13 @@ class App:
             a.append('--no-hacks')
         if self.no_device_art.get():
             a.append('--no-device-art')
+        c = self.dev_choice
+        if c['Systems'] or c['LeaveOut'] or c['Top'] or self.device_profile():
+            a += ['--device-only', ','.join(c['Systems']) or 'all', '--device-leave-out', ','.join(c['LeaveOut']) or 'none', '--device-top', str(c['Top'])]
         if self.device_profile():
             # the saved device gets what is on the Devices tab now (picked, then changed), and brings its picks
-            from . import export_roms as E
-            old = E.get_device(self.device_profile()) or {}
-            fields = dict(self.device_fields(self.device_profile()), RetroArchPath=old.get('RetroArchPath', ''))
-            if dev == 'Generic':
-                fields['Layout'] = old.get('Layout', '')
-            if not plan and {k: old.get(k) for k in fields} != fields:
-                E.save_device(fields)
+            if not plan:
+                self.save_device_changes()
             a += ['--device-profile', self.device_profile()]
         return a
 
@@ -2973,17 +3123,18 @@ class App:
             if str(e):
                 self.message(str(e), 'Export')
             return
-        a = [{'--export-to': '--destination', '--no-device-art': '--no-art'}.get(x, x) for x in a]
+        a = [{'--export-to': '--destination', '--no-device-art': '--no-art', '--device-leave-out': '--leave-out', '--device-top': '--top'}.get(x, x) for x in a]
         if not self.step_art.get() and '--no-art' not in a:
             a.append('--no-art')
-        if len(systems) < len(SYSTEM_LIST):
-            also = {'MD': 'MD,32X', 'PCE': 'PCE,SGX', 'ARCADE': 'FBNEO,MAME'}
-            a += ['--only', ','.join(also.get(s, s) for s in systems)]
-        self.start(['export', '--source', t] + a + (['--plan'] if plan else []), 'Plan export' if plan else 'Export')
+        if len(systems) < len(SYSTEM_LIST) and not self.dev_choice['Systems']:   # (the device's own systems, whatever is ticked for runs)
+            a += ['--only', ','.join(x for s in systems for x in EXPORT_NAMES.get(s, [s]))]
+        self.start(['export', '--source', t] + a + (['--plan'] if plan else []), 'Plan export' if plan else 'Export', self.dest_env)
 
     def on_open_export(self):
         t = self.export_to.get().strip()
-        if t and os.path.isdir(t):
+        if t.lower().startswith('server:'):
+            self.message('This device is on your network: there is no folder on this computer to open.', 'Open folder')
+        elif t and os.path.isdir(t):
             open_path(t)
         else:
             self.message('That folder is not there. Is the card or drive plugged in?' if t else 'Choose the card or folder first.', 'Open folder')
@@ -3165,7 +3316,7 @@ class App:
             if ask and not self.update_check(for_run=True):
                 return
         systems = self.selected_systems()
-        self.start(args + ['--no-update-check', '--no-push'], 'Run')
+        self.start(args + ['--no-update-check', '--no-push'], 'Run', self.dest_env if self.export.get() else None)
         self.refresh.set(False)   # (for one run)
         self.after_run = lambda code: self.offer_push(code, systems)
 

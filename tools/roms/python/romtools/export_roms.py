@@ -38,6 +38,11 @@ and the Pocket no TurboGrafx-CD (yet).
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
 Saved devices: --save-device NAME keeps an export's settings under a name (tools/roms/devices.json); --device-profile
 NAME exports to it again, with its own game picks (_export picks (NAME).csv); --list-devices lists them.
+What a device gets: --only (its systems), --leave-out (kinds of games: board, puzzle, quiz, racing, educational, sports,
+hardware, multipacks, translations, prototypes, unlicensed, homebrew) and --top N (the best-rated N of each system; needs
+internet). --save-device keeps them with the device. Your collection never changes, and games already on the card stay.
+Over Wi-Fi: --destination server:NAME copies to a saved server (remote add; an OnionOS handheld with SSH on, a phone, a PC with
+RetroArch) over SFTP, in the same layout; server:NAME/folder, to a folder in it. RetroArch there needs --retroarch-path.
 """
 
 import argparse
@@ -53,6 +58,8 @@ import uuid
 import zipfile
 
 from . import common as C
+from . import export_rules as R
+from . import export_server as S
 from . import picklists as P
 from .common import say, warn
 from .hacks import hack_files
@@ -320,7 +327,8 @@ def profile_for(name=None, dest=None):
 # tools/roms/devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
 DEVICES_FILE = C.user_file('devices.json')
-DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt']
+DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Systems', 'LeaveOut', 'Top']
+DEVICE_BLANK = {'NoHacks': False, 'NoArt': False, 'Systems': [], 'LeaveOut': [], 'Top': 0}
 
 
 def read_devices():
@@ -343,7 +351,7 @@ def get_device(name):
 
 def save_device(dev):
     """Adds or replaces a saved device (by name, case ignored)."""
-    dev = {k: dev.get(k, False if k in ('NoHacks', 'NoArt') else '') for k in DEVICE_KEYS}
+    dev = {k: dev.get(k, DEVICE_BLANK.get(k, '')) for k in DEVICE_KEYS}
     devices = [d for d in read_devices() if d['Name'].lower() != dev['Name'].lower()]
     _write_devices(devices + [dev])
     return dev
@@ -374,6 +382,9 @@ def apply_device(a):
     a.retroarch_path = a.retroarch_path or d.get('RetroArchPath') or None
     a.no_hacks = a.no_hacks or bool(d.get('NoHacks'))
     a.no_art = a.no_art or bool(d.get('NoArt'))
+    a.device_systems = [s.upper() for s in d.get('Systems') or []]
+    a.leave_out = a.leave_out if a.leave_out is not None else list(d.get('LeaveOut') or [])
+    a.top = a.top if a.top is not None else int(d.get('Top') or 0)
     return d
 
 
@@ -557,7 +568,7 @@ def label_of(s, path, titles):
     return titles.get(base.lower(), (base, ''))[0] if s.get('Arcade') else base
 
 
-def write_onion_gamelist(folder, jobs, titles):
+def write_onion_gamelist(folder, jobs, titles, there=os.path.exists):
     """Onion's miyoogamelist.xml for an arcade folder: full names for our sets; other entries already there are kept."""
     from xml.sax.saxutils import escape
     path = os.path.join(folder, 'miyoogamelist.xml')
@@ -576,7 +587,7 @@ def write_onion_gamelist(folder, jobs, titles):
                     keep.append(m.group(0))
     lines = ['<?xml version="1.0"?>', '<gameList>'] + ['\t' + k for k in keep]
     for p, (name, base) in sorted(ours.items(), key=lambda x: x[1][0].upper()):
-        img = f'\n\t\t<image>./Imgs/{escape(base)}.png</image>' if os.path.exists(os.path.join(folder, 'Imgs', base + '.png')) else ''
+        img = f'\n\t\t<image>./Imgs/{escape(base)}.png</image>' if there(os.path.join(folder, 'Imgs', base + '.png')) else ''
         lines.append(f'\t<game>\n\t\t<path>{escape(p)}</path>\n\t\t<name>{escape(name)}</name>{img}\n\t</game>')
     lines.append('</gameList>')
     with open(path + '.part', 'w', encoding='utf-8', newline='\n') as f:
@@ -584,7 +595,7 @@ def write_onion_gamelist(folder, jobs, titles):
     os.replace(path + '.part', path)
 
 
-def generic_profile(a, dest, chdman, layout):
+def generic_profile(a, dest, chdman, layout, look=None):
     """Generic: the saved profile to use, or the detected layout (asked about, then saved). None when cancelled."""
     if a.profile:
         prof = profile_for(name=a.profile)
@@ -599,7 +610,7 @@ def generic_profile(a, dest, chdman, layout):
             return dict(saved, Saved=True)
         say(f"Using your export profile '{saved['Name']}' (saved for {dest}; --profile picks another)")
         return saved
-    prof = detect(dest, chdman)
+    prof = dict(detect(look or dest, chdman), Destination=dest)
     name = a.save_profile or default_profile_name(dest)
     if a.detect_only:
         return dict(prof, Name=name, Saved=False)
@@ -641,6 +652,11 @@ def add_parser(sub):
     p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--all-games', action='store_true', help="Copy every game, also where a system's _export picks.csv (the games you picked "
                    'in the window) leaves some out.')
+    p.add_argument('--leave-out', action='append', metavar='KINDS', help='Kinds of games this device does not get, whatever your collection holds: '
+                   + ', '.join(R.KINDS) + '; all: every category. Your exceptions stay. none: nothing left out, also when the saved device does.')
+    p.add_argument('--device-only', action='append', metavar='SYSTEMS', help="The systems this device gets, as --only names them (all: every one); "
+                   'kept with --save-device, and used within --only.')
+    p.add_argument('--top', type=int, metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all).')
     p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, RetroArch, Generic).')
     p.add_argument('--profile', '--profile-name', dest='profile', help='Generic: use this saved export profile.')
     p.add_argument('--save-profile', metavar='NAME', help="Generic: don't ask; save what it finds as a profile with this name.")
@@ -660,12 +676,22 @@ def run(a):
         for d in devices:
             layout = f" ({d['Layout']})" if d.get('Layout') else ''
             say(f"  {d['Name']}: {d['Device']}{layout} at {d['Destination']}" + (', no hacks' if d.get('NoHacks') else '')
-                + (', no cover art' if d.get('NoArt') else ''))
+                + (', no cover art' if d.get('NoArt') else '') + (f"; only {', '.join(d['Systems'])}" if d.get('Systems') else '')
+                + (f"; leaves out {', '.join(d['LeaveOut'])}" if d.get('LeaveOut') else '') + (f"; top {d['Top']}" if d.get('Top') else ''))
         return 0
+    a.device_systems = []
     if apply_device(a):
         say(f"Device '{a.device_profile}': {a.device} at {a.destination}")
     if not a.destination or not a.device:
         raise SystemExit('Say where to copy to: --destination and --device, or --device-profile NAME (a saved device).')
+    if a.device_only is not None:
+        a.device_systems = [x.upper() for x in C.split_list(a.device_only) if x.lower() != 'all']
+        bad = [x for x in a.device_systems if x not in [s['Name'] for s in LAYOUT]]
+        if bad:
+            raise SystemExit(f"--device-only: unknown system '{bad[0]}'. Use: {', '.join(s['Name'] for s in LAYOUT)}")
+    kinds, top = R.parse(a.leave_out), a.top or 0
+    if top < 0:
+        raise SystemExit('--top: give a number of games, or 0 for all.')
     source = C.require_target(a.source, announce=False)
     layout = LAYOUT
     only = C.split_list(a.only)
@@ -675,16 +701,41 @@ def run(a):
             if o.upper() not in names:
                 raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(names)}")
         layout = [l for l in LAYOUT if l['Name'] in [o.upper() for o in only]]
+    if a.device_systems:   # (the saved device's own, within --only)
+        layout = [l for l in layout if l['Name'] in a.device_systems]
+        if not layout:
+            say(f"Nothing to export: {a.device_profile or 'this device'} takes only {', '.join(a.device_systems)}.")
+            return 0
     if not os.path.isdir(source):
         raise SystemExit(f'Source not found: {source}')
+    srv = None
+    if S.is_server(a.destination):
+        srv = S.Server(a.destination)
+        try:
+            return export(a, source, layout, srv, kinds, top)
+        finally:
+            srv.close()
     if not os.path.isdir(a.destination):
         raise SystemExit(f'Destination not found: {a.destination} (is the card attached?)')
-    dest = os.path.abspath(a.destination)
+    return export(a, source, layout, None, kinds, top)
+
+
+def export(a, source, layout, srv, kinds, top):
+    """The copy itself; srv: the server it goes to (export_server), dest then being the folder its files are made in."""
+    dest = srv.stage if srv else os.path.abspath(a.destination)
+    shown = srv.label if srv else dest
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     chdman = shutil.which('chdman') or next((p for p in (os.path.join(here, 'bin', 'chdman.exe'), os.path.join(here, 'bin', 'chdman')) if os.path.exists(p)), None)
     prof = None
     if a.device == 'Generic':
-        prof = generic_profile(a, dest, chdman, layout)
+        if srv:   # its folders and file names, looked at as a local folder; the profile is remembered for the server
+            look = srv.skeleton()
+            try:
+                prof = generic_profile(a, a.destination, chdman, layout, look)
+            finally:
+                shutil.rmtree(look, ignore_errors=True)
+        else:
+            prof = generic_profile(a, dest, chdman, layout)
         if prof is None:
             return 1
         if a.detect_only:
@@ -694,15 +745,19 @@ def run(a):
             chdman = None
     if a.save_device:
         layout_name = (prof or {}).get('Name', '') if a.device == 'Generic' else ''
-        d = save_device({'Name': a.save_device, 'Device': a.device, 'Layout': layout_name, 'Destination': dest,
-                         'RetroArchPath': a.retroarch_path or '', 'NoHacks': bool(a.no_hacks), 'NoArt': bool(a.no_art)})
+        d = save_device({'Name': a.save_device, 'Device': a.device, 'Layout': layout_name, 'Destination': a.destination if srv else dest,
+                         'RetroArchPath': a.retroarch_path or '', 'NoHacks': bool(a.no_hacks), 'NoArt': bool(a.no_art),
+                         'Systems': a.device_systems or ([s['Name'] for s in layout] if C.split_list(a.only) else []), 'LeaveOut': kinds, 'Top': top})
         a.device_profile = d['Name']
         say(f"Saved as device '{d['Name']}' ({DEVICES_FILE}): later, --device-profile \"{d['Name']}\" exports the same way, "
             'with its own game picks.')
 
+    ra_root = a.retroarch_path or (srv.path if srv else dest)
+    if srv and a.device == 'RetroArch' and not ra_root.startswith('/'):
+        raise SystemExit('RetroArch on a server: say where it sees that folder there, with --retroarch-path (for example /storage/emulated/0/RetroArch).')
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
-    jobs = []
+    jobs, chosen = [], {}
     for s in layout:
         target = target_of(s, a.device, prof)
         src_dir = os.path.join(source, *s['Source'].split('/'))
@@ -712,12 +767,11 @@ def run(a):
         if not os.path.isdir(src_dir):
             say(f"  {s['Name']}: no {src_dir}")
             continue
-        out_dir = os.path.join(dest, *target.split('/'))
         files = []
         for r, dirs, fs in os.walk(src_dir):
             rel_dir = os.path.relpath(r, src_dir)
-            top = rel_dir.split(os.sep)[0]
-            if top in ('Cover Art', 'samples') or (a.no_hacks and top == 'Hacks'):
+            first = rel_dir.split(os.sep)[0]
+            if first in ('Cover Art', 'samples') or (a.no_hacks and first == 'Hacks'):
                 dirs[:] = []
                 continue
             dirs.sort(key=str.upper)
@@ -743,6 +797,11 @@ def run(a):
             used = P.picks_file(a.device_profile)
             used = used if os.path.exists(os.path.join(src_dir, used)) else P.PICKS_FILE
             say(f"  {s['Name']}: {len(files)} of {before} games picked ({used}; --all-games ignores it)")
+        chosen[s['Name']] = (src_dir, files)
+    chosen = R.choose(source, chosen, kinds, top)
+    for s in [s for s in layout if s['Name'] in chosen]:
+        src_dir, files = chosen[s['Name']]
+        out_dir = os.path.join(dest, *target_of(s, a.device, prof).split('/'))
         for f in files:
             rel = os.path.relpath(f, src_dir)
             size = os.path.getsize(f)
@@ -778,6 +837,12 @@ def run(a):
 
     # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
     listed = {}
+    if srv:
+        say(f'  Looking at what is on {shown}...')
+        list(srv.look({'/'.join(srv.rel(j['To']).split('/')[:-1]) for j in jobs} | ({'playlists'} if a.device == 'RetroArch' else set())))
+
+    def there(path):
+        return srv.size(path) is not None if srv else os.path.exists(path)
 
     def done(j):
         if a.force:
@@ -785,16 +850,16 @@ def run(a):
         if j['Kind'] == 'unzip':
             d = os.path.dirname(j['To'])
             if d not in listed:
-                listed[d] = {os.path.splitext(n)[0].lower() for n in os.listdir(d) if ROM_EXT.search(n)} if os.path.isdir(d) else set()
+                listed[d] = {os.path.splitext(n)[0].lower() for n in (srv.names(d) if srv else os.listdir(d) if os.path.isdir(d) else []) if ROM_EXT.search(n)}
             return leaf(j['To']).lower() in listed[d]
         if j['Kind'] == 'disc':
-            return os.path.exists(j['To'])
-        return os.path.exists(j['To']) and os.path.getsize(j['To']) == os.path.getsize(j['From'])
+            return there(j['To'])
+        return there(j['To']) and (srv.size(j['To']) if srv else os.path.getsize(j['To'])) == os.path.getsize(j['From'])
 
     todo = [j for j in jobs if not done(j)]
     need = sum(j['Size'] for j in todo)
-    free = shutil.disk_usage(dest).free
-    say(f"\n{prof['Name'] + ' (Generic)' if prof and prof.get('Name') else a.device} layout on {dest} (from {source})")
+    free = srv.free() if srv else shutil.disk_usage(dest).free
+    say(f"\n{prof['Name'] + ' (Generic)' if prof and prof.get('Name') else a.device} layout on {shown} (from {source})")
     for s in layout:
         g = [j for j in jobs if j['System'] == s['Name']]
         if not g:
@@ -804,17 +869,17 @@ def run(a):
         art = sum(1 for j in g if j['Kind'] == 'art')
         extra = sum(1 for j in g if j['Kind'] == 'extra')
         pics = (f', {art} pictures' if art else '') + (f', {extra} sound samples' if extra else '')
-        say(f"  {s['Name']:<8} {games:>5} games{pics}  -> {os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
-    say(f'  Needs about {need / 2**30:,.1f} GB; {free / 2**30:,.1f} GB free')
+        say(f"  {s['Name']:<8} {games:>5} games{pics}  -> {target_of(s, a.device, prof) if srv else os.path.join(dest, *target_of(s, a.device, prof).split('/'))}   to copy: {new}")
+    say(f'  Needs about {need / 2**30:,.1f} GB; ' + (f'{free / 2**30:,.1f} GB free' if free is not None else "the server doesn't say how much is free"))
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
     if a.device == 'RetroArch':
-        say(f"  Playlists: {os.path.join(dest, 'playlists')}, games listed as {ra_path(a.retroarch_path or dest, 'roms/...')}")
+        say(f"  Playlists: {'playlists' if srv else os.path.join(dest, 'playlists')}, games listed as {ra_path(ra_root, 'roms/...')}")
     if a.plan:
         say('  --plan: nothing copied.')
         return 0
-    if need > free:
-        raise SystemExit(f'Not enough space on {dest}: needs about {need / 2**30:,.1f} GB, {free / 2**30:,.1f} GB free. Use --only to copy fewer systems.')
+    if free is not None and need > free:
+        raise SystemExit(f'Not enough space on {shown}: needs about {need / 2**30:,.1f} GB, {free / 2**30:,.1f} GB free. Use --only to copy fewer systems.')
 
     ok = failed = 0
     for i, j in enumerate(todo, 1):
@@ -849,18 +914,24 @@ def run(a):
             elif j['Kind'] == 'disc':
                 unpack_disc(j, chdman)
             ok += 1
+            if srv:
+                srv.send()
         except Exception as e:
             failed += 1
             warn(f"{j['From']}: {e}")
+    if srv:
+        srv.send(last=True)
     say(f'  Copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
     if a.device == 'RetroArch':
         # one playlist per system: every game that is now on the destination
-        root = a.retroarch_path or dest
+        root = ra_root
         for s in layout:
             items = [(ra_path(root, os.path.relpath(j['To'], dest)), label_of(s, j['From'], titles))
-                     for j in jobs if j['System'] == s['Name'] and j['Kind'] not in ('art', 'extra') and os.path.exists(j['To'])
+                     for j in jobs if j['System'] == s['Name'] and j['Kind'] not in ('art', 'extra') and there(j['To'])
                      and not (s.get('Arcade') and titles.get(os.path.splitext(leaf(j['From']))[0].lower(), ('', ''))[1] == 'BIOS')]
             if items:
+                if srv:
+                    srv.fetch(os.path.join(dest, 'playlists', s['Playlist'] + '.lpl'))
                 write_playlist(os.path.join(dest, 'playlists', s['Playlist'] + '.lpl'), s['Playlist'], sorted(items, key=lambda i: i[1].upper()),
                                ra_path(root, 'roms/' + s['Playlist']))
                 say(f"  Playlist: {s['Playlist']}.lpl ({len(items)} games)")
@@ -868,9 +939,14 @@ def run(a):
     if a.device == 'Onion':
         for s in layout:
             if s.get('Arcade'):
-                g = [j for j in jobs if j['System'] == s['Name'] and j['Kind'] == 'copy' and os.path.exists(j['To'])]
+                g = [j for j in jobs if j['System'] == s['Name'] and j['Kind'] == 'copy' and there(j['To'])]
                 if g:
-                    write_onion_gamelist(os.path.dirname(g[0]['To']), g, titles)
+                    if srv:
+                        srv.fetch(os.path.join(os.path.dirname(g[0]['To']), 'miyoogamelist.xml'))
+                    write_onion_gamelist(os.path.dirname(g[0]['To']), g, titles, there)
+    if srv:
+        srv.send(last=True)
+        say(f'  Sent to {shown}: {srv.sent} files')
     if any(s.get('Arcade') for s in layout) and any(j['System'] == 'MAME' for j in jobs):
         if a.device == 'Batocera':
             say('  Batocera: its "mame" system starts current MAME by default. Set MAME 2003-Plus for it once: '

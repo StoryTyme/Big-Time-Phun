@@ -1204,6 +1204,27 @@ def add_parser(sub):
     return p
 
 
+def write_ranks(ranks_dir, system, top, res):
+    """A system's ranking (rank) as the file common.top_pick reads."""
+    keys_, sets = {}, {}
+    with open(os.path.join(ranks_dir, f'{system}.tsv'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'N\t{top}\n')
+        if res['Last'] is not None:
+            f.write(f"L\t{res['Last']}\n")
+        for i, g in enumerate(res['Games'], 1):
+            for kk in sorted(g['Keys']):
+                if kk not in keys_:
+                    keys_[kk] = i
+                    f.write(f'K\t{_field(kk)}\t{i}\n')
+            for st in sorted(g['Sets']):
+                if st not in sets:
+                    sets[st] = i
+                    f.write(f'S\t{_field(st)}\t{i}\n')
+        for kk in sorted(res['Out']):
+            if kk not in keys_:
+                f.write(f"X\t{_field(kk)}\t{_field(res['Out'][kk])}\n")
+
+
 def run(a):
     if a.keys_help:
         say(KEYS_HELP)
@@ -1253,23 +1274,7 @@ def run(a):
         res = rank(s, lb, k, a.max_age_days, a.include_hacks, not a.drop_unlicensed, not a.drop_homebrew, leave_out, a.min_votes, a.fill)
         r = res['Games']
         rankings[s] = r
-        keys_, sets = {}, {}
-        with open(os.path.join(ranks_dir, f'{s}.tsv'), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(f'N\t{a.top}\n')
-            if res['Last'] is not None:
-                f.write(f"L\t{res['Last']}\n")
-            for i, g in enumerate(r, 1):
-                for kk in sorted(g['Keys']):
-                    if kk not in keys_:
-                        keys_[kk] = i
-                        f.write(f'K\t{_field(kk)}\t{i}\n')
-                for st in sorted(g['Sets']):
-                    if st not in sets:
-                        sets[st] = i
-                        f.write(f'S\t{_field(st)}\t{i}\n')
-            for kk in sorted(res['Out']):
-                if kk not in keys_:
-                    f.write(f"X\t{_field(kk)}\t{_field(res['Out'][kk])}\n")
+        write_ranks(ranks_dir, s, a.top, res)
         usable = len(r) if res['Last'] is None else res['Last']
         note = ''
         if a.top > usable:
