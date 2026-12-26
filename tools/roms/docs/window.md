@@ -1,0 +1,141 @@
+[Guide](../README.md) › **The window**
+
+# The window
+
+What each tab does, and how to tick games in a list.
+
+**On this page:** [The tabs](#the-tabs) · [Ticking games in a list](#ticking-games-in-a-list)
+
+## The tabs
+
+Double-click `python\romtools-gui.pyw`, or:
+
+```sh
+py romtools.py gui                     # Linux, macOS: python3 romtools.py gui
+py romtools.py gui --create-shortcut   # a desktop shortcut (Windows) or menu entry (Linux)
+```
+
+The PowerShell version's window (`powershell\Start-RomGui.cmd`) looks the same; newer buttons may be missing there.
+
+| | |
+|---|---|
+| ![The Collection tab](img/collection.png) | ![The Devices tab](img/devices.png) |
+| ![The Rules tab](img/rules.png) | ![The Servers tab](img/servers.png) |
+
+Background music (`assets\music.mp3`: "Famicom Connection" by Sabrepulse; swap
+in any mp3 of that name) plays on a loop while the window is open. Rest the
+mouse on the music button to see the track. **Mute** (top right) turns it off, and the
+window remembers that next time. The Python version uses Windows' own player;
+on macOS `afplay`, on Linux `ffplay`, `mpv`, `mpg123` or `cvlc` if one is
+installed, else it stays quiet.
+
+The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and the window takes its shape) is on the left, with the menu beside it. The tabs:
+
+- **Collection**: *Sources to scan* (folders of games of any systems; sorted
+  into `<first folder>\_rom-workspace` and remembered), with the folders of your
+  `sources.txt` listed below them in grey (red: not there now; **Sources
+  file...** opens it), *Target* (it tells you whether it found a collection
+  there to add to, or will build a new one), *What a run does* (build, homebrew,
+  cover art, missing lists) and the *Systems* to do.
+- **Rules**: every `-Drop` switch (rest the mouse on one for its command-line
+  name), **Also delete left-out games already in the target** (`-DeleteLeftOut`, in red
+  because it removes files; off by default) and your `-KeepTitle` exceptions.
+  **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
+  games left out for their kind, to pick exceptions.
+- **Regions**: tick the regions you want; the ticked ones move to the top, where
+  **Up** and **Down** order them. The first is preferred.
+- **Add games**: progress per system since your first missing list, and
+  **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
+  system's missing games. **Open a list as a file...** opens the CSV itself.
+  Below, for games you got: your acquired-games folder, **Add acquired games
+  now** (a quick run that only adds them) and **Add ROM hacks...**, which scans a
+  patch, an archive or a folder of them and shows what it found, to tick and add
+  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)).
+- **Devices**: copies your collection to a handheld's card or an emulator's
+  folder (Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera, or Generic and your saved
+  [Generic profiles](devices.md#any-other-card-or-front-end-generic)). **Plan export** shows what would be
+  copied, **Export now** copies it without a full run, and a tick box does it at
+  the end of every run. Your [saved devices](devices.md#saved-devices),
+  **[Pick games...](devices.md#picking-the-games-for-a-device)**,
+  **[Systems and rules...](devices.md#systems-and-rules-for-a-device)** and
+  **[Over Wi-Fi...](devices.md#exporting-over-wi-fi)** are here too.
+- **Top games** (*experimental, needs internet*): a separate collection of
+  only the best-rated games of each system, in a folder you don't mind having
+  cleared and rebuilt. **Rated games...** shows a table of each system: its
+  rated games and, from the last plan, how many were ranked and how many can
+  be kept, to help choose how many to ask for. **Leave out...** chooses what is never ranked
+  (educational and casino games, homebrew...) and the vote minimum.
+  **Rating keys...** explains the optional free keys (with links) and saves
+  them. See [Top games (experimental)](top-games.md#top-games-experimental).
+- **Servers**: push to, pull from and connect to your own servers, and host your
+  collection for your own devices.
+- **Settings**: temporary folder, the folder holding your game sets, **Don't zip
+  cartridge ROMs** (`-NoZip`), when to download the game databases again, the
+  update question, and **Reset window settings...**. The Python window also has
+  **Work on at once**, **Keep unpacked sets** and **Faster disc zips** (see
+  [Faster builds](speed.md#faster-builds-python-only)).
+- **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
+  lines in every log window; without it, scroll sideways with the bar at the bottom.
+
+The pencil button (**✎**, in the poster's bottom corner; or right-click the
+poster) puts your own picture on that side of the window: **Choose a
+picture...** takes a PNG, JPG, GIF, BMP or TIFF, fitted to the poster's space
+with its own shape kept, so the menu never moves. A copy is kept as
+`custom-picture.png` in [your own files](getting-started.md#your-own-files), so moving or
+deleting the original doesn't matter. **Kid-Boffo's poster (default)** brings
+the kid back. The window's icon is always the kid. The Python window reads
+PNG and GIF on its own (on Windows also JPG and BMP, converted for it), and
+fits them in whole steps; with Pillow (`pip install pillow`) it reads every
+format and fits them exactly.
+
+While something runs, a bar and the line under the buttons show the elapsed
+time, the step and what it is doing (for example `GBA: identified 400 of 946
+files`); it says "still working" if a step has been quiet for a while, as
+unpacking a big archive can be. Short waits (the wipe preview, the update check)
+show a small Working window.
+
+**Plan** is a dry run, **Run** does it (asking about updates first, once a day at most), **Stop**
+stops it, **Wipe target...** removes only what these scripts made in the target
+after showing you what would go; a tick box there also removes the scan workspaces.
+The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) gets the
+newest version of the tools from GitHub with `git pull`. If you aren't signed in
+to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
+or skip; other problems (no network, local changes) are explained and nothing
+stops. Saying yes to the update question before **Run** goes through the same
+steps. Your choices are saved in `gui-settings.json` in
+[your own files](getting-started.md#your-own-files); **Reset window settings...** on the Settings tab
+puts them all back to the defaults (keeping a copy).
+
+## Ticking games in a list
+
+Instead of editing the CSV files, the window can show a system's games as a
+list to tick:
+
+| Opened with | Shows | A tick means |
+| --- | --- | --- |
+| **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game becomes an exception of that device. See [What is on a device](devices.md#what-is-on-a-device). |
+| **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). |
+| **Choose games to add...** (Add games tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
+
+- **Search** narrows the list as you type, word by word, across the name,
+  region, type and reason (`mario japan`). Your ticks stay as they are while
+  you search. The row you were on stays selected, and clearing the search
+  (**x** or Esc) brings you back to it in the full list.
+- The filters show one type (licensed, unlicensed, homebrew; or in your sets /
+  missing) and ticked or unticked games. **Tick shown** / **Untick shown** act
+  on what the search and filters show. Click a column heading to sort by it.
+- Keys: Ctrl+F goes to the search box, Down or Enter from there into the list,
+  Space ticks the selected rows.
+- Nothing is written until you press **Save**. Switching system or closing
+  with unsaved ticks asks first. If the file is open in a spreadsheet, close it
+  there and save again.
+- Exceptions match whole words in any name, so ticking a game called
+  *Baseball* also keeps every other game with *Baseball* in its name. The
+  window tells you when a tick does that. A game kept by a wider exception
+  you wrote yourself shows ticked and greyed out; change that one in the file
+  (**Open file** on the Rules tab).
+
+---
+
+← [Getting started](getting-started.md) · [Guide](../README.md) · [Building and growing your collection](building.md) →

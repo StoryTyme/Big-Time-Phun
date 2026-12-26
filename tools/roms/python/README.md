@@ -1,21 +1,10 @@
-# ROM tools in Python (Linux, macOS, Windows)
+# The Python version
 
-> **No warranty.** These tools are shared free, as they are, in the hope that
-> they are useful, but with no warranty of any kind. They are careful by design:
-> they never change your original files, and **Plan** shows what would happen
-> before anything does. Still, nobody can promise software is bug-free, so keep
-> a backup of anything you would hate to lose. Using them is up to you, at your
-> own risk. Found a problem? See [Reporting a bug](../README.md#reporting-a-bug).
+[Guide](../README.md) › **Python**
 
-`romtools` is the Python version of the PowerShell scripts one folder up, and **the
-preferred version from now on**: it is much faster, especially on big sets, and runs
-on Windows, Linux and macOS. New features come here first; after version 1.20.0,
-the PowerShell version catches up at major milestones only (important fixes still come to both right away).
-
-It applies the same rules, uses the same names and writes the same reports, so a
-collection built with one version can be updated with the other. The databases (`dat`, `dat-seed`), the exceptions file,
-`sources.txt`, the reports and the window's `gui-settings.json` are shared too (your own files are in your user
-profile: see "Your own files" in the main README).
+The version to use: Windows, Linux and macOS, much faster than PowerShell on big sets, and first with new features. This
+page has what is particular to Python; the [guide](../README.md) explains what everything does, and
+[Commands and options](../docs/commands.md) lists every command.
 
 ## What you need
 
@@ -85,8 +74,7 @@ set yourself always wins.
 
 ## Telling it where your sets are
 
-The PowerShell scripts (in `tools/roms/powershell`) list their Windows folders in a table. On other systems, start
-with one of these:
+Start with one of these:
 
 - **Sort a folder of games:** `./romtools.py sort-sources --path ~/Downloads/roms`. Any
   systems, any layout. Games are hard-linked into `<folder>/_rom-workspace/<system>`,
@@ -96,66 +84,11 @@ with one of these:
   `%LOCALAPPDATA%\romtools` on Windows): one `<system> <folder>` per line, e.g.
   `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD.
 
-## Faster repeat runs
+## Making it faster
 
-`clean-roms` saves the checksums of every file it had to read in
-`reports/fingerprints.tsv` in your user folder (shared with the PowerShell version). Later
-runs read only new or changed files, so a repeat dry run takes seconds.
-`--no-cache` reads everything again. The main README's
-[Fingerprints](../README.md#fingerprints-faster-repeat-runs) section has the details.
+`--threads` sets how many games are worked on at once (`auto`, a number, or `max`), `--keep-unpacked` keeps unpacked sets for
+the next build, and `--workspace` puts the temporary folder on a fast drive. See [Speed](../docs/speed.md).
 
-Builds read and zip several games at once (`--threads N`, `max` or `auto`;
-the window's **Work on at once**), and `--keep-unpacked` keeps unpacked sets
-for the next build. A full build that took 61 minutes takes 22, and 9 with the
-sets kept. `--fast-zip` zips disc games faster, for bigger zips. The PowerShell version doesn't have these speed-ups (yet). See
-[Faster builds](../README.md#faster-builds-python-only).
+---
 
-Archive sets (one big zip, 7z or rar) are unpacked into the workspace first, so
-put the workspace on a fast drive: the window's **Steps** tab,
-`update --workspace C:\rom-workspace` for one run, or the `ROM_WORKSPACE`
-environment variable for every command. On a micro SD card, moving only the workspace to an NVMe SSD
-cut a cold dry run of every cartridge system from 34 to 20 minutes, and moving
-the sets there too cut it to 8. The figures are in the main README's
-[Storage speed](../README.md#storage-speed-put-the-workspace-on-a-fast-drive)
-section.
-
-## Commands
-
-| Command | PowerShell script |
-|---|---|
-| `gui` | `Start-RomGui.ps1` |
-| `update` | `Update-Collection.ps1` |
-| `clean-roms` | `Clean-Roms.ps1` |
-| `clean-discs` | `Clean-Discs.ps1` |
-| `clean-arcade` | `Clean-Arcade.ps1` |
-| `sort-sources` | `Sort-Sources.ps1` |
-| `import-links` | `Import-Links.ps1` |
-| `find-missing` | `Find-MissingGames.ps1` |
-| `free-homebrew` | `Get-FreeHomebrew.ps1` |
-| `cover-art` | `Get-CoverArt.ps1` |
-| `export` | `Export-Roms.ps1` |
-| `top-games` (experimental, needs internet: see the main README's [Top games](../README.md#top-games-experimental)) | `Get-TopGames.ps1` |
-| `wipe` | `Remove-Collection.ps1` |
-| `host` (this computer as the server for your own devices: see the main README's [Hosting your collection](../README.md#hosting-your-collection)) | `Host-Collection.ps1` |
-| `remote` (your own servers over SFTP: see the main README's [Your own servers](../README.md#your-own-servers-sftp)) | `Sync-Remote.ps1` |
-| `dat-seed` | `Update-DatSeed.ps1` |
-
-Options are the PowerShell switches in lower case with dashes. For example,
-`-DropAll -Only NES,SNES -Plan` becomes `--drop-all --only NES,SNES --plan`, and
-`-RegionOrder Europe,USA` becomes `--region-order Europe,USA`. The main
-[README](../README.md) explains what each option does. `./romtools.py <command> --help`
-lists the options of one command.
-
-`export --device` takes `Onion`, `Pocket`, `MustardOS`, `BananaOS`, `AmberELEC`,
-`Knulli`, `RetroArch`, `RetroPie`, `Batocera` or `Generic`
-(fits the folders already on a card or front end: it asks the first time and saves a
-profile; `--profile-name NAME`, `--save-profile NAME` and `--no-prompt` skip the
-question; see the main README's [Generic export](../README.md#generic-export)).
-RetroArch gets ready playlists and box art (`--destination` is RetroArch's
-folder; add `--retroarch-path /storage/emulated/0/RetroArch` when filling a card
-for another device); RetroPie and Batocera get their own `roms/<system>` folder
-names. `--save-device NAME` saves an export's settings as a device, and
-`--device-profile NAME` (also for `update`) exports to it again with its own game
-picks; `--list-devices` lists them (see the main README's
-[Saved devices](../README.md#saved-devices)). Details: the main README's
-[Export-Roms](../README.md#export-romsps1) section.
+Shared free, as is, with no warranty: see [the guide](../README.md#no-warranty). Found a problem? [Tell us](../docs/help.md).

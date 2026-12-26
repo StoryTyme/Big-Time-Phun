@@ -39,14 +39,14 @@ and everything is still there. (A copy on a USB stick: put an empty file named
 portable.txt in this folder, and they stay here instead.)
 
 A handheld or an emulator: the Devices tab copies your collection to it.
-Your own server or NAS: the Servers tab pushes new games there (README.md,
-"Your own servers (SFTP)").
+Your own server, NAS or second PC: the Servers tab (docs\servers.md).
 
 No Python? On Windows, double-click powershell\Start-RomGui.cmd instead
-(slower, same features for now).
+(slower, and it gets new features later).
 
-Full instructions: README.md (open it in any text editor), and
-python\README.md.
+Full instructions: README.md lists the pages, which are in the docs folder. They
+read best on GitHub:
+https://github.com/StoryTyme/Big-Time-Phun/blob/main/tools/roms/README.md
 
 Found a bug?
 ------------
