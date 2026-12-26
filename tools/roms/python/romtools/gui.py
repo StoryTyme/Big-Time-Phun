@@ -1680,7 +1680,7 @@ class App:
         pw_lbl = lab('', 16, 148, 330)
         del_lbl = lab('', 16, 178, 334)
         net_lbl = lab('', 16, 208, 334)
-        need = self.check(w, 'Devices outside my network need the internet password too, besides their key', 16, 232, not H.read_settings()['OutsideKeyOnly'], 560)
+        need = self.check(w, 'Devices outside my network need the internet password too, besides their key', 16, 232, not H.read_settings()['OutsideKeyOnly'], 446)
         need_box = w.winfo_children()[-1]
         Tooltip(need_box, 'On (recommended): a key alone opens nothing from the internet, so a lost or stolen device can not get in.\n'
                                         'Off: a key is enough, from anywhere. On your own network a key is always enough.')
@@ -1698,7 +1698,7 @@ class App:
                 return H.read_settings()
             except SystemExit as e:
                 messagebox.showerror(title, str(e), parent=w)
-                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'Devices': [], 'Accept': {}}
+                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'OpenPort': False, 'Devices': [], 'Accept': {}}
 
         def refresh_who():
             s = settings()
@@ -1768,6 +1768,9 @@ class App:
             refresh_who()
         need_box.configure(command=needed)
 
+        b = self.button(w, 'Internet...', 470, 234, 114, 26, command=lambda: self.host_internet(w))
+        Tooltip(b, 'Reach this computer from outside your home: open the port on your router by itself,\nor see how to do it by hand.')
+
         def accept(key, on):
             try:
                 H.set_accept(**{key: on})   # (a running host follows by itself)
@@ -1832,6 +1835,100 @@ class App:
         refresh_who()
         refresh()
         self.host_win = refresh
+        return w
+
+    def host_internet(self, parent):
+        """Reaching this host from the internet: the port opened on the router by itself, and how to do it by hand."""
+        from tkinter import messagebox
+        from . import host as H
+        from . import netsetup as N
+        title = 'Reach this computer from the internet'
+        w = self.tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title(title)
+        winfit.soon(w)
+        w.transient(parent)
+        w.geometry(f'820x620+{max(0, parent.winfo_rootx() - 60)}+{parent.winfo_rooty() + 10}')
+        self.label(w, 'Your devices can reach your collection from anywhere once your router lets them through to this computer. Many routers can be asked to.', 16, 10, 788)
+        auto = self.check(w, 'Open the port on my router while I host, and close it afterwards', 16, 36, H.read_settings()['OpenPort'], 440)
+        auto_box = w.winfo_children()[-1]
+        Tooltip(auto_box, 'Uses UPnP or NAT-PMP. Only the port of the host, only to this computer.')
+        state = self.label(w, '', 16, 62, 788, bold=True)
+        why = self.tk.Label(w, font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=788)
+        why.place(x=16, y=84, width=788, height=52)
+        self.label(w, 'By hand, with the details of your network', 16, 146, 400, bold=True)
+        box = self.text(w, 16, 170, 788, 402)
+        box.configure(wrap='word')
+        info = {'public': '', 'shown': None, 'busy': False}
+
+        def fill():
+            info['shown'] = N.read(H.HOST_DIR)
+            self.set_text(box, H.internet_guide(info['public']))
+
+        def look():
+            if not w.winfo_exists():
+                return
+            if info.get('got'):
+                done(*info.pop('got'))
+            s, st, on = H.read_settings(), N.read(H.HOST_DIR), self.host_on()
+            if not s['OpenPort']:
+                head, text, color = 'Not opened by itself', '', 'Muted'
+            elif not H.open_port_ok(s):
+                head, text, color = 'Waiting for an internet password', 'Set one in Host my collection; the port is opened then.', 'Danger'
+            elif not on:
+                head, text, color = 'Opens when you start hosting', '', 'Muted'
+            elif not st:
+                head, text, color = 'Asking your router...', '', 'Muted'
+            elif st.get('Open') and st.get('Reachable'):
+                head, color = f"Open ({st['How']})", 'Gold'
+                text = f"Your devices can now use {st['Outside']}, port {st['Port']}. Try it with a device that is not on your network; if it fails, see the firewall step below."
+            elif st.get('Open'):
+                head, text, color = f"Open on your router ({st['How']}), but not reachable yet", st['Why'][:1].upper() + st['Why'][1:] + '.', 'Danger'
+            else:
+                head, text, color = 'Your router could not be set up by itself', st['Why'][:1].upper() + st['Why'][1:] + '. The steps below do it by hand.', 'Danger'
+            state.configure(text=head, fg=THEME[color])
+            why.configure(text=text)
+            if {k: v for k, v in st.items() if k != 'Time'} != {k: v for k, v in (info['shown'] or {}).items() if k != 'Time'}:
+                fill()
+            w.after(1000, look)
+
+        def turn():
+            try:
+                H.set_open_port(bool(auto.get()))   # (a running host follows by itself)
+            except (SystemExit, OSError) as e:
+                auto.set(False)
+                messagebox.showinfo(title, str(e), parent=w)
+
+        def public():
+            if info['busy'] or not messagebox.askokcancel(title, f'This asks the website {N.WHO_AM_I} which address you have on the internet. Nothing else is sent.', parent=w):
+                return
+            info['busy'] = True
+
+            def ask():
+                try:
+                    info['got'] = N.public_address(), ''
+                except (OSError, ValueError) as e:
+                    info['got'] = '', str(e)
+            threading.Thread(target=ask, daemon=True).start()
+
+        def done(ip, err):
+            info['busy'] = False
+            if w.winfo_exists():
+                if err:
+                    messagebox.showinfo(title, f'The address could not be looked up ({err}).', parent=w)
+                else:
+                    info['public'] = ip
+                    fill()
+
+        def copy():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(box.get('1.0', 'end').strip())
+        auto_box.configure(command=turn)
+        self.button(w, 'Look up my public address', 16, 580, 190, 28, command=public)
+        self.button(w, 'Copy these steps', 214, 580, 130, 28, command=copy)
+        self.button(w, 'Close', 714, 580, 90, 28, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        fill()
+        look()
         return w
 
     def host_pair_box(self, parent, done):

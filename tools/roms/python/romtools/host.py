@@ -8,6 +8,10 @@
                       and approve it or not (elsewhere: host approve [NAME], host deny)
   host internet-password   set the internet password: devices outside your network need it besides their key; --required off:
                       their key is enough
+  host internet       how to reach this host from the internet, with your network's details; --open on: the port is opened on
+                      your router by itself while you host
+  host service        what starts the host with this computer, without a window or anyone logged in (systemd, launchd or Task
+                      Scheduler), ready to install with your paths filled in
   host list           the devices with a key, and whether a home password is set
   host revoke NAME    take a device's key away; a running host closes its connections at once
   host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
@@ -45,6 +49,7 @@ import time
 
 from . import common as C
 from . import host_login as L
+from . import netsetup as N
 from . import remote as RM
 from . import takein as TI
 from . import __version__
@@ -108,6 +113,7 @@ def read_settings():
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
     return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
             'OutsidePassword': s.get('OutsidePassword') or None, 'OutsideKeyOnly': s.get('OutsideKeyOnly') is True,   # (anything unclear: the password is needed)
+            'OpenPort': s.get('OpenPort') is True,
             'Accept': {k: bool((s.get('Accept') or {}).get(k)) for k in ACCEPT}}
 
 
@@ -148,6 +154,47 @@ def set_outside(needed):
     s = dict(read_settings(), OutsideKeyOnly=not needed)
     _write(SETTINGS, s)
     return s
+
+
+def open_port_ok(s):
+    """The port is opened on the router only when that lets in just your own devices."""
+    return s['OutsideKeyOnly'] or bool(s['OutsidePassword'])
+
+
+def set_open_port(on):
+    """Whether the host opens its port on the router while it runs."""
+    s = read_settings()
+    if on and not open_port_ok(s):
+        raise SystemExit('Set an internet password first (Host my collection, or romtools host internet-password): without it nobody could get in anyway.')
+    s['OpenPort'] = bool(on)
+    _write(SETTINGS, s)
+    if not on and not is_running() and N.read(HOST_DIR).get('Open'):   # left open by a run that was cut off
+        N.Port(HOST_DIR, s['Port'], say).close()
+    return s
+
+
+def internet_guide(public=''):
+    s = read_settings()
+    return N.guide(N.network(), s['Port'], public, N.read(HOST_DIR), '' if s['OutsideKeyOnly'] else 'It asks for the internet password.')
+
+
+def internet_cmd(turn=None, look_up=False):
+    if turn:
+        s = set_open_port(turn == 'on')
+        say(('The port opens on your router while you host' + ('' if is_running() else ', from the next start') if s['OpenPort'] else 'The port is not opened on your router any more') + '.')
+        return 0
+    public = ''
+    if look_up:
+        try:
+            public = N.public_address()
+        except (OSError, ValueError) as e:
+            warn(f'Your public address could not be looked up ({e}).')
+    s, st = read_settings(), N.read(HOST_DIR)
+    t = outside_text(s)
+    say(t[0].upper() + t[1:] + '.')
+    say('Opening the port by itself: ' + ('on' if s['OpenPort'] else 'off (romtools host internet --open on)') + (f"; open now, through {st['How']}" if st.get('Open') and is_running() else '') + '.\n')
+    say(internet_guide(public))
+    return 0
 
 
 def password_cmd(which='HomePassword'):
@@ -905,7 +952,20 @@ def start(port=None, stdin_guard=False, switches=()):
     ended = threading.Event()
     if stdin_guard:   # started by the window: stops when the window goes away, however it goes
         threading.Thread(target=lambda: (C.wait_for_end(), ended.set()), daemon=True).start()
-    p, code, stamp = None, 0, os.path.getmtime(SETTINGS)
+    if threading.current_thread() is threading.main_thread():   # stopped as a service (systemd, launchd): in good order too
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: ended.set())
+    p, code, stamp, opened = None, 0, os.path.getmtime(SETTINGS), None
+
+    def router(s, now):
+        """Opens the port on the router, or closes it, as the settings say."""
+        want = s['OpenPort'] and open_port_ok(s)
+        if want and not now:
+            return N.Port(HOST_DIR, port, say).start()
+        if not want and (now or N.read(HOST_DIR).get('Open')):
+            now.stop() if now else N.Port(HOST_DIR, port, say).close()
+            return None
+        return now
     try:
         p = _serve(rclone, port)
         for _ in range(100):
@@ -926,6 +986,7 @@ def start(port=None, stdin_guard=False, switches=()):
             say('  Nobody can log in yet: pair a device, set a home password, or add a device with its key.')
         say(f"  Games devices send are added when the collection is missing them: {accept_text(s, C.O.region_order)}. They arrive in {arrivals}")
         say('  Nobody can change your games. ' + (f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
+        opened = router(s, opened)
         beat = time.time()
         while p.poll() is None and not ended.wait(0.5):
             for line in logins.new():
@@ -950,7 +1011,8 @@ def start(port=None, stdin_guard=False, switches=()):
                     say(f'  From devices now: {accept_text(s, C.O.region_order)}.')
                     adder.accept(s)
                     write_about(s, deletes.nonce)
-                if dict(s, Accept=0) != dict(was, Accept=0):
+                opened = router(s, opened)
+                if dict(s, Accept=0, OpenPort=0) != dict(was, Accept=0, OpenPort=0):
                     say('  Who may log in has changed: closing the open connections.')
                     _stop(p)
                     deletes.renew(s)
@@ -969,6 +1031,8 @@ def start(port=None, stdin_guard=False, switches=()):
         except OSError:
             pass
         _stop(p)
+        if opened:
+            opened.stop()
         if os.path.exists(SESSIONS):
             os.remove(SESSIONS)
         adder.stop()
@@ -978,11 +1042,83 @@ def start(port=None, stdin_guard=False, switches=()):
     return code
 
 
+# ------------------------------------------------------------------ without a window, from the moment the computer starts
+def service_text(target):
+    """What starts the host with this computer, ready to install, with the paths filled in. It changes nothing itself."""
+    main = os.path.join(C.TOOLS_DIR, 'python', 'romtools.py')
+    target, own = os.path.abspath(target), os.environ.get('ROM_USER_DIR', '').strip()
+    me = getpass.getuser()
+    if C.IS_WINDOWS:
+        q = lambda x: "'" + x.replace("'", "''") + "'"
+        exe = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
+        args = f'"{main}" host start --target "{target}"'
+        return f'''In PowerShell as administrator, paste:
+
+$a = New-ScheduledTaskAction -Execute {q(exe)} -Argument {q(args)}
+$t = New-ScheduledTaskTrigger -AtStartup
+$p = New-ScheduledTaskPrincipal -UserId {q((os.environ.get('USERDOMAIN') or platform.node()) + chr(92) + me)} -LogonType S4U
+$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit 0
+Register-ScheduledTask -TaskName 'romtools host' -Action $a -Trigger $t -Principal $p -Settings $s
+
+Start it now:   Start-ScheduledTask -TaskName 'romtools host'
+Stop it:        Stop-ScheduledTask -TaskName 'romtools host'
+Take it away:   Unregister-ScheduledTask -TaskName 'romtools host'
+
+It runs without anyone logged in. The collection must be on a drive of this computer: a network drive is not there then.
+Allow it through the firewall once (no question comes up without a window):
+New-NetFirewallRule -DisplayName 'romtools host' -Direction Inbound -Protocol TCP -LocalPort {read_settings()['Port']} -Action Allow''' + (
+            '\n\nROM_USER_DIR is set here: set it for the whole account too, or the task uses other settings.' if own else '')
+    if sys.platform == 'darwin':
+        from xml.sax.saxutils import escape
+        env = {'PYTHONUNBUFFERED': '1', **({'ROM_USER_DIR': own} if own else {})}
+        path = '/Library/LaunchDaemons/romtools.host.plist'
+        return f'''Save this as {path} (with sudo):
+
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>romtools.host</string>
+  <key>UserName</key><string>{escape(me)}</string>
+  <key>ProgramArguments</key><array>
+''' + ''.join(f'    <string>{escape(x)}</string>\n' for x in (sys.executable, main, 'host', 'start', '--target', target)) + '''  </array>
+  <key>EnvironmentVariables</key><dict>''' + ''.join(f'<key>{k}</key><string>{escape(v)}</string>' for k, v in env.items()) + f'''</dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+</dict></plist>
+
+Start it now:   sudo launchctl bootstrap system {path}
+Stop it:        sudo launchctl bootout system/romtools.host'''
+    q = lambda x: '"' + x.replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%').replace('$', '$$') + '"'
+    unit = '/etc/systemd/system/romtools-host.service'
+    return f'''Save this as {unit} (with sudo):
+
+[Unit]
+Description=ROM tools host
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User={me}
+Environment=PYTHONUNBUFFERED=1''' + (f'\nEnvironment={q("ROM_USER_DIR=" + own).replace("$$", "$")}' if own else '') + f'''
+ExecStart={q(sys.executable)} {q(main)} host start --target {q(target)}
+KillMode=mixed
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+
+Start it now, and with the computer:   sudo systemctl daemon-reload && sudo systemctl enable --now romtools-host
+What it says:                          journalctl -u romtools-host -f
+Stop it:                               sudo systemctl disable --now romtools-host'''
+
+
 # ------------------------------------------------------------------ command line
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message', 'accept'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message', 'accept'])
     for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
@@ -993,8 +1129,10 @@ def add_parser(sub):
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
     p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it.')
     p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
+    p.add_argument('--open', choices=['on', 'off'], help='internet: open the port on your router by itself while hosting (UPnP or NAT-PMP), and close it afterwards.')
+    p.add_argument('--look-up', action='store_true', help='internet: also ask a website (api.ipify.org) for your public address.')
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
-    p.add_argument('--target', help='start: where the collection is (default: your chosen target).')
+    p.add_argument('--target', help='start, service: where the collection is (default: your chosen target).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
     TI.add_rules(p)   # for the missing-games lists, renewed when games are added; what devices send is added whatever they say
     p.add_argument('--no-art', action='store_true', help='start: no cover art for the games devices send.')
@@ -1013,6 +1151,8 @@ def run(a):
             say(t[0].upper() + t[1:] + '.')
             return 0
         return remove_password('OutsidePassword') if a.remove else password_cmd('OutsidePassword')
+    if a.action == 'internet':
+        return internet_cmd(a.open, a.look_up)
     if a.action == 'list':
         return show()
     if a.action == 'accept':
@@ -1033,6 +1173,9 @@ def run(a):
         return add_device(a.name, a.key)
     if a.action == 'revoke':
         return revoke(a.name)
+    if a.action == 'service':
+        say(service_text(C.require_target(a.target, announce=False)))
+        return 0
     if a.target:
         C.require_target(a.target)
     from .update import rule_switches

@@ -16,6 +16,11 @@ changes that need you to redo something (renamed options, files in a new format)
   password you set on the host, so a lost device or a copied key opens nothing. On by default: **if your devices reach your host
   over the internet today, set that password** (Host my collection), or untick it there to go on with keys alone. On your own
   network nothing changes. A PowerShell host lets nobody in from outside while it is on.
+- **Hosting over the internet, set up for you** (Python only for now): **Internet...** in Host my collection asks your router
+  to open the port while you host, and closes it afterwards. If that can't be done it says why, and lists the steps to do it
+  by hand with your own network's details filled in (`host internet`).
+- **Hosting without a window** has a guide in the README, and `host service` prints a ready-made setup that starts the host
+  with the computer, on Linux, macOS or Windows (Python only for now).
 
 ## 1.20.0 (2026-12-26)
 

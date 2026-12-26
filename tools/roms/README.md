@@ -1531,8 +1531,7 @@ host's address and tick **It is a ROM tools host** (the port becomes 2022; no us
 or folder is needed). Press **Pair...**, or **Test** to use the home password, and
 compare the fingerprint with the one the host shows. Then **Push now** sends what the host doesn't have.
 
-**From outside your home**, your router has to forward the port to the host. Only
-devices with a key get in that way.
+**From outside your home**: see [Hosting over the internet](#hosting-over-the-internet).
 
 ```powershell
 .\Host-Collection.ps1 Start                # until Ctrl+C
@@ -1551,6 +1550,8 @@ py romtools.py host start
 py romtools.py host pair
 py romtools.py host password
 py romtools.py host delete-password
+py romtools.py host internet-password
+py romtools.py host internet
 py romtools.py host add-key Laptop laptop.pub
 py romtools.py host revoke Laptop
 py romtools.py host accept --other-versions on
@@ -1558,6 +1559,76 @@ py romtools.py host message --text "New games are in"
 py romtools.py remote add pc --host 192.168.1.20 --tools-host
 py romtools.py remote pair pc
 ```
+
+### Hosting over the internet
+
+Python only for now. Your devices can reach your collection from anywhere, once your router lets
+them through to the host.
+
+1. **Set an internet password** in **Host my collection...** From outside, a device needs it besides
+   its key, so pair your devices at home first.
+2. Press **Internet...** there and tick **Open the port on my router while I host**. Many routers can be asked to
+   (UPnP or NAT-PMP). The port is closed again when hosting stops, and by itself within the hour if
+   the computer is cut off, unless your router doesn't know time limits. Only the host's own port is opened.
+3. On the device, use the public address shown there. Try it from a network that isn't yours,
+   such as your phone's hotspot.
+
+If your router can't be set up like that, the window says why, and lists **the steps to do it by hand** with your
+own details filled in: this computer's address, the router's, the port, and the firewall. It also notices a
+second router, a VPN, and providers that share one address between customers (then no port can be opened).
+**Look up my public address** asks the website api.ipify.org, only when you press it.
+
+In a terminal: `host internet` (the steps), `host internet --look-up`, `host internet --open on` / `off`.
+
+**Safer still: a private VPN** between your own devices, such as Tailscale or WireGuard. It needs no open port, and
+nobody else can even try to log in. Add the host by its VPN address. With Tailscale, devices count as outside
+your network, so they give the internet password too.
+
+### Hosting without a window
+
+For a home server, a NAS or a small PC with no screen. Everything the window does for hosting has a command, and
+Python needs no window toolkit (`tkinter`) for it. In `tools/roms/python`, on the server, as the user that will host:
+
+```sh
+python3 romtools.py remote get-rclone                              # once: rclone does the serving
+python3 romtools.py host start --target "/srv/Curated ROMs"        # try it; Ctrl+C stops it
+python3 romtools.py host pair                                      # in a second terminal: shows a code for a new device
+python3 romtools.py host approve                                   # let that device in, once it has used the code
+```
+
+`ssh-keygen` (package `openssh-client`) is needed once. Then set what you want:
+
+```sh
+python3 romtools.py host internet-password        # needed for devices outside your network
+python3 romtools.py host delete-password          # only if devices may delete
+python3 romtools.py host accept --other-versions on --my-rules off
+python3 romtools.py host internet --open on       # open the port on the router while hosting
+python3 romtools.py host list                     # passwords set, devices let in
+```
+
+A running host follows these at once, no restart needed. For scripts, the passwords can come from
+`ROM_HOST_INTERNET_PASSWORD_NEW`, `ROM_HOST_DELETE_PASSWORD_NEW` and `ROM_HOST_PASSWORD_NEW` instead.
+
+**Starting with the computer.** This prints a ready-made setup with your paths filled in, and changes nothing itself:
+
+```sh
+python3 romtools.py host service --target "/srv/Curated ROMs"
+```
+
+- **Linux**: a systemd service. It starts again by itself when something fails, for example when the
+  drive with the collection isn't there yet.
+- **macOS**: a launchd service.
+- **Windows**: a Task Scheduler task that runs with nobody logged in. The collection must be on a drive of
+  that computer, not a network drive.
+
+Good to know:
+
+- The service must run as the user whose settings, devices and passwords it uses: they are in that user's own folder
+  (see [Your own files](#your-own-files)).
+- That user needs to be able to write next to the collection: what devices send waits in a folder beside it.
+- To build or update the collection there too, run `python3 romtools.py update --help`, by hand or from cron.
+- The Linux and macOS setups are written to those systems' rules but were not run on them yet. Please report
+  anything that doesn't work.
 
 ## Adding ROM hacks
 
