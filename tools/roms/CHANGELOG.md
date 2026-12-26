@@ -12,6 +12,9 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Export to MustardOS (muOS)**: a new kind of device on the Devices tab. Games go into the folders muOS knows, or the
   ones already on the card, with box art where muOS shows it. The export names missing BIOS files, and also works over
   Wi-Fi (see the README).
+- **Export to BananaOS and AmberELEC**: two more kinds of device, with games in their own folders, box art where they
+  show it, and missing BIOS files named. Famicom Disk System games go to the folder both keep for them. On AmberELEC the
+  box art is added to each system's `gamelist.xml`; everything already in that file stays. Both also work over Wi-Fi.
 - Fixed: on some Windows PCs, opening `romtools-gui.pyw` also opened a command prompt.
 - **Four more systems on the Analogue Pocket**: Nintendo 64, Nintendo DS, PlayStation and TurboGrafx-CD now export
   to it. Nintendo 64 games are converted to the byte order its core reads, and each disc gets a folder with its

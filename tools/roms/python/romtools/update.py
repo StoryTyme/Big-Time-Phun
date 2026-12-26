@@ -168,7 +168,7 @@ def add_parser(sub):
     p.add_argument('--url-file', help='A text file of such links, one per line.')
     p.add_argument('--export-to', help="A handheld's SD card (drive or folder) to copy the collection to.")
     p.add_argument('--device', default='', type=lambda s: s and device_name(s),
-                   help='Onion, Pocket, MustardOS, RetroArch, RetroPie, Batocera or Generic (fits the folders it finds there).')
+                   help='Onion, Pocket, MustardOS, BananaOS, AmberELEC, RetroArch, RetroPie, Batocera or Generic (fits the folders it finds there).')
     p.add_argument('--device-profile', metavar='NAME', help='Export to this saved device (its destination, kind, hacks and art settings, '
                    'and its own game picks); --export-to and --device are then not needed.')
     p.add_argument('--profile', '--profile-name', dest='profile', help='With --device Generic: use this saved export profile.')
@@ -241,7 +241,7 @@ def run(a):
         export_to = export_to or d.get('Destination') or None
         device = device or (device_name(d['Device']) if d.get('Device') else '')
     if export_to and not device:
-        raise SystemExit('--export-to needs --device (Onion, Pocket, MustardOS, RetroArch, RetroPie, Batocera or Generic)')
+        raise SystemExit('--export-to needs --device (Onion, Pocket, MustardOS, BananaOS, AmberELEC, RetroArch, RetroPie, Batocera or Generic)')
     if device and not export_to:
         raise SystemExit('--device needs --export-to <drive or folder>')
     only = [x.upper() for x in C.split_list(a.only)]

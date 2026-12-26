@@ -649,7 +649,7 @@ $ExportProfilesFile = Get-UserFile 'export-profiles.json'
 # The device list: the built-in layouts, Generic, and your saved Generic profiles
 function Update-Devices {
     $keep = if ($cmbDevice.SelectedItem) { "$($cmbDevice.SelectedItem)" } else { Get-Setting 'Device' 'Onion' }
-    $names = @('Onion', 'Pocket', 'MustardOS', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')
+    $names = @('Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')
     if (Test-Path -LiteralPath $ExportProfilesFile) {
         try { $names += @((Get-Content -LiteralPath $ExportProfilesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Profiles | ForEach-Object { "Generic: $($_.Name)" }) } catch { }
     }
@@ -657,7 +657,7 @@ function Update-Devices {
     $cmbDevice.SelectedItem = if ($names -contains $keep) { $keep } elseif ($keep -like 'Generic*') { 'Generic' } else { 'Onion' }
 }
 Update-Devices
-$tips.SetToolTip($cmbDevice, "Onion: a Miyoo handheld with OnionOS. Pocket: Analogue Pocket. RetroArch, RetroPie, Batocera.`nMustardOS: a handheld with muOS; pick the card itself, not its ROMS folder.`nGeneric: any other card or front end; it fits the folders already there and shows you the plan first.")
+$tips.SetToolTip($cmbDevice, "Onion: a Miyoo handheld with OnionOS. Pocket: Analogue Pocket. RetroArch, RetroPie, Batocera.`nMustardOS: a handheld with muOS; pick the card itself, not its ROMS folder.`nBananaOS: the card itself (BANANA), not its roms folder. AmberELEC: the STORAGE card, which holds the system folders.`nGeneric: any other card or front end; it fits the folders already there and shows you the plan first.")
 Add-Label $pgDev 'Card or folder:' 8 144 110 | Out-Null
 $txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(122, 141); $txtExport.Size = New-Object Drawing.Size(216, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgDev.Controls.Add($txtExport)
 $btnExport = Add-Button $pgDev 'Browse...' 344 140 94
