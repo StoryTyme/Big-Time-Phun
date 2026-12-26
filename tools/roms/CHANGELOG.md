@@ -12,6 +12,10 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Adding acquired games swaps in better versions** (Python only). An acquired file that is a newer revision, a region you prefer, or a
   copy the game database knows takes the place of the one in your collection. The old file isn't deleted: it moves to a folder next to
   your collection, such as `Curated ROMs replaced`. On by default; untick it on the Add games tab, or use `--no-swap`.
+- **Archive to cold storage** (Python only). After adding acquired games, pack them into a new or existing zip or 7z. Every file is read
+  back and compared before the originals are deleted. The window shows how zip and 7z compare, and warns before adding to a big 7z.
+- **Add games from a device** (Python only): **Add games from this device...** on the Devices tab adds the games on a card that your
+  collection doesn't have. It knows the folders of each kind of device, and only reads the card.
 - **Fixed: on the Add games tab the folder field ran under the Add folder... button** (Python window).
 - **Clearer report after adding games** (Python only): a file that wasn't added says **not added** and why, instead of **kept**.
 - **Top games: your own number for each system** (Python only). The Top games tab takes any number instead of five fixed ones, and

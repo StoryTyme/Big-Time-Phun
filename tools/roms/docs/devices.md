@@ -88,6 +88,17 @@ The exceptions are saved per system in its folder: `_export always (<device>).cs
 `_export always.csv`. In a terminal, `-GamesList` (Python: `--games-list`) makes the same list, in `device games.csv`
 among [your own files](getting-started.md#your-own-files). With a big collection the PowerShell version needs about a minute for it.
 
+## Adding games from a device
+
+*(Python only)* **Add games from this device...** on the Devices tab goes the other way: it adds the games on a card that your
+collection doesn't have. Choose the kind of device and the card itself (not a folder on it). It shows how many files each
+system has there, and asks first. Your rules, regions and **Swap in better versions** count as they do for
+[games you acquire](building.md#adding-games-you-acquire), and only systems your collection already has are added to. The card is only
+read; nothing on it is changed or deleted.
+
+Arcade games are left out, and it doesn't work over Wi-Fi yet. In a terminal:
+`py romtools.py update --from-device E:\ --device Onion`.
+
 ## An exact copy
 
 *Python only for now.* Normally an export only adds. If you later untick games, choose fewer top games or leave out another

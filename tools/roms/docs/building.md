@@ -170,6 +170,43 @@ when its contents change.
    shows one kind at a time. Games already in the acquired folder never need
    a tag, because they are added on every run.
 
+### Archiving to cold storage
+
+*(Python only)* Once the games you acquired are in your collection, you may not need the loose files any more.
+**Archive to cold storage...** on the **Add games** tab packs them into one zip or 7z. The same window opens by itself
+after **Add acquired games now**, unless you untick **Ask this after every time I add acquired games**.
+
+- **What goes in**: the files whose game is in your collection, other versions and repeats of it included. The rest stay in
+  the folder, and the window says why; tick a box to pack those too.
+- **A new archive or one you have**: files are added to it. What is in it is never replaced: a file whose name is taken
+  there by a different file stays in your folder.
+- **Identical files once** (a tick box, on): a ROM that is there under several names is stored once. A list in the archive
+  tells the other names.
+- **The originals are deleted last**: every file is read back from the archive and compared first. If one doesn't match, or you press
+  Stop, nothing is deleted. Untick the box to keep them.
+
+**Which archive?** Both at their highest setting, in our own tests:
+
+| Games | Size | Zip | 7z |
+| --- | --- | --- | --- |
+| 45 N64 games, each there 2 to 4 times | 2.1 GB | 76% | 32% |
+| The same, identical files stored once | 2.1 GB | 29% | 25% |
+| N64, each game once | 0.6 GB | 65% | 60% |
+| Game Boy Advance | 0.5 GB | 51% | 44% |
+| SNES | 0.2 GB | 59% | 53% |
+| PlayStation discs | 1.3 GB | 69% | 60% |
+| *Packing that N64 set, identical files once* | | 3 s | 45 s |
+| *Adding 50 MB to an archive of 2 GB* | | 0.1 s | 10 s |
+
+The percentage is what is left. A zip gets new games at its end. **A 7z is written anew as a whole each time you add
+to it**: with a big one that takes hours, and as much free space as the archive. Make a new 7z beside it, or use a zip.
+A 7z needs [7-Zip](https://www.7-zip.org); a zip needs nothing.
+
+```sh
+py romtools.py cold-storage --plan
+py romtools.py cold-storage --archive "D:\Cold storage\N64.zip" --repeats-once --delete-originals
+```
+
 ### Progress
 
 Every missing-games run adds a line to `_missing games history.csv` in each

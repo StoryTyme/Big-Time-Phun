@@ -53,10 +53,12 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   you have** ticked, it also [replaces older or unknown copies](building.md#better-versions-of-games-you-have))
   and **Add ROM hacks...**, which scans a
   patch, an archive or a folder of them and shows what it found, to tick and add
-  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)).
+  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)). **Archive to cold storage...** packs acquired games that are in your
+  collection into a zip or 7z ([how it works](building.md#archiving-to-cold-storage)).
 - **Devices**: copies your collection to a handheld's card or an emulator's
   folder (Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera, or Generic and your saved
-  [Generic profiles](devices.md#any-other-card-or-front-end-generic)). **Plan export** shows what would be
+  [Generic profiles](devices.md#any-other-card-or-front-end-generic)), and
+  [adds games from one](devices.md#adding-games-from-a-device) to your collection. **Plan export** shows what would be
   copied, **Export now** copies it without a full run, and a tick box does it at
   the end of every run. Your [saved devices](devices.md#saved-devices),
   **[Pick games...](devices.md#picking-the-games-for-a-device)**,

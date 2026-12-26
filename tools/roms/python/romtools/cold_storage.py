@@ -1,0 +1,608 @@
+"""Cold storage: packs the games you acquired into a zip or 7z once they are in your collection, checks every file in it, and
+then deletes the unpacked originals.
+
+  cold-storage --archive "D:\\Cold storage\\N64.zip" --plan               what would go in, and what would stay (and why)
+  cold-storage --archive "D:\\Cold storage\\N64.zip" --delete-originals   pack, read everything back, compare, then delete
+
+A new archive is made, or files are added to one you have. Nothing in it is ever changed or taken out. Originals are deleted
+only when every file of this run has been read back from the archive and matches, and a file changed meanwhile is never deleted.
+zip needs nothing installed; 7z needs 7-Zip.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import time
+import zipfile
+import zlib
+
+from . import common as C
+from .common import I, say, warn
+
+MARK = 'cold-storage.json'   # what an unfinished run was doing, so that the next one can clean up after it
+STORED = re.compile(r'\.(zip|7z|rar|gz|xz|chd|cso|rvz|wbfs|png|jpe?g|mp3|ogg|flac)$', I)   # packed already
+SKIP = re.compile(r'^(thumbs\.db|desktop\.ini|\.ds_store)$|\.(part|partial|crdownload|tmp)$', I)
+IN_MEMORY = 256 << 20
+
+# our own measurements, shown to help choose (docs/building.md has the same table)
+NOTE = """# In short
+Zip is quicker, opens anywhere, and is easy to add to later. 7z is a bit smaller. If you plan to add to the same archive again and again, choose zip.
+
+# How small they get, both at their highest setting (our own tests)
+Games\tSize\tZip\t7z
+45 N64 games, each there 2 to 4 times\t2.1 GB\t76%\t32%
+The same, identical files stored once\t2.1 GB\t29%\t25%
+N64, each game once\t0.6 GB\t65%\t60%
+Game Boy Advance\t0.5 GB\t51%\t44%
+SNES\t0.2 GB\t59%\t53%
+PlayStation discs\t1.3 GB\t69%\t60%
+The percentage is what is left: smaller is better.
+
+# How long they take
+Packing that N64 set, identical files once\t\t3 s\t45 s
+Adding 50 MB to an archive of 2 GB\t\t0.1 s\t10 s
+
+# Adding to a big archive
+A zip gets the new games at its end; what is in it isn't touched. A 7z is written anew as a whole each time: for one of 400 GB, that is 400 GB read and written again, with 400 GB of free space needed meanwhile. That can take hours. For a big 7z, make a new archive beside it instead.
+
+# Getting one game out
+From a zip, right away. From a 7z, up to 4 GB may have to be unpacked first.
+"""
+
+
+# ------------------------------------------------------------------ which files
+def _rows():
+    """The newest plan report of each system: {file: row}, {file name or game name: row}, and each report's date by file."""
+    rows, names, when = {}, {}, {}
+    from .clean_roms import leaf
+    if not os.path.isdir(C.REPORT_DIR):
+        return rows, names, when
+    for system, folder, _ in C.ACQUIRED_NAMES:
+        p = os.path.join(C.REPORT_DIR, system + '.csv')
+        if not os.path.isfile(p):
+            continue
+        t = os.path.getmtime(p)
+        for r in C.read_csv(p):
+            r['Folder'] = folder
+            k = os.path.normcase(r.get('Source') or '')
+            if t >= when.get(k, 0):
+                rows[k], when[k] = r, t
+            for n in (leaf(r.get('Source') or ''), r.get('NoIntro') or ''):
+                if n and (not names.get((folder, n.lower())) or not r['Action'].startswith('dropped')):
+                    names[folder, n.lower()] = r
+    return rows, names, when
+
+
+def _why_not(r, names, depth=0):
+    """'' when the game of a report row is in the collection; else why not."""
+    from .clean_roms import rel_out
+    out = os.path.join(C.CURATED_ROOT, r['Folder'])
+    there = lambda f: any(os.path.isfile(os.path.join(out, x)) for x in (f, os.path.join('Hacks', f)))
+    action, reason = r.get('Action') or '', r.get('Reason') or ''
+    if action.startswith('kept'):
+        return '' if r.get('Output') and os.path.isfile(os.path.join(out, rel_out(r['Output'], out))) else 'not in the collection (add it first)'
+    if action == 'not added':
+        m = re.match(r'^you have it already: (.+)$', reason) or re.match(r'^better than (.+\.\w+) \([^()]*\), but not swapped in$', reason)
+        return '' if m and there(m.group(1)) else 'not in the collection (add it first)'
+    m = re.match(r'^(?:other version of|identical copy of|another copy of) (.+)$', reason)
+    if m and depth < 5:
+        nxt = names.get((r['Folder'], m.group(1).lower()))
+        return _why_not(nxt, names, depth + 1) if nxt and nxt is not r else 'its game was not found in the collection'
+    if reason == 'you have another version of this game':
+        return ''
+    return reason or 'not in the collection'
+
+
+def _parts(path):
+    """The other files of a disc image (its tracks)."""
+    from . import disc_images as DI
+    from .clean_discs import descriptor_files
+    try:
+        if re.search(r'\.(cue|gdi)$', path, I):
+            return descriptor_files(path)
+        if re.search(r'\.(mds|ccd)$', path, I):
+            base = os.path.splitext(path)[0]
+            return [base + x for x in ('.mdf', '.img', '.sub')]
+    except OSError:
+        pass
+    return []
+
+
+def look(archive=''):
+    """Every file in the acquired folders: [{'Path', 'Name' (in the archive), 'Size', 'Mtime', 'Why' ('': its game is in the collection)}]."""
+    rows, names, when = _rows()
+    files, tops, seen = [], set(), set()
+    not_here = [p for p in (C.CURATED_ROOT, C.WORK_ROOT) if p]
+    for root in C.ACQUIRED_ROOTS:
+        root = os.path.abspath(root)
+        if not os.path.isdir(root):
+            continue
+        top = base = os.path.basename(root.rstrip('\\/')) or 'Acquired ROMs'
+        n = 2
+        while top.lower() in tops:
+            top, n = f'{base} ({n})', n + 1
+        tops.add(top.lower())
+        for d, dirs, fs in os.walk(root):
+            dirs[:] = sorted(x for x in dirs if not x.startswith('$') and x != 'System Volume Information' and not any(C.same_path(os.path.join(d, x), p) for p in not_here)
+                             and not os.path.islink(os.path.join(d, x)) and not _is_junction(os.path.join(d, x)))
+            for f in sorted(fs):
+                p = os.path.join(d, f)
+                k = os.path.normcase(p)
+                if SKIP.search(f) or k in seen or os.path.islink(p) or archive and any(C.same_path(p, archive + x) for x in ('', '.restore', '.part')):
+                    continue
+                seen.add(k)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                r = rows.get(k)
+                why = _why_not(r, names) if r else 'not looked at yet, or not a game'
+                if r and st.st_mtime > when[k] + 2:
+                    why = 'changed since games were last added'
+                files.append({'Path': p, 'Root': root, 'Top': top, 'Name': top + '/' + os.path.relpath(p, root).replace('\\', '/'), 'Size': st.st_size, 'Mtime': st.st_mtime_ns,
+                              'Why': why, 'Row': bool(r)})
+    by = {os.path.normcase(f['Path']): f for f in files}
+    for f in files:
+        if f['Row']:
+            for p in _parts(f['Path']):   # a disc's tracks go where the disc goes
+                t = by.get(os.path.normcase(os.path.abspath(p)))
+                if t and not t['Row']:
+                    t['Why'] = f['Why']
+    return files
+
+
+def _is_junction(p):
+    try:
+        return getattr(os.lstat(p), 'st_reparse_tag', 0) == 0xA0000003
+    except OSError:
+        return False
+
+
+# ------------------------------------------------------------------ the archives
+class Progress:
+    def __init__(self, what, total):
+        self.what, self.total, self.done, self.last = what, max(1, total >> 20), 0, time.monotonic()
+
+    def add(self, n):
+        self.done += n
+        if time.monotonic() - self.last >= 3:
+            self.last = time.monotonic()
+            say(f'  {self.what} {min(self.total, self.done >> 20)} of {self.total} MB')
+
+
+def _crc(path):
+    crc = 0
+    with open(path, 'rb') as f:
+        while True:
+            b = f.read(1 << 20)
+            if not b:
+                return crc
+            crc = zlib.crc32(b, crc)
+
+
+def _run7(seven, args, what='', cwd=None):
+    """Runs 7-Zip, showing how far it is. Returns (exit code, the end of its output)."""
+    p = subprocess.Popen([seven] + args + ['-sccUTF-8'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd,
+                         creationflags=0x4000 if C.IS_WINDOWS else 0)   # (below normal: the computer stays usable)
+    buf, last, said = b'', time.monotonic(), ''
+    while True:
+        b = p.stdout.read1(4096)
+        if not b:
+            break
+        buf = (buf + b)[-6000:]
+        m = re.findall(rb'(\d+)%', buf)
+        if what and m and time.monotonic() - last >= 3 and m[-1].decode() != said:
+            last, said = time.monotonic(), m[-1].decode()
+            say(f'  {what} {said} of 100 %')
+    return p.wait(), re.sub(r'[\x08\r]+', '\n', buf.decode('utf-8', 'replace'))[-1500:].strip()
+
+
+def list_archive(path, seven):
+    """What an archive holds: {name in lower case: (name, crc, size)}."""
+    out = {}
+    if path.lower().endswith('.zip'):
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if not i.is_dir():
+                    if i.flag_bits & 1:
+                        raise RuntimeError(f'{path} has a password; choose another archive')
+                    n = i.filename.replace('\\', '/')
+                    out[n.lower()] = (i.filename, i.CRC, i.file_size)
+        return out
+    r = subprocess.run([seven, 'l', '-slt', '-ba', '-sccUTF-8', '-p-', path], stdin=subprocess.DEVNULL, capture_output=True, creationflags=0x08000000 if C.IS_WINDOWS else 0)
+    if r.returncode:
+        raise RuntimeError(f"{path} can't be read as a 7z archive: {(r.stdout + r.stderr).decode('utf-8', 'replace').strip()[-300:]}")
+    for block in re.split(r'\r?\n\r?\n', r.stdout.decode('utf-8', 'replace')):
+        v = dict(re.findall(r'^(\w[\w ]*) = ?(.*?)\r?$', block, re.M))
+        if not v.get('Path') or v.get('Attributes', '').startswith('D') or v.get('Folder') == '+':
+            continue
+        if v.get('Encrypted') == '+':
+            raise RuntimeError(f'{path} has a password; choose another archive')
+        out[v['Path'].replace('\\', '/').lower()] = (v['Path'], int(v.get('CRC') or '0', 16), int(v.get('Size') or 0))
+    return out
+
+
+def _memory():
+    try:
+        if C.IS_WINDOWS:
+            import ctypes
+            b = ctypes.create_string_buffer(64)
+            struct.pack_into('<I', b, 0, 64)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(b)
+            return struct.unpack_from('<Q', b, 8)[0]
+        return os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES')
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+def _mark(d=None):
+    p = C.user_file(MARK)
+    if d is None:
+        if os.path.exists(p):
+            os.remove(p)
+        return
+    C.mkdir(os.path.dirname(p))
+    with open(p, 'w', encoding='utf-8') as f:
+        json.dump(d, f)
+
+
+def _put_back(a):
+    """Gives a zip the table of contents it had before files were added: what was added is gone, the rest was never touched."""
+    with open(a + '.restore', 'rb') as f:
+        at = struct.unpack('<Q', f.read(8))[0]
+        tail = f.read()
+    if not tail or os.path.getsize(a) < at:
+        raise RuntimeError(f'{a} could not be put back as it was; {a}.restore is kept')
+    with open(a, 'r+b') as f:
+        f.seek(at)
+        f.write(tail)
+        f.truncate()
+        f.flush()
+        os.fsync(f.fileno())
+    with zipfile.ZipFile(a):
+        pass
+
+
+def recover(archive=''):
+    """Cleans up after a run that was stopped half way: a zip gets its own table of contents back, a 7z loses its unfinished copy."""
+    a = ''
+    try:
+        with open(C.user_file(MARK), encoding='utf-8') as f:
+            a = json.load(f).get('Archive') or ''
+    except (OSError, ValueError):
+        pass
+    marked = bool(a) and os.path.isdir(os.path.dirname(a))   # (else its drive is not there now)
+    for x in dict.fromkeys([a] * marked + [archive] * bool(archive)):
+        if x.lower().endswith('.zip') and os.path.exists(x + '.restore') and os.path.exists(x):
+            try:
+                with zipfile.ZipFile(x):
+                    fine = True
+            except (zipfile.BadZipFile, OSError):
+                fine = False
+            if not fine:
+                _put_back(x)
+                say(f'The last run was stopped half way: {x} is as it was before it.')
+            os.remove(x + '.restore')
+    if marked:
+        for x in (a + '.part', a + '.tmp'):
+            if os.path.exists(x):
+                os.remove(x)
+    if marked or not a:
+        _mark()
+
+
+def write_zip(archive, files, notes):
+    """Adds files to a zip, or makes one. Adding is in place: what is in it stays where it is, and its table of contents is saved
+    first, so that a run stopped half way is undone (recover)."""
+    old = os.path.exists(archive)
+    target = archive if old else archive + '.part'
+    if old:
+        with zipfile.ZipFile(archive) as z:
+            at = z.start_dir
+        with open(archive, 'rb') as f, open(archive + '.restore', 'wb') as g:
+            f.seek(at)
+            g.write(struct.pack('<Q', at) + f.read())
+            g.flush()
+            os.fsync(g.fileno())
+    elif os.path.exists(target):
+        os.remove(target)
+    prog = Progress('Packing', sum(f['Size'] for f in files))
+
+    def pack(f):
+        """One file, compressed in memory (big ones are written straight into the zip instead)."""
+        if f['Size'] > IN_MEMORY:
+            return f, None, 0
+        with open(f['Path'], 'rb') as h:
+            data = h.read()
+        if STORED.search(f['Name']):
+            return f, data, zipfile.ZIP_STORED
+        c = zlib.compressobj(9, zlib.DEFLATED, -15)
+        out = c.compress(data) + c.flush()
+        return (f, out, zipfile.ZIP_DEFLATED) if len(out) < len(data) else (f, data, zipfile.ZIP_STORED)
+
+    ok = False
+    try:
+        with zipfile.ZipFile(target, 'a' if old else 'w', allowZip64=True) as z:
+            for f, data, how in C.pmap(pack, files, min(8, C.workers())):
+                i = zipfile.ZipInfo.from_file(f['Path'], f['Name'], strict_timestamps=False)
+                if data is None:
+                    i.compress_type = zipfile.ZIP_STORED if STORED.search(f['Name']) else zipfile.ZIP_DEFLATED
+                    i._compresslevel = 9
+                    with open(f['Path'], 'rb') as src, z.open(i, 'w', force_zip64=f['Size'] >= 1 << 31) as dst:
+                        while True:
+                            b = src.read(1 << 20)
+                            if not b:
+                                break
+                            dst.write(b)
+                            prog.add(len(b))
+                    continue
+                # (packed already, several at a time: written as it is)
+                i.compress_type, i.CRC, i.file_size, i.compress_size, i.flag_bits = how, f['Crc'], f['Size'], len(data), 0
+                z.fp.seek(z.start_dir)
+                i.header_offset = z.fp.tell()
+                z.fp.write(i.FileHeader(False))
+                z.fp.write(data)
+                z.start_dir = z.fp.tell()
+                z.filelist.append(i)
+                z.NameToInfo[i.filename] = i
+                z._didModify = True
+                prog.add(f['Size'])
+            for name, text in notes:
+                z.writestr(name, text)
+        ok = True
+    finally:
+        if not ok:
+            if not old and os.path.exists(target):
+                os.remove(target)
+            elif old:
+                _put_back(archive)
+    if not old:
+        os.rename(target, archive)
+
+
+def write_7z(archive, files, notes, seven):
+    """The same with 7-Zip. It writes the whole archive anew beside the old one and swaps them at the end."""
+    stage = tempfile.mkdtemp(prefix='romtools-cold-')
+    links = []
+    try:
+        for f in files:   # each acquired folder is reached through a link here, so that all go in with one run
+            link = os.path.join(stage, f['Top'])
+            if link in links:
+                continue
+            try:
+                if C.IS_WINDOWS:
+                    import _winapi
+                    _winapi.CreateJunction(f['Root'], link)
+                else:
+                    os.symlink(f['Root'], link)
+            except OSError:
+                os.symlink(f['Root'], link, target_is_directory=True)   # (a network folder)
+            links.append(link)
+        for name, text in notes:
+            with open(os.path.join(stage, name), 'w', encoding='utf-8') as h:
+                h.write(text)
+        lst = os.path.join(stage, '.files')
+        with open(lst, 'w', encoding='utf-8', newline='\n') as h:
+            h.write('\n'.join([f['Name'].replace('/', os.sep) for f in files] + [n for n, _ in notes]) + '\n')
+        gb = _memory() >> 30
+        args = ['a', '-t7z', '-mx=9', f"-md={'256m' if gb >= 15 else '64m'}", '-ms=4g', '-mqs=on', '-mmt=4' if gb >= 15 else '-mmt=2', '-bso0', '-bsp1', '-spd', '-y',
+                '-scsUTF-8', archive, '@.files']
+        code, out = _run7(seven, args, 'Packing', stage)
+        if code:
+            raise RuntimeError(f'7-Zip stopped with code {code}: {out[-600:]}')
+    finally:
+        for link in links:   # (only the links: never what they lead to)
+            try:
+                os.rmdir(link) if C.IS_WINDOWS else os.unlink(link)
+            except OSError as e:
+                warn(f'{link} could not be removed: {e}')
+        if not any(os.path.lexists(x) for x in links):
+            shutil.rmtree(stage, ignore_errors=True)
+
+
+def check(archive, wanted, seven):
+    """Reads files back from the archive: [(name in the archive, crc, size)]. Returns those that are not there or not the same."""
+    have = list_archive(archive, seven)
+    bad = [n for n, crc, size in wanted if (have.get(n.lower()) or ('', None, None))[1:] != (crc, size)]
+    names = list(dict.fromkeys(have[n.lower()][0] for n, _, _ in wanted if n.lower() in have))
+    if archive.lower().endswith('.zip'):
+        prog = Progress('Checking', sum(have[n.replace('\\', '/').lower()][2] for n in names))
+
+        def read(n):
+            with z.open(n) as f:   # (its checksum is tested at the end)
+                while True:
+                    b = f.read(1 << 20)
+                    if not b:
+                        return ''
+                    prog.add(len(b))
+
+        def safe(n):
+            try:
+                return read(n)
+            except (zipfile.BadZipFile, OSError, zlib.error, EOFError):
+                return n
+        with zipfile.ZipFile(archive) as z:
+            bad += [n for n in C.pmap(safe, names, min(8, C.workers())) if n]
+        return bad
+    with tempfile.TemporaryDirectory(prefix='romtools-cold-') as d:
+        lst = os.path.join(d, 'files')
+        with open(lst, 'w', encoding='utf-8', newline='\n') as h:
+            h.write('\n'.join(names) + '\n')
+        code, out = _run7(seven, ['t', '-bso0', '-bsp1', '-spd', '-y', '-p-', '-scsUTF-8', archive, '@' + lst], 'Checking')
+    if code:
+        bad.append(f'7-Zip: {out[-400:]}')
+    return bad
+
+
+# ------------------------------------------------------------------ the command
+def size(n):
+    return f'{n / 1e9:,.1f} GB' if n >= 1e8 else f'{n / 1e6:,.1f} MB'
+
+
+def summary(files, everything=False):
+    """Numbers for the plan: files and bytes that go in, and what stays, by reason."""
+    go = [f for f in files if everything or not f['Why']]
+    stay = {}
+    for f in files:
+        if f['Why']:
+            stay.setdefault(f['Why'], []).append(f)
+    return go, stay
+
+
+def run(a):
+    C.require_target()
+    C.apply_acquired_option(a)
+    if not C.ACQUIRED_ROOTS:
+        raise SystemExit('No acquired folder is chosen: --acquired-path, or the Add games tab')
+    archive = os.path.abspath(a.archive) if a.archive else ''
+    if not archive and not a.plan:
+        raise SystemExit('Which archive? --archive "D:\\Cold storage\\My games.zip" (or .7z)')
+    if archive and not re.search(r'\.(zip|7z)$', archive, I):
+        raise SystemExit('The archive has to be a .zip or a .7z')
+    if archive and any(C.under(archive, r) for r in (C.CURATED_ROOT,)):
+        raise SystemExit('Keep the archive outside your collection')
+    files = look(archive)
+    go, stay = summary(files, a.everything)
+    say(f"In {C.acquired_where()}: {len(files):,} files, {size(sum(f['Size'] for f in files))}")
+    say(f"  {sum(1 for f in files if not f['Why']):,} are for games in your collection ({size(sum(f['Size'] for f in files if not f['Why']))})")
+    for why, fs in sorted(stay.items(), key=lambda x: -len(x[1])):
+        say(f"  {len(fs):,} {'go in too' if a.everything else 'stay in the folder'}: {why}")
+    if stay:
+        C.mkdir(C.REPORT_DIR)
+        p = os.path.join(C.REPORT_DIR, 'cold storage - not in the collection.csv')
+        C.write_csv(p, [{'File': f['Path'], 'Why': f['Why']} for f in files if f['Why']], ['File', 'Why'])
+        say(f'  Listed in {p}')
+    if a.plan:
+        return 0
+    if not go:
+        say('Nothing to pack.')
+        return 0
+    seven = C.seven_zip()
+    is7 = archive.lower().endswith('.7z')
+    if is7 and not seven:
+        raise SystemExit('A 7z needs 7-Zip, and it is not installed. A zip needs nothing: choose a .zip, or install 7-Zip (www.7-zip.org).')
+    recover(archive)
+    C.mkdir(os.path.dirname(archive))
+    exists = os.path.exists(archive)
+    have = list_archive(archive, seven) if exists else {}
+    old_size = os.path.getsize(archive) if exists else 0
+    if exists:
+        say(f'Adding to {archive} ({len(have):,} files, {size(old_size)})')
+        if is7 and old_size > 4e9:
+            warn(f'A 7z is written anew as a whole when files are added: {size(old_size)} is read and written again, and needs that much free space. A new archive beside it is much quicker.')
+    else:
+        say(f'Making {archive}')
+
+    prog = Progress('Reading', sum(f['Size'] for f in go))
+
+    def read(f):
+        f['Crc'] = _crc(f['Path'])
+        prog.add(f['Size'])
+    for _ in C.pmap(read, go, min(4, C.workers())):
+        pass
+    by_content = {}
+    for name, crc, n in have.values():
+        by_content.setdefault((crc, n), name.replace('\\', '/'))
+    new, stored_as, taken, names = [], {}, [], {}
+    for f in go:
+        k, content = f['Name'].lower(), (f['Crc'], f['Size'])
+        there = have.get(k)
+        if there and there[1:] == content:
+            stored_as[id(f)] = f['Name']
+        elif there or k in names:
+            taken.append(f)   # another file has its name there: never replaced
+        elif a.repeats_once and f['Size'] and content in by_content:
+            stored_as[id(f)] = by_content[content]
+        else:
+            new.append(f)
+            names[k] = f
+            by_content.setdefault(content, f['Name'])
+            stored_as[id(f)] = f['Name']
+    fresh = {id(f) for f in new}
+    repeats = [f for f in go if id(f) in stored_as and id(f) not in fresh and stored_as[id(f)] != f['Name']]
+    same = sum(1 for f in go if stored_as.get(id(f)) == f['Name'] and id(f) not in fresh)
+    if same:
+        say(f'  {same:,} are in the archive already')
+    if repeats:
+        say(f'  {len(repeats):,} are the same as another file, so they are stored once ({size(sum(f["Size"] for f in repeats))} saved)')
+    if taken:
+        warn(f"{len(taken):,} stay in the folder: the archive has another file under the same name (such as {taken[0]['Name']})")
+    todo = sum(f['Size'] for f in new)
+    where = shutil.disk_usage(os.path.dirname(archive)).free
+    if where < (old_size if is7 else 0) + todo * 0.2:
+        raise SystemExit(f'Not enough free space for {archive}: {size(where)} free. Nothing was changed.')
+    if where < (old_size if is7 else 0) + todo:
+        warn(f'{size(where)} is free there: enough only if the games get smaller, as they usually do. If it runs out, nothing is lost.')
+    if new:
+        notes = []
+        if repeats:
+            notes.append((f"_Stored once {dt.datetime.now():%Y-%m-%d %H%M%S}.txt",
+                          'These files are the same as another one, which is in this archive once.\n\n' + ''.join(f"{f['Name']}\n    is {stored_as[id(f)]}\n" for f in repeats)))
+        say(f'  Packing {len(new):,} files ({size(todo)})')
+        _mark({'Archive': archive})
+        t = time.time()
+        write_7z(archive, new, notes, seven) if is7 else write_zip(archive, new, notes)
+        now = os.path.getsize(archive)
+        say(f'  Packed: {size(todo)} became {size(now - old_size)}, in {dt.timedelta(seconds=int(time.time() - t))}')
+    say('  Reading everything back from the archive')
+    wanted = {(stored_as[id(f)], f['Crc'], f['Size']) for f in go if id(f) in stored_as}
+    bad = check(archive, sorted(wanted), seven)
+    if bad:
+        for b in bad[:10]:
+            warn(f'Not right in the archive: {b}')
+        if new and not is7:
+            if exists:
+                _put_back(archive)
+            else:
+                os.remove(archive)   # (made just now)
+        recover(archive)
+        raise SystemExit(f'{len(bad)} file(s) did not come back right, so no original was deleted.')
+    recover(archive)
+    say(f'  All {len(wanted):,} files are in the archive and match')
+    if a.delete_originals:
+        gone = changed = 0
+        dirs = set()
+        for f in go:
+            if id(f) not in stored_as:
+                continue
+            try:
+                st = os.stat(f['Path'])
+                if (st.st_size, st.st_mtime_ns) != (f['Size'], f['Mtime']):
+                    warn(f"{f['Path']} changed meanwhile, so it stays")
+                    changed += 1
+                    continue
+                os.remove(f['Path'])
+                gone += 1
+                d = os.path.dirname(f['Path'])
+                while not C.same_path(d, f['Root']) and C.under(d, f['Root']):
+                    dirs.add(d)
+                    d = os.path.dirname(d)
+            except OSError as e:
+                warn(f"{f['Path']} could not be deleted: {e.strerror or e}")
+                changed += 1
+        for d in sorted(dirs, key=len, reverse=True):
+            try:
+                os.rmdir(d)   # (only when empty)
+            except OSError:
+                pass
+        say(f"  Deleted {gone:,} originals from your acquired folder" + (f'; {changed} stay' if changed else ''))
+    say(f'Done: {archive}')
+    return 0
+
+
+def add_parser(sub):
+    p = sub.add_parser('cold-storage', help='Pack the games you acquired into a zip or 7z once they are in your collection, then delete the originals.',
+                       description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--archive', metavar='FILE', help='The .zip or .7z: a new one, or one to add to.')
+    p.add_argument('--everything', action='store_true', help="Also files whose game isn't in your collection (otherwise they stay in the folder).")
+    p.add_argument('--repeats-once', action='store_true', help='Store a file that is there under several names once; a list in the archive tells the other names.')
+    p.add_argument('--delete-originals', action='store_true', help='Delete the packed files from the acquired folder, once all of them have been read back and match.')
+    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
+    p.add_argument('--plan', action='store_true', help='Only show what would go in and what would stay.')
+    p.set_defaults(func=run)
+    return p

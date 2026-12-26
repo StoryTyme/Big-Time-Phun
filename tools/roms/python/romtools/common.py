@@ -1525,6 +1525,10 @@ def scan_acquired():
     key = tuple(ACQUIRED_ROOTS)
     if key in _acquired_scan:
         return _acquired_scan[key]
+    if os.environ.get('ROM_ACQUIRED_FOLDERS'):   # a device's card: its own system folders (see export_roms.read_from)
+        import json
+        folders = json.loads(os.environ['ROM_ACQUIRED_FOLDERS'])
+        return {'Folders': {f: [p for p in ps if os.path.isdir(p)] for f, ps in folders.items()}, 'Files': [], 'Other': []}
     if os.environ.get('ROM_ACQUIRED_EXACT'):   # take-in's folder: only <folder>/<system folder>
         return {'Folders': {f: [os.path.join(r, f) for r in ACQUIRED_ROOTS if os.path.isdir(os.path.join(r, f))] for _, f, _ in ACQUIRED_NAMES},
                 'Files': [], 'Other': []}

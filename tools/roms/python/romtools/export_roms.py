@@ -392,6 +392,45 @@ def split_takes(files, takes, types):
         (ok if ext in takes or ext == '.zip' else cant).append(f)
     return ok, cant
 
+def device_folders(card, device):
+    """Where a card has the games of each system: {the collection's folder: [folders on the card]}. Looks like the device that was
+    chosen first, then like any other, so that a wrong choice still finds them."""
+    out = {}
+    folder_of = {n: f for n, f, _ in C.ACQUIRED_NAMES}
+    prof = profile_for(None, card) if device == 'Generic' else None
+    kinds = [device] if device != 'Generic' or prof else [d for d in DEVICES if d != 'Generic']
+    for s in LAYOUT:
+        name = {'32X': 'MD', 'SGX': 'PCE', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}.get(s['Name'], s['Name'])
+        for d in kinds:
+            t = target_of(s, d, prof)
+            p = os.path.join(card, *t.split('/')) if t else ''
+            if p and os.path.isdir(p):
+                have = out.setdefault(folder_of[name], [])
+                if not any(C.same_path(p, x) for x in have):
+                    have.append(p)
+    return out
+
+
+def read_from(card, device):
+    """Makes a device's card the acquired folder of this run and its steps (nothing is saved, and the card is only read)."""
+    card = os.path.abspath(card)
+    if not os.path.isdir(card):
+        raise SystemExit(f'{card} is not there. Is the card in?')
+    like = looks_like(card)
+    if like and like != device:
+        say(f'The card looks like {like}, so it is read as that' + (f' (not {device})' if device else ''))
+        device = like
+    if not device:
+        raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or Generic')
+    folders = device_folders(card, device)
+    if not folders:
+        raise SystemExit(f"No {device} game folders found on {card}. Choose the card itself, not a folder on it, and check the kind of device.")
+    os.environ['ROM_ACQUIRED_FOLDERS'] = json.dumps(folders)
+    os.environ['ROM_ACQUIRED'] = card
+    C.ACQUIRED_ROOTS, C.ACQUIRED_ROOT = [card], card
+    return device
+
+
 # ------------------------------------------------------------------ Generic: fit an existing layout
 PROFILES_FILE = C.user_file('export-profiles.json')
 # Folder names front ends use for each system, besides the devices' own (compared in lower case, letters and digits only)
