@@ -134,6 +134,15 @@
 .PARAMETER NoHacks
     Export: leave out the "Hacks" folders.
 
+.PARAMETER DeviceOnly
+    The systems the device gets (all: every one built).
+
+.PARAMETER DeviceLeaveOut
+    Kinds of games the device does not get (see Export-Roms.ps1 -LeaveOut).
+
+.PARAMETER DeviceTop
+    Only the best-rated N games of each system go on the device (0: all).
+
 .PARAMETER NoDeviceArt
     Export: copy no cover art to the device. It is still fetched for the
     collection (unlike -NoArt).
@@ -304,6 +313,7 @@ param(
     [string[]]$Url = @(), [string]$UrlFile,
     [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks, [string]$DeviceProfile, [switch]$NoDeviceArt,
+    [string[]]$DeviceOnly, [string[]]$DeviceLeaveOut, [int]$DeviceTop = 0,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [string[]]$Push = @(), [switch]$NoPush,
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
@@ -482,6 +492,8 @@ if ($ExportTo) {
         if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt -or $NoDeviceArt) { $a += '-NoArt' }
         if ($DeviceProfile) { $a += @('-DeviceProfile', $DeviceProfile) }
         if ($Device -eq 'RetroArch' -and $RetroArchPath) { $a += @('-RetroArchPath', $RetroArchPath) }
+        if ($DeviceOnly) { $a += @('-DeviceOnly', ($DeviceOnly -join ',')) }; if ($DeviceLeaveOut) { $a += @('-LeaveOut', ($DeviceLeaveOut -join ',')) }
+        if ($PSBoundParameters.ContainsKey('DeviceTop')) { $a += @('-Top', "$DeviceTop") }
         if ($Device -eq 'Generic') {
             if ($ProfileName) { $a += @('-ProfileName', $ProfileName) }; if ($SaveProfile) { $a += @('-SaveProfile', $SaveProfile) }
             if ($NoPrompt) { $a += '-NoPrompt' }

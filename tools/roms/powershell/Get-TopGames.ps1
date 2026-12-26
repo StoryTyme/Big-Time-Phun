@@ -139,7 +139,8 @@ param(
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$NoZip,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
-    [string[]]$ExtraDat = @(), [string]$ExtraDatFile
+    [string[]]$ExtraDat = @(), [string]$ExtraDatFile,
+    [string]$RanksTo   # Export-Roms.ps1 -Top: only writes the rankings, into this folder
 )
 $ErrorActionPreference = 'Stop'
 
@@ -272,6 +273,7 @@ function Test-Under ([string]$Path, [string]$Root) {
     $p = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/'); $r = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
     return ($p -ieq $r -or $p.StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase))
 }
+if (-not $RanksTo) {
 if (-not $Target) { $Target = $env:ROM_TOP_TARGET }
 if (-not $Target) { $Target = [Environment]::GetEnvironmentVariable('ROM_TOP_TARGET', 'User') }
 if (-not $Target) { $Target = Get-GuiSaved 'TopTarget' }
@@ -296,10 +298,12 @@ if ((Test-Path -LiteralPath $T -PathType Container) -and @(Get-ChildItem -Litera
     Write-Host "$T is not empty and was not made by Get-TopGames. Give it a new or empty folder: it is cleared on every build." -ForegroundColor Red
     exit 1
 }
+}
 
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 $order = Resolve-RegionOrder $PSBoundParameters
+if (-not $RanksTo) {
 Write-Host "*** Get-TopGames is EXPERIMENTAL and needs internet. Use it only on a folder you don't mind having cleared and built again." -ForegroundColor Yellow
 Write-Host ("Top games: $T on $(Get-DriveText $T); the best $Top of each system" + $(if ($IgnoreRules) { '; ratings only (-IgnoreRules)' } else { '; your rules apply' }) +
             $(if ($IncludeHacks) { '; hacks can make the list' } else { '' })) -ForegroundColor Cyan
@@ -308,6 +312,7 @@ Write-Host ('Not ranked: packs and compilations' + (($left | ForEach-Object { ",
             $(if ($MinVotes -lt 0) { ', games rated by too few people (the bar is set per system)' } elseif ($MinVotes) { ", games rated by fewer than $MinVotes people" } else { '' }) +
             $(if ($Fill) { '.' } else { ". Each system's bottom-rated third is left out too (-Fill: fill up to the top N anyway)." }))
 Write-Host (Get-KeysBlurb)
+}
 
 # ------------------------------------------------------------------ ratings
 # A ratings file: "G<tab>platform<tab>name<tab>rating 0-5<tab>votes<tab>release type<tab>other names<tab>genres" (lists
@@ -1146,7 +1151,7 @@ function Get-Ranking ([string]$System, $Lb) {
 
 Write-Host "`n##### Ratings" -ForegroundColor Magenta
 $lb = Get-LaunchBox
-$ranksDir = Join-Path $WorkRoot 'top-games\ranks'
+$ranksDir = if ($RanksTo) { $RanksTo } else { Join-Path $WorkRoot 'top-games\ranks' }
 if (Test-Path -LiteralPath $ranksDir) { Remove-Item -LiteralPath $ranksDir -Recurse -Force }
 $null = [IO.Directory]::CreateDirectory($ranksDir)
 $rankings = @{}
@@ -1178,8 +1183,9 @@ foreach ($s in $selected) {
     Write-Host ("  ${s}: $($r.Count.ToString('N0', $Inv)) rated games ranked ($mvText)" +
                 $(if ($null -eq $res.Last) { '' } else { ", $($usable.ToString('N0', $Inv)) above the quality cut ($($res.Cut.ToString('0.00', $Inv)))" }) + $note +
                 $(if ($best) { "; best: $best" } else { '' }))
-    if (-not $r.Count) { Write-Warning "${s}: no ratings found, so no $s games will be kept." }
+    if (-not $r.Count -and -not $RanksTo) { Write-Warning "${s}: no ratings found, so no $s games will be kept." }
 }
+if ($RanksTo) { exit 0 }
 if ($short.Count) {
     Write-Host ("  Fewer than $Top games can be kept on: $($short -join ', '). The rest are rated too low or by too few people" +
                 $(if ($Fill) { '.' } else { ' (-Fill adds the low-rated ones).' }))

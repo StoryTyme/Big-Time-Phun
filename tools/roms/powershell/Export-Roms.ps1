@@ -99,7 +99,11 @@
     destination's free space is checked before anything is copied.
 
 .PARAMETER Destination
-    The root of the device's SD card or drive, e.g. E:\ . Required.
+    The root of the device's SD card or drive, e.g. E:\ . Required. Or, over
+    Wi-Fi, server:NAME: one of your saved servers (Sync-Remote.ps1 Add; an
+    OnionOS handheld with SSH on, a phone, a PC with RetroArch). The games are
+    sent there over SFTP in the same layout; server:NAME/folder, to a folder in
+    it. RetroArch there needs -RetroArchPath.
 
 .PARAMETER Device
     The layout to write: Onion, Pocket, RetroArch, RetroPie, Batocera or
@@ -127,8 +131,8 @@
     well win. -Destination and -Device are then not needed.
 
 .PARAMETER SaveDevice
-    Save this export (-Device, -Destination, -RetroArchPath, -NoHacks, -NoArt;
-    for Generic, its layout profile) as a device with this name, to use later
+    Save this export (-Device, -Destination, -RetroArchPath, -NoHacks, -NoArt,
+    -Only or -DeviceOnly, -LeaveOut, -Top; for Generic, its layout profile) as a device with this name, to use later
     with -DeviceProfile. Saved in tools\roms\devices.json (personal).
 
 .PARAMETER ListDevices
@@ -145,6 +149,21 @@
     FBNEO and MAME (the arcade's two emulators). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
+
+.PARAMETER LeaveOut
+    Kinds of games this device does not get, whatever your collection holds:
+    board, puzzle, quiz, racing, educational, sports, hardware, multipacks,
+    translations, prototypes, unlicensed, homebrew; all: every category. Games
+    on your exceptions list stay. none: nothing left out, also when the saved
+    device does. The collection itself never changes.
+
+.PARAMETER Top
+    Only the best-rated N games of each system you have (needs internet;
+    0: all).
+
+.PARAMETER DeviceOnly
+    The systems this device gets, as -Only names them (all: every one); kept
+    with -SaveDevice, and used within -Only.
 
 .PARAMETER NoHacks
     Leave out the "Hacks" folders.
@@ -177,6 +196,10 @@
     Everything into RetroArch on this PC, with playlists and box art.
 
 .EXAMPLE
+    .\Export-Roms.ps1 -Destination server:miyoo -Device Onion -LeaveOut sports,quiz -Top 100
+    The best 100 games of each system, without sports and quizzes, over Wi-Fi to the saved server "miyoo".
+
+.EXAMPLE
     .\Export-Roms.ps1 -Destination E:\ -Device Onion -NoArt -SaveDevice "Handheld"
     .\Export-Roms.ps1 -DeviceProfile "Handheld"
     Save the handheld as a device, then export to it again later by name, with its own game picks.
@@ -188,6 +211,7 @@ param(
     [string]$RetroArchPath,
     [string]$Source,
     [string[]]$Only = @(),
+    [string[]]$DeviceOnly, [string[]]$LeaveOut, [int]$Top = 0,
     [switch]$NoHacks, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
     # Generic: use this saved profile / don't ask, save what it finds under this name / don't ask, go with the best guess
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt,
@@ -205,10 +229,13 @@ if ($ListDevices) {
     if (-not $devices.Count) { Write-Host "No saved devices yet ($DevicesFile). Save one with -SaveDevice NAME." }
     foreach ($d in $devices) {
         Write-Host ("  $($d.Name): $($d.Device)" + $(if ($d.Layout) { " ($($d.Layout))" } else { '' }) + " at $($d.Destination)" +
-                    $(if ($d.NoHacks) { ', no hacks' } else { '' }) + $(if ($d.NoArt) { ', no cover art' } else { '' }))
+                    $(if ($d.NoHacks) { ', no hacks' } else { '' }) + $(if ($d.NoArt) { ', no cover art' } else { '' }) +
+                    $(if ($d.Systems) { "; only $(@($d.Systems) -join ', ')" } else { '' }) + $(if ($d.LeaveOut) { "; leaves out $(@($d.LeaveOut) -join ', ')" } else { '' }) +
+                    $(if ($d.Top) { "; top $($d.Top)" } else { '' }))
     }
     exit 0
 }
+$DeviceSystems = @()
 if ($DeviceProfile) {
     # fills in what the command line leaves out
     $dev = Get-Device $DeviceProfile
@@ -223,6 +250,9 @@ if ($DeviceProfile) {
     if (-not $RetroArchPath -and $dev.RetroArchPath) { $RetroArchPath = $dev.RetroArchPath }
     if ($dev.NoHacks) { $NoHacks = [switch]$true }
     if ($dev.NoArt) { $NoArt = [switch]$true }
+    $DeviceSystems = @($dev.Systems | Where-Object { $_ })
+    if (-not $PSBoundParameters.ContainsKey('LeaveOut')) { $LeaveOut = @($dev.LeaveOut | Where-Object { $_ }) }
+    if (-not $PSBoundParameters.ContainsKey('Top')) { $Top = [int]$dev.Top }
     Write-Host "Device '$DeviceProfile': $Device at $Destination"
 }
 if (-not $Destination -or -not $Device) { throw 'Say where to copy to: -Destination and -Device, or -DeviceProfile NAME (a saved device).' }
@@ -330,10 +360,27 @@ if ($Only) {
     foreach ($o in $Only) { if ($o -notin $names) { throw "-Only: unknown system '$o'. Use: $($names -join ', ')" } }
     $Layout = @($Layout | Where-Object { $Only -contains $_.Name })
 }
+if ($PSBoundParameters.ContainsKey('DeviceOnly')) {
+    $DeviceSystems = @($DeviceOnly -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ -and $_ -ne 'all' })
+    foreach ($o in $DeviceSystems) { if (@($AllLayout | ForEach-Object { $_.Name }) -notcontains $o) { throw "-DeviceOnly: unknown system '$o'. Use: $(@($AllLayout | ForEach-Object { $_.Name }) -join ', ')" } }
+}
+. "$PSScriptRoot\ExportRules.ps1"
+$Kinds = @(Get-DeviceKinds $LeaveOut)
+if ($Top -lt 0) { throw '-Top: give a number of games, or 0 for all.' }
+if ($DeviceSystems.Count) {   # (the saved device's own, within -Only)
+    $Layout = @($Layout | Where-Object { $DeviceSystems -contains $_.Name })
+    if (-not $Layout.Count) { Write-Host "Nothing to export: $(if ($DeviceProfile) { $DeviceProfile } else { 'this device' }) takes only $($DeviceSystems -join ', ')."; exit 0 }
+}
 $Source = Assert-Target $Source -Quiet   # the collection: -Source, ROM_TARGET or the window's choice
 if (-not (Test-Path -LiteralPath $Source)) { throw "Source not found: $Source" }
-if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
-$Destination = (Resolve-Path -LiteralPath $Destination).Path
+$Srv = $null
+$Given = $Destination   # as the plan, profiles and saved devices name it
+$OnServer = $Destination -like 'server:*'
+if ($OnServer -or $Kinds.Count -or $Top) { foreach ($f in 'RemoteTools', 'Steps', 'RemoteLogin', 'PullGames', 'ExportServer') { . "$PSScriptRoot\$f.ps1" } }
+if (-not $OnServer) {
+    if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
+    $Destination = (Resolve-Path -LiteralPath $Destination).Path; $Given = $Destination
+}
 $chdman = @((Get-Command chdman.exe -ErrorAction SilentlyContinue).Source, (Join-Path (Split-Path $PSScriptRoot -Parent) 'bin\chdman.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
 # ------------------------------------------------------------------ Generic: fit an existing layout
@@ -466,11 +513,13 @@ function Save-ExportProfile ($Prof) {
     [IO.File]::WriteAllText($ProfilesFile + '.part', $json, (New-Object Text.UTF8Encoding $false))
     Move-Item -LiteralPath ($ProfilesFile + '.part') -Destination $ProfilesFile -Force
 }
+# A destination, to compare with others
+function Get-DestKey ([string]$Dest) { if ($Dest -like 'server:*') { $Dest.Replace('\', '/').TrimEnd('/') } else { ([IO.Path]::GetFullPath($Dest)).TrimEnd('\') } }
 # A saved profile, by its name or by the destination it was made for
 function Get-ExportProfile ([string]$Name, [string]$Dest) {
     foreach ($p in Read-ExportProfiles) {
         if ($Name -and $p.Name -eq $Name) { return $p }
-        if (-not $Name -and $Dest -and $p.Destination -and ([IO.Path]::GetFullPath($p.Destination)).TrimEnd('\') -eq ([IO.Path]::GetFullPath($Dest)).TrimEnd('\')) { return $p }
+        if (-not $Name -and $Dest -and $p.Destination -and (Get-DestKey $p.Destination) -eq (Get-DestKey $Dest)) { return $p }
     }
     return $null
 }
@@ -488,7 +537,7 @@ function Get-PlanLines ($Prof, $Systems) {
         $out.Add("This looks like $a $($Prof.LooksLike) card or folder: -Device $($Prof.LooksLike) fits it exactly.")
     }
     $found = @($Prof.Found)
-    $where = if ($root) { Join-Path $Prof.Destination $root } else { $Prof.Destination }
+    $where = if ($root -and $Prof.Destination -like 'server:*') { $Prof.Destination.TrimEnd('/') + '/' + $Prof.Root } elseif ($root) { Join-Path $Prof.Destination $root } else { $Prof.Destination }
     if ($found.Count) { $out.Add("Games folder: $where ($($found.Count) system folders there, named like $($Prof.Style))") }
     else { $out.Add("No system folders found: games go to $where, in folders named like $($Prof.Style)") }
     foreach ($s in $Systems) {
@@ -501,6 +550,10 @@ function Get-PlanLines ($Prof, $Systems) {
     return $out
 }
 
+try {   # (to the end: a server is closed however this ends)
+if ($OnServer) { $Srv = Open-ExportServer $Destination; $Destination = $Srv.Stage }
+$Shown = if ($Srv) { $Srv.Label } else { $Destination }
+
 # Generic: the saved profile to use, or the detected layout (asked about, then saved)
 $GenProf = $null
 if ($Device -eq 'Generic') {
@@ -512,16 +565,20 @@ if ($Device -eq 'Generic') {
         }
         Write-Host "Using your export profile '$($GenProf.Name)'"
     } else {
-        $saved = if ($SaveProfile) { $null } else { Get-ExportProfile -Dest $Destination }
+        $saved = if ($SaveProfile) { $null } else { Get-ExportProfile -Dest $Given }
         if ($saved -and $DetectOnly) {
             $saved | Add-Member -NotePropertyName Saved -NotePropertyValue $true -Force
             $saved | Add-Member -NotePropertyName Lines -NotePropertyValue @(Get-PlanLines $saved $AllLayout) -Force
             Write-Output ('PLAN-JSON ' + (ConvertTo-Json $saved -Depth 6 -Compress)); exit 0
         }
-        if ($saved) { $GenProf = $saved; Write-Host "Using your export profile '$($saved.Name)' (saved for $Destination; -ProfileName picks another)" }
+        if ($saved) { $GenProf = $saved; Write-Host "Using your export profile '$($saved.Name)' (saved for $Given; -ProfileName picks another)" }
         else {
-            $GenProf = Find-GenericLayout $Destination
-            $name = if ($SaveProfile) { $SaveProfile } else { Get-DefaultProfileName $Destination }
+            if ($Srv) {   # its folders and file names, looked at as a local folder
+                $look = New-ServerSkeleton $Srv
+                try { $GenProf = Find-GenericLayout $look } finally { Remove-Item -LiteralPath $look -Recurse -Force -ErrorAction SilentlyContinue }
+                $GenProf.Destination = $Given
+            } else { $GenProf = Find-GenericLayout $Destination }
+            $name = if ($SaveProfile) { $SaveProfile } else { Get-DefaultProfileName $Given }
             if ($DetectOnly) {
                 $GenProf['Name'] = $name; $GenProf['Saved'] = $false; $GenProf['Lines'] = @(Get-PlanLines $GenProf $AllLayout)
                 Write-Output ('PLAN-JSON ' + (ConvertTo-Json $GenProf -Depth 6 -Compress)); exit 0
@@ -537,7 +594,7 @@ if ($Device -eq 'Generic') {
                 }
                 $GenProf['Name'] = $name; $GenProf['Created'] = (Get-Date).ToString('yyyy-MM-dd')
                 Save-ExportProfile $GenProf
-                Write-Host "Saved as export profile '$name' ($ProfilesFile): later exports to $Destination use it without asking."
+                Write-Host "Saved as export profile '$name' ($ProfilesFile): later exports to $Given use it without asking."
             }
         }
     }
@@ -545,12 +602,27 @@ if ($Device -eq 'Generic') {
 }
 if ($SaveDevice) {
     $saved = Save-Device @{ Name = $SaveDevice; Device = $Device; Layout = $(if ($Device -eq 'Generic' -and $GenProf -and $GenProf.Name) { $GenProf.Name } else { '' })
-                            Destination = $Destination; RetroArchPath = $RetroArchPath; NoHacks = [bool]$NoHacks; NoArt = [bool]$NoArt }
+                            Destination = $Given; RetroArchPath = $RetroArchPath; NoHacks = [bool]$NoHacks; NoArt = [bool]$NoArt
+                            Systems = $(if ($DeviceSystems.Count) { $DeviceSystems } elseif ($Only) { @($Layout | ForEach-Object { $_.Name }) } else { @() }); LeaveOut = $Kinds; Top = $Top }
     $DeviceProfile = $saved.Name
     Write-Host "Saved as device '$($saved.Name)' ($DevicesFile): later, -DeviceProfile `"$($saved.Name)`" exports the same way, with its own game picks."
 }
 
+$RaRoot = if ($RetroArchPath) { $RetroArchPath } elseif ($Srv) { [string]$Srv.Path } else { $Destination }
+if ($Srv -and $Device -eq 'RetroArch' -and -not $RaRoot.StartsWith('/')) {
+    throw 'RetroArch on a server: say where it sees that folder there, with -RetroArchPath (for example /storage/emulated/0/RetroArch).'
+}
+
 # ------------------------------------------------------------------ helpers
+# A file at the destination: is it there, how big is it ($null: not there), the names in a folder
+function Test-There ([string]$Path) { if ($Srv) { $Srv.Have.ContainsKey((Get-ServerRel $Srv $Path)) } else { [IO.File]::Exists($Path) -or [IO.Directory]::Exists($Path) } }
+function Get-SizeThere ([string]$Path) { if ($Srv) { $Srv.Have[(Get-ServerRel $Srv $Path)] } elseif ([IO.File]::Exists($Path)) { (New-Object IO.FileInfo $Path).Length } }
+function Get-NamesThere ([string]$Dir) {
+    if (-not $Srv) { if (Test-Path -LiteralPath $Dir) { Get-ChildItem -LiteralPath $Dir -File | ForEach-Object { $_.Name } }; return }
+    $d = (Get-ServerRel $Srv $Dir) + '/'
+    foreach ($p in $Srv.Have.Keys) { if ($p.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and -not $p.Substring($d.Length).Contains('/')) { $p.Substring($d.Length) } }
+}
+
 # The ROM inside a zip: the largest entry with a ROM extension
 function Get-RomEntry ($Zip) {
     return @($Zip.Entries | Where-Object { $_.Name -match $RomExt } | Sort-Object Length -Descending)[0]
@@ -644,7 +716,7 @@ function Write-OnionGamelist ([string]$Dir, $Jobs) {
     [Array]::Sort($sortKeys, $paths, [StringComparer]::Ordinal)
     foreach ($p in $paths) {
         $name, $base = $ours[$p]
-        $img = if ([IO.File]::Exists((Join-Path $Dir "Imgs\$base.png"))) { "`n`t`t<image>./Imgs/$(ConvertTo-XmlText $base).png</image>" } else { '' }
+        $img = if (Test-There (Join-Path $Dir "Imgs\$base.png")) { "`n`t`t<image>./Imgs/$(ConvertTo-XmlText $base).png</image>" } else { '' }
         $lines.Add("`t<game>`n`t`t<path>$(ConvertTo-XmlText $p)</path>`n`t`t<name>$(ConvertTo-XmlText $name)</name>$img`n`t</game>")
     }
     $lines.Add('</gameList>')
@@ -735,12 +807,12 @@ function Get-FreeBytes ([string]$Path) {
 # ------------------------------------------------------------------ what to copy
 # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
 $jobs = New-Object System.Collections.Generic.List[object]
+$chosen = @{}
 foreach ($sys in $Layout) {
     $target = Get-Target $sys
     $srcDir = Join-Path $Source $sys.Source
     if (-not $target) { Write-Host "  $($sys.Name): skipped, $Device has no folder for it" -ForegroundColor DarkGray; continue }
     if (-not (Test-Path -LiteralPath $srcDir)) { Write-Host "  $($sys.Name): no $srcDir" -ForegroundColor DarkGray; continue }
-    $outDir = Join-Path $Destination $target
 
     # (-NoHacks: also the ROM hacks Add-RomHacks.ps1 patched into the system folder itself, listed in its _hacks.csv)
     $patched = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
@@ -782,7 +854,12 @@ foreach ($sys in $Layout) {
         if (-not (Test-Path -LiteralPath (Join-Path $srcDir $used))) { $used = $ExportPicksFile }
         Write-Host "  $($sys.Name): $($files.Count) of $before games picked ($used; -AllGames ignores it)"
     }
-
+    $chosen[$sys.Name] = @{ Dir = $srcDir; Files = $files }
+}
+$Layout = @($Layout)
+Select-DeviceGames $Source $chosen @($Layout | Where-Object { $chosen.ContainsKey($_.Name) } | ForEach-Object { $_.Name }) $Kinds $Top
+foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
+    $srcDir = $chosen[$sys.Name].Dir; $files = @($chosen[$sys.Name].Files); $outDir = Join-Path $Destination (Get-Target $sys)
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($srcDir.Length + 1)
         if ($sys.Disc -and $f.Extension -eq '.zip') {
@@ -819,6 +896,10 @@ foreach ($sys in $Layout) {
     }
 }
 
+if ($Srv) {
+    Write-Host "  Looking at what is on $Shown..."
+    Read-ExportServer $Srv (@($jobs | ForEach-Object { (Get-ServerRel $Srv (Split-Path $_.To -Parent)) }) + @(if ($Device -eq 'RetroArch') { 'playlists' }))
+}
 # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
 $Listed = @{}
 function Test-Done ($j) {
@@ -829,37 +910,34 @@ function Test-Done ($j) {
             $dir = Split-Path $j.To -Parent
             if (-not $Listed.ContainsKey($dir)) {
                 $set = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-                if (Test-Path -LiteralPath $dir) {
-                    Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match $RomExt } | ForEach-Object { [void]$set.Add($_.BaseName) }
-                }
+                Get-NamesThere $dir | Where-Object { $_ -match $RomExt } | ForEach-Object { [void]$set.Add([IO.Path]::GetFileNameWithoutExtension($_)) }
                 $Listed[$dir] = $set
             }
             return $Listed[$dir].Contains((Split-Path $j.To -Leaf))
         }
-        'disc'  { return (Test-Path -LiteralPath $j.To) }
-        default { return ((Test-Path -LiteralPath $j.To) -and (Get-Item -LiteralPath $j.To).Length -eq (Get-Item -LiteralPath $j.From).Length) }
+        'disc'  { return (Test-There $j.To) }
+        default { return ((Test-There $j.To) -and (Get-SizeThere $j.To) -eq (Get-Item -LiteralPath $j.From).Length) }
     }
 }
 $todo = @($jobs | Where-Object { -not (Test-Done $_) })
 $need = ($todo | Measure-Object Size -Sum).Sum; if (-not $need) { $need = 0 }
-$free = Get-FreeBytes $Destination
+$free = if ($Srv) { Get-ServerFree $Srv } else { Get-FreeBytes $Destination }
 
-Write-Host "`n$(if ($GenProf -and $GenProf.Name) { "$($GenProf.Name) (Generic)" } else { $Device }) layout on $Destination (from $Source)" -ForegroundColor Cyan
+Write-Host "`n$(if ($GenProf -and $GenProf.Name) { "$($GenProf.Name) (Generic)" } else { $Device }) layout on $Shown (from $Source)" -ForegroundColor Cyan
 foreach ($g in ($jobs | Group-Object System)) {
     $new = @($todo | Where-Object { $_.System -eq $g.Name })
     $games = @($g.Group | Where-Object { $_.Kind -notin 'art', 'extra' }).Count
     $art = @($g.Group | Where-Object { $_.Kind -eq 'art' }).Count
     $extra = @($g.Group | Where-Object { $_.Kind -eq 'extra' }).Count
-    Write-Host ("  {0,-8} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), (Join-Path $Destination (Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0])), $new.Count)
+    Write-Host ("  {0,-8} {1,5} games{2}  -> {3}   to copy: {4}" -f $g.Name, $games, ($(if ($art) { ", $art pictures" } else { '' }) + $(if ($extra) { ", $extra sound samples" } else { '' })), $(Get-Target @($Layout | Where-Object { $_.Name -eq $g.Name })[0] | ForEach-Object { if ($Srv) { $_.Replace('\', '/') } else { Join-Path $Destination $_ } }), $new.Count)
 }
-Write-Host ("  Needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB))
+Write-Host $(if ($null -ne $free) { "  Needs about {0:N1} GB; {1:N1} GB free" -f ($need / 1GB), ($free / 1GB) } else { "  Needs about {0:N1} GB; the server doesn't say how much is free" -f ($need / 1GB) })
 if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Count -and -not $chdman) {
     Write-Host '  Disc games: chdman.exe not found, so they are unpacked as a folder per game. For .chd, put chdman.exe in tools\roms\bin.' -ForegroundColor Yellow
 }
-$RaRoot = if ($RetroArchPath) { $RetroArchPath } else { $Destination }
-if ($Device -eq 'RetroArch') { Write-Host "  Playlists: $(Join-Path $Destination 'playlists'), games listed as $(Get-RaPath $RaRoot 'roms\...')" }
+if ($Device -eq 'RetroArch') { Write-Host "  Playlists: $(if ($Srv) { 'playlists' } else { Join-Path $Destination 'playlists' }), games listed as $(Get-RaPath $RaRoot 'roms\...')" }
 if ($Plan) { Write-Host '  -Plan: nothing copied.'; return }
-if ($need -gt $free) { throw ("Not enough space on {0}: needs about {1:N1} GB, {2:N1} GB free. Use -Only to copy fewer systems." -f $Destination, ($need / 1GB), ($free / 1GB)) }
+if ($null -ne $free -and $need -gt $free) { throw ("Not enough space on {0}: needs about {1:N1} GB, {2:N1} GB free. Use -Only to copy fewer systems." -f $Shown, ($need / 1GB), ($free / 1GB)) }
 
 # ------------------------------------------------------------------ copy
 $done = 0; $failed = 0; $i = 0
@@ -898,15 +976,18 @@ foreach ($j in $todo) {
             'disc' { Expand-Disc $j }
         }
         $done++
+        if ($Srv) { $Srv.Waiting += $j.Size }
     } catch {
         $failed++; Write-Warning "$($j.From): $($_.Exception.Message)"
     }
+    if ($Srv) { Send-ExportFiles $Srv }
 }
+if ($Srv) { Send-ExportFiles $Srv -Last }
 Write-Host "  Copied $done, failed $failed, already there $($jobs.Count - $todo.Count)" -ForegroundColor Green
 if ($Device -eq 'RetroArch') {
     # one playlist per system: every game that is now on the destination
     foreach ($sys in $Layout) {
-        $items = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -notin 'art', 'extra' -and (Test-Path -LiteralPath $_.To) -and
+        $items = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -notin 'art', 'extra' -and (Test-There $_.To) -and
                                           -not ($sys.Arcade -and (Test-ArcadeBios $_.From)) } | ForEach-Object {
             [pscustomobject]@{ Path = (Get-RaPath $RaRoot $_.To.Substring($Destination.TrimEnd('\').Length + 1)); Label = (Get-GameLabel $sys $_.From) } })
         # by label, character by character (Sort-Object would skip hyphens); ties keep their order
@@ -914,6 +995,7 @@ if ($Device -eq 'RetroArch') {
         [int[]]$order = @(0..($items.Count - 1))
         if ($items.Count -gt 1) { [Array]::Sort($labelKeys, $order, [StringComparer]::Ordinal); $items = @(foreach ($i in $order) { $items[$i] }) }
         if ($items.Count) {
+            if ($Srv) { Get-ServerFile $Srv (Join-Path $Destination "playlists\$($sys.Playlist).lpl") }
             Write-Playlist (Join-Path $Destination "playlists\$($sys.Playlist).lpl") $sys.Playlist $items (Get-RaPath $RaRoot "roms\$($sys.Playlist)")
             Write-Host "  Playlist: $($sys.Playlist).lpl ($($items.Count) games)"
         }
@@ -922,10 +1004,12 @@ if ($Device -eq 'RetroArch') {
 # Onion shows arcade games by their short names (sf2) unless a miyoogamelist.xml gives the full ones
 if ($Device -eq 'Onion') {
     foreach ($sys in @($Layout | Where-Object { $_.Arcade })) {
-        $g = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -eq 'copy' -and (Test-Path -LiteralPath $_.To) })
+        $g = @($jobs | Where-Object { $_.System -eq $sys.Name -and $_.Kind -eq 'copy' -and (Test-There $_.To) })
+        if ($g.Count -and $Srv) { Get-ServerFile $Srv (Join-Path (Split-Path $g[0].To -Parent) 'miyoogamelist.xml') }
         if ($g.Count) { Write-OnionGamelist (Split-Path $g[0].To -Parent) $g }
     }
 }
+if ($Srv) { Send-ExportFiles $Srv -Last; Write-Host "  Sent to $($Shown): $($Srv.Sent) files" }
 if (@($Layout | Where-Object { $_.Arcade }).Count -and @($jobs | Where-Object { $_.System -eq 'MAME' }).Count) {
     switch ($Device) {
         'Batocera' { Write-Host '  Batocera: its "mame" system starts current MAME by default. Set MAME 2003-Plus for it once: Game settings -> Per system advanced configuration -> Arcade (MAME) -> Emulator: libretro/mame078plus.' }
@@ -934,3 +1018,4 @@ if (@($Layout | Where-Object { $_.Arcade }).Count -and @($jobs | Where-Object { 
     }
 }
 if ($failed) { exit 1 }
+} finally { if ($Srv) { Close-ExportServer $Srv } }

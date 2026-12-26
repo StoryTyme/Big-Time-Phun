@@ -915,6 +915,7 @@ def export(a, source, layout, srv, kinds, top):
                 unpack_disc(j, chdman)
             ok += 1
             if srv:
+                srv.waiting += j['Size']
                 srv.send()
         except Exception as e:
             failed += 1

@@ -27,7 +27,8 @@
       Revoke NAME take a device's key away; a running host closes its
                   connections at once
       Message -Text "..."   leave a message on the board all your connected
-                  devices see (they: Sync-Remote.ps1 Connect)
+                  devices see (they: Sync-Remote.ps1 Connect); with -To DEVICE
+                  only that one sees it
       Accept      what is taken from devices, each On or Off (shown when nothing
                   is given; a running host follows at once):
                   -AnyRegion      also regions that are not in the region order
@@ -80,6 +81,9 @@
 .PARAMETER Text
     Message: what to say.
 
+.PARAMETER To
+    Message: only for this device of the board (default: all of them).
+
 .PARAMETER NoArt
     Start: no cover art for the games devices send.
 
@@ -107,7 +111,7 @@ param(
     [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'AddKey', 'Pair', 'Approve', 'Deny', 'List', 'Revoke', 'Message', 'Accept')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [Parameter(Position = 2)][string]$Key,
-    [int]$Port = 0, [string]$Target, [switch]$Remove, [switch]$StdinGuard, [string]$Text, [switch]$NoArt,
+    [int]$Port = 0, [string]$Target, [switch]$Remove, [switch]$StdinGuard, [string]$Text, [string]$To, [switch]$NoArt,
     [ValidateSet('On', 'Off')][string]$AnyRegion, [ValidateSet('On', 'Off')][string]$OtherVersions, [ValidateSet('On', 'Off')][string]$MyRules,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -792,7 +796,11 @@ switch ($Action) {
     }
     'Message' {
         if (-not (Test-Path -LiteralPath $RunFile) -or ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($RunFile)).TotalSeconds -gt 60) { Stop-WithError 'Hosting is off: start it first (.\Host-Collection.ps1 Start).' }
-        if (-not (Add-Message (Join-Path $BoardBoxes $BoardHere) $Text)) { Stop-WithError 'There is no message to leave.' }
+        if ($To) {
+            $To, $why = Find-BoardOther (Read-JsonFile (Join-Path (Join-Path $BoardBoxes $BoardHere) 'board.json')) $To
+            if ($why) { Stop-WithError $why }
+        }
+        if (-not (Add-Message (Join-Path $BoardBoxes $BoardHere) $Text $To)) { Stop-WithError 'There is no message to leave.' }
         Write-Host 'Message left on the board.'; exit 0
     }
     'Start' {

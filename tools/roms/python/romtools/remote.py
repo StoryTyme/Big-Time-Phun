@@ -663,6 +663,8 @@ def rclone_env(r, rclone, password=None):
 
 
 def remote_path(r, sub=''):
+    if r.get('Path') == '/':
+        return ':sftp:/' + sub
     base = (r.get('Path') or '').rstrip('/')
     return ':sftp:' + (base + '/' + sub if base and sub else base or sub)
 

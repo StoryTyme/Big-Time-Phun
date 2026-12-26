@@ -123,6 +123,8 @@ class Server:
 
     def send(self, last=False):
         """Sends what is in the stage, once enough waits there (or at the end), and empties it."""
+        if self.waiting < BATCH and not last:   # (what the caller added up: no look at the disk after every file)
+            return
         files = self._staged()
         self.waiting = sum(os.path.getsize(f) for f in files)
         if not files or (self.waiting < BATCH and not last):

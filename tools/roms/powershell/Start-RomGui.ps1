@@ -659,20 +659,25 @@ function Update-Devices {
 Update-Devices
 $tips.SetToolTip($cmbDevice, "Onion: a Miyoo handheld with OnionOS. Pocket: Analogue Pocket. RetroArch, RetroPie, Batocera.`nGeneric: any other card or front end; it fits the folders already there and shows you the plan first.")
 Add-Label $pgDev 'Card or folder:' 8 144 110 | Out-Null
-$txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(122, 141); $txtExport.Size = New-Object Drawing.Size(316, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgDev.Controls.Add($txtExport)
-$btnExport = Add-Button $pgDev 'Browse...' 444 140 98
+$txtExport = New-Object Windows.Forms.TextBox; $txtExport.Location = New-Object Drawing.Point(122, 141); $txtExport.Size = New-Object Drawing.Size(216, 23); $txtExport.Text = Get-Setting 'ExportTo' ''; $pgDev.Controls.Add($txtExport)
+$btnExport = Add-Button $pgDev 'Browse...' 344 140 94
+$btnExportWifi = Add-Button $pgDev 'Over Wi-Fi...' 444 140 98
+$tips.SetToolTip($btnExportWifi, 'Copies to one of your saved servers over SFTP: a handheld with SSH on (OnionOS), a phone, another computer.')
 Add-Label $pgDev 'Leave out:' 8 178 110 | Out-Null
 $chkNoHacks = Add-Check $pgDev 'Hacks' 122 175 ([bool](Get-Setting 'NoHacks' $false)) 'Leaves out the Hacks folders (-NoHacks).' 90
 $chkNoDevArt = Add-Check $pgDev 'Cover art' 218 175 ([bool](Get-Setting 'NoDeviceArt' $false)) 'Copies no cover art to this device; it is still fetched for the collection.' 120
 $chkDontAsk = Add-Check $pgDev 'Generic: go ahead without showing the plan first' 122 200 ([bool](Get-Setting 'GenericNoPrompt' $false)) 'Generic exports use the best guess (or the profile saved for that place) without showing the plan first.' 400
 $btnPickExport = Add-Button $pgDev 'Pick games...' 122 236 128
 $tips.SetToolTip($btnPickExport, 'Choose which games of each system an export copies to the device (the saved device picked above has its own). Your collection is not changed.')
-$l = Add-Label $pgDev 'Which games go on it. Without picks, every game in your target.' 258 236 284; $l.Height = 34
-$btnExportPlan = Add-Button $pgDev 'Plan export' 122 290 128 34; $tips.SetToolTip($btnExportPlan, 'Only shows what would be copied.')
-$btnExportNow = Add-Button $pgDev 'Export now' 256 290 128 34; $btnExportNow.Tag = 'primary'; $btnExportNow.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
-$tips.SetToolTip($btnExportNow, 'Copies what the device does not have yet, for the systems ticked on the Collection tab.')
-$btnExportOpen = Add-Button $pgDev 'Open folder' 390 290 128 34
-$chkExport = Add-Check $pgDev 'Also copy to this device at the end of every run' 122 340 ([bool](Get-Setting 'Export' $false)) 'Export-Roms.ps1, after the other steps of a run.' 400
+$btnDevRules = Add-Button $pgDev 'Systems and rules...' 256 236 150
+$tips.SetToolTip($btnDevRules, "Which systems this device gets, kinds of games it does not, and only the best-rated ones.`nYour collection is not changed.")
+$script:devChoice = @{ Systems = @(Get-Setting 'DeviceSystems' @() | Where-Object { $_ }); LeaveOut = @(Get-Setting 'DeviceLeaveOut' @() | Where-Object { $_ }); Top = [int](Get-Setting 'DeviceTop' 0) }
+$lblDevRules = Add-Label $pgDev '' 122 268 420; $lblDevRules.Height = 34
+$btnExportPlan = Add-Button $pgDev 'Plan export' 122 312 128 34; $tips.SetToolTip($btnExportPlan, 'Only shows what would be copied.')
+$btnExportNow = Add-Button $pgDev 'Export now' 256 312 128 34; $btnExportNow.Tag = 'primary'; $btnExportNow.Font = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
+$tips.SetToolTip($btnExportNow, 'Copies what the device does not have yet: its own systems (Systems and rules...), else those ticked on the Collection tab.')
+$btnExportOpen = Add-Button $pgDev 'Open folder' 390 312 128 34
+$chkExport = Add-Check $pgDev 'Also copy to this device at the end of every run' 122 360 ([bool](Get-Setting 'Export' $false)) 'Export-Roms.ps1, after the other steps of a run.' 400
 
 # ---- saved devices (tools\roms\devices.json, shared with the Python version)
 # The saved device picked on the Devices tab, or $null
@@ -690,8 +695,110 @@ function Update-SavedDevices ([string]$Select) {
 function Get-DeviceFields ([string]$Name) {
     $dev = "$($cmbDevice.SelectedItem)"
     return @{ Name = $Name; Device = $(if ($dev -like 'Generic*') { 'Generic' } else { $dev }); Layout = $(if ($dev -like 'Generic: *') { $dev.Substring(9) } else { '' })
-              Destination = $txtExport.Text.Trim(); RetroArchPath = ''; NoHacks = $chkNoHacks.Checked; NoArt = $chkNoDevArt.Checked }
+              Destination = $txtExport.Text.Trim(); RetroArchPath = ''; NoHacks = $chkNoHacks.Checked; NoArt = $chkNoDevArt.Checked
+              Systems = @($script:devChoice.Systems); LeaveOut = @($script:devChoice.LeaveOut); Top = $script:devChoice.Top }
 }
+# a system's names in an export, where they are not its own (Export-Roms.ps1, $Layout)
+$ExportNames = @{ MD = @('MD', '32X'); PCE = @('PCE', 'SGX'); ARCADE = @('FBNEO', 'MAME') }
+function Get-ExportNames ([string]$Sys) { if ($ExportNames.ContainsKey($Sys)) { $ExportNames[$Sys] } else { $Sys } }
+# the kinds of games a device can be spared (ExportRules.ps1, $DeviceKinds): name, tooltip
+$DevKinds = [ordered]@{ board = @('Board, card, casino', ''); puzzle = @('Puzzle games', ''); quiz = @('Quiz and trivia', ''); racing = @('Racing games', 'Kart and combat racers stay.')
+    educational = @('Learning games', ''); sports = @('Sports games', 'Arcade and character sports stay.'); hardware = @('Needs extra hardware', 'Light gun, Power Pad, R.O.B., microphone...')
+    multipacks = @('Multi-game carts', 'When you have each game, and bootleg N-in-1s.'); translations = @('Fan translations', ''); prototypes = @('Prototypes and betas', '')
+    unlicensed = @('Unlicensed games', ''); homebrew = @('Homebrew', '') }
+# What the device gets, in words under its buttons
+function Show-DeviceChoices {
+    $c = $script:devChoice; $n = @($SystemList.Keys | Where-Object { $k = $_; @(Get-ExportNames $k | Where-Object { $c.Systems -contains $_ }).Count }).Count
+    $lblDevRules.Text = "$(if ($c.Systems.Count) { "$n system$(if ($n -ne 1) { 's' })" } else { 'The systems ticked on the Collection tab' }), " +
+        "$(if ($c.Top) { "the best $($c.Top) games of each" } else { 'every game you picked' })$(if ($c.LeaveOut.Count) { "; without $(@($c.LeaveOut | ForEach-Object { $DevKinds[$_][0].ToLower() }) -join ', ')" })."
+}
+Show-DeviceChoices
+# The saved device picked keeps what its rows say now
+function Save-DeviceChanges {
+    $name = Get-DeviceProfileName; $old = if ($name) { Get-Device $name }
+    if (-not $old) { return }
+    $fields = Get-DeviceFields $name; $fields.RetroArchPath = [string]$old.RetroArchPath
+    if ($fields.Device -eq 'Generic' -and -not $fields.Layout) { $fields.Layout = [string]$old.Layout }
+    if (@($fields.Keys | Where-Object { "$($fields[$_])" -ne "$($old.$_)" }).Count) { [void](Save-Device $fields) }
+}
+# Systems and rules...: what this device gets of the collection
+function Show-DeviceRules {
+    $c = $script:devChoice; $name = Get-DeviceProfileName
+    $f = New-Object Windows.Forms.Form; $f.Text = "Systems and rules$(if ($name) { ": $name" })"; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'; $f.ClientSize = New-Object Drawing.Size(600, 556); $f.BackColor = $Theme.Surface
+    $null = Add-Label $f 'What this device gets. Your collection is not changed, and nothing on the device is deleted.' 16 12 568
+    $null = Add-Label $f 'Systems' 16 38 -Bold
+    $u = @{ Systems = [ordered]@{}; Kinds = [ordered]@{}; Best = $null; Num = $null }; $i = 0
+    foreach ($s in $SystemList.Keys) {
+        $on = -not $c.Systems.Count -or @(Get-ExportNames $s | Where-Object { $c.Systems -contains $_ }).Count -gt 0
+        $u.Systems[$s] = Add-Check $f $SystemList[$s] (16 + 190 * [Math]::Floor($i / 11)) (60 + 20 * ($i % 11)) $on '' 188; $i++
+    }
+    $f.Tag = $u
+    $all = Add-Button $f 'All' 396 34 88 22; $all.Add_Click({ foreach ($x in $this.FindForm().Tag.Systems.Values) { $x.Checked = $true } })
+    $none = Add-Button $f 'None' 492 34 88 22; $none.Add_Click({ foreach ($x in $this.FindForm().Tag.Systems.Values) { $x.Checked = $false } })
+    $null = Add-Label $f 'Leave out these kinds of games' 16 292 400 -Bold
+    $i = 0; foreach ($k in $DevKinds.Keys) { $u.Kinds[$k] = Add-Check $f $DevKinds[$k][0] (16 + 190 * [Math]::Floor($i / 5)) (314 + 20 * ($i % 5)) ($c.LeaveOut -contains $k) $DevKinds[$k][1] 188; $i++ }
+    $null = Add-Label $f 'Games on your exceptions list (Rules tab) always go along.' 16 420 568
+    $u.Best = Add-Check $f 'Only the best-rated games of each system:' 16 446 ([bool]$c.Top) '' 280
+    $u.Num = New-Object Windows.Forms.NumericUpDown; $u.Num.Location = New-Object Drawing.Point(300, 446); $u.Num.Width = 70; $u.Num.Minimum = 1; $u.Num.Maximum = 9999
+    $u.Num.Value = [Math]::Min(9999, $(if ($c.Top) { $c.Top } else { 50 })); $f.Controls.Add($u.Num)
+    $null = Add-Label $f 'Uses the ratings of the Top games tab (internet). Hacks and unrated games stay off then.' 16 474 568
+    $ok = Add-Button $f 'OK' 396 510 88 30; $ok.Tag = 'primary'; $f.AcceptButton = $ok
+    $ok.Add_Click({
+        $w = $this.FindForm()
+        if (-not @($w.Tag.Systems.Values | Where-Object { $_.Checked }).Count) { [void][Windows.Forms.MessageBox]::Show('Tick at least one system.', 'Systems and rules'); return }
+        $w.DialogResult = 'OK'
+    })
+    $no = Add-Button $f 'Cancel' 492 510 88 30; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
+    Set-Dark $f
+    $r = $f.ShowDialog($form)
+    if ($r -eq 'OK') {
+        $some = @($u.Systems.Keys | Where-Object { $u.Systems[$_].Checked })
+        $script:devChoice = @{ Systems = @(if ($some.Count -lt $u.Systems.Count) { $some | ForEach-Object { Get-ExportNames $_ } }); LeaveOut = @($u.Kinds.Keys | Where-Object { $u.Kinds[$_].Checked })
+            Top = $(if ($u.Best.Checked) { [int]$u.Num.Value } else { 0 }) }
+        Show-DeviceChoices; Save-DeviceChanges; Save-Settings
+    }
+    $f.Dispose()
+}
+$btnDevRules.Add_Click({ Show-DeviceRules })
+# Over Wi-Fi...: one of the saved servers as the place to copy to
+function Show-ExportServer {
+    $f = New-Object Windows.Forms.Form; $f.Text = 'Copy over Wi-Fi'; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'; $f.ClientSize = New-Object Drawing.Size(520, 330); $f.BackColor = $Theme.Surface
+    $l = Add-Label $f 'Copies the games over SFTP to a device on your network, in the folders it expects. Nothing there is ever deleted.' 16 12 488; $l.Height = 34
+    $null = Add-Label $f 'Your servers' 16 52 -Bold
+    $lst = New-Object Windows.Forms.ListBox; $lst.Location = New-Object Drawing.Point(16, 72); $lst.Size = New-Object Drawing.Size(488, 90); $lst.IntegralHeight = $false; $f.Controls.Add($lst)
+    $found = @(Read-RemoteList | Where-Object { -not $_.ToolsHost })
+    foreach ($r in $found) { [void]$lst.Items.Add("$(Get-RemoteTitle $r): $($r.User)@$($r.Host), folder $(if ($r.Path) { $r.Path } else { '(where the login starts)' })") }
+    $now = $txtExport.Text.Trim().Replace('\', '/'); $name, $sub = if ($now -like 'server:*') { $now.Substring(7).Split([char[]]'/', 2) } else { '', '' }
+    if ($found.Count) { $lst.SelectedIndex = [Math]::Max(0, [Array]::FindIndex([object[]]$found, [Predicate[object]] { param($r) $r.Name -eq $name })) }
+    $null = Add-Label $f "Folder in it (blank: the server's own folder):" 16 172 300
+    $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point(16, 192); $t.Size = New-Object Drawing.Size(488, 23); $t.Text = "$sub"; $f.Controls.Add($t)
+    $l = Add-Label $f ('Not in the list? Add the device on the Servers tab and press Test. A handheld with OnionOS: turn on SSH there (Apps, Tweaks, Network), ' +
+        'user and password onion, folder usually /mnt/SDCARD.') 16 226 488; $l.Height = 50
+    $go = Add-Button $f 'Servers tab' 16 284 110 30; $go.DialogResult = 'Retry'
+    $ok = Add-Button $f 'OK' 320 284 88 30; $ok.Tag = 'primary'; $f.AcceptButton = $ok; $f.Tag = $lst
+    $ok.Add_Click({
+        $w = $this.FindForm()
+        if ($w.Tag.SelectedIndex -lt 0) { [void][Windows.Forms.MessageBox]::Show('Pick a server first. Add one on the Servers tab.', 'Copy over Wi-Fi'); return }
+        $w.DialogResult = 'OK'
+    })
+    $no = Add-Button $f 'Cancel' 416 284 88 30; $no.DialogResult = 'Cancel'; $f.CancelButton = $no
+    Set-Dark $f
+    $r = $f.ShowDialog($form); $i = $lst.SelectedIndex; $s = $t.Text.Trim().Replace('\', '/').Trim('/'); $f.Dispose()
+    if ($r -eq 'Retry') { $tabs.SelectedTab = $pgServers }
+    elseif ($r -eq 'OK') { $txtExport.Text = "server:$($found[$i].Name)$(if ($s) { "/$s" })" }
+}
+$btnExportWifi.Add_Click({ Show-ExportServer })
+# The settings (password) an export over Wi-Fi needs, none for a folder; $null when the password was not given
+function Get-ExportEnv {
+    $d = $txtExport.Text.Trim(); if ($d -notlike 'server:*') { return @{} }
+    $n = $d.Substring(7).Replace('\', '/').Split('/')[0].Trim(); $all = @(Read-RemoteList)
+    $r = @(@($all | Where-Object { $_.Name -eq $n }) + @($all | Where-Object { $_.Nickname -and $_.Nickname -eq $n }))[0]
+    if (-not $r) { throw "There is no saved server named '$n'. Pick one with Over Wi-Fi... (Devices tab)." }
+    Get-RemoteEnv @($r)
+}
+$script:destEnv = @{}
 # A small box asking for one line of text; $null when cancelled
 function Read-TextBox ([string]$Title, [string]$Prompt, [string]$Default, [switch]$AllowEmpty, [switch]$Secret, [string]$OkText) {
     $f = New-Object Windows.Forms.Form; $f.Text = $Title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
@@ -1991,6 +2098,7 @@ function Save-Settings {
     $steps = @(if ($chkBuild.Checked) { 'Build' }) + @(if ($chkHomebrew.Checked) { 'Homebrew' }) + @(if ($chkArt.Checked) { 'Art' }) + @(if ($chkMissing.Checked) { 'Missing' })
     $o = [ordered]@{ Sources = @($script:sources); Target = $txtTarget.Text.Trim(); HostTarget = $script:txtHost.Text.Trim(); Systems = @(Get-SelectedSystems); Switches = $sw; RegionOrder = @(Get-RegionOrder)
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; NoDeviceArt = $chkNoDevArt.Checked
+        DeviceSystems = [string[]]@($script:devChoice.Systems); DeviceLeaveOut = [string[]]@($script:devChoice.LeaveOut); DeviceTop = $script:devChoice.Top
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
@@ -2011,8 +2119,9 @@ function ConvertTo-Arg ([string]$A) {
 function Show-GenericAsk ([string]$Dest, [string]$Snapshot) {
     Sync-SetsEnv
     Open-Busy "Looking at $Dest..."
+    foreach ($k in $script:destEnv.Keys) { [Environment]::SetEnvironmentVariable($k, $script:destEnv[$k], 'Process') }
     try { $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Export-Roms.ps1'), '-Device', 'Generic', '-Destination', $Dest, '-DetectOnly', '-Source', $txtTarget.Text.Trim()) }
-    finally { Close-Busy }
+    finally { Close-Busy; foreach ($k in $script:destEnv.Keys) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') } }
     $line = @($out -split "`r?`n" | Where-Object { $_.StartsWith('PLAN-JSON ') })[0]
     if (-not $line) { throw "Could not look at ${Dest}:`n`n$(if ($out.Length -gt 1500) { $out.Substring($out.Length - 1500) } else { $out })" }
     $prof = $line.Substring(10) | ConvertFrom-Json
@@ -2060,6 +2169,8 @@ function Get-RuleArgs {
 function Get-ExportArgs ([switch]$Plan, [switch]$NoAsk) {
     $a = New-Object System.Collections.Generic.List[string]
     if (-not $txtExport.Text.Trim()) { throw 'Choose where to export to (Devices tab: Card or folder).' }
+    $script:destEnv = @{}
+    if (-not $NoAsk) { $e = Get-ExportEnv; if ($null -eq $e) { throw '' }; $script:destEnv = $e }   # (no password given: no message)
     $dev = "$($cmbDevice.SelectedItem)"
     $a.Add('-ExportTo'); $a.Add($txtExport.Text.Trim()); $a.Add('-Device')
     if ($dev -like 'Generic: *') { $a.Add('Generic'); $a.Add('-ProfileName'); $a.Add($dev.Substring(9)) }
@@ -2075,14 +2186,14 @@ function Get-ExportArgs ([switch]$Plan, [switch]$NoAsk) {
     else { $a.Add($dev) }
     if ($chkNoHacks.Checked) { $a.Add('-NoHacks') }
     if ($chkNoDevArt.Checked) { $a.Add('-NoDeviceArt') }
-    $saved = Get-DeviceProfileName
+    $saved = Get-DeviceProfileName; $c = $script:devChoice
+    if ($saved -or $c.Systems.Count -or $c.LeaveOut.Count -or $c.Top) {
+        $a.Add('-DeviceOnly'); $a.Add($(if ($c.Systems.Count) { $c.Systems -join ',' } else { 'all' })); $a.Add('-DeviceLeaveOut'); $a.Add($(if ($c.LeaveOut.Count) { $c.LeaveOut -join ',' } else { 'none' }))
+        $a.Add('-DeviceTop'); $a.Add("$($c.Top)")
+    }
     if ($saved) {
         # the saved device gets what is on the Devices tab now (picked, then changed), and brings its picks
-        $old = Get-Device $saved
-        $fields = Get-DeviceFields $saved
-        if ($old) { $fields.RetroArchPath = [string]$old.RetroArchPath; if ($fields.Device -eq 'Generic' -and -not $fields.Layout) { $fields.Layout = [string]$old.Layout } }
-        $same = $old -and -not @($fields.Keys | Where-Object { "$($fields[$_])" -ne "$($old.$_)" }).Count
-        if (-not $Plan -and -not $same) { [void](Save-Device $fields) }
+        if (-not $Plan) { Save-DeviceChanges }
         $a.Add('-DeviceProfile'); $a.Add($saved)
     }
     return @($a)
@@ -2285,16 +2396,17 @@ function Start-Export ([bool]$Plan) {
     try {
         if (-not (Test-Path -LiteralPath $t -PathType Container)) { throw 'There is no collection to copy yet: the target folder (Collection tab) is not there.' }
         $sys = @(Get-SelectedSystems); if (-not $sys.Count) { throw 'Tick at least one system (Collection tab).' }
-        $a = @(Get-ExportArgs -Plan:$Plan | ForEach-Object { if ($_ -ceq '-ExportTo') { '-Destination' } elseif ($_ -ceq '-NoDeviceArt') { '-NoArt' } else { $_ } })
+        $a = @(Get-ExportArgs -Plan:$Plan | ForEach-Object { if ($_ -ceq '-ExportTo') { '-Destination' } elseif ($_ -ceq '-NoDeviceArt') { '-NoArt' } elseif ($_ -ceq '-DeviceLeaveOut') { '-LeaveOut' } elseif ($_ -ceq '-DeviceTop') { '-Top' } else { $_ } })
     } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Export') }; return }
     if (-not $chkArt.Checked -and $a -cnotcontains '-NoArt') { $a += '-NoArt' }
-    if ($sys.Count -lt $SystemList.Count) { $a += '-Only'; $a += (@($sys | ForEach-Object { switch ($_) { 'MD' { 'MD,32X' } 'PCE' { 'PCE,SGX' } 'ARCADE' { 'FBNEO,MAME' } default { $_ } } }) -join ',') }
-    Start-Script 'Export-Roms.ps1' (@('-Source', $t) + $a + @(if ($Plan) { '-Plan' })) $(if ($Plan) { 'Plan export' } else { 'Export' })
+    if ($sys.Count -lt $SystemList.Count -and -not $script:devChoice.Systems.Count) { $a += '-Only'; $a += (@($sys | ForEach-Object { Get-ExportNames $_ }) -join ',') }   # (the device's own systems, whatever is ticked for runs)
+    Start-ScriptWith 'Export-Roms.ps1' (@('-Source', $t) + $a + @(if ($Plan) { '-Plan' })) $(if ($Plan) { 'Plan export' } else { 'Export' }) $script:destEnv
 }
 $btnExportPlan.Add_Click({ Start-Export $true })
 $btnExportNow.Add_Click({ Start-Export $false })
 $btnExportOpen.Add_Click({
     $t = $txtExport.Text.Trim()
+    if ($t -like 'server:*') { [void][Windows.Forms.MessageBox]::Show('This device is on your network: there is no folder on this computer to open.', 'Open folder'); return }
     if ($t -and (Test-Path -LiteralPath $t -PathType Container)) { Start-Process explorer.exe -ArgumentList "`"$t`"" }
     else { [void][Windows.Forms.MessageBox]::Show($(if ($t) { 'That folder is not there. Is the card or drive plugged in?' } else { 'Choose the card or folder first.' }), 'Open folder') }
 })
@@ -2308,11 +2420,12 @@ $cmbSaved.Add_SelectedIndexChanged({
     Update-Devices
     $cmbDevice.SelectedItem = if ($cmbDevice.Items -contains $want) { $want } elseif ($want -like 'Generic*') { 'Generic' } else { 'Onion' }
     $txtExport.Text = [string]$d.Destination; $chkNoHacks.Checked = [bool]$d.NoHacks; $chkNoDevArt.Checked = [bool]$d.NoArt
+    $script:devChoice = @{ Systems = @($d.Systems | Where-Object { $_ }); LeaveOut = @($d.LeaveOut | Where-Object { $_ }); Top = [int]$d.Top }; Show-DeviceChoices
 })
 $btnSaveDev.Add_Click({
     if (-not $txtExport.Text.Trim()) { [void][Windows.Forms.MessageBox]::Show('Choose where this device is first (Card or folder).', 'Save device', 'OK', 'Warning'); return }
     $cur = Get-DeviceProfileName
-    $name = Read-TextBox 'Save device' 'A name for this device (for example "Handheld" or "Phone"). It keeps its kind, place, hacks and cover art settings, and its own game picks (Pick games...).' $(if ($cur) { $cur } else { '' })
+    $name = Read-TextBox 'Save device' 'A name for this device (for example "Handheld" or "Phone"). It keeps its kind, place, hacks and cover art settings, its systems and rules, and its own game picks (Pick games...).' $(if ($cur) { $cur } else { '' })
     if (-not $name) { return }
     $old = Get-Device $name
     $fields = Get-DeviceFields $name
@@ -2490,7 +2603,7 @@ function Update-TabActions {
 }
 $tabs.Add_SelectedIndexChanged({ Update-TabActions; if ($tabs.SelectedTab -eq $pgColl) { Update-Sources }; if ($tabs.SelectedTab -eq $pgMiss) { Update-MissingProgress }; if ($tabs.SelectedTab -eq $pgTop) { Update-TopInfo }; if ($tabs.SelectedTab -eq $pgServers) { Update-RemoteDialog } })
 
-$btnPlan.Add_Click({ try { Start-Script 'Update-Collection.ps1' (@(Get-RunArgs -Plan) + '-NoUpdateCheck') 'Plan' } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Plan') } })
+$btnPlan.Add_Click({ try { $a = @(Get-RunArgs -Plan) + '-NoUpdateCheck'; Start-ScriptWith 'Update-Collection.ps1' $a 'Plan' $(if ($chkExport.Checked) { $script:destEnv } else { @{} }) } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Plan') } } })
 $btnRun.Add_Click({ try {
     $runArgs = @(Get-RunArgs)
     $today = Get-Date -Format 'yyyy-MM-dd'
@@ -2501,7 +2614,7 @@ $btnRun.Add_Click({ try {
         if ($ask -eq 'Yes' -and -not (Invoke-UpdateCheck -ForRun)) { return }
     }
     $runArgs += '-NoUpdateCheck', '-NoPush'
-    Start-Script 'Update-Collection.ps1' $runArgs 'Run'
+    Start-ScriptWith 'Update-Collection.ps1' $runArgs 'Run' $(if ($chkExport.Checked) { $script:destEnv } else { @{} })
     $chkRefresh.Checked = $false   # (for one run)
     $script:ranSystems = @(Get-SelectedSystems); $script:afterRun = { param($Code) Invoke-PushOffer $Code $script:ranSystems } } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Run') } } })
 $btnStop.Add_Click({ if ($script:runner) { $script:runner.Kill(); Add-Log '[stopped]' } })
@@ -3199,7 +3312,7 @@ function New-BoardWindow ($R, $Runner) {
     $name = if ($R) { Get-RemoteTitle $R } else { '' }
     $dir = if ($R) { Get-ConnectFolder $R } else { Join-Path $BoardBoxes $BoardHere }
     $b = @{ Form = $f; Remote = $R; Runner = $Runner; Name = $name; Dir = $dir; Out = $(if ($R) { Join-Path $dir 'out' } else { $dir }); HasBoard = (-not $R -or [bool]$R.ToolsHost)
-        Title = $(if ($R) { "Connected to $name" } else { 'Message board (this computer is the server)' }); Pending = [ordered]@{}; Known = $null; Unread = 0; Shown = ''; Said = ''; Push = $null }
+        Title = $(if ($R) { "Connected to $name" } else { 'Message board (this computer is the server)' }); Pending = [ordered]@{}; Known = $null; To = ''; Others = @(); Names = @(); Unread = 0; Shown = ''; Said = ''; Push = $null }
     $f.Text = $b.Title; $f.Tag = $b
     $b.State = Add-Label $f '' 12 10 596 -Bold; $b.State.Size = New-Object Drawing.Size(596, 34); $b.State.Anchor = 'Top, Left, Right'
     $b.Spin = New-Spinner $f 14 12
@@ -3214,7 +3327,16 @@ function New-BoardWindow ($R, $Runner) {
         $b.Devices.Anchor = 'Top, Bottom, Left'; $f.Controls.Add($b.Devices)
         $b.List = New-Object Windows.Forms.RichTextBox; $b.List.Location = New-Object Drawing.Point(212, 68); $b.List.Size = New-Object Drawing.Size(396, 252); $b.List.Anchor = 'Top, Bottom, Left, Right'
         $b.List.ReadOnly = $true; $b.List.DetectUrls = $false; $b.List.BorderStyle = 'FixedSingle'; $b.List.BackColor = $Theme.Input; $b.List.ForeColor = $Theme.Text; $f.Controls.Add($b.List)
-        $b.Text = New-Object Windows.Forms.TextBox; $b.Text.Location = New-Object Drawing.Point(12, 330); $b.Text.Size = New-Object Drawing.Size(478, 23); $b.Text.MaxLength = $BoardMaxText; $b.Text.Anchor = 'Bottom, Left, Right'; $f.Controls.Add($b.Text)
+        $b.Text = New-Object Windows.Forms.TextBox; $b.Text.Location = New-Object Drawing.Point(212, 330); $b.Text.Size = New-Object Drawing.Size(278, 23); $b.Text.MaxLength = $BoardMaxText; $b.Text.Anchor = 'Bottom, Left, Right'; $f.Controls.Add($b.Text)
+        $toLbl = Add-Label $f 'To:' 12 333 28; $toLbl.Anchor = 'Bottom, Left'
+        $b.Pick = New-Object Windows.Forms.ComboBox; $b.Pick.DropDownStyle = 'DropDownList'; $b.Pick.Location = New-Object Drawing.Point(42, 329); $b.Pick.Width = 160; $b.Pick.Anchor = 'Bottom, Left'
+        [void]$b.Pick.Items.Add('Everyone'); $b.Pick.SelectedIndex = 0; $f.Controls.Add($b.Pick)
+        $b.Pick.Add_SelectionChangeCommitted({ $this.FindForm().Tag.To = $(if ($this.SelectedIndex -gt 0) { [string]$this.SelectedItem } else { '' }) })
+        $tips.SetToolTip($b.Pick, "Everyone, or one device: a direct message, shown only there and here.`nDouble-click a device in the list to pick it.")
+        $b.Devices.Add_MouseDoubleClick({
+            $w = $this.FindForm().Tag; $i = $this.IndexFromPoint($_.Location)
+            if ($i -ge 0 -and $i -lt $w.Names.Count -and $w.Others -contains $w.Names[$i]) { $w.To = $w.Names[$i]; Show-BoardTo $w; [void]$w.Text.Focus() }
+        })
         $b.Go = Add-Button $f 'Leave message' 498 328 110 26; $b.Go.Tag = 'primary'; $b.Go.Anchor = 'Bottom, Right'
         $b.Go.Add_Click({ Send-BoardText $this.FindForm().Tag })
         $b.Text.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; Send-BoardText $this.FindForm().Tag } })
@@ -3238,11 +3360,21 @@ function New-BoardWindow ($R, $Runner) {
     if ($b.HasBoard) { [void]$b.Text.Focus() }
     $b
 }
+# The names a message can go to. One that is gone from the board stays picked: never everybody instead
+function Show-BoardTo ($B) {
+    $all = @('Everyone') + $B.Others; if ($B.To -and $all -notcontains $B.To) { $all += $B.To }
+    if (($all -join '|') -cne (@($B.Pick.Items) -join '|')) { $B.Pick.Items.Clear(); $B.Pick.Items.AddRange([object[]]$all) }
+    $i = if ($B.To) { $B.Pick.FindStringExact($B.To) } else { 0 }
+    if ($B.Pick.SelectedIndex -ne $i) { $B.Pick.SelectedIndex = $i }
+}
 function Send-BoardText ($B) {
     if (-not $B.Go.Enabled) { return }
     $t = Get-CleanMessage $B.Text.Text
     if (-not $t) { return }
-    $B.Pending[(Add-Message $B.Out $t)] = $t; $B.Text.Text = ''
+    if ($B.To -and -not $B.Others.Count) {   # (it would show it to everybody)
+        [void][Windows.Forms.MessageBox]::Show('This server does not know direct messages. Update its ROM tools, or pick Everyone.', 'Message board'); return
+    }
+    $B.Pending[(Add-Message $B.Out $t $B.To)] = @($t, $B.To); $B.Text.Text = ''
     Update-BoardWindow $B
 }
 # Plain text as it goes inside rich text
@@ -3268,6 +3400,9 @@ function Update-BoardWindow ($B) {
     $view = (ConvertTo-Json -InputObject $x -Depth 5 -Compress) + ($B.Pending.Keys -join ',') + $s[0]
     if ($view -ceq $B.Shown) { return }
     $B.Shown = $view
+    $B.Names = @("$($x.Host) (server)") + @($x.Devices | Where-Object { $_ } | ForEach-Object { [string]$_.Name })
+    $B.Others = @(if ($x.Direct) { Get-BoardOthers $x })
+    if (-not $B.Pick.DroppedDown) { Show-BoardTo $B } else { $B.Shown = '' }   # (open: the next look)
     $B.Devices.BeginUpdate(); $B.Devices.Items.Clear()
     [void]$B.Devices.Items.Add("$($x.Host) (server)$(if (-not $B.Remote) { ', this computer' })")
     foreach ($d in @($x.Devices | Where-Object { $_ })) {
@@ -3286,9 +3421,9 @@ function Update-BoardWindow ($B) {
     $put = { param([string]$Who, [string]$When, [string]$Text) [void]$sb.Append('\cf1\b ').Append((ConvertTo-Rtf $Who)).Append('\b0\cf2    ').Append((ConvertTo-Rtf $When)).Append('\par\cf3 ').Append((ConvertTo-Rtf $Text)).Append('\par\par ') }
     foreach ($m in $msgs) {
         $t = [DateTimeOffset]::FromUnixTimeSeconds([long]$m.Time).ToLocalTime()
-        & $put $m.From $t.ToString($(if ($t.Date -eq (Get-Date).Date) { 'HH:mm' } else { 'dd MMM HH:mm' })) $m.Text
+        & $put (Get-Headline $m $(if ($x.You) { $x.You } else { "$($x.Host) (server)" })) $t.ToString($(if ($t.Date -eq (Get-Date).Date) { 'HH:mm' } else { 'dd MMM HH:mm' })) $m.Text
     }
-    foreach ($t in $B.Pending.Values) { & $put 'You' 'Sending...' $t }
+    foreach ($t in $B.Pending.Values) { & $put $(if ($t[1]) { "You to $($t[1]), only" } else { 'You' }) 'Sending...' $t[0] }
     if (-not $msgs.Count -and -not $B.Pending.Count) { [void]$sb.Append('\cf2 No messages yet. What you leave here can be read from this server and all your devices, also later.') }
     [RomGuiRunner]::Redraw($r.Handle, $false); $r.Rtf = $sb.Append('}').ToString()
     if ($atEnd -or $B.Pending.Count) { $r.SelectionStart = $r.TextLength; $r.ScrollToCaret() }

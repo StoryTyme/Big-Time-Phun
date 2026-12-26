@@ -1148,7 +1148,7 @@ function Test-ExportPicked ($Picks, [string]$Rel) {
 # tools\roms\devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own (Get-PicksFile). Shared with the Python version.
 $DevicesFile = Get-UserFile 'devices.json'
-$DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt'
+$DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Systems', 'LeaveOut', 'Top'
 function Read-Devices {
     if (-not (Test-Path -LiteralPath $DevicesFile)) { return @() }
     try { return @((Get-Content -LiteralPath $DevicesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Devices | Where-Object { $_.Name }) } catch { return @() }
@@ -1165,7 +1165,7 @@ function Get-Device ([string]$Name) {
 # Adds or replaces a saved device (by name, case ignored); returns it
 function Save-Device ($Dev) {
     $d = [ordered]@{}
-    foreach ($k in $DeviceKeys) { $v = $Dev.$k; $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($null -eq $v) { '' } else { [string]$v } }
+    foreach ($k in $DeviceKeys) { $v = $Dev.$k; $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($k -in 'Systems', 'LeaveOut') { [string[]]@($v | Where-Object { $_ }) } elseif ($k -eq 'Top') { [int]$v } elseif ($null -eq $v) { '' } else { [string]$v } }
     Write-Devices (@(Read-Devices | Where-Object { $_.Name -ne $d.Name }) + [pscustomobject]$d)
     return [pscustomobject]$d
 }
