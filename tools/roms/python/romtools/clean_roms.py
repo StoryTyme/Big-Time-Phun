@@ -1566,7 +1566,7 @@ class Run:
         already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
                       and not any(r is x for x in new)) - len(unknown)
         if already:
-            say(f'  {already} file(s) in {C.acquired_where()} are games you already have (or not this system\'s); left there')
+            say(f'  {already} file(s) in {C.acquired_where()} are games you already have, left out by your rules, or not this system\'s; left there')
         for r in report:
             if is_added(r) and not any(r is x for x in new):
                 f = leaf(r['Source'])
