@@ -57,6 +57,7 @@
 2026-12-19T18:33:47Z	pc - Sega - Dreamcast (Redump).dat
 2026-12-23T02:49:59Z	pc - Sega - Game Gear (Parent-Clone) (20261201-111354).dat
 2026-12-25T11:25:52Z	pc - Sega - Master System - Mark III (Parent-Clone) (20261121-041132).dat
+2026-12-26T19:43:43Z	pc - Sega - Mega CD & Sega CD (Redump).dat
 2026-12-23T02:49:59Z	pc - Sega - Mega Drive - Genesis (Parent-Clone) (20261211-235427).dat
 2026-12-20T10:28:23Z	pc - Sega - Saturn (Redump).dat
 2026-12-25T11:25:53Z	pc - Sega - SG-1000 - SC-3000 (Parent-Clone) (20231205-110448).dat
