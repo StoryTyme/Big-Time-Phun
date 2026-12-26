@@ -146,7 +146,7 @@ Options are the PowerShell switches in lower case with dashes. For example,
 [README](../README.md) explains what each option does. `./romtools.py <command> --help`
 lists the options of one command.
 
-`export --device` takes `Onion`, `Pocket`, `RetroArch`, `RetroPie`, `Batocera` or `Generic`
+`export --device` takes `Onion`, `Pocket`, `MustardOS`, `RetroArch`, `RetroPie`, `Batocera` or `Generic`
 (fits the folders already on a card or front end: it asks the first time and saves a
 profile; `--profile-name NAME`, `--save-profile NAME` and `--no-prompt` skip the
 question; see the main README's [Generic export](../README.md#generic-export)).

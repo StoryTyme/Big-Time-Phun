@@ -26,6 +26,10 @@ Assets/<gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv, channel_f, poke_mi
          at the same path (e.g. /storage/emulated/0/RetroArch on Android).
   RetroPie, Batocera: games to roms/<system> in their folder names (nes, snes, megadrive, psx...); they
          find the games themselves.
+  MustardOS (muOS): zipped ROMs to ROMS/<system>: in a folder already there whose name muOS knows for the system, else a new one it
+         knows (NES, SFC, GBA, PS...), so it picks the emulator by itself. Box art to MUOS/info/catalogue/<muOS's system name>/box.
+         --destination is the card itself (the drive with ROMS on it). BIOS files go in MUOS/bios on the first card; the export says
+         which are missing. It never makes a MUOS/bios folder: on a second card that would hide the first card's BIOS files.
   Generic: any other front end or card. Looks on the destination for folders named after systems (nes, FC,
          Game Boy, psx, Nintendo - Game Boy...), and copies each system into the folder it found, or a new
          one named the same way; zipped or not, .chd or not, and box art into a picture folder (Imgs,
@@ -33,10 +37,10 @@ Assets/<gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv, channel_f, poke_mi
          saves that as a profile (tools/roms/export-profiles.json) that later runs to the same place use
          without asking. --profile NAME uses a saved profile; --no-prompt goes ahead with the best guess.
   Arcade (built by clean-arcade): FinalBurn Neo games to Onion's Roms/FBNEO, RetroArch's "FBNeo - Arcade Games",
-         RetroPie's fba and Batocera's fbneo; MAME 2003-Plus games to Onion's Roms/ARCADE (with a miyoogamelist.xml
+         RetroPie's fba, Batocera's fbneo and MustardOS's FBNEO; MAME 2003-Plus games to Onion's Roms/ARCADE (with a miyoogamelist.xml
          of full names), "MAME 2003-Plus", mame-libretro and mame. Its sound samples go to the device's BIOS or
          system folder (mame2003-plus/samples). Zips are copied as they are, with their short names.
-  Disc games for RetroArch, RetroPie, Batocera and Generic (and PlayStation and TurboGrafx-CD for Onion) are unpacked: .chd per disc
+  Disc games for RetroArch, RetroPie, Batocera, MustardOS and Generic (and PlayStation and TurboGrafx-CD for Onion) are unpacked: .chd per disc
   when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
   an .m3u.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
@@ -111,7 +115,7 @@ LAYOUT = [
     # Takes: the ROM types a device's emulator for the system loads, where some of ours aren't among them (from the
     # emulators' own lists: Onion's Gearsystem core, the Pocket's SG-1000 cores). Others are left out there, and listed.
     {'Name': 'SG1000', 'Source': 'SG-1000', 'Onion': 'Roms/SEGASGONE', 'Pocket': 'Assets/sg1000/common',
-     'Takes': {'Onion': {'.sms', '.gg', '.sg', '.mv', '.bin', '.rom'}, 'Pocket': {'.sg'}},
+     'Takes': {'Onion': {'.sms', '.gg', '.sg', '.mv', '.bin', '.rom'}, 'Pocket': {'.sg'}, 'MustardOS': {'.sg', '.sms', '.gg', '.bin'}},
      'Playlist': 'Sega - SG-1000', 'RetroPie': 'sg-1000', 'Batocera': 'sg1000'},
     {'Name': 'A7800', 'Source': 'Atari 7800', 'Onion': 'Roms/SEVENTYEIGHTHUNDRED', 'Pocket': 'Assets/7800/common',
      'Playlist': 'Atari - 7800', 'RetroPie': 'atari7800', 'Batocera': 'atari7800'},
@@ -148,7 +152,49 @@ LAYOUT = [
      'Samples': 'mame2003-plus', 'Playlist': 'MAME 2003-Plus', 'RetroPie': 'mame-libretro', 'Batocera': 'mame'},
 
 ]
-DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
+DEVICES = ['Onion', 'Pocket', 'MustardOS', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
+# MustardOS (muOS), from its own system list (share/info/manifest/core.json): its folder in ROMS, muOS's name for the system (its folder
+# in MUOS/info/catalogue, for box art), and other folder names muOS knows it by, used when the card has one. PS2: no emulator there.
+MUOS = {
+    'NES': ('NES', 'Nintendo NES - Famicom', 'fc famicom nintendones nintendoentertainmentsystem nintendonintendoentertainmentsystem'),
+    'SNES': ('SFC', 'Nintendo SNES - SFC', 'snes supernintendo superfamicom supernintendoentertainmentsystem nintendosnes nintendosupernintendoentertainmentsystem'),
+    'GB': ('GB', 'Nintendo Game Boy', 'gameboy nintendogameboy nintendogb'),
+    'GBC': ('GBC', 'Nintendo Game Boy Color', 'gameboycolor nintendogameboycolor nintendogbc'),
+    'GBA': ('GBA', 'Nintendo Game Boy Advance', 'gameboyadvance nintendogameboyadvance nintendogba'),
+    'MD': ('MD', 'Sega Mega Drive - Genesis', 'megadrive genesis gen segamegadrive segagenesis'),
+    '32X': ('32X', 'Sega 32X', 'sega32x thirtytwox s32x'),
+    'N64': ('N64', 'Nintendo N64', 'nintendo64 nintendon64 nintendonintendo64'),
+    'PCE': ('PCE', 'NEC PC Engine', 'pcengine tg16 turbografx16 turbografx necpcengine necturbografx16'),
+    'SGX': ('SGFX', 'NEC PC Engine SuperGrafx', 'supergrafx necsupergrafx necsgfx'),
+    'WSC': ('WSC', 'Bandai WonderSwan Color', 'ws wonderswancolor wonderswan bandaiwonderswancolor bandaiwonderswan'),
+    'NDS': ('NDS', 'Nintendo DS', 'ds nintendods'),
+    '3DS': ('3DS', 'Nintendo 3DS', 'n3ds nintendo3ds'),
+    'LYNX': ('LYNX', 'Atari Lynx', 'atarilynx'),
+    'A2600': ('ATARI2600', 'Atari 2600', 'a2600 2600 atari twentysixhundred'),
+    'GG': ('GG', 'Sega Game Gear', 'gamegear segagamegear segagg'),
+    'SMS': ('MS', 'Sega Master System', 'sms mastersystem segamastersystem segasms segams'),
+    'SG1000': ('SG1000', 'Sega SG-1000', 'segasg1000 segasgone'),
+    'A7800': ('ATARI7800', 'Atari 7800', 'a7800 7800 seventyeighthundred'),
+    'COLECO': ('COLECO', 'ColecoVision', 'colecovision'),
+    'INTV': ('INTELLIVISION', 'Mattel Intellivision', 'intv mattelintellivision'),
+    'CHANF': ('CHANNELF', 'Fairchild Channel F', 'fairchild fairchildchannelf'),
+    'POKEMINI': ('POKEMINI', 'Nintendo Pokemon Mini', 'pokemonmini poke nintendopokemonmini nintendopokemini'),
+    'C64': ('C64', 'Commodore C64', 'commodore64 commodore commodorec64'),
+    'VB': ('VB', 'Nintendo Virtual Boy', 'virtualboy nintendovb'),
+    'NGP': ('NGPC', 'SNK Neo Geo Pocket - Color', 'ngp neogeopocketcolor neogeopocket snkneogeopocketcolor snkneogeopocket'),
+    'PS1': ('PS', 'Sony PlayStation', 'psx ps1 playstation sonyplaystation sonypsx sonyps1'),
+    'PSP': ('PSP', 'Sony PlayStation Portable', 'playstationportable sonypsp sonyplaystationportable'),
+    'SAT': ('SATURN', 'Sega Saturn', 'segasaturn sat ss'),
+    'DC': ('DC', 'Sega Dreamcast', 'dreamcast segadreamcast segadc'),
+    'PCECD': ('PCECD', 'NEC PC Engine CD', 'pcenginecd turbografxcd tgcd necpcenginecd necturbografxcd'),
+    'FBNEO': ('FBNEO', 'Arcade', 'fba'),
+    'MAME': ('MAME', 'Arcade', ''),
+}
+for _s in LAYOUT:
+    _s['MustardOS'] = 'ROMS/' + MUOS[_s['Name']][0] if _s['Name'] in MUOS else None
+# BIOS files its default emulators can't do without (in MUOS/bios): (name to show, pattern)
+MUOS_BIOS = {'COLECO': [('colecovision.rom', r'colecovision\.rom')], 'INTV': [('exec.bin', r'exec\.bin'), ('grom.bin', r'grom\.bin')],
+             'PCECD': [('syscard3.pce', r'syscard3\.pce')], 'CHANF': [('sl31253.bin (or sl90025.bin)', r'sl(31253|90025)\.bin'), ('sl31254.bin', r'sl31254\.bin')]}
 # The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
 PSX_CORE, PLAYSTATION_CORE = 'Cores/akoaysigod.PSX/core.json', 'Cores/GuardianSoul.PlayStation/core.json'
 # Pocket systems whose ROMs may need converting for the core
@@ -203,7 +249,7 @@ ALIASES = {
     'MAME': ['mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro'],
 }
 # Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
-SAMPLES_DIR = {'Onion': 'BIOS', 'RetroArch': 'system', 'RetroPie': 'BIOS', 'Batocera': 'bios'}
+SAMPLES_DIR = {'Onion': 'BIOS', 'MustardOS': 'MUOS/bios', 'RetroArch': 'system', 'RetroPie': 'BIOS', 'Batocera': 'bios'}
 STYLES = ['Batocera', 'RetroPie', 'Onion', 'RetroArch']
 ART_DIRS = ['Imgs', 'boxart', 'covers', 'images', 'media', 'box2dfront']
 # folders that are never a system's games
@@ -243,6 +289,8 @@ def looks_like(dest):
         return 'Onion'
     if {'assets', 'cores', 'platforms'} <= top:
         return 'Pocket'
+    if {'muos', 'roms'} <= top:
+        return 'MustardOS'
     if 'batocera-boot.conf' in top or 'batocera' in top:
         return 'Batocera'
     if 'retropie' in top or 'retropiemenu' in top:
@@ -611,6 +659,54 @@ def pocket_notes(layout, jobs, names_in):
     return out
 
 
+def muos_card(dest, srv, layout):
+    """How a MustardOS card is laid out: (the layout, with the system folders already in ROMS; its MUOS/bios files, None when it has no
+    such folder; whether it has a place for box art)."""
+    if srv:
+        paths = [p.split('/') for p in srv.look({'ROMS', 'MUOS/bios', 'MUOS/info/catalogue'})]
+        if not paths and leaf(srv.path.rstrip('/')).lower() == 'roms':
+            raise SystemExit('MustardOS: give the card itself as the destination, not its ROMS folder.')
+        folders = {p[1] for p in paths if p[0].lower() == 'roms' and len(p) > 2}
+        bios = [p[2] for p in paths if len(p) > 2 and [x.lower() for x in p[:2]] == ['muos', 'bios']] or None
+        art = bios is not None or any(p[0].lower() == 'muos' and p[1].lower() == 'info' for p in paths if len(p) > 1)
+    else:
+        roms, bdir = os.path.join(dest, 'ROMS'), os.path.join(dest, 'MUOS', 'bios')
+        if leaf(dest.rstrip('\\/')).lower() == 'roms' and not os.path.isdir(roms):
+            raise SystemExit('MustardOS: give the card itself as the destination, not its ROMS folder.')
+        folders = {d for d in os.listdir(roms) if os.path.isdir(os.path.join(roms, d))} if os.path.isdir(roms) else set()
+        bios = os.listdir(bdir) if os.path.isdir(bdir) else None
+        art = os.path.isdir(os.path.join(dest, 'MUOS', 'info', 'catalogue'))
+    known = {}
+    for d in sorted(folders, reverse=True):   # (as muOS compares names: lower case, without spaces, - _ and +)
+        known[re.sub(r'[ _+-]', '', d.lower())] = d
+    out = []
+    for s in layout:
+        if s['Name'] in MUOS:
+            first, _, others = MUOS[s['Name']]
+            mine = next((known[n] for n in [first.lower()] + others.split() if n in known), first)
+            s = dict(s, MustardOS='ROMS/' + mine)
+        out.append(s)
+    return out, bios, art
+
+
+def muos_notes(layout, jobs, bios, art):
+    """What MustardOS still needs for the systems exported, and what a new artwork folder means."""
+    out = []
+    names = {j['System'] for j in jobs}
+    for s in layout:
+        if s['Name'] in names and s['Name'] in MUOS_BIOS:
+            missing = [show for show, pat in MUOS_BIOS[s['Name']] if not any(re.fullmatch(pat, n, re.I) for n in bios or [])]
+            if missing:
+                out.append(f"  {s['Source']}: its emulator also needs {', '.join(missing)} in MUOS/bios, from your own console. "
+                           + ('Not there yet.' if bios is not None else 'This card has no MUOS/bios: it goes on the first card.'))
+    if '3DS' in names:
+        out.append('  Nintendo 3DS: muOS has an emulator for it only on the RG Vita Pro.')
+    if not art and any(j['Kind'] == 'art' for j in jobs):
+        out.append('  Box art: this card had no MUOS/info/catalogue, so the export makes it. In the second slot, muOS then shows the artwork on this card '
+                   "and no longer the first card's. To keep the first card's, leave out cover art.")
+    return out
+
+
 def ra_path(root, rel):
     """A path as RetroArch will see it: root (the destination, or --retroarch-path) joined with rel."""
     if root.startswith('/'):
@@ -728,7 +824,7 @@ def add_parser(sub):
     p = sub.add_parser('export', help="Copy the collection to a handheld's SD card, or for RetroArch, RetroPie or Batocera.",
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--destination', help="The SD card (drive or folder); for RetroArch, its folder (where playlists/ is).")
-    p.add_argument('--device', type=device_name, help='Onion, Pocket, RetroArch, RetroPie, Batocera or Generic (any other layout).')
+    p.add_argument('--device', type=device_name, help='Onion, Pocket, MustardOS (muOS), RetroArch, RetroPie, Batocera or Generic (any other layout).')
     p.add_argument('--device-profile', metavar='NAME', help='A saved device: its kind, destination, hacks and art settings, and its own game '
                    'picks. Options given as well win.')
     p.add_argument('--save-device', metavar='NAME', help='Save this export (device, destination, --retroarch-path, --no-hacks, --no-art) as a '
@@ -745,7 +841,7 @@ def add_parser(sub):
     p.add_argument('--device-only', action='append', metavar='SYSTEMS', help="The systems this device gets, as --only names them (all: every one); "
                    'kept with --save-device, and used within --only.')
     p.add_argument('--top', type=int, metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all).')
-    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, RetroArch, Generic).')
+    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, MustardOS, RetroArch, Generic).')
     p.add_argument('--profile', '--profile-name', dest='profile', help='Generic: use this saved export profile.')
     p.add_argument('--save-profile', metavar='NAME', help="Generic: don't ask; save what it finds as a profile with this name.")
     p.add_argument('--no-prompt', action='store_true', help="Generic: don't ask; go with the best guess (saved as a profile for next time).")
@@ -851,6 +947,9 @@ def export(a, source, layout, srv, kinds, top):
         if psx and not playstation:
             say("  PlayStation: the card has akoaysigod's core, so games go to its folder, Assets/psx/common")
             layout = [dict(s, Pocket='Assets/psx/common') if s['Name'] == 'PS1' else s for s in layout]
+    muos_bios, muos_art, art_seen = None, True, set()
+    if a.device == 'MustardOS':
+        layout, muos_bios, muos_art = muos_card(dest, srv, layout)
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs, chosen = [], {}
@@ -925,16 +1024,25 @@ def export(a, source, layout, srv, kinds, top):
                 jobs.append({'System': s['Name'], 'Kind': 'copy', 'From': f, 'To': os.path.join(out_dir, rel), 'Size': size})
             # Onion shows Roms/<system>/Imgs/<game>.png; RetroArch thumbnails/<playlist>/Named_Boxarts/<label>.png
             art_dir = 'Imgs' if a.device == 'Onion' else (prof or {}).get('Art')
-            if (art_dir or a.device == 'RetroArch') and not a.no_art:
+            if (art_dir or a.device in ('RetroArch', 'MustardOS')) and not a.no_art:
                 pic = os.path.join(src_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')
-                if os.path.exists(pic):
+                if a.device == 'MustardOS':   # by the name muOS lists: the file's, or the game's own folder's
+                    j = jobs[-1]
+                    shows = leaf(j['To'] if j['Kind'] == 'copy' or j['Mode'] != 'folder' else os.path.dirname(j['To']) + '.x')
+                    to = os.path.join(dest, 'MUOS', 'info', 'catalogue', MUOS[s['Name']][1], 'box', os.path.splitext(shows)[0] + '.png')
+                    if os.path.exists(pic) and to.lower() not in art_seen:   # (both arcade systems share one folder)
+                        art_seen.add(to.lower())
+                        jobs.append({'System': s['Name'], 'Kind': 'art', 'From': pic, 'To': to, 'Size': os.path.getsize(pic)})
+                elif os.path.exists(pic):
                     to = (os.path.join(out_dir, art_dir, leaf(pic)) if art_dir else
                           os.path.join(dest, 'thumbnails', s['Playlist'], 'Named_Boxarts', art_label(label_of(s, f, titles)) + '.png'))
                     jobs.append({'System': s['Name'], 'Kind': 'art', 'From': pic, 'To': to, 'Size': os.path.getsize(pic)})
         # MAME 2003-Plus's sound samples: to the emulator's system folder (with the games on a Generic card)
         samples = os.path.join(src_dir, 'samples')
-        if s.get('Samples') and os.path.isdir(samples) and (a.device in SAMPLES_DIR or a.device == 'Generic'):
-            to_dir = (os.path.join(dest, SAMPLES_DIR[a.device], s['Samples'], 'samples') if a.device in SAMPLES_DIR
+        if a.device == 'MustardOS' and muos_bios is None and s.get('Samples') and os.path.isdir(samples):
+            say("  MAME: its sound samples are left out, as they belong in MUOS/bios on the first card and this card has no such folder")
+        elif s.get('Samples') and os.path.isdir(samples) and (a.device in SAMPLES_DIR or a.device == 'Generic'):
+            to_dir = (os.path.join(dest, *SAMPLES_DIR[a.device].split('/'), s['Samples'], 'samples') if a.device in SAMPLES_DIR
                       else os.path.join(out_dir, 'samples'))
             for n in sorted(os.listdir(samples)):
                 jobs.append({'System': s['Name'], 'Kind': 'extra', 'From': os.path.join(samples, n), 'To': os.path.join(to_dir, n),
@@ -986,7 +1094,8 @@ def export(a, source, layout, srv, kinds, top):
         d = os.path.join(dest, *d.split('/'))
         return srv.names(d) if srv else os.listdir(d) if os.path.isdir(d) else []
 
-    notes = pocket_notes(layout, jobs, names_in) if a.device == 'Pocket' else []
+    notes = (pocket_notes(layout, jobs, names_in) if a.device == 'Pocket' else
+             muos_notes(layout, jobs, muos_bios, muos_art) if a.device == 'MustardOS' else [])
     if a.plan:
         for n in notes:
             say(n)
@@ -1072,6 +1181,9 @@ def export(a, source, layout, srv, kinds, top):
                 'Game settings -> Per system advanced configuration -> Arcade (MAME) -> Emulator: libretro/mame078plus.')
         elif a.device == 'RetroPie':
             say('  RetroPie: install lr-mame2003-plus and pick it as the default emulator for mame-libretro (press a key while a game starts).')
+        elif a.device == 'MustardOS':
+            say('  MustardOS: it starts the MAME folder with FinalBurn Neo by default. Set MAME 2003-Plus for it once: highlight the folder, press X, '
+                'then Core, Arcade, MAME 2003-Plus, Directory.')
         elif a.device == 'RetroArch':
             say('  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.')
     return 1 if failed else 0

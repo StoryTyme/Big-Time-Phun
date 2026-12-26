@@ -13,7 +13,7 @@
     -Destination in the layout of -Device. Systems not built yet are skipped.
 
     Arcade (built by Clean-Arcade.ps1): FinalBurn Neo games to Onion's Roms\FBNEO, RetroArch's
-    "FBNeo - Arcade Games", RetroPie's fba and Batocera's fbneo; MAME 2003-Plus games to Onion's
+    "FBNeo - Arcade Games", RetroPie's fba, Batocera's fbneo and MustardOS's FBNEO; MAME 2003-Plus games to Onion's
     Roms\ARCADE (with a miyoogamelist.xml of full names), "MAME 2003-Plus", mame-libretro and mame.
     Its sound samples go to the device's BIOS or system folder (mame2003-plus\samples). Zips are
     copied as they are, with their short names.
@@ -86,6 +86,16 @@
             themselves. ROMs stay zipped; disc games are unpacked. No art: use
             their scrapers.
 
+    MustardOS (muOS)
+            Games go to ROMS\<system>: in a folder already there whose name muOS
+            knows for the system, else a new one it knows (NES, SFC, GBA, PS...),
+            so it picks the emulator by itself. ROMs stay zipped; disc games are
+            unpacked. Box art goes to MUOS\info\catalogue\<muOS's name for the
+            system>\box. -Destination is the card itself (the drive with ROMS on
+            it). BIOS files go in MUOS\bios on the first card; the export says
+            which are missing. It never makes a MUOS\bios folder: on a second
+            card that would hide the first card's BIOS files.
+
     Generic
             Any other front end or card. Looks on the destination for folders
             named after systems (nes, FC, Game Boy, psx, Nintendo - Game Boy...)
@@ -97,7 +107,7 @@
             same place use without asking. -ProfileName uses a saved profile;
             -NoPrompt goes ahead with the best guess.
 
-    DISC GAMES (Onion PlayStation and TurboGrafx-CD; RetroArch, RetroPie, Batocera and Generic)
+    DISC GAMES (Onion PlayStation and TurboGrafx-CD; RetroArch, RetroPie, Batocera, MustardOS and Generic)
             Emulators don't read zipped discs, so each game is unpacked: one
             .chd per disc when chdman.exe is found (on PATH or in
             tools\roms\bin), plus an .m3u for a multi-disc game; otherwise a
@@ -116,7 +126,7 @@
     it. RetroArch there needs -RetroArchPath.
 
 .PARAMETER Device
-    The layout to write: Onion, Pocket, RetroArch, RetroPie, Batocera or
+    The layout to write: Onion, Pocket, MustardOS, RetroArch, RetroPie, Batocera or
     Generic (fits the folders already there; see DESCRIPTION). Required.
 
 .PARAMETER ProfileName
@@ -216,7 +226,7 @@
 #>
 param(
     [string]$Destination,
-    [ValidateSet('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
+    [ValidateSet('Onion', 'Pocket', 'MustardOS', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
     [string]$DeviceProfile, [string]$SaveDevice, [switch]$ListDevices,
     [string]$RetroArchPath,
     [string]$Source,
@@ -255,7 +265,7 @@ if ($DeviceProfile) {
     }
     $DeviceProfile = $dev.Name
     if (-not $Destination) { $Destination = $dev.Destination }
-    if (-not $Device -and $dev.Device) { $Device = @('Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') | Where-Object { $_ -eq $dev.Device } | Select-Object -First 1 }
+    if (-not $Device -and $dev.Device) { $Device = @('Onion', 'Pocket', 'MustardOS', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') | Where-Object { $_ -eq $dev.Device } | Select-Object -First 1 }
     if ($Device -eq 'Generic' -and -not $ProfileName -and $dev.Layout) { $ProfileName = $dev.Layout }
     if (-not $RetroArchPath -and $dev.RetroArchPath) { $RetroArchPath = $dev.RetroArchPath }
     if ($dev.NoHacks) { $NoHacks = [switch]$true }
@@ -266,7 +276,7 @@ if ($DeviceProfile) {
     Write-Host "Device '$DeviceProfile': $Device at $Destination"
 }
 if (-not $Destination -or -not $Device) { throw 'Say where to copy to: -Destination and -Device, or -DeviceProfile NAME (a saved device).' }
-foreach ($d in 'Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') { if ($Device -eq $d) { $Device = $d } }   # as written in the layouts
+foreach ($d in 'Onion', 'Pocket', 'MustardOS', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') { if ($Device -eq $d) { $Device = $d } }   # as written in the layouts
 
 # Where each system goes on each device. A folder of $null means the device gets none.
 # Source: the system's folder in the collection. Filter: which of its files belong.
@@ -309,7 +319,7 @@ $Layout = @(
     # Takes: the ROM types a device's emulator for the system loads, where some of ours aren't among them (from the
     # emulators' own lists: Onion's Gearsystem core, the Pocket's SG-1000 cores). Others are left out there, and listed.
     @{ Name = 'SG1000'; Source = 'SG-1000';        Onion = 'Roms\SEGASGONE';  Pocket = 'Assets\sg1000\common'
-       Takes = @{ Onion = @('.sms', '.gg', '.sg', '.mv', '.bin', '.rom'); Pocket = @('.sg') }
+       Takes = @{ Onion = @('.sms', '.gg', '.sg', '.mv', '.bin', '.rom'); Pocket = @('.sg'); MustardOS = @('.sg', '.sms', '.gg', '.bin') }
        Playlist = 'Sega - SG-1000'; RetroPie = 'sg-1000'; Batocera = 'sg1000' }
     @{ Name = 'A7800'; Source = 'Atari 7800'; Onion = 'Roms\SEVENTYEIGHTHUNDRED'; Pocket = 'Assets\7800\common'
        Playlist = 'Atari - 7800'; RetroPie = 'atari7800'; Batocera = 'atari7800' }
@@ -345,8 +355,51 @@ $Layout = @(
     @{ Name = 'MAME'; Source = 'Arcade\MAME 2003-Plus'; Onion = 'Roms\ARCADE'; Pocket = $null; Arcade = $true; Samples = 'mame2003-plus'
        Playlist = 'MAME 2003-Plus'; RetroPie = 'mame-libretro'; Batocera = 'mame' }
 )
+# MustardOS (muOS), from its own system list (share/info/manifest/core.json): its folder in ROMS, muOS's name for the system (its folder
+# in MUOS\info\catalogue, for box art), and other folder names muOS knows it by, used when the card has one. PS2: no emulator there.
+$MuosSystems = @{
+    NES = @('NES', 'Nintendo NES - Famicom', 'fc famicom nintendones nintendoentertainmentsystem nintendonintendoentertainmentsystem')
+    SNES = @('SFC', 'Nintendo SNES - SFC', 'snes supernintendo superfamicom supernintendoentertainmentsystem nintendosnes nintendosupernintendoentertainmentsystem')
+    GB = @('GB', 'Nintendo Game Boy', 'gameboy nintendogameboy nintendogb')
+    GBC = @('GBC', 'Nintendo Game Boy Color', 'gameboycolor nintendogameboycolor nintendogbc')
+    GBA = @('GBA', 'Nintendo Game Boy Advance', 'gameboyadvance nintendogameboyadvance nintendogba')
+    MD = @('MD', 'Sega Mega Drive - Genesis', 'megadrive genesis gen segamegadrive segagenesis')
+    '32X' = @('32X', 'Sega 32X', 'sega32x thirtytwox s32x')
+    N64 = @('N64', 'Nintendo N64', 'nintendo64 nintendon64 nintendonintendo64')
+    PCE = @('PCE', 'NEC PC Engine', 'pcengine tg16 turbografx16 turbografx necpcengine necturbografx16')
+    SGX = @('SGFX', 'NEC PC Engine SuperGrafx', 'supergrafx necsupergrafx necsgfx')
+    WSC = @('WSC', 'Bandai WonderSwan Color', 'ws wonderswancolor wonderswan bandaiwonderswancolor bandaiwonderswan')
+    NDS = @('NDS', 'Nintendo DS', 'ds nintendods')
+    '3DS' = @('3DS', 'Nintendo 3DS', 'n3ds nintendo3ds')
+    LYNX = @('LYNX', 'Atari Lynx', 'atarilynx')
+    A2600 = @('ATARI2600', 'Atari 2600', 'a2600 2600 atari twentysixhundred')
+    GG = @('GG', 'Sega Game Gear', 'gamegear segagamegear segagg')
+    SMS = @('MS', 'Sega Master System', 'sms mastersystem segamastersystem segasms segams')
+    SG1000 = @('SG1000', 'Sega SG-1000', 'segasg1000 segasgone')
+    A7800 = @('ATARI7800', 'Atari 7800', 'a7800 7800 seventyeighthundred')
+    COLECO = @('COLECO', 'ColecoVision', 'colecovision')
+    INTV = @('INTELLIVISION', 'Mattel Intellivision', 'intv mattelintellivision')
+    CHANF = @('CHANNELF', 'Fairchild Channel F', 'fairchild fairchildchannelf')
+    POKEMINI = @('POKEMINI', 'Nintendo Pokemon Mini', 'pokemonmini poke nintendopokemonmini nintendopokemini')
+    C64 = @('C64', 'Commodore C64', 'commodore64 commodore commodorec64')
+    VB = @('VB', 'Nintendo Virtual Boy', 'virtualboy nintendovb')
+    NGP = @('NGPC', 'SNK Neo Geo Pocket - Color', 'ngp neogeopocketcolor neogeopocket snkneogeopocketcolor snkneogeopocket')
+    PS1 = @('PS', 'Sony PlayStation', 'psx ps1 playstation sonyplaystation sonypsx sonyps1')
+    PSP = @('PSP', 'Sony PlayStation Portable', 'playstationportable sonypsp sonyplaystationportable')
+    SAT = @('SATURN', 'Sega Saturn', 'segasaturn sat ss')
+    DC = @('DC', 'Sega Dreamcast', 'dreamcast segadreamcast segadc')
+    PCECD = @('PCECD', 'NEC PC Engine CD', 'pcenginecd turbografxcd tgcd necpcenginecd necturbografxcd')
+    FBNEO = @('FBNEO', 'Arcade', 'fba')
+    MAME = @('MAME', 'Arcade', '')
+}
+foreach ($s in $Layout) { $s.MustardOS = $(if ($MuosSystems.ContainsKey($s.Name)) { 'ROMS\' + $MuosSystems[$s.Name][0] } else { $null }) }
+# BIOS files its default emulators can't do without (in MUOS\bios): name to show, pattern
+$MuosBiosNeed = @{
+    COLECO = @(, @('colecovision.rom', 'colecovision\.rom')); INTV = @(@('exec.bin', 'exec\.bin'), @('grom.bin', 'grom\.bin'))
+    PCECD = @(, @('syscard3.pce', 'syscard3\.pce')); CHANF = @(@('sl31253.bin (or sl90025.bin)', 'sl(31253|90025)\.bin'), @('sl31254.bin', 'sl31254\.bin'))
+}
 # Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
-$SamplesDir = @{ Onion = 'BIOS'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
+$SamplesDir = @{ Onion = 'BIOS'; MustardOS = 'MUOS\bios'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
 # The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
 $PsxCore = 'Cores\akoaysigod.PSX'; $PlayStationCore = 'Cores\GuardianSoul.PlayStation'
 # Pocket systems whose ROMs may need converting for the core
@@ -456,6 +509,7 @@ function Get-LooksLike ([string]$Dest) {
     if (($top -contains 'playlists' -and $top -contains 'thumbnails') -or $top -contains 'retroarch.cfg') { return 'RetroArch' }
     if ($top -contains '.tmp_update' -or $top -contains 'miyoo') { return 'Onion' }
     if ($top -contains 'assets' -and $top -contains 'cores' -and $top -contains 'platforms') { return 'Pocket' }
+    if ($top -contains 'muos' -and $top -contains 'roms') { return 'MustardOS' }
     if ($top -contains 'batocera-boot.conf' -or $top -contains 'batocera') { return 'Batocera' }
     if ($top -contains 'retropie' -or $top -contains 'retropiemenu') { return 'RetroPie' }
     return $null
@@ -847,6 +901,54 @@ function Get-PocketNotes {
     }
 }
 
+# How a MustardOS card is laid out: puts the system folders already in ROMS into the layout; returns its MUOS\bios files ($null when it has
+# no such folder) and whether it has a place for box art
+function Read-MuosCard {
+    $notCard = 'MustardOS: give the card itself as the destination, not its ROMS folder.'
+    $names = $null
+    if ($Srv) {
+        Read-ExportServer $Srv @('ROMS', 'MUOS/bios', 'MUOS/info/catalogue')
+        if (-not $Srv.Have.Count -and "$($Srv.Path)" -match '(^|/)roms/?$') { throw $notCard }
+        $folders = @($Srv.Have.Keys | Where-Object { $_ -match '^roms/[^/]+/' } | ForEach-Object { ($_ -split '/')[1] } | Select-Object -Unique)
+        $in = @($Srv.Have.Keys | Where-Object { $_ -match '^muos/bios/' } | ForEach-Object { ($_ -split '/')[2] })
+        if ($in.Count) { $names = $in }
+        $art = [bool]($in.Count -or @($Srv.Have.Keys | Where-Object { $_ -match '^muos/info/' }).Count)
+    } else {
+        $romDir = Join-Path $Destination 'ROMS'; $biosDir = Join-Path $Destination 'MUOS\bios'
+        if ($Destination -match '[\\/]roms[\\/]?$' -and -not (Test-Path -LiteralPath $romDir)) { throw $notCard }
+        $folders = @(if (Test-Path -LiteralPath $romDir) { Get-ChildItem -LiteralPath $romDir -Directory -Force | ForEach-Object { $_.Name } })
+        if (Test-Path -LiteralPath $biosDir) { $names = @(Get-ChildItem -LiteralPath $biosDir -Force | ForEach-Object { $_.Name }) }
+        $art = Test-Path -LiteralPath (Join-Path $Destination 'MUOS\info\catalogue')
+    }
+    [string[]]$folders = $folders; if ($folders.Count) { [Array]::Sort($folders, [StringComparer]::Ordinal); [Array]::Reverse($folders) }
+    $known = @{}
+    foreach ($d in $folders) { $known[($d.ToLower() -replace '[ _+-]', '')] = $d }   # (as muOS compares names: lower case, without spaces, - _ and +)
+    foreach ($sys in $Layout) {
+        if (-not $MuosSystems.ContainsKey($sys.Name)) { continue }
+        $m = $MuosSystems[$sys.Name]
+        $mine = @(@($m[0].ToLower()) + @($m[2] -split ' ' | Where-Object { $_ }) | Where-Object { $known.ContainsKey($_) } | ForEach-Object { $known[$_] })
+        $sys.MustardOS = 'ROMS\' + $(if ($mine.Count) { $mine[0] } else { $m[0] })
+    }
+    @{ HasBios = ($null -ne $names); Bios = @($names | Where-Object { $_ }); Art = $art }
+}
+
+# What MustardOS still needs for the systems exported, and what a new artwork folder means
+function Get-MuosNotes {
+    $names = @($jobs | ForEach-Object { $_.System } | Select-Object -Unique)
+    foreach ($sys in $Layout) {
+        if ($names -notcontains $sys.Name -or -not $MuosBiosNeed.ContainsKey($sys.Name)) { continue }
+        $missing = @(foreach ($n in $MuosBiosNeed[$sys.Name]) { if (-not @($Muos.Bios | Where-Object { $_ -match ('^(' + $n[1] + ')$') }).Count) { $n[0] } })
+        if ($missing.Count) {
+            "  $($sys.Source): its emulator also needs $($missing -join ', ') in MUOS\bios, from your own console. " +
+            $(if ($Muos.HasBios) { 'Not there yet.' } else { 'This card has no MUOS\bios: it goes on the first card.' })
+        }
+    }
+    if ($names -contains '3DS') { '  Nintendo 3DS: muOS has an emulator for it only on the RG Vita Pro.' }
+    if (-not $Muos.Art -and @($jobs | Where-Object { $_.Kind -eq 'art' }).Count) {
+        "  Box art: this card had no MUOS\info\catalogue, so the export makes it. In the second slot, muOS then shows the artwork on this card and no longer the first card's. To keep the first card's, leave out cover art."
+    }
+}
+
 # Unpacks one curated disc game: .chd per disc (and an .m3u), the .iso, or a folder of its files
 function Expand-Disc ($j) {
     $tmp = Join-Path $env:TEMP ('export-disc-' + [guid]::NewGuid().ToString('n'))
@@ -914,6 +1016,8 @@ function Get-FreeBytes ([string]$Path) {
 # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
 $jobs = New-Object System.Collections.Generic.List[object]
 $chosen = @{}
+$Muos = if ($Device -eq 'MustardOS') { Read-MuosCard } else { $null }
+$artSeen = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
 if ($Device -eq 'Pocket') {
     $ps1 = @($Layout | Where-Object { $_.Name -eq 'PS1' })
     if ($ps1.Count) {
@@ -1005,9 +1109,17 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
         }
         # Onion shows Roms\<system>\Imgs\<game>.png; RetroArch thumbnails\<playlist>\Named_Boxarts\<label>.png
         $artDir = if ($Device -eq 'Onion') { 'Imgs' } elseif ($GenProf) { $GenProf.Art } else { $null }
-        if (($artDir -or $Device -eq 'RetroArch') -and -not $NoArt) {
+        if (($artDir -or $Device -in 'RetroArch', 'MustardOS') -and -not $NoArt) {
             $pic = Join-Path (Join-Path $srcDir 'Cover Art') ([IO.Path]::ChangeExtension($rel, '.png'))
-            if (Test-Path -LiteralPath $pic) {
+            if ($Device -eq 'MustardOS') {   # by the name muOS lists: the file's, or the game's own folder's
+                $j = $jobs[$jobs.Count - 1]
+                $shows = if ($j.Kind -eq 'disc' -and $j.Mode -eq 'folder') { Split-Path (Split-Path $j.To -Parent) -Leaf } else { [IO.Path]::GetFileNameWithoutExtension($j.To) }
+                $to = Join-Path $Destination "MUOS\info\catalogue\$($MuosSystems[$sys.Name][1])\box\$shows.png"
+                if ((Test-Path -LiteralPath $pic) -and $artSeen.Add($to)) {   # (both arcade systems share one folder)
+                    $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'art'; From = $pic; To = $to; Size = (Get-Item -LiteralPath $pic).Length })
+                }
+            }
+            elseif (Test-Path -LiteralPath $pic) {
                 $to = if ($artDir) { Join-Path (Join-Path $outDir $artDir) ([IO.Path]::GetFileName($pic)) }
                       else { Join-Path $Destination ("thumbnails\$($sys.Playlist)\Named_Boxarts\" + (Get-ArtLabel (Get-GameLabel $sys $f.FullName)) + '.png') }
                 $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'art'; From = $pic; To = $to; Size = (Get-Item -LiteralPath $pic).Length })
@@ -1016,7 +1128,10 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
     }
     # MAME 2003-Plus's sound samples: to the emulator's system folder (with the games on a Generic card)
     $samples = Join-Path $srcDir 'samples'
-    if ($sys.Samples -and (Test-Path -LiteralPath $samples) -and ($SamplesDir.ContainsKey($Device) -or $Device -eq 'Generic')) {
+    if ($Muos -and -not $Muos.HasBios -and $sys.Samples -and (Test-Path -LiteralPath $samples)) {
+        Write-Host '  MAME: its sound samples are left out, as they belong in MUOS\bios on the first card and this card has no such folder'
+    }
+    elseif ($sys.Samples -and (Test-Path -LiteralPath $samples) -and ($SamplesDir.ContainsKey($Device) -or $Device -eq 'Generic')) {
         $toDir = if ($SamplesDir.ContainsKey($Device)) { Join-Path $Destination "$($SamplesDir[$Device])\$($sys.Samples)\samples" } else { Join-Path $outDir 'samples' }
         foreach ($f in @(Get-ChildItem -LiteralPath $samples -File | Sort-Object Name)) {
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'extra'; From = $f.FullName; To = (Join-Path $toDir $f.Name); Size = $f.Length })
@@ -1065,7 +1180,7 @@ if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Cou
     Write-Host '  Disc games: chdman.exe not found, so they are unpacked as a folder per game. For .chd, put chdman.exe in tools\roms\bin.' -ForegroundColor Yellow
 }
 if ($Device -eq 'RetroArch') { Write-Host "  Playlists: $(if ($Srv) { 'playlists' } else { Join-Path $Destination 'playlists' }), games listed as $(Get-RaPath $RaRoot 'roms\...')" }
-$notes = @(if ($Device -eq 'Pocket') { Get-PocketNotes })
+$notes = @(if ($Device -eq 'Pocket') { Get-PocketNotes } elseif ($Muos) { Get-MuosNotes })
 if ($Plan) { foreach ($n in $notes) { Write-Host $n }; Write-Host '  -Plan: nothing copied.'; return }
 if ($null -ne $free -and $need -gt $free) { throw ("Not enough space on {0}: needs about {1:N1} GB, {2:N1} GB free. Use -Only to copy fewer systems." -f $Shown, ($need / 1GB), ($free / 1GB)) }
 
@@ -1145,6 +1260,7 @@ if (@($Layout | Where-Object { $_.Arcade }).Count -and @($jobs | Where-Object { 
     switch ($Device) {
         'Batocera' { Write-Host '  Batocera: its "mame" system starts current MAME by default. Set MAME 2003-Plus for it once: Game settings -> Per system advanced configuration -> Arcade (MAME) -> Emulator: libretro/mame078plus.' }
         'RetroPie' { Write-Host '  RetroPie: install lr-mame2003-plus and pick it as the default emulator for mame-libretro (press a key while a game starts).' }
+        'MustardOS' { Write-Host '  MustardOS: it starts the MAME folder with FinalBurn Neo by default. Set MAME 2003-Plus for it once: highlight the folder, press X, then Core, Arcade, MAME 2003-Plus, Directory.' }
         'RetroArch' { Write-Host '  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.' }
     }
 }

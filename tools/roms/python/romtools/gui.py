@@ -796,6 +796,7 @@ class App:
         om = self.option_menu(pg, self.device, 122, 108, 216)
         self.device_menu = om['menu']
         Tooltip(om, 'Onion: a Miyoo handheld with OnionOS. Pocket: Analogue Pocket. RetroArch, RetroPie, Batocera.\n'
+                    'MustardOS: a handheld with muOS; pick the card itself, not its ROMS folder.\n'
                     'Generic: any other card or front end; it fits the folders already there and shows you the plan first.')
         self.refresh_devices()
         self.label(pg, 'Card or folder:', 8, 144, 110)

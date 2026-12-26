@@ -44,7 +44,7 @@ in `tools\roms\python`; on Linux and macOS use `python3` instead of `py`).
 | `Get-CoverArt.ps1` | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
 | `Find-MissingGames.ps1` | `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
 | `Get-FreeHomebrew.ps1` | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `Clean-Roms.ps1` also reads, and a named copy into the curated folder. |
-| `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
+| `Export-Roms.ps1` | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS, MustardOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
 | `Sync-Remote.ps1` | `remote` | Pushes the collection to **your own** server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already on the server", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Also pulls the games you are missing, lets you choose games from its full list, and connects to a host's message board. See [Your own servers (SFTP)](#your-own-servers-sftp). |
 | `Host-Collection.ps1` | `host` | Makes this computer the server for **your own** devices over SFTP: they read the collection and can't change it, and the games they send are added when it is missing them. Off until you start it. See [Hosting your collection](#hosting-your-collection). |
 | `Get-TopGames.ps1` | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](#top-games-experimental). |
@@ -119,7 +119,7 @@ py romtools.py update --target "E:\Curated ROMs" --drop-all --export-to F:\ --de
 Once the window has saved a target, `-Target` can be left out.
 
 Options: `-Only` (any systems), `-Url`/`-UrlFile` (import links first),
-`-ExportTo` with `-Device Onion|Pocket|RetroArch|RetroPie|Batocera|Generic` (and `-RetroArchPath`; for Generic `-ProfileName`,
+`-ExportTo` with `-Device Onion|Pocket|MustardOS|RetroArch|RetroPie|Batocera|Generic` (and `-RetroArchPath`; for Generic `-ProfileName`,
 `-SaveProfile`, `-NoPrompt`), `-NoBuild`, `-NoHomebrew`, `-NoArt` (no cover art at all: none fetched or copied),
 `-NoMissing`, `-NoHacks` (export), plus every rule and database switch below.
 In Python they are the same in lower case with dashes (`--only`, `--url-file`,
@@ -322,11 +322,12 @@ your region order decides.
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. Or `server:NAME`, to copy [over Wi-Fi](#exporting-over-wi-fi). |
 | `-Device Onion` | OnionOS. Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `MS` (Master System), `SEGASGONE` (SG-1000), `SEVENTYEIGHTHUNDRED` (Atari 7800), `COLECO`, `INTELLIVISION`, `FAIRCHILD` (Channel F), `POKE` (Pokemon Mini), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
-| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `7800`, `coleco`, `intv`, `channel_f`, `poke_mini`, `c64` (cartridges), `virtualboy`, `ngpc`, `n64`, `nds`, `pcecd` (TurboGrafx-CD) and `playstation`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64 games are written in the `.z64` byte order. PlayStation and TurboGrafx-CD: see [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket). Nintendo 3DS, PlayStation 2, PSP, Saturn, Dreamcast, arcade games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). Nintendo DS needs `bios9.bin`, `bios7.bin` and `firmware.bin` (in `Assets\nds\common`). The export says which files of the DS, PlayStation and TurboGrafx-CD cores are missing. The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (SC-3000 `.sc` files, for the Pocket and Onion) are left out for it, with a warning naming them. |
+| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `7800`, `coleco`, `intv`, `channel_f`, `poke_mini`, `c64` (cartridges), `virtualboy`, `ngpc`, `n64`, `nds`, `pcecd` (TurboGrafx-CD) and `playstation`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64 games are written in the `.z64` byte order. PlayStation and TurboGrafx-CD: see [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket). Nintendo 3DS, PlayStation 2, PSP, Saturn, Dreamcast, arcade games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). Nintendo DS needs `bios9.bin`, `bios7.bin` and `firmware.bin` (in `Assets\nds\common`). The export says which files of the DS, PlayStation and TurboGrafx-CD cores are missing. The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (SC-3000 `.sc` files, for the Pocket, Onion and MustardOS) are left out for it, with a warning naming them. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
 | `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `3ds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `virtualboy`, `ngpc`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
 | `-Device Batocera` | Batocera (and Knulli): `-Destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx`, `fbneo`, `mame` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx, FinalBurn Neo, MAME 2003-Plus and TurboGrafx-CD. No art: use its scraper. |
+| `-Device MustardOS` | [MustardOS](https://muos.dev) (muOS): `-Destination` is the card itself, the drive with `ROMS` on it. Games go to `ROMS\NES`, `SFC`, `GB`, `GBA`, `MD`, `PS` and so on, names muOS knows, so it picks the emulator by itself; if the card already has a folder it knows for a system (`ROMS\Super Nintendo`), that one is used. ROMs stay zipped; disc games are unpacked. Box art goes to `MUOS\info\catalogue\<system>\box`, where muOS shows it. See [MustardOS](#mustardos-muos). |
 | `-Device Generic` | Any other card, handheld or front end. See [Generic export](#generic-export). |
 | `-DeviceProfile <name>` | Export to a [saved device](#saved-devices): its kind, destination, hacks and cover art settings, and its own game picks. `-Destination` and `-Device` are then not needed. |
 | `-SaveDevice <name>` | Save this export's settings as a device with this name. |
@@ -335,12 +336,12 @@ your region order decides.
 | `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; the Pocket also Nintendo 64, Nintendo DS, arcade and TurboGrafx-CD). |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade; MustardOS: PS2). |
 | `-LeaveOut <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
 | `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. |
 | `-DeviceOnly <systems>` | The systems this device gets, as `-Only` names them; kept with `-SaveDevice`. `all`: every one. |
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
-| `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
+| `-NoArt` | Don't copy cover art (Onion, MustardOS, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
 | `-Plan` | Show what would be copied, the space it needs and the space free. Copy nothing. |
@@ -394,7 +395,7 @@ device stay there. On the command line: `-DeviceOnly`, `-LeaveOut`, `-Top` (Pyth
 An export can go straight to a device on your network over SFTP, in the same folders as on its card:
 
 1. Turn on SSH on the device. OnionOS: Apps, Tweaks, Network, SSH (user and password `onion`; the card
-   is usually `/mnt/SDCARD`). muOS, Knulli, ROCKNIX, Batocera and RetroPie have a setting for it as
+   is usually `/mnt/SDCARD`). muOS: see [MustardOS](#mustardos-muos). Knulli, ROCKNIX, Batocera and RetroPie have a setting for it as
    well; on a phone, an SFTP server app does it.
 2. Add it on the **Servers** tab (see [Your own servers](#your-own-servers-sftp)) and press **Test**.
 3. On the **Devices** tab pick the **Kind of device**, press **Over Wi-Fi...** and choose the server.
@@ -452,7 +453,7 @@ py romtools.py update --drop-all --device-profile "Handheld"
 #### Disc games on a device
 
 Emulators don't read zipped discs, so for Onion (PlayStation, TurboGrafx-CD), RetroArch,
-RetroPie and Batocera each disc game is unpacked:
+RetroPie, Batocera and MustardOS each disc game is unpacked:
 
 - With `chdman` (on PATH or in `tools\roms\bin`; it comes with MAME, or
   `mame-tools` on Linux): one `.chd` per disc, smaller than the original and read
@@ -481,6 +482,27 @@ is left out, with a warning naming it.
   game don't share a memory card and can't be swapped. akoaysigod's core can't start
   a game without them: Pocket Sync (Games, Instance JSONs) or pupdate makes them. That
   core also needs one `.bin` per track, and can't swap discs.
+
+#### MustardOS (muOS)
+
+Pick the card itself (the drive with `ROMS` and `MUOS` on it), not its `ROMS` folder. Start the
+handheld with the card once first, so muOS has made its folders.
+
+- **One card or two**: games can be on either. If a second card has a `MUOS\info\catalogue`
+  folder, muOS shows the artwork on that card and no longer the first card's. The export says so
+  before it makes that folder; leave out cover art to keep the first card's.
+- **BIOS files** go in `MUOS\bios` on the first card: `syscard3.pce` for TurboGrafx-CD,
+  `colecovision.rom`, `exec.bin` and `grom.bin` for Intellivision, `sl31253.bin` and `sl31254.bin`
+  for Channel F. The export names the ones missing. It never makes a `MUOS\bios` folder, because on
+  a second card that would hide the first card's BIOS files.
+- **MAME 2003-Plus** games go to `ROMS\MAME`, which muOS starts with FinalBurn Neo by default. Change
+  it once: highlight the folder, press **X**, then **Core**, **Arcade**, **MAME 2003-Plus**, **Directory**.
+- Saturn, Dreamcast, PSP and Nintendo 64 games are copied for every muOS handheld, but the smaller
+  ones run them slowly or not at all: untick those systems for them. Nintendo 3DS runs only on the
+  RG Vita Pro.
+- **Over Wi-Fi**: turn on **Configuration > Connectivity > Web Services > Secure File Transfer** on
+  the handheld. Add it on the **Servers** tab with port `2022`, user and password `muos`, and as its
+  folder `/Primary Storage` (the first card) or `/Secondary Storage` (the second).
 
 ## Loading a new collection (Nintendo 64, TurboGrafx-16)
 
@@ -536,7 +558,7 @@ under a name you can change, in `export-profiles.json` in
 asking, and in the window each profile is in the device list as
 **Generic: <name>**. `-NoPrompt` (the window's **Generic: don't ask**) skips
 the question and goes with the best guess. If the plan says the card looks
-like Onion, RetroArch, RetroPie, Batocera or a Pocket, that device's own
+like Onion, MustardOS, RetroArch, RetroPie, Batocera or a Pocket, that device's own
 option fits it exactly and is the better choice.
 
 To save space, or when your front end doesn't show box art, untick **Cover
@@ -737,7 +759,7 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   patch, an archive or a folder of them and shows what it found, to tick and add
   (see [Adding ROM hacks](#adding-rom-hacks)).
 - **Devices**: copies your collection to a handheld's card or an emulator's
-  folder (Onion, Pocket, RetroArch, RetroPie, Batocera, or Generic and your saved
+  folder (Onion, Pocket, MustardOS, RetroArch, RetroPie, Batocera, or Generic and your saved
   [Generic profiles](#generic-export)). **Plan export** shows what would be
   copied, **Export now** copies it without a full run, and a tick box does it at
   the end of every run. Your [saved devices](#saved-devices),
