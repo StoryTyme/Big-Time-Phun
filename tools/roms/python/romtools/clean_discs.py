@@ -28,6 +28,7 @@ import zlib
 
 from . import common as C
 from . import disc_images as DI
+from . import swap as SW
 from .common import I, say, warn
 from .clean_roms import COLUMNS, ext_of, leaf, left_out_now, rel_out, sort_key, stem, zip_entries
 
@@ -684,6 +685,7 @@ class Run:
             return
         C.mkdir(out)
         todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
+        swaps, off = {}, 0   # the game's name -> (the collection's rows for it, why ours is better)
         if self.mode == 'add' and os.path.exists(folder_report):
             # a game the collection already has in another version (region, revision) is not added again
             have_files, have_keys, had = set(), set(), {}
@@ -693,8 +695,15 @@ class Run:
                     have_files.add(os.path.normcase(r['Output']))
                     have_keys.add(key_of(stem(r['Output'])))
                     had.setdefault(os.path.normcase(rel_out(r['Output'], out)), set()).add(r.get('NoIntro') or '')
+            found = {} if a.only_missing else self.better_ones(out, folder_report, games, db, key_of, loose)
+            if a.swap_better:
+                swaps = found
+            else:
+                off = len(found)
             keep_todo = []
             for name, grp in todo:
+                if name in swaps:
+                    continue
                 other = key_of(name) in have_keys and not any(os.path.normcase(c['Output']) in have_files for c in grp)
                 if other:
                     outs = {c['Output'] for c in grp}
@@ -703,9 +712,11 @@ class Run:
                             r['Action'], r['Reason'] = 'dropped', 'you have another version of this game'
                 else:
                     keep_todo.append((name, grp))
-            todo = keep_todo
+            todo = keep_todo + [(grp[0]['Game'], grp) for grp in games.values() if grp[0]['Game'] in swaps]
             # a game's zip with fewer discs than there are now (one turned up later): made again, when its other discs are here too
             for grp in games.values():
+                if grp[0]['Game'] in swaps:
+                    continue
                 was = had.get(os.path.normcase(os.path.relpath(grp[0]['Output'], out)), set())
                 now = {c['Entry']['Name'] if c['Entry'] else '' for c in grp}
                 if '' in was | now or not was or not now - was or not grp[0]['Output'].lower().endswith('.zip') or not os.path.exists(grp[0]['Output']):
@@ -720,15 +731,23 @@ class Run:
                             r['Action'], r['Reason'] = 'dropped', "its game is in the collection, but the sources of the game's other discs are gone"
                     warn(f"{grp[0]['Game']}: another disc of it is here ({', '.join(sorted(now - was))}), but not those it was made of. "
                          'Keep all its discs in your sets or acquired folder and add again.')
+            if not a.only_missing:
+                C.write_csv(plan_csv, sorted(rows, key=order), COLUMNS)   # (again, now with what became of each game)
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
         if self.mode == 'add':
-            say(f'  Adding {len(todo)} not in the folder yet')
+            say(f'  Adding {len(todo) - len(swaps)} not in the folder yet' + (f', and swapping in {len(swaps)} better version(s)' if swaps else ''))
+            if off:
+                say(f'  {off} game(s) are better versions of games you have; not swapped in (that is turned off)')
         # several games at a time, biggest first (each unpacks to its own folder and zips on its own: the zips are the
         # same as one at a time), as many as fit in the space budget (see run_in_space)
         sizes = {name: self.space_of(grp) for name, grp in todo}
         todo.sort(key=lambda t: -sizes[t[0]])
         started = [0]
         lock = threading.Lock()
+        # (a better version is made in a folder of its own first; the old one is moved away once it is finished)
+        made_in = SW.new_folder(out) if swaps else ''
+        place = lambda name, f: os.path.join(made_in, leaf(f)) if name in swaps else f
+        gone, moved_to = {}, ''
 
         def build(item):
             name, grp = item
@@ -739,30 +758,88 @@ class Run:
             try:
                 if re.search(r'\.(chd|cso)$', discs[0]['Output'], I):
                     for c in discs:
-                        if not os.path.exists(c['Output']):
-                            shutil.copyfile(c['Unit']['Path'], c['Output'] + '.part')
-                            os.replace(c['Output'] + '.part', c['Output'])
+                        f = place(name, c['Output'])
+                        if not os.path.exists(f):
+                            shutil.copyfile(c['Unit']['Path'], f + '.part')
+                            os.replace(f + '.part', f)
                     if len(discs) > 1:
-                        with open(os.path.join(out, f'{name}.m3u'), 'w', encoding='utf-8', newline='') as f:
+                        with open(place(name, os.path.join(out, f'{name}.m3u')), 'w', encoding='utf-8', newline='') as f:
                             f.write(''.join(leaf(c['Output']) + os.linesep for c in discs))
                 else:
-                    self.game_zip(discs[0]['Output'], discs)
+                    self.game_zip(place(name, discs[0]['Output']), discs)
             except Exception as ex:
                 return name, discs, ex
             return name, discs, None
 
         for name, discs, ex in run_in_space(build, todo, [sizes[n] for n, _ in todo], C.workers(), self.space_budget()):
-            if ex:
+            if name in swaps and not ex:
+                old, why = swaps[name]
+                rels = list(dict.fromkeys(rel_out(r['Output'], out) for r in old))
+                game = re.sub(r'\s*\(Disc \d+\)', '', stem(rels[0]))
+                new = list(dict.fromkeys(c['Output'] for c in discs)) + ([os.path.join(out, name + '.m3u')] if os.path.exists(place(name, name + '.m3u')) else [])
+                try:
+                    moved_to = SW.exchange(out, rels + [game + '.m3u'], [(place(name, f), f) for f in new])
+                except OSError as e:
+                    ex = e
+                else:
+                    SW.move_art(out, game, name)
+                    say(f'  Swapped in {name}: {why}' + (f' (was {game})' if game.lower() != name.lower() else ''))
+                    gone.update({(r['Source'], r['Output']): f'replaced by {name}: {why}' for r in old})
+            if ex and name in swaps:
+                warn(f'{name}: the better version could not be put in, so the old one stays ({ex})')
+            elif ex:
                 warn(f'  {name}: {ex}')
+            if ex:
                 outs = {c['Output'] for c in discs}
                 for r in rows:
                     if r['Output'] in outs:
                         r['Action'], r['Reason'] = 'failed', str(ex)
+        if swaps:
+            SW.tidy()
+            if gone:
+                say(f'  The old versions are in {moved_to}')
         if self.mode == 'add' and os.path.exists(folder_report):
+            before = C.read_csv(folder_report)
+            # (a file under a name that is taken already was not added: the row of the one that is there stays)
+            built = {name for name, _ in todo}
+            idle = {c['Output'] for grp in games.values() if grp[0]['Game'] not in built for c in grp}
+            theirs = {}
+            for r in before:
+                if r.get('Action', '').startswith('kept') and r.get('Output'):
+                    theirs.setdefault(rel_out(r['Output'], out).lower(), set()).add(r.get('Source'))
+            rows = [r for r in rows if not (r['Output'] in idle and theirs.get(rel_out(r['Output'], out).lower())
+                                            and r['Source'] not in theirs[rel_out(r['Output'], out).lower()])
+                    and not (r['Action'] == 'failed' and any(c['Output'] == r['Output'] for n in swaps for c in games[n.lower()]))]
+            before = [dict(r, Action='dropped', Reason=gone[(r['Source'], r['Output'])], Output='') if (r.get('Source'), r.get('Output')) in gone else r for r in before]
             srcs = {r['Source'] for r in rows}
-            old = [{k: r.get(k, '') for k in COLUMNS} for r in C.read_csv(folder_report) if r.get('Source') not in srcs]
+            old = [{k: r.get(k, '') for k in COLUMNS} for r in before if r.get('Source') not in srcs]
             rows = sorted(old + rows, key=order)
         C.write_csv(folder_report, rows, COLUMNS)
+
+    def better_ones(self, out, folder_report, games, db, key_of, loose):
+        """Acquired games that are a better version of one in the collection: {the game's name: (the collection's rows for it, why)}."""
+        by_name = {e['Name']: e for e in db['All']}
+        proto = lambda e: e['Category'].lower() == 'preproduction'
+        have = {}
+        for r in C.read_csv(folder_report):
+            if r.get('Action') == 'kept' and r.get('Output') and os.path.isfile(os.path.join(out, rel_out(r['Output'], out))):
+                game = re.sub(r'\s*\(Disc \d+\)', '', stem(r['Output']))
+                have.setdefault(key_of(game), {}).setdefault(game.lower(), []).append(r)
+        found = {}
+        for grp in games.values():
+            name = grp[0]['Game']
+            mine = all(os.path.normcase(c['Unit']['Path']) in loose or any(C.under(c['Unit']['Path'], f) for f in C.acquired_folders(leaf(out))) for c in grp)
+            old = have.get(key_of(name), {})
+            if not mine or len(old) != 1:   # (several games of that title: can't be told which one it would replace)
+                continue
+            rows = next(iter(old.values()))
+            taken = {rel_out(r['Output'], out).lower() for r in rows}
+            if any(os.path.exists(c['Output']) and rel_out(c['Output'], out).lower() not in taken for c in grp):
+                continue
+            why = SW.why_better_disc(grp, rows, by_name, proto)
+            if why:
+                found[name] = rows, why
+        return found
 
     def delete_left_out(self, out, report, folder_report):
         """--delete-left-out: deletes the games in the folder that this run's rules leave out (with --mode plan, lists them)."""
@@ -944,6 +1021,7 @@ def add_parser(sub):
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
+    p.add_argument('--swap-better', action='store_true', help='With --mode add: an acquired game that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
     p.add_argument('--fast-zip', action='store_true', help='Zip discs faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger. The window\'s Settings tab remembers this; ROM_FAST_DISC_ZIP=1 does the same.')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the collection that the rules now leave out. '
                    'With --mode plan: list them.')

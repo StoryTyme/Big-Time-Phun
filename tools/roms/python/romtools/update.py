@@ -191,6 +191,8 @@ def add_parser(sub):
     p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
+    p.add_argument('--no-swap', action='store_true', help='Acquired games that are better versions of games you have: leave yours as they are. Otherwise the '
+                   'better one takes its place and the old file is moved to "<collection> replaced".')
     C.add_region_args(p)
     C.add_only_regions_arg(p)
     for flag in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew'):
@@ -338,7 +340,7 @@ def run(a):
     listed = [s for s in done if s != 'ARCADE']
     if not a.plan and not no_missing and listed:
         steps.run(f"Missing games: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed)] + (['--search-all-sources'] if a.search_all_sources else [])
-                  + (['--no-art'] if a.no_art else []))
+                  + (['--no-art'] if a.no_art else []) + (['--no-swap'] if a.no_swap else []))
     # 6. Export
     if export_to:
         ex = []

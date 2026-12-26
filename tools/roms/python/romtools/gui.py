@@ -2480,20 +2480,21 @@ class App:
 
     def build_missing(self, pg):
         self.label(pg, 'Games your collection is missing', 8, 8, bold=True)
-        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 170)
-        self.lbl_progress = self.label(pg, '', 8, 204, 538)
+        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 148)
+        self.lbl_progress = self.label(pg, '', 8, 182, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
-        self.button(pg, 'Choose games to add...', 8, 242, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
-        self.button(pg, 'Open a list as a file...', 186, 242, 160, 28, command=self.on_open_list)
-        self.label(pg, 'Add games you got', 8, 280, bold=True)
+        self.button(pg, 'Choose games to add...', 8, 220, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
+        self.button(pg, 'Open a list as a file...', 186, 220, 160, 28, command=self.on_open_list)
+        self.label(pg, 'Add games you got', 8, 258, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
         self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
-                       'is worked out from the file. Your full sets are not rescanned.', 8, 300, 534).configure(wraplength=530)
-        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 346, 376)
-        self.button(pg, 'Add folder...', 354, 344, command=self.on_add_acquired_folder)
-        self.button(pg, 'Open', 450, 344, 92, command=self.on_open_acquired)
-        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 376, self.get('SearchAll', False), 534)
+                       'is worked out from the file. Your full sets are not rescanned.', 8, 278, 534).configure(wraplength=530)
+        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 324, 376)
+        self.button(pg, 'Add folder...', 354, 322, command=self.on_add_acquired_folder)
+        self.button(pg, 'Open', 450, 322, 92, command=self.on_open_acquired)
+        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 354, self.get('SearchAll', False), 534)
+        self.swap_better = self.check(pg, 'Swap in better versions of games you have (the old files move to a "replaced" folder)', 8, 378, self.get('SwapBetter', True), 534)
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 408, 170, 30, command=self.on_add_acquired)
         self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 186, 408, 160, 30, command=self.on_add_hacks)
 
@@ -3059,7 +3060,7 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
-             'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
+             'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(),
              'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
@@ -3213,6 +3214,8 @@ class App:
             a += ['--acquired-path', self.acq.get().strip()]
         if self.search_all.get():
             a.append('--search-all-sources')
+        if not self.swap_better.get():
+            a.append('--no-swap')
         return a
 
     # ------------------------------------------------------------------ running

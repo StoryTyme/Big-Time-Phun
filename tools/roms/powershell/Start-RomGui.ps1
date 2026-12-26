@@ -2145,7 +2145,7 @@ function Save-Settings {
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = $(if ((Get-TopSize) -eq 50 -and $savedTop -gt 0) { if ($topRadios.Contains("$savedTop")) { 50 } else { $savedTop } } else { Get-TopSize }); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
         TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom; KeyNoteRead = [bool]$script:keyNoteRead }
-    foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads', 'TopSizeBy') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
+    foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads', 'TopSizeBy', 'SwapBetter') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 

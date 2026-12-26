@@ -49,7 +49,9 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
   Below, for games you got: your acquired-games folder, **Add acquired games
-  now** (a quick run that only adds them) and **Add ROM hacks...**, which scans a
+  now** (a quick run that only adds them; with **Swap in better versions of games
+  you have** ticked, it also [replaces older or unknown copies](building.md#better-versions-of-games-you-have))
+  and **Add ROM hacks...**, which scans a
   patch, an archive or a folder of them and shows what it found, to tick and add
   (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)).
 - **Devices**: copies your collection to a handheld's card or an emulator's

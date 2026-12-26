@@ -9,6 +9,10 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **Adding acquired games swaps in better versions** (Python only). An acquired file that is a newer revision, a region you prefer, or a
+  copy the game database knows takes the place of the one in your collection. The old file isn't deleted: it moves to a folder next to
+  your collection, such as `Curated ROMs replaced`. On by default; untick it on the Add games tab, or use `--no-swap`.
+- **Clearer report after adding games** (Python only): a file that wasn't added says **not added** and why, instead of **kept**.
 - **Top games: your own number for each system** (Python only). The Top games tab takes any number instead of five fixed ones, and
   **Per system...** a number for each system, as the Devices tab does. In a terminal: `top-games --top 50,PS1=25` or `--top 100,discs=25`.
 - The front page and guide say so too.

@@ -264,6 +264,8 @@ def add_parser(sub):
     C.add_region_args(p)
     C.add_only_regions_arg(p)
     p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked as acquired.')
+    p.add_argument('--no-swap', action='store_true', help='When an acquired game is a better version of one you have (recognised, a region you prefer, a newer revision), leave '
+                   'yours as it is. Otherwise the better one takes its place and the old file is moved to "<collection> replaced".')
     p.add_argument('--no-art', action='store_true', help="Don't fetch cover art for the games added (saves space).")
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
@@ -289,6 +291,8 @@ def run(a):
             add_args.append('--' + flag.replace('_', '-'))
     if not a.search_all_sources:
         add_args.append('--quick-add')
+    if not a.no_swap:
+        add_args.append('--swap-better')
     today = dt.date.today().isoformat()
     systems = SYSTEMS
     only = [x.upper() for x in C.split_list(a.only)]

@@ -20,6 +20,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import swap as SW
 from .common import I, say, warn
 
 
@@ -1081,7 +1082,7 @@ class Run:
             FP.known = FP.read = 0
             FP.save()
 
-        dropped = set()
+        dropped, self.picks = set(), {}   # (picks: a kept row's id -> what it was made from, for --swap-better)
 
         def drop(c, why):
             dropped.add(c['Source'])
@@ -1333,6 +1334,7 @@ class Run:
                 entry = str(c['Entry']) if 'Entry' in c else ''
             action = 'kept (hack)' if item['Hack'] else 'kept (translation)' if c.get('Translated') else 'kept'
             report.append(row(c, action, output=os.path.join(d, nm + out_ext), entry=entry, join=c.get('Join', '')))
+            self.picks[id(report[-1])] = c
 
         C.mkdir(self.report_dir)
         csv_path = os.path.join(self.report_dir, f"{system['Name']}.csv")
@@ -1362,6 +1364,72 @@ class Run:
             say(f'  --delete-left-out: {len(gone)} game(s) in {out_dir} would be deleted')
         if self.mode == 'add':
             self.add(system, db, report, kept, wanted, from_acq, from_loose, acq_folder)
+            if (from_acq or from_loose) and not a.only_missing:
+                # (the plan report again, now with what became of each file)
+                C.write_csv(csv_path, sorted(report, key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source']))), COLUMNS)
+
+    def better_ones(self, out_dir, kept, mine, by_name):
+        """Acquired games the collection has in another version: {id(row): (the collection's row, why ours is better or '')}."""
+        olds = [r for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')) if r.get('Output') and r.get('Action') in ('kept', 'kept (translation)')
+                and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir)))]
+        by_group, by_title = {}, {}
+        title = lambda name: ('32x|' if '(32X)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', name))
+        for r in olds:
+            m = by_name.get(r.get('NoIntro') or '')
+            if m:
+                own = (m['Unl'] or m['Pirate']) and C.to_key(m['Title']) != m['ParentKey']
+                by_group.setdefault((f"own|{m['Name']}" if own else m['Parent']).lower(), []).append(r)
+            elif not r.get('NoIntro'):
+                by_title.setdefault(title(stem(r['Output'])), []).append(r)
+        out = {}
+        for r in kept:
+            c = self.picks.get(id(r))
+            if not c or r['Action'] == 'kept (hack)' or not mine(r):
+                continue
+            same = by_group.get(str(c['Group']).lower()) or by_title.get(title(stem(r['Output'])))
+            if not same:
+                continue
+            whys = [SW.why_better(c, o, by_name) for o in same]
+            out[id(r)] = (same[0], whys[0] if all(whys) else '')   # (better than every copy there)
+        return out
+
+    def swap_in(self, system, out_dir, todo):
+        """Puts better versions in the place of the old ones: [(row, old row, why)]. Returns those that worked, and the rows that didn't."""
+        done, failed, where = [], [], ''
+        tmp = SW.new_folder(out_dir)
+
+        def make(job):
+            r = job[0]
+            made = dict(r, Output=os.path.join(tmp, leaf(r['Output'])))
+            try:
+                self.copy_kept(made, system)
+                if made['Output'].lower().endswith('.zip'):
+                    with zipfile.ZipFile(made['Output']) as z:
+                        if z.testzip() is not None:
+                            raise RuntimeError('the new zip failed its test')
+                return job, made['Output'], None
+            except Exception as ex:
+                return job, '', ex
+        try:
+            for (r, old, why), made, ex in C.pmap(make, todo, C.workers(system['Kind'] == 'nds')):
+                rel = rel_out(old['Output'], out_dir)
+                if not ex:
+                    try:
+                        where = SW.exchange(out_dir, [rel], [(made, r['Output'])])
+                    except OSError as e:
+                        ex = e
+                if ex:
+                    warn(f"{leaf(r['Output'])}: the better version could not be put in, so the old one stays ({ex})")
+                    failed.append(r)
+                    continue
+                SW.move_art(out_dir, os.path.splitext(rel)[0], stem(r['Output']))
+                say(f"  Swapped in {leaf(r['Output'])}: {why}" + (f' (was {leaf(rel)})' if leaf(rel).lower() != leaf(r['Output']).lower() else ''))
+                done.append((r, old, why))
+        finally:
+            SW.tidy()
+        if done:
+            say(f'  The {len(done)} old version(s) are in {where}')
+        return done, failed
 
     def add(self, system, db, report, kept, wanted, from_acq, from_loose, acq_folder):
         a, by_name = self.a, db['ByName']
@@ -1413,10 +1481,15 @@ class Run:
                 if a.only_missing and r.get('Action', '') in ('kept', 'kept (translation)') and r.get('Output'):
                     have_keys.add(out_key(r))
 
-        def is_acquired(r):
+        def mine(r):
             src = os.path.normcase(r['Source'])
-            mine = src in from_acq or (src in from_loose and r['NoIntro'])
-            if not mine:
+            return src in from_acq or (src in from_loose and bool(r['NoIntro']))
+
+        had = {} if a.only_missing or not os.path.exists(folder_rows) else self.better_ones(out_dir, kept, mine, by_name)
+        to_swap = {k: v for k, v in had.items() if v[1]} if a.swap_better else {}
+
+        def is_acquired(r):
+            if not mine(r) or id(r) in had:
                 return False
             p = parent_of(r['NoIntro'])
             if a.only_missing and not p and r['Action'] != 'kept (hack)' and out_key(r) in have_keys:
@@ -1444,7 +1517,7 @@ class Run:
         used = {r['Output'].lower() for r in kept}
         for r in kept:
             theirs, ours = file_game.get(rel_out(r['Output'], out_dir).lower()), parent_of(r['NoIntro'])
-            if r['Action'] != 'kept' or not theirs or not ours or theirs == ours or r['NoIntro'].lower() in have_names or not (is_wanted(r) or is_added(r) or is_acquired(r)):
+            if r['Action'] != 'kept' or not theirs or not ours or theirs == ours or r['NoIntro'].lower() in have_names or not (is_wanted(r) or is_added(r) or is_acquired(r) or id(r) in to_swap):
                 continue
             base, ext = os.path.splitext(r['Output'])
             tags = [t for t in re.findall(r'\(([^)]+)\)', r['NoIntro'])[1:] if not re.match(r'^(([A-Z][a-z][,+-]?)+|Rev .*|V\d.*)$', t) and f'({t})' not in base]
@@ -1454,7 +1527,7 @@ class Run:
                     used.add(name.lower())
                     break
         new = [r for r in kept if ((r['Action'] != 'kept (hack)' and is_wanted(r)) or is_added(r) or is_acquired(r)) and not os.path.exists(r['Output'])
-               and not (r['Action'] == 'kept' and r['NoIntro'] and r['NoIntro'].lower() in have_names)]
+               and not (r['Action'] == 'kept' and r['NoIntro'] and r['NoIntro'].lower() in have_names) and id(r) not in to_swap]
         for s in swaps.values():
             if not os.path.exists(s['Output']) and not any(s is x for x in new):
                 new.append(s)
@@ -1463,6 +1536,30 @@ class Run:
             return r
         for r in C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')):
             say(f"  Added {r['Output']}")
+        swapped = []
+        todo = []
+        for r in kept:
+            old, why = to_swap.get(id(r), (None, ''))
+            if not old:
+                continue
+            now = os.path.join(out_dir, rel_out(old['Output'], out_dir))
+            if os.path.exists(r['Output']) and not C.same_path(r['Output'], now) or any(C.same_path(r['Output'], t[0]['Output']) or t[1] is old for t in todo):
+                warn(f"{leaf(r['Output'])}: a better version was found, but another game has its name, so nothing was changed")
+                continue
+            todo.append((r, old, why))
+        if todo:
+            swapped, _ = self.swap_in(system, out_dir, todo)
+            new += [r for r, _, _ in swapped]
+        elif not a.swap_better and any(why for _, why in had.values()):
+            say(f"  {sum(1 for _, why in had.values() if why)} game(s) are better versions of games you have; not swapped in (that is turned off)")
+        reasons = {id(r): (old, why) for r, old, why in swapped}
+        for r in kept:
+            if any(r is x for x in new) or not mine(r) or a.only_missing:
+                continue
+            # (in this run's report: kept is what is in the collection)
+            old, why = had.get(id(r), (None, ''))
+            r['Action'], r['Reason'] = 'not added', (f"better than {leaf(old['Output'])} ({why}), but not swapped in" if why else
+                                                     f"you have it already: {leaf(old['Output'] if old else r['Output'])}")
         unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new)]
         for r in unknown:
             say(f"  {leaf(r['Source'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
@@ -1483,6 +1580,7 @@ class Run:
         if new or gone:
             sources = {r['Source'] for r in new}
             deleted = {(old['Source'], old['Output']): now for old, now in gone}
+            deleted.update({(old['Source'], old['Output']): dict(old, Action='dropped', Reason=f"replaced by {leaf(r['Output'])}: {why}") for r, old, why in swapped})
             rows = []
             for r in C.read_csv(folder_rows):
                 k = (r.get('Source'), r.get('Output'))
@@ -1504,7 +1602,7 @@ class Run:
             p = parent_of(n)
             if not [r for r in found if (p and parent_of(r['NoIntro']) == p) or out_key(r) == k]:
                 not_found.append(n)
-        say(f'  Added {len(new)}')
+        say(f'  Added {len(new) - len(swapped)}' + (f', swapped {len(swapped)} for a better version' if swapped else ''))
         for n in not_found:
             pn = parent_of(n)
             why = next((r for r in report if pn and r['Action'] == 'dropped' and not r['Reason'].startswith('other version')
@@ -1602,6 +1700,7 @@ def add_parser(sub):
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
     p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, if you have one; only read, never created); several: repeat it, or separate with ;. Remembered.')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
+    p.add_argument('--swap-better', action='store_true', help='With --mode add: an acquired game that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
     p.add_argument('--list-found', action='store_true', help="With --mode add (not --quick-add): list the games your sets have that the folder "
                    "doesn't, in its '_found games.csv', even when nothing is marked (find-missing shows them as 'In your sets').")
     p.add_argument('--delete-left-out', action='store_true', help="With --mode add: also delete games in the collection that the rules now leave out "

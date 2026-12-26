@@ -132,8 +132,25 @@ when its contents change.
    the acquired folder is read, not your full sets, so this takes seconds. Each
    game you have no version of is identified by checksum and named and copied
    with the same rules (`Clean-Roms.ps1` / `Clean-Discs.ps1 -Mode Add
-   -QuickAdd`). Its cover art is fetched and it comes off the list. Games you
-   already have stay in the folder untouched.
+   -QuickAdd`). Its cover art is fetched and it comes off the list. Your
+   acquired files stay where they are.
+
+   <a id="better-versions-of-games-you-have"></a>**Better versions of games you have** (Python only): when an
+   acquired file is a better version of a game in your collection, it takes that
+   game's place. Better means what a full build would pick:
+
+   - a copy the game database knows, over one it doesn't
+   - the released game, over a prototype
+   - a region higher in your region order
+   - a newer revision
+   - an English translation, over a game that is only in another language
+
+   The old file isn't deleted: it moves to a folder next to your collection
+   (`Curated ROMs replaced`), and stays there until you delete it. The new file
+   is made and checked before the old one is moved. Hacks, versions kept on
+   purpose, unknown copies on your exceptions list, and disc games with fewer
+   discs than you have now are left alone. To add only new games, untick **Swap in better versions of games you
+   have** on the Add games tab, or use `--no-swap`.
 3. Optionally, put an `X` in a game's **Manually Acquired** column in
    `_missing games.csv` to say you're after it. **Marked on** records when. A
    marked game that isn't in the folder keeps its X and gets a warning;
