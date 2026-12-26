@@ -59,8 +59,8 @@ Right folders, box art and disc formats for OnionOS, muOS, Knulli, Analogue Pock
 </td>
 <td valign="top">
 
-### 📡 All your devices in step
-Host your collection from your PC, at home or over the internet, or push it to your NAS or handheld.
+### 🩹 ROM hacks made easy
+Drop in a patch. It finds the right game, patches a copy and files it under the hack's own name.
 
 </td>
 </tr>
@@ -79,6 +79,25 @@ Your originals are never changed, and **Plan** shows everything first. Several g
 </td>
 </tr>
 </table>
+
+## 📡 One collection, all your devices
+
+Your PC can be the server for your laptop and your other computers: they fetch the games they're missing and send back new ones. No NAS, no accounts, no cloud: press **Start hosting**. Handhelds and servers with SSH get their games pushed to them.
+
+```mermaid
+flowchart LR
+    H["🖥️ Your PC<br/>Host my collection"] -- "pull what's missing,<br/>or choose games" --> L["💻 Your laptop"]
+    L -- "push new games" --> H
+    H <-- "💬 message board" --> L
+    L -- "push" --> N["🗄️ Your NAS, server<br/>or handheld"]
+```
+
+- 🔑 **Pair once, with a code.** Type the code on the new device and approve it on your PC. **Revoke** cuts it off again at once.
+- 🌍 **At home or away.** The tools can open the port on many routers while you host, or show you the steps. From outside, a device needs its key *and* an internet password.
+- 🛡️ **Your games stay safe.** Devices can't change or overwrite them. Deleting needs a password you set, and goes to a trash folder first.
+- 🏠 **Got a home server?** Host without a window, as a service that starts with the computer. Or push to a NAS or any other SFTP server you already have.
+
+For **your own copies on your own devices**, not for sharing games with other people. **[How hosting works →](tools/roms/docs/servers.md#hosting-your-collection)**
 
 ### Everything it does
 
@@ -112,29 +131,15 @@ Your originals are never changed, and **Plan** shows everything first. Several g
 </details>
 
 <details>
-<summary><b>📡 Your own devices, in step</b>: hosting, pairing, push and pull, over the internet</summary>
+<summary><b>📡 Hosting and servers</b>: push, pull, choose games, message board</summary>
 <br>
 
-```mermaid
-flowchart LR
-    H["🖥️ Your PC<br/>Host my collection"] -- "pull what's missing,<br/>or choose games" --> L["💻 Your laptop"]
-    L -- "push new games" --> H
-    H <-- "💬 message board" --> L
-    L -- "push" --> N["🗄️ Your NAS, server<br/>or handheld"]
-```
-
 - **Host my collection**: one button makes your PC the server for your other devices. It's off until you start it, and stops when you close the window.
-- **Pair with a one-time code**: type the code on the new device, check that both show the same fingerprint, and let it in. **Revoke** cuts it off again at once.
 - **Pull or choose**: fetch everything you're missing that fits your rules, or search the full list and tick just the games you want.
 - **Push**: send games the host is missing. It checks, renames and files them like any other, and turns away regions you didn't tick or games it already has, saying why.
 - **Connect**: see which of your devices are connected, and leave messages on a small board they all share.
-- **From anywhere**: the tools can open the port on many routers while you host, or show you the steps. From outside, a device needs its key and an internet password you set on the host.
-- **Home servers**: host without a window, from the command line or as a service that starts with the computer.
-- **Hard to break**: devices can't change or overwrite your games. Deleting needs a password you set on the host, and the games go to a trash folder first.
 
 It uses SFTP (encrypted, with [rclone](https://rclone.org), which the tools can fetch for you), so any SFTP server you already have works too: a NAS, a Linux box or a handheld with SSH. Hosting, pairing and the message board need the tools on both sides. Hosting has been tested between Windows PCs, at home and over the internet, not yet on macOS or Linux.
-
-This is for **your own copies on your own devices**, not for sharing games with other people.
 
 [More about servers and hosting](tools/roms/docs/servers.md)
 
