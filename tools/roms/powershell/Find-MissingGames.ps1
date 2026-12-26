@@ -215,17 +215,17 @@ function Get-Preference ([string]$Name) {
 
 function Get-RegionCount ($Game) { return @($Game.Regions).Count }
 
-$foundFile = ''
+$passOnFile = ''
 if ($ListAcquired -or (-not $NoAdd -and $AcquiredRoots.Count)) {
-    $lines = @(Get-AcquiredLines $Only)
+    $acqLines = @(Get-AcquiredLines $Only)
     Write-Host "In $(Get-AcquiredWhere):" -ForegroundColor Cyan
-    foreach ($l in $lines) { Write-Host "  $l" }
+    foreach ($l in $acqLines) { Write-Host "  $l" }
     if ($ListAcquired) { return }
     # (the steps started for each system read this, so the files are identified once)
     $null = New-Item -ItemType Directory -Force -Path $WorkRoot
-    $foundFile = Join-Path $WorkRoot "acquired-$PID.json"
-    [IO.File]::WriteAllText($foundFile, (Get-AcquiredFound | ConvertTo-Json -Depth 4 -Compress))
-    $env:ROM_ACQUIRED_FOUND = $foundFile
+    $passOnFile = Join-Path $WorkRoot "acquired-$PID.json"
+    [IO.File]::WriteAllText($passOnFile, (Get-AcquiredFound | ConvertTo-Json -Depth 4 -Compress))
+    $env:ROM_ACQUIRED_FOUND = $passOnFile
 }
 Update-Dats
 try {
@@ -373,5 +373,5 @@ foreach ($sys in $Systems) {
     }
 }
 } finally {
-    if ($foundFile) { Remove-Item Env:ROM_ACQUIRED_FOUND -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $foundFile -Force -ErrorAction SilentlyContinue }
+    if ($passOnFile) { Remove-Item Env:ROM_ACQUIRED_FOUND -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $passOnFile -Force -ErrorAction SilentlyContinue }
 }

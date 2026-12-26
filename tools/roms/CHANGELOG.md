@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.17.0 (2026-12-25)
 
 - **Choices per device**: **Systems and rules...** on the Devices tab gives a device its own systems, kinds of
   games to leave out, and only the best-rated N games of each system. Saved with the device; your collection
@@ -19,6 +19,7 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Acquired games anywhere**: the acquired folder is searched in all its subfolders, whatever they are called. Each
   game's system is worked out from the file (discs included), and **Add acquired games now** shows what it found, by
   system, and asks before adding. `--list-acquired` / `-ListAcquired` only shows it.
+- Fixed: two runs at the same moment could stop one of them ("used by another process", the fingerprints file).
 - Fixed: Generic export profiles made by the PowerShell version were saved in the tools folder, and moved to your
   own files only on the next start.
 

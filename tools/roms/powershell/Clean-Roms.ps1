@@ -594,7 +594,7 @@ public class FpCache {
     readonly string path; readonly bool use;
     readonly Dictionary<string, string[]> items, fresh = new Dictionary<string, string[]>();
     public int Known, Read;
-    public FpCache(string path, bool use) { this.path = path; this.use = use; items = Load(); }
+    public FpCache(string path, bool use) { this.path = path; this.use = use; try { items = Load(); } catch (IOException) { items = new Dictionary<string, string[]>(); } }
     static string Key(string p, string kind) { return p.ToLowerInvariant() + "\t" + kind; }
     Dictionary<string, string[]> Load() {
         var d = new Dictionary<string, string[]>();
@@ -615,9 +615,19 @@ public class FpCache {
         if (r[0].IndexOf('\t') >= 0 || r[0].IndexOf('\n') >= 0) return;
         string k = Key(r[0], r[3]); items[k] = r; fresh[k] = r;
     }
-    // Merges into the file as it is now (another run may have saved since), dropping deleted files
+    // Merges into the file as it is now (another run may have saved since), dropping deleted files. Another run may be
+    // reading or saving it this moment: tried for 2 seconds, then left (it only saves time, and never stops a run)
     public void Save() {
-        if (fresh.Count == 0) return;
+        string tmp = path + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".tmp";
+        for (int n = 0; n < 20 && fresh.Count > 0; n++) {
+            try { SaveOnce(tmp); return; }
+            catch (IOException) { System.Threading.Thread.Sleep(100); }
+            catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(100); }
+        }
+        try { File.Delete(tmp); } catch (Exception) { }
+    }
+    void SaveOnce(string tmp) {
+        DateTime was = File.GetLastWriteTimeUtc(path);
         var all = Load();
         foreach (var kv in fresh) all[kv.Key] = kv.Value;
         var keep = new List<string[]>();
@@ -627,13 +637,13 @@ public class FpCache {
         }
         keep.Sort((x, y) => { int c = string.CompareOrdinal(x[0].ToLowerInvariant(), y[0].ToLowerInvariant()); return c != 0 ? c : string.CompareOrdinal(x[3], y[3]); });
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        string tmp = path + ".tmp";
         using (var w = new StreamWriter(tmp, false, new UTF8Encoding(false))) {
             w.NewLine = "\n";
             w.WriteLine(Header);
             foreach (string[] r in keep) w.WriteLine(string.Join("\t", r));
         }
-        File.Copy(tmp, path, true); File.Delete(tmp);
+        if (File.GetLastWriteTimeUtc(path) != was) throw new IOException("saved by another run meanwhile");   // (merged again)
+        if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
         fresh.Clear();
     }
 }

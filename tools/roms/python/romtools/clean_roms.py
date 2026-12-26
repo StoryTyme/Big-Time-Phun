@@ -480,7 +480,7 @@ class Fingerprints:
     def key(path, kind):
         return os.path.normcase(path) + '\t' + kind
 
-    def _load(self):
+    def _load(self, must=False):
         items = {}
         try:
             with open(self.path, encoding='utf-8') as f:
@@ -488,8 +488,11 @@ class Fingerprints:
                     p = line.rstrip('\r\n').split('\t')
                     if not line.startswith('#') and len(p) == FP_FIELDS:
                         items[self.key(p[0], p[3])] = p
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            if must:
+                raise
         return items
 
     def get(self, path, size, ticks, kind):
@@ -502,20 +505,37 @@ class Fingerprints:
             self.items[k] = self.new[k] = rec
 
     def save(self):
-        """Merges into the file as it is now (another run may have saved since), dropping deleted files."""
+        """Merges into the file as it is now (another run may have saved since), dropping deleted files. Another run may be
+        reading or saving it this moment: tried for 2 seconds, then left (it only saves time, and never stops a run)."""
         if not self.new:
             return
-        items = self._load()
+        tmp = f'{self.path}.{os.getpid()}.tmp'
+        for n in range(20):
+            try:
+                self._save(tmp)
+                break
+            except OSError:
+                time.sleep(0.1)
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        self.new = {}
+
+    def _save(self, tmp):
+        was = os.stat(self.path).st_mtime_ns if os.path.exists(self.path) else 0
+        items = self._load(must=True)
         items.update(self.new)
         keep = [p for p in items.values() if os.path.exists(p[0]) or not os.path.isdir(os.path.dirname(p[0]))]
         C.mkdir(os.path.dirname(self.path))
-        tmp = self.path + '.tmp'
         with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
             f.write(FP_HEADER + '\n')
             for p in sorted(keep, key=lambda p: (p[0].lower(), p[3])):
                 f.write('\t'.join(p) + '\n')
+        if was != (os.stat(self.path).st_mtime_ns if os.path.exists(self.path) else 0):
+            raise OSError('saved by another run meanwhile')   # (merged again)
         os.replace(tmp, self.path)
-        self.new = {}
 
 
 FP = None   # the run's Fingerprints, set by run()
