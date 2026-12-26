@@ -901,6 +901,12 @@ def run(a):
             srv.close()
     if not os.path.isdir(a.destination):
         raise SystemExit(f'Destination not found: {a.destination} (is the card attached?)')
+    if a.device == 'MustardOS':   # its ROMS folder picked instead of the card itself: the card is meant
+        picked = os.path.abspath(a.destination).rstrip('\\/')
+        card = os.path.dirname(picked)
+        if leaf(picked).lower() == 'roms' and os.path.isdir(os.path.join(card, 'MUOS')):
+            say(f'  {picked} is the games folder of a MustardOS card, so the export goes to the card itself: {card}')
+            a.destination = card
     return export(a, source, layout, None, kinds, top)
 
 

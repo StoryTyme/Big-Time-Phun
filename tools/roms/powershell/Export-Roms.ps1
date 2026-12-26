@@ -454,7 +454,15 @@ $OnServer = $Destination -like 'server:*'
 if ($OnServer -or $Kinds.Count -or $Top) { foreach ($f in 'RemoteTools', 'Steps', 'RemoteLogin', 'PullGames', 'ExportServer') { . "$PSScriptRoot\$f.ps1" } }
 if (-not $OnServer) {
     if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
-    $Destination = (Resolve-Path -LiteralPath $Destination).Path; $Given = $Destination
+    $Destination = (Resolve-Path -LiteralPath $Destination).Path
+    if ($Device -eq 'MustardOS' -and $Destination -match '[\\/]roms[\\/]?$') {   # its ROMS folder picked instead of the card itself: the card is meant
+        $card = Split-Path $Destination.TrimEnd('\') -Parent
+        if (Test-Path -LiteralPath (Join-Path $card 'MUOS')) {
+            Write-Host "  $($Destination.TrimEnd('\')) is the games folder of a MustardOS card, so the export goes to the card itself: $card"
+            $Destination = $card
+        }
+    }
+    $Given = $Destination
 }
 $chdman = @((Get-Command chdman.exe -ErrorAction SilentlyContinue).Source, (Join-Path (Split-Path $PSScriptRoot -Parent) 'bin\chdman.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
