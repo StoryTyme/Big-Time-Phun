@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.18.0 (2026-12-26)
 
 - **Export to MustardOS (muOS)**: a new kind of device on the Devices tab. Games go into the folders muOS knows, or the
   ones already on the card, with box art where muOS shows it. The export names missing BIOS files, and also works over
