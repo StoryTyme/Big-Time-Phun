@@ -37,6 +37,13 @@ def _no_console_windows():
     start = subprocess.Popen.__init__
 
     def quietly(self, *a, creationflags=0, **k):
+        # without a console, a program is not given this one's output by itself: its lines would be lost
+        for name in ('stdout', 'stderr'):
+            if len(a) < 2 and k.get(name) is None:
+                try:
+                    k[name] = getattr(sys, f'__{name}__').fileno()
+                except (AttributeError, OSError, ValueError):   # (the window itself: it has none)
+                    pass
         start(self, *a, creationflags=creationflags or subprocess.CREATE_NO_WINDOW, **k)
     subprocess.Popen.__init__ = quietly
 

@@ -1062,7 +1062,7 @@ class Run:
         for n, (f, c, err) in enumerate(C.pmap(identify, files, C.workers(heavy)), 1):
             # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
             if n % 100 == 0 or time.monotonic() - tick >= 3:
-                say(f'  Identified {n}')
+                say(f'  Identified {n} of {len(files)}')
                 tick = time.monotonic()
             if err:
                 report.append(row(f, 'dropped', f'unreadable: {err}'))
@@ -1628,11 +1628,11 @@ def run(a):
     global FP
     FP = Fingerprints(os.path.join(C.REPORT_DIR, 'fingerprints.tsv'), use=not getattr(a, 'no_cache', False))
     systems = [dict(s) for s in SYSTEMS]
+    only = [x.upper() for x in C.split_list(a.only)]
     for s in systems:
         s['Out'] = os.path.join(C.CURATED_ROOT, s['Folder'])
         # every system also reads <acquired>/<its folder name>, and the extra sources in your sources file
-        s['Sources'] = list(s['Sources']) + C.acquired_folders(s['Folder']) + C.extra_sources(s['Name'])
-    only = [x.upper() for x in C.split_list(a.only)]
+        s['Sources'] = list(s['Sources']) + C.acquired_folders(s['Folder']) + ([] if a.quick_add or only and s['Name'] not in only else C.extra_sources(s['Name']))
     if only:
         unknown = [x for x in only if x not in [s['Name'] for s in SYSTEMS]]
         if unknown:

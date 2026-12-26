@@ -3150,13 +3150,19 @@ class App:
             return
         m = re.match(r'^(\d+) files$', t)
         if m:
-            p.update(Total=int(m.group(1)), Done=0, Detail=f'identifying {m.group(1)} files')
+            p.update(Total=int(m.group(1)), Done=0, Began=time.time(), Detail=f'identifying {m.group(1)} files')
             return
-        m = re.match(r'^identified (\d+)$', t, re.I)
-        if m and p['Total']:
-            p.update(Done=int(m.group(1)), Detail=f"identified {m.group(1)} of {p['Total']} files")
+        m = re.match(r'^identified (\d+)(?: of (\d+))?$', t, re.I) or re.match(r'^identifying (\d+) of (\d+)\.\.\.$', t, re.I)
+        if m and (m.group(2) or p['Total']):
+            done, total = int(m.group(1)), int(m.group(2) or p['Total'])
+            if p['Done'] < 0:
+                p['Began'] = time.time()
+            took = time.time() - p.get('Began', time.time())
+            left = took / done * (total - done) if done and took >= 15 else 0   # (a guess, once there is something to go by)
+            about = f', about {max(1, round(left / 60))} min left' if left >= 45 else ', under a minute left' if left else ''
+            p.update(Total=total, Done=done, Detail=f'identified {done} of {total} files{about}')
             return
-        if 0 <= p['Done'] < p['Total']:
+        if 0 <= p['Done'] < p['Total'] and not re.match(r'^(Kept|Added|Adding|Copied|\d+ (files known|discs?|games?))\b', t):
             return   # keep the count while identifying
         p.update(Total=0, Done=-1, Detail=t if len(t) <= 80 else t[:77] + '...')
 
@@ -3169,7 +3175,7 @@ class App:
             p['Phase'] = (p['Phase'] + 10) % (w + 120)
             self.prog_fill.place(x=p['Phase'] - 120, y=0, width=120, height=6)
         parts = [self.run_what]
-        if p['StepName']:
+        if p['StepName'] and not (p['Total'] > 0 and p['Done'] >= 0):   # (while counting, the room goes to the count and the time left)
             sn = p['StepName'] if len(p['StepName']) <= 34 else p['StepName'][:31] + '...'
             parts.append(f"step {p['Step']}: {sn}")
         d = f"{p['Sys']}: {p['Detail']}" if p['Sys'] else p['Detail']

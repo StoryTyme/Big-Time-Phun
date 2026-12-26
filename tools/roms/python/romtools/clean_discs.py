@@ -21,6 +21,7 @@ import re
 import shutil
 import threading
 import subprocess
+import time
 import uuid
 import zipfile
 import zlib
@@ -436,9 +437,11 @@ class Run:
         say(f'  {len(units)} games found in {len(roots)} source(s)')
         cands, report = [], []
         loose = {os.path.normcase(f) for f in C.loose_acquired(system['Folder'])} if a.quick_add or C.adding_acquired() else set()
+        tick = time.monotonic()
         for i, u in enumerate(units, 1):
-            if i % 25 == 0:
+            if i % 25 == 0 or time.monotonic() - tick >= 3:
                 say(f'  Identifying {i} of {len(units)}...')
+                tick = time.monotonic()
             why, u['Cdi'] = '', u['Kind'] == 'cdi'
             if u['Kind'] == 'archive':
                 try:
@@ -908,10 +911,10 @@ def run(a):
         fastzip.offer()
     r = Run(a)
     systems = [dict(s) for s in SYSTEMS]
+    only = [x.upper() for x in C.split_list(a.only)]
     for s in systems:
         s['Out'] = os.path.join(C.CURATED_ROOT, s['Folder'])
-        s['Sources'] = list(s['Sources']) + C.acquired_folders(s['Folder']) + C.extra_sources(s['Name'])
-    only = [x.upper() for x in C.split_list(a.only)]
+        s['Sources'] = list(s['Sources']) + C.acquired_folders(s['Folder']) + ([] if a.quick_add or only and s['Name'] not in only else C.extra_sources(s['Name']))
     if only:
         systems = [s for s in systems if s['Name'] in only]
     if not systems:

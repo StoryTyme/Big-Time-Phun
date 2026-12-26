@@ -9,6 +9,10 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **Fixed: the log stayed empty while a step ran** (Python window on Windows, since 1.15.0). A build, or **Add acquired games now**, showed
+  only the headings, so a long run looked stuck; it did its work, and the saved log had every line. The lines show as they come again.
+- **Clearer progress** (Python only): **Identified 1210 of 2920** with about how long is left, on every tab. Adding games no longer warns
+  about missing source folders it doesn't read.
 - **Pull only, for one client** (set in the Python version only for now): in **Host my collection**, pick a paired client and press
   **Pull only**. It can copy games from the host, and send or delete nothing; your other clients still can. In a terminal:
   `host pull-only NAME`. A PowerShell host follows it too.
