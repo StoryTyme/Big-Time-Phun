@@ -3792,7 +3792,7 @@ function Show-Host ([string]$Snapshot) {
     $del = Add-Label $hf '' 16 178 334
     $bSetDel = Add-Button $hf 'Set password...' 352 174 110 26
     $bOffDel = Add-Button $hf 'Remove password' 470 174 114 26
-    Add-Label $hf 'Devices with a key (they can log in from anywhere)' 16 298 440 -Bold | Out-Null
+    Add-Label $hf 'Devices with a key (on your own network)' 16 298 440 -Bold | Out-Null
     $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(16, 320); $lst.Size = New-Object Drawing.Size(446, 92); $hf.Controls.Add($lst)
     $tips.SetToolTip($lst, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
     $bPair = Add-Button $hf 'Pair a device...' 470 320 114 26

@@ -9,7 +9,11 @@ and serves what it answers. It stands alone (no imports from the tools), so a lo
   pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
                its public key and a name. Nothing is let in by that: whoever sits at the host approves it, or not
 
-A device's key (host add-key) works from anywhere; the home password only from your own network."""
+  gate         where a device from outside your network shows it knows the internet password (host.py checks it). It gets a
+               secret for that connection only, which its other logins must carry: collection.<secret>, send.<secret>...
+
+A device's key (host add-key) works on your own network. From outside it the internet password is needed too, unless you turned
+that off; the home password works only on your own network."""
 import hashlib
 import hmac
 import ipaddress
@@ -86,8 +90,29 @@ def safe_name(who):
     return re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device'
 
 
+def device_id(key):
+    return hashlib.sha256(key.encode('ascii', 'replace')).hexdigest()[:32]
+
+
+def has_session(d, key, secret):
+    """The device gave the internet password for this connection (host.py keeps the list, of hashes only)."""
+    if not secret:
+        return False
+    mine = []
+    for n in range(10):   # (it may be being saved right now)
+        try:
+            with open(os.path.join(d, 'sessions.json'), encoding='utf-8') as f:
+                mine = json.load(f).get(device_id(key)) or []
+            break
+        except (OSError, ValueError, AttributeError):
+            time.sleep(.05)
+    h = hashlib.sha256(secret.encode('utf-8', 'replace')).hexdigest()
+    return any(hmac.compare_digest(h, x['Hash']) and time.time() < x['Until'] for x in mine)
+
+
 def decide(d, q):
     """(the folder to serve as rclone's settings, None) or (None, why not)."""
+    q['user'], _, secret = (q.get('user') or '').partition('.')   # (the secret is never written down)
     run_file = os.path.join(d, 'run.json')
     try:
         if time.time() - os.path.getmtime(run_file) > STALE:
@@ -108,13 +133,23 @@ def decide(d, q):
     user, ip = q.get('user') or '', q.get('client_ip') or ''
     if user == 'pair':
         return pair(d, q, ip)
-    if user not in ('collection', 'send', 'remove', 'board'):
+    if user not in ('collection', 'send', 'remove', 'board', 'gate'):
         return None, f'no login named {user[:40]!r}'
     if q.get('public_key'):
         dev = next((x for x in s.get('Devices') or [] if x.get('Key') == q['public_key']), None)
         if not dev:
             return None, 'an unknown key'
         who = dev['Name']
+        free = is_home(ip, run.get('Gateways') or ()) or s.get('OutsideKeyOnly') is True
+        if user == 'gate':
+            box = os.path.join(d, 'gate', device_id(dev['Key']), 'open' if free else 'ask')
+            os.makedirs(box, exist_ok=True)
+            return {'type': 'local', '_root': box}, who
+        if not free and not has_session(d, dev['Key'], secret):
+            return None, (f'{who} is outside your network and did not give the internet password (its ROM tools need to be 1.21.0 or newer)' if s.get('OutsidePassword')
+                          else f'{who} is outside your network, and no internet password is set here')
+    elif user == 'gate':
+        return None, 'the gate needs a key'
     else:
         if not is_home(ip, run.get('Gateways') or ()):
             return None, 'a password from outside your network (a key is needed there)'
@@ -147,7 +182,7 @@ def main():
     d = os.environ['ROM_HOST_STATE']
     q = json.loads(sys.stdin.buffer.read().decode('utf-8'))
     answer, who = decide(d, q)
-    if answer and q.get('user') == 'board':
+    if answer and q.get('user') in ('board', 'gate'):
         print(json.dumps(answer))
         return 0
     try:

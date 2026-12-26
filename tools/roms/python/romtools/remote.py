@@ -420,8 +420,9 @@ def pair(r, accept=None):
         warn('The host said no; nothing was changed.')
         return 1
     keyed = dict(r, Key=key, Agent=False)
-    env = rclone_env(keyed, rclone)
-    for _ in range(10):   # the host restarts its server to let the key in
+    env = rclone_env(keyed, rclone, gate=False)
+    for n in range(20):   # the host restarts its server to let the key in (the gate opens to every key it knows; older hosts have none)
+        env['RCLONE_SFTP_USER'] = 'collection' if n % 2 else 'gate'
         res = subprocess.run([rclone, 'lsf', ':sftp:', '--max-depth', '1', '--dirs-only', '--retries', '1'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
         if not res.returncode:
             break
@@ -430,7 +431,9 @@ def pair(r, accept=None):
         warn(f'It was approved, but logging in with the key failed ({_last_error(res.stderr)}). Edit the remote to use {key}, and test it.')
         return 1
     save_remote(keyed)
-    say(f"  Paired: the host knows this computer as {a.get('Name')}, and {title(r)} now logs in with your key (no password needed any more).")
+    say(f"  Paired: the host knows this computer as {a.get('Name')}, and {title(r)} now logs in with your key (no home password needed any more).")
+    if is_outside(keyed):
+        say('  From outside its network, it also asks for its internet password, unless that is turned off there.')
     return 0
 
 
@@ -638,13 +641,119 @@ def _password(r):
     return pw
 
 
+def as_login(env, name):
+    """The same login to a ROM tools host under another of its names (with the secret of this connection, when it has one)."""
+    return dict(env, RCLONE_SFTP_USER='.'.join([name] + env['RCLONE_SFTP_USER'].split('.')[1:]))
+
+
 def as_sender(env):
     """The same login to a ROM tools host, for sending: its 'collection' login only reads, 'send' reaches this device's arrivals."""
-    return dict(env, RCLONE_SFTP_USER='send')
+    return as_login(env, 'send')
 
 
-def rclone_env(r, rclone, password=None):
-    """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file."""
+# ---- a host outside your network: its key opens only the gate, until the internet password is given there
+_secrets = {}   # remote -> the secret of this run's connection
+
+
+def gate_proof(key, what, nonce, rid):
+    import hmac
+    return hmac.new(key, '\n'.join(['romtools gate', what, nonce, rid]).encode('utf-8'), 'sha256').hexdigest()
+
+
+def is_outside(r):
+    """The host is not on this computer's own network (then it may want the internet password)."""
+    import socket
+    from .host_login import is_home
+    try:
+        return not any(is_home(x[4][0]) for x in socket.getaddrinfo(r['Host'], None))
+    except (OSError, UnicodeError):
+        return False   # (not found: the login itself will say so)
+
+
+def _gate(rclone, args, env, wait=40):
+    try:
+        return subprocess.run([rclone] + args + ['--retries', '1', '--low-level-retries', '1', '--contimeout', '15s'] + NO_CONFIG, env=env,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=wait, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def _leave(rclone, env, rid, data, wait=40):
+    """Puts a small request in the gate."""
+    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+        json.dump(data, f)
+    try:
+        res = _gate(rclone, ['copyto', f.name, f':sftp:{rid}.json'], env, wait)
+        return res is not None and not res.returncode
+    finally:
+        os.remove(f.name)
+
+
+def _internet_password(r):
+    name = 'ROM_INTERNET_PASSWORD_' + re.sub(r'[^A-Z0-9]', '_', r['Name'].upper())
+    pw = os.environ.get(name) or os.environ.get('ROM_INTERNET_PASSWORD')
+    if not pw and can_ask():
+        try:
+            pw = getpass.getpass(f'  Internet password of {title(r)}: ')
+        except EOFError:
+            pw = ''
+    if not pw:
+        raise SystemExit(f'{title(r)} is outside your network and wants its internet password besides your key, and none was given: set {name} '
+                         '(or ROM_INTERNET_PASSWORD) for this run. It is never saved.')
+    return pw
+
+
+def through_gate(r, rclone, env):
+    """The secret for this connection, or '' when the host doesn't want the internet password here (or can't be asked: then the
+    login after this says why). Raises SystemExit when the password is missing or wrong."""
+    import time
+    env = dict(env, RCLONE_SFTP_USER='gate')
+    pw = None
+    for n in range(5):
+        res = _gate(rclone, ['cat', ':sftp:gate.json'], env)
+        try:
+            q = json.loads(res.stdout) if res is not None and not res.returncode else None
+        except ValueError:
+            q = None
+        if not q:
+            if res is None or not re.search(r'not found|does not exist', (res.stderr or '').lower()):
+                return ''   # an older host, a key it doesn't know, or not reached
+            time.sleep(1)   # (just let in: the host is getting ready)
+            continue
+        if not q.get('Need'):
+            return ''
+        if not q.get('Salt'):
+            raise SystemExit(f'{title(r)} lets nobody in from outside its network yet: set an internet password there first (Host my collection, or romtools host internet-password).')
+        pw = pw or _internet_password(r)
+        rid = os.urandom(16).hex()
+        key = _derive(pw, base64.b64decode(q['Salt']), int(q['Iterations']))
+        if not _leave(rclone, env, rid, {'Id': rid, 'Nonce': q['Nonce'], 'Proof': gate_proof(key, 'proof', q['Nonce'], rid)}):
+            raise SystemExit(f'The internet password could not be given to {title(r)}: the connection broke off. Try again.')
+        a, end = None, time.time() + 30
+        while not a and time.time() < end:
+            time.sleep(.7)
+            res = _gate(rclone, ['cat', f':sftp:{rid}.answer.json'], env)
+            try:
+                a = json.loads(res.stdout) if res is not None and not res.returncode else None
+            except ValueError:
+                a = None
+        if not a:
+            break
+        if a.get('Ok'):
+            secret = gate_proof(key, 'secret', q['Nonce'], rid)
+            import atexit
+            atexit.register(lambda: _leave(rclone, env, os.urandom(16).hex(), {'End': secret}, 10))   # done: the secret works no more
+            return secret
+        if not a.get('Again'):
+            raise SystemExit(f"{title(r)} refused the login: {a.get('Why') or 'no reason given'}.")
+    raise SystemExit(f'{title(r)} did not answer about the internet password. Is it still hosting? Try again.')
+
+
+
+
+def rclone_env(r, rclone, password=None, gate=True):
+    """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file. A ROM tools
+    host outside your network is given its internet password first (gate)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith('RCLONE_')}
     env.update({'RCLONE_SFTP_HOST': r['Host'], 'RCLONE_SFTP_USER': r['User'], 'RCLONE_SFTP_PORT': str(int(r.get('Port') or 22)),
                 'RCLONE_SFTP_KNOWN_HOSTS_FILE': KNOWN_HOSTS,
@@ -659,6 +768,11 @@ def rclone_env(r, rclone, password=None):
         if ob.returncode:
             raise SystemExit(f'rclone could not take the password: {ob.stderr.strip()}')
         env['RCLONE_SFTP_PASS'] = ob.stdout.strip()
+    if gate and r.get('ToolsHost') and (r.get('Key') or r.get('Agent')) and known_keys(r) and is_outside(r):
+        if r['Name'] not in _secrets:
+            _secrets[r['Name']] = through_gate(r, rclone, env)
+        if _secrets[r['Name']]:
+            env['RCLONE_SFTP_USER'] += '.' + _secrets[r['Name']]
     return env
 
 
@@ -890,7 +1004,7 @@ def delete_on_host(rclone, r, env, files):
     import time
     rid = os.urandom(16).hex()
     key = _derive(pw, base64.b64decode(note['Delete']['Salt']), int(note['Delete']['Iterations']))
-    asker = dict(env, RCLONE_SFTP_USER='remove')
+    asker = as_login(env, 'remove')
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
         json.dump({'Id': rid, 'Nonce': note['Nonce'], 'Files': files, 'Proof': delete_proof(key, note['Nonce'], rid, files)}, f)
     try:

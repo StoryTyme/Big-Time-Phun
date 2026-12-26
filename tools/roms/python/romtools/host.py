@@ -6,6 +6,8 @@
   host pair           let a new device in without copying its key by hand, while hosting is on: shows a one-time code for ten
                       minutes; type it on the device (remote pair NAME). You then see its name, address and key fingerprint,
                       and approve it or not (elsewhere: host approve [NAME], host deny)
+  host internet-password   set the internet password: devices outside your network need it besides their key; --required off:
+                      their key is enough
   host list           the devices with a key, and whether a home password is set
   host revoke NAME    take a device's key away; a running host closes its connections at once
   host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
@@ -59,6 +61,9 @@ PAIR_ASK = os.path.join(HOST_DIR, 'pairing-request.json')   # the device waiting
 PAIR_BOX = os.path.join(HOST_DIR, 'pairing')                # what new devices leave, a folder per address
 PAIR_MINUTES = 10
 REQUESTS = os.path.join(HOST_DIR, 'requests')   # what devices ask to delete, a folder each
+GATE = os.path.join(HOST_DIR, 'gate')           # where devices outside your network give the internet password, a folder each
+SESSIONS = os.path.join(HOST_DIR, 'sessions.json')
+SESSION_HOURS = 24
 
 
 def _write(path, data):
@@ -102,19 +107,21 @@ def read_settings():
     except ValueError:
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
     return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
+            'OutsidePassword': s.get('OutsidePassword') or None, 'OutsideKeyOnly': s.get('OutsideKeyOnly') is True,   # (anything unclear: the password is needed)
             'Accept': {k: bool((s.get('Accept') or {}).get(k)) for k in ACCEPT}}
 
 
 # ------------------------------------------------------------------ who may log in
-NAMES = {'HomePassword': 'home password', 'DeletePassword': 'delete password'}
+NAMES = {'HomePassword': 'home password', 'DeletePassword': 'delete password', 'OutsidePassword': 'internet password'}
 
 
 def set_password(new, which='HomePassword'):
-    """Sets the home password, or the delete password. They must differ: whoever can log in could delete otherwise."""
+    """Sets one of the passwords. The delete password must differ from the others: whoever can log in could delete otherwise."""
     if not new or len(new) < 8:
         raise SystemExit(f'The {NAMES[which]} needs at least 8 characters.')
-    if L.check_password(read_settings()['DeletePassword' if which == 'HomePassword' else 'HomePassword'], new):
-        raise SystemExit('The home password and the delete password must be different.')
+    for other in ('HomePassword', 'OutsidePassword') if which == 'DeletePassword' else ('DeletePassword',):
+        if L.check_password(read_settings()[other], new):
+            raise SystemExit(f"The {NAMES[other if which == 'DeletePassword' else which]} and the delete password must be different.")
     salt = os.urandom(16)
     h = hashlib.pbkdf2_hmac('sha256', new.encode('utf-8'), salt, RM.PW_ITERATIONS)
     _write(SETTINGS, dict(read_settings(), **{which: {'Algorithm': 'PBKDF2-SHA256', 'Iterations': RM.PW_ITERATIONS,
@@ -123,13 +130,28 @@ def set_password(new, which='HomePassword'):
 
 def remove_password(which='HomePassword'):
     _write(SETTINGS, dict(read_settings(), **{which: None}))
-    say('Home password removed: only devices with a key can log in now.' if which == 'HomePassword' else
+    say('Internet password removed: ' + outside_text(read_settings()) + '.' if which == 'OutsidePassword' else
+        'Home password removed: only devices with a key can log in now.' if which == 'HomePassword' else
         'Delete password removed: no device can have games deleted here now.')
     return 0
 
 
+def outside_text(s):
+    """Who gets in from outside your network, in words."""
+    return ('from the internet, a key is enough (the internet password is turned off)' if s['OutsideKeyOnly'] else
+            'from the internet, a device needs its key and the internet password' if s['OutsidePassword'] else
+            'nobody gets in from the internet until an internet password is set')
+
+
+def set_outside(needed):
+    """Whether devices outside your network need the internet password besides their key."""
+    s = dict(read_settings(), OutsideKeyOnly=not needed)
+    _write(SETTINGS, s)
+    return s
+
+
 def password_cmd(which='HomePassword'):
-    var = 'ROM_HOST_PASSWORD_NEW' if which == 'HomePassword' else 'ROM_HOST_DELETE_PASSWORD_NEW'
+    var = {'HomePassword': 'ROM_HOST_PASSWORD_NEW', 'DeletePassword': 'ROM_HOST_DELETE_PASSWORD_NEW', 'OutsidePassword': 'ROM_HOST_INTERNET_PASSWORD_NEW'}[which]
     new = os.environ.get(var)
     if not new:
         if not RM.can_ask():
@@ -140,6 +162,8 @@ def password_cmd(which='HomePassword'):
     set_password(new, which)
     if which == 'HomePassword':
         say(f'Home password set (only a salted hash is kept, in {SETTINGS}). It works on your own network only.')
+    elif which == 'OutsidePassword':
+        say(f'Internet password set (only a salted hash is kept, in {SETTINGS}): {outside_text(read_settings())}.')
     else:
         say(f'Delete password set (only a salted hash is kept, in {SETTINGS}). A device that gives it can have games moved to the trash here.')
     return 0
@@ -322,6 +346,7 @@ def show():
     s = read_settings()
     say(f"Home password: {'set (your own network only)' if s['HomePassword'] else 'not set (romtools host password)'}")
     say(f"Delete password: {'set (deleted games go to the trash folder)' if s['DeletePassword'] else 'not set: no device can delete (romtools host delete-password)'}")
+    say(f"Internet password: {'set' if s['OutsidePassword'] else 'not set'}: {outside_text(s)} (romtools host internet-password)")
     say(f'From devices: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
     for d in s['Devices']:
@@ -493,6 +518,96 @@ class Deletes:
         except OSError:
             return   # still being written, or held: looked at again
         _write(path[:-5] + '.answer.json', answer)
+
+
+# ------------------------------------------------------------------ devices outside your network
+class Gate:
+    """Checks the internet password for devices outside your network. Their key opens only the gate folder; what they leave there
+    proves the password, without sending it. Both sides then work out the same secret, which that connection's logins carry."""
+    def __init__(self):
+        self.nonces, self.sessions = {}, {}
+        shutil.rmtree(GATE, ignore_errors=True)
+
+    def renew(self, s, was=None):
+        """At the start, and when the devices or the password change. Only the devices that are still let in keep their connections."""
+        ids = {L.device_id(d['Key']): d['Name'] for d in s['Devices']}
+        same = was is not None and was['OutsidePassword'] == s['OutsidePassword']
+        self.sessions = {i: x for i, x in self.sessions.items() if same and i in ids}
+        self.names, self.s = ids, s
+        for i in list(self.nonces):
+            if i not in ids:
+                shutil.rmtree(os.path.join(GATE, i), ignore_errors=True)
+                del self.nonces[i]
+        for i in ids:
+            _write(os.path.join(GATE, i, 'open', 'gate.json'), {'Need': False})
+            self.ask(i)
+        self.save()
+
+    def ask(self, i):
+        """A new question for this device: each answer counts once."""
+        p = self.s['OutsidePassword']
+        self.nonces[i] = base64.b64encode(os.urandom(24)).decode()
+        _write(os.path.join(GATE, i, 'ask', 'gate.json'), dict({'Need': True, 'Nonce': self.nonces[i]}, **({'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else {})))
+
+    def save(self):
+        now = time.time()
+        self.sessions = {i: [x for x in v if x['Until'] > now] for i, v in self.sessions.items()}
+        _write(SESSIONS, self.sessions)
+
+    def work(self):
+        for i in list(self.nonces):
+            box = os.path.join(GATE, i, 'ask')
+            for name in sorted(os.listdir(box)) if os.path.isdir(box) else []:
+                path = os.path.join(box, name)
+                try:
+                    if name.endswith('.answer.json'):
+                        if time.time() - os.path.getmtime(path) > 120:
+                            os.remove(path)
+                    elif re.fullmatch(r'[0-9a-f]{32}\.json', name):
+                        self.one(i, path, name[:32])
+                except OSError:
+                    pass   # still being written, or held: looked at again
+
+    def one(self, i, path, rid):
+        q = {}
+        try:
+            if os.path.getsize(path) < 10000:
+                with open(path, encoding='utf-8') as f:
+                    q = json.load(f)
+        except ValueError:
+            pass
+        os.remove(path)
+        if not isinstance(q, dict):
+            q = {}
+        who, now = self.names[i], time.strftime('%H:%M:%S')
+        if q.get('End'):   # the device is done: its secret works no more
+            h = hashlib.sha256(str(q['End']).encode()).hexdigest()
+            self.sessions[i] = [x for x in self.sessions.get(i, []) if x['Hash'] != h]
+            self.save()
+            return
+        tries, p, a = L.tries_file(HOST_DIR, 'gate-' + i), self.s['OutsidePassword'], {'Id': rid, 'Ok': False, 'Again': False, 'Why': ''}
+        if not p:
+            a['Why'] = 'no internet password is set on the host'
+        elif L.recent_tries(tries) >= L.MAX_TRIES:
+            a['Why'] = f'too many wrong internet passwords; try again in {L.TRY_MINUTES} minutes'
+        elif q.get('Nonce') != self.nonces[i]:   # not a wrong password: another program of this device answered first
+            a.update(Again=True, Why='the host asks again')
+        else:
+            key, nonce = base64.b64decode(p['Hash']), self.nonces[i]
+            if hmac.compare_digest(RM.gate_proof(key, 'proof', nonce, rid), str(q.get('Proof') or '')):
+                a['Ok'] = True
+                self.sessions.setdefault(i, []).append({'Hash': hashlib.sha256(RM.gate_proof(key, 'secret', nonce, rid).encode()).hexdigest(),
+                                                        'Until': time.time() + SESSION_HOURS * 3600})
+                self.save()
+                say(f'  {now}  {who} gave the internet password')
+            else:
+                C.mkdir(os.path.dirname(tries))
+                with open(tries, 'a', encoding='ascii') as f:
+                    f.write(f'{time.time():.0f}\n')
+                a['Why'] = 'the internet password is not right'
+                say(f'  {now}  Refused {who}: a wrong internet password')
+            self.ask(i)
+        _write(path[:-5] + '.answer.json', a)
 
 
 # ------------------------------------------------------------------ what devices send
@@ -777,6 +892,8 @@ def start(port=None, stdin_guard=False, switches=()):
     C.mkdir(arrivals)
     deletes = Deletes(os.path.abspath(root))
     deletes.renew(s)
+    gate = Gate()
+    gate.renew(s)
     from .board import Board
     board = Board()
     adder = Arrivals(os.path.abspath(root), arrivals, list(switches))
@@ -804,6 +921,7 @@ def start(port=None, stdin_guard=False, switches=()):
         say(f"  Address: {' or '.join(addresses()) or socket.gethostname()}, port {port}")
         say(f'  Fingerprint: {RM.fingerprint(key)}')
         say(f"  Home password: {'on, for your own network only' if s['HomePassword'] else 'not set'}. Devices with a key: {len(s['Devices'])}.")
+        say(f'  From outside your network: {outside_text(s)}.')
         if not s['HomePassword'] and not s['Devices']:
             say('  Nobody can log in yet: pair a device, set a home password, or add a device with its key.')
         say(f"  Games devices send are added when the collection is missing them: {accept_text(s, C.O.region_order)}. They arrive in {arrivals}")
@@ -813,6 +931,7 @@ def start(port=None, stdin_guard=False, switches=()):
             for line in logins.new():
                 say(line)
             deletes.work()
+            gate.work()
             adder.work()
             board.work()
             asks = pair_look(home_gateways)
@@ -835,6 +954,9 @@ def start(port=None, stdin_guard=False, switches=()):
                     say('  Who may log in has changed: closing the open connections.')
                     _stop(p)
                     deletes.renew(s)
+                    gate.renew(s, was)
+                    if (s['OutsideKeyOnly'], bool(s['OutsidePassword'])) != (was['OutsideKeyOnly'], bool(was['OutsidePassword'])):
+                        say(f'  From outside your network now: {outside_text(s)}.')
                     p = _serve(rclone, port)
         if p.poll() is not None and not ended.is_set():
             warn(f"The host stopped by itself: {(p.errors or ['no reason given'])[-1]}")
@@ -847,6 +969,8 @@ def start(port=None, stdin_guard=False, switches=()):
         except OSError:
             pass
         _stop(p)
+        if os.path.exists(SESSIONS):
+            os.remove(SESSIONS)
         adder.stop()
         pair_close()
         if p:
@@ -858,7 +982,7 @@ def start(port=None, stdin_guard=False, switches=()):
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message', 'accept'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message', 'accept'])
     for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
@@ -867,7 +991,8 @@ def add_parser(sub):
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
     p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
-    p.add_argument('--remove', action='store_true', help='password, delete-password: turn it off.')
+    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it.')
+    p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
     p.add_argument('--target', help='start: where the collection is (default: your chosen target).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
@@ -882,6 +1007,12 @@ def run(a):
         return remove_password() if a.remove else password_cmd()
     if a.action == 'delete-password':
         return remove_password('DeletePassword') if a.remove else password_cmd('DeletePassword')
+    if a.action == 'internet-password':
+        if a.required:
+            t = outside_text(set_outside(a.required == 'on'))
+            say(t[0].upper() + t[1:] + '.')
+            return 0
+        return remove_password('OutsidePassword') if a.remove else password_cmd('OutsidePassword')
     if a.action == 'list':
         return show()
     if a.action == 'accept':

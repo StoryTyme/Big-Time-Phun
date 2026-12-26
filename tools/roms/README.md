@@ -1321,7 +1321,7 @@ program. To prevent that, limit what the account may do on the server itself.
 - **A password**: asked once while the window is open, or at each command-line
   run (`ROM_SFTP_PASSWORD_<NAME>` or `ROM_SFTP_PASSWORD` for scripts). It is
   never saved, and it is masked in the logs. Use a password only on your home
-  network; over the internet, use a key.
+  network; over the internet, use a key (a ROM tools host also asks for its [internet password](#hosting-your-collection)).
 
 **Making a key.** **Key help...** (on the **Servers** tab and next to the key
 box) walks through it. **Make a key for me** (`remote make-key` /
@@ -1488,13 +1488,22 @@ written while it was away. Beside **To:** you can pick one device instead of Eve
 
 **Who can log in.**
 
-- **A device with a key**, from anywhere. **Pair a device...** lets one in (below), or
+- **A device with a key**, on your own network. **Pair a device...** lets one in (below), or
   **Add device...** takes its public key by hand (on the device: **Servers**
   tab, **Key help...**, **Copy public key**). **Revoke** takes it away and cuts
   its open connection.
 - **The home password**: any of your devices, on your own network only. Only a
   salted hash of it is kept, and ten wrong tries from an address block it for ten
   minutes. **Remove password** turns it off.
+- **From outside your network**, a device needs its key **and the internet password** (on by default;
+  asking for it is Python only for now). Set it with **Set password...** (`host internet-password`); until then
+  nobody gets in from outside. So a lost device, or a copied key, opens nothing from the internet. The device asks
+  you for it each time it connects, or once while its **Connect** window is open. It is never saved or sent, only
+  proof of it, and ten wrong tries block that device for ten minutes.
+  - To let a key in on its own, untick **Devices outside my network need the internet password too**
+    (`host internet-password --required off`). Pushes that run unattended from outside need that.
+  - Both ends need version 1.21.0 or newer. A PowerShell host lets nobody in from outside while this is on
+    (`Host-Collection.ps1 InternetPassword -Required Off` turns it off), and a PowerShell device can't give the password.
 
 **Pairing a device.** No password and no copying of keys:
 

@@ -12,6 +12,10 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Only the best games, per system** (Python only for now): **Systems and rules...** on the Devices tab now takes a number for
   each system, so a handheld can get every cartridge game and the best 50 of each disc system. `--top` takes `discs=50` or
   `PS1=50,SAT=25`. The PowerShell version doesn't export to a device set up like that.
+- **Hosting: an internet password** (Python only for now). A device outside your network now needs its key *and* the internet
+  password you set on the host, so a lost device or a copied key opens nothing. On by default: **if your devices reach your host
+  over the internet today, set that password** (Host my collection), or untick it there to go on with keys alone. On your own
+  network nothing changes. A PowerShell host lets nobody in from outside while it is on.
 
 ## 1.20.0 (2026-12-26)
 

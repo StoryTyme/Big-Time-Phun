@@ -51,8 +51,8 @@
     For your own copies and your own devices only.
 
 .PARAMETER Action
-    Start, Password, DeletePassword, AddKey, Pair, Approve, Deny, List,
-    Revoke, Message or Accept.
+    Start, Password, DeletePassword, InternetPassword, AddKey, Pair, Approve,
+    Deny, List, Revoke, Message or Accept.
 
 .PARAMETER Name
     The device (for AddKey and Revoke; Approve: another name than its own).
@@ -68,6 +68,11 @@
 
 .PARAMETER Remove
     Password, DeletePassword: turn it off.
+
+.PARAMETER Required
+    InternetPassword: Off lets devices in from outside your network with
+    their key alone. On (default) also takes the internet password, which only
+    the Python version can ask for: hosting from here, nobody gets in then.
 
 .PARAMETER AnyRegion
     Accept: On or Off; take games of regions that are not in the region order.
@@ -108,11 +113,12 @@
     Host the collection until you press Ctrl+C.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'AddKey', 'Pair', 'Approve', 'Deny', 'List', 'Revoke', 'Message', 'Accept')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'InternetPassword', 'AddKey', 'Pair', 'Approve', 'Deny', 'List', 'Revoke', 'Message', 'Accept')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [Parameter(Position = 2)][string]$Key,
     [int]$Port = 0, [string]$Target, [switch]$Remove, [switch]$StdinGuard, [string]$Text, [string]$To, [switch]$NoArt,
     [ValidateSet('On', 'Off')][string]$AnyRegion, [ValidateSet('On', 'Off')][string]$OtherVersions, [ValidateSet('On', 'Off')][string]$MyRules,
+    [ValidateSet('On', 'Off')][string]$Required,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -161,9 +167,12 @@ function Read-HostSettings {
     }
     [ordered]@{ Port = [int]$(if ($s.Port) { $s.Port } else { $DefaultPort }); HomePassword = $(if ($s.HomePassword) { $s.HomePassword } else { $null })
         DeletePassword = $(if ($s.DeletePassword) { $s.DeletePassword } else { $null })
+        OutsidePassword = $(if ($s.OutsidePassword) { $s.OutsidePassword } else { $null }); OutsideKeyOnly = [bool]($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly)
         Devices = [object[]]@($s.Devices | Where-Object { $_ })
         Accept = [ordered]@{ AnyRegion = [bool]$s.Accept.AnyRegion; OtherVersions = [bool]$s.Accept.OtherVersions; MyRules = [bool]$s.Accept.MyRules } }
 }
+# Who gets in from outside your network, in words
+function Get-OutsideText ($S) { if ($S.OutsideKeyOnly) { 'From the internet, a key is enough' } else { 'From the internet, nobody gets in: that takes the internet password, which only the Python version can ask for (InternetPassword -Required Off: a key is enough)' } }
 # What is taken from devices, in words
 function Get-AcceptText ($S, [string[]]$Regions = @()) {
     @($(if ($S.Accept.AnyRegion) { 'games of any region' } else { "only regions ticked here$(if ($Regions.Count) { " ($($Regions -join ', '))" })" })
@@ -342,6 +351,7 @@ function Show-HostSettings {
     $s = Read-HostSettings
     Write-Host "Home password: $(if ($s.HomePassword) { 'set (your own network only)' } else { 'not set (.\Host-Collection.ps1 Password)' })"
     Write-Host "Delete password: $(if ($s.DeletePassword) { 'set (deleted games go to the trash folder)' } else { 'not set: no device can delete (.\Host-Collection.ps1 DeletePassword)' })"
+    Write-Host "$(Get-OutsideText $s)."
     Write-Host "From devices: $(Get-AcceptText $s) (.\Host-Collection.ps1 Accept)"
     Write-Host $(if ($s.Devices.Count) { 'Devices with a key:' } else { 'Devices with a key: none yet (.\Host-Collection.ps1 AddKey NAME -Key KEY)' })
     foreach ($d in $s.Devices) { Write-Host "  $($d.Name)  $(Get-Fingerprint $d.Key)  added $($d.Added)" }
@@ -725,6 +735,7 @@ function Start-Hosting {
         Write-Host "  Address: $(if ($net.Addresses.Count) { $net.Addresses -join ' or ' } else { $env:COMPUTERNAME }), port $p"
         Write-Host "  Fingerprint: $(Get-Fingerprint $keyBlob)"
         Write-Host "  Home password: $(if ($s.HomePassword) { 'on, for your own network only' } else { 'not set' }). Devices with a key: $($s.Devices.Count)."
+        Write-Host "  $(Get-OutsideText $s)."
         if (-not $s.HomePassword -and -not $s.Devices.Count) { Write-Host '  Nobody can log in yet: pair a device, set a home password, or add a device with its key.' }
         Write-Host "  Games devices send are added when the collection is missing them: $(Get-AcceptText $s $script:RegionOrder). They arrive in $arrivals"
         Write-Host "  Nobody can change your games. $(if ($s.DeletePassword) { "Deletes need the delete password, and go to $trashRoot" } else { 'Nobody can delete them (no delete password is set).' })"
@@ -749,7 +760,7 @@ function Start-Hosting {
                         Set-Taking $arrivals $s $switches
                         Write-About $s -SameNonce
                     }
-                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.Devices))) {
+                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.OutsideKeyOnly, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.OutsideKeyOnly, $was.Devices))) {
                         Write-Host '  Who may log in has changed: closing the open connections.'
                         Stop-Serving $proc
                         Write-About $s
@@ -783,6 +794,10 @@ switch ($Action) {
         if ($Remove) { $s = Read-HostSettings; $s.DeletePassword = $null; Write-Json $HostSettings $s; Write-Host 'Delete password removed: no device can have games deleted here now.' }
         else { Set-HostPassword 'DeletePassword' }
         exit 0
+    }
+    'InternetPassword' {
+        if (-not $Required) { Stop-WithError 'The internet password is set in the Python version, which can ask devices for it. Here: InternetPassword -Required On (nobody gets in from outside your network) or Off (a key is enough).' }
+        $s = Read-HostSettings; $s.OutsideKeyOnly = $Required -eq 'Off'; Write-Json $HostSettings $s; Write-Host "$(Get-OutsideText $s)."; exit 0
     }
     'List' { Show-HostSettings; exit 0 }
     'Pair' { exit (Invoke-Pairing) }

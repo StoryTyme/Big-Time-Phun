@@ -9,7 +9,9 @@
 #                by the host itself (Host-Collection.ps1); this login can't delete anything either
 #   pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
 #                its public key and a name. Nothing is let in by that: whoever sits at the host approves it, or not
-# A device's key works from anywhere; the home password only from your own network. The Python version (host_login.py) is its twin.
+# A device's key works on your own network; from outside it the internet password is needed too, which only the Python version
+# (host_login.py) can ask for so far: this one lets nobody in from there, unless that was turned off. The home password works
+# only on your own network.
 param([switch]$Define)   # -Define: only the functions, for tests
 $ErrorActionPreference = 'Stop'
 $MaxTries = 10; $TryMinutes = 10   # wrong passwords from one address before it is refused for a while
@@ -81,6 +83,9 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
         if (-not $dev) { return & $no 'an unknown key' }
         $who = [string]$dev.Name
+        if ($s.OutsideKeyOnly -isnot [bool] -or -not $s.OutsideKeyOnly) {
+            if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no "$who is outside your network: the internet password is needed there, and only the Python version can ask for it (or: .\Host-Collection.ps1 InternetPassword -Required Off)" }
+        }
     } else {
         if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no 'a password from outside your network (a key is needed there)' }
         $tries = [IO.Path]::Combine($Dir, 'tries', (($ip -replace '[^0-9a-zA-Z.]', '_') + '.txt'))
