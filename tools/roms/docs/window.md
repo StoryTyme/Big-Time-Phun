@@ -17,10 +17,11 @@ py romtools.py gui --create-shortcut   # a desktop shortcut (Windows) or menu en
 
 The PowerShell version's window (`powershell\Start-RomGui.cmd`) looks the same; newer buttons may be missing there.
 
-| | |
-|---|---|
-| ![The Collection tab](img/collection.png) | ![The Devices tab](img/devices.png) |
-| ![The Rules tab](img/rules.png) | ![The Servers tab](img/servers.png) |
+![The window, on the Collection tab](img/window.png)
+
+| Rules | Devices | Servers |
+|---|---|---|
+| ![The Rules tab](img/rules.png) | ![The Devices tab](img/devices.png) | ![The Servers tab](img/servers.png) |
 
 Background music (`assets\music.mp3`: "Famicom Connection" by Sabrepulse; swap
 in any mp3 of that name) plays on a loop while the window is open. Rest the

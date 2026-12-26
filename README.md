@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="tools/roms/assets/kc_1_gui.png" alt="Kid-Boffo" width="150">
-
 # Kid-Boffo's ROM Utilities
 
 **Turn a messy pile of ROM sets into one clean retro game collection, and put it on everything you play on.**
@@ -13,16 +11,18 @@
 
 ### [⬇️ Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)  ·  [🚀 Quick start](#-quick-start)  ·  [📖 Guide](tools/roms/README.md)  ·  [📝 What's new](tools/roms/CHANGELOG.md)
 
+<img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with the folders to scan, the target and the systems">
+
 </div>
 
 <table>
 <tr>
-<td width="33%"><img src="tools/roms/docs/img/collection.png" alt="The Collection tab: folders to scan, the target and the systems"></td>
+<td width="33%"><img src="tools/roms/docs/img/rules.png" alt="The Rules tab: the kinds of games to leave out"></td>
 <td width="33%"><img src="tools/roms/docs/img/devices.png" alt="The Devices tab: the kind of device, its card, and what goes on it"></td>
 <td width="33%"><img src="tools/roms/docs/img/servers.png" alt="The Servers tab: your servers, and hosting from this computer"></td>
 </tr>
 <tr>
-<td align="center"><b>1. Build</b><br>Point it at the sets you have</td>
+<td align="center"><b>1. Build</b><br>Keep what you like, leave out the rest</td>
 <td align="center"><b>2. Play</b><br>Copy it to your handheld</td>
 <td align="center"><b>3. Keep in step</b><br>Share it between your own devices</td>
 </tr>
