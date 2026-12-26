@@ -148,8 +148,7 @@ when its contents change.
    The old file isn't deleted: it moves to a folder next to your collection
    (`Curated ROMs replaced`), and stays there until you delete it. The new file
    is made and checked before the old one is moved. Hacks, versions kept on
-   purpose, unknown copies on your exceptions list, and disc games with fewer
-   discs than you have now are left alone. To add only new games, untick **Swap in better versions of games you
+   purpose, and disc games with fewer discs than you have now are left alone. To add only new games, untick **Swap in better versions of games you
    have** on the Add games tab, or use `--no-swap`.
 3. Optionally, put an `X` in a game's **Manually Acquired** column in
    `_missing games.csv` to say you're after it. **Marked on** records when. A

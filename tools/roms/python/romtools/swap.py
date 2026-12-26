@@ -123,7 +123,7 @@ def why_better(new, old_row, by_name):
     if was_translated:
         return 'an official English version' if new['Class'] in ('USA', 'Europe') and R.in_english(new) and not new['Proto'] else ''
     if not old['Match']:
-        if C.keep_title(R.stem(R.leaf(old['Source']))) or new['Pirate']:
+        if new['Pirate']:
             return ''
         bad = _score(old) >= 100000
         return 'the game database knows it; the old copy it does not' if bad or new['Rank'] <= old['Rank'] else ''
@@ -151,7 +151,7 @@ def why_better_disc(grp, old_rows, by_name, category_proto):
         return ''   # (never fewer discs than there are now)
     new = min(grp, key=lambda c: c['Disc'])['Entry']
     if len(known) < len(old_rows):
-        if C.keep_title(new['Title']) or category_proto(new):
+        if category_proto(new):
             return ''
         hint = region_hint(leaf(old_rows[0].get('Source') or ''))
         order = C.region_index([{'usa': 'USA'}.get(hint, hint.title())]) if hint else 99
