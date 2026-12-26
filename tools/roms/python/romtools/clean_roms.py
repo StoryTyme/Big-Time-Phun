@@ -242,7 +242,7 @@ def join_entries(path, order):
 
 
 def write_zip(path, entry, data):
-    with open(path, 'xb') as f, zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    with open(path, 'xb') as f, zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:   # (9: about 1% smaller for two to three times the work)
         z.writestr(entry, data)
 
 

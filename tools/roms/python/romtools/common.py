@@ -345,7 +345,8 @@ FAST_DISC_ZIP = _fast.strip().lower() in ('1', 'true', 'yes') if _fast else _gui
 
 
 def disc_zip_level():
-    return 1 if FAST_DISC_ZIP else 5
+    from . import fastzip   # (the optional add-on: faster than level 1, about as small as level 5)
+    return fastzip.level(1 if FAST_DISC_ZIP else 5)
 
 
 _keep = os.environ.get('ROM_KEEP_UNPACKED')

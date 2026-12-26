@@ -106,6 +106,17 @@ def set_accept(**new):
     return s
 
 
+def set_pull_only(name, on):
+    """Whether one device may only copy from here: its pushes and deletes are refused, those of the others are not."""
+    s = read_settings()
+    dev = next((d for d in s['Devices'] if d['Name'].lower() == name.lower()), None)
+    if not dev:
+        raise SystemExit(f'No device named {name} (romtools host list).')
+    dev['PullOnly'] = bool(on)
+    _write(SETTINGS, s)
+    return dev['Name']
+
+
 def set_no_pushes(on):
     """Whether every push is refused: devices can copy from this collection, and send nothing to it."""
     s = dict(read_settings(), NoPushes=bool(on))
@@ -407,7 +418,7 @@ def show():
     say(f'Devices may send: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
     for d in s['Devices']:
-        say(f"  {d['Name']}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}")
+        say(f"  {d['Name']}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
     return 0
 
 
@@ -472,10 +483,11 @@ def beside(root, what):
 def write_about(s, nonce):
     """The note devices can read: this is a ROM tools host, and what a delete request must be signed with. The delete password
     itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
-    p = None if s['NoPushes'] else s['DeletePassword']
-    _write(os.path.join(HOST_DIR, 'about', ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
+    for folder, none in (('about', s['NoPushes']), ('about-pull-only', True)):   # (the login check picks the one a device gets to see)
+        p = None if none else s['DeletePassword']
+        _write(os.path.join(HOST_DIR, folder, ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
                                                     'Regions': [] if s['Accept']['AnyRegion'] else C.O.region_order,
-                                                    'OtherVersions': s['Accept']['OtherVersions'], 'NoPushes': s['NoPushes'],
+                                                    'OtherVersions': s['Accept']['OtherVersions'], 'NoPushes': none,
                                                     'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})
 
 
@@ -1132,7 +1144,7 @@ Stop it:                               sudo systemctl disable --now romtools-hos
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'message', 'accept'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'pull-only', 'message', 'accept'])
     for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
@@ -1140,9 +1152,9 @@ def add_parser(sub):
     p.add_argument('--pushes', choices=['on', 'off'], help='accept: off refuses every push; devices can then only copy from here (default: on).')
     p.add_argument('--text', help='message: what to say.')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
-    p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
+    p.add_argument('name', nargs='?', help='The device (for add-key, revoke and pull-only; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
-    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it.')
+    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it. pull-only: let the device push again.')
     p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
     p.add_argument('--open', choices=['on', 'off'], help='internet: open the port on your router by itself while hosting (UPnP or NAT-PMP), and close it afterwards.')
     p.add_argument('--look-up', action='store_true', help='internet: also ask a website (api.ipify.org) for your public address.')
@@ -1184,10 +1196,14 @@ def run(a):
     if a.action in ('approve', 'deny'):
         pair_answer(a.action == 'approve', a.name)
         return 0
-    if a.action in ('add-key', 'revoke') and not a.name:
+    if a.action in ('add-key', 'revoke', 'pull-only') and not a.name:
         raise SystemExit(f"host {a.action} needs the device's name.")
     if a.action == 'add-key':
         return add_device(a.name, a.key)
+    if a.action == 'pull-only':
+        name = set_pull_only(a.name, not a.remove)
+        say(f'{name} may push again.' if a.remove else f'{name} is pull only: it can copy games from here, and send or delete nothing.')
+        return 0
     if a.action == 'revoke':
         return revoke(a.name)
     if a.action == 'service':

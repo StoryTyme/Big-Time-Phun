@@ -130,7 +130,7 @@ def decide(d, q):
                 time.sleep(.05)
     except (OSError, ValueError):
         return None, 'the host is not running'
-    user, ip = q.get('user') or '', q.get('client_ip') or ''
+    user, ip, pull_only = q.get('user') or '', q.get('client_ip') or '', bool(s.get('NoPushes'))
     if user == 'pair':
         return pair(d, q, ip)
     if user not in ('collection', 'send', 'remove', 'board', 'gate'):
@@ -140,6 +140,7 @@ def decide(d, q):
         if not dev:
             return None, 'an unknown key'
         who = dev['Name']
+        pull_only = pull_only or bool(dev.get('PullOnly'))
         free = is_home(ip, run.get('Gateways') or ()) or s.get('OutsideKeyOnly') is True
         if user == 'gate':
             box = os.path.join(d, 'gate', device_id(dev['Key']), 'open' if free else 'ask')
@@ -164,10 +165,10 @@ def decide(d, q):
         who = 'Home ' + ip
     if user == 'collection':
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
-        up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about')))
+        up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about-pull-only' if pull_only else 'about')))
         return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'all', 'search_policy': 'ff'}, who
-    if user in ('send', 'remove') and s.get('NoPushes'):
-        return None, f'{who} may only copy from here (all pushes are refused)'
+    if user in ('send', 'remove') and pull_only:
+        return None, f'{who} may only copy from here (' + ('all pushes are refused)' if s.get('NoPushes') else 'it is set to pull only)')
     if user == 'remove' and not s.get('DeletePassword'):
         return None, 'deletes are off here (no delete password is set)'
     safe = safe_name(who)

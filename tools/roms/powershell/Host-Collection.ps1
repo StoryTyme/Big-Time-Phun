@@ -356,7 +356,7 @@ function Show-HostSettings {
     Write-Host "$(Get-OutsideText $s)."
     Write-Host "From devices: $(Get-AcceptText $s) (.\Host-Collection.ps1 Accept)"
     Write-Host $(if ($s.Devices.Count) { 'Devices with a key:' } else { 'Devices with a key: none yet (.\Host-Collection.ps1 AddKey NAME -Key KEY)' })
-    foreach ($d in $s.Devices) { Write-Host "  $($d.Name)  $(Get-Fingerprint $d.Key)  added $($d.Added)" }
+    foreach ($d in $s.Devices) { Write-Host "  $($d.Name)  $(Get-Fingerprint $d.Key)  added $($d.Added)$(if ($d.PullOnly) { '  pull only' })" }
 }
 
 # ------------------------------------------------------------------ this computer
@@ -406,9 +406,11 @@ function Write-About ($S, [switch]$SameNonce) {
     $b = New-Object byte[] 24; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $rng.Dispose()
     $script:nonce = [Convert]::ToBase64String($b)
     }
-    $p = $(if (-not $S.NoPushes) { $S.DeletePassword })
-    Write-Json (Join-Path $HostDir 'about\_romtools-host.json') ([ordered]@{ Host = $env:COMPUTERNAME; Version = "$(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1)".Trim()
-        Nonce = $script:nonce; Regions = [string[]]@(if (-not $S.Accept.AnyRegion) { $script:RegionOrder }); OtherVersions = $S.Accept.OtherVersions; NoPushes = $S.NoPushes; Delete = $(if ($p) { [ordered]@{ Salt = [string]$p.Salt; Iterations = [int]$p.Iterations } } else { $null }) })
+    foreach ($a in @(@{ Dir = 'about'; None = $S.NoPushes }, @{ Dir = 'about-pull-only'; None = $true })) {   # (the login check picks the one a device gets to see)
+    $p = $(if (-not $a.None) { $S.DeletePassword })
+    Write-Json (Join-Path $HostDir "$($a.Dir)\_romtools-host.json") ([ordered]@{ Host = $env:COMPUTERNAME; Version = "$(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1)".Trim()
+        Nonce = $script:nonce; Regions = [string[]]@(if (-not $S.Accept.AnyRegion) { $script:RegionOrder }); OtherVersions = $S.Accept.OtherVersions; NoPushes = $a.None; Delete = $(if ($p) { [ordered]@{ Salt = [string]$p.Salt; Iterations = [int]$p.Iterations } } else { $null }) })
+    }
 }
 
 # Moves one game of the collection to the trash; gives why not, or $null. Only a file in a system folder: never a list or

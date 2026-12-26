@@ -26,6 +26,9 @@ What makes builds fast or slow, with measurements.
 - **Use an NTFS drive for the sets** rather than exFAT: the sorted view of
   your sets is then made of hard links, which take no time or space; on
   exFAT the files are copied.
+- **Get the faster zip add-on** if you build disc games: **Get faster zipping...** on the Settings tab, or `fast-zip get`
+  (Python only; [python-isal](https://pypi.org/project/isal/), 300 KB, checked against its checksum, kept in your own folder). A disc
+  track is zipped about 8 times faster for a zip 1 to 2% bigger, and **Faster disc zips** then makes no difference. `fast-zip remove` takes it away.
 - **Leave Work on at once on Automatic.** It keeps one processor free so the
   computer stays usable while it runs.
 

@@ -9,7 +9,17 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **Pull only, for one client** (set in the Python version only for now): in **Host my collection**, pick a paired client and press
+  **Pull only**. It can copy games from the host, and send or delete nothing; your other clients still can. In a terminal:
+  `host pull-only NAME`. A PowerShell host follows it too.
+- **Much faster zipping of disc games, with an optional add-on** (Python only): **Get faster zipping...** on the Settings tab, or
+  `fast-zip get`, fetches a 300 KB add-on into your own folder with one click. Measured: a disc track is zipped about 8 times faster, for a
+  zip 1 to 2% bigger. Nothing needs it: without it, Python's own library does the work. A build in a terminal offers it once.
+- **Cartridge games are zipped two to three times faster** (Python only), for zips up to 1% bigger. Zips you have stay as they are.
 - Collection tab: a little more room between **What a run does** and the **All** and **None** buttons.
+- **Plan, Run and Wipe target...** are now only on the Collection, Rules and Regions tabs, which decide what a build does. On Add games,
+  Settings and Log they looked like buttons of that tab, but started a full build. Those tabs use the room, and **Stop** shows on every
+  tab while something is running.
 - **Add games** tab: shows which collection the games are added to (the target of the Collection tab).
 
 ## 1.22.0 (2026-12-26)

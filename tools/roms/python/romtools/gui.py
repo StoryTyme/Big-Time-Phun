@@ -120,6 +120,7 @@ class Tooltip:
             self.win = None
 
 
+BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Plan and Run
 THEME = {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3',
          'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Log': '#080a12', 'LogText': '#cdd6eb'}
 
@@ -413,12 +414,12 @@ class App:
     # ------------------------------------------------------------------ the window
     def build(self):
         tk, panel = self.tk, self.panel
-        host = tk.Frame(panel, bg=THEME['Surface'])
+        self.page_host = host = tk.Frame(panel, bg=THEME['Surface'])
         host.place(x=10, y=78, width=554, height=438)
         self.pages, self.tab_buttons = {}, {}
         for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Add games', 'Devices', 'Top games', 'Servers', 'Settings', 'Log']):
             f = tk.Frame(host, bg=THEME['Surface'])
-            f.place(x=0, y=0, width=554, height=438)
+            f.place(x=0, y=0, width=554, relheight=1)
             self.pages[name] = f
             b = tk.Button(panel, text=name, relief='flat', bd=0, cursor='hand2', command=lambda n=name: self.show(n))
             self.tab_buttons[name] = b
@@ -438,8 +439,8 @@ class App:
         self.build_missing(self.pages['Add games'])
         self.build_top(self.pages['Top games'])
         self.build_servers(self.pages['Servers'])
-        self.log = self.text(self.pages['Log'], 4, 4, 546, 408, THEME['Log'], THEME['LogText'])
-        self.wrap_check(self.pages['Log'], 4, 415)
+        self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
+        self.wrap_check(self.pages['Log'], 4, 457)
         self.btn_plan = self.button(panel, 'Plan', 10, 524, 100, 34, command=self.on_plan)
         self.btn_run = self.button(panel, 'Run', 116, 524, 100, 34, 'primary', command=self.on_run)
         self.btn_stop = self.button(panel, 'Stop', 222, 524, 80, 34, command=self.on_stop)
@@ -619,14 +620,15 @@ class App:
             on = n == name
             b.configure(bg=THEME['Input'] if on else THEME['Back'], fg=THEME['Gold'] if on else THEME['Muted'],
                         activebackground=THEME['Input'], activeforeground=THEME['Gold'], font=(self.font[0], 9, 'bold' if on else 'normal'))
-        # these work on the collection: not beside the buttons of a tab with work of its own
-        own = name in ('Devices', 'Top games', 'Servers')
+        # these build the collection: only on the tabs that say what a build does. The others get their row for themselves
+        own = name not in BUILD_TABS
+        self.page_host.place(height=480 if own else 438)
         for b, x, wd in ((self.btn_plan, 10, 100), (self.btn_run, 116, 100), (self.btn_wipe, 330, 110), (self.btn_open, 446, 118)):
             if own:
                 b.place_forget()
             else:
                 b.place(x=x, y=524, width=wd, height=34)
-        self.btn_stop.place(x=10 if own else 222)
+        self.place_stop()
         if name == 'Collection':
             self.fill_sources()
         if name == 'Servers':
@@ -635,6 +637,17 @@ class App:
             self.update_missing_progress()
         if name == 'Top games':
             self.update_top_info()
+
+    def place_stop(self):
+        """Stop: beside Run; on the tabs without Run it shows at the bottom while something is running."""
+        busy, own = getattr(self, 'busy', False), self.current not in BUILD_TABS
+        if not own:
+            self.btn_stop.place(x=222, y=524, width=80, height=34)
+        elif busy:
+            self.btn_stop.place(x=484, y=565, width=80, height=28)
+        else:
+            self.btn_stop.place_forget()
+        self.status.place(x=32 if busy else 12, width=(532 if busy else 552) - (88 if own and busy else 0))
 
     def build_collection(self, pg):
         self.label(pg, 'Sources to scan', 8, 5, 200, bold=True)
@@ -884,6 +897,11 @@ class App:
         Tooltip(om, 'How many games are read and zipped at the same time (--threads).\n'
                     'Automatic: up to 8, leaving one processor free. As many as possible: one per processor\n'
                     f'({os.cpu_count() or 1} on this computer); disc games stay at 4, as each needs room for a whole disc.')
+        self.btn_zip = self.button(pg, '', 342, 203, 200, 25, command=self.on_fast_zip)
+        Tooltip(self.btn_zip, 'An optional add-on (300 KB, from pypi.org, into your own folder) that zips disc games about 8 times\n'
+                              'faster, for zips 1 to 2% bigger. Nothing needs it, and nothing is installed into Python or Windows.\n'
+                              'With it, "Faster disc zips" above makes no difference.')
+        self.show_fast_zip()
         self.label(pg, 'Game databases', 8, 242, 300, bold=True)
         self.label(pg, 'Download them again when older than (days):', 8, 264, 270)
         self.max_age = self.tk.Spinbox(pg, from_=1, to=365, font=self.font, bg=THEME['Input'], fg=THEME['Text'], buttonbackground=THEME['Input'],
@@ -1727,7 +1745,7 @@ class App:
             net_lbl.configure(text='Internet password: ' + ('not needed (turned off below)' if s['OutsideKeyOnly'] else 'set' if s['OutsidePassword'] else 'not set (nobody gets in from outside)'))
             lst.delete(0, 'end')
             for d in s['Devices']:
-                lst.insert('end', f"{d['Name']}   (added {d.get('Added', '')})")
+                lst.insert('end', f"{d['Name']}   (added {d.get('Added', '')}){'   pull only' if d.get('PullOnly') else ''}")
 
         def refresh():
             on = self.host_on()
@@ -1824,6 +1842,19 @@ class App:
                     messagebox.showerror('Revoke', str(e), parent=w)
                 refresh_who()
 
+        def pull_only():
+            sel, ds = lst.curselection(), settings()['Devices']
+            if not sel or sel[0] >= len(ds):
+                messagebox.showinfo('Pull only', 'Pick a device in the list first.', parent=w)
+                return
+            d = ds[sel[0]]
+            try:
+                H.set_pull_only(d['Name'], not d.get('PullOnly'))   # (a running host follows by itself)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror('Pull only', str(e), parent=w)
+            refresh_who()
+            lst.selection_set(sel[0])
+
         def closed(e):
             if e.widget is w:
                 self.host_win = None
@@ -1832,14 +1863,16 @@ class App:
             self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
         self.button(w, 'Open arrivals', 352, 491, 110, 24, command=lambda: show_folder('arrivals'))
         self.button(w, 'Open trash', 470, 491, 114, 24, command=lambda: show_folder('trash'))
-        b = self.button(w, 'Pair a device...', 470, 392, 114, 26, command=pair)
+        b = self.button(w, 'Pair a device...', 470, 386, 114, 24, command=pair)
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
-        self.button(w, 'Add device...', 470, 424, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
-        self.button(w, 'Revoke', 470, 456, 114, 26, 'danger', command=revoke)
+        self.button(w, 'Add device...', 470, 412, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
+        b = self.button(w, 'Pull only', 470, 438, 114, 24, command=pull_only)
+        Tooltip(b, 'For the device picked in the list: it can copy games from here, and send or delete nothing.\nPress again to let it push. The other devices are not affected.')
+        self.button(w, 'Revoke', 470, 464, 114, 24, 'danger', command=revoke)
         lab('What devices may send to my collection', 16, 260, 250, bold=True, color=THEME['Gold'])
         lab('What they copy from it follows their own rules.', 290, 260, 294)
         take, rules = settings()['Accept'], []
-        none = self.check(w, 'Refuse all pushes: devices can copy games from here, and send or delete nothing', 16, 280, settings()['NoPushes'], 560)
+        none = self.check(w, 'Refuse all pushes, from every device (for one device: Pull only, below)', 16, 280, settings()['NoPushes'], 560)
         Tooltip(w.winfo_children()[-1], 'For pull-only clients, such as a computer the kids use.\n'
                                         'This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.')
 
@@ -2347,24 +2380,46 @@ class App:
         self.root.wait_window(w)
         return res['v'] if allow_empty and 'v' in res else (res.get('v') or None)
 
+    def show_fast_zip(self):
+        from . import fastzip
+        self.has_fast_zip = os.path.isdir(fastzip.folder())
+        self.btn_zip.configure(text='Faster zip add-on: in use' if self.has_fast_zip else 'Get faster zipping...')
+
+    def on_fast_zip(self):
+        """Fetches the faster zip add-on, or takes it away again."""
+        from tkinter import messagebox
+        title = 'Faster zipping'
+        if not messagebox.askyesno(title, 'The add-on is in use. Take it away again? Disc games are then zipped more slowly.' if self.has_fast_zip else
+                                   'Fetch a small add-on (python-isal, free, 300 KB, from pypi.org) into your own folder? It zips disc games about 8 times '
+                                   'faster, for zips 1 to 2% bigger. Its checksum is checked.', parent=self.root):
+            return
+        self.open_busy('Taking it away...' if self.has_fast_zip else 'Fetching the add-on...')
+        try:
+            code, out = self.quiet(romtools_cmd() + ['fast-zip', 'remove' if self.has_fast_zip else 'get'], 400, env=tool_env())
+        finally:
+            self.close_busy()
+        self.show_fast_zip()
+        last = [l for l in out.splitlines() if l.strip() and not l.startswith('Log: ')][-1:] or ['']
+        (messagebox.showerror if code else messagebox.showinfo)(title, last[0], parent=self.root)
+
     def build_missing(self, pg):
         self.label(pg, 'Games your collection is missing', 8, 8, bold=True)
-        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 134)
-        self.lbl_progress = self.label(pg, '', 8, 168, 538)
+        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 170)
+        self.lbl_progress = self.label(pg, '', 8, 204, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
-        self.button(pg, 'Choose games to add...', 8, 206, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
-        self.button(pg, 'Open a list as a file...', 186, 206, 160, 28, command=self.on_open_list)
-        self.label(pg, 'Add games you got', 8, 244, bold=True)
-        self.lbl_adds_to = self.label(pg, '', 8, 408, 534)
+        self.button(pg, 'Choose games to add...', 8, 242, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
+        self.button(pg, 'Open a list as a file...', 186, 242, 160, 28, command=self.on_open_list)
+        self.label(pg, 'Add games you got', 8, 280, bold=True)
+        self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
         self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
-                       'is worked out from the file. Your full sets are not rescanned.', 8, 264, 534).configure(wraplength=530)
-        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 310, 340)
-        self.button(pg, 'Add folder...', 354, 308, command=self.on_add_acquired_folder)
-        self.button(pg, 'Open', 450, 308, 92, command=self.on_open_acquired)
-        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 340, self.get('SearchAll', False), 534)
-        self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 372, 170, 30, command=self.on_add_acquired)
-        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 186, 372, 160, 30, command=self.on_add_hacks)
+                       'is worked out from the file. Your full sets are not rescanned.', 8, 300, 534).configure(wraplength=530)
+        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 346, 376)
+        self.button(pg, 'Add folder...', 354, 344, command=self.on_add_acquired_folder)
+        self.button(pg, 'Open', 450, 344, 92, command=self.on_open_acquired)
+        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 376, self.get('SearchAll', False), 534)
+        self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 408, 170, 30, command=self.on_add_acquired)
+        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 186, 408, 160, 30, command=self.on_add_hacks)
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -3040,7 +3095,7 @@ class App:
             self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
         self.btn_stop.configure(state='normal' if busy else 'disabled', fg=THEME['Danger'] if busy else THEME['Muted'])
         self.spinner.show(busy)
-        self.status.place(x=32 if busy else 12, width=532 if busy else 552)
+        self.place_stop()
 
     def sync_env(self):
         """The tools find the built-in source folders, Homebrew Downloads and Acquired ROMs in the Game sets folder."""

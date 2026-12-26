@@ -6,12 +6,12 @@ import sys
 import traceback
 
 from . import common as C
-from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, find_missing, free_homebrew, gui,
+from . import (__version__, clean_arcade, clean_discs, clean_roms, cover_art, dat_seed, export_roms, fastzip, find_missing, free_homebrew, gui,
                hacks, host, import_links, remote, remove_collection, runlog, sort_sources, takein, top_games, update)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            export_roms, remote, host, takein, top_games, remove_collection, dat_seed, gui]
+            export_roms, remote, host, takein, top_games, remove_collection, fastzip, dat_seed, gui]
 # those that write to the collection's folders and reports
 CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
            'remove-collection', 'wipe', 'take-in'}

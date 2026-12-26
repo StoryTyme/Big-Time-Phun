@@ -903,6 +903,9 @@ def run(a):
     C.apply_region_options(a)
     if getattr(a, 'fast_zip', False):
         C.FAST_DISC_ZIP = True
+    if a.mode.lower() != 'plan' and not a.quick_add:
+        from . import fastzip
+        fastzip.offer()
     r = Run(a)
     systems = [dict(s) for s in SYSTEMS]
     for s in systems:

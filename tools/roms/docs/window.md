@@ -95,9 +95,10 @@ files`); it says "still working" if a step has been quiet for a while, as
 unpacking a big archive can be. Short waits (the wipe preview, the update check)
 show a small Working window.
 
-**Plan** is a dry run, **Run** does it (asking about updates first, once a day at most), **Stop**
+On the Collection, Rules and Regions tabs, **Plan** is a dry run, **Run** does it (asking about updates first, once a day at most), **Stop**
 stops it, **Wipe target...** removes only what these scripts made in the target
 after showing you what would go; a tick box there also removes the scan workspaces.
+The other tabs have their own buttons, and show **Stop** while something is running.
 The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) gets the
 newest version of the tools from GitHub with `git pull`. If you aren't signed in
 to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)

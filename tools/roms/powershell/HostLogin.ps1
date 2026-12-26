@@ -77,12 +77,14 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         })
     } catch { return & $no 'the host is not running' }
     $user = [string]$Q.user; $ip = [string]$Q.client_ip
+    $pullOnly = [bool]$s.NoPushes   # (set in the Python version, for all devices or for one)
     if ($user -ceq 'pair') { return Get-PairAnswer $Dir $Q $ip }
     if ($user -cnotin 'collection', 'send', 'remove', 'board') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
     if ($Q.public_key) {
         $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
         if (-not $dev) { return & $no 'an unknown key' }
         $who = [string]$dev.Name
+        if ($dev.PullOnly) { $pullOnly = $true }
         if ($s.OutsideKeyOnly -isnot [bool] -or -not $s.OutsideKeyOnly) {
             if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no "$who is outside your network: the internet password is needed there, and only the Python version can ask for it (or: .\Host-Collection.ps1 InternetPassword -Required Off)" }
         }
@@ -98,10 +100,10 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
     }
     if ($user -ceq 'collection') {
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
-        $up = (@([string]$run.Collection, [IO.Path]::Combine($Dir, 'about')) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + ':ro"' }) -join ' '
+        $up = (@([string]$run.Collection, [IO.Path]::Combine($Dir, $(if ($pullOnly) { 'about-pull-only' } else { 'about' }))) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + ':ro"' }) -join ' '
         return @{ Who = $who; Answer = [ordered]@{ type = 'union'; _root = ''; upstreams = $up; create_policy = 'ff'; action_policy = 'all'; search_policy = 'ff' } }
     }
-    if ($user -cin 'send', 'remove' -and $s.NoPushes) { return & $no "$who may only copy from here (all pushes are refused)" }
+    if ($user -cin 'send', 'remove' -and $pullOnly) { return & $no "$who may only copy from here (pull only)" }
     if ($user -ceq 'remove' -and -not $s.DeletePassword) { return & $no 'deletes are off here (no delete password is set)' }
     $name = ($who -replace '[^\w .()-]', '_').Trim(' ', '.'); if (-not $name) { $name = 'device' }
     $box = [IO.Path]::Combine($(if ($user -ceq 'send') { [string]$run.Arrivals } else { [IO.Path]::Combine($Dir, $(if ($user -ceq 'board') { 'board' } else { 'requests' })) }), $name)

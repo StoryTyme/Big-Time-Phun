@@ -207,6 +207,9 @@ client copies *from* you follows that client's own rules, not yours. The ticks i
   push away, whatever the other computer is set to, and a mirror too, even with the right delete password. Pulls, the
   message board and the lists of missing games keep working. Games that were still waiting in the arrivals folder stay
   there until you untick it. In a terminal: `host accept --pushes off` (and `--pushes on`).
+  For **one client** only, pick it under **Devices with a key** and press **Pull only** (`host pull-only NAME`, and
+  `--remove` to let it push again); the others can go on pushing. Somebody who knows the home password can still log in with
+  that instead of the client's key, so keep it to yourself or remove it.
 - **Accept only games from the regions I ticked** (on): a game from a region that isn't ticked on the
   host's Regions tab is rejected. Off takes any region.
 - **Reject games I already have in another version or region** (on): with the USA Super
@@ -282,6 +285,7 @@ py romtools.py host internet
 py romtools.py host add-key Laptop laptop.pub
 py romtools.py host revoke Laptop
 py romtools.py host accept --other-versions on
+py romtools.py host pull-only KidsPC            # this client may only copy from here
 py romtools.py host accept --pushes off        # pull-only clients
 py romtools.py host message --text "New games are in"
 py romtools.py remote add pc --host 192.168.1.20 --tools-host

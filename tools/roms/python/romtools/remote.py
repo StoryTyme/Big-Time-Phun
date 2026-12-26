@@ -1188,7 +1188,7 @@ def push(r, systems=None, plan=False, mirror=False):
     sender = as_sender(env) if r.get('ToolsHost') else env
     host = (host_note(rclone, r, env) or {}) if r.get('ToolsHost') else {}
     if host.get('NoPushes'):   # (the host refuses the login too; this says it plainly, before anything is compared)
-        say(f'{title(r)} refuses all pushes: its owner lets devices copy games from it, and send none. Nothing was sent.')
+        say(f'{title(r)} is pull only for this computer: it refuses every push. Nothing was sent.')
         return 0
     note = arrivals_note(rclone, sender) if r.get('ToolsHost') else {}
     send, totals, failed, extra, waiting, rejected, tmp_have = [], [0, 0], [], [], 0, 0, {}
