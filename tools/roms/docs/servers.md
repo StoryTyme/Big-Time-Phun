@@ -53,7 +53,7 @@ program. To prevent that, limit what the account may do on the server itself.
 - **A password**: asked once while the window is open, or at each command-line
   run (`ROM_SFTP_PASSWORD_<NAME>` or `ROM_SFTP_PASSWORD` for scripts). It is
   never saved, and it is masked in the logs. Use a password only on your home
-  network; over the internet, use a key (a ROM tools host also asks for its [internet password](#hosting-your-collection)).
+  network; over the internet, use a key (a ROM tools host also asks for its [internet password](#hosting-your-collection), unless that is turned off there).
 
 **Making a key.** **Key help...** (on the **Servers** tab and next to the key
 box) walks through it. **Make a key for me** (`remote make-key` /
@@ -359,7 +359,8 @@ Python only for now. Clients can reach your collection from anywhere, once your 
 them through to the host.
 
 1. In **Host my collection...**, tick **Let devices in from the internet too**, and choose an internet password when
-   it asks. From outside, a client needs that password besides its key. Pair clients at home first if you can. From outside it works too (**Pair...**),
+   it asks. From outside, a client needs that password besides its key. The password is optional: once the box is ticked, untick
+   **Devices outside my network need the internet password too** and a key is enough. Pair clients at home first if you can. From outside it works too (**Pair...**),
    as long as somebody at the host gives you the code and approves the client.
 2. Press **Internet...** there and tick **Open the port on my router while I host**. Many routers can be asked to
    (UPnP or NAT-PMP). The port is closed again when hosting stops, and by itself within the hour if
@@ -378,7 +379,7 @@ In a terminal: `host internet --allow on` / `off`, `host internet` (the steps), 
 
 **Safer still: a private VPN** between host and clients, such as Tailscale or WireGuard. It needs no open port, and
 nobody else can even try to log in. Add the host by its VPN address. With Tailscale, clients count as outside
-your network: tick **Let devices in from the internet too**, and they give the internet password as well.
+your network: tick **Let devices in from the internet too**, and they give the internet password as well, unless you turned that off.
 
 ## Hosting without a window
 
