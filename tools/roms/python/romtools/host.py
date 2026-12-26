@@ -19,7 +19,8 @@
                       collection, where they stay until you empty it. Without one, deletes are off
   host message --text "..."   leave a message on the board all your connected devices see (they: remote connect);
                              --to DEVICE: only that one sees it
-  host accept         what is taken from devices, each on or off (shown when nothing is given; a running host follows at once):
+  host accept         what devices may send to your collection (what they copy from it follows their own rules),
+                      each on or off (shown when nothing is given; a running host follows at once):
                       --any-region      also regions that are not in the region order (off: they are rejected)
                       --other-versions  also a game the collection has in another version or region, kept beside it (off:
                                         rejected)
@@ -89,7 +90,7 @@ ACCEPT = {'AnyRegion': 'any region', 'OtherVersions': 'other versions of a game'
 
 
 def accept_text(s, regions=None):
-    """What is taken from devices, in words."""
+    """What devices may send here, in words."""
     x = s['Accept']
     return ', '.join([('games of any region' if x['AnyRegion'] else 'only regions ticked here' + (f" ({', '.join(regions)})" if regions else '')),
                       'other versions of a game are kept too' if x['OtherVersions'] else 'one version of a game',
@@ -394,7 +395,7 @@ def show():
     say(f"Home password: {'set (your own network only)' if s['HomePassword'] else 'not set (romtools host password)'}")
     say(f"Delete password: {'set (deleted games go to the trash folder)' if s['DeletePassword'] else 'not set: no device can delete (romtools host delete-password)'}")
     say(f"Internet password: {'set' if s['OutsidePassword'] else 'not set'}: {outside_text(s)} (romtools host internet-password)")
-    say(f'From devices: {accept_text(s)} (romtools host accept)')
+    say(f'Devices may send: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
     for d in s['Devices']:
         say(f"  {d['Name']}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}")
@@ -1008,7 +1009,7 @@ def start(port=None, stdin_guard=False, switches=()):
             if now != stamp:
                 stamp, was, s = now, s, read_settings()
                 if s['Accept'] != was['Accept']:
-                    say(f'  From devices now: {accept_text(s, C.O.region_order)}.')
+                    say(f'  Devices may now send: {accept_text(s, C.O.region_order)}.')
                     adder.accept(s)
                     write_about(s, deletes.nonce)
                 opened = router(s, opened)
@@ -1157,7 +1158,7 @@ def run(a):
         return show()
     if a.action == 'accept':
         new = {k: v and v == 'on' for k, v in (('AnyRegion', a.any_region), ('OtherVersions', a.other_versions), ('MyRules', a.my_rules))}
-        say(f'From devices: {accept_text(set_accept(**new) if any(v is not None for v in new.values()) else read_settings())}.')
+        say(f'Devices may send: {accept_text(set_accept(**new) if any(v is not None for v in new.values()) else read_settings())}.')
         return 0
     if a.action == 'message':
         from .board import host_message

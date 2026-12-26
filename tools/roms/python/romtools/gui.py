@@ -1317,7 +1317,7 @@ class App:
         Tooltip(self.host_clear, 'Back to the target folder of the Collection tab.')
         self.btn_go = self.button(pg, 'Start hosting', 8, 364, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
         self.btn_host = self.button(pg, 'Host my collection...', 142, 364, 150, 28, command=self.on_host)
-        Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what to take from them,\nand who connected.')
+        Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
         b = self.button(pg, 'Message board...', 298, 364, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 400, 534, 34, self.host_board)
@@ -1671,8 +1671,8 @@ class App:
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
-        lab('This computer becomes the server for your own devices. They read your collection; games they send are added when it is missing them, '
-            'as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
+        lab('This computer becomes the server for your own devices. They can copy any game from your collection; games they send are added when it is missing '
+            'them, as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
         state = lab('', 16, 66, 330, 20, bold=True)
         lab('Port:', 356, 68, 34)
         port = self.entry(w, str(H.read_settings()['Port']), 392, 65, 56)
@@ -1818,13 +1818,14 @@ class App:
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
         self.button(w, 'Add device...', 470, 404, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
         self.button(w, 'Revoke', 470, 436, 114, 26, 'danger', command=revoke)
-        lab('What to take from your devices', 16, 260, 400, bold=True, color=THEME['Gold'])
+        lab('What devices may send to my collection', 16, 260, 250, bold=True, color=THEME['Gold'])
+        lab('What they copy from it follows their own rules.', 290, 260, 294)
         take = settings()['Accept']
         # (the first two are shown as what is turned away: ticked is the usual)
         for y, key, turned, text, tip in (
-                (280, 'AnyRegion', True, 'Only games of regions I ticked (Regions tab)', 'Games of other regions are rejected, and the device is told why.\nUntick to take games of any region.'),
-                (300, 'OtherVersions', True, 'Reject a game I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
-                (320, 'MyRules', False, 'Apply my other rules too (Rules tab: hacks, prototypes, genres...)', 'Unticked, your rules only shape this computer\'s own builds.')):
+                (280, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
+                (300, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
+                (320, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
             v = self.check(w, text, 16, y, take.get(key, False) != turned, 560)
             v.trace_add('write', lambda *_, v=v, key=key, turned=turned: accept(key, bool(v.get()) != turned))
             Tooltip(w.winfo_children()[-1], tip)

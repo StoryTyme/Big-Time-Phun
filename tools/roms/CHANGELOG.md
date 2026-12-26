@@ -21,6 +21,8 @@ changes that need you to redo something (renamed options, files in a new format)
   by hand with your own network's details filled in (`host internet`).
 - **Hosting without a window** has a guide in the README, and `host service` prints a ready-made setup that starts the host
   with the computer, on Linux, macOS or Windows (Python only for now).
+- Host my collection says more clearly that its three ticks are about what devices may **send** to your collection. What they
+  copy from it follows their own rules.
 
 ## 1.20.0 (2026-12-26)
 

@@ -1466,14 +1466,15 @@ arrivals folder next to the collection first. The host then adds each game it is
 the way a build would: checked, renamed, cleaned up and in the right system folder. A game it
 doesn't take is rejected, and the device is told why.
 
-**What to take from your devices** is up to the host: three ticks in the box
+**What devices may send to your collection** is up to the host. This only concerns games sent *to* you: what a
+device copies *from* you follows that device's own rules, not yours. Three ticks in the box
 (`host accept` / `Host-Collection.ps1 Accept`), followed at once by a running host.
 
-- **Only games of regions I ticked** (on): a game from a region that isn't ticked on the
+- **Accept only games from the regions I ticked** (on): a game from a region that isn't ticked on the
   host's Regions tab is rejected. Off takes any region.
-- **Reject a game I already have in another version or region** (on): with the USA Super
+- **Reject games I already have in another version or region** (on): with the USA Super
   Mario Bros. 3 there, the Japanese one is turned away. Off keeps both, side by side.
-- **Apply my other rules too** (off): hacks, prototypes, genres and the rest of the Rules
+- **Also check them against my Rules tab** (off): hacks, prototypes, genres and the rest of the Rules
   tab. Off, those rules only shape the host's own builds.
 
 **Your devices at a glance.** While hosting is on, the bottom of the Servers tab shows a gem
