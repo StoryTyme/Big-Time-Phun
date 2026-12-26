@@ -31,7 +31,7 @@
 You have GoodTools sets, No-Intro sets, a decade of downloads in random folders. You get **one copy of each game**: the best version, a clean name, sorted by system, with box art and a list of what you're still missing.
 
 > [!IMPORTANT]
-> These tools **never download games**. They organise ROMs you already have, for personal use on your own devices. Use them only with games you have the right to own.
+> These tools **don't include, host or link to commercial ROMs**. They organise ROMs you already have, for personal use on your own devices. Use them only with games you have the right to own.
 
 ## ✨ What you get
 

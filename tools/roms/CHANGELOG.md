@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.22.0 (2026-12-26)
 
 - **Sega CD / Mega-CD** (Python only for now), from your sets to every device: identified against Redump or by the mark on the disc,
   with cover art, a missing list, ratings for the top games, ROM hacks, and export to OnionOS, the Analogue Pocket, MustardOS,
