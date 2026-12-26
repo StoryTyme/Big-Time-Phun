@@ -23,6 +23,8 @@ changes that need you to redo something (renamed options, files in a new format)
   with the computer, on Linux, macOS or Windows (Python only for now).
 - Host my collection says more clearly that its three ticks are about what devices may **send** to your collection. What they
   copy from it follows their own rules.
+- A new device no longer hears "Test it first" about a computer it isn't paired with (Python only for now). Connect, Push, Pull
+  and, from outside your network, Test now offer to pair, and the messages say that pairing is what is missing.
 
 ## 1.20.0 (2026-12-26)
 

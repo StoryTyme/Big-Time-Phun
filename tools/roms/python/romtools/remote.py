@@ -670,6 +670,11 @@ def is_outside(r):
         return False   # (not found: the login itself will say so)
 
 
+def needs_pairing(r):
+    """A ROM tools host this computer has no key for."""
+    return bool(r.get('ToolsHost')) and not r.get('Key') and not r.get('Agent')
+
+
 def _gate(rclone, args, env, wait=40):
     try:
         return subprocess.run([rclone] + args + ['--retries', '1', '--low-level-retries', '1', '--contimeout', '15s'] + NO_CONFIG, env=env,
@@ -754,6 +759,9 @@ def through_gate(r, rclone, env):
 def rclone_env(r, rclone, password=None, gate=True):
     """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file. A ROM tools
     host outside your network is given its internet password first (gate)."""
+    if r.get('User') != 'pair' and needs_pairing(r) and is_outside(r):
+        raise SystemExit(f"This computer is not paired with {title(r)} yet, and from outside its network a password alone doesn't get in. On the host: Start hosting, "
+                         f"Pair a device. Here: press Pair... and type the code it shows (or: romtools remote pair {r['Name']}).")
     env = {k: v for k, v in os.environ.items() if not k.startswith('RCLONE_')}
     env.update({'RCLONE_SFTP_HOST': r['Host'], 'RCLONE_SFTP_USER': r['User'], 'RCLONE_SFTP_PORT': str(int(r.get('Port') or 22)),
                 'RCLONE_SFTP_KNOWN_HOSTS_FILE': KNOWN_HOSTS,
@@ -1302,6 +1310,9 @@ def test(r, accept=None):
             say(f"  Logged in; {r.get('Path') or '.'} does not exist yet there: the first push makes it.")
             return 0
         hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+        if hint == HINTS[0][1] and r.get('ToolsHost'):
+            hint = ('The host refused the login: check its home password, or pair with it (Pair...).' if needs_pairing(r) else
+                    'The host refused the login: its window says why. If this computer was removed there, pair again (Pair...).')
         warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
         return 1
     dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]

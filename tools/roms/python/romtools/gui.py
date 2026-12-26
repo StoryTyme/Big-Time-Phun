@@ -1098,15 +1098,35 @@ class App:
                 return '--trust'
             return True
 
+        def pair_first(r, what):
+            """A ROM tools host this computer has no key for: offers to pair now."""
+            home = '' if RM.is_outside(r) else '\n\n(On your own network its home password works too, if it has one: press No, then Test.)'
+            if messagebox.askyesno(what, f"This computer is not paired with {RM.title(r)} yet, so it can't log in there.\n\nOn that computer: Host my collection..., "
+                                   f"Start hosting, Pair a device... It shows a one-time code to type here.\n\nPair now?{home}", parent=w):
+                pair(r)
+
+        def usable(r, what):
+            """May this one be used yet? If not, says what comes first: pairing for a ROM tools host, a test for another server."""
+            if RM.needs_pairing(r) and (RM.is_outside(r) or not RM.known_keys(r)):
+                pair_first(r, what)
+                return False
+            if not RM.known_keys(r):
+                messagebox.showinfo(what, 'Test it first, to check the login and trust the server\'s key.', parent=w)
+                return False
+            return True
+
         def test():
             r = picked()
+            if r and need_rclone() and RM.needs_pairing(r) and RM.is_outside(r):   # (only a key gets in from outside)
+                pair_first(r, 'Test')
+                return
             trusted = ask_trust(r, 'Test') if r and need_rclone() else None
             if trusted:
                 run(['remote', 'test', r['Name']] + (['--trust'] if trusted == '--trust' else []), f"Test {RM.title(r)}", r)
 
-        def pair():
+        def pair(r=None):
             from tkinter import simpledialog
-            r = picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...')
+            r = r or picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...')
             if not r or not need_rclone():
                 return
             if not r.get('ToolsHost'):
@@ -1127,8 +1147,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not RM.known_keys(r):
-                messagebox.showinfo('Push', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+            if not usable(r, 'Push'):
                 return
             run(['remote', 'push', r['Name']] + self.target_arg() + (['--plan'] if plan else []), f"{'Plan push' if plan else 'Push'} to {RM.title(r)}", r)
 
@@ -1136,8 +1155,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not RM.known_keys(r):
-                messagebox.showinfo('Mirror', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+            if not usable(r, 'Mirror'):
                 return
             ans = messagebox.askyesnocancel('Mirror', f"Push to {RM.title(r)}, then DELETE there the games your collection no longer has "
                                             f"({', '.join(r.get('Systems') or []) or 'all systems'}).\n\n"
@@ -1178,8 +1196,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not RM.known_keys(r):
-                messagebox.showinfo('Missing games', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+            if not usable(r, 'Missing games'):
                 return
             self.server_missing(r, None)
 
@@ -1201,8 +1218,7 @@ class App:
             if not self.target.get().strip():
                 messagebox.showinfo(what, 'Choose your target folder first (Collection tab): that is where the games go.', parent=w)
                 return None
-            if not RM.known_keys(r):
-                messagebox.showinfo(what, 'Test it first, to check the login and trust the server\'s key.', parent=w)
+            if not usable(r, what):
                 return None
             return r
 
@@ -1256,8 +1272,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not RM.known_keys(r):
-                messagebox.showinfo('Connect', 'Test it first, to check the login and trust the server\'s key.', parent=w)
+            if not usable(r, 'Connect'):
                 return
             self.connect(r)
 
@@ -1273,7 +1288,7 @@ class App:
             ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
             ('Remove', 84, remove, ''),
             ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
-            ('Pair...', 84, pair, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there.'),
+            ('Pair...', 84, pair, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.'),
             ('Key help...', 84, lambda: self.on_key_help(w), 'How to make an SSH key and add it to your server as an authorized key.')])
         buttons(148, [
             ('Connect', 84, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'

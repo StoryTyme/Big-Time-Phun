@@ -1529,8 +1529,9 @@ in its sets.
 
 **On the other device.** On the **Servers** tab, add a remote with the
 host's address and tick **It is a ROM tools host** (the port becomes 2022; no user
-or folder is needed). Press **Pair...**, or **Test** to use the home password, and
-compare the fingerprint with the one the host shows. Then **Push now** sends what the host doesn't have.
+or folder is needed). Then press **Pair...**; no test is needed first. (On your own network
+**Test** works too, with the home password.) Either way, compare the fingerprint with
+the one the host shows. Then **Push now** sends what the host doesn't have.
 
 **From outside your home**: see [Hosting over the internet](#hosting-over-the-internet).
 
@@ -1567,7 +1568,8 @@ Python only for now. Your devices can reach your collection from anywhere, once 
 them through to the host.
 
 1. **Set an internet password** in **Host my collection...** From outside, a device needs it besides
-   its key, so pair your devices at home first.
+   its key. Pair your devices at home first if you can. From outside it works too (**Pair...**),
+   as long as somebody at the host gives you the code and approves the device.
 2. Press **Internet...** there and tick **Open the port on my router while I host**. Many routers can be asked to
    (UPnP or NAT-PMP). The port is closed again when hosting stops, and by itself within the hour if
    the computer is cut off, unless your router doesn't know time limits. Only the host's own port is opened.
