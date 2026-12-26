@@ -915,7 +915,7 @@ function Invoke-System ($System) {
             continue
         }
         try { $e, $how = Find-Entry $db $u } catch { Write-Warning "  $($u.Path): $($_.Exception.Message)"; continue }
-        if (-not $e -and $loose -contains $u.Path) {
+        if ($how -ne 'checksum' -and $loose -contains $u.Path) {   # (a like name alone could be another version)
             Write-Host "  $(Split-Path $u.Path -Leaf): not in the game database; to add it anyway, put it in a folder named $(Split-Path $System.Out -Leaf)"
             $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = "not in Redump, and not in the system's folder"; Source = $u.Path; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
             continue

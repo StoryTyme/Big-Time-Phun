@@ -1465,15 +1465,15 @@ _acquired_scan = {}
 
 def scan_acquired():
     """What is in the acquired folders, looked through once a run: Folders (a system's folders, at any depth; inside one,
-    everything is that system's), Files (possible games outside them), and Other (how many files of other kinds).
+    everything is that system's), Files (possible games outside them), and Other (files of other kinds).
     An acquired folder named after a system is that system's. Of a whole drive only the top is read."""
     key = tuple(ACQUIRED_ROOTS)
     if key in _acquired_scan:
         return _acquired_scan[key]
     if os.environ.get('ROM_ACQUIRED_EXACT'):   # take-in's folder: only <folder>/<system folder>
         return {'Folders': {f: [os.path.join(r, f) for r in ACQUIRED_ROOTS if os.path.isdir(os.path.join(r, f))] for _, f, _ in ACQUIRED_NAMES},
-                'Files': [], 'Other': 0}
-    folders, files, other, seen = {}, [], 0, set()
+                'Files': [], 'Other': []}
+    folders, files, other, seen = {}, [], [], set()
     not_here = {os.path.normcase(os.path.abspath(p)).rstrip('\\/') for p in (CURATED_ROOT, WORK_ROOT) if p}
 
     def add(system, path):
@@ -1516,7 +1516,7 @@ def scan_acquired():
                         if _GAME_FILES.match(ext):
                             files.append(p)
                         elif not _NOT_GAME_FILES.match(ext):
-                            other += 1
+                            other.append(p)
                 except OSError:
                     continue
     # (one acquired folder inside another's system folder: that system's)
@@ -1578,12 +1578,19 @@ def has_acquired_files(folder_name, loose=True):
 def acquired_lines(only=()):
     """What was found in the acquired folders, in words: for the log, and for the window to show before adding."""
     scan, found, out = scan_acquired(), found_acquired(), []
+    other = list(scan['Other'])
 
     def files(n):
         return f"{n} file{'' if n == 1 else 's'}"
     for system, folder, _ in ACQUIRED_NAMES:
         more = len(found['Own'].get(folder, []))
-        n = more + sum(1 for d in scan['Folders'].get(folder, []) for f in _walk_files(d) if not _NOT_GAME_FILES.match(os.path.splitext(f)[1]))
+        n = more
+        for f in (f for d in scan['Folders'].get(folder, []) for f in _walk_files(d)):
+            ext = os.path.splitext(f)[1]
+            if _GAME_FILES.match(ext):
+                n += 1
+            elif not _NOT_GAME_FILES.match(ext):
+                other.append(f)
         if not n:
             continue
         why = ''
@@ -1600,8 +1607,9 @@ def acquired_lines(only=()):
         where = list(dict.fromkeys(leaf_of(os.path.dirname(f)) for f in found['Unknown']))
         out.append(f"Not recognized: {files(len(found['Unknown']))}, in {', '.join(where[:4])}{' and more' if len(where) > 4 else ''} "
                    '(to add them anyway, put them in a folder named after their system)')
-    if scan['Other']:
-        out.append(f"Not games: {files(scan['Other'])}")
+    if other:
+        kinds = list(dict.fromkeys(os.path.splitext(f)[1].lower() or 'no file type' for f in other))
+        out.append(f"Other kinds of files: {files(len(other))} ({', '.join(kinds[:5])}{'...' if len(kinds) > 5 else ''})")
     return out
 
 

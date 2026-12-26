@@ -1136,19 +1136,19 @@ function Test-InFolder ([string]$Path, [string]$Root) {
     return $Path.TrimEnd('\') -ieq $r -or $Path.StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase)
 }
 # What is in the acquired folders, looked through once a run: Folders (a system's folders, at any depth; inside one,
-# everything is that system's), Files (possible games outside them), and Other (how many files of other kinds).
+# everything is that system's), Files (possible games outside them), and Other (files of other kinds).
 # An acquired folder named after a system is that system's. Of a whole drive only the top is read.
 function Get-AcquiredScan {
     $key = $script:AcquiredRoots -join ';'
     if ($script:acquiredScan -and $script:acquiredScan.Key -eq $key) { return $script:acquiredScan }
-    $folders = @{}; $files = New-Object System.Collections.Generic.List[string]; $other = 0
+    $folders = @{}; $files = New-Object System.Collections.Generic.List[string]; $other = New-Object System.Collections.Generic.List[string]
     if ($env:ROM_ACQUIRED_EXACT) {   # Add-Arrivals.ps1's folder: only <folder>\<system folder>
         foreach ($s in $AcquiredNames) {
             $l = New-Object System.Collections.Generic.List[string]
             foreach ($r in $script:AcquiredRoots) { $p = Join-Path $r $s[1]; if (Test-Path -LiteralPath $p -PathType Container) { $l.Add($p) } }
             if ($l.Count) { $folders[$s[1]] = $l }
         }
-        $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = @(); Other = 0 }
+        $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = @(); Other = @() }
         return $script:acquiredScan
     }
     $seen = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
@@ -1176,7 +1176,7 @@ function Get-AcquiredScan {
                     if ($system -and ($top -or -not $link)) { & $add $system $p }
                     elseif (-not $link -and -not $wholeDrive) { $todo.Enqueue($p) }
                 } elseif (-not $own -and $seen.Add($p)) {
-                    if ($e.Extension -match $GameFiles) { $files.Add($p) } elseif ($e.Extension -notmatch $NotGameFiles) { $other++ }
+                    if ($e.Extension -match $GameFiles) { $files.Add($p) } elseif ($e.Extension -notmatch $NotGameFiles) { $other.Add($p) }
                 }
             }
         }
@@ -1184,7 +1184,7 @@ function Get-AcquiredScan {
     # (one acquired folder inside another's system folder: that system's)
     $mine = @($folders.Values | ForEach-Object { $_ })
     $left = @($files | Where-Object { $f = $_; -not @($mine | Where-Object { Test-InFolder $f $_ }).Count })
-    $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = $left; Other = $other }
+    $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = $left; Other = $other.ToArray() }
     return $script:acquiredScan
 }
 # One system's folders in the acquired folders; where they would be when there are none
@@ -1235,11 +1235,11 @@ function Test-AcquiredFiles ([string]$FolderName, [switch]$OwnOnly) {
 }
 # What was found in the acquired folders, in words: for the log, and for the window to show before adding
 function Get-AcquiredLines ([string[]]$Only = @()) {
-    $scan = Get-AcquiredScan; $found = Get-AcquiredFound; $any = $false
+    $scan = Get-AcquiredScan; $found = Get-AcquiredFound; $any = $false; $other = @($scan.Other)
     $say = { param($n) "$n file$(if ($n -ne 1) { 's' })" }
     foreach ($s in $AcquiredNames) {
         $more = @(Get-LooseAcquired $s[1]).Count; $n = $more
-        foreach ($d in @($scan.Folders[$s[1]])) { if ($d) { $n += @(Get-ChildItem -LiteralPath $d -Recurse -File | Where-Object { $_.Extension -notmatch $NotGameFiles }).Count } }
+        foreach ($d in @($scan.Folders[$s[1]])) { if ($d) { foreach ($f in @(Get-ChildItem -LiteralPath $d -Recurse -File)) { if ($f.Extension -match $GameFiles) { $n++ } elseif ($f.Extension -notmatch $NotGameFiles) { $other += $f.FullName } } } }
         if (-not $n) { continue }
         $any = $true
         $why = if ($s[0] -eq 'ARCADE') { ' - skipped: arcade games are added by a normal run' }
@@ -1253,7 +1253,10 @@ function Get-AcquiredLines ([string[]]$Only = @()) {
         $where = @($u | ForEach-Object { Split-Path (Split-Path $_ -Parent) -Leaf } | Select-Object -Unique)
         "Not recognized: $(& $say $u.Count), in $(@($where | Select-Object -First 4) -join ', ')$(if ($where.Count -gt 4) { ' and more' }) (to add them anyway, put them in a folder named after their system)"
     }
-    if ($scan.Other) { "Not games: $(& $say $scan.Other)" }
+    if ($other.Count) {
+        $kinds = @($other | ForEach-Object { $x = [IO.Path]::GetExtension($_).ToLower(); if ($x) { $x } else { 'no file type' } } | Select-Object -Unique)
+        "Other kinds of files: $(& $say $other.Count) ($(@($kinds | Select-Object -First 5) -join ', ')$(if ($kinds.Count -gt 5) { '...' }))"
+    }
 }
 # Where Get-FreeHomebrew.ps1 saves what it downloads
 $HomebrewRoot = if ($SetsRoot) { [IO.Path]::Combine($SetsRoot, 'Homebrew Downloads') } else { '' }
