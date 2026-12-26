@@ -7,6 +7,10 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- Collection tab: a little more room between **What a run does** and the **All** and **None** buttons.
+
 ## 1.22.0 (2026-12-26)
 
 - **Sega CD / Mega-CD** (Python only for now), from your sets to every device: identified against Redump or by the mark on the disc,

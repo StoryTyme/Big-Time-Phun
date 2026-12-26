@@ -639,7 +639,7 @@ class App:
     def build_collection(self, pg):
         self.label(pg, 'Sources to scan', 8, 5, 200, bold=True)
         self.label(pg, 'Any systems, any layout; sorted without extra space. Grey: folders in your sources file.', 8, 23, 534)
-        self.lst_src = self.listbox(pg, 8, 43, 420, 74)
+        self.lst_src = self.listbox(pg, 8, 43, 420, 68)
         Tooltip(self.lst_src, 'White: folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.\n'
                               'Grey: folders in your sources file, used by every run (red: not there now).\n'
                               'Also read: the known sets in your game sets folder (Settings tab) and your acquired folders (Add games tab).')
@@ -651,13 +651,13 @@ class App:
         Tooltip(self.btn_reconnect, 'A folder sorted before, now somewhere else (another drive) or with a fresh copy of these tools?\n'
                                     'Records its _rom-workspace again in seconds, without sorting it again (sort-sources --reconnect).\n'
                                     'Uses the folder picked in the list, else asks for one.')
-        self.label(pg, 'Target (the finished collection)', 8, 121, bold=True)
-        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 139, 420)   # no default drive: empty until chosen
+        self.label(pg, 'Target (the finished collection)', 8, 115, 420, bold=True)
+        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 133, 420)   # no default drive: empty until chosen
         self.target.trace_add('write', lambda *_: self.update_target_status())
-        self.button(pg, 'Browse...', 436, 137, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
-        self.lbl_target = self.label(pg, '', 8, 164, 534)
+        self.button(pg, 'Browse...', 436, 131, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
+        self.lbl_target = self.label(pg, '', 8, 158, 534)
         self.lbl_target.configure(wraplength=520)
-        self.label(pg, 'What a run does', 8, 200, 200, bold=True)
+        self.label(pg, 'What a run does', 8, 193, 200, bold=True)
         steps = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
         ticks = []
         for i, (key, text, tip) in enumerate((
@@ -665,7 +665,7 @@ class App:
                 ('Homebrew', 'Download free homebrew', 'Games their authors share for free, from Homebrew Hub (GB, GBC, GBA, NES).'),
                 ('Art', 'Get cover art', 'Untick if your front end shows no box art, or to save space: none is downloaded, or copied to devices.'),
                 ('Missing', 'List missing games, add those marked X', 'Writes each system\'s missing-games list, and adds the games you marked (find-missing).'))):
-            ticks.append(self.check(pg, text, 8 + 262 * (i % 2), 217 + 19 * (i // 2), key in steps, 262))
+            ticks.append(self.check(pg, text, 8 + 262 * (i % 2), 210 + 19 * (i // 2), key in steps, 262))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
         self.label(pg, 'Systems', 8, 256, 200, bold=True)
