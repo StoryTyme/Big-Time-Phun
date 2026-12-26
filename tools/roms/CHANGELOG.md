@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.20.0 (2026-12-26)
 
 **From now on, Python comes first.** In this release the Python and PowerShell versions still have the same features
 (only Python's faster builds are its own). After it, new features come to the Python version, and the PowerShell version
