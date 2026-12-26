@@ -10,6 +10,7 @@ changes that need you to redo something (renamed options, files in a new format)
 ## Unreleased
 
 - Collection tab: a little more room between **What a run does** and the **All** and **None** buttons.
+- **Add games** tab: shows which collection the games are added to (the target of the Collection tab).
 
 ## 1.22.0 (2026-12-26)
 

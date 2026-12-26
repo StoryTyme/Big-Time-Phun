@@ -2349,20 +2349,22 @@ class App:
 
     def build_missing(self, pg):
         self.label(pg, 'Games your collection is missing', 8, 8, bold=True)
-        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 154)
-        self.lbl_progress = self.label(pg, '', 8, 188, 538)
+        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 134)
+        self.lbl_progress = self.label(pg, '', 8, 168, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
-        self.button(pg, 'Choose games to add...', 8, 226, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
-        self.button(pg, 'Open a list as a file...', 186, 226, 160, 28, command=self.on_open_list)
-        self.label(pg, 'Add games you got', 8, 270, bold=True)
+        self.button(pg, 'Choose games to add...', 8, 206, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
+        self.button(pg, 'Open a list as a file...', 186, 206, 160, 28, command=self.on_open_list)
+        self.label(pg, 'Add games you got', 8, 244, bold=True)
+        self.lbl_adds_to = self.label(pg, '', 8, 408, 534)
+        self.lbl_adds_to.configure(wraplength=530)
         self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
-                       'is worked out from the file. Your full sets are not rescanned.', 8, 290, 534).configure(wraplength=530)
-        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 330, 340)
-        self.button(pg, 'Add folder...', 354, 328, command=self.on_add_acquired_folder)
-        self.button(pg, 'Open', 450, 328, 92, command=self.on_open_acquired)
-        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 360, self.get('SearchAll', False), 534)
-        self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 392, 170, 30, command=self.on_add_acquired)
-        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 186, 392, 160, 30, command=self.on_add_hacks)
+                       'is worked out from the file. Your full sets are not rescanned.', 8, 264, 534).configure(wraplength=530)
+        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 310, 340)
+        self.button(pg, 'Add folder...', 354, 308, command=self.on_add_acquired_folder)
+        self.button(pg, 'Open', 450, 308, 92, command=self.on_open_acquired)
+        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 340, self.get('SearchAll', False), 534)
+        self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 372, 170, 30, command=self.on_add_acquired)
+        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 186, 372, 160, 30, command=self.on_add_hacks)
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -2372,6 +2374,9 @@ class App:
         t = self.target.get().strip()
         ok = bool(t) and not C.is_drive_root(t)
         self.target_ok = ok
+        if hasattr(self, 'lbl_adds_to'):
+            self.lbl_adds_to.configure(text=f'Added to {t}, by your rules and regions (change it on the Collection tab: Target).' if ok else
+                                       'Choose the collection to add to first (Collection tab: Target).', fg=THEME['Info'] if ok else THEME['Danger'])
         if not getattr(self, 'busy', False):
             for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_add_acq', 'btn_add_hacks', 'btn_export_plan', 'btn_export')]:
                 if b is not None:
