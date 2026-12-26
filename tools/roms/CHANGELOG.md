@@ -7,6 +7,12 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Export to Knulli**: a kind of device of its own on the Devices tab, instead of using Batocera's. Box art shows on the
+  handheld, Famicom Disk System, WonderSwan and Neo Geo Pocket games go to their own folders, and the export names missing
+  BIOS files and systems the handheld has no folder for. Works on the card and over Wi-Fi (see the README).
+
 ## 1.18.0 (2026-12-26)
 
 - **Export to MustardOS (muOS)**: a new kind of device on the Devices tab. Games go into the folders muOS knows, or the

@@ -316,7 +316,7 @@ param(
     [string]$Target, [string]$Workspace, [string[]]$Scan = @(),
     [switch]$CheckUpdates, [switch]$NoUpdateCheck,
     [string[]]$Url = @(), [string]$UrlFile,
-    [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
+    [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks, [string]$DeviceProfile, [switch]$NoDeviceArt,
     [string[]]$DeviceOnly, [string[]]$DeviceLeaveOut, [int]$DeviceTop = 0,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
@@ -360,7 +360,7 @@ if ($DeviceProfile) {
     if (-not $ExportTo) { $ExportTo = $dev.Destination }
     if (-not $Device) { $Device = $dev.Device }
 }
-if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, MustardOS, BananaOS, AmberELEC, RetroArch, RetroPie, Batocera or Generic)' }
+if ($ExportTo -and -not $Device) { throw '-ExportTo needs -Device (Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or Generic)' }
 if ($Device -and -not $ExportTo) { throw '-Device needs -ExportTo <drive or folder>' }
 
 . "$PSScriptRoot\Steps.ps1"   # the systems, their folders, and running a step

@@ -13,7 +13,7 @@
     -Destination in the layout of -Device. Systems not built yet are skipped.
 
     Arcade (built by Clean-Arcade.ps1): FinalBurn Neo games to Onion's Roms\FBNEO, RetroArch's
-    "FBNeo - Arcade Games", RetroPie's fba, Batocera's and AmberELEC's fbneo, MustardOS's FBNEO and BananaOS's arcade; MAME 2003-Plus games to Onion's
+    "FBNeo - Arcade Games", RetroPie's fba, Batocera's, AmberELEC's and Knulli's fbneo, MustardOS's FBNEO and BananaOS's arcade; MAME 2003-Plus games to Onion's
     Roms\ARCADE (with a miyoogamelist.xml of full names), "MAME 2003-Plus", mame-libretro and mame.
     Its sound samples go to the device's BIOS or system folder (mame2003-plus\samples). Zips are
     copied as they are, with their short names.
@@ -112,6 +112,15 @@
             and into <system>\gamelist.xml, where it looks for it. BIOS files go
             in bios; the export says which are missing.
 
+    Knulli
+            Games go to roms\<system> in its own folder names (Batocera's, with
+            Famicom Disk System, WonderSwan and Neo Geo Pocket games that aren't
+            Color in fds, wswan and ngp). ROMs stay zipped; disc games are
+            unpacked. -Destination is the drive that holds roms and bios (SHARE,
+            or the second card; over Wi-Fi, /userdata). Box art goes to
+            roms\<system>\images, and into roms\<system>\gamelist.xml. BIOS
+            files go in bios; the export says which are missing.
+
     Generic
             Any other front end or card. Looks on the destination for folders
             named after systems (nes, FC, Game Boy, psx, Nintendo - Game Boy...)
@@ -123,7 +132,7 @@
             same place use without asking. -ProfileName uses a saved profile;
             -NoPrompt goes ahead with the best guess.
 
-    DISC GAMES (Onion PlayStation and TurboGrafx-CD; RetroArch, RetroPie, Batocera, MustardOS, BananaOS, AmberELEC and Generic)
+    DISC GAMES (Onion PlayStation and TurboGrafx-CD; RetroArch, RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli and Generic)
             Emulators don't read zipped discs, so each game is unpacked: one
             .chd per disc when chdman.exe is found (on PATH or in
             tools\roms\bin), plus an .m3u for a multi-disc game; otherwise a
@@ -142,7 +151,7 @@
     it. RetroArch there needs -RetroArchPath.
 
 .PARAMETER Device
-    The layout to write: Onion, Pocket, MustardOS, BananaOS, AmberELEC, RetroArch, RetroPie, Batocera or
+    The layout to write: Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or
     Generic (fits the folders already there; see DESCRIPTION). Required.
 
 .PARAMETER ProfileName
@@ -254,7 +263,7 @@
 #>
 param(
     [string]$Destination,
-    [ValidateSet('Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
+    [ValidateSet('Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
     [string]$DeviceProfile, [string]$SaveDevice, [switch]$ListDevices,
     [string]$RetroArchPath,
     [string]$Source,
@@ -293,7 +302,7 @@ if ($DeviceProfile) {
     }
     $DeviceProfile = $dev.Name
     if (-not $Destination) { $Destination = $dev.Destination }
-    if (-not $Device -and $dev.Device) { $Device = @('Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') | Where-Object { $_ -eq $dev.Device } | Select-Object -First 1 }
+    if (-not $Device -and $dev.Device) { $Device = @('Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') | Where-Object { $_ -eq $dev.Device } | Select-Object -First 1 }
     if ($Device -eq 'Generic' -and -not $ProfileName -and $dev.Layout) { $ProfileName = $dev.Layout }
     if (-not $RetroArchPath -and $dev.RetroArchPath) { $RetroArchPath = $dev.RetroArchPath }
     if ($dev.NoHacks) { $NoHacks = [switch]$true }
@@ -304,7 +313,7 @@ if ($DeviceProfile) {
     Write-Host "Device '$DeviceProfile': $Device at $Destination"
 }
 if (-not $Destination -or -not $Device) { throw 'Say where to copy to: -Destination and -Device, or -DeviceProfile NAME (a saved device).' }
-foreach ($d in 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') { if ($Device -eq $d) { $Device = $d } }   # as written in the layouts
+foreach ($d in 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') { if ($Device -eq $d) { $Device = $d } }   # as written in the layouts
 
 # Where each system goes on each device. A folder of $null means the device gets none.
 # Source: the system's folder in the collection. Filter: which of its files belong.
@@ -348,7 +357,8 @@ $Layout = @(
     # emulators' own lists: Onion's Gearsystem core, the Pocket's SG-1000 cores). Others are left out there, and listed.
     @{ Name = 'SG1000'; Source = 'SG-1000';        Onion = 'Roms\SEGASGONE';  Pocket = 'Assets\sg1000\common'
        Takes = @{ Onion = @('.sms', '.gg', '.sg', '.mv', '.bin', '.rom'); Pocket = @('.sg'); MustardOS = @('.sg', '.sms', '.gg', '.bin')
-                  BananaOS = @('.sg', '.sms', '.gg', '.bin'); AmberELEC = @('.sms', '.gg', '.sg', '.mv', '.bin', '.rom') }
+                  BananaOS = @('.sg', '.sms', '.gg', '.bin'); AmberELEC = @('.sms', '.gg', '.sg', '.mv', '.bin', '.rom')
+                  Knulli = @('.sg', '.sms', '.gg', '.bin') }
        Playlist = 'Sega - SG-1000'; RetroPie = 'sg-1000'; Batocera = 'sg1000' }
     @{ Name = 'A7800'; Source = 'Atari 7800'; Onion = 'Roms\SEVENTYEIGHTHUNDRED'; Pocket = 'Assets\7800\common'
        Playlist = 'Atari - 7800'; RetroPie = 'atari7800'; Batocera = 'atari7800' }
@@ -439,11 +449,13 @@ $AmberSystems.SGX = 'sgfx'; $AmberSystems.CHANF = 'channelf'; $AmberSystems.SAT 
 foreach ($s in $Layout) {
     $s.BananaOS = $(if ($BananaSystems.ContainsKey($s.Name)) { 'roms\' + $BananaSystems[$s.Name] } else { $null })
     $s.AmberELEC = $AmberSystems[$s.Name]
+    $s.Knulli = 'roms\' + $s.Batocera   # (its own system list, es_systems.yml, has Batocera's names)
 }
 # Systems these split in two where the collection has one folder: ROM type -> the folder it goes to
 $ByType = @{
     BananaOS = @{ NES = [ordered]@{ '.fds' = 'roms\fds' } }
     AmberELEC = @{ NES = [ordered]@{ '.fds' = 'fds' }; WSC = [ordered]@{ '.ws' = 'wonderswan' }; NGP = [ordered]@{ '.ngp' = 'ngp' } }
+    Knulli = @{ NES = [ordered]@{ '.fds' = 'roms\fds' }; WSC = [ordered]@{ '.ws' = 'roms\wswan' }; NGP = [ordered]@{ '.ngp' = 'roms\ngp' } }
 }
 $SplitNames = @{ '.fds' = 'Famicom Disk System'; '.ws' = 'WonderSwan'; '.ngp' = 'Neo Geo Pocket' }
 # BIOS files their default emulators can't do without (in bios); FDS: when such games go along
@@ -453,9 +465,11 @@ $CardBiosNeed = @{
     BananaOS = @{ FDS = $FdsBios; COLECO = $MuosBiosNeed.COLECO; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; LYNX = $LynxBios }
     AmberELEC = @{ FDS = $FdsBios; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; CHANF = $MuosBiosNeed.CHANF; LYNX = $LynxBios
                    COLECO = @(, @('Machines and Databases (the folders of blueMSX)', 'machines')) }
+    # (Knulli brings blueMSX's folders itself)
+    Knulli = @{ FDS = $FdsBios; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; CHANF = $MuosBiosNeed.CHANF; LYNX = $LynxBios }
 }
 # Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
-$SamplesDir = @{ Onion = 'BIOS'; MustardOS = 'MUOS\bios'; AmberELEC = 'bios'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
+$SamplesDir = @{ Onion = 'BIOS'; MustardOS = 'MUOS\bios'; AmberELEC = 'bios'; Knulli = 'bios'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
 # The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
 $PsxCore = 'Cores\akoaysigod.PSX'; $PlayStationCore = 'Cores\GuardianSoul.PlayStation'
 # Pocket systems whose ROMs may need converting for the core
@@ -512,7 +526,7 @@ if ($OnServer -or $Kinds.Count -or $Top) { foreach ($f in 'RemoteTools', 'Steps'
 if (-not $OnServer) {
     if (-not (Test-Path -LiteralPath $Destination)) { throw "Destination not found: $Destination (is the card attached?)" }
     $Destination = (Resolve-Path -LiteralPath $Destination).Path
-    $ownDir = @{ MustardOS = 'MUOS'; BananaOS = 'banana' }[$Device]
+    $ownDir = @{ MustardOS = 'MUOS'; BananaOS = 'banana'; Knulli = 'bios' }[$Device]
     if ($ownDir -and $Destination -match '[\\/]roms[\\/]?$') {   # its ROMS folder picked instead of the card itself: the card is meant
         $card = Split-Path $Destination.TrimEnd('\') -Parent
         if (Test-Path -LiteralPath (Join-Path $card $ownDir)) {
@@ -578,6 +592,7 @@ function Get-LooksLike ([string]$Dest) {
     if ($top -contains 'muos' -and $top -contains 'roms') { return 'MustardOS' }
     if ($top -contains 'banana' -and $top -contains 'roms') { return 'BananaOS' }
     if ($top -contains 'gamedata' -and $top -contains 'bios') { return 'AmberELEC' }
+    if ($top -contains 'roms' -and (Test-Path -LiteralPath (Join-Path $Dest 'system\knulli.conf'))) { return 'Knulli' }
     if ($top -contains 'batocera-boot.conf' -or $top -contains 'batocera') { return 'Batocera' }
     if ($top -contains 'retropie' -or $top -contains 'retropiemenu') { return 'RetroPie' }
     return $null
@@ -1055,12 +1070,18 @@ function Add-GamelistArt ([string]$Path, $Pics) {
     return $true
 }
 
-# Checks that the destination is a BananaOS or AmberELEC games card; returns the files in its bios folder and whether it has one
+# Checks that the destination is a BananaOS, AmberELEC or Knulli games card; returns the files in its bios folder and whether it has one
 function Read-GamesCard {
     if ($Device -eq 'BananaOS') {
         $wrong = "BananaOS: give the card itself as the destination, not its roms folder$(if ($Srv) { ' (over Wi-Fi, the folder is /banana, or /sd2 for the second card).' } else { '.' })"
         $inside = @('banana/roms', 'banana/bios')
         $bad = $(if ($Srv) { "$($Srv.Path)" -match '(^|/)roms/?$' } else { $Destination -match '[\\/]roms[\\/]?$' -and -not (Test-Path -LiteralPath (Join-Path $Destination 'roms')) })
+    } elseif ($Device -eq 'Knulli') {
+        $wrong = "Knulli: give the folder that holds roms and bios as the destination: $(if ($Srv) { 'over Wi-Fi, /userdata.' } else { 'the SHARE drive, or the second card if the handheld keeps its games there.' })"
+        $inside = @('userdata/roms', 'share/roms')
+        $bad = $(if ($Srv) { "$($Srv.Path)" -match '(^|/)roms/?$' } else { $Destination -match '[\\/]roms[\\/]?$' -and -not (Test-Path -LiteralPath (Join-Path $Destination 'roms')) })
+        # (its start-up partition, which Windows shows as a drive too)
+        if (-not $Srv -and @('knulli-boot.conf', 'batocera-boot.conf' | Where-Object { Test-Path -LiteralPath (Join-Path $Destination $_) }).Count) { $bad = $true }
     } else {
         $wrong = "AmberELEC: give the folder that holds the system folders (nes, snes...) as the destination: $(if ($Srv) { 'over Wi-Fi, /storage/roms.' } else { 'the STORAGE drive itself.' })"
         $inside = @('roms/bios', 'roms/gamedata', 'roms/nes')
@@ -1081,7 +1102,7 @@ function Read-GamesCard {
     @{ HasBios = ($null -ne $names); Bios = @($names | Where-Object { $_ }) }
 }
 
-# What a BananaOS or AmberELEC card still needs for the systems exported, and what to know there
+# What a BananaOS, AmberELEC or Knulli card still needs for the systems exported, and what to know there
 function Get-GamesCardNotes {
     $names = @($jobs | ForEach-Object { $_.System } | Select-Object -Unique)
     $ask = @(if ($Split.Contains('.fds')) { , @('Famicom Disk System', 'FDS') }) + @(foreach ($sys in $Layout) { if ($names -contains $sys.Name) { , @($sys.Source, $sys.Name) } })
@@ -1093,12 +1114,25 @@ function Get-GamesCardNotes {
             $(if (-not $GamesCard.HasBios -and $Device -eq 'BananaOS') { 'This card has no bios folder: it goes on the first card.' } else { 'Not there yet.' })
         }
     }
-    if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.To -like '*.m3u' }).Count) {
+    if ($Device -eq 'Knulli') {   # it makes a folder for every system the handheld can run, with a file in each
+        $folders = [ordered]@{}
+        foreach ($sys in $Layout) { if ($names -contains $sys.Name) { $folders[$sys.Knulli.Replace('\', '/')] = $sys.Source } }
+        foreach ($n in $ByType.Knulli.Keys) { foreach ($t in $ByType.Knulli[$n].Keys) { if ($Split.Contains($t)) { $folders[$ByType.Knulli[$n][$t].Replace('\', '/')] = $SplitNames[$t] } } }
+        if ($Srv) { $known = $Srv.Have; Read-ExportServer $Srv (@('roms/nes', 'roms/gb') + @($folders.Keys)); $have = @($Srv.Have.Keys | ForEach-Object { (@($_ -split '/') | Select-Object -First 2) -join '/' } | Select-Object -Unique); $Srv.Have = $known }
+        else { $have = @(Get-ChildItem -LiteralPath (Join-Path $Destination 'roms') -Force -ErrorAction SilentlyContinue | ForEach-Object { "roms/$($_.Name)" }) }
+        if ($have -notcontains 'roms/nes' -and $have -notcontains 'roms/gb') { '  Knulli has not made its folders there yet. Start the handheld with this card once first, so it does; the games can go on now as well.' }
+        else {
+            [string[]]$none = @($folders.Keys | Where-Object { $have -notcontains $_ } | ForEach-Object { $folders[$_] }); [Array]::Sort($none, [StringComparer]::Ordinal)
+            if ($none.Count) { "  No folder there yet for $($none -join ', '): Knulli makes one for each system a handheld can run, so this one probably can't." }
+        }
+        if (@($jobs | Where-Object { $_.System -eq 'PCECD' -and $_.To -like '*.m3u' }).Count) { '  TurboGrafx-CD games on several discs are listed by disc.' }
+    }
+    elseif (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.To -like '*.m3u' }).Count) {
         if ($Device -eq 'BananaOS') { '  Games on several discs: BananaOS also lists each disc. Start the entry without a disc number to be able to swap discs.' }
         else { '  Games on several discs: AmberELEC also lists each disc. Start the entry without a disc number to be able to swap discs. Saturn games are listed only by disc.' }
     }
-    if ($Device -eq 'AmberELEC' -and @($jobs | Where-Object { $_.Kind -eq 'art' }).Count) {
-        '  Box art: AmberELEC shows it after a restart, or after Update gamelists in its game settings.'
+    if ($Device -in 'AmberELEC', 'Knulli' -and @($jobs | Where-Object { $_.Kind -eq 'art' }).Count) {
+        "  Box art: $Device shows it after a restart, or after Update gamelists in its game settings."
     }
 }
 
@@ -1266,7 +1300,7 @@ $always = New-Object System.Collections.Generic.HashSet[string] ([StringComparer
 $Muos = if ($Device -eq 'MustardOS') { Read-MuosCard } else { $null }
 $GamesCard = if ($CardBiosNeed.ContainsKey($Device)) { Read-GamesCard } else { $null }
 $Split = New-Object System.Collections.Generic.HashSet[string]   # the ROM types that went to a folder of their own
-$GameLists = [ordered]@{}   # AmberELEC: a system's folder -> its games with a picture, for its gamelist.xml
+$GameLists = [ordered]@{}   # AmberELEC, Knulli: a system's folder -> its games with a picture, for its gamelist.xml
 $artSeen = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase)
 if ($Device -eq 'Pocket') {
     $ps1 = @($Layout | Where-Object { $_.Name -eq 'PS1' })
@@ -1404,7 +1438,7 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
                 $game = $jobs[$jobs.Count - 1].To
                 $to = Join-Path $outDir ($(if ($Device -eq 'BananaOS') { 'media\box\' } else { 'images\' }) + [IO.Path]::GetFileNameWithoutExtension($game) + '.png')
                 if ((Test-Path -LiteralPath $pic) -and $artSeen.Add($to)) {
-                    if ($Device -eq 'AmberELEC') {
+                    if ($Device -in 'AmberELEC', 'Knulli') {
                         if (-not $GameLists.Contains($outDir)) { $GameLists[$outDir] = New-Object System.Collections.Generic.List[object] }
                         $GameLists[$outDir].Add(@($game, $to))
                     }
@@ -1543,7 +1577,7 @@ if ($Device -eq 'RetroArch') {
         }
     }
 }
-# AmberELEC finds box art by each folder's gamelist.xml
+# AmberELEC and Knulli find box art by each folder's gamelist.xml
 foreach ($dir in @($GameLists.Keys)) {
     $pics = [ordered]@{}
     foreach ($g in $GameLists[$dir]) { if ((Test-There $g[0]) -and (Test-There $g[1])) { $pics[$g[0].Substring($dir.Length + 1).Replace('\', '/')] = $g[1].Substring($dir.Length + 1).Replace('\', '/') } }

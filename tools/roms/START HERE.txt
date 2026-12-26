@@ -9,7 +9,7 @@ of anything you would hate to lose. Using them is up to you, at your own risk.
 
 Tools for tidying emulator ROM collections (one clean, well-named copy of each
 game) and copying them to a device: OnionOS, MustardOS (muOS), BananaOS, AmberELEC,
-Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera.
+Knulli, Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera.
 You can pick which games go to the device. They never download games: you point them at the
 ROMs you already have.
 
