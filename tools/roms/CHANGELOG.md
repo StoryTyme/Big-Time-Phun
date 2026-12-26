@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.23.0 (2026-12-26)
 
 - **Security: Send my key gives the key as little as possible** (both versions). It is limited to file transfer, with no command line,
   programs or tunnels, and it can only read unless you choose **Pull and push**. If the server can't limit it, it is taken out again.
