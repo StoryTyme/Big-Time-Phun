@@ -7,6 +7,10 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- The list on the **Regions** tab has a scroll bar in the Python version too, so it shows that there are more regions below.
+
 ## 1.19.0 (2026-12-26)
 
 - **Export to Knulli**: a kind of device of its own on the Devices tab, instead of using Batocera's. Box art shows on the

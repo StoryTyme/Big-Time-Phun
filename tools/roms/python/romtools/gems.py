@@ -43,10 +43,16 @@ class GemColumn:
             lb.place(x=p['x'] + 19, width=p['width'] - 19)
         else:
             self.canvas.pack(side='left', fill='y', before=lb)
-        lb.configure(yscrollcommand=lambda *_: self.soon())
+        self.scrolled = None   # (a scroll bar's set, when the list has one)
+        lb.configure(yscrollcommand=self.on_scroll)
         lb.bind('<Configure>', lambda e: self.soon(), add='+')
         self.canvas.bind('<Button-1>', self.pick)
         self.waiting = False
+
+    def on_scroll(self, first, last):
+        if self.scrolled:
+            self.scrolled(first, last)
+        self.soon()
 
     def pick(self, e):
         """A click on a gem picks its line."""

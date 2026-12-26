@@ -731,9 +731,19 @@ class App:
         l = self.label(pg, 'Tick the regions you want, best first (Up/Down to reorder). They move to the top. '
                            'The first one is preferred and is not written in game names.', 8, 26)
         l.configure(wraplength=520)
-        self.lst_reg = self.listbox(pg, 8, 62, 300, 350)
+        self.lst_reg = self.listbox(pg, 8, 62, 285, 350)
         self.reg_checked = {}
         self.reg_ticks = gems.GemColumn(self, self.lst_reg, gems.tick, 13, lambda i: self.toggle_region(i))
+        from tkinter import ttk
+        style = ttk.Style(self.root)
+        if 'clam' in style.theme_names():
+            style.theme_use('clam')
+        style.configure('Regions.Vertical.TScrollbar', background=THEME['Border'], troughcolor=THEME['Back'], bordercolor=THEME['Border'],
+                        lightcolor=THEME['Border'], darkcolor=THEME['Border'], arrowcolor=THEME['Text'])
+        style.map('Regions.Vertical.TScrollbar', background=[('active', THEME['Muted'])])
+        self.reg_bar = ttk.Scrollbar(pg, orient='vertical', command=self.lst_reg.yview, style='Regions.Vertical.TScrollbar')
+        self.reg_bar.place(x=292, y=62, width=16, height=350)
+        self.reg_ticks.scrolled = self.reg_bar.set
         self.fill_regions(self.get('RegionOrder', C.DEFAULT_REGION_ORDER))
         self.lst_reg.bind('<Double-Button-1>', lambda e: self.toggle_region(self.lst_reg.nearest(e.y)))
         self.lst_reg.bind('<space>', lambda e: self.toggle_region(self.lst_reg.index('active')))
