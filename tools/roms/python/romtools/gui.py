@@ -811,6 +811,7 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
         b = self.button(pg, 'Systems and rules...', 256, 236, 150, command=self.on_device_choices)
         Tooltip(b, 'Which systems this device gets, kinds of games it does not, and only the best-rated ones.\nYour collection is not changed.')
+        self.dest_env = {}   # the password of the server exported to, for one run
         self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0)}
         self.dev_says = self.label(pg, '', 122, 268, 420)
         self.dev_says.configure(wraplength=416, height=2, anchor='nw', justify='left')
