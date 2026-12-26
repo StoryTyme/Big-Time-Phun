@@ -367,7 +367,7 @@ your region order decides.
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
 | `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, Channel F, SuperGrafx and MAME 2003-Plus). |
 | `-LeaveOut <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `-RegionOrder`, else those ticked in the window), or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
-| `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. |
+| `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Python also takes numbers per system: `--top PS1=50,SAT=25`, or `--top discs=50` for every disc system. |
 | `-DeviceOnly <systems>` | The systems this device gets, as `-Only` names them; kept with `-SaveDevice`. `all`: every one. |
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
 | `-NoArt` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, Generic). |
@@ -412,14 +412,17 @@ one:
 - **Leave out these kinds of games**: the same kinds as on the Rules tab, for this device only, and
   **Other regions**: games released in none of the regions ticked on the Regions tab. Games
   on your exceptions list and arcade BIOS files always go along.
-- **Only the best-rated games of each system**: a top 50 (or any number) out of the games you have. A
-  system without ratings goes along whole, with a warning.
+- **Only the best-rated games**: a number per system, out of the games you have (Python only for now; the
+  PowerShell version has one number for all of them). Type it next to a system, or fill them in at once with
+  **Only the best 50 of: Disc systems**. Empty: every game. A system without ratings goes along whole, with a
+  warning. So a handheld can take every cartridge game and the best 50 of each disc system, in one export or as an
+  addition to what is on it already.
 
 Your collection is never changed, so one complete [golden set](#a-golden-set-unpack-the-big-packs-once)
 can fill a small card, a phone and a PC, each with its own choice. [Picked
 games](#picking-the-games-for-a-device) count first; the rules choose among those. Games already on the
 device stay there. On the command line: `-DeviceOnly`, `-LeaveOut`, `-Top` (Python: `--device-only`,
-`--leave-out`, `--top`); in a full run `-DeviceOnly`, `-DeviceLeaveOut`, `-DeviceTop`.
+`--leave-out`, `--top`, which also takes `discs=50`, `PS1=50,SAT=25` or `200,discs=50`); in a full run `-DeviceOnly`, `-DeviceLeaveOut`, `-DeviceTop`.
 
 #### What is on a device
 

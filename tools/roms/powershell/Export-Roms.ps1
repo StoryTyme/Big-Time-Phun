@@ -301,6 +301,9 @@ if ($DeviceProfile) {
         throw "No saved device named '$DeviceProfile'. Saved devices: $(if ($names) { $names } else { 'none yet' })"
     }
     $DeviceProfile = $dev.Name
+    if ($dev.TopBy -and @($dev.TopBy.PSObject.Properties).Count) {
+        throw "The device '$DeviceProfile' takes only the best-rated games of some systems. Only the Python version can do that so far, so nothing was copied: export with that one."
+    }
     if (-not $Destination) { $Destination = $dev.Destination }
     if (-not $Device -and $dev.Device) { $Device = @('Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic') | Where-Object { $_ -eq $dev.Device } | Select-Object -First 1 }
     if ($Device -eq 'Generic' -and -not $ProfileName -and $dev.Layout) { $ProfileName = $dev.Layout }

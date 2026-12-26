@@ -56,7 +56,7 @@ Saved devices: --save-device NAME keeps an export's settings under a name (tools
 NAME exports to it again, with its own game picks (_export picks (NAME).csv); --list-devices lists them.
 What a device gets: --only (its systems), --leave-out (kinds of games: board, puzzle, quiz, racing, educational, sports,
 hardware, multipacks, translations, prototypes, unlicensed, homebrew, regions: those you didn't tick) and --top N (the best-rated N of each system; needs
-internet). --save-device keeps them with the device. Your collection never changes, and games already on the card stay.
+internet), or --top PS1=50,SAT=25 for some systems only (--top discs=50: every disc system). --save-device keeps them with the device. Your collection never changes, and games already on the card stay.
 --games-list copies nothing: it lists every game with whether it is on the device, not copied yet or left out, and why, and the games
 that are only on the device. In the window (On this device...) you can tick left-out games there: they become exceptions of that
 device, kept in '_export always (NAME).csv' in each system folder.
@@ -444,8 +444,8 @@ def profile_for(name=None, dest=None):
 # tools/roms/devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
 DEVICES_FILE = C.user_file('devices.json')
-DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Systems', 'LeaveOut', 'Top']
-DEVICE_BLANK = {'NoHacks': False, 'NoArt': False, 'Systems': [], 'LeaveOut': [], 'Top': 0}
+DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Systems', 'LeaveOut', 'Top', 'TopBy']
+DEVICE_BLANK = {'NoHacks': False, 'NoArt': False, 'Systems': [], 'LeaveOut': [], 'Top': 0, 'TopBy': {}}   # TopBy: a system's own number, else Top
 
 
 def read_devices():
@@ -501,7 +501,7 @@ def apply_device(a):
     a.no_art = a.no_art or bool(d.get('NoArt'))
     a.device_systems = [s.upper() for s in d.get('Systems') or []]
     a.leave_out = a.leave_out if a.leave_out is not None else list(d.get('LeaveOut') or [])
-    a.top = a.top if a.top is not None else int(d.get('Top') or 0)
+    a.top = a.top if a.top is not None else str(R.Top(d.get('Top'), d.get('TopBy')))
     return d
 
 
@@ -1095,7 +1095,8 @@ def add_parser(sub):
                    + ', '.join(R.KINDS) + '; all: every category (not regions). regions: games released in none of your regions (--region-order, else those ticked in the window). Your exceptions stay. none: nothing left out, also when the saved device does.')
     p.add_argument('--device-only', action='append', metavar='SYSTEMS', help="The systems this device gets, as --only names them (all: every one); "
                    'kept with --save-device, and used within --only.')
-    p.add_argument('--top', type=int, metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all).')
+    p.add_argument('--top', metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all). For some systems only: PS1=50,SAT=25, or '
+                   'discs=50 (every disc system); the others go whole, or give them a number too: 200,discs=50.')
     p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, Generic).')
     p.add_argument('--profile', '--profile-name', dest='profile', help='Generic: use this saved export profile.')
     p.add_argument('--save-profile', metavar='NAME', help="Generic: don't ask; save what it finds as a profile with this name.")
@@ -1113,10 +1114,11 @@ def run(a):
         if not devices:
             say(f'No saved devices yet ({DEVICES_FILE}). Save one with --save-device NAME.')
         for d in devices:
+            t = R.Top(d.get('Top'), d.get('TopBy'))
             layout = f" ({d['Layout']})" if d.get('Layout') else ''
             say(f"  {d['Name']}: {d['Device']}{layout} at {d['Destination']}" + (', no hacks' if d.get('NoHacks') else '')
                 + (', no cover art' if d.get('NoArt') else '') + (f"; only {', '.join(d['Systems'])}" if d.get('Systems') else '')
-                + (f"; leaves out {', '.join(d['LeaveOut'])}" if d.get('LeaveOut') else '') + (f"; top {d['Top']}" if d.get('Top') else ''))
+                + (f"; leaves out {', '.join(d['LeaveOut'])}" if d.get('LeaveOut') else '') + (f'; {t.words()}' if t else ''))
         return 0
     a.device_systems = []
     if apply_device(a):
@@ -1128,9 +1130,7 @@ def run(a):
         bad = [x for x in a.device_systems if x not in [s['Name'] for s in LAYOUT]]
         if bad:
             raise SystemExit(f"--device-only: unknown system '{bad[0]}'. Use: {', '.join(s['Name'] for s in LAYOUT)}")
-    kinds, top = R.parse(a.leave_out), a.top or 0
-    if top < 0:
-        raise SystemExit('--top: give a number of games, or 0 for all.')
+    kinds, top = R.parse(a.leave_out), R.parse_top(a.top)
     source = C.require_target(a.source, announce=False)
     if a.region or a.region_order:
         C.apply_region_options(a)
@@ -1197,7 +1197,7 @@ def export(a, source, layout, srv, kinds, top):
         layout_name = (prof or {}).get('Name', '') if a.device == 'Generic' else ''
         d = save_device({'Name': a.save_device, 'Device': a.device, 'Layout': layout_name, 'Destination': a.destination if srv else dest,
                          'RetroArchPath': a.retroarch_path or '', 'NoHacks': bool(a.no_hacks), 'NoArt': bool(a.no_art),
-                         'Systems': a.device_systems or ([s['Name'] for s in layout] if C.split_list(a.only) else []), 'LeaveOut': kinds, 'Top': top})
+                         'Systems': a.device_systems or ([s['Name'] for s in layout] if C.split_list(a.only) else []), 'LeaveOut': kinds, 'Top': top.base, 'TopBy': top.by})
         a.device_profile = d['Name']
         say(f"Saved as device '{d['Name']}' ({DEVICES_FILE}): later, --device-profile \"{d['Name']}\" exports the same way, "
             'with its own game picks.')

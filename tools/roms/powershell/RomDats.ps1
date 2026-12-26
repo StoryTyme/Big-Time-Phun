@@ -1381,6 +1381,8 @@ function Save-Device ($Dev) {
         if ($k -in 'Systems', 'LeaveOut') { $d[$k] = [string[]]@($v | Where-Object { $_ }); continue }   # (an empty list out of an if is nothing at all)
         $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($k -eq 'Top') { [int]$v } elseif ($null -eq $v) { '' } else { [string]$v }
     }
+    $old = Get-Device $d.Name   # (a number of games per system: made in the Python version, kept here)
+    if ($old -and $old.TopBy -and @($old.TopBy.PSObject.Properties).Count) { $d.TopBy = $old.TopBy }
     Write-Devices (@(Read-Devices | Where-Object { $_.Name -ne $d.Name }) + [pscustomobject]$d)
     return [pscustomobject]$d
 }

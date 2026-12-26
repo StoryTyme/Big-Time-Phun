@@ -184,7 +184,7 @@ def add_parser(sub):
     p.add_argument('--no-device-art', action='store_true', help='Export: copy no cover art to the device (it is still fetched for the collection).')
     p.add_argument('--device-only', action='append', metavar='SYSTEMS', help='Export: the systems the device gets (all: every one built).')
     p.add_argument('--device-leave-out', action='append', metavar='KINDS', help='Export: kinds of games the device does not get (see export --leave-out).')
-    p.add_argument('--device-top', type=int, metavar='N', help='Export: only the best-rated N games of each system (0: all).')
+    p.add_argument('--device-top', metavar='N', help='Export: only the best-rated N games of each system (0: all), or of some: PS1=50,SAT=25, or discs=50.')
     for step in ('build', 'homebrew', 'art', 'missing'):
         p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games added from your acquired folder), '
                        'not copied to a device. Saves space.' if step == 'art' else f'Skip the {step} step.')
@@ -355,7 +355,7 @@ def run(a):
                 args.append('--no-art')
             for flag, v in (('--device-only', a.device_only), ('--leave-out', a.device_leave_out)):
                 args += [flag, ','.join(C.split_list(v))] if v else []
-            args += ['--top', str(a.device_top)] if a.device_top is not None else []
+            args += ['--top', a.device_top] if a.device_top is not None else []
             if device == 'Generic':
                 args += (['--profile', a.profile] if a.profile else []) + (['--save-profile', a.save_profile] if a.save_profile else []) \
                     + (['--no-prompt'] if a.no_prompt else [])

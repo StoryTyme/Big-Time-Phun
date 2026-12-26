@@ -834,7 +834,8 @@ class App:
         b = self.button(pg, 'On this device...', 412, 236, 130, command=self.on_device_list)
         Tooltip(b, 'What is on it, what is not copied yet, and what was left out and why.\nTick a left-out game to make it an exception of this device. Nothing is copied yet.')
         self.dest_env = {}   # the password of the server exported to, for one run
-        self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0)}
+        self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0),
+                           'TopBy': dict(self.get('DeviceTopBy', {}) or {})}
         self.dev_says = self.label(pg, '', 122, 268, 420)
         self.dev_says.configure(wraplength=416, height=2, anchor='nw', justify='left')
         self.show_device_choices()
@@ -1968,7 +1969,7 @@ class App:
         full = [x for s in SYSTEM_LIST for x in EXPORT_NAMES.get(s, [s])]
         n = len({R.PART_OF.get(x, x) for x in c['Systems'] if x in full})
         what = [f"{n} system{'s' if n != 1 else ''}" if c['Systems'] else 'The systems ticked on the Collection tab',
-                f"the best {c['Top']} games of each" if c['Top'] else 'every game you picked']
+                R.Top(c['Top'], c['TopBy']).words()]
         self.dev_says.configure(text=', '.join(what) + (f"; without {', '.join(DEVICE_KINDS[k][0].lower() for k in c['LeaveOut'])}" if c['LeaveOut'] else '') + '.')
 
     def on_device_choices(self):
@@ -1979,48 +1980,56 @@ class App:
         w.title('Systems and rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
         winfit.soon(w)
         w.transient(self.root)
-        w.geometry(f'600x560+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 10}')
+        w.geometry(f'708x560+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 10}')
         self.label(w, 'What this device gets. Your collection is not changed, and nothing on the device is deleted.', 16, 12, 568)
-        self.label(w, 'Systems', 16, 38, bold=True)
-        ticks = {}
+        self.label(w, 'Systems, and how many of their best-rated games (empty: every game)', 16, 38, 470, bold=True)
+        ticks, best, had = {}, {}, R.Top(c['Top'], c['TopBy'])
         for i, (s, name) in enumerate(SYSTEM_LIST.items()):
             on = not c['Systems'] or any(x in c['Systems'] for x in EXPORT_NAMES.get(s, [s]))
-            ticks[s] = self.check(w, name, 16 + 190 * (i // 11), 60 + 20 * (i % 11), on, 188)
-        self.button(w, 'All', 396, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
-        self.button(w, 'None', 492, 34, 88, 22, command=lambda: [v.set(False) for v in ticks.values()])
-        self.label(w, 'Leave out these kinds of games', 16, 292, 400, bold=True)
+            ticks[s] = self.check(w, name, 16 + 226 * (i // 11), 60 + 22 * (i % 11), on, 172)
+            best[s] = self.entry(w, str(had.of(s) or ''), 190 + 226 * (i // 11), 60 + 22 * (i % 11), 44)
+        self.button(w, 'All', 504, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
+        self.button(w, 'None', 600, 34, 88, 22, command=lambda: [v.set(False) for v in ticks.values()])
+        self.label(w, 'Only the best', 16, 312, 82)
+        num = self.entry(w, str(next((n for n in map(had.of, R.DISCS + list(SYSTEM_LIST)) if n), 50)), 100, 311, 44)
+        self.label(w, 'of:', 150, 312, 20)
+
+        def fill(which):
+            for s, v in best.items():
+                if which(s):
+                    v.set(num.get().strip())
+        self.button(w, 'Disc systems', 176, 310, 100, 24, command=lambda: fill(lambda s: s in R.DISCS))
+        self.button(w, 'Cartridge systems', 284, 310, 130, 24, command=lambda: fill(lambda s: s not in R.DISCS and s != 'ARCADE'))
+        self.button(w, 'Every system', 422, 310, 100, 24, command=lambda: fill(lambda s: True))
+        self.button(w, 'Every game', 588, 310, 100, 24, command=lambda: [v.set('') for v in best.values()])
+        self.label(w, 'Uses the ratings of the Top games tab (internet). Hacks and unrated games stay off systems with a number.', 16, 340, 672)
+        self.label(w, 'Leave out these kinds of games', 16, 368, 400, bold=True)
         kinds = {}
         for i, (k, (name, tip)) in enumerate(DEVICE_KINDS.items()):
-            kinds[k] = self.check(w, name, 16 + 190 * (i // 5), 314 + 20 * (i % 5), k in c['LeaveOut'], 188)
+            kinds[k] = self.check(w, name, 16 + 226 * (i // 5), 390 + 20 * (i % 5), k in c['LeaveOut'], 188)
             if tip:
                 Tooltip(w.winfo_children()[-1], tip)
-        self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, 418, 568)
-        best = self.check(w, 'Only the best-rated games of each system:', 16, 446, bool(c['Top']), 280)
-        num = tk.Spinbox(w, from_=1, to=9999, font=self.font, bg=THEME['Input'], fg=THEME['Text'], insertbackground=THEME['Text'], buttonbackground=THEME['Border'],
-                         relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
-        num.delete(0, 'end')
-        num.insert(0, str(c['Top'] or 50))
-        num.place(x=300, y=446, width=70, height=23)
-        self.label(w, 'Uses the ratings of the Top games tab (internet). Hacks and unrated games stay off then.', 16, 472, 568)
-
+        self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, 494, 568)
         def ok():
             some = [s for s, v in ticks.items() if v.get()]
             if not some:
                 self.message('Tick at least one system.', 'Systems and rules')
                 return
-            try:
-                top = max(1, int(num.get())) if best.get() else 0
-            except ValueError:
-                self.message('Give the number of games as a number.', 'Systems and rules')
+            bad = next((s for s, v in best.items() if v.get().strip() and not v.get().strip().isdigit()), None)
+            if bad:
+                self.message(f'{SYSTEM_LIST[bad]}: give the number of games as a number, or leave it empty for every game.', 'Systems and rules')
                 return
+            nums = {s: int(v.get().strip() or 0) for s, v in best.items()}
+            same = {nums[s] for s in some}
+            top = R.Top(same.pop()) if len(same) == 1 else R.Top(0, nums)
             self.dev_choice = {'Systems': [] if len(some) == len(ticks) else [x for s in some for x in EXPORT_NAMES.get(s, [s])],
-                               'LeaveOut': [k for k in R.KINDS if kinds[k].get()], 'Top': top}
+                               'LeaveOut': [k for k in R.KINDS if kinds[k].get()], 'Top': top.base, 'TopBy': top.by}
             w.destroy()
             self.show_device_choices()
             self.save_device_changes()
             self.save_settings()
-        self.button(w, 'OK', 396, 512, 88, 30, 'primary', command=ok)
-        self.button(w, 'Cancel', 492, 512, 88, 30, command=w.destroy)
+        self.button(w, 'OK', 504, 516, 88, 30, 'primary', command=ok)
+        self.button(w, 'Cancel', 600, 516, 88, 30, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         return w
@@ -2103,7 +2112,8 @@ class App:
         self.export_to.set(d.get('Destination', ''))
         self.no_hacks.set(bool(d.get('NoHacks')))
         self.no_device_art.set(bool(d.get('NoArt')))
-        self.dev_choice = {'Systems': list(d.get('Systems') or []), 'LeaveOut': list(d.get('LeaveOut') or []), 'Top': int(d.get('Top') or 0)}
+        self.dev_choice = {'Systems': list(d.get('Systems') or []), 'LeaveOut': list(d.get('LeaveOut') or []), 'Top': int(d.get('Top') or 0),
+                           'TopBy': dict(d.get('TopBy') or {})}
         self.show_device_choices()
 
     def on_save_device(self):
@@ -2677,7 +2687,7 @@ class App:
         o = {'Sources': list(self.sources), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
-             'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'],
+             'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
@@ -2779,9 +2789,11 @@ class App:
             a.append('--no-hacks')
         if self.no_device_art.get():
             a.append('--no-device-art')
+        from . import export_rules as R
         c = self.dev_choice
-        if c['Systems'] or c['LeaveOut'] or c['Top'] or self.device_profile():
-            a += ['--device-only', ','.join(c['Systems']) or 'all', '--device-leave-out', ','.join(c['LeaveOut']) or 'none', '--device-top', str(c['Top'])]
+        top = R.Top(c['Top'], c['TopBy'])
+        if c['Systems'] or c['LeaveOut'] or top or self.device_profile():
+            a += ['--device-only', ','.join(c['Systems']) or 'all', '--device-leave-out', ','.join(c['LeaveOut']) or 'none', '--device-top', str(top)]
         if self.device_profile():
             # the saved device gets what is on the Devices tab now (picked, then changed), and brings its picks
             if not plan:
