@@ -191,8 +191,9 @@ class Sorter:
                 out.append((name, size, line[6:].strip().lower()))
         return out
 
-    def archive_systems(self, path):
-        """An archive: the systems of its games by entry (checksum, else type); disc archives by their tracks."""
+    def archive_systems(self, path, by_name=True):
+        """An archive: the systems of its games by entry (checksum, else type); disc archives by their tracks (else the
+        archive's name)."""
         found = {}
         entries = [e for e in self.archive_list(path) if not TEXT_EXT.match(ext_of(e[0]).lower()) and e[1] > 0]
         disc = any(DISC_EXT.match(ext_of(e[0]).lower()) for e in entries)
@@ -212,7 +213,7 @@ class Sorter:
                 found[s] = found.get(s, 0) + 1
             elif not disc:
                 found['?'] = found.get('?', 0) + 1
-        if disc and not [k for k in found if k not in ('?', 'archive')]:
+        if by_name and disc and not [k for k in found if k not in ('?', 'archive')]:
             k = C.to_key(re.sub(r'\s*[\(\[].*$', '', os.path.splitext(leaf(path))[0]))
             if len(self.name_idx.get(k, ())) == 1:
                 found[next(iter(self.name_idx[k]))] = 1

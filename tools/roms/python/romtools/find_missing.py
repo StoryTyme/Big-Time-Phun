@@ -8,7 +8,9 @@ far you've come. The Where column says 'In your sets' when the last search of yo
 (--search-all-sources) found a version of the game (mark it and it comes in), else 'Get a copy first'.
 """
 
+import atexit
 import datetime as dt
+import json
 import os
 import re
 
@@ -102,7 +104,7 @@ def system(sys_, a, add_args, today):
             user_values[(r.get('No-Intro name') or '').lower()] = r
     # Games you acquired (in the acquired folder, or marked X): add them to the folder
     marked = len(C.acquired_names(list_path)) if had_list else 0
-    in_folder = C.has_acquired_files(sys_['Folder'], disc=bool(sys_.get('Tool')))
+    in_folder = C.has_acquired_files(sys_['Folder'], loose=True)
     # a search of the full sets also lists what they hold that the folder doesn't (cartridge systems: a disc
     # system's add takes every new disc, so nothing it finds is left over)
     listing = a.search_all_sources and not sys_.get('Tool')
@@ -257,6 +259,7 @@ def add_parser(sub):
     p.add_argument('--no-art', action='store_true', help="Don't fetch cover art for the games added (saves space).")
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
+    p.add_argument('--list-acquired', action='store_true', help='Only show what is in your acquired folder(s), by system; nothing is added.')
     p.add_argument('--search-all-sources', action='store_true',
                    help="Games marked X that aren't in the acquired folder: look for them in your full sets too (slow), and tag the "
                         "missing games your sets hold 'In your sets' (the tags stay until the next search).")
@@ -283,6 +286,20 @@ def run(a):
     only = [x.upper() for x in C.split_list(a.only)]
     if only:
         systems = [s for s in SYSTEMS if s['Name'] in only]
+    if a.list_acquired or (not a.no_add and C.ACQUIRED_ROOTS):
+        lines = C.acquired_lines(only)
+        say(f'In {C.acquired_where()}:')
+        for line in lines:
+            say(f'  {line}')
+        if a.list_acquired:
+            return 0
+        # (the steps started for each system read this, so the files are identified once)
+        found = os.path.join(C.WORK_ROOT, f'acquired-{os.getpid()}.json')
+        C.mkdir(C.WORK_ROOT)
+        with open(found, 'w', encoding='utf-8') as f:
+            json.dump(C.found_acquired(), f)
+        os.environ['ROM_ACQUIRED_FOUND'] = found
+        atexit.register(lambda: os.path.exists(found) and os.remove(found))
     C.update_dats()
     for s in systems:
         system(s, a, add_args, today)

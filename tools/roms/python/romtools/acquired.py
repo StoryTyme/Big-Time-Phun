@@ -1,0 +1,106 @@
+"""Tells which system the games in your acquired folders are for, when they are not in a folder named after one: cartridge
+games by checksum (else file type), discs by what their first sectors say, archives by the checksums in their listing.
+Nothing big is read whole: the step that adds the games checks them fully."""
+
+import os
+import re
+
+from . import common as C
+from . import disc_images as DI
+from .clean_discs import MIN_DISC, descriptor_files
+from .common import say
+
+
+def disc_header(path):
+    """A disc image's (or disc track's) system from its header: C.iso_system's, and DC, PS1 and PS2; else None."""
+    s = C.iso_system(path)
+    if s:
+        return s
+    try:
+        with open(path, 'rb') as f:
+            if b'SEGA SEGAKATANA' in f.read(0x20):
+                return 'DC'
+            for sector, skip in ((2048, 0), (2352, 16), (2352, 24)):
+                def read(lba, size=2048):
+                    f.seek(lba * sector + skip)
+                    return f.read(size)
+                pvd = read(16)
+                if pvd[1:6] != b'CD001':
+                    continue
+                if not pvd[8:40].startswith(b'PLAYSTATION'):
+                    return None
+                # both PlayStations: a PS2 game's SYSTEM.CNF starts it with BOOT2
+                lba, size = int.from_bytes(pvd[158:162], 'little'), int.from_bytes(pvd[166:170], 'little')
+                for n in range(min(size, 64 * 2048) // 2048):
+                    d = read(lba + n)
+                    at = d.find(b'SYSTEM.CNF')
+                    if at >= 33:
+                        return 'PS2' if b'BOOT2' in read(int.from_bytes(d[at - 31:at - 27], 'little')) else 'PS1'
+                return 'PS1'
+    except OSError:
+        pass
+    return None
+
+
+def identify(files):
+    """{'Own': {system folder: files}, 'Unknown': files} for the given files."""
+    own, unknown = {}, []
+    if not files:
+        return {'Own': own, 'Unknown': unknown}
+    from .sort_sources import SYS, Sorter
+    s = Sorter(None, '', None)
+    s.load()
+    used = set()   # the tracks and companions of a disc image: part of it
+
+    def put(system, path):
+        if system:
+            own.setdefault(SYS[system]['Folder'], []).append(path)
+        else:
+            unknown.append(path)
+
+    def first(paths):
+        return next((x for x in map(disc_header, paths) if x), None)
+
+    for f in files:
+        try:
+            if re.search(r'\.(cue|gdi)$', f, re.I):
+                tracks = descriptor_files(f)
+                if any(not os.path.exists(t) for t in tracks):
+                    continue   # (its tracks are not there: a .ccd beside it may be the one to use)
+                used |= {os.path.normcase(x) for x in [f] + tracks}
+                put('DC' if f.lower().endswith('.gdi') else first(tracks[:4]), f)
+        except OSError:
+            put(None, f)
+    for f in files:
+        if DI.IMAGE_EXT.search(f) and os.path.normcase(f) not in used:
+            parts = DI.companions(f)
+            if any(os.path.normcase(x) in used for x in parts):
+                used.add(os.path.normcase(f))   # the same disc, already read through its .cue
+                continue
+            used |= {os.path.normcase(x) for x in [f] + parts}
+            put(first(parts or [f]), f)
+    for n, f in enumerate(files, 1):
+        if n % 200 == 0:
+            say(f'  Looked at {n} files...')
+        if os.path.normcase(f) in used:
+            continue
+        ext = os.path.splitext(f)[1].lower()
+        try:
+            if ext in ('.zip', '.7z', '.rar'):
+                m = re.search(r'\.part0*(\d+)\.rar$', f, re.I)
+                if m and int(m.group(1)) != 1:
+                    continue
+                found = s.archive_systems(f, by_name=False)
+                put(next(iter(found)) if len(found) == 1 and '?' not in found and 'archive' not in found else None, f)
+            elif ext == '.cdi':
+                put('DC', f)
+            elif ext == '.cso':
+                put('PSP', f)
+            elif ext in ('.chd', '.cue', '.gdi', '.ccd', '.mds', '.nrg'):
+                put(None, f)
+            else:
+                system = disc_header(f) if ext in ('.iso', '.bin', '.img') and os.path.getsize(f) > MIN_DISC else None
+                put(system or (None if ext in ('.iso', '.img') else s.file_system(f)[0]), f)
+        except Exception:   # (unreadable, or not really an archive)
+            put(None, f)
+    return {'Own': own, 'Unknown': unknown}

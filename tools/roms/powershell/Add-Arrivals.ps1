@@ -64,6 +64,7 @@ $ErrorActionPreference = 'Stop'
 $Box = [IO.Path]::GetFullPath($Box).TrimEnd('\')
 if ($Target) { $env:ROM_TARGET = [IO.Path]::GetFullPath($Target) }
 $env:ROM_ACQUIRED = $Box   # what the add reads, this run only
+$env:ROM_ACQUIRED_EXACT = '1'   # (laid out like a collection: nothing else in it is searched)
 . "$PSScriptRoot\RomDats.ps1"
 $null = Assert-Target
 Set-KeepOptions $PSBoundParameters

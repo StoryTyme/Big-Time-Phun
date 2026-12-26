@@ -410,6 +410,7 @@ class Run:
         units = get_units(roots)
         say(f'  {len(units)} games found in {len(roots)} source(s)')
         cands, report = [], []
+        loose = {os.path.normcase(f) for f in C.loose_acquired(system['Folder'])} if a.quick_add or C.adding_acquired() else set()
         for i, u in enumerate(units, 1):
             if i % 25 == 0:
                 say(f'  Identifying {i} of {len(units)}...')
@@ -433,6 +434,11 @@ class Run:
                 e, how = self.find_entry(db, u)
             except Exception as ex:
                 warn(f"  {u['Path']}: {ex}")
+                continue
+            if not e and os.path.normcase(u['Path']) in loose:
+                say(f"  {leaf(u['Path'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
+                report.append({'Join': '', 'Action': 'dropped', 'Reason': "not in Redump, and not in the system's folder", 'Source': u['Path'],
+                               'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
                 continue
             facts = name_facts(u)
             cands.append({'Unit': u, 'Entry': e, 'How': how, 'Facts': facts, 'Disc': e['Disc'] if e else facts['Disc']})
@@ -871,7 +877,10 @@ def run(a):
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')
         for s in systems:
-            s['Sources'] = C.acquired_folders(s['Folder']) + a.source
+            s['Sources'] = C.acquired_folders(s['Folder']) + C.loose_acquired(s['Folder']) + a.source
+    elif C.adding_acquired():
+        for s in systems:
+            s['Sources'] += C.loose_acquired(s['Folder'])
     if r.mode == 'copy':
         for s in systems:
             if os.path.exists(s['Out']):

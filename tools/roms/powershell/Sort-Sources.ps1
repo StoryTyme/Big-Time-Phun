@@ -102,7 +102,7 @@ param(
     [Parameter(Mandatory)][string[]]$Path,
     [string]$Workspace,
     [string[]]$Only = @(),
-    [switch]$Plan, [switch]$Forget, [switch]$Reconnect,
+    [switch]$Plan, [switch]$Forget, [switch]$Reconnect, [string]$Identify,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -329,7 +329,7 @@ function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
 # What is in an archive, from 7-Zip's listing: name, size, crc
 function Get-ArchiveList ([string]$File) {
     $list = New-Object System.Collections.Generic.List[object]; $name = $null; $size = 0
-    foreach ($l in (& $SevenZip l -slt -ba $File)) {
+    foreach ($l in (& $SevenZip l -slt -ba -bse0 $File)) {
         if ($l -match '^Path = (.+)$') { $name = $Matches[1]; $size = 0 }
         elseif ($l -match '^Size = (\d+)$') { $size = [long]$Matches[1] }
         elseif ($l -match '^CRC = (\w+)$' -and $name) { $list.Add([pscustomobject]@{ Name = $name; Size = $size; Crc = $Matches[1].ToLower() }) }
@@ -338,7 +338,7 @@ function Get-ArchiveList ([string]$File) {
 }
 
 # An archive: the systems of its games by entry (checksum, else type); disc archives by their tracks
-function Get-ArchiveSystems ([string]$File) {
+function Get-ArchiveSystems ([string]$File, [switch]$NoName) {
     $found = @{}
     $entries = @(Get-ArchiveList $File | Where-Object { [IO.Path]::GetExtension($_.Name).ToLower() -notmatch $TextExt -and $_.Size -gt 0 })
     $disc = @($entries | Where-Object { [IO.Path]::GetExtension($_.Name).ToLower() -match $DiscExt }).Count -gt 0
@@ -351,7 +351,7 @@ function Get-ArchiveSystems ([string]$File) {
         if (-not $s -and $disc -and $ext -eq '.cso') { $s = 'PSP' }
         if ($s) { $found[$s] = 1 + [int]$found[$s] } elseif (-not $disc) { $found['?'] = 1 + [int]$found['?'] }
     }
-    if ($disc -and -not @($found.Keys | Where-Object { $_ -notin '?', 'archive' }).Count) {
+    if (-not $NoName -and $disc -and -not @($found.Keys | Where-Object { $_ -notin '?', 'archive' }).Count) {
         $k = ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($File) -replace '\s*[\(\[].*$', '')
         if ($nameIdx.ContainsKey($k) -and $nameIdx[$k].Count -eq 1) { $found[@($nameIdx[$k])[0]] = 1 }
     }
@@ -364,6 +364,88 @@ function Get-CueTracks ([string]$File) {
         if ($File -match '\.cue$') { if ($l -match '^\s*FILE\s+"([^"]+)"' -or $l -match '^\s*FILE\s+(\S+)') { Join-Path $dir $Matches[1] } }
         elseif ($l -match '^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))') { Join-Path $dir $(if ($Matches[1]) { $Matches[1] } else { $Matches[2] }) }
     })
+}
+
+# ------------------------------------------------------------------ -Identify
+# (for the other scripts: which system each file listed in this text file is for, written over it as JSON. Nothing big
+# is read whole: discs are told by what their first sectors say, and the step that adds the games checks them fully)
+# A disc image's (or disc track's) system from its header: Get-IsoSystem's, and DC, PS1 and PS2; else $null
+function Get-DiscHeader ([string]$File) {
+    $s = Get-IsoSystem $File
+    if ($s) { return $s }
+    try { $fs = [IO.File]::OpenRead($File) } catch { return $null }
+    try {
+        $latin = [Text.Encoding]::GetEncoding(28591)
+        $b = New-Object byte[] 0x20; $n = $fs.Read($b, 0, 0x20)
+        if ($latin.GetString($b, 0, $n).Contains('SEGA SEGAKATANA')) { return 'DC' }
+        foreach ($way in @(2048, 0), @(2352, 16), @(2352, 24)) {
+            $read = { param([long]$Lba) $null = $fs.Seek($Lba * $way[0] + $way[1], 'Begin'); $part = New-Object byte[] 2048; $null = $fs.Read($part, 0, 2048); , $part }
+            $pvd = & $read 16
+            if ($latin.GetString($pvd, 1, 5) -cne 'CD001') { continue }
+            if (-not $latin.GetString($pvd, 8, 32).StartsWith('PLAYSTATION', [StringComparison]::Ordinal)) { return $null }
+            # both PlayStations: a PS2 game's SYSTEM.CNF starts it with BOOT2
+            $lba = [BitConverter]::ToUInt32($pvd, 158); $size = [Math]::Min([BitConverter]::ToUInt32($pvd, 166), 64 * 2048)
+            for ($i = 0; $i -lt [Math]::Floor($size / 2048); $i++) {
+                $d = & $read ($lba + $i)
+                $at = $latin.GetString($d).IndexOf('SYSTEM.CNF', [StringComparison]::Ordinal)
+                if ($at -ge 33) { $cnf = & $read ([BitConverter]::ToUInt32($d, $at - 31)); return $(if ($latin.GetString($cnf).Contains('BOOT2')) { 'PS2' } else { 'PS1' }) }
+            }
+            return 'PS1'
+        }
+    } catch { } finally { $fs.Dispose() }
+    return $null
+}
+
+if ($Identify) {
+    $files = @([IO.File]::ReadAllLines($Identify) | Where-Object { $_ })
+    $own = @{}; $unknownFiles = New-Object System.Collections.Generic.List[string]
+    $used = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)   # a disc image's tracks and companions
+    $put = { param($System, $File)
+        if ($System) { $k = $Sys[$System].Folder; if (-not $own.ContainsKey($k)) { $own[$k] = New-Object System.Collections.Generic.List[string] }; $own[$k].Add($File) }
+        else { $unknownFiles.Add($File) }
+    }
+    $first = { param($Files) foreach ($part in $Files) { $h = Get-DiscHeader $part; if ($h) { return $h } } }
+    foreach ($f in $files) {
+        if ($f -notmatch '\.(cue|gdi)$') { continue }
+        try {
+            $tracks = @(Get-CueTracks $f)
+            if (@($tracks | Where-Object { -not (Test-Path -LiteralPath $_) }).Count) { continue }   # (a .ccd beside it may be the one to use)
+            foreach ($part in @($f) + $tracks) { [void]$used.Add($part) }
+            & $put $(if ($f -match '\.gdi$') { 'DC' } else { & $first @($tracks | Select-Object -First 4) }) $f
+        } catch { [void]$used.Add($f); & $put $null $f }
+    }
+    $companions = @{ '.mds' = @('.mdf'); '.ccd' = @('.img', '.sub') }
+    foreach ($f in $files) {
+        if ($f -notmatch '\.(nrg|mds|ccd)$' -or $used.Contains($f)) { continue }
+        $parts = @($companions[[IO.Path]::GetExtension($f).ToLower()] | Where-Object { $_ } | ForEach-Object { [IO.Path]::ChangeExtension($f, $_) } | Where-Object { Test-Path -LiteralPath $_ })
+        [void]$used.Add($f)
+        if (@($parts | Where-Object { $used.Contains($_) }).Count) { continue }   # the same disc, already read through its .cue
+        foreach ($part in $parts) { [void]$used.Add($part) }
+        & $put (& $first $(if ($parts.Count) { $parts } else { $f })) $f
+    }
+    $n = 0
+    foreach ($f in $files) {
+        $n++; if ($n % 200 -eq 0) { Write-Host "  Looked at $n files..." }
+        if ($used.Contains($f)) { continue }
+        $ext = [IO.Path]::GetExtension($f).ToLower()
+        try {
+            if ($ext -in '.zip', '.7z', '.rar') {
+                if ($f -match '\.part0*(\d+)\.rar$' -and [int]$Matches[1] -ne 1) { continue }
+                $found = Get-ArchiveSystems $f -NoName
+                & $put $(if ($found.Count -eq 1 -and -not $found.ContainsKey('?') -and -not $found.ContainsKey('archive')) { @($found.Keys)[0] }) $f
+            } elseif ($ext -eq '.cdi') { & $put 'DC' $f }
+            elseif ($ext -eq '.cso') { & $put 'PSP' $f }
+            elseif ($ext -in '.chd', '.cue', '.gdi', '.ccd', '.mds', '.nrg') { & $put $null $f }
+            else {
+                $s = if ($ext -in '.iso', '.bin', '.img' -and (Get-Item -LiteralPath $f).Length -gt 2MB) { Get-DiscHeader $f }
+                if (-not $s -and $ext -notin '.iso', '.img') { $s = @(Get-FileSystem $f)[0] }
+                & $put $s $f
+            }
+        } catch { & $put $null $f }   # (unreadable, or not really an archive)
+    }
+    $o = @{}; foreach ($k in $own.Keys) { $o[$k] = $own[$k].ToArray() }
+    [IO.File]::WriteAllText($Identify, (@{ Own = $o; Unknown = $unknownFiles.ToArray() } | ConvertTo-Json -Depth 4 -Compress))
+    return
 }
 
 # ------------------------------------------------------------------ sorting

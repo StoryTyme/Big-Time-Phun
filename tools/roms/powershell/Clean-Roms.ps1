@@ -355,6 +355,8 @@ if ($AddRoots.Count) {
 if ($QuickAdd) {
     if ($Mode -ne 'Add') { throw '-QuickAdd needs -Mode Add' }
     foreach ($s in $Systems) { $s.Sources = @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) + @($(if ($AcquiredRoot) { "$AcquiredRoot\*" })) + @($AddRoots) }
+} elseif ((Test-AddingAcquired) -and $AcquiredRoot) {
+    foreach ($s in $Systems) { $s.Sources = @($s.Sources) + "$AcquiredRoot\*" }
 }
 
 if (-not ('RomTool' -as [type]) -or -not ('Rom3ds' -as [type])) {
@@ -985,7 +987,7 @@ function Invoke-System ($System) {
     if ($Mode -eq 'Add') {
         $wanted = @(Get-AcquiredNames (Join-Path $System.Out '_missing games.csv'))
         $acqFolder = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf)) -join ', '
-        $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -Disc:(-not $QuickAdd)   # loose files are read only with -QuickAdd
+        $hasAcquired = Test-AcquiredFiles (Split-Path $System.Out -Leaf) -OwnOnly:(-not $QuickAdd -and -not (Test-AddingAcquired))   # (a build never reads loose files)
         if (-not $wanted.Count -and -not $AddRoots.Count -and -not $hasAcquired -and -not $DeleteLeftOut -and -not ($ListFound -and -not $QuickAdd)) { Write-Host "  Nothing marked as acquired, nothing in $acqFolder"; return }
         if ($QuickAdd) { Write-Host "  Looking only in $(Get-AcquiredWhere) (not the full sets)" }
         if ($wanted.Count) { Write-Host "  $($wanted.Count) marked as acquired; searching the sources" }
@@ -998,7 +1000,7 @@ function Invoke-System ($System) {
     $ownAcquired = @(Get-AcquiredFolder (Split-Path $System.Out -Leaf) | ForEach-Object { $_.TrimEnd('\') })
     $files = @(foreach ($src in $System.Sources) {
         $loose = $src.EndsWith('\*')
-        if ($loose) { $list = @(Get-LooseAcquired) }
+        if ($loose) { $list = @(Get-LooseAcquired (Split-Path $System.Out -Leaf) | ForEach-Object { Get-Item -LiteralPath $_ }) }
         elseif (Test-Path -LiteralPath $src) { $list = @(Get-ChildItem -LiteralPath (Get-SourceFolder $src) -Recurse -File) }
         else { continue }
         $isAcq = -not $loose -and $Mode -eq 'Add' -and ($ownAcquired -contains $src.TrimEnd('\'))
@@ -1306,7 +1308,9 @@ function Invoke-System ($System) {
         $new = @($kept | Where-Object { (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
         foreach ($s in $lo.Swaps.Values) { if (-not (Test-Path -LiteralPath $s.Output) -and -not ($new -contains $s)) { $new += $s } }
         foreach ($r in $new) { Copy-Kept $r; Write-Host "  Added $($r.Output)" -ForegroundColor Green }
-        $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) }).Count
+        $unknown = @($report | Where-Object { $fromLoose.Contains($_.Source) -and -not $_.NoIntro -and -not ($new -contains $_) })
+        foreach ($r in $unknown) { Write-Host "  $(Split-Path $r.Source -Leaf): not in the game database; to add it anyway, put it in a folder named $(Split-Path $System.Out -Leaf)" -ForegroundColor Gray }
+        $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) -and -not ($unknown -contains $_) }).Count
         if ($already) { Write-Host "  $already file(s) in $(Get-AcquiredWhere) are games you already have (or not this system's); left there" -ForegroundColor Gray }
         foreach ($r in @($report | Where-Object { (& $isAdded $_) -and -not ($new -contains $_) })) {
             $file = Split-Path $r.Source -Leaf

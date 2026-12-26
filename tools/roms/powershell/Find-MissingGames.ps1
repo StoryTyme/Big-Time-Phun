@@ -19,8 +19,9 @@
     have, are left off. Those go to "_missing games (skipped).csv" with the reason.
 
     Adding games you acquire: put them in your acquired folder (see
-    -AcquiredPath; default Acquired ROMs in your game sets folder), in a folder named after the system
-    ("Game Boy", "PlayStation 2"...) or, for cartridge games, loose at the top.
+    -AcquiredPath; default Acquired ROMs in your game sets folder), in any subfolders and under any names:
+    each game's system is worked out from the file. A folder named after a system
+    ("Game Boy", "PSX"...) also gets its games the databases don't know added.
     The next run looks only there (not in your full sets, so it takes seconds),
     identifies each game by checksum, copies the ones you have no version of
     into the curated folder with the usual rules and names (Clean-Roms.ps1 or
@@ -113,6 +114,9 @@
     .gitignore). Giving a path moves it there and is remembered (user
     environment variable ROM_KEEP_TITLES). Default: tools\roms\keep-titles.txt.
 
+.PARAMETER ListAcquired
+    Only shows what is in your acquired folder(s), by system. Nothing is added.
+
 .PARAMETER NoAdd
     Only rebuild the lists; do not look for games marked as acquired (so no
     rescan of the source sets).
@@ -175,7 +179,7 @@ param(
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll,
-    [switch]$NoAdd, [switch]$NoZip, [switch]$NoArt,
+    [switch]$NoAdd, [switch]$ListAcquired, [switch]$NoZip, [switch]$NoArt,
     [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
@@ -211,7 +215,20 @@ function Get-Preference ([string]$Name) {
 
 function Get-RegionCount ($Game) { return @($Game.Regions).Count }
 
+$foundFile = ''
+if ($ListAcquired -or (-not $NoAdd -and $AcquiredRoots.Count)) {
+    $lines = @(Get-AcquiredLines $Only)
+    Write-Host "In $(Get-AcquiredWhere):" -ForegroundColor Cyan
+    foreach ($l in $lines) { Write-Host "  $l" }
+    if ($ListAcquired) { return }
+    # (the steps started for each system read this, so the files are identified once)
+    $null = New-Item -ItemType Directory -Force -Path $WorkRoot
+    $foundFile = Join-Path $WorkRoot "acquired-$PID.json"
+    [IO.File]::WriteAllText($foundFile, (Get-AcquiredFound | ConvertTo-Json -Depth 4 -Compress))
+    $env:ROM_ACQUIRED_FOUND = $foundFile
+}
 Update-Dats
+try {
 foreach ($sys in $Systems) {
     Write-Host "`n=== $($sys.Name)" -ForegroundColor Cyan
     $report = Join-Path $sys.Folder '_cleanup report.csv'
@@ -231,7 +248,7 @@ foreach ($sys in $Systems) {
     }
     # Games you acquired (in the acquired folder, or marked X): add them to the folder
     $marked = if ($hadList) { @(Get-AcquiredNames $listPath).Count } else { 0 }
-    $inFolder = Test-AcquiredFiles (Split-Path $sys.Folder -Leaf) -Disc:([bool]$sys.Tool)
+    $inFolder = Test-AcquiredFiles (Split-Path $sys.Folder -Leaf)
     # a search of the full sets also lists what they hold that the folder doesn't (cartridge systems: a disc
     # system's add takes every new disc, so nothing it finds is left over)
     $listing = $SearchAllSources -and -not $sys.Tool
@@ -354,4 +371,7 @@ foreach ($sys in $Systems) {
         $oldest = @($stillMarked | ForEach-Object { "$($_.$MarkedColumn)" } | Where-Object { $_ } | Sort-Object)[0]
         if ($oldest) { Write-Host "  Still to find: $($stillMarked.Count) marked X, the oldest since $oldest" -ForegroundColor Yellow }
     }
+}
+} finally {
+    if ($foundFile) { Remove-Item Env:ROM_ACQUIRED_FOUND -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $foundFile -Force -ErrorAction SilentlyContinue }
 }

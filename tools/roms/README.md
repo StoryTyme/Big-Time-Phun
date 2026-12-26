@@ -1054,10 +1054,23 @@ switches as Clean-Roms.
 1. Put the game in your **acquired folder** (default `Acquired ROMs` in your game
    sets folder, if you have one; choose another with `-AcquiredPath` or on the
    window's **Add games** tab, and it is remembered). The tools only read it, so
-   make the folder yourself. Put each game in a folder named after the system, e.g.
-   `<acquired folder>\SNES` or `<acquired folder>\PlayStation 2`. Cartridge games
-   can also go loose at the top. Loose files are used only when their checksum
-   says which system they belong to.
+   make the folder yourself. Games can be anywhere in it, in any subfolders and
+   under any names: the tools work out each game's system from the file itself.
+
+   - **Cartridge games** are told by checksum, **discs** by what their first
+     sectors say, so sorting them takes seconds, however big they are.
+   - Games found this way are added only when the game databases know them. The
+     log names the ones they don't.
+   - **A folder named after a system** (`SNES`, `Super Nintendo`, `PSX`, `Sega
+     Genesis`..., at any depth) holds that system's games. Those are also added
+     when no database knows them (translations, homebrew, prototypes), by your
+     rules. Use one for `.chd` files too, and for a disc of an unusual kind.
+   - Choosing a system's own folder works as well.
+   - Of a whole drive only the top is searched: choose a folder on it.
+
+   `find-missing --list-acquired` / `Find-MissingGames.ps1 -ListAcquired` shows what
+   is there, by system, and adds nothing. **Add acquired games now** in the window
+   shows the same and asks before it adds anything.
 
    **Several acquired folders** (another drive, a download folder) work too:
    `-AcquiredPath "E:\Acquired ROMs","F:\Got these"`, or one string separated

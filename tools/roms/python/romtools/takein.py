@@ -356,6 +356,7 @@ def run(a):
     if not os.path.isdir(box):
         raise SystemExit(f'No folder at {box}')
     os.environ['ROM_ACQUIRED'] = box   # what the add reads, this run only
+    os.environ['ROM_ACQUIRED_EXACT'] = '1'   # (laid out like a collection: nothing else in it is searched)
     rules = rule_switches(a, order)
     plain = [x for x in rules if not x.startswith('--drop-')]
 

@@ -970,7 +970,7 @@ class Run:
         acq_folder = ', '.join(acq_folders) or C.acquired_where()
         if self.mode == 'add':
             wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
-            has_acq = C.has_acquired_files(system['Folder'], disc=not a.quick_add)   # loose files are read only with --quick-add
+            has_acq = C.has_acquired_files(system['Folder'], loose=a.quick_add or C.adding_acquired())   # (a build never reads loose files)
             if not wanted and not self.add_roots and not has_acq and not a.delete_left_out and not (a.list_found and not a.quick_add):
                 say(f'  Nothing marked as acquired, nothing in {acq_folder}')
                 return
@@ -987,7 +987,7 @@ class Run:
         for src in system['Sources']:
             loose = src == self.loose_marker
             if loose:
-                lst = C.loose_acquired()
+                lst = C.loose_acquired(system['Folder'])
             elif os.path.exists(src):
                 lst = self.walk(self.source_folder(src)) if (os.path.isdir(src) or re.search(r'\.(7z|rar|zip)$', src, I)) else [src]
             else:
@@ -1400,8 +1400,11 @@ class Run:
             return r
         for r in C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')):
             say(f"  Added {r['Output']}")
+        unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new)]
+        for r in unknown:
+            say(f"  {leaf(r['Source'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
         already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
-                      and not any(r is x for x in new))
+                      and not any(r is x for x in new)) - len(unknown)
         if already:
             say(f'  {already} file(s) in {C.acquired_where()} are games you already have (or not this system\'s); left there')
         for r in report:
@@ -1582,6 +1585,9 @@ def run(a):
             raise SystemExit('--quick-add needs --mode add')
         for s in systems:
             s['Sources'] = C.acquired_folders(s['Folder']) + [r.loose_marker] + r.add_roots
+    elif C.adding_acquired():
+        for s in systems:
+            s['Sources'].append(r.loose_marker)
     if r.mode == 'copy':
         for s in systems:
             if os.path.exists(s['Out']):

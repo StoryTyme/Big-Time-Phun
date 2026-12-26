@@ -16,6 +16,9 @@ changes that need you to redo something (renamed options, files in a new format)
   expects (`--destination server:NAME` / `-Destination server:NAME`). Add it on the Servers tab first.
 - **Direct messages**: on the message board, pick a device beside **To:** and only that device sees the message.
   The server needs this version too.
+- **Acquired games anywhere**: the acquired folder is searched in all its subfolders, whatever they are called. Each
+  game's system is worked out from the file (discs included), and **Add acquired games now** shows what it found, by
+  system, and asks before adding. `--list-acquired` / `-ListAcquired` only shows it.
 - Fixed: Generic export profiles made by the PowerShell version were saved in the tools folder, and moved to your
   own files only on the next start.
 

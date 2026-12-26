@@ -1051,8 +1051,8 @@ function Get-ExtraSources ([string]$System) {
     }
     return $out
 }
-# Where you put games you acquire from the missing lists: in a folder named after the system
-# ("Game Boy", "PlayStation 2"...), or loose at the top for cartridge games. One folder or several
+# Where you put games you acquire from the missing lists, in any subfolders and under any names (a folder
+# named after a system holds that system's games; elsewhere each game is identified). One folder or several
 # (separated by ;). -AcquiredPath sets them and is remembered (user environment variable
 # ROM_ACQUIRED). Default: Acquired ROMs in the game sets folder; none without one. Only read, never made;
 # imported links are filed in the first one.
@@ -1082,20 +1082,178 @@ function Set-AcquiredOption ($Bound) {
 }
 # All the acquired folders, for messages
 function Get-AcquiredWhere { if ($script:AcquiredRoots.Count) { $script:AcquiredRoots -join ', ' } else { 'your acquired games folder (none chosen yet: -AcquiredPath, or the window)' } }
-# One system's folder in every acquired folder
-function Get-AcquiredFolder ([string]$FolderName) { foreach ($r in $script:AcquiredRoots) { Join-Path $r $FolderName } }
-# Loose files at the top of the acquired folders: cartridge games (64 MB at most, the biggest cartridge)
-function Get-LooseAcquired {
-    @(foreach ($r in $script:AcquiredRoots) {
-        if (Test-Path -LiteralPath $r) { Get-ChildItem -LiteralPath $r -File | Where-Object { $_.Length -le 64MB -and $_.Extension -notmatch '^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$' } }
-    })
+$AcquiredNames = @(   # system, its folder, and the other names its folder may have (small letters and digits only)
+    @('NES', 'NES', 'nes famicom fc nintendoentertainmentsystem nesfamicom famicomnes fds famicomdisksystem'),
+    @('SNES', 'SNES', 'snes superfamicom sfc supernintendo supernes supernintendoentertainmentsystem snessuperfamicom'),
+    @('GB', 'Game Boy', 'gb gameboy'),
+    @('GBC', 'Game Boy Color', 'gbc gameboycolor gameboycolour'),
+    @('GBA', 'Game Boy Advance', 'gba gameboyadvance'),
+    @('MD', 'Mega Drive', 'md megadrive genesis megadrivegenesis genesismegadrive 32x sega32x'),
+    @('N64', 'Nintendo 64', 'n64 nintendo64'),
+    @('PCE', 'TurboGrafx-16', 'pce tg16 turbografx turbografx16 pcengine pcengineturbografx16 turbografx16pcengine supergrafx pcenginesupergrafx sgx'),
+    @('WSC', 'WonderSwan Color', 'ws wsc wonderswan wonderswancolor wonderswancolour'),
+    @('NDS', 'Nintendo DS', 'nds ds nintendods'),
+    @('3DS', 'Nintendo 3DS', '3ds nintendo3ds new3ds newnintendo3ds'),
+    @('LYNX', 'Atari Lynx', 'lynx atarilynx'),
+    @('A2600', 'Atari 2600', 'a2600 atari2600 2600'),
+    @('GG', 'Game Gear', 'gg gamegear'),
+    @('SMS', 'Master System', 'sms mastersystem mastersystemmarkiii markiii'),
+    @('SG1000', 'SG-1000', 'sg1000 sg1000sc3000'),
+    @('A7800', 'Atari 7800', 'a7800 atari7800 7800'),
+    @('COLECO', 'ColecoVision', 'coleco colecovision'),
+    @('INTV', 'Intellivision', 'intv intellivision'),
+    @('CHANF', 'Channel F', 'chanf channelf'),
+    @('POKEMINI', 'Pokemon Mini', 'pokemini pokemonmini pokmonmini'),
+    @('C64', 'Commodore 64', 'c64 commodore64'),
+    @('VB', 'Virtual Boy', 'vb virtualboy'),
+    @('NGP', 'Neo Geo Pocket', 'ngp ngpc neogeopocket neogeopocketcolor neogeopocketcolour'),
+    @('PS1', 'PlayStation', 'ps1 psx psone playstation playstation1'),
+    @('PS2', 'PlayStation 2', 'ps2 playstation2'),
+    @('PSP', 'PlayStation Portable', 'psp playstationportable'),
+    @('SAT', 'Saturn', 'sat saturn segasaturn'),
+    @('DC', 'Dreamcast', 'dc dreamcast'),
+    @('PCECD', 'TurboGrafx-CD', 'pcecd tgcd tg16cd turbografxcd turbografx16cd pcenginecd pcenginecdturbografxcd pcenginecdandturbografxcd'),
+    @('ARCADE', 'Arcade', 'arcade')
+)
+$NotGameFiles = '^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$'
+$GameFiles = '^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$'
+# The system folder a folder's name stands for ('PSX', 'Sega - Mega Drive - Genesis (Parent-Clone)', 'SNES ROMs'), or ''
+function Get-AcquiredSystem ([string]$Name) {
+    if (-not $script:acquiredByName) {
+        $script:acquiredByName = @{}
+        foreach ($s in $AcquiredNames) { foreach ($n in $s[2] -split ' ') { if (-not $script:acquiredByName.ContainsKey($n)) { $script:acquiredByName[$n] = $s[1] } } }
+    }
+    $n = ($Name -replace '\s*[(\[][^)\]]*[)\]]', '').Trim() -replace '[\s_-]+(roms?|games?|isos?|romset|set|collection)$', ''
+    foreach ($x in $n, ($n -replace '^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild)[\s_-]+', '')) {
+        $k = $x.Replace('&', 'and').ToLowerInvariant() -replace '[^a-z0-9]', ''
+        if ($k -and $script:acquiredByName.ContainsKey($k)) { return $script:acquiredByName[$k] }
+    }
+    return ''
 }
-# True when a system's acquired folders (or, for cartridge systems, the top of them) hold any file
-function Test-AcquiredFiles ([string]$FolderName, [switch]$Disc) {
+# True when a path is inside a folder (or is it)
+function Test-InFolder ([string]$Path, [string]$Root) {
+    $r = $Root.TrimEnd('\')
+    return $Path.TrimEnd('\') -ieq $r -or $Path.StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+# What is in the acquired folders, looked through once a run: Folders (a system's folders, at any depth; inside one,
+# everything is that system's), Files (possible games outside them), and Other (how many files of other kinds).
+# An acquired folder named after a system is that system's. Of a whole drive only the top is read.
+function Get-AcquiredScan {
+    $key = $script:AcquiredRoots -join ';'
+    if ($script:acquiredScan -and $script:acquiredScan.Key -eq $key) { return $script:acquiredScan }
+    $folders = @{}; $files = New-Object System.Collections.Generic.List[string]; $other = 0
+    if ($env:ROM_ACQUIRED_EXACT) {   # Add-Arrivals.ps1's folder: only <folder>\<system folder>
+        foreach ($s in $AcquiredNames) {
+            $l = New-Object System.Collections.Generic.List[string]
+            foreach ($r in $script:AcquiredRoots) { $p = Join-Path $r $s[1]; if (Test-Path -LiteralPath $p -PathType Container) { $l.Add($p) } }
+            if ($l.Count) { $folders[$s[1]] = $l }
+        }
+        $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = @(); Other = 0 }
+        return $script:acquiredScan
+    }
+    $seen = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    $notHere = @($script:CuratedRoot, $script:WorkRoot | Where-Object { $_ } | ForEach-Object { "$_".TrimEnd('\') })
+    $add = { param($System, $Path)
+        if (-not $folders.ContainsKey($System)) { $folders[$System] = New-Object System.Collections.Generic.List[string] }
+        if (-not @($folders[$System] | Where-Object { Test-InFolder $Path $_ }).Count) { $folders[$System].Add($Path) }
+    }
+    foreach ($r in $script:AcquiredRoots) {
+        if (-not (Test-Path -LiteralPath $r -PathType Container)) { continue }
+        $root = if ($r.EndsWith(':')) { "$r\" } else { $r }
+        $wholeDrive = Test-DriveRoot $root
+        $own = if ($wholeDrive) { '' } else { Get-AcquiredSystem (Split-Path $root -Leaf) }
+        if ($own) { & $add $own $root }
+        $todo = New-Object System.Collections.Generic.Queue[string]; $todo.Enqueue($root)
+        while ($todo.Count) {
+            $d = $todo.Dequeue(); $top = $d -eq $root
+            try { $entries = @((New-Object IO.DirectoryInfo($d)).GetFileSystemInfos() | Sort-Object Name) } catch { continue }   # (no access)
+            foreach ($e in $entries) {
+                $p = $e.FullName
+                if ($e -is [IO.DirectoryInfo]) {
+                    if ($e.Name -match '^([.$].*|_rom-workspace|System Volume Information)$' -or $notHere -contains $p.TrimEnd('\')) { continue }
+                    $system = Get-AcquiredSystem $e.Name
+                    $link = ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) -and (Get-Item -LiteralPath $p -Force).LinkType
+                    if ($system -and ($top -or -not $link)) { & $add $system $p }
+                    elseif (-not $link -and -not $wholeDrive) { $todo.Enqueue($p) }
+                } elseif (-not $own -and $seen.Add($p)) {
+                    if ($e.Extension -match $GameFiles) { $files.Add($p) } elseif ($e.Extension -notmatch $NotGameFiles) { $other++ }
+                }
+            }
+        }
+    }
+    # (one acquired folder inside another's system folder: that system's)
+    $mine = @($folders.Values | ForEach-Object { $_ })
+    $left = @($files | Where-Object { $f = $_; -not @($mine | Where-Object { Test-InFolder $f $_ }).Count })
+    $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = $left; Other = $other }
+    return $script:acquiredScan
+}
+# One system's folders in the acquired folders; where they would be when there are none
+function Get-AcquiredFolder ([string]$FolderName) {
+    $f = (Get-AcquiredScan).Folders[$FolderName]
+    if ($f) { return $f.ToArray() }
+    foreach ($r in $script:AcquiredRoots) { Join-Path $r $FolderName }
+}
+# The games outside a system's folder, by the system they are for: Own (its folder: files) and Unknown (files no
+# system was found for). Worked out once by Find-MissingGames.ps1, which leaves it for the steps it starts
+# (ROM_ACQUIRED_FOUND). Sort-Sources.ps1 knows how to tell; it runs in a process of its own.
+function Get-AcquiredFound {
+    $key = $script:AcquiredRoots -join ';'
+    if ($script:acquiredFound -and $script:acquiredFound.Key -eq $key) { return $script:acquiredFound }
+    $got = $null
+    if ($env:ROM_ACQUIRED_FOUND -and (Test-Path -LiteralPath $env:ROM_ACQUIRED_FOUND)) { $got = [IO.File]::ReadAllText($env:ROM_ACQUIRED_FOUND) | ConvertFrom-Json }
+    if (-not $got -or $got.Key -ne $key) {
+        $files = @((Get-AcquiredScan).Files)
+        $got = [pscustomobject]@{ Key = $key; Own = [pscustomobject]@{}; Unknown = @() }
+        if ($files.Count) {
+            $null = New-Item -ItemType Directory -Force -Path $script:WorkRoot
+            $io = Join-Path $script:WorkRoot "identify-$PID.txt"
+            try {
+                [IO.File]::WriteAllLines($io, [string[]]$files)
+                & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Sort-Sources.ps1') -Path $script:WorkRoot -Identify $io @(Get-DatArgs) | Where-Object { "$_" -notmatch '^Log: ' } | Out-Host
+                if ($LASTEXITCODE -ne 0) { throw 'Could not tell which systems the acquired games are for (see above).' }
+                $r = [IO.File]::ReadAllText($io) | ConvertFrom-Json
+                $got.Own = $r.Own; $got.Unknown = @($r.Unknown)
+            } finally { if (Test-Path -LiteralPath $io) { Remove-Item -LiteralPath $io -Force } }
+        }
+    }
+    $script:acquiredFound = $got
+    return $got
+}
+# True in a step Find-MissingGames.ps1 started to add acquired games
+function Test-AddingAcquired { return [bool]$env:ROM_ACQUIRED_FOUND }
+# A system's games in the acquired folders outside its own folder (added only when the databases know them)
+function Get-LooseAcquired ([string]$FolderName) {
+    $f = (Get-AcquiredFound).Own.PSObject.Properties[$FolderName]
+    if ($f) { @($f.Value) }
+}
+# True when there are acquired files for a system: in its folders or (not with -OwnOnly) elsewhere
+function Test-AcquiredFiles ([string]$FolderName, [switch]$OwnOnly) {
     foreach ($own in @(Get-AcquiredFolder $FolderName)) {
         if ((Test-Path -LiteralPath $own) -and @(Get-ChildItem -LiteralPath $own -Recurse -File | Select-Object -First 1).Count) { return $true }
     }
-    return (-not $Disc -and @(Get-LooseAcquired).Count -gt 0)
+    return (-not $OwnOnly -and @(Get-LooseAcquired $FolderName).Count -gt 0)
+}
+# What was found in the acquired folders, in words: for the log, and for the window to show before adding
+function Get-AcquiredLines ([string[]]$Only = @()) {
+    $scan = Get-AcquiredScan; $found = Get-AcquiredFound; $any = $false
+    $say = { param($n) "$n file$(if ($n -ne 1) { 's' })" }
+    foreach ($s in $AcquiredNames) {
+        $more = @(Get-LooseAcquired $s[1]).Count; $n = $more
+        foreach ($d in @($scan.Folders[$s[1]])) { if ($d) { $n += @(Get-ChildItem -LiteralPath $d -Recurse -File | Where-Object { $_.Extension -notmatch $NotGameFiles }).Count } }
+        if (-not $n) { continue }
+        $any = $true
+        $why = if ($s[0] -eq 'ARCADE') { ' - skipped: arcade games are added by a normal run' }
+            elseif ($Only.Count -and $Only -notcontains $s[0]) { ' - skipped: this system is not ticked' }
+            elseif (-not (Test-Path -LiteralPath ([IO.Path]::Combine($script:CuratedRoot, $s[1], '_cleanup report.csv')))) { ' - skipped: not in your collection yet, build it with a normal run first' }
+        "$($s[1]): $(& $say $n)$(if ($more -and $more -lt $n) { " ($more outside its folder)" })$why"
+    }
+    if (-not $any) { 'No games found' }
+    $u = @($found.Unknown | Where-Object { $_ })
+    if ($u.Count) {
+        $where = @($u | ForEach-Object { Split-Path (Split-Path $_ -Parent) -Leaf } | Select-Object -Unique)
+        "Not recognized: $(& $say $u.Count), in $(@($where | Select-Object -First 4) -join ', ')$(if ($where.Count -gt 4) { ' and more' }) (to add them anyway, put them in a folder named after their system)"
+    }
+    if ($scan.Other) { "Not games: $(& $say $scan.Other)" }
 }
 # Where Get-FreeHomebrew.ps1 saves what it downloads
 $HomebrewRoot = if ($SetsRoot) { [IO.Path]::Combine($SetsRoot, 'Homebrew Downloads') } else { '' }

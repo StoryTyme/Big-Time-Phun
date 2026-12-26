@@ -2148,8 +2148,8 @@ class App:
         self.button(pg, 'Choose games to add...', 8, 226, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
         self.button(pg, 'Open a list as a file...', 186, 226, 160, 28, command=self.on_open_list)
         self.label(pg, 'Add games you got', 8, 270, bold=True)
-        self.label(pg, 'Put them in this folder (or several: separate with ;), in a folder named after the system ("Game Boy"...) or '
-                       'loose for cartridge games. Added without rescanning your full sets, X or not.', 8, 290, 534).configure(wraplength=530)
+        self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
+                       'is worked out from the file. Your full sets are not rescanned.', 8, 290, 534).configure(wraplength=530)
         self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 330, 340)
         self.button(pg, 'Add folder...', 354, 328, command=self.on_add_acquired_folder)
         self.button(pg, 'Open', 450, 328, 92, command=self.on_open_acquired)
@@ -3236,12 +3236,32 @@ class App:
             self.root.wait_window(self.list_window.w)
             self.update_missing_progress()
 
+    def acquired_ask(self, systems):
+        """Shows what is in the acquired folders, by system, and asks before adding it."""
+        from tkinter import messagebox
+        self.sync_env()
+        self.open_busy('Looking in your acquired folders...')
+        try:
+            code, out = self.quiet(romtools_cmd() + ['find-missing', '--list-acquired', '--only', ','.join(systems)], 600,
+                                   env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip()))
+        finally:
+            self.close_busy()
+        lines = out.splitlines()
+        at = next((i for i, l in enumerate(lines) if l.startswith('In ') and l.endswith(':')), None)
+        if code or at is None:
+            raise ValueError(f'Could not look in your acquired folders:\n\n{out[-1500:]}')
+        found = [l.strip() for l in lines[at + 1:] if l.startswith('  ')]
+        return messagebox.askyesno('Add acquired games', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?']))
+
     def on_add_acquired(self):
         try:
             if not self.acq.get().strip():
                 raise ValueError('Choose your acquired-games folder first.')
             systems = self.selected_systems()
-            self.start(self.run_args(ask=False) + ['--add-acquired', '--no-update-check', '--no-push'], 'Add acquired games')
+            args = self.run_args(ask=False)
+            if not self.acquired_ask(systems):
+                return
+            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'], 'Add acquired games')
             self.after_run = lambda code: self.offer_push(code, systems)
         except ValueError as e:
             self.message(str(e), 'Add acquired games')

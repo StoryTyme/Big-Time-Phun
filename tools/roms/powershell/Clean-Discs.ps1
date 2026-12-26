@@ -262,7 +262,9 @@ if ($Source) {
 # -QuickAdd (with -Mode Add): read only the acquired folder, not the full sets
 if ($QuickAdd) {
     if ($Mode -ne 'Add') { throw '-QuickAdd needs -Mode Add' }
-    foreach ($s in $Systems) { $s.Sources = @(Get-AcquiredFolder (Split-Path $s.Out -Leaf)) + @($Source) }
+    foreach ($s in $Systems) { $n = Split-Path $s.Out -Leaf; $s.Sources = @(Get-AcquiredFolder $n) + @(Get-LooseAcquired $n) + @($Source) }
+} elseif (Test-AddingAcquired) {
+    foreach ($s in $Systems) { $s.Sources = @($s.Sources) + @(Get-LooseAcquired (Split-Path $s.Out -Leaf)) }
 }
 
 if (-not ('DiscCrc' -as [type])) {
@@ -896,6 +898,7 @@ function Invoke-System ($System) {
     $cands = New-Object System.Collections.Generic.List[object]
     $report = New-Object System.Collections.Generic.List[object]
     $i = 0
+    $loose = if ($QuickAdd -or (Test-AddingAcquired)) { @(Get-LooseAcquired (Split-Path $System.Out -Leaf)) } else { @() }
     foreach ($u in $units) {
         $i++; if ($i % 25 -eq 0) { Write-Host "  Identifying $i of $($units.Count)..." }
         $why = ''; $list = $null; $cdi = $u.Kind -eq 'cdi'
@@ -912,6 +915,11 @@ function Invoke-System ($System) {
             continue
         }
         try { $e, $how = Find-Entry $db $u } catch { Write-Warning "  $($u.Path): $($_.Exception.Message)"; continue }
+        if (-not $e -and $loose -contains $u.Path) {
+            Write-Host "  $(Split-Path $u.Path -Leaf): not in the game database; to add it anyway, put it in a folder named $(Split-Path $System.Out -Leaf)"
+            $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = "not in Redump, and not in the system's folder"; Source = $u.Path; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
+            continue
+        }
         $facts = Get-NameFacts $u
         $cands.Add([pscustomobject]@{ Unit = $u; Entry = $e; How = $how; Facts = $facts; Disc = $(if ($e) { $e.Disc } else { $facts.Disc }) })
     }

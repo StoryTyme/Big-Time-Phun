@@ -573,8 +573,8 @@ $btnPickMissing = Add-Button $pgMiss 'Choose games to add...' 8 226 170 28; $btn
 $tips.SetToolTip($btnPickMissing, 'See a system''s missing games, search them, and tick the ones to add from your acquired folders (the X in its list).')
 $btnOpenLists = Add-Button $pgMiss 'Open a list as a file...' 186 226 160 28
 Add-Label $pgMiss 'Add games you got' 8 270 -Bold | Out-Null
-$l = Add-Label $pgMiss ('Put them in this folder (or several: separate with ;), in a folder named after the system ("Game Boy"...) or ' +
-    'loose for cartridge games. Added without rescanning your full sets, X or not.') 8 290 534; $l.Height = 34
+$l = Add-Label $pgMiss ('Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game''s system ' +
+    'is worked out from the file. Your full sets are not rescanned.') 8 290 534; $l.Height = 34
 $txtAcq = New-Object Windows.Forms.TextBox; $txtAcq.Location = New-Object Drawing.Point(8, 330); $txtAcq.Size = New-Object Drawing.Size(340, 23); $txtAcq.Text = Get-Setting 'Acquired' ($AcquiredRoots -join '; '); $pgMiss.Controls.Add($txtAcq)
 $btnAcq = Add-Button $pgMiss 'Add folder...' 354 328
 $btnAcqOpen = Add-Button $pgMiss 'Open' 450 328 92
@@ -2582,9 +2582,26 @@ $miHackFolder = $hackMenu.Items.Add('A folder of hacks...')
 $miHackFile.Add_Click({ Start-HackScan $false })
 $miHackFolder.Add_Click({ Start-HackScan $true })
 $btnAddHacks.Add_Click({ $hackMenu.Show($btnAddHacks, (New-Object Drawing.Point(0, $btnAddHacks.Height))) })
+# Shows what is in the acquired folders, by system, and asks before adding it
+function Confirm-Acquired {
+    Sync-SetsEnv
+    $was = $env:ROM_ACQUIRED, $env:ROM_TARGET
+    $env:ROM_ACQUIRED = $txtAcq.Text.Trim(); $env:ROM_TARGET = $txtTarget.Text.Trim()
+    Open-Busy 'Looking in your acquired folders...'
+    try { $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Find-MissingGames.ps1'), '-ListAcquired', '-Only', (@(Get-SelectedSystems) -join ',')) }
+    finally { Close-Busy; $env:ROM_ACQUIRED = $was[0]; $env:ROM_TARGET = $was[1] }
+    $lines = @($out -split "`r?`n"); $at = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^In .*:$') { $at = $i; break } }
+    if ($at -lt 0) { throw "Could not look in your acquired folders:`n`n$(if ($out.Length -gt 1500) { $out.Substring($out.Length - 1500) } else { $out })" }
+    $found = @($lines | Select-Object -Skip ($at + 1) | Where-Object { $_.StartsWith('  ') } | ForEach-Object { $_.Trim() })
+    $text = (@($lines[$at], '') + $found + @('', 'Add the games your collection is missing, by your rules, and update the missing lists?')) -join "`n"
+    return [Windows.Forms.MessageBox]::Show($text, 'Add acquired games', 'YesNo', 'Question') -eq 'Yes'
+}
 $btnAddAcq.Add_Click({ try {
     if (-not $txtAcq.Text.Trim()) { throw 'Choose your acquired-games folder first.' }
-    Start-Script 'Update-Collection.ps1' (@(Get-RunArgs -NoAsk) + '-AddAcquired' + '-NoUpdateCheck' + '-NoPush') 'Add acquired games'
+    $runArgs = @(Get-RunArgs -NoAsk)
+    if (-not (Confirm-Acquired)) { return }
+    Start-Script 'Update-Collection.ps1' ($runArgs + '-AddAcquired' + '-NoUpdateCheck' + '-NoPush') 'Add acquired games'
     $script:ranSystems = @(Get-SelectedSystems); $script:afterRun = { param($Code) Invoke-PushOffer $Code $script:ranSystems } } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
 $btnPickMissing.Add_Click({ Show-ListWindow 'missing' })
 $btnPickSkipped.Add_Click({ Show-ListWindow 'skipped' })

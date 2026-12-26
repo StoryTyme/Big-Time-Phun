@@ -346,7 +346,7 @@ def split_paths(value):
     return out
 
 
-# Where you put games you acquire: one or more folders (the first gets new system folders and imported links)
+# Where you put games you acquire, in any subfolders and under any names: one or more folders (the first gets new system folders and imported links)
 # (only read, never made: none when there is no sets folder and none was chosen)
 ACQUIRED_ROOTS = split_paths(setting('ROM_ACQUIRED', gui_saved('Acquired') or (os.path.join(SETS_ROOT, 'Acquired ROMs') if SETS_ROOT else '')))
 ACQUIRED_ROOT = ACQUIRED_ROOTS[0] if ACQUIRED_ROOTS else ''
@@ -1407,36 +1407,206 @@ def apply_acquired_option(a):
     os.environ['ROM_ACQUIRED'] = ';'.join(new)      # scripts run from this one use it too
 
 
+ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may have (small letters and digits only)
+    ('NES', 'NES', 'nes famicom fc nintendoentertainmentsystem nesfamicom famicomnes fds famicomdisksystem'),
+    ('SNES', 'SNES', 'snes superfamicom sfc supernintendo supernes supernintendoentertainmentsystem snessuperfamicom'),
+    ('GB', 'Game Boy', 'gb gameboy'),
+    ('GBC', 'Game Boy Color', 'gbc gameboycolor gameboycolour'),
+    ('GBA', 'Game Boy Advance', 'gba gameboyadvance'),
+    ('MD', 'Mega Drive', 'md megadrive genesis megadrivegenesis genesismegadrive 32x sega32x'),
+    ('N64', 'Nintendo 64', 'n64 nintendo64'),
+    ('PCE', 'TurboGrafx-16', 'pce tg16 turbografx turbografx16 pcengine pcengineturbografx16 turbografx16pcengine supergrafx pcenginesupergrafx sgx'),
+    ('WSC', 'WonderSwan Color', 'ws wsc wonderswan wonderswancolor wonderswancolour'),
+    ('NDS', 'Nintendo DS', 'nds ds nintendods'),
+    ('3DS', 'Nintendo 3DS', '3ds nintendo3ds new3ds newnintendo3ds'),
+    ('LYNX', 'Atari Lynx', 'lynx atarilynx'),
+    ('A2600', 'Atari 2600', 'a2600 atari2600 2600'),
+    ('GG', 'Game Gear', 'gg gamegear'),
+    ('SMS', 'Master System', 'sms mastersystem mastersystemmarkiii markiii'),
+    ('SG1000', 'SG-1000', 'sg1000 sg1000sc3000'),
+    ('A7800', 'Atari 7800', 'a7800 atari7800 7800'),
+    ('COLECO', 'ColecoVision', 'coleco colecovision'),
+    ('INTV', 'Intellivision', 'intv intellivision'),
+    ('CHANF', 'Channel F', 'chanf channelf'),
+    ('POKEMINI', 'Pokemon Mini', 'pokemini pokemonmini pokmonmini'),
+    ('C64', 'Commodore 64', 'c64 commodore64'),
+    ('VB', 'Virtual Boy', 'vb virtualboy'),
+    ('NGP', 'Neo Geo Pocket', 'ngp ngpc neogeopocket neogeopocketcolor neogeopocketcolour'),
+    ('PS1', 'PlayStation', 'ps1 psx psone playstation playstation1'),
+    ('PS2', 'PlayStation 2', 'ps2 playstation2'),
+    ('PSP', 'PlayStation Portable', 'psp playstationportable'),
+    ('SAT', 'Saturn', 'sat saturn segasaturn'),
+    ('DC', 'Dreamcast', 'dc dreamcast'),
+    ('PCECD', 'TurboGrafx-CD', 'pcecd tgcd tg16cd turbografxcd turbografx16cd pcenginecd pcenginecdturbografxcd pcenginecdandturbografxcd'),
+    ('ARCADE', 'Arcade', 'arcade'),
+]
+
+_MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild)[\s_-]+', I)
+_EXTRA_WORD = re.compile(r'[\s_-]+(roms?|games?|isos?|romset|set|collection)$', I)
+_NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
+_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
+_NOT_SEARCHED = re.compile(r'^([.$].*|_rom-workspace|System Volume Information)$', I)
+
+
+def acquired_system(name):
+    """The system folder a folder's name stands for ('PSX', 'Sega - Mega Drive - Genesis (Parent-Clone)', 'SNES ROMs'), or ''."""
+    n = re.sub(r'\s*[(\[][^)\]]*[)\]]', '', name).strip()
+    n = _EXTRA_WORD.sub('', n)
+    for x in (n, _MAKER.sub('', n)):
+        x = re.sub(r'[^a-z0-9]', '', x.replace('&', 'and').lower())
+        for _, folder, names in ACQUIRED_NAMES:
+            if x and x in names.split():
+                return folder
+    return ''
+
+
+_acquired_scan = {}
+
+
+def scan_acquired():
+    """What is in the acquired folders, looked through once a run: Folders (a system's folders, at any depth; inside one,
+    everything is that system's), Files (possible games outside them), and Other (how many files of other kinds).
+    An acquired folder named after a system is that system's. Of a whole drive only the top is read."""
+    key = tuple(ACQUIRED_ROOTS)
+    if key in _acquired_scan:
+        return _acquired_scan[key]
+    if os.environ.get('ROM_ACQUIRED_EXACT'):   # take-in's folder: only <folder>/<system folder>
+        return {'Folders': {f: [os.path.join(r, f) for r in ACQUIRED_ROOTS if os.path.isdir(os.path.join(r, f))] for _, f, _ in ACQUIRED_NAMES},
+                'Files': [], 'Other': 0}
+    folders, files, other, seen = {}, [], 0, set()
+    not_here = {os.path.normcase(os.path.abspath(p)).rstrip('\\/') for p in (CURATED_ROOT, WORK_ROOT) if p}
+
+    def add(system, path):
+        if not any(under(path, p) for p in folders.get(system, [])):
+            folders.setdefault(system, []).append(path)
+
+    for root in ACQUIRED_ROOTS:
+        if not os.path.isdir(root):
+            continue
+        root = root + os.sep if root.endswith(':') else root
+        whole_drive = is_drive_root(root)
+        own = '' if whole_drive else acquired_system(os.path.basename(root))
+        if own:
+            add(own, root)
+        todo = [root]
+        while todo:
+            d = todo.pop(0)
+            try:
+                with os.scandir(d) as it:
+                    entries = sorted(it, key=lambda e: e.name.lower())
+            except OSError:
+                continue   # (no access)
+            top = d == root
+            for e in entries:
+                p = os.path.join(d, e.name)
+                norm = os.path.normcase(os.path.abspath(p))
+                try:
+                    if e.is_dir():
+                        if _NOT_SEARCHED.match(e.name) or norm in not_here:
+                            continue
+                        system = acquired_system(e.name)
+                        link = e.is_symlink() or getattr(e.stat(follow_symlinks=False), 'st_reparse_tag', 0) == 0xA0000003
+                        if system and (top or not link):
+                            add(system, p)
+                        elif not link and not whole_drive:
+                            todo.append(p)
+                    elif not own and norm not in seen:
+                        seen.add(norm)
+                        ext = os.path.splitext(e.name)[1]
+                        if _GAME_FILES.match(ext):
+                            files.append(p)
+                        elif not _NOT_GAME_FILES.match(ext):
+                            other += 1
+                except OSError:
+                    continue
+    # (one acquired folder inside another's system folder: that system's)
+    mine = [p for ps in folders.values() for p in ps]
+    out = {'Folders': folders, 'Files': [f for f in files if not any(under(f, p) for p in mine)], 'Other': other}
+    _acquired_scan[key] = out
+    return out
+
+
 def acquired_folders(folder_name):
-    """One system's folder in every acquired folder."""
-    return [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS]
+    """One system's folders in the acquired folders; where they would be when there are none."""
+    return list(scan_acquired()['Folders'].get(folder_name) or [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS])
 
 
 def acquired_where():
     return ', '.join(ACQUIRED_ROOTS) or 'your acquired games folder (none chosen yet: --acquired-path, or the window)'
 
 
-_NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
+_acquired_found = {}
 
 
-def loose_acquired():
-    """Loose files at the top of the acquired folders (cartridge games, 64 MB at most)."""
-    out = []
-    for root in ACQUIRED_ROOTS:
-        if not os.path.isdir(root):
-            continue
-        for n in sorted(os.listdir(root)):
-            p = os.path.join(root, n)
-            if os.path.isfile(p) and os.path.getsize(p) <= 64 * 1024 * 1024 and not _NOT_GAME_FILES.match(os.path.splitext(n)[1]):
-                out.append(p)
-    return out
+def found_acquired():
+    """The games outside a system's folder, by the system they are for: Own (its folder: files) and Unknown (files no
+    system was found for). Worked out once by find-missing, which leaves it for the steps it starts (ROM_ACQUIRED_FOUND)."""
+    import json
+    key = tuple(ACQUIRED_ROOTS)
+    if key not in _acquired_found:
+        got = None
+        if os.environ.get('ROM_ACQUIRED_FOUND'):
+            try:
+                with open(os.environ['ROM_ACQUIRED_FOUND'], encoding='utf-8') as f:
+                    got = json.load(f)
+            except (OSError, ValueError):
+                pass
+        if not got or got.get('Roots') != list(key):
+            from .acquired import identify
+            got = dict(identify(scan_acquired()['Files']), Roots=list(key))
+        _acquired_found[key] = got
+    return _acquired_found[key]
 
 
-def has_acquired_files(folder_name, disc=False):
+def adding_acquired():
+    """True in a step find-missing started to add acquired games."""
+    return bool(os.environ.get('ROM_ACQUIRED_FOUND'))
+
+
+def loose_acquired(folder_name):
+    """A system's games in the acquired folders outside its own folder (added only when the databases know them)."""
+    return list(found_acquired()['Own'].get(folder_name, []))
+
+
+def has_acquired_files(folder_name, loose=True):
     for own in acquired_folders(folder_name):
         if os.path.isdir(own) and next(_walk_files(own), None):
             return True
-    return not disc and bool(loose_acquired())
+    return loose and bool(loose_acquired(folder_name))
+
+
+def acquired_lines(only=()):
+    """What was found in the acquired folders, in words: for the log, and for the window to show before adding."""
+    scan, found, out = scan_acquired(), found_acquired(), []
+
+    def files(n):
+        return f"{n} file{'' if n == 1 else 's'}"
+    for system, folder, _ in ACQUIRED_NAMES:
+        more = len(found['Own'].get(folder, []))
+        n = more + sum(1 for d in scan['Folders'].get(folder, []) for f in _walk_files(d) if not _NOT_GAME_FILES.match(os.path.splitext(f)[1]))
+        if not n:
+            continue
+        why = ''
+        if system == 'ARCADE':
+            why = ' - skipped: arcade games are added by a normal run'
+        elif only and system not in only:
+            why = ' - skipped: this system is not ticked'
+        elif not os.path.exists(os.path.join(CURATED_ROOT, folder, '_cleanup report.csv')):
+            why = ' - skipped: not in your collection yet, build it with a normal run first'
+        out.append(f"{folder}: {files(n)}{f' ({more} outside its folder)' if more and more < n else ''}{why}")
+    if not out:
+        out.append('No games found')
+    if found['Unknown']:
+        where = list(dict.fromkeys(leaf_of(os.path.dirname(f)) for f in found['Unknown']))
+        out.append(f"Not recognized: {files(len(found['Unknown']))}, in {', '.join(where[:4])}{' and more' if len(where) > 4 else ''} "
+                   '(to add them anyway, put them in a folder named after their system)')
+    if scan['Other']:
+        out.append(f"Not games: {files(scan['Other'])}")
+    return out
+
+
+def leaf_of(path):
+    return os.path.basename(path.rstrip('\\/')) or path
 
 
 _held = []
