@@ -7,6 +7,18 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Choices per device**: **Systems and rules...** on the Devices tab gives a device its own systems, kinds of
+  games to leave out, and only the best-rated N games of each system. Saved with the device; your collection
+  never changes. Command line: `--device-only`, `--leave-out`, `--top` / `-DeviceOnly`, `-LeaveOut`, `-Top`.
+- **Export over Wi-Fi**: **Over Wi-Fi...** copies to a handheld, phone or computer over SFTP, in the folders it
+  expects (`--destination server:NAME` / `-Destination server:NAME`). Add it on the Servers tab first.
+- **Direct messages**: on the message board, pick a device beside **To:** and only that device sees the message.
+  The server needs this version too.
+- Fixed: Generic export profiles made by the PowerShell version were saved in the tools folder, and moved to your
+  own files only on the next start.
+
 ## 1.16.1 (2026-12-25)
 
 - Fixed: the desktop shortcut of the PowerShell window showed a console window for a moment. Run

@@ -384,7 +384,7 @@ if (-not $OnServer) {
 $chdman = @((Get-Command chdman.exe -ErrorAction SilentlyContinue).Source, (Join-Path (Split-Path $PSScriptRoot -Parent) 'bin\chdman.exe')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 
 # ------------------------------------------------------------------ Generic: fit an existing layout
-$ProfilesFile = Join-Path (Split-Path $PSScriptRoot -Parent) 'export-profiles.json'
+$ProfilesFile = Get-UserFile 'export-profiles.json'
 # Folder names front ends use for each system, besides the devices' own (compared in lower case, letters and digits only)
 $Aliases = @{
     NES = @('fc', 'famicom', 'nintendo entertainment system', 'nintendo'); SNES = @('sfc', 'super famicom', 'super nintendo')

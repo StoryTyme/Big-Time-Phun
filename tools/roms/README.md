@@ -320,7 +320,7 @@ your region order decides.
 
 | Option | What it does |
 |---|---|
-| `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. |
+| `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. Or `server:NAME`, to copy [over Wi-Fi](#exporting-over-wi-fi). |
 | `-Device Onion` | OnionOS. Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `MS` (Master System), `SEGASGONE` (SG-1000), `SEVENTYEIGHTHUNDRED` (Atari 7800), `COLECO`, `INTELLIVISION`, `FAIRCHILD` (Channel F), `POKE` (Pokemon Mini), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
 | `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `7800`, `coleco`, `intv`, `channel_f`, `poke_mini`, `c64` (cartridges), `virtualboy` and `ngpc`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64, Nintendo DS and 3DS, arcade, disc games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (SC-3000 `.sc` files, for the Pocket and Onion) are left out for it, with a warning naming them. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
@@ -336,6 +336,9 @@ your region order decides.
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
 | `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; the Pocket also Nintendo 64, Nintendo DS, arcade and TurboGrafx-CD). |
+| `-LeaveOut <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
+| `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. |
+| `-DeviceOnly <systems>` | The systems this device gets, as `-Only` names them; kept with `-SaveDevice`. `all`: every one. |
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
 | `-NoArt` | Don't copy cover art (Onion, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
@@ -369,12 +372,56 @@ too, or stay off until you tick them.
   never deletes anything. Remove it from the card yourself.
 - `-AllGames` (Python: `--all-games`) ignores the picks for one export.
 
+#### Systems and rules for a device
+
+**Systems and rules...** on the Devices tab decides what a device gets without ticking games one by
+one:
+
+- **Systems**: only the ones ticked go there, whatever is ticked for runs on the Collection tab.
+- **Leave out these kinds of games**: the same kinds as on the Rules tab, for this device only. Games
+  on your exceptions list and arcade BIOS files always go along.
+- **Only the best-rated games of each system**: a top 50 (or any number) out of the games you have. A
+  system without ratings goes along whole, with a warning.
+
+Your collection is never changed, so one complete [golden set](#a-golden-set-unpack-the-big-packs-once)
+can fill a small card, a phone and a PC, each with its own choice. [Picked
+games](#picking-the-games-for-a-device) count first; the rules choose among those. Games already on the
+device stay there. On the command line: `-DeviceOnly`, `-LeaveOut`, `-Top` (Python: `--device-only`,
+`--leave-out`, `--top`); in a full run `-DeviceOnly`, `-DeviceLeaveOut`, `-DeviceTop`.
+
+#### Exporting over Wi-Fi
+
+An export can go straight to a device on your network over SFTP, in the same folders as on its card:
+
+1. Turn on SSH on the device. OnionOS: Apps, Tweaks, Network, SSH (user and password `onion`; the card
+   is usually `/mnt/SDCARD`). muOS, Knulli, ROCKNIX, Batocera and RetroPie have a setting for it as
+   well; on a phone, an SFTP server app does it.
+2. Add it on the **Servers** tab (see [Your own servers](#your-own-servers-sftp)) and press **Test**.
+3. On the **Devices** tab pick the **Kind of device**, press **Over Wi-Fi...** and choose the server.
+   **Plan export** shows what would go.
+
+```powershell
+.\Export-Roms.ps1 -Destination server:miyoo -Device Onion -LeaveOut sports,quiz -Top 100 -SaveDevice "Miyoo"
+```
+```sh
+py romtools.py export --destination server:miyoo --device onion --leave-out sports,quiz --top 100 --save-device "Miyoo"
+```
+
+- `server:NAME/folder` copies to a folder in it. RetroArch on another device needs `-RetroArchPath`,
+  the folder as RetroArch sees it there.
+- The files are made in your temporary folder and sent about 2 GB at a time. If the connection drops,
+  export again: what arrived whole is skipped.
+- Nothing on the device is ever deleted. Wi-Fi on handhelds is slow: for a first big copy, a card
+  reader is much faster.
+- A ROM tools host isn't a device: send games to it with a push.
+
 #### Saved devices
 
 If you copy to more than one device (an OnionOS handheld, a Pocket, RetroArch on a
 phone...), save each one under a name. A saved device keeps its kind (Onion,
 Pocket, RetroArch... or a [Generic](#generic-export) layout), where it is,
-**No hacks**, **No cover art**, the RetroArch path and its own
+**No hacks**, **No cover art**, the RetroArch path, its
+[systems and rules](#systems-and-rules-for-a-device) and its own
 [game picks](#picking-the-games-for-a-device).
 
 - **In the window** (Devices tab): fill in **Kind of device**, **Card or folder** and the ticks, then
@@ -673,8 +720,10 @@ The Kid Chameleon poster (``assets\kc_1.jpg``; swap in any image of that name an
   folder (Onion, Pocket, RetroArch, RetroPie, Batocera, or Generic and your saved
   [Generic profiles](#generic-export)). **Plan export** shows what would be
   copied, **Export now** copies it without a full run, and a tick box does it at
-  the end of every run. Your [saved devices](#saved-devices) and
-  **[Pick games...](#picking-the-games-for-a-device)** are here too.
+  the end of every run. Your [saved devices](#saved-devices),
+  **[Pick games...](#picking-the-games-for-a-device)**,
+  **[Systems and rules...](#systems-and-rules-for-a-device)** and
+  **[Over Wi-Fi...](#exporting-over-wi-fi)** are here too.
 - **Top games** (*experimental, needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
   cleared and rebuilt. **Rated games...** shows a table of each system: its
@@ -1098,7 +1147,7 @@ program. To prevent that, limit what the account may do on the server itself.
 
 **Logging in.**
 
-- **An SSH key (recommended)**: there is then no password to type. See [Making a key](#making-a-key) below.
+- **An SSH key (recommended)**: there is then no password to type. How to make one is below.
 - **ssh-agent**: the keys your agent holds.
 - **A password**: asked once while the window is open, or at each command-line
   run (`ROM_SFTP_PASSWORD_<NAME>` or `ROM_SFTP_PASSWORD` for scripts). It is
@@ -1187,6 +1236,14 @@ for the server and your other devices. Put it wherever you like; closing it only
 disconnects. (`remote connect NAME`, and `remote message NAME --text "..."` to leave just
 one / `Sync-Remote.ps1 Connect NAME`, `Message NAME -Text "..."`.)
 
+**A direct message** goes to one device: pick it beside **To:** (or double-click it in the list)
+instead of Everyone. Only that device and yours show it. The server passes it on and keeps it in its
+files with the others, but doesn't show it in its window or log unless it is one of the two. A device
+that is away reads it when it comes back. (`remote message NAME --to DEVICE --text "..."` / `Message
+NAME -To DEVICE -Text "..."`; `server` is the server itself; while connected at a terminal, `@DEVICE:
+text`.) The server needs version 1.17.0 or newer: with an older one nothing is sent, as it would show
+the message to everyone.
+
 **Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
 a run ends** on the Servers tab or in the connected window. After a run it asks **Proceed with
 auto push? Yes / No**, and sends nothing without a yes. On the command line, a remote saved
@@ -1257,7 +1314,8 @@ which lists them all; the settings box has the same gems beside the devices with
 
 **Message board...** shows the devices that are connected now and the messages they and the
 host leave for each other. The last 500 are kept, so a device also sees what was
-written while it was away.
+written while it was away. Beside **To:** you can pick one device instead of Everyone
+(`host message --to DEVICE --text "..."` / `Message -To DEVICE -Text "..."`).
 
 **Who can log in.**
 
@@ -1822,7 +1880,8 @@ everything else from.
    the window, with the golden set as your target, use **Export now** on the
    **Devices** tab (`Export-Roms.ps1 -Source "F:\Golden set"`; Python:
    `py romtools.py export --source "F:\Golden set"`). Choose what goes on each
-   device with a [saved device](#saved-devices) and
+   device with a [saved device](#saved-devices),
+   **[Systems and rules...](#systems-and-rules-for-a-device)** and
    **[Pick games...](#picking-the-games-for-a-device)**, so the golden set
    stays complete. For a smaller "best of" folder, build
    [top games](#top-games-experimental) from it.
