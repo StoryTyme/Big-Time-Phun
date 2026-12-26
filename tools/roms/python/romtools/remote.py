@@ -711,19 +711,22 @@ def _internet_password(r):
 def through_gate(r, rclone, env):
     """The secret for this connection, or '' when the host doesn't want the internet password here (or can't be asked: then the
     login after this says why). Raises SystemExit when the password is missing or wrong."""
+    import random
     import time
     env = dict(env, RCLONE_SFTP_USER='gate')
-    pw = None
-    for n in range(5):
+    pw, unread, end_all = None, 0, time.time() + 90
+    # (each question counts for one answer: with several programs of this device connecting at once, the others ask again)
+    while time.time() < end_all:
         res = _gate(rclone, ['cat', ':sftp:gate.json'], env)
         try:
             q = json.loads(res.stdout) if res is not None and not res.returncode else None
         except ValueError:
             q = None
         if not q:
-            if res is None or not re.search(r'not found|does not exist', (res.stderr or '').lower()):
+            unread += 1
+            if res is None or unread > 10 or re.search('|'.join(h[0] for h in HINTS[:3]), (res.stderr or '').lower()):
                 return ''   # an older host, a key it doesn't know, or not reached
-            time.sleep(1)   # (just let in: the host is getting ready)
+            time.sleep(1)   # (just let in, or a new question is being put there: the host is getting ready)
             continue
         if not q.get('Need'):
             return ''
@@ -751,6 +754,7 @@ def through_gate(r, rclone, env):
             return secret
         if not a.get('Again'):
             raise SystemExit(f"{title(r)} refused the login: {a.get('Why') or 'no reason given'}.")
+        time.sleep(random.uniform(.1, 1.5))
     raise SystemExit(f'{title(r)} did not answer about the internet password. Is it still hosting? Try again.')
 
 

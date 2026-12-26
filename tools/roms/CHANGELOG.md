@@ -7,11 +7,13 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.21.1 (2026-12-26)
 
 - **On this device...** no longer seems to hang with a big collection on a slow disk (Python only for now). For BananaOS,
   AmberELEC and Knulli it opened every NES game, hacks included, to find the Famicom Disk System ones, which could take many
   minutes. It now lists whole folders at a time, shows what it is looking at, and has a **Cancel** button.
+- Fixed: several programs of one device connecting to a host over the internet at the same moment could be refused, though the
+  internet password was right (Python only, as that password is).
 - **A new front page, and the guide in pages**: the long README is split into a page per subject (the `docs` folder), with
   pictures of the window, Python examples first, and a list of where to find what. Old links still lead to the right place.
 
