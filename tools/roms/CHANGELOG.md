@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.21.0 (2026-12-26)
 
 - **Only the best games, per system** (Python only for now): **Top games...** on the Devices tab takes a number for
   each system, so a handheld can get every cartridge game and the best 50 of each disc system. `--top` takes `discs=50` or

@@ -43,7 +43,7 @@ flowchart LR
 - 🧹 **Your rules**: leave out sports, board, quiz, racing, educational or light-gun games, unlicensed carts, bootleg multicarts, prototypes… or keep them all. An exceptions list keeps your favourites whatever the rules say.
 - 📋 **Missing-games lists** for every system, showing which released games you don't have yet, and **box art** for everything you do.
 - 🩹 **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
-- 🕹️ **One-click export** to OnionOS, Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses.
+- 🕹️ **One-click export** to OnionOS, Analogue Pocket, RetroArch (with playlists and box art), RetroPie or Batocera, or into whatever folder layout your SD card already uses. Short on space? Send only the best-rated games of the systems you choose, such as the top 50 of each disc system.
 - 📡 **Your own servers**: push your collection over SFTP to your NAS, server or handheld, or turn a computer into the server for your own devices, with a message board they share. [See below](#-your-own-devices-in-step).
 - 💿 **Dreamcast `.cdi` images** as well as official discs, and English fan translations of disc games.
 - 🏅 **Top games** *(experimental)*: build a separate "best of" collection of the top 25 to 500 games per system, from community and critic ratings (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
@@ -70,9 +70,11 @@ flowchart LR
 - ⬇️ **Pull or choose**: fetch everything you're missing that fits your rules, or search the full list and tick just the games you want.
 - ⬆️ **Push**: send games the host is missing. It checks, renames and files them like any other, and turns away regions you didn't tick or games it already has, saying why.
 - 💬 **Connect**: see at a glance which of your devices are connected (a green or red gem each), and leave messages on a small **message board** they all share. It keeps the last 500, so a note is still there when you sit down at the other PC.
+- 🌍 **From anywhere**: reach your collection over the internet. The tools can open the port on many routers while you host, or show you the steps. From outside, a device needs its key and an internet password you set on the host.
+- 🏠 **Home servers**: host without a window, from the command line or as a service that starts with the computer.
 - 🛡️ **Hard to break**: devices can't change or overwrite your games. Deleting needs a password you set on the host, and the games go to a trash folder first.
 
-It also works with any SFTP server you already have, such as a NAS, a Linux box or a handheld with SSH; hosting, pairing and the message board need the tools on both sides. Hosting has been tested on Windows on a home network, not yet on macOS or Linux. How it all works: [your own servers](tools/roms/README.md#your-own-servers-sftp) and [hosting your collection](tools/roms/README.md#hosting-your-collection).
+It also works with any SFTP server you already have, such as a NAS, a Linux box or a handheld with SSH; hosting, pairing and the message board need the tools on both sides. Hosting has been tested between Windows PCs, at home and over the internet, not yet on macOS or Linux. How it all works: [your own servers](tools/roms/README.md#your-own-servers-sftp) and [hosting your collection](tools/roms/README.md#hosting-your-collection).
 
 > [!NOTE]
 > This is for **your own copies on your own devices**, not for sharing games with other people.
@@ -101,7 +103,7 @@ It also works with any SFTP server you already have, such as a NAS, a Linux box 
 
 <br>
 
-- **Windows without Python:** double-click `powershell\Start-RomGui.cmd`. It's the original PowerShell version: same window and features, just slower.
+- **Windows without Python:** double-click `powershell\Start-RomGui.cmd`. It's the original PowerShell version: slower, and it gets new features later than the Python version.
 - **Command line:** every step is also a command, e.g.
 
   ```sh
