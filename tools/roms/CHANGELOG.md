@@ -18,6 +18,9 @@ changes that need you to redo something (renamed options, files in a new format)
 - **On this device...** on the Devices tab lists every game for a device: on it, not copied yet, or left out and why, and
   the games only the device has. Tick a left-out game to make it an exception of that device; the next export copies it.
   Works for a card and over Wi-Fi. Command line: `--games-list` / `-GamesList`.
+- **Leave out games from regions I didn't tick**, on the Regions tab (`--only-regions` / `-OnlyRegions`). Off unless you
+  tick it: the regions then only say which release you prefer. For one device only, tick **Other regions** under
+  **Systems and rules...** (`--leave-out regions` / `-LeaveOut regions`). Your exceptions always stay.
 - Fixed: adding a source folder could add a game you already have a second time under another name ("Baseball (2)"), and
   skip a different game with the same title. A run with **Also delete left-out games** removes such doubles.
 - Fixed: Russia counted as part of Europe, so Russian releases were taken as European ones. It is a region of its own now.

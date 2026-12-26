@@ -226,6 +226,7 @@ purpose: most choices name drives and folders of that computer.
 | `-Only <systems>` | Do these systems only, e.g. `-Only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color), PS1, PS2, PSP, SAT (Saturn), DC and PCECD (TurboGrafx-CD) (Find-MissingGames, Get-CoverArt; built by Clean-Discs), ARCADE (Get-CoverArt; built by Clean-Arcade) (Get-FreeHomebrew: GB, GBC, GBA, NES). Default: all. |
 | `-Region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `-RegionOrder <list>` | The whole order, e.g. `-RegionOrder Europe,USA,Japan`. With `-Region`, the region given goes first and this list follows. |
+| `-OnlyRegions` | Leave out games released in none of the regions of your order (window: **Leave out games from regions I didn't tick**, Regions tab). Off by default: the order only says which release you prefer, and a game that exists only elsewhere is kept. Games on your exceptions list stay, and so do hacks, translations into English and games of no known region. The games left out are in the missing-games (skipped) list, and with `-DeleteLeftOut` a run also deletes those already in the collection. Arcade games are not affected. For one device only: `-LeaveOut regions`. |
 | `-ExtraDat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `-Only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
 | `-ExtraDatFile <path>` | That file: one `SYS link-or-path` per line. Default: `extra-dats.txt` in [your own files](#your-own-files). A path you give is remembered (`ROM_EXTRA_DATS`). |
 | `-DatPath <folder>` | Where the downloaded game databases are kept (No-Intro, genres, Homebrew Hub index). Remembered for later runs of every script, as the user environment variable `ROM_DAT_PATH`. The first time, databases already downloaded are copied there. Default: the remembered folder, else `tools\roms\dat`. |
@@ -285,7 +286,7 @@ the scripts.
 | `-DropHomebrew` | Leave out homebrew, including the Homebrew Hub downloads. |
 | `-NoZip` | Copy unzipped ROMs as they are instead of zipping them. Messy zips (several files, chip dumps) are still rewritten as clean zips. |
 | `-DeleteLeftOut` | With `-Mode Add`: also delete the games already in the folder that the rules now leave out (a category you ticked since, a new exception, a program), and swap a game for a better version of it when one turns up. Its cover art goes too, and the folder's report is updated. Off by default; `-Mode Plan` with it lists what would go (`would delete ...`). Games whose source files are gone are never deleted. Clean-Discs, Clean-Arcade and Update-Collection take it too; in the window it is **Delete left-out games from the target** on the Rules tab. |
-| plus | `-Only`, `-Region`, `-RegionOrder`, the `-Drop` category switches, `-KeepTitle`, `-KeepTitleFile`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`, `-ExtraDat`, `-ExtraDatFile`. |
+| plus | `-Only`, `-Region`, `-RegionOrder`, `-OnlyRegions`, the `-Drop` category switches, `-KeepTitle`, `-KeepTitleFile`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`, `-ExtraDat`, `-ExtraDatFile`. |
 
 Which copy of a game is kept: one that No-Intro lists as it is always beats a
 hack, overdump, bad or pirate dump of the same game, whatever its region; then
@@ -296,6 +297,7 @@ your region order decides.
 | Option | What it does |
 |---|---|
 | `-Region`, `-RegionOrder` | Which release each missing-games row names. Passed on when adding games. |
+| `-OnlyRegions` | Games released in none of your regions are not missing: they go to the skipped list. Passed on when adding games. |
 | `-DropUnlicensed` | Leave unlicensed games off the lists. |
 | `-DropHomebrew` | Leave homebrew off the lists. |
 | `-NoAdd` | Only write the lists. Don't add games marked X. |
@@ -339,7 +341,7 @@ your region order decides.
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
 | `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, Channel F, SuperGrafx and MAME 2003-Plus). |
-| `-LeaveOut <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
+| `-LeaveOut <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `-RegionOrder`, else those ticked in the window), or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
 | `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. |
 | `-DeviceOnly <systems>` | The systems this device gets, as `-Only` names them; kept with `-SaveDevice`. `all`: every one. |
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
@@ -382,7 +384,8 @@ too, or stay off until you tick them.
 one:
 
 - **Systems**: only the ones ticked go there, whatever is ticked for runs on the Collection tab.
-- **Leave out these kinds of games**: the same kinds as on the Rules tab, for this device only. Games
+- **Leave out these kinds of games**: the same kinds as on the Rules tab, for this device only, and
+  **Other regions**: games released in none of the regions ticked on the Regions tab. Games
   on your exceptions list and arcade BIOS files always go along.
 - **Only the best-rated games of each system**: a top 50 (or any number) out of the games you have. A
   system without ratings goes along whole, with a warning.

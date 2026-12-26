@@ -135,7 +135,7 @@ param(
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
-    [switch]$DropMultiPacks, [switch]$DropAll,
+    [switch]$DropMultiPacks, [switch]$DropAll, [switch]$OnlyRegions,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$NoZip,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,

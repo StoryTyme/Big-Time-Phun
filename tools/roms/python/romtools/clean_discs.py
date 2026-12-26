@@ -465,7 +465,7 @@ class Run:
             for c in lst:
                 e, title = c['Entry'], title_of(c)
                 spare = C.keep_title(title)
-                if e and a.only_regions and C.region_left_out(e['Regions']):
+                if e and a.only_regions and not spare and C.region_left_out(e['Regions']):
                     drop(c, C.region_left_out(e['Regions']))
                     continue
                 if not e and BOOT_DISC.search(c['Unit']['Path']):
@@ -836,7 +836,7 @@ def add_parser(sub):
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed discs.')
     p.add_argument('--drop-homebrew', action='store_true', help='Leave out discs whose name says homebrew: (Homebrew), (Indie), (Aftermarket), (PD).')
     p.add_argument('--no-zip', action='store_true', help=argparse.SUPPRESS)
-    p.add_argument('--only-regions', action='store_true', help=argparse.SUPPRESS)   # take-in: nothing of a region that isn't in the region order
+    C.add_only_regions_arg(p)
     p.add_argument('--only-missing', action='store_true', help=argparse.SUPPRESS)   # accepted like clean-roms; always so for discs
     C.add_keep_args(p)
     C.add_region_args(p)

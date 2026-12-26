@@ -63,6 +63,8 @@ def rule_switches(a, order, categories=True):
             common.append('--drop-all')
         if a.drop_multipacks:
             common.append('--drop-multipacks')
+        if getattr(a, 'only_regions', False):
+            common.append('--only-regions')
         common += ['--keep-title-file', C.O.keep_title_file]
     common += ['--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days),
                '--extra-dat-file', C.O.extra_dat_file, '--region-order', ','.join(order)]
@@ -190,6 +192,7 @@ def add_parser(sub):
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
     C.add_region_args(p)
+    C.add_only_regions_arg(p)
     for flag in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew'):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
     C.add_keep_args(p)
@@ -342,7 +345,7 @@ def run(a):
         for s in done:
             ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'ARCADE': ['FBNEO', 'MAME']}.get(s, [s])
         if ex:
-            args = ['--destination', export_to, '--device', device, '--only', ','.join(ex)] \
+            args = ['--destination', export_to, '--device', device, '--only', ','.join(ex), '--region-order', ','.join(order)] \
                 + (['--device-profile', a.device_profile] if a.device_profile else [])
             if device == 'RetroArch' and a.retroarch_path:
                 args += ['--retroarch-path', a.retroarch_path]

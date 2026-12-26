@@ -17,7 +17,7 @@ REPORT_FILE = '_cleanup report.csv'
 MARKED_COLUMN = 'Marked on'
 X = re.compile(r'^\s*x\s*$', I)
 # skip reasons an exception overrides: the kinds of game (not bad dumps, other versions, -Drop switches...)
-KIND = re.compile(r'^(left out \()?(board|puzzle|quiz|racing|educational|sports|multi-pack)', I)
+KIND = re.compile(r'^(left out \()?(board|puzzle|quiz|racing|educational|sports|multi-pack|region not ticked)', I)
 
 
 def systems(target, kind):

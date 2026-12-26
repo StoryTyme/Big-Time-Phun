@@ -72,7 +72,7 @@ function Get-GameRule ($H, $G) {
     if ($G.Type -eq 'Hack') { return $(if ($DropHacks) { 'hack (-DropHacks)' } else { '' }) }
     $translated = $G.Game -match '\(Translated\)'
     if ($DropTranslations -and $translated) { return 'translation (-DropTranslations)' }
-    if ($H.Sys -ne 'ARCADE' -and -not $translated) { $why = Get-RegionLeftOut @($G.Region -split ',\s*'); if ($why) { return $why } }
+    if ($H.Sys -ne 'ARCADE' -and -not $translated) { $why = Get-RegionLeftOut @($G.Region -split ',\s*'); if ($why -and -not (Test-KeepTitle $title)) { return $why } }
     if (-not (Test-KeepTitle $title)) {
         if ($DropUnlicensed -and $G.Type -eq 'Unlicensed') { return 'unlicensed (-DropUnlicensed)' }
         if ($DropHomebrew -and $G.Type -eq 'Homebrew') { return 'homebrew (-DropHomebrew)' }

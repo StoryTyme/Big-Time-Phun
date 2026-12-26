@@ -1170,7 +1170,7 @@ class Run:
                     drop(c, 'unverified: in a NonGood set, and not in No-Intro')
                     continue
                 spare = C.keep_title(c['Title'])
-                if a.only_regions and not g['Translation'] and not (g['Hack'] and not c['Match']) and C.region_left_out(c['Regions']):
+                if a.only_regions and not spare and not g['Translation'] and not (g['Hack'] and not c['Match']) and C.region_left_out(c['Regions']):
                     drop(c, C.region_left_out(c['Regions']))
                     continue
                 if a.drop_unlicensed and c['Unl'] and not is_homebrew(c) and not spare:
@@ -1602,7 +1602,7 @@ def add_parser(sub):
                    "(exclusions, categories, a better version found); a game replaced by a better version gets it. With --mode plan: list them.")
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--drop-translations', action='store_true', help='Leave out fan translations.')
-    p.add_argument('--only-regions', action='store_true', help=__import__('argparse').SUPPRESS)   # take-in: nothing of a region that isn't in the region order
+    C.add_only_regions_arg(p)
     p.add_argument('--only-missing', action='store_true', help=__import__('argparse').SUPPRESS)   # take-in: an unidentified game too only when no game has its title
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out prototypes, betas and demos.')
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave out unlicensed games (homebrew stays).')

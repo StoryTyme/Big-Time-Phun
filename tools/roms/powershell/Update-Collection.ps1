@@ -235,6 +235,11 @@
     keyboard or guitar grip. Light-gun games that also play with a controller
     (Operation Wolf, T2 - The Arcade Game) stay.
 
+.PARAMETER OnlyRegions
+    Leave out games released in none of the regions of your order (without it, a
+    game that exists only elsewhere is kept). Your exceptions stay, and so do
+    translations into English, hacks and games of no known region.
+
 .PARAMETER DropMultiPacks
     Leave out multi-game carts when you have each game on its own.
 
@@ -320,7 +325,7 @@ param(
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
-    [switch]$DropMultiPacks, [switch]$DropAll,
+    [switch]$DropMultiPacks, [switch]$DropAll, [switch]$OnlyRegions,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$NoZip, [switch]$DeleteLeftOut,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
@@ -488,7 +493,7 @@ if (-not $Plan -and -not $NoMissing -and $listed.Count) { Invoke-Step "Missing g
 if ($ExportTo) {
     $ex = @(foreach ($s in $built) { switch ($s) { 'MD' { 'MD'; '32X' } 'PCE' { 'PCE'; 'SGX' } 'ARCADE' { 'FBNEO'; 'MAME' } default { $s } } })
     if ($ex.Count) {
-        $a = @('-Destination', $ExportTo, '-Device', $Device, '-Only', ($ex -join ','))
+        $a = @('-Destination', $ExportTo, '-Device', $Device, '-Only', ($ex -join ','), '-RegionOrder', ($order -join ','))
         if ($NoHacks) { $a += '-NoHacks' }; if ($NoArt -or $NoDeviceArt) { $a += '-NoArt' }
         if ($DeviceProfile) { $a += @('-DeviceProfile', $DeviceProfile) }
         if ($Device -eq 'RetroArch' -and $RetroArchPath) { $a += @('-RetroArchPath', $RetroArchPath) }

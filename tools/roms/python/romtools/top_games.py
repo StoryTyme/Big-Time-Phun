@@ -1191,6 +1191,7 @@ def add_parser(sub):
     p.add_argument('--fill', action='store_true', help="Fill up to --top with games in the system's bottom third too "
                    '(by default the bottom third of each system is left out, so a system can get fewer).')
     C.add_region_args(p)
+    C.add_only_regions_arg(p)
     for flag in ('translations', 'prototypes'):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
     p.add_argument('--drop-homebrew', action='store_true',

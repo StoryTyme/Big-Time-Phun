@@ -59,7 +59,8 @@ EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'ARCADE': ['FBNEO', 
 DEVICE_KINDS = {'board': ('Board, card, casino', ''), 'puzzle': ('Puzzle games', ''), 'quiz': ('Quiz and trivia', ''), 'racing': ('Racing games', 'Kart and combat racers stay.'),
                 'educational': ('Learning games', ''), 'sports': ('Sports games', 'Arcade and character sports stay.'),
                 'hardware': ('Needs extra hardware', 'Light gun, Power Pad, R.O.B., microphone...'), 'multipacks': ('Multi-game carts', 'When you have each game, and bootleg N-in-1s.'),
-                'translations': ('Fan translations', ''), 'prototypes': ('Prototypes and betas', ''), 'unlicensed': ('Unlicensed games', ''), 'homebrew': ('Homebrew', '')}
+                'translations': ('Fan translations', ''), 'prototypes': ('Prototypes and betas', ''), 'unlicensed': ('Unlicensed games', ''), 'homebrew': ('Homebrew', ''),
+                'regions': ('Other regions', 'Games released in none of the regions ticked on the Regions tab.')}
 # shorter names for the Collection tab's four columns of systems
 SYSTEM_SHORT = {'MD': 'Genesis / MD / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
                 'GBA': 'GB Advance', 'GBC': 'Game Boy Color', 'PS2': 'PlayStation 2', 'PCECD': 'TurboGrafx-CD'}
@@ -739,8 +740,14 @@ class App:
         self.button(pg, 'Up', 318, 62, command=lambda: self.move_region(-1))
         self.button(pg, 'Down', 318, 94, command=lambda: self.move_region(1))
         self.button(pg, 'Default', 318, 140, command=lambda: self.fill_regions(C.DEFAULT_REGION_ORDER))
-        l = self.label(pg, 'USA includes World and Canada; Europe (PAL) includes every European country.', 318, 180, 220)
+        l = self.label(pg, 'USA includes World and Canada; Europe (PAL) includes the European countries, but not Russia.', 318, 180, 220)
         l.configure(wraplength=220)
+        l = self.label(pg, 'Ticking says which release you prefer: a game that came out only elsewhere is still kept, unless you tick the box below the list.', 318, 250, 220)
+        l.configure(wraplength=220)
+
+        self.only_regions = self.check(pg, "Leave out games from regions I didn't tick", 8, 416, 'OnlyRegions' in self.get('Switches', []), 400)
+        Tooltip(pg.winfo_children()[-1], 'Unticked, a game that came out in none of your regions is still kept.\nYour exceptions, hacks and translations into English stay. '
+                                         'On the command line: --only-regions.\nFor one device only: Systems and rules... on the Devices tab.')
 
     def fill_regions(self, order):
         self.lst_reg.delete(0, 'end')
@@ -2565,7 +2572,7 @@ class App:
             a += ['--workspace', self.work.get().strip()]
         order = self.region_order()
         if order:
-            a += ['--region-order', ','.join(order)]
+            a += ['--region-order', ','.join(order)] + (['--only-regions'] if self.only_regions.get() and self.top_rules.get() else [])
         self.start(a, 'Plan top games' if plan else 'Build top games')
 
     def on_top_open(self):
@@ -2650,7 +2657,7 @@ class App:
 
     def save_settings(self):
         sw = [k for k, v in self.cat_vars.items() if v.get()] + [k for k, v in self.other_vars.items() if v.get()] + (['NoZip'] if self.no_zip.get() else []) \
-            + (['DeleteLeftOut'] if self.delete_left_out.get() else [])
+            + (['DeleteLeftOut'] if self.delete_left_out.get() else []) + (['OnlyRegions'] if self.only_regions.get() else [])
         steps = [n for n, v in (('Build', self.step_build), ('Homebrew', self.step_homebrew), ('Art', self.step_art), ('Missing', self.step_missing)) if v.get()]
         try:
             max_age = int(self.max_age.get())
@@ -2800,7 +2807,7 @@ class App:
         order = self.region_order()
         if not order:
             raise ValueError('Tick at least one region (Regions tab).')
-        a += ['--region-order', ','.join(order)]
+        a += ['--region-order', ','.join(order)] + (['--only-regions'] if self.only_regions.get() else [])
         for name, v in (('build', self.step_build), ('homebrew', self.step_homebrew), ('art', self.step_art), ('missing', self.step_missing)):
             if not v.get():
                 a.append(f'--no-{name}')
@@ -3156,6 +3163,8 @@ class App:
             if str(e):
                 self.message(str(e), 'Export')
             return None
+        if 'regions' in self.dev_choice['LeaveOut'] and self.region_order():
+            a += ['--region-order', ','.join(self.region_order())]
         a = [{'--export-to': '--destination', '--no-device-art': '--no-art', '--device-leave-out': '--leave-out', '--device-top': '--top'}.get(x, x) for x in a]
         if not self.step_art.get() and '--no-art' not in a:
             a.append('--no-art')

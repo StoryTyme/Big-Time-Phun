@@ -3,7 +3,8 @@
 # -Top; kept with a saved device). They decide only what an export copies: the collection never changes. Loaded by
 # Export-Roms.ps1 after RomDats.ps1; the Python version (export_rules.py) is its twin.
 $DeviceKinds = [ordered]@{ board = 'DropBoard'; puzzle = 'DropPuzzle'; quiz = 'DropQuiz'; racing = 'DropRacing'; educational = 'DropEducational'; sports = 'DropSports'; hardware = 'DropHardware'
-    multipacks = 'DropMultiPacks'; translations = 'DropTranslations'; prototypes = 'DropPrototypes'; unlicensed = 'DropUnlicensed'; homebrew = 'DropHomebrew' }
+    multipacks = 'DropMultiPacks'; translations = 'DropTranslations'; prototypes = 'DropPrototypes'; unlicensed = 'DropUnlicensed'; homebrew = 'DropHomebrew'
+    regions = 'OnlyRegions' }   # games of none of the regions in the order (-RegionOrder)
 # a system of the export's list -> the collection's system it is part of
 $PartOf = @{ '32X' = 'MD'; SGX = 'PCE'; FBNEO = 'ARCADE'; MAME = 'ARCADE' }
 
@@ -16,7 +17,7 @@ function Get-DeviceKinds ([string[]]$Values) {
 }
 
 # A file of the collection, as the rules know games (PullGames.ps1)
-function Get-DeviceGame ([string]$Sys, [string]$Dir, $File, $Rows) {
+function Get-DeviceGame ([string]$Sys, [string]$Dir, $File, $Rows, [bool]$Regions) {
     $rel = $File.FullName.Substring($Dir.TrimEnd('\').Length + 1).Replace('\', '/'); $parts = @($rel -split '/'); $genre = ''
     if ($Sys -eq 'ARCADE') {
         $rel = "$(Split-Path $Dir -Leaf)/$rel"
@@ -30,8 +31,8 @@ function Get-DeviceGame ([string]$Sys, [string]$Dir, $File, $Rows) {
         $name = if ($x.NoIntro) { [string]$x.NoIntro } else { $rel }
         $type = if ($parts[0] -eq 'Hacks') { 'Hack' } else { Get-MissingKind $(if ($x.NoIntro) { [string]$x.NoIntro } else { $game }) }
     }
-    # (no region: the regions ticked are for building; a device takes any region the collection holds)
-    [pscustomobject]@{ Game = $game; Genre = $genre; Name = $name; Type = $type; Sys = $Sys; Region = ''; Paths = @($rel); File = $File; Why = ''; Ruled = $false }
+    # (no region unless the device leaves some out: it takes any region the collection holds)
+    [pscustomobject]@{ Game = $game; Genre = $genre; Name = $name; Type = $type; Sys = $Sys; Region = $(if ($Regions) { [string]$x.Region } else { '' }); Paths = @($rel); File = $File; Why = ''; Ruled = $false }
 }
 # The names a rating can know a game by; none for what is never ranked (hacks, packs)
 function Get-RatedNames ($G) {
@@ -74,7 +75,7 @@ function Select-DeviceGames ([string]$Source, $Files, $Names, [string[]]$Kinds, 
                 }
             }
             $games = @{}; $all = New-Object Collections.Generic.List[object]
-            foreach ($n in $bySys[$sys]) { $games[$n] = @(foreach ($f in $Files[$n].Files) { Get-DeviceGame $sys $Files[$n].Dir $f $rows }); foreach ($g in $games[$n]) { $all.Add($g) } }
+            foreach ($n in $bySys[$sys]) { $games[$n] = @(foreach ($f in $Files[$n].Files) { Get-DeviceGame $sys $Files[$n].Dir $f $rows ($Kinds -contains 'regions') }); foreach ($g in $games[$n]) { $all.Add($g) } }
             if (-not $all.Count) { continue }
             $play = @($all | Where-Object { $_.Type -notin 'BIOS', 'Samples' })
             if ($Kinds.Count) {

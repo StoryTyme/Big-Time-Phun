@@ -809,7 +809,7 @@ function Set-KeepOptions ($Bound) {
 
 # The same switches as arguments, to pass to another script
 function Get-KeepArgs ($Bound) {
-    $names = @('DropAll', 'DropMultiPacks') + @($Categories.Keys | ForEach-Object { "Drop$_" })
+    $names = @('DropAll', 'DropMultiPacks', 'OnlyRegions') + @($Categories.Keys | ForEach-Object { "Drop$_" })
     # -KeepTitle is not passed on: those titles are already in the file
     return @($names | Where-Object { [bool]$Bound[$_] } | ForEach-Object { "-$_" }) + @('-KeepTitleFile', $script:KeepTitleFile)
 }
@@ -965,6 +965,11 @@ function Get-GuiSaved ([string]$Name) {
     try { $v = (Get-Content -LiteralPath $f -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).$Name } catch { return $null }
     if ($v -is [string] -and $v.Trim()) { return $v.Trim().TrimEnd('\', '/') }
     return $null
+}
+# The regions ticked in the window, best first; else the usual order
+function Get-GuiRegions {
+    try { $v = @((Get-Content -LiteralPath (Get-UserFile 'gui-settings.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).RegionOrder | Where-Object { $_ -and $KnownRegions -contains $_ }) } catch { $v = @() }
+    if ($v.Count) { $v } else { $DefaultRegionOrder }
 }
 # Where the finished collection is written: one folder per system (ROM_TARGET, Update-Collection.ps1 -Target,
 # or the window's choice). There is no default: no drive is assumed, and a script that needs one stops until

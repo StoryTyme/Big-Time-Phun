@@ -76,6 +76,8 @@ def keep_args(a):
         out.append('--drop-all')
     if a.drop_multipacks:
         out.append('--drop-multipacks')
+    if a.only_regions:
+        out.append('--only-regions')
     out += ['--keep-title-file', C.O.keep_title_file]
     return out
 
@@ -155,6 +157,8 @@ def system(sys_, a, add_args, today):
             why = 'unlicensed (--drop-unlicensed)'
         elif a.drop_homebrew and kind == 'Homebrew' and not spare:
             why = 'homebrew (--drop-homebrew)'
+        elif a.only_regions and not spare and C.region_left_out(best['Regions']):
+            why = C.region_left_out(best['Regions'])
         else:
             why = C.board_reason(genres, [g['Name'] for g in games], best['Title'])
             parts = C.pack_contents(best['Title'])
@@ -214,7 +218,7 @@ def system(sys_, a, add_args, today):
     if skipped:
         by = {}
         for r in skipped:
-            label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'bootleg multicarts' if r['Reason'].startswith('unlicensed multicart') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by genre'
+            label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'bootleg multicarts' if r['Reason'].startswith('unlicensed multicart') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by your rules'
             by[label] = by.get(label, 0) + 1
         say('  Skipped ' + ', '.join(f'{n} {k}' for k, n in by.items()))
     say(f'  Have {len(have)} games; list saved to {list_path}')
@@ -255,6 +259,7 @@ def add_parser(sub):
     p.add_argument('--drop-homebrew', action='store_true', help='Leave homebrew off the lists.')
     C.add_keep_args(p)
     C.add_region_args(p)
+    C.add_only_regions_arg(p)
     p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked as acquired.')
     p.add_argument('--no-art', action='store_true', help="Don't fetch cover art for the games added (saves space).")
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')

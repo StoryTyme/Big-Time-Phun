@@ -540,8 +540,11 @@ foreach ($r in $savedOrder) { if ($KnownRegions -contains $r) { $i = $lstReg.Ite
 foreach ($r in $KnownRegions) { if ($savedOrder -notcontains $r) { [void]$lstReg.Items.Add($r) } }
 $pgRegions.Controls.Add($lstReg)
 $btnUp = Add-Button $pgRegions 'Up' 318 62; $btnDown = Add-Button $pgRegions 'Down' 318 94; $btnRegReset = Add-Button $pgRegions 'Default' 318 140
-Add-Label $pgRegions 'USA includes World and Canada; Europe (PAL) includes every European country.' 318 180 220 | Out-Null
+Add-Label $pgRegions 'USA includes World and Canada; Europe (PAL) includes the European countries, but not Russia.' 318 180 220 | Out-Null
 $pgRegions.Controls[$pgRegions.Controls.Count - 1].Size = New-Object Drawing.Size(220, 60)
+$l = Add-Label $pgRegions 'Ticking says which release you prefer: a game that came out only elsewhere is still kept, unless you tick the box below the list.' 318 250 220; $l.Size = New-Object Drawing.Size(220, 80)
+$chkOnlyRegions = Add-Check $pgRegions "Leave out games from regions I didn't tick" 8 416 ($savedSw -contains 'OnlyRegions') ("Unticked, a game that came out in none of your regions is still kept.`nYour exceptions, hacks and translations into English stay. " +
+    "On the command line: -OnlyRegions.`nFor one device only: Systems and rules... on the Devices tab.") 400
 
 # ---- Add games tab: the games you are missing, and the ones you got
 $pgMiss = New-Tab 'Add games'
@@ -707,7 +710,8 @@ function Get-ExportNames ([string]$Sys) { if ($ExportNames.ContainsKey($Sys)) { 
 $DevKinds = [ordered]@{ board = @('Board, card, casino', ''); puzzle = @('Puzzle games', ''); quiz = @('Quiz and trivia', ''); racing = @('Racing games', 'Kart and combat racers stay.')
     educational = @('Learning games', ''); sports = @('Sports games', 'Arcade and character sports stay.'); hardware = @('Needs extra hardware', 'Light gun, Power Pad, R.O.B., microphone...')
     multipacks = @('Multi-game carts', 'When you have each game, and bootleg N-in-1s.'); translations = @('Fan translations', ''); prototypes = @('Prototypes and betas', '')
-    unlicensed = @('Unlicensed games', ''); homebrew = @('Homebrew', '') }
+    unlicensed = @('Unlicensed games', ''); homebrew = @('Homebrew', '')
+    regions = @('Other regions', 'Games released in none of the regions ticked on the Regions tab.') }
 # What the device gets, in words under its buttons
 function Show-DeviceChoices {
     $c = $script:devChoice; $n = @($SystemList.Keys | Where-Object { $k = $_; @(Get-ExportNames $k | Where-Object { $c.Systems -contains $_ }).Count }).Count
@@ -1069,6 +1073,7 @@ function Get-TopArgs ([switch]$Plan) {
         if ($txtKeep.Text.Trim()) { $a.Add('-KeepTitle'); $a.Add($txtKeep.Text.Trim()) }
     } else { $a.Add('-IgnoreRules') }
     foreach ($k in $otherChecks.Keys) { if ($otherChecks[$k].Checked -and $k -ne 'DropHacks') { $a.Add("-$k") } }
+    if ($chkTopRules.Checked -and $chkOnlyRegions.Checked) { $a.Add('-OnlyRegions') }
     if ($chkTopHacks.Checked) { $a.Add('-IncludeHacks') }
     $s = $script:topLeft
     $a.Add('-LeaveOut'); $a.Add($(if ($s.Kinds.Count) { @('education', 'casino', 'quiz', 'board' | Where-Object { $s.Kinds -contains $_ }) -join ',' } else { 'none' }))
@@ -1399,7 +1404,7 @@ function Get-GameSize ([long]$N) { if ($N -ge 1GB) { '{0:n1} GB' -f ($N / 1GB) }
 $LaterChoices = @('Go to the device too', 'Stay off the device')
 $WhereFilters = @('Anywhere', $WhereSets, $WhereGet)
 # skip reasons an exception overrides: the kinds of game (not bad dumps, other versions, -Drop switches...)
-$SkipKindRe = '^(left out \()?(board|puzzle|quiz|racing|educational|sports|multi-pack)'
+$SkipKindRe = '^(left out \()?(board|puzzle|quiz|racing|educational|sports|multi-pack|region not ticked)'
 
 function Get-ListSystems ([string]$Target, [string]$Kind) {
     if (-not $Target -or -not (Test-Path -LiteralPath $Target)) { return @() }
@@ -2130,7 +2135,7 @@ function Update-TargetStatus {
 }
 
 function Save-Settings {
-    $sw = @($catChecks.Keys | Where-Object { $catChecks[$_].Checked }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked }) + @(if ($chkNoZip.Checked) { 'NoZip' }) + @(if ($chkDeleteLeftOut.Checked) { 'DeleteLeftOut' })
+    $sw = @($catChecks.Keys | Where-Object { $catChecks[$_].Checked }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked }) + @(if ($chkNoZip.Checked) { 'NoZip' }) + @(if ($chkDeleteLeftOut.Checked) { 'DeleteLeftOut' }) + @(if ($chkOnlyRegions.Checked) { 'OnlyRegions' })
     $steps = @(if ($chkBuild.Checked) { 'Build' }) + @(if ($chkHomebrew.Checked) { 'Homebrew' }) + @(if ($chkArt.Checked) { 'Art' }) + @(if ($chkMissing.Checked) { 'Missing' })
     $o = [ordered]@{ Sources = @($script:sources); Target = $txtTarget.Text.Trim(); HostTarget = $script:txtHost.Text.Trim(); Systems = @(Get-SelectedSystems); Switches = $sw; RegionOrder = @(Get-RegionOrder)
         Steps = $steps; Export = $chkExport.Checked; Device = "$($cmbDevice.SelectedItem)"; ExportTo = $txtExport.Text.Trim(); NoHacks = $chkNoHacks.Checked; NoDeviceArt = $chkNoDevArt.Checked
@@ -2250,6 +2255,7 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
     foreach ($k in $otherChecks.Keys) { if ($otherChecks[$k].Checked) { $a.Add("-$k") } }
     if ($chkNoZip.Checked) { $a.Add('-NoZip') }
     if ($chkDeleteLeftOut.Checked) { $a.Add('-DeleteLeftOut') }
+    if ($chkOnlyRegions.Checked) { $a.Add('-OnlyRegions') }
     if ($txtKeep.Text.Trim()) { $a.Add('-KeepTitle'); $a.Add($txtKeep.Text.Trim()) }
     $order = @(Get-RegionOrder); if (-not $order.Count) { throw 'Tick at least one region (Regions tab).' }
     $a.Add('-RegionOrder'); $a.Add($order -join ',')
@@ -2436,6 +2442,7 @@ function Get-ExportCommand ([bool]$Plan) {
     } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Export') }; return }
     if (-not $chkArt.Checked -and $a -cnotcontains '-NoArt') { $a += '-NoArt' }
     if ($sys.Count -lt $SystemList.Count -and -not $script:devChoice.Systems.Count) { $a += '-Only'; $a += (@($sys | ForEach-Object { Get-ExportNames $_ }) -join ',') }   # (the device's own systems, whatever is ticked for runs)
+    if ($script:devChoice.LeaveOut -contains 'regions' -and @(Get-RegionOrder).Count) { $a += '-RegionOrder'; $a += (@(Get-RegionOrder) -join ',') }
     @('-Source', $t) + $a
 }
 # Plan export, Export now: only the copy to the device, without a run

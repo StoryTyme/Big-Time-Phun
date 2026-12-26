@@ -94,6 +94,11 @@
     keyboard or guitar grip. Light-gun games that also play with a controller
     (Operation Wolf, T2 - The Arcade Game) stay.
 
+.PARAMETER OnlyRegions
+    Leave out games released in none of the regions of your order (without it, a
+    game that exists only elsewhere is kept). Your exceptions stay, and so do
+    translations into English, hacks and games of no known region.
+
 .PARAMETER DropMultiPacks
     Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on
     their own.
@@ -178,7 +183,7 @@ param(
     [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
-    [switch]$DropMultiPacks, [switch]$DropAll,
+    [switch]$DropMultiPacks, [switch]$DropAll, [switch]$OnlyRegions,
     [switch]$NoAdd, [switch]$ListAcquired, [switch]$NoZip, [switch]$NoArt,
     [string[]]$AcquiredPath, [switch]$SearchAllSources,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
@@ -301,6 +306,7 @@ foreach ($sys in $Systems) {
         $spare = Test-KeepTitle $best.Title
         if ($DropUnlicensed -and $kind -eq 'Unlicensed' -and -not $spare) { $why = 'unlicensed (-DropUnlicensed)' }
         elseif ($DropHomebrew -and $kind -eq 'Homebrew' -and -not $spare) { $why = 'homebrew (-DropHomebrew)' }
+        elseif ($OnlyRegions -and -not $spare -and (Get-RegionLeftOut @($best.Regions))) { $why = Get-RegionLeftOut @($best.Regions) }
         else {
             $why = Get-BoardReason $genres @($groups[$id] | ForEach-Object { $_.Name }) $best.Title
             $parts = Get-PackContents $best.Title

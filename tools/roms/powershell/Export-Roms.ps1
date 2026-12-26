@@ -189,9 +189,14 @@
 .PARAMETER LeaveOut
     Kinds of games this device does not get, whatever your collection holds:
     board, puzzle, quiz, racing, educational, sports, hardware, multipacks,
-    translations, prototypes, unlicensed, homebrew; all: every category. Games
+    translations, prototypes, unlicensed, homebrew, regions (released in none of
+    your regions: -RegionOrder, else those ticked in the window); all: every
+    category (not regions). Games
     on your exceptions list stay. none: nothing left out, also when the saved
     device does. The collection itself never changes.
+
+.PARAMETER RegionOrder
+    Your regions, best first, for -LeaveOut regions. -Region: the first one.
 
 .PARAMETER Top
     Only the best-rated N games of each system you have (needs internet;
@@ -254,7 +259,7 @@ param(
     [string]$RetroArchPath,
     [string]$Source,
     [string[]]$Only = @(),
-    [string[]]$DeviceOnly, [string[]]$LeaveOut, [int]$Top = 0,
+    [string[]]$DeviceOnly, [string[]]$LeaveOut, [int]$Top = 0, [string]$Region, [string[]]$RegionOrder,
     [switch]$NoHacks, [switch]$GamesList, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
     # Generic: use this saved profile / don't ask, save what it finds under this name / don't ask, go with the best guess
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt,
@@ -492,6 +497,7 @@ if ($PSBoundParameters.ContainsKey('DeviceOnly')) {
 }
 . "$PSScriptRoot\ExportRules.ps1"
 $Kinds = @(Get-DeviceKinds $LeaveOut)
+$RegionOrder = if ($PSBoundParameters['Region'] -or $PSBoundParameters['RegionOrder']) { @(Resolve-RegionOrder $PSBoundParameters) } else { @(Get-GuiRegions) }
 if ($Top -lt 0) { throw '-Top: give a number of games, or 0 for all.' }
 if ($DeviceSystems.Count) {   # (the saved device's own, within -Only)
     $Layout = @($Layout | Where-Object { $DeviceSystems -contains $_.Name })
@@ -1215,7 +1221,7 @@ function Write-GamesList ($Everything, $Info) {
             $i = $Info[$f.FullName]; $j = $byFile[$f.FullName]
             $base = $f.BaseName; [void]$ours.Add((Get-NoDisc $base))
             if ($j) { $to = [IO.Path]::GetFileNameWithoutExtension($j.To); if ($to -ne $base) { [void]$ours.Add((Get-NoDisc $to)) } }
-            $rule = ''; if ($i.Rule) { $rule = $i.Rule -replace '\s*\(--?[\w-]+\)', ''; $short = @($rule -split ' \(|;| #')[0].Trim() }
+            $rule = ''; if ($i.Rule) { $rule = $i.Rule -replace '\s*\(--?[\w-]+\)', ''; $short = @($rule -split ' \(|;| #|: ')[0].Trim() }
             $goes = $i.Picked -and (-not $rule -or $i.Always) -and -not $i.Cant -and $j
             if ($i.Cant -or -not $j) { $why = $(if ($i.Cant) { $i.Cant } else { 'It could not be read' }); $reason = "Can't run there" }
             elseif (-not $i.Picked) { $why = 'Unticked by you'; $reason = $why }

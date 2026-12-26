@@ -148,6 +148,11 @@
     keyboard or guitar grip. Light-gun games that also play with a controller
     (Operation Wolf, T2 - The Arcade Game) stay.
 
+.PARAMETER OnlyRegions
+    Leave out games released in none of the regions of your order (without it, a
+    game that exists only elsewhere is kept). Your exceptions stay, and so do
+    translations into English, hacks and games of no known region.
+
 .PARAMETER DropMultiPacks
     Leave out multi-packs ("2 Games in 1 - A + B") when you have A and B on
     their own, and unlicensed N-in-1 multicarts ("52-in-1", and games split
@@ -232,7 +237,7 @@ param(
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir,
     # for Add-Arrivals.ps1: nothing of a region that isn't in the region order; an unidentified game too only when no game has its title
-    [Parameter(DontShow)][switch]$OnlyRegions, [Parameter(DontShow)][switch]$OnlyMissing
+    [switch]$OnlyRegions, [Parameter(DontShow)][switch]$OnlyMissing
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -1119,7 +1124,7 @@ function Invoke-System ($System) {
             # and bad dumps. Only those No-Intro knows by checksum are kept.
             if (-not $c.Match -and $c.Source -match '[\\/]NonGood[^\\/]*[\\/]') { & $drop $c 'unverified: in a NonGood set, and not in No-Intro'; continue }
             $spare = Test-KeepTitle $c.Title
-            if ($OnlyRegions -and -not $g.Translation -and -not ($g.Hack -and -not $c.Match)) { $why = Get-RegionLeftOut @($c.Regions); if ($why) { & $drop $c $why; continue } }
+            if ($OnlyRegions -and -not $spare -and -not $g.Translation -and -not ($g.Hack -and -not $c.Match)) { $why = Get-RegionLeftOut @($c.Regions); if ($why) { & $drop $c $why; continue } }
             if ($DropUnlicensed -and $c.Unl -and -not (Test-Homebrew $c) -and -not $spare) { & $drop $c 'unlicensed (-DropUnlicensed)'; continue }
             if ($DropHomebrew -and (Test-Homebrew $c) -and -not $spare) { & $drop $c 'homebrew (-DropHomebrew)'; continue }
             if (-not $c.Match -and $g.Hack -and -not $g.Translation) {

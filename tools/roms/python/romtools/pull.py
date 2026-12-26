@@ -127,7 +127,7 @@ class Here:
         translated = re.search(r'\(Translated\)', g['Game'], I)
         if a.drop_translations and translated:
             return 'translation (--drop-translations)'
-        if self.sys != 'ARCADE' and not translated and C.region_left_out(re.split(r',\s*', g['Region'])):
+        if self.sys != 'ARCADE' and not translated and C.region_left_out(re.split(r',\s*', g['Region'])) and not C.keep_title(title):
             return C.region_left_out(re.split(r',\s*', g['Region']))
         if not C.keep_title(title):
             if a.drop_unlicensed and g['Type'] == 'Unlicensed':

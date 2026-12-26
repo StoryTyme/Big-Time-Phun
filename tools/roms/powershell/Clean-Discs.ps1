@@ -151,6 +151,11 @@
     keyboard or guitar grip. Light-gun games that also play with a controller
     (Operation Wolf, T2 - The Arcade Game) stay.
 
+.PARAMETER OnlyRegions
+    Leave out games released in none of the regions of your order (without it, a
+    game that exists only elsewhere is kept). Your exceptions stay, and so do
+    translations into English, hacks and games of no known region.
+
 .PARAMETER DropMultiPacks
     Accepted so the same switches work on every script (it applies to
     cartridge multi-game carts).
@@ -225,7 +230,7 @@ param(
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile, [string]$ReportDir,
     # for Add-Arrivals.ps1: nothing of a region that isn't in the region order; a game deleted by hand counts as missing
-    [Parameter(DontShow)][switch]$OnlyRegions, [Parameter(DontShow)][switch]$OnlyMissing
+    [switch]$OnlyRegions, [Parameter(DontShow)][switch]$OnlyMissing
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -946,7 +951,7 @@ function Invoke-System ($System) {
             $e = $c.Entry
             $title = if ($e) { $e.Title } else { [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -replace '\s*[\(\[].*$', '' }
             $spare = Test-KeepTitle $title
-            if ($e -and $OnlyRegions) { $why = Get-RegionLeftOut @($e.Regions); if ($why) { & $drop $c $why; continue } }
+            if ($e -and $OnlyRegions -and -not $spare) { $why = Get-RegionLeftOut @($e.Regions); if ($why) { & $drop $c $why; continue } }
             if (-not $e -and $c.Unit.Path -match $BootDisc) { & $drop $c 'not a game (a boot or swap disc for a real console)'; continue }
             if (-not $e -and [IO.Path]::GetFileNameWithoutExtension($c.Unit.Path) -match $BiosPack) { & $drop $c 'not a game (BIOS files)'; continue }
             if (-not $e -and $c.Facts.OtherLanguage) { & $drop $c "translation to $($c.Facts.OtherLanguage), not English"; continue }

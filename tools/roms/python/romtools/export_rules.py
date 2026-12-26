@@ -11,7 +11,8 @@ from .common import I, say, warn
 
 # --leave-out's names, and the option of the build tools each one stands for
 KINDS = {**{c.lower(): f'drop_{c.lower()}' for c in C.CATEGORIES}, 'multipacks': 'drop_multipacks', 'translations': 'drop_translations',
-         'prototypes': 'drop_prototypes', 'unlicensed': 'drop_unlicensed', 'homebrew': 'drop_homebrew'}
+         'prototypes': 'drop_prototypes', 'unlicensed': 'drop_unlicensed', 'homebrew': 'drop_homebrew',
+         'regions': 'only_regions'}   # regions: games of none of the regions in the order (--region-order)
 # a system of the export's list -> the collection's system it is part of
 PART_OF = {'32X': 'MD', 'SGX': 'PCE', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}
 RATINGS_DAYS = 30
@@ -40,7 +41,7 @@ def _report(source, sys_):
     return out
 
 
-def _game(sys_, src_dir, path, rows):
+def _game(sys_, src_dir, path, rows, regions=False):
     """A file of the collection, as the rules know games (pull.py)."""
     from .remote import _kind
     rel = os.path.relpath(path, src_dir).replace(os.sep, '/')
@@ -55,8 +56,8 @@ def _game(sys_, src_dir, path, rows):
         game = re.sub(r'\s*\(Disc \d+[^)]*\)', '', os.path.splitext(parts[-1])[0], flags=I)
         g = {'Game': game, 'Genre': '', 'Name': x.get('NoIntro') or rel}
         g['Type'] = 'Hack' if parts[0] == 'Hacks' else _kind(x.get('NoIntro') or game)
-    # (no region: the regions ticked are for building; a device takes any region the collection holds)
-    return dict(g, Sys=sys_, Region='', Paths=[rel], File=path)
+    # (no region unless the device leaves some out: it takes any region the collection holds)
+    return dict(g, Sys=sys_, Region=(x.get('Region') or '') if regions else '', Paths=[rel], File=path)
 
 
 def _names(g):
@@ -85,7 +86,7 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False):
     out, ranks, lb = {}, None, None
     for sys_, names in by_sys.items():
         rows = _report(source, sys_)
-        games = {n: [_game(sys_, files[n][0], f, rows) for f in files[n][1]] for n in names}
+        games = {n: [_game(sys_, files[n][0], f, rows, 'regions' in kinds) for f in files[n][1]] for n in names}
         total = sum(map(len, games.values()))
         why = {}
         if kinds and total:

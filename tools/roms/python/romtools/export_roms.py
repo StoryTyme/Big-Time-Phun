@@ -52,7 +52,7 @@ Files already on the card are skipped, so running it again only copies what is n
 Saved devices: --save-device NAME keeps an export's settings under a name (tools/roms/devices.json); --device-profile
 NAME exports to it again, with its own game picks (_export picks (NAME).csv); --list-devices lists them.
 What a device gets: --only (its systems), --leave-out (kinds of games: board, puzzle, quiz, racing, educational, sports,
-hardware, multipacks, translations, prototypes, unlicensed, homebrew) and --top N (the best-rated N of each system; needs
+hardware, multipacks, translations, prototypes, unlicensed, homebrew, regions: those you didn't tick) and --top N (the best-rated N of each system; needs
 internet). --save-device keeps them with the device. Your collection never changes, and games already on the card stay.
 --games-list copies nothing: it lists every game with whether it is on the device, not copied yet or left out, and why, and the games
 that are only on the device. In the window (On this device...) you can tick left-out games there: they become exceptions of that
@@ -854,7 +854,7 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
             if j:
                 ours[no_disc(os.path.splitext(leaf(j['To']))[0])] = 1
             rule = re.sub(r'\s*\(--?[\w-]+\)', '', i['Rule'])
-            short = re.split(r' \(|;| #', rule)[0].strip()
+            short = re.split(r' \(|;| #|: ', rule)[0].strip()
             goes = i['Picked'] and (not rule or i['Always']) and not i['Cant'] and j is not None
             if i['Cant'] or j is None:
                 why, reason = i['Cant'] or 'It could not be read', "Can't run there"
@@ -1058,8 +1058,9 @@ def add_parser(sub):
                    'and why, and what only the device has.')
     p.add_argument('--all-games', action='store_true', help="Copy every game, also where a system's _export picks.csv (the games you picked "
                    'in the window) leaves some out.')
+    C.add_region_args(p)
     p.add_argument('--leave-out', action='append', metavar='KINDS', help='Kinds of games this device does not get, whatever your collection holds: '
-                   + ', '.join(R.KINDS) + '; all: every category. Your exceptions stay. none: nothing left out, also when the saved device does.')
+                   + ', '.join(R.KINDS) + '; all: every category (not regions). regions: games released in none of your regions (--region-order, else those ticked in the window). Your exceptions stay. none: nothing left out, also when the saved device does.')
     p.add_argument('--device-only', action='append', metavar='SYSTEMS', help="The systems this device gets, as --only names them (all: every one); "
                    'kept with --save-device, and used within --only.')
     p.add_argument('--top', type=int, metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all).')
@@ -1099,6 +1100,10 @@ def run(a):
     if top < 0:
         raise SystemExit('--top: give a number of games, or 0 for all.')
     source = C.require_target(a.source, announce=False)
+    if a.region or a.region_order:
+        C.apply_region_options(a)
+    else:
+        C.O.region_order = C.gui_regions()
     layout = LAYOUT
     only = C.split_list(a.only)
     if only:

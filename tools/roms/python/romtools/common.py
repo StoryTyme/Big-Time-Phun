@@ -285,6 +285,17 @@ def gui_saved(name):
     return v.strip().rstrip('\\/') if isinstance(v, str) and v.strip() else None
 
 
+def gui_regions():
+    """The regions ticked in the window, best first; else the usual order."""
+    import json
+    try:
+        with open(user_file('gui-settings.json'), encoding='utf-8-sig') as f:
+            v = json.load(f).get('RegionOrder')
+    except (OSError, ValueError, AttributeError):
+        v = None
+    return [x for x in v if x in KNOWN_REGIONS] if isinstance(v, list) else list(DEFAULT_REGION_ORDER)
+
+
 # ------------------------------------------------------------------ paths
 DEFAULT_DAT_DIR = os.path.join(TOOLS_DIR, 'dat')
 SEED_DIR = os.path.join(TOOLS_DIR, 'dat-seed')
@@ -483,6 +494,11 @@ def add_keep_args(p):
 def add_region_args(p):
     p.add_argument('--region', help='The region whose releases you want most (default USA). Any No-Intro region; PAL = Europe.')
     p.add_argument('--region-order', help='The whole order, best first, e.g. Europe,USA,Japan.')
+
+
+def add_only_regions_arg(p):
+    p.add_argument('--only-regions', action='store_true', help="Leave out games released in none of the regions of your order (without it, a game that exists "
+                   'only elsewhere is kept). Your exceptions stay, and so do translations into English, hacks and games of no known region.')
 
 
 def split_list(values):
