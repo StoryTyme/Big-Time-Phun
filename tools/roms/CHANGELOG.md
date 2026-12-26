@@ -11,6 +11,8 @@ changes that need you to redo something (renamed options, files in a new format)
 
 - **Fixed: the log stayed empty while a step ran** (Python window on Windows, since 1.15.0). A build, or **Add acquired games now**, showed
   only the headings, so a long run looked stuck; it did its work, and the saved log had every line. The lines show as they come again.
+- **Host my collection: no empty arrivals folder** (Python only). The folder next to your collection is made when a client sends a game,
+  and taken away once nothing is waiting in it.
 - **Clearer progress** (Python only): **Identified 1210 of 2920** with about how long is left, on every tab. Adding games no longer warns
   about missing source folders it doesn't read.
 - **New systems: Vectrex and Atari 5200** (Python only), for the collection, cover art, missing lists, top games and every device; the

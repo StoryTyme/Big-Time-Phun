@@ -194,7 +194,8 @@ another. Games clients send go into the hosted one. It can't be changed while ho
 
 **What clients can do.** They read the collection; they can't change or overwrite anything
 in it, and can't delete from it without the delete password. What they send lands in an
-arrivals folder next to the collection first. The host then adds each game it is **missing**,
+arrivals folder next to the collection first (made when a client sends something, and taken away once it is empty; the PowerShell
+version always keeps it). The host then adds each game it is **missing**,
 the way a build would: checked, renamed, cleaned up and in the right system folder. A game it
 doesn't take is rejected, and the client is told why.
 

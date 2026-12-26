@@ -1828,7 +1828,8 @@ class App:
             if d and os.path.isdir(d):
                 open_path(d)
             else:
-                messagebox.showinfo(title, f'There is no {what} folder yet.', parent=w)
+                messagebox.showinfo(title, 'Nothing is waiting: the arrivals folder is made when a device sends a game, and goes once it is empty.'
+                                    if what == 'arrivals' else f'There is no {what} folder yet.', parent=w)
 
         def revoke():
             sel, ds = lst.curselection(), settings()['Devices']

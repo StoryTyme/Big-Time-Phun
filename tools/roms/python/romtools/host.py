@@ -680,7 +680,8 @@ class Gate:
 
 
 # ------------------------------------------------------------------ what devices send
-NOTE = '_romtools-arrivals.json'   # in each device's arrivals folder: what became of the files it sent, for its next push
+NOTE = '_romtools-arrivals.json'   # what became of the files a device sent, for its next push: kept with the host's settings, and shown to the device among its own files
+NOTES = os.path.join(HOST_DIR, 'arrivals-notes')
 QUIET = 20                         # seconds without a change before a device's games are added
 
 
@@ -690,8 +691,19 @@ class Arrivals:
     def __init__(self, root, arrivals, switches):
         self.root, self.box, self.switches = root, arrivals, switches
         self.aside = os.path.join(arrivals, '.adding')
+        self.cleaned = 0
         self.seen, self.looked, self.thread, self.proc, self.stopping = {}, 0, None, None, False
         self.quiet = float(os.environ.get('ROM_HOST_QUIET') or QUIET)
+        for who in os.listdir(self.box) if os.path.isdir(self.box) else []:   # up to 1.22.0 (and the PowerShell host) the notes were among the games
+            old = os.path.join(self.box, who, NOTE)
+            if os.path.isfile(old):
+                try:
+                    if not os.path.exists(os.path.join(NOTES, who, NOTE)):
+                        C.mkdir(os.path.join(NOTES, who))
+                        shutil.copyfile(old, os.path.join(NOTES, who, NOTE))
+                    os.remove(old)
+                except OSError:
+                    pass
 
     def accept(self, s):
         """What is taken from now on. When that is not what it was, files rejected before may be sent again."""
@@ -704,24 +716,28 @@ class Arrivals:
                     return
         except (OSError, ValueError):
             pass
-        for who in os.listdir(self.box) if os.path.isdir(self.box) else []:
+        for who in os.listdir(NOTES) if os.path.isdir(NOTES) else []:
             n = self.note(who)
-            if n and not who.startswith('.'):
-                _write(os.path.join(self.box, who, NOTE), {k: x for k, x in n.items() if x.get('Result') not in ('Rejected', 'Left out')})
+            if n:
+                self.save_note(who, {k: x for k, x in n.items() if x.get('Result') not in ('Rejected', 'Left out')})
         _write(path, now)
 
     def note(self, who):
         try:
-            with open(os.path.join(self.box, who, NOTE), encoding='utf-8') as f:
+            with open(os.path.join(NOTES, who, NOTE), encoding='utf-8') as f:
                 n = json.load(f)
             return n if isinstance(n, dict) else {}
         except (OSError, ValueError):
             return {}
 
+    def save_note(self, who, n):
+        C.mkdir(os.path.join(NOTES, who))
+        _write(os.path.join(NOTES, who, NOTE), n)
+
     def write_note(self, who, rows):
         n = self.note(who)
         n.update({r['File']: {'Size': r['Size'], 'Result': r['Result'], 'As': r['As'], 'Why': r['Why']} for r in rows})
-        _write(os.path.join(self.box, who, NOTE), n)
+        self.save_note(who, n)
 
     def work(self):
         if (self.thread and self.thread.is_alive()) or time.time() - self.looked < 2 or self.stopping:
@@ -801,8 +817,7 @@ class Arrivals:
         for r in rows:
             if r['Result'] == 'Waiting':
                 n[r['File']]['Tried'] = time.strftime('%Y%m%d%H')
-        _write(os.path.join(self.box, who, NOTE), n)
-        self.tidy(who)
+        self.save_note(who, n)
         shown = [r for r in rows if TI.ART not in r['File'].lower() and not TI.SIDE.search(r['File'])]
         for r in shown:
             if r['Result'] == 'Added':
@@ -817,15 +832,22 @@ class Arrivals:
                 + (f", {count('Rejected')} rejected" if count('Rejected') else '')
                 + (f", {count('Left out') + count('Waiting')} left there" if count('Left out') + count('Waiting') else '') + '.')
 
-    def tidy(self, who):
-        """Empty folders a device's games leave behind (its own arrivals folder stays)."""
-        d = os.path.join(self.box, who)
-        for base, _, _ in os.walk(d, topdown=False):
-            if base != d:
-                try:
+    def tidy(self, age):
+        """Takes away the empty folders games leave behind, and the arrivals folder itself with the last of them: it is made when a
+        device sends something. Only folders unchanged for so many seconds (a device may be about to put a game in a new one), and
+        rmdir never takes one that holds anything."""
+        for base, _, _ in os.walk(self.box, topdown=False):
+            try:
+                if not age or time.time() - os.path.getmtime(base) >= age:
                     os.rmdir(base)
-                except OSError:
-                    pass
+            except OSError:
+                pass
+
+    def clean(self):
+        """Every half minute, when nothing is being added."""
+        if not (self.thread and self.thread.is_alive()) and time.time() - self.cleaned >= min(30, self.quiet):
+            self.cleaned = time.time()
+            self.tidy(max(60, self.quiet) if self.quiet >= QUIET else self.quiet * 2)
 
     def stop(self):
         """The host is ending: a game being added gets a moment to finish; the rest carries on at the next start."""
@@ -957,8 +979,7 @@ def start(port=None, stdin_guard=False, switches=()):
         s = dict(s, Port=port)
         _write(SETTINGS, s)
     key = server_key()
-    arrivals = beside(root, 'arrivals')
-    C.mkdir(arrivals)
+    arrivals = beside(root, 'arrivals')   # (made when a device sends something)
     deletes = Deletes(os.path.abspath(root))
     deletes.renew(s)
     gate = Gate()
@@ -1018,6 +1039,7 @@ def start(port=None, stdin_guard=False, switches=()):
             gate.work()
             if not s['NoPushes']:   # (what came before pushes were refused waits)
                 adder.work()
+            adder.clean()
             board.work()
             asks = pair_look(home_gateways)
             if asks:
@@ -1062,6 +1084,8 @@ def start(port=None, stdin_guard=False, switches=()):
         if os.path.exists(SESSIONS):
             os.remove(SESSIONS)
         adder.stop()
+        if not (adder.thread and adder.thread.is_alive()):
+            adder.tidy(0)
         pair_close()
         if p:
             say('Hosting stopped.')

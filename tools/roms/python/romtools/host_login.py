@@ -172,7 +172,13 @@ def decide(d, q):
     if user == 'remove' and not s.get('DeletePassword'):
         return None, 'deletes are off here (no delete password is set)'
     safe = safe_name(who)
-    box = os.path.join(run['Arrivals'] if user == 'send' else os.path.join(d, 'board' if user == 'board' else 'requests'), safe)
+    if user == 'send':
+        # its own arrivals folder, which its first game makes, with the note of what became of earlier ones (only read)
+        notes = os.path.join(d, 'arrivals-notes', safe)
+        os.makedirs(notes, exist_ok=True)
+        up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + '"' for p in (os.path.join(run['Arrivals'], safe), notes + ':ro'))
+        return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'epall', 'search_policy': 'ff'}, who
+    box = os.path.join(d, 'board' if user == 'board' else 'requests', safe)
     os.makedirs(box, exist_ok=True)
     if user == 'board':   # a connected device looks every few seconds: noted here, not in the list of logins
         os.makedirs(os.path.join(d, 'seen'), exist_ok=True)
