@@ -2490,7 +2490,7 @@ class App:
         self.lbl_adds_to.configure(wraplength=530)
         self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
                        'is worked out from the file. Your full sets are not rescanned.', 8, 278, 534).configure(wraplength=530)
-        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 324, 376)
+        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 324, 340)
         self.button(pg, 'Add folder...', 354, 322, command=self.on_add_acquired_folder)
         self.button(pg, 'Open', 450, 322, 92, command=self.on_open_acquired)
         self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 354, self.get('SearchAll', False), 534)
