@@ -282,7 +282,10 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 - **The home password**: for any client, on the local network only. Only a
   salted hash of it is kept, and ten wrong tries from an address block it for ten
   minutes. **Remove password** turns it off.
-- **From outside your network**, a client needs its key **and the internet password** (on by default;
+- **From outside your network**: nobody, until you tick **Let devices in from the internet too**
+  (`host internet --allow on`). While it is off, the host refuses every login and pairing from outside, even with the
+  right key and password, and doesn't open the port on your router. It is off unless you had set up internet hosting
+  with an older version. A client then needs its key **and the internet password** (on by default;
   asking for it is Python only for now). Set it with **Set password...** (`host internet-password`); until then
   nobody gets in from outside. So a lost laptop, or a copied key, opens nothing from the internet. The client asks
   you for it each time it connects, or once while its **Connect** window is open. It is never saved or sent, only
@@ -355,8 +358,8 @@ py romtools.py remote pair pc
 Python only for now. Clients can reach your collection from anywhere, once your router lets
 them through to the host.
 
-1. **Set an internet password** in **Host my collection...** From outside, a client needs it besides
-   its key. Pair clients at home first if you can. From outside it works too (**Pair...**),
+1. In **Host my collection...**, tick **Let devices in from the internet too**, and choose an internet password when
+   it asks. From outside, a client needs that password besides its key. Pair clients at home first if you can. From outside it works too (**Pair...**),
    as long as somebody at the host gives you the code and approves the client.
 2. Press **Internet...** there and tick **Open the port on my router while I host**. Many routers can be asked to
    (UPnP or NAT-PMP). The port is closed again when hosting stops, and by itself within the hour if
@@ -369,11 +372,13 @@ own details filled in: this computer's address, the router's, the port, and the 
 second router, a VPN, and providers that share one address between customers (then no port can be opened).
 **Look up my public address** asks the website api.ipify.org, only when you press it.
 
-In a terminal: `host internet` (the steps), `host internet --look-up`, `host internet --open on` / `off`.
+To go back to your own network only, untick it: open connections from outside end, and your password is kept for next time.
+
+In a terminal: `host internet --allow on` / `off`, `host internet` (the steps), `host internet --look-up`, `host internet --open on` / `off`.
 
 **Safer still: a private VPN** between host and clients, such as Tailscale or WireGuard. It needs no open port, and
 nobody else can even try to log in. Add the host by its VPN address. With Tailscale, clients count as outside
-your network, so they give the internet password too.
+your network: tick **Let devices in from the internet too**, and they give the internet password as well.
 
 ## Hosting without a window
 
@@ -390,6 +395,7 @@ python3 romtools.py host approve                                   # let that cl
 `ssh-keygen` (package `openssh-client`) is needed once. Then set what you want:
 
 ```sh
+python3 romtools.py host internet --allow on      # let clients in from outside your network
 python3 romtools.py host internet-password        # needed for clients outside your network
 python3 romtools.py host delete-password          # only if clients may delete
 python3 romtools.py host accept --other-versions on --my-rules off

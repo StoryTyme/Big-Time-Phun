@@ -1779,7 +1779,7 @@ class App:
         w.title(title)
         winfit.soon(w)
         w.transient(self.root)
-        w.geometry(f'600x712+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+        w.geometry(f'600x736+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
 
         def lab(text, x, y, wd, h=20, color=None, bold=False):
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
@@ -1795,32 +1795,40 @@ class App:
         info = self.text(w, 16, 96, 568, 40)
         pw_lbl = lab('', 16, 148, 330)
         del_lbl = lab('', 16, 178, 334)
-        net_lbl = lab('', 16, 208, 334)
-        need = self.check(w, 'Devices outside my network need the internet password too, besides their key', 16, 232, not H.read_settings()['OutsideKeyOnly'], 446)
+        net_lbl = lab('', 16, 232, 334)
+        inet = self.check(w, 'Let devices in from the internet too (unticked: my own network only)', 16, 205, not H.L.local_only(H.read_settings()), 560)
+        inet_box = w.winfo_children()[-1]
+        Tooltip(inet_box, 'Unticked: only devices on the network this computer is on. Everything else is refused, whatever password or key it has,\n'
+                          'and the port on your router is not opened. A VPN such as Tailscale counts as the internet here.')
+        need = self.check(w, 'Devices outside my network need the internet password too, besides their key', 16, 256, not H.read_settings()['OutsideKeyOnly'], 446)
         need_box = w.winfo_children()[-1]
         Tooltip(need_box, 'On (recommended): a key alone opens nothing from the internet, so a lost or stolen device can not get in.\n'
                                         'Off: a key is enough, from anywhere. On your own network a key is always enough.')
-        lab('Devices with a key', 16, 370, 400, bold=True, color=THEME['Gold'])
-        lst = self.listbox(w, 16, 392, 446, 92)
+        lab('Devices with a key', 16, 394, 400, bold=True, color=THEME['Gold'])
+        lst = self.listbox(w, 16, 416, 446, 92)
         column = gems.GemColumn(self, lst)
         Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
-        lab('Who connected, and what arrived', 16, 496, 220, bold=True, color=THEME['Gold'])
-        self.wrap_check(w, 244, 495)
-        act = self.text(w, 16, 520, 568, 144)
+        lab('Who connected, and what arrived', 16, 520, 220, bold=True, color=THEME['Gold'])
+        self.wrap_check(w, 244, 519)
+        act = self.text(w, 16, 544, 568, 144)
         shown = {}
+        net_only = []   # what only matters with the internet let in
 
         def settings():
             try:
                 return H.read_settings()
             except SystemExit as e:
                 messagebox.showerror(title, str(e), parent=w)
-                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'OpenPort': False, 'NoPushes': False, 'Devices': [], 'Accept': {}}
+                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'LocalOnly': True, 'OpenPort': False, 'NoPushes': False, 'Devices': [], 'Accept': {}}
 
         def refresh_who():
             s = settings()
             pw_lbl.configure(text='Home password: ' + ('set (works on your own network only)' if s['HomePassword'] else 'not set'))
             del_lbl.configure(text='Delete password: ' + ('set (games go to the trash folder)' if s['DeletePassword'] else 'not set (nobody can delete)'))
-            net_lbl.configure(text='Internet password: ' + ('not needed (turned off below)' if s['OutsideKeyOnly'] else 'set' if s['OutsidePassword'] else 'not set (nobody gets in from outside)'))
+            net_lbl.configure(text='Internet password: ' + ('not used (own network only)' if H.L.local_only(s) else 'not needed (turned off below)' if s['OutsideKeyOnly'] else 'set' if s['OutsidePassword'] else 'not set (nobody gets in from outside)'))
+            inet.set(not H.L.local_only(s))
+            for c in net_only:
+                c.configure(state='disabled' if H.L.local_only(s) else 'normal')
             lst.delete(0, 'end')
             for d in s['Devices']:
                 lst.insert('end', f"{d['Name']}   (added {d.get('Added', '')}){'   pull only' if d.get('PullOnly') else ''}")
@@ -1882,9 +1890,26 @@ class App:
             except (SystemExit, OSError) as e:
                 messagebox.showerror(title, str(e), parent=w)
             refresh_who()
-        need_box.configure(command=needed)
+        need_box.configure(command=needed, disabledforeground=THEME['Muted'])
+        net_only.append(need_box)
 
-        b = self.button(w, 'Internet...', 470, 234, 114, 26, command=lambda: self.host_internet(w))
+        def internet():
+            on = bool(inet.get())
+            try:
+                H.set_local_only(not on)   # (a running host follows by itself)
+                s = H.read_settings()
+                if on and not s['OutsidePassword'] and not s['OutsideKeyOnly']:
+                    password('OutsidePassword')
+                    if not H.read_settings()['OutsidePassword']:
+                        H.set_local_only(True)
+                        messagebox.showinfo(title, 'Without an internet password this host stays on your own network only.', parent=w)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror(title, str(e), parent=w)
+            refresh_who()
+        inet_box.configure(command=internet)
+
+        b = self.button(w, 'Internet...', 470, 258, 114, 26, command=lambda: self.host_internet(w))
+        net_only.append(b)
         Tooltip(b, 'Reach this computer from outside your home: open the port on your router by itself,\nor see how to do it by hand.')
 
         def accept(key, on):
@@ -1937,21 +1962,23 @@ class App:
         def closed(e):
             if e.widget is w:
                 self.host_win = None
-        for y, which in ((144, 'HomePassword'), (174, 'DeletePassword'), (204, 'OutsidePassword')):
-            self.button(w, 'Set password...', 352, y, 110, 26, command=lambda x=which: password(x))
-            self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
-        self.button(w, 'Open arrivals', 352, 491, 110, 24, command=lambda: show_folder('arrivals'))
-        self.button(w, 'Open trash', 470, 491, 114, 24, command=lambda: show_folder('trash'))
-        b = self.button(w, 'Pair a device...', 470, 386, 114, 24, command=pair)
+        for y, which in ((144, 'HomePassword'), (174, 'DeletePassword'), (228, 'OutsidePassword')):
+            b = self.button(w, 'Set password...', 352, y, 110, 26, command=lambda x=which: password(x))
+            c = self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
+            if which == 'OutsidePassword':
+                net_only += [b, c]
+        self.button(w, 'Open arrivals', 352, 515, 110, 24, command=lambda: show_folder('arrivals'))
+        self.button(w, 'Open trash', 470, 515, 114, 24, command=lambda: show_folder('trash'))
+        b = self.button(w, 'Pair a device...', 470, 410, 114, 24, command=pair)
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
-        self.button(w, 'Add device...', 470, 412, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
-        b = self.button(w, 'Pull only', 470, 438, 114, 24, command=pull_only)
+        self.button(w, 'Add device...', 470, 436, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
+        b = self.button(w, 'Pull only', 470, 462, 114, 24, command=pull_only)
         Tooltip(b, 'For the device picked in the list: it can copy games from here, and send or delete nothing.\nPress again to let it push. The other devices are not affected.')
-        self.button(w, 'Revoke', 470, 464, 114, 24, 'danger', command=revoke)
-        lab('What devices may send to my collection', 16, 260, 250, bold=True, color=THEME['Gold'])
-        lab('What they copy from it follows their own rules.', 290, 260, 294)
+        self.button(w, 'Revoke', 470, 488, 114, 24, 'danger', command=revoke)
+        lab('What devices may send to my collection', 16, 284, 250, bold=True, color=THEME['Gold'])
+        lab('What they copy from it follows their own rules.', 290, 284, 294)
         take, rules = settings()['Accept'], []
-        none = self.check(w, 'Refuse all pushes, from every device (for one device: Pull only, below)', 16, 280, settings()['NoPushes'], 560)
+        none = self.check(w, 'Refuse all pushes, from every device (for one device: Pull only, below)', 16, 304, settings()['NoPushes'], 560)
         Tooltip(w.winfo_children()[-1], 'For pull-only clients, such as a computer the kids use.\n'
                                         'This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.')
 
@@ -1968,19 +1995,19 @@ class App:
         w.winfo_children()[-1].configure(command=refused)
         # (the first two are shown as what is turned away: ticked is the usual)
         for y, key, turned, text, tip in (
-                (300, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
-                (320, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
-                (340, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
+                (324, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
+                (344, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
+                (364, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
             v = self.check(w, text, 16, y, take.get(key, False) != turned, 560)
             v.trace_add('write', lambda *_, v=v, key=key, turned=turned: accept(key, bool(v.get()) != turned))
             rules.append(w.winfo_children()[-1])
             Tooltip(rules[-1], tip)
         refuse()
         go.configure(command=toggle)
-        b = self.button(w, 'Message board...', 352, 674, 134, 28, command=self.host_board)
+        b = self.button(w, 'Message board...', 352, 698, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
-        self.button(w, 'Close', 494, 674, 90, 28, command=w.destroy)
-        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 672, 330, 34)
+        self.button(w, 'Close', 494, 698, 90, 28, command=w.destroy)
+        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 696, 330, 34)
         w.bind('<Destroy>', closed)
         refresh_who()
         refresh()

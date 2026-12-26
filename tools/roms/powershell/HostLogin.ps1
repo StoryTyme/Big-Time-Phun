@@ -78,6 +78,9 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
     } catch { return & $no 'the host is not running' }
     $user = [string]$Q.user; $ip = [string]$Q.client_ip
     $pullOnly = [bool]$s.NoPushes   # (set in the Python version, for all devices or for one)
+    # your own network only: until it is chosen (in the Python version), unless the internet was set up already
+    $localOnly = $(if ($s.LocalOnly -is [bool]) { $s.LocalOnly } else { -not $s.OutsidePassword -and -not ($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly) })
+    if ($localOnly -and -not (Test-HomeAddress $ip @($run.Gateways))) { return & $no 'an address outside your network, and this host is for your own network only' }
     if ($user -ceq 'pair') { return Get-PairAnswer $Dir $Q $ip }
     if ($user -cnotin 'collection', 'send', 'remove', 'board') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
     if ($Q.public_key) {

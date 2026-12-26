@@ -92,7 +92,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 </p>
 
 - 🔑 **Pairing**: a one-time code, approved on the host. Revoke a client at any time.
-- 🌍 **LAN or internet**: automatic port forwarding (UPnP or NAT-PMP). Remote clients need their key and an internet password.
+- 🌍 **LAN only, or internet too**: one tick box decides, and it starts as LAN only. Automatic port forwarding (UPnP or NAT-PMP). Remote clients need their key and an internet password.
 - 🛡️ **Access control**: clients can't change or overwrite games. Deletes need a password and go to a trash folder.
 - 🚫 **Pull-only**: one setting makes the host refuse all pushes. Handy for a computer the kids use.
 - 🏠 **Headless**: run the host as a service, or sync with any SFTP server.

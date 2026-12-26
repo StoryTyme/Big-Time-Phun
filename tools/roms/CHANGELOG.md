@@ -16,6 +16,10 @@ changes that need you to redo something (renamed options, files in a new format)
   back and compared before the originals are deleted. The window shows how zip and 7z compare, and warns before adding to a big 7z.
 - **Add games from a device** (Python only): **Add games from this device...** on the Devices tab adds the games on a card that your
   collection doesn't have. It knows the folders of each kind of device, and only reads the card.
+- **Host on your own network only, or on the internet too.** One tick box in **Host my collection...**, **Let devices in from the
+  internet too** (`host internet --allow on` / `off`). Unticked, the host refuses every login and pairing from outside your network, even
+  with the right key and password, and leaves your router alone. It starts unticked unless you had set up internet hosting already. The
+  box is in the Python window; a PowerShell host follows it too.
 - **Fixed: on the Add games tab the folder field ran under the Add folder... button** (Python window).
 - **Clearer report after adding games** (Python only): a file that wasn't added says **not added** and why, instead of **kept**.
 - **Top games: your own number for each system** (Python only). The Top games tab takes any number instead of five fixed ones, and

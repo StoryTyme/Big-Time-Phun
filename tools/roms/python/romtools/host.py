@@ -8,6 +8,7 @@
                       and approve it or not (elsewhere: host approve [NAME], host deny)
   host internet-password   set the internet password: devices outside your network need it besides their key; --required off:
                       their key is enough
+  host internet --allow on|off   let devices in from the internet too, or only from your own network (off until you turn it on)
   host internet       how to reach this host from the internet, with your network's details; --open on: the port is opened on
                       your router by itself while you host
   host service        what starts the host with this computer, without a window or anyone logged in (systemd, launchd or Task
@@ -134,6 +135,7 @@ def read_settings():
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
     return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
             'OutsidePassword': s.get('OutsidePassword') or None, 'OutsideKeyOnly': s.get('OutsideKeyOnly') is True,   # (anything unclear: the password is needed)
+            'LocalOnly': s.get('LocalOnly') if isinstance(s.get('LocalOnly'), bool) else None,   # (None: not chosen yet, see host_login.local_only)
             'OpenPort': s.get('OpenPort') is True, 'NoPushes': bool(s.get('NoPushes')),
             'Accept': {k: bool((s.get('Accept') or {}).get(k)) for k in ACCEPT}}
 
@@ -165,9 +167,19 @@ def remove_password(which='HomePassword'):
 
 def outside_text(s):
     """Who gets in from outside your network, in words."""
-    return ('from the internet, a key is enough (the internet password is turned off)' if s['OutsideKeyOnly'] else
+    return ('nobody gets in from the internet: this host is for your own network only' if L.local_only(s) else
+            'from the internet, a key is enough (the internet password is turned off)' if s['OutsideKeyOnly'] else
             'from the internet, a device needs its key and the internet password' if s['OutsidePassword'] else
             'nobody gets in from the internet until an internet password is set')
+
+
+def set_local_only(on):
+    """Whether the host is for your own network only, or devices can also come in from the internet."""
+    s = dict(read_settings(), LocalOnly=bool(on))
+    _write(SETTINGS, s)
+    if on and not is_running() and N.read(HOST_DIR).get('Open'):   # left open by a run that was cut off
+        N.Port(HOST_DIR, s['Port'], say).close()
+    return s
 
 
 def set_outside(needed):
@@ -179,12 +191,14 @@ def set_outside(needed):
 
 def open_port_ok(s):
     """The port is opened on the router only when that lets in just your own devices."""
-    return s['OutsideKeyOnly'] or bool(s['OutsidePassword'])
+    return not L.local_only(s) and (s['OutsideKeyOnly'] or bool(s['OutsidePassword']))
 
 
 def set_open_port(on):
     """Whether the host opens its port on the router while it runs."""
     s = read_settings()
+    if on and L.local_only(s):
+        raise SystemExit('This host is for your own network only. First let devices in from the internet (Host my collection, or romtools host internet --allow on).')
     if on and not open_port_ok(s):
         raise SystemExit('Set an internet password first (Host my collection, or romtools host internet-password): without it nobody could get in anyway.')
     s['OpenPort'] = bool(on)
@@ -199,7 +213,13 @@ def internet_guide(public=''):
     return N.guide(N.network(), s['Port'], public, N.read(HOST_DIR), '' if s['OutsideKeyOnly'] else 'It asks for the internet password.')
 
 
-def internet_cmd(turn=None, look_up=False):
+def internet_cmd(turn=None, look_up=False, allow=None):
+    if allow:
+        s = set_local_only(allow == 'off')
+        t = outside_text(s)
+        say(t[0].upper() + t[1:] + '.')
+        if not turn:
+            return 0
     if turn:
         s = set_open_port(turn == 'on')
         say(('The port opens on your router while you host' + ('' if is_running() else ', from the next start') if s['OpenPort'] else 'The port is not opened on your router any more') + '.')
@@ -1065,7 +1085,7 @@ def start(port=None, stdin_guard=False, switches=()):
                     _stop(p)
                     deletes.renew(s)
                     gate.renew(s, was)
-                    if (s['OutsideKeyOnly'], bool(s['OutsidePassword'])) != (was['OutsideKeyOnly'], bool(was['OutsidePassword'])):
+                    if outside_text(s) != outside_text(was):
                         say(f'  From outside your network now: {outside_text(s)}.')
                     p = _serve(rclone, port)
         if p.poll() is not None and not ended.is_set():
@@ -1180,6 +1200,7 @@ def add_parser(sub):
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
     p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it. pull-only: let the device push again.')
     p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
+    p.add_argument('--allow', choices=['on', 'off'], help='internet: whether devices outside your network are let in at all; off: your own network only.')
     p.add_argument('--open', choices=['on', 'off'], help='internet: open the port on your router by itself while hosting (UPnP or NAT-PMP), and close it afterwards.')
     p.add_argument('--look-up', action='store_true', help='internet: also ask a website (api.ipify.org) for your public address.')
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
@@ -1203,7 +1224,7 @@ def run(a):
             return 0
         return remove_password('OutsidePassword') if a.remove else password_cmd('OutsidePassword')
     if a.action == 'internet':
-        return internet_cmd(a.open, a.look_up)
+        return internet_cmd(a.open, a.look_up, a.allow)
     if a.action == 'list':
         return show()
     if a.action == 'accept':

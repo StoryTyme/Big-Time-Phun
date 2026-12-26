@@ -168,12 +168,13 @@ function Read-HostSettings {
     [ordered]@{ Port = [int]$(if ($s.Port) { $s.Port } else { $DefaultPort }); HomePassword = $(if ($s.HomePassword) { $s.HomePassword } else { $null })
         DeletePassword = $(if ($s.DeletePassword) { $s.DeletePassword } else { $null })
         OutsidePassword = $(if ($s.OutsidePassword) { $s.OutsidePassword } else { $null }); OutsideKeyOnly = [bool]($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly); OpenPort = [bool]($s.OpenPort -is [bool] -and $s.OpenPort)   # (the Python version's)
+        LocalOnly = $(if ($s.LocalOnly -is [bool]) { $s.LocalOnly } else { $null })   # (chosen in the Python version; not chosen yet: see Get-OutsideText)
         NoPushes = [bool]$s.NoPushes   # (set in the Python version, and followed here)
         Devices = [object[]]@($s.Devices | Where-Object { $_ })
         Accept = [ordered]@{ AnyRegion = [bool]$s.Accept.AnyRegion; OtherVersions = [bool]$s.Accept.OtherVersions; MyRules = [bool]$s.Accept.MyRules } }
 }
 # Who gets in from outside your network, in words
-function Get-OutsideText ($S) { if ($S.OutsideKeyOnly) { 'From the internet, a key is enough' } else { 'From the internet, nobody gets in: that takes the internet password, which only the Python version can ask for (InternetPassword -Required Off: a key is enough)' } }
+function Get-OutsideText ($S) { if ($(if ($S.LocalOnly -is [bool]) { $S.LocalOnly } else { -not $S.OutsidePassword -and -not $S.OutsideKeyOnly })) { 'From the internet, nobody gets in: this host is for your own network only' } elseif ($S.OutsideKeyOnly) { 'From the internet, a key is enough' } else { 'From the internet, nobody gets in: that takes the internet password, which only the Python version can ask for (InternetPassword -Required Off: a key is enough)' } }
 # What is taken from devices, in words
 function Get-AcceptText ($S, [string[]]$Regions = @()) {
     if ($S.NoPushes) { return 'nothing, all pushes are refused' }
@@ -764,7 +765,7 @@ function Start-Hosting {
                         Set-Taking $arrivals $s $switches
                         Write-About $s -SameNonce
                     }
-                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.OutsideKeyOnly, $s.NoPushes, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.OutsideKeyOnly, $was.NoPushes, $was.Devices))) {
+                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.OutsideKeyOnly, $s.LocalOnly, $s.NoPushes, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.OutsideKeyOnly, $was.LocalOnly, $was.NoPushes, $was.Devices))) {
                         Write-Host '  Who may log in has changed: closing the open connections.'
                         Stop-Serving $proc
                         Write-About $s

@@ -13,7 +13,7 @@ and serves what it answers. It stands alone (no imports from the tools), so a lo
                secret for that connection only, which its other logins must carry: collection.<secret>, send.<secret>...
 
 A device's key (host add-key) works on your own network. From outside it the internet password is needed too, unless you turned
-that off; the home password works only on your own network."""
+that off; the home password works only on your own network. With the host set to your own network only, nothing from outside it gets in."""
 import hashlib
 import hmac
 import ipaddress
@@ -37,6 +37,12 @@ def is_home(ip, gateways=()):
         return False
     a = getattr(a, 'ipv4_mapped', None) or a
     return str(a) not in gateways and any(a.version == n.version and a in n for n in HOME_NETS)
+
+
+def local_only(s):
+    """Whether only your own network is let in. Until it is chosen: yes, unless the internet was set up already."""
+    v = s.get('LocalOnly')
+    return v if isinstance(v, bool) else not s.get('OutsidePassword') and s.get('OutsideKeyOnly') is not True
 
 
 def check_password(rec, pw):
@@ -131,6 +137,8 @@ def decide(d, q):
     except (OSError, ValueError):
         return None, 'the host is not running'
     user, ip, pull_only = q.get('user') or '', q.get('client_ip') or '', bool(s.get('NoPushes'))
+    if local_only(s) and not is_home(ip, run.get('Gateways') or ()):   # (whatever it has to show)
+        return None, 'an address outside your network, and this host is for your own network only'
     if user == 'pair':
         return pair(d, q, ip)
     if user not in ('collection', 'send', 'remove', 'board', 'gate'):

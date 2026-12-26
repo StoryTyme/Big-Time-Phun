@@ -488,7 +488,7 @@ def pair(r, accept=None):
         os.remove(f.name)
     if res.returncode:
         why = _last_error(res.stderr)
-        warn('The host did not take the code: it may be mistyped, used already or older than ten minutes. Press Pair a device there for a new one.'
+        warn('The host did not take the code: it may be mistyped, used already or older than ten minutes. Press Pair a device there for a new one.' + (' Or the host is for its own network only: tick Let devices in from the internet too there.' if is_outside(r) else '')
              if re.search(HINTS[0][0], (res.stderr or '').lower()) else f'The host could not be asked ({why}).')
         return 1
     say(f'  Asked. Now approve it on the host. It should show this key fingerprint:\n    {fingerprint(parts[1])}')
@@ -1409,6 +1409,8 @@ def test(r, accept=None):
         if hint == HINTS[0][1] and r.get('ToolsHost'):
             hint = ('The host refused the login: check its home password, or pair with it (Pair...).' if needs_pairing(r) else
                     'The host refused the login: its window says why. If this computer was removed there, pair again (Pair...).')
+            if is_outside(r):
+                hint += ' You are outside its network: it may be for its own network only (on the host: Host my collection, Let devices in from the internet too).'
         warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
         return 1
     dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]
