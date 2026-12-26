@@ -41,14 +41,20 @@
             Assets\pce\common (agg23's PC Engine core), Assets\wonderswan\common
             (agg23's WonderSwan core), and the community cores' folders:
             Assets\gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv,
-            channel_f, poke_mini, c64 (cartridges), virtualboy and ngpc, each
-            \common.
+            channel_f, poke_mini, c64 (cartridges), virtualboy, ngpc, n64, nds,
+            pcecd (TurboGrafx-CD) and playstation, each \common.
             ROMs are unzipped, because the cores load plain ROM files.
             Mega Drive .smd files are converted to plain .bin, PC Engine copier
             headers are removed, and SuperGrafx games get the .sgx extension
-            the core needs. Nintendo 64, Nintendo DS and 3DS, arcade and disc
-            games are skipped (no core for them is assumed), and so is cover
-            art (the Pocket does not use it). Install the cores themselves and
+            the core needs. Nintendo 64 games are written in the .z64 byte
+            order. PlayStation and TurboGrafx-CD games are unpacked as .cue and
+            .bin, a folder per disc; a .chd is left out, with a warning.
+            PlayStation goes to Assets\playstation\common (GuardianSoul's
+            core), or to Assets\psx\common when the card has only
+            akoaysigod's core. It then needs its game files, which the core's
+            plugin for Pocket Sync or pupdate makes. Nintendo 3DS, PlayStation
+            2, PSP, Saturn, Dreamcast and arcade games are skipped, and so is
+            cover art (the Pocket does not use it). Install the cores themselves and
             their BIOS files separately: the GBA core's gba_bios.bin, the
             WonderSwan core's bw.rom and color.rom (both needed) and the Lynx
             core's lynxboot.img, the Intellivision core's exec.bin and grom.bin,
@@ -56,6 +62,10 @@
             coleco.bin (in Assets\coleco\Spiritualized.Coleco) (optional: the
             7800 core's 7800bios.bin, the Neo Geo Pocket core's
             boot0.rom/boot1.rom, the 32X core's 32X_G/M/S_BIOS.BIN).
+            Also needed: bios9.bin, bios7.bin and firmware.bin for Nintendo DS,
+            bios_3_0_usa.pce or bios_3_0_jap.pce for TurboGrafx-CD, and a
+            PlayStation BIOS (scph5501.bin; scph1001.bin for akoaysigod's
+            core), each with the games. The export says which are missing.
             Games a device's emulator can't load (SC-3000 .sc files, on the
             Pocket and Onion) are left out there, with a warning naming them.
 
@@ -87,7 +97,7 @@
             same place use without asking. -ProfileName uses a saved profile;
             -NoPrompt goes ahead with the best guess.
 
-    DISC GAMES (Onion PlayStation; RetroArch, RetroPie, Batocera and Generic)
+    DISC GAMES (Onion PlayStation and TurboGrafx-CD; RetroArch, RetroPie, Batocera and Generic)
             Emulators don't read zipped discs, so each game is unpacked: one
             .chd per disc when chdman.exe is found (on PATH or in
             tools\roms\bin), plus an .m3u for a multi-disc game; otherwise a
@@ -276,7 +286,7 @@ $Layout = @(
        Playlist = 'Sega - Mega Drive - Genesis'; RetroPie = 'megadrive'; Batocera = 'megadrive' }
     @{ Name = '32X';  Source = 'Mega Drive';       Onion = 'Roms\THIRTYTWOX'; Pocket = 'Assets\32x\common';                  Filter = { $_.Name -match '\(32X\)' }
        Playlist = 'Sega - 32X'; RetroPie = 'sega32x'; Batocera = 'sega32x' }
-    @{ Name = 'N64';  Source = 'Nintendo 64';      Onion = $null;             Pocket = $null
+    @{ Name = 'N64';  Source = 'Nintendo 64';      Onion = $null;             Pocket = 'Assets\n64\common'
        Playlist = 'Nintendo - Nintendo 64'; RetroPie = 'n64'; Batocera = 'n64' }
     @{ Name = 'PCE';  Source = 'TurboGrafx-16';    Onion = 'Roms\PCE';        Pocket = 'Assets\pce\common'; Filter = { $_.Name -notmatch '\(SuperGrafx\)' }
        Playlist = 'NEC - PC Engine - TurboGrafx 16'; RetroPie = 'pcengine'; Batocera = 'pcengine' }
@@ -284,7 +294,7 @@ $Layout = @(
        Playlist = 'NEC - PC Engine SuperGrafx'; RetroPie = 'pcengine'; Batocera = 'supergrafx' }
     @{ Name = 'WSC';  Source = 'WonderSwan Color'; Onion = 'Roms\WS';         Pocket = 'Assets\wonderswan\common'
        Playlist = 'Bandai - WonderSwan Color'; RetroPie = 'wonderswancolor'; Batocera = 'wswanc' }
-    @{ Name = 'NDS';  Source = 'Nintendo DS';      Onion = 'Roms\NDS';        Pocket = $null
+    @{ Name = 'NDS';  Source = 'Nintendo DS';      Onion = 'Roms\NDS';        Pocket = 'Assets\nds\common'
        Playlist = 'Nintendo - Nintendo DS'; RetroPie = 'nds'; Batocera = 'nds' }
     @{ Name = '3DS';  Source = 'Nintendo 3DS';     Onion = $null;             Pocket = $null
        Playlist = 'Nintendo - Nintendo 3DS'; RetroPie = '3ds'; Batocera = '3ds' }
@@ -317,7 +327,7 @@ $Layout = @(
        Playlist = 'Nintendo - Virtual Boy'; RetroPie = 'virtualboy'; Batocera = 'virtualboy' }
     @{ Name = 'NGP';  Source = 'Neo Geo Pocket';   Onion = 'Roms\NGP';        Pocket = 'Assets\ngpc\common'
        Playlist = 'SNK - Neo Geo Pocket Color'; RetroPie = 'ngpc'; Batocera = 'ngpc' }
-    @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = $null; Disc = $true
+    @{ Name = 'PS1';  Source = 'PlayStation';      Onion = 'Roms\PS';         Pocket = 'Assets\playstation\common'; Disc = $true
        Playlist = 'Sony - PlayStation'; RetroPie = 'psx'; Batocera = 'psx' }
     @{ Name = 'PS2';  Source = 'PlayStation 2';    Onion = $null;             Pocket = $null; Disc = $true
        Playlist = 'Sony - PlayStation 2'; RetroPie = 'ps2'; Batocera = 'ps2' }
@@ -327,7 +337,7 @@ $Layout = @(
        Playlist = 'Sega - Saturn'; RetroPie = 'saturn'; Batocera = 'saturn' }
     @{ Name = 'DC';   Source = 'Dreamcast';        Onion = $null;             Pocket = $null; Disc = $true
        Playlist = 'Sega - Dreamcast'; RetroPie = 'dreamcast'; Batocera = 'dreamcast' }
-    @{ Name = 'PCECD'; Source = 'TurboGrafx-CD';   Onion = 'Roms\PCECD';      Pocket = $null; Disc = $true
+    @{ Name = 'PCECD'; Source = 'TurboGrafx-CD';   Onion = 'Roms\PCECD';      Pocket = 'Assets\pcecd\common'; Disc = $true
        Playlist = 'NEC - PC Engine CD - TurboGrafx-CD'; RetroPie = 'pcengine'; Batocera = 'pcenginecd' }
     # arcade (built by Clean-Arcade.ps1): one folder per emulator. Zips keep MAME's short names; never unzipped.
     @{ Name = 'FBNEO'; Source = 'Arcade\FBNeo';   Onion = 'Roms\FBNEO';      Pocket = $null; Arcade = $true
@@ -337,6 +347,18 @@ $Layout = @(
 )
 # Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
 $SamplesDir = @{ Onion = 'BIOS'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
+# The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
+$PsxCore = 'Cores\akoaysigod.PSX'; $PlayStationCore = 'Cores\GuardianSoul.PlayStation'
+# Pocket systems whose ROMs may need converting for the core
+$PocketConverts = @('MD', 'N64', 'PCE', 'SGX')
+# BIOS files the Pocket's cores need, by the system's folder: the folders they may be in, and what (name to show, pattern), all needed
+$PocketBios = @{
+    'Assets\nds\common' = @{ In = @('Assets\nds\common'); Need = @(@('bios9.bin', 'bios9\.bin'), @('bios7.bin', 'bios7\.bin'), @('firmware.bin', 'firmware\.bin')) }
+    'Assets\pcecd\common' = @{ In = @('Assets\pcecd\common', 'Assets\pcecd\frazilpop.PCEngineCD')
+                               Need = @(, @("bios_3_0_usa.pce (Mazamars312's core) or bios_3_0_jap.pce (Frazilpop's)", 'bios_\d_\d_(usa|jap)\.pce')) }
+    'Assets\playstation\common' = @{ In = @('Assets\playstation\common'); Need = @(, @('scph5501.bin (or another PlayStation BIOS, named like that)', 'scph\d+\.bin')) }
+    'Assets\psx\common' = @{ In = @('Assets\psx\common'); Need = @(, @('scph1001.bin', 'scph1001\.bin')) }
+}
 
 # A system's folder on the destination for the chosen device, or $null when it has none
 function Get-Target ($Sys) {
@@ -629,7 +651,7 @@ function Get-RomEntry ($Zip) {
 }
 
 function Read-Entry ($Entry) {
-    $ms = New-Object IO.MemoryStream; $s = $Entry.Open(); $s.CopyTo($ms); $s.Dispose(); return $ms.ToArray()
+    $ms = New-Object IO.MemoryStream; $s = $Entry.Open(); $s.CopyTo($ms); $s.Dispose(); return , $ms.ToArray()   # (the comma: as one array, not byte by byte)
 }
 
 function Test-SegaHeader ([byte[]]$b, [int]$at) {
@@ -649,20 +671,43 @@ public static class SmdTool {
         }
         return o;
     }
+    // N64 .v64 (byte-swapped) and .n64 (little-endian) dumps -> the .z64 byte order
+    public static byte[] ToZ64(byte[] d) {
+        byte[] o = new byte[d.Length - d.Length % 4];
+        bool v64 = d[0] == 0x37;
+        for (int i = 0; i + 3 < o.Length; i += 4) {
+            if (v64) { o[i] = d[i + 1]; o[i + 1] = d[i]; o[i + 2] = d[i + 3]; o[i + 3] = d[i + 2]; }
+            else { o[i] = d[i + 3]; o[i + 1] = d[i + 2]; o[i + 2] = d[i + 1]; o[i + 3] = d[i]; }
+        }
+        return o;
+    }
 }
 '@
 
 # A Mega Drive ROM as a plain .bin: un-interleave .smd copier dumps, drop copier headers
 function ConvertTo-PlainMd ([byte[]]$b, [string]$Ext) {
-    if ((Test-SegaHeader $b 0x100) -or (Test-SegaHeader $b 0x101)) { return $b }
+    if ((Test-SegaHeader $b 0x100) -or (Test-SegaHeader $b 0x101)) { return , $b }
     # .smd copier dump: 512-byte header with AA BB at bytes 8-9
-    if ($b.Length -gt 16896 -and ($Ext -eq '.smd' -or ($b[8] -eq 0xAA -and $b[9] -eq 0xBB))) { return [SmdTool]::FromSmd($b) }
+    if ($b.Length -gt 16896 -and ($Ext -eq '.smd' -or ($b[8] -eq 0xAA -and $b[9] -eq 0xBB))) { return , [SmdTool]::FromSmd($b) }
     if (($b.Length % 16384) -eq 512) {
         $o = [SmdTool]::FromSmd($b)
-        if (Test-SegaHeader $o 0x100) { return $o }
-        if (Test-SegaHeader $b 0x300) { $p = New-Object byte[] ($b.Length - 512); [Array]::Copy($b, 512, $p, 0, $p.Length); return $p }
+        if (Test-SegaHeader $o 0x100) { return , $o }
+        if (Test-SegaHeader $b 0x300) { $p = New-Object byte[] ($b.Length - 512); [Array]::Copy($b, 512, $p, 0, $p.Length); return , $p }
     }
-    return $b
+    return , $b
+}
+
+# A ROM as the Pocket's core for its system loads it: Bytes and Ext
+function ConvertTo-PocketRom ([string]$System, [byte[]]$b, [string]$Ext) {
+    if ($System -eq 'MD') { return @{ Bytes = (ConvertTo-PlainMd $b $Ext); Ext = '.bin' } }
+    if ($System -eq 'N64') {   # the core reads the .z64 byte order only
+        $first = if ($b.Length -ge 4) { [BitConverter]::ToString($b, 0, 4) } else { '' }
+        if ($first -in '37-80-40-12', '40-12-37-80') { return @{ Bytes = [SmdTool]::ToZ64($b); Ext = '.z64' } }
+        return @{ Bytes = $b; Ext = $(if ($first -eq '80-37-12-40') { '.z64' } else { $Ext }) }
+    }
+    # PC Engine: no copier header; SuperGrafx games must be .sgx for the core to run them as such
+    if ($b.Length % 8192 -eq 512) { $h = New-Object byte[] ($b.Length - 512); [Array]::Copy($b, 512, $h, 0, $h.Length); $b = $h }
+    return @{ Bytes = $b; Ext = $(if ($System -eq 'SGX') { '.sgx' } else { '.pce' }) }
 }
 
 # RetroArch's thumbnail file name for a playlist label: these characters become _
@@ -741,6 +786,67 @@ function Get-DiscPlan ([string]$Zip, [string]$OutDir) {
     return @((Join-Path (Join-Path $OutDir $game) $first), 'folder')
 }
 
+# The .cue files in a zip, in order
+function Get-CueEntries ($Zip) {
+    $c = @($Zip.Entries | Where-Object { $_.Name -match '\.cue$' })
+    if ($c.Count -lt 2) { return $c }
+    [string[]]$k = @($c | ForEach-Object { $_.Name.ToUpperInvariant() }); $c = [object[]]$c
+    [Array]::Sort($k, $c, [StringComparer]::Ordinal); return $c
+}
+
+# Get-DiscPlan for the Pocket: .cue/.bin, a folder per disc. The load file is the last disc's .cue, which is written last.
+function Get-PocketDiscPlan ([string]$Zip, [string]$OutDir) {
+    $z = [IO.Compression.ZipFile]::OpenRead($Zip)
+    try { $cues = @(Get-CueEntries $z | ForEach-Object { $_.Name }) } finally { $z.Dispose() }
+    if (-not $cues.Count) { throw "left out: it has no .cue, which the Pocket's cores need" }
+    $last = $cues[-1]
+    return @((Join-Path (Join-Path $OutDir ([IO.Path]::GetFileNameWithoutExtension($last))) $last), 'discs')
+}
+
+# Unpacks a curated disc game for the Pocket: each .cue, with its tracks (and .sbi), in a folder of its own
+function Expand-PocketDiscs ($j) {
+    function Save-Entry ($Entry, [string]$Path) {
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($Entry, "$Path.part", $true)
+        Move-Item -LiteralPath "$Path.part" -Destination $Path -Force
+    }
+    $z = [IO.Compression.ZipFile]::OpenRead($j.From)
+    try {
+        $entries = @{}
+        foreach ($e in $z.Entries) { if ($e.Name) { $entries[$e.Name] = $e } }
+        foreach ($cue in @(Get-CueEntries $z)) {
+            $stem = [IO.Path]::GetFileNameWithoutExtension($cue.Name)
+            [byte[]]$raw = Read-Entry $cue
+            try { $text = (New-Object Text.UTF8Encoding $false, $true).GetString($raw) } catch { $text = [Text.Encoding]::GetEncoding(28591).GetString($raw) }
+            $tracks = @([regex]::Matches($text, '(?im)^[ \t\uFEFF]*FILE[ \t]+(?:"([^"\r\n]+)"|(\S+))') | ForEach-Object {
+                ($(if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value }) -split '[\\/]')[-1] } | Select-Object -Unique)
+            if (-not $tracks.Count) { throw "$($cue.Name) names no tracks" }
+            foreach ($t in $tracks) { if (-not $entries.ContainsKey($t)) { throw "$($cue.Name) names $t, which is not in the zip" } }
+            $folder = Join-Path $j.Out $stem
+            $null = [IO.Directory]::CreateDirectory($folder)
+            foreach ($t in $tracks) { Save-Entry $entries[$t] (Join-Path $folder $t) }
+            if ($entries.ContainsKey("$stem.sbi")) { Save-Entry $entries["$stem.sbi"] (Join-Path $folder "$stem.sbi") }
+            Save-Entry $cue (Join-Path $folder $cue.Name)   # last: a disc with its .cue is complete
+        }
+    } finally { $z.Dispose() }
+}
+
+# What the Pocket's cores still need for the systems exported: BIOS files not on the card, PlayStation's game files
+function Get-PocketNotes {
+    foreach ($sys in $Layout) {
+        if (-not @($jobs | Where-Object { $_.System -eq $sys.Name }).Count) { continue }
+        if ($sys.Pocket -and $PocketBios.ContainsKey($sys.Pocket)) {
+            $bios = $PocketBios[$sys.Pocket]
+            $have = @($bios.In | ForEach-Object { Get-NamesThere (Join-Path $Destination $_) })
+            $missing = @(foreach ($n in $bios.Need) { if (-not @($have | Where-Object { $_ -match ('^(' + $n[1] + ')$') }).Count) { $n[0] } })
+            if ($missing.Count) { "  $($sys.Source): its core also needs $($missing -join ', ') in $($sys.Pocket), from your own console. Not there yet." }
+        }
+        if ($sys.Name -eq 'PS1') {
+            if ($sys.Pocket -eq 'Assets\psx\common') { '  PlayStation: next, make its game files, with the card in this computer: Pocket Sync (Games, Instance JSONs) or pupdate (instance JSON files).' }
+            else { "  PlayStation: next, make its game files, with the card in this computer: the core's plugin (GuardianSoul/openfpga-PlayStation-plugin) in Pocket Sync or pupdate. Without them, open a disc by its .cue; discs of one game then do not share a memory card." }
+        }
+    }
+}
+
 # Unpacks one curated disc game: .chd per disc (and an .m3u), the .iso, or a folder of its files
 function Expand-Disc ($j) {
     $tmp = Join-Path $env:TEMP ('export-disc-' + [guid]::NewGuid().ToString('n'))
@@ -808,6 +914,16 @@ function Get-FreeBytes ([string]$Path) {
 # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
 $jobs = New-Object System.Collections.Generic.List[object]
 $chosen = @{}
+if ($Device -eq 'Pocket') {
+    $ps1 = @($Layout | Where-Object { $_.Name -eq 'PS1' })
+    if ($ps1.Count) {
+        if ($Srv) { Read-ExportServer $Srv @($PsxCore.Replace('\', '/'), $PlayStationCore.Replace('\', '/')) }
+        if ((Test-There (Join-Path $Destination "$PsxCore\core.json")) -and -not (Test-There (Join-Path $Destination "$PlayStationCore\core.json"))) {
+            Write-Host "  PlayStation: the card has akoaysigod's core, so games go to its folder, Assets\psx\common"
+            $ps1[0].Pocket = 'Assets\psx\common'
+        }
+    }
+}
 foreach ($sys in $Layout) {
     $target = Get-Target $sys
     $srcDir = Join-Path $Source $sys.Source
@@ -846,6 +962,14 @@ foreach ($sys in $Layout) {
             Write-Warning "$($sys.Name): $($cant.Count) games left out for $Device, as its emulator for them loads only $((@($takes) | Sort-Object) -join ', '): $(@($names | Select-Object -First 10) -join ', ')$more"
         }
     }
+    if ($Device -eq 'Pocket' -and $sys.Disc) {
+        $cant = @($files | Where-Object { $_.Extension -ne '.zip' } | ForEach-Object { $_.BaseName })
+        $files = @($files | Where-Object { $_.Extension -eq '.zip' })
+        if ($cant.Count) {
+            $more = if ($cant.Count -gt 10) { " and $($cant.Count - 10) more" } else { '' }
+            Write-Warning "$($sys.Name): $($cant.Count) games left out for Pocket, as its cores load only .cue and .bin (not .chd): $(@($cant | Select-Object -First 10) -join ', ')$more"
+        }
+    }
     $picks = if ($AllGames) { $null } else { Read-ExportPicks $srcDir $DeviceProfile }
     if ($null -ne $picks) {
         $before = $files.Count
@@ -864,13 +988,17 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
         $rel = $f.FullName.Substring($srcDir.Length + 1)
         if ($sys.Disc -and $f.Extension -eq '.zip') {
             $out = Split-Path (Join-Path $outDir $rel) -Parent
-            try { $to, $mode = Get-DiscPlan $f.FullName $out } catch { Write-Warning "$($f.FullName): $($_.Exception.Message)"; continue }
+            try { $to, $mode = $(if ($Device -eq 'Pocket') { Get-PocketDiscPlan $f.FullName $out } else { Get-DiscPlan $f.FullName $out }) } catch { Write-Warning "$($f.FullName): $($_.Exception.Message)"; continue }
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'disc'; From = $f.FullName; To = $to; Out = $out; Mode = $mode; Size = $f.Length * 3 })
         }
         elseif (-not $sys.Arcade -and $f.Extension -eq '.zip' -and ($Device -eq 'Pocket' -or ($GenProf -and $GenProf.Unzip))) {
             # name decided when unzipping; estimate size as twice the zip
             $to = Join-Path $outDir ([IO.Path]::ChangeExtension($rel, $null).TrimEnd('.'))
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'unzip'; From = $f.FullName; To = $to; Size = $f.Length * 2 })
+        }
+        elseif ($Device -eq 'Pocket' -and $PocketConverts -contains $sys.Name -and $f.Name -match $RomExt) {   # kept unpacked: may still need converting
+            $to = Join-Path $outDir ([IO.Path]::ChangeExtension($rel, $null).TrimEnd('.'))
+            $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'unzip'; From = $f.FullName; To = $to; Size = $f.Length })
         }
         else {
             $jobs.Add([pscustomobject]@{ System = $sys.Name; Kind = 'copy'; From = $f.FullName; To = (Join-Path $outDir $rel); Size = $f.Length })
@@ -898,7 +1026,8 @@ foreach ($sys in @($Layout | Where-Object { $chosen.ContainsKey($_.Name) })) {
 
 if ($Srv) {
     Write-Host "  Looking at what is on $Shown..."
-    Read-ExportServer $Srv (@($jobs | ForEach-Object { (Get-ServerRel $Srv (Split-Path $_.To -Parent)) }) + @(if ($Device -eq 'RetroArch') { 'playlists' }))
+    Read-ExportServer $Srv (@($jobs | ForEach-Object { (Get-ServerRel $Srv (Split-Path $_.To -Parent)) }) + @(if ($Device -eq 'RetroArch') { 'playlists' }) +
+        @(if ($Device -eq 'Pocket') { foreach ($sys in $Layout) { if ($sys.Pocket -and $PocketBios.ContainsKey($sys.Pocket)) { $PocketBios[$sys.Pocket].In | ForEach-Object { $_.Replace('\', '/') } } } }))
 }
 # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
 $Listed = @{}
@@ -936,7 +1065,8 @@ if (@($jobs | Where-Object { $_.Kind -eq 'disc' -and $_.Mode -eq 'folder' }).Cou
     Write-Host '  Disc games: chdman.exe not found, so they are unpacked as a folder per game. For .chd, put chdman.exe in tools\roms\bin.' -ForegroundColor Yellow
 }
 if ($Device -eq 'RetroArch') { Write-Host "  Playlists: $(if ($Srv) { 'playlists' } else { Join-Path $Destination 'playlists' }), games listed as $(Get-RaPath $RaRoot 'roms\...')" }
-if ($Plan) { Write-Host '  -Plan: nothing copied.'; return }
+$notes = @(if ($Device -eq 'Pocket') { Get-PocketNotes })
+if ($Plan) { foreach ($n in $notes) { Write-Host $n }; Write-Host '  -Plan: nothing copied.'; return }
 if ($null -ne $free -and $need -gt $free) { throw ("Not enough space on {0}: needs about {1:N1} GB, {2:N1} GB free. Use -Only to copy fewer systems." -f $Shown, ($need / 1GB), ($free / 1GB)) }
 
 # ------------------------------------------------------------------ copy
@@ -951,39 +1081,40 @@ foreach ($j in $todo) {
             'art'  { Copy-Item -LiteralPath $j.From -Destination $j.To -Force }
             'extra' { Copy-Item -LiteralPath $j.From -Destination $j.To -Force }
             'unzip' {
+                $part = $j.To + '.part'   # a temporary name first, so an interrupted run leaves no half file
                 if ($j.From -notmatch '\.zip$') {
-                    Copy-Item -LiteralPath $j.From -Destination ($j.To + [IO.Path]::GetExtension($j.From).ToLower()) -Force
+                    $rom = ConvertTo-PocketRom $j.System ([IO.File]::ReadAllBytes($j.From)) ([IO.Path]::GetExtension($j.From).ToLower())
+                    $ext = $rom.Ext
+                    [IO.File]::WriteAllBytes($part, $rom.Bytes)
                 } else {
                     $z = [IO.Compression.ZipFile]::OpenRead($j.From)
                     try {
                         $e = Get-RomEntry $z
                         if (-not $e) { throw 'no ROM inside' }
-                        $bytes = Read-Entry $e
                         $ext = [IO.Path]::GetExtension($e.Name).ToLower()
-                        if ($j.System -eq 'MD' -and $Device -eq 'Pocket') { $bytes = ConvertTo-PlainMd $bytes $ext; $ext = '.bin' }
-                        if ($j.System -in 'PCE', 'SGX' -and $Device -eq 'Pocket') {
-                            # no copier header; SuperGrafx games must be .sgx for the core to run them as such
-                            if ($bytes.Length % 8192 -eq 512) { $h = New-Object byte[] ($bytes.Length - 512); [Array]::Copy($bytes, 512, $h, 0, $h.Length); $bytes = $h }
-                            $ext = if ($j.System -eq 'SGX') { '.sgx' } else { '.pce' }
+                        if ($Device -eq 'Pocket' -and $PocketConverts -contains $j.System) {
+                            $rom = ConvertTo-PocketRom $j.System (Read-Entry $e) $ext
+                            $ext = $rom.Ext
+                            [IO.File]::WriteAllBytes($part, $rom.Bytes)
                         }
-                        # written under a temporary name first, so an interrupted run leaves no half file
-                        $part = $j.To + $ext + '.part'
-                        [IO.File]::WriteAllBytes($part, $bytes)
-                        Move-Item -LiteralPath $part -Destination ($j.To + $ext) -Force
+                        else { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $part, $true) }   # as it is, bit by bit (DS games are up to 512 MB)
                     } finally { $z.Dispose() }
                 }
+                Move-Item -LiteralPath $part -Destination ($j.To + $ext) -Force
             }
-            'disc' { Expand-Disc $j }
+            'disc' { if ($j.Mode -eq 'discs') { Expand-PocketDiscs $j } else { Expand-Disc $j } }
         }
         $done++
         if ($Srv) { $Srv.Waiting += $j.Size }
     } catch {
         $failed++; Write-Warning "$($j.From): $($_.Exception.Message)"
+        if ($j.Kind -eq 'unzip' -and [IO.File]::Exists($j.To + '.part')) { [IO.File]::Delete($j.To + '.part') }
     }
     if ($Srv) { Send-ExportFiles $Srv }
 }
 if ($Srv) { Send-ExportFiles $Srv -Last }
 Write-Host "  Copied $done, failed $failed, already there $($jobs.Count - $todo.Count)" -ForegroundColor Green
+foreach ($n in $notes) { Write-Host $n }
 if ($Device -eq 'RetroArch') {
     # one playlist per system: every game that is now on the destination
     foreach ($sys in $Layout) {

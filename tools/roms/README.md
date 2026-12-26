@@ -322,7 +322,7 @@ your region order decides.
 |---|---|
 | `-Destination <path>` | Required. The root of the SD card or drive, e.g. `E:\`. Or `server:NAME`, to copy [over Wi-Fi](#exporting-over-wi-fi). |
 | `-Device Onion` | OnionOS. Writes `Roms\FC`, `SFC`, `GB`, `GBC`, `GBA`, `MD`, `THIRTYTWOX` (32X games split out of Mega Drive), `PCE`, `SGFX` (SuperGrafx games split out of TurboGrafx-16), `WS` (WonderSwan and Color), `NDS` (Nintendo DS, DraStic), `LYNX` (Atari Lynx), `ATARI` (Atari 2600), `GG` (Game Gear), `MS` (Master System), `SEGASGONE` (SG-1000), `SEVENTYEIGHTHUNDRED` (Atari 7800), `COLECO`, `INTELLIVISION`, `FAIRCHILD` (Channel F), `POKE` (Pokemon Mini), `COMMODORE` (Commodore 64), `VB` (Virtual Boy), `NGP` (Neo Geo Pocket), `FBNEO` and `ARCADE` (MAME 2003-Plus; see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)), `PS` and `PCECD` (TurboGrafx-CD; put `syscard3.pce` in Onion's `BIOS` folder). Nintendo 64 is skipped: Onion has no N64 emulator. ROMs stay zipped. Cover art goes to `Roms\<system>\Imgs\<game>.png`. PlayStation games are unpacked (see [Disc games](#disc-games-on-a-device)), as Onion cannot read zipped PlayStation games. |
-| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `7800`, `coleco`, `intv`, `channel_f`, `poke_mini`, `c64` (cartridges), `virtualboy` and `ngpc`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64, Nintendo DS and 3DS, arcade, disc games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (SC-3000 `.sc` files, for the Pocket and Onion) are left out for it, with a warning naming them. |
+| `-Device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `7800`, `coleco`, `intv`, `channel_f`, `poke_mini`, `c64` (cartridges), `virtualboy`, `ngpc`, `n64`, `nds`, `pcecd` (TurboGrafx-CD) and `playstation`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64 games are written in the `.z64` byte order. PlayStation and TurboGrafx-CD: see [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket). Nintendo 3DS, PlayStation 2, PSP, Saturn, Dreamcast, arcade games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). Nintendo DS needs `bios9.bin`, `bios7.bin` and `firmware.bin` (in `Assets\nds\common`). The export says which files of the DS, PlayStation and TurboGrafx-CD cores are missing. The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (SC-3000 `.sc` files, for the Pocket and Onion) are left out for it, with a warning naming them. |
 | `-Device RetroArch` | RetroArch on any computer, phone or handheld. `-Destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `-RetroArchPath <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `-Destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `-Destination F:\RetroArch -RetroArchPath /storage/emulated/0/RetroArch`. Default: `-Destination`. |
 | `-Device RetroPie` | RetroPie: `-Destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `3ds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `virtualboy`, `ngpc`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn` and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
@@ -451,7 +451,7 @@ py romtools.py update --drop-all --device-profile "Handheld"
 
 #### Disc games on a device
 
-Emulators don't read zipped discs, so for Onion (PlayStation), RetroArch,
+Emulators don't read zipped discs, so for Onion (PlayStation, TurboGrafx-CD), RetroArch,
 RetroPie and Batocera each disc game is unpacked:
 
 - With `chdman` (on PATH or in `tools\roms\bin`; it comes with MAME, or
@@ -461,6 +461,26 @@ RetroPie and Batocera each disc game is unpacked:
 - Without it: a folder per game holding its `.cue`/`.bin` or `.gdi` files (and
   the `.m3u`).
 - PS2 and PSP `.iso` files are copied out as they are.
+
+#### Disc games on the Analogue Pocket
+
+The Pocket's cores read plain `.cue` and `.bin` files, so every disc gets a folder
+of its own holding them, with or without `chdman`. A game you only have as `.chd`
+is left out, with a warning naming it.
+
+- **TurboGrafx-CD** goes to `Assets\pcecd\common`. Both cores (Mazamars312's and
+  Frazilpop's) need a system card there: `bios_3_0_usa.pce` for the first,
+  `bios_3_0_jap.pce` for the second, unless you pick another in its settings.
+- **PlayStation** goes to `Assets\playstation\common`, for GuardianSoul's core. It
+  needs a PlayStation BIOS there, such as `scph5501.bin`. If the card has only
+  akoaysigod's core, games go to `Assets\psx\common`, and the BIOS is `scph1001.bin`.
+- **PlayStation game files**: after an export, make them with the card in your
+  computer. For GuardianSoul's core, use its
+  [plugin](https://github.com/GuardianSoul/openfpga-PlayStation-plugin) in Pocket Sync
+  or pupdate; without them a disc still starts from its `.cue`, but the discs of one
+  game don't share a memory card and can't be swapped. akoaysigod's core can't start
+  a game without them: Pocket Sync (Games, Instance JSONs) or pupdate makes them. That
+  core also needs one `.bin` per track, and can't swap discs.
 
 ## Loading a new collection (Nintendo 64, TurboGrafx-16)
 
@@ -543,7 +563,7 @@ Pokemon Mini, Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#ar
   No set is listed yet: add a line such as `NDS E:\DS` to `sources.txt` (read
   by both versions), use `-Source` with `-Only NDS`, or let Sort-Sources find
   them. Games are zipped like the rest; Onion's DraStic (`Roms\NDS`)
-  reads zips.
+  reads zips, and for the Pocket (`Assets\nds\common`) they are unzipped.
 - **Nintendo 3DS** (`3DS`, folder `Nintendo 3DS`): cartridge dumps (`.3ds`,
   also called `.cci`), identified against No-Intro's decrypted 3DS and New 3DS
   sets. Reads `Nintendo 3DS` in your game sets folder (a `.7z` per game is
@@ -668,8 +688,8 @@ Pokemon Mini, Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#ar
   `sources.txt`, or use `-Source` with `-Only PCECD`. Exports unpacked (see
   [Disc games on a device](#disc-games-on-a-device)) to Onion's `Roms\PCECD`,
   RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
-  needs the `syscard3.pce` BIOS. Not exported to the Pocket: its PC Engine CD
-  core's folder layout isn't confirmed yet.
+  needs the `syscard3.pce` BIOS. The Pocket's `Assets\pcecd\common` gets them
+  too: see [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket).
 
 ## The window
 

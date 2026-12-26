@@ -9,13 +9,17 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
          Assets/lynx/common, the Intellivision core exec.bin and grom.bin in Assets/intv/common, the Channel F core
          cfbios.bin in Assets/channel_f/common, the ColecoVision core coleco.bin in Assets/coleco/Spiritualized.Coleco
          (optional ones: 7800 7800bios.bin, NGP boot0.rom/boot1.rom, 32X 32X_G/M/S_BIOS.BIN).
+         Nintendo 64 as .z64 to Assets/n64/common, Nintendo DS to Assets/nds/common (bios9.bin, bios7.bin and firmware.bin there),
+         TurboGrafx-CD to Assets/pcecd/common (bios_3_0_usa.pce or bios_3_0_jap.pce there) and PlayStation to
+         Assets/playstation/common (GuardianSoul's core; a scph5501.bin or other BIOS there), or to Assets/psx/common when the card
+         has only akoaysigod's core (scph1001.bin). Discs are .cue/.bin, a folder per disc; a .chd is left out. PlayStation then needs
+         its game files, which the core's plugin for Pocket Sync or pupdate makes. The export says which BIOS files are missing.
 Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
 Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYEIGHTHUNDRED, ColecoVision to Roms/COLECO,
 Intellivision to Roms/INTELLIVISION, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
 the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600 and 7800, ColecoVision, Intellivision, Channel F, Pokemon Mini,
 Commodore 64 cartridges, Virtual Boy and Neo Geo Pocket in
-Assets/<gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64,
-and the Pocket no TurboGrafx-CD (yet).
+Assets/<gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
@@ -32,7 +36,7 @@ and the Pocket no TurboGrafx-CD (yet).
          RetroPie's fba and Batocera's fbneo; MAME 2003-Plus games to Onion's Roms/ARCADE (with a miyoogamelist.xml
          of full names), "MAME 2003-Plus", mame-libretro and mame. Its sound samples go to the device's BIOS or
          system folder (mame2003-plus/samples). Zips are copied as they are, with their short names.
-  Disc games for RetroArch, RetroPie, Batocera and Generic (and PlayStation for Onion) are unpacked: .chd per disc
+  Disc games for RetroArch, RetroPie, Batocera and Generic (and PlayStation and TurboGrafx-CD for Onion) are unpacked: .chd per disc
   when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
   an .m3u.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
@@ -63,7 +67,7 @@ from . import export_server as S
 from . import picklists as P
 from .common import say, warn
 from .hacks import hack_files
-from .clean_roms import ext_of, leaf
+from .clean_roms import ext_of, leaf, to_z64
 
 # Playlist: RetroArch's name for the system (its playlists, thumbnails and our roms/<name> folder).
 LAYOUT = [
@@ -82,7 +86,7 @@ LAYOUT = [
      'Filter': lambda n: not re.search(r'\(32X\)', n, re.I)},
     {'Name': '32X', 'Source': 'Mega Drive', 'Onion': 'Roms/THIRTYTWOX', 'Pocket': 'Assets/32x/common',
      'Playlist': 'Sega - 32X', 'RetroPie': 'sega32x', 'Batocera': 'sega32x', 'Filter': lambda n: bool(re.search(r'\(32X\)', n, re.I))},
-    {'Name': 'N64', 'Source': 'Nintendo 64', 'Onion': None, 'Pocket': None,
+    {'Name': 'N64', 'Source': 'Nintendo 64', 'Onion': None, 'Pocket': 'Assets/n64/common',
      'Playlist': 'Nintendo - Nintendo 64', 'RetroPie': 'n64', 'Batocera': 'n64'},
     {'Name': 'PCE', 'Source': 'TurboGrafx-16', 'Onion': 'Roms/PCE', 'Pocket': 'Assets/pce/common',
      'Playlist': 'NEC - PC Engine - TurboGrafx 16', 'RetroPie': 'pcengine', 'Batocera': 'pcengine',
@@ -92,7 +96,7 @@ LAYOUT = [
      'Filter': lambda n: bool(re.search(r'\(SuperGrafx\)', n, re.I))},
     {'Name': 'WSC', 'Source': 'WonderSwan Color', 'Onion': 'Roms/WS', 'Pocket': 'Assets/wonderswan/common',
      'Playlist': 'Bandai - WonderSwan Color', 'RetroPie': 'wonderswancolor', 'Batocera': 'wswanc'},
-    {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': None,
+    {'Name': 'NDS', 'Source': 'Nintendo DS', 'Onion': 'Roms/NDS', 'Pocket': 'Assets/nds/common',
      'Playlist': 'Nintendo - Nintendo DS', 'RetroPie': 'nds', 'Batocera': 'nds'},
     {'Name': '3DS', 'Source': 'Nintendo 3DS', 'Onion': None, 'Pocket': None,
      'Playlist': 'Nintendo - Nintendo 3DS', 'RetroPie': '3ds', 'Batocera': '3ds'},
@@ -125,7 +129,7 @@ LAYOUT = [
      'Playlist': 'Nintendo - Virtual Boy', 'RetroPie': 'virtualboy', 'Batocera': 'virtualboy'},
     {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': 'Assets/ngpc/common',
      'Playlist': 'SNK - Neo Geo Pocket Color', 'RetroPie': 'ngpc', 'Batocera': 'ngpc'},
-    {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': None, 'Disc': True,
+    {'Name': 'PS1', 'Source': 'PlayStation', 'Onion': 'Roms/PS', 'Pocket': 'Assets/playstation/common', 'Disc': True,
      'Playlist': 'Sony - PlayStation', 'RetroPie': 'psx', 'Batocera': 'psx'},
     {'Name': 'PS2', 'Source': 'PlayStation 2', 'Onion': None, 'Pocket': None, 'Disc': True,
      'Playlist': 'Sony - PlayStation 2', 'RetroPie': 'ps2', 'Batocera': 'ps2'},
@@ -135,7 +139,7 @@ LAYOUT = [
      'Playlist': 'Sega - Saturn', 'RetroPie': 'saturn', 'Batocera': 'saturn'},
     {'Name': 'DC', 'Source': 'Dreamcast', 'Onion': None, 'Pocket': None, 'Disc': True,
      'Playlist': 'Sega - Dreamcast', 'RetroPie': 'dreamcast', 'Batocera': 'dreamcast'},
-    {'Name': 'PCECD', 'Source': 'TurboGrafx-CD', 'Onion': 'Roms/PCECD', 'Pocket': None, 'Disc': True,
+    {'Name': 'PCECD', 'Source': 'TurboGrafx-CD', 'Onion': 'Roms/PCECD', 'Pocket': 'Assets/pcecd/common', 'Disc': True,
      'Playlist': 'NEC - PC Engine CD - TurboGrafx-CD', 'RetroPie': 'pcengine', 'Batocera': 'pcenginecd'},
     # arcade (built by clean-arcade): one folder per emulator. Zips keep MAME's short names; never unzipped.
     {'Name': 'FBNEO', 'Source': 'Arcade/FBNeo', 'Onion': 'Roms/FBNEO', 'Pocket': None, 'Arcade': True,
@@ -145,6 +149,18 @@ LAYOUT = [
 
 ]
 DEVICES = ['Onion', 'Pocket', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
+# The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
+PSX_CORE, PLAYSTATION_CORE = 'Cores/akoaysigod.PSX/core.json', 'Cores/GuardianSoul.PlayStation/core.json'
+# Pocket systems whose ROMs may need converting for the core
+POCKET_CONVERTS = ('MD', 'N64', 'PCE', 'SGX')
+# BIOS files the Pocket's cores need, by the system's folder: (the folders they may be in, [(name to show, pattern)...], all needed)
+POCKET_BIOS = {
+    'Assets/nds/common': (['Assets/nds/common'], [(n, re.escape(n)) for n in ('bios9.bin', 'bios7.bin', 'firmware.bin')]),
+    'Assets/pcecd/common': (['Assets/pcecd/common', 'Assets/pcecd/frazilpop.PCEngineCD'],
+                            [("bios_3_0_usa.pce (Mazamars312's core) or bios_3_0_jap.pce (Frazilpop's)", r'bios_\d_\d_(usa|jap)\.pce')]),
+    'Assets/playstation/common': (['Assets/playstation/common'], [('scph5501.bin (or another PlayStation BIOS, named like that)', r'scph\d+\.bin')]),
+    'Assets/psx/common': (['Assets/psx/common'], [('scph1001.bin', r'scph1001\.bin')]),
+}
 
 
 def split_takes(files, takes):
@@ -523,6 +539,78 @@ def unpack_disc(j, chdman):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def pocket_disc_plan(f, out_dir):
+    """disc_plan for the Pocket: .cue/.bin, a folder per disc. The load file is the last disc's .cue, which is written last."""
+    with zipfile.ZipFile(f) as z:
+        cues = sorted((leaf(n) for n in z.namelist() if n.lower().endswith('.cue')), key=str.upper)
+    if not cues:
+        raise ValueError("left out: it has no .cue, which the Pocket's cores need")
+    return os.path.join(out_dir, os.path.splitext(cues[-1])[0], cues[-1]), 'discs'
+
+
+def unpack_pocket_discs(j):
+    """Unpacks a curated disc game for the Pocket: each .cue, with its tracks (and .sbi), in a folder of its own."""
+    def put(z, entry, path):
+        with z.open(entry) as i, open(path + '.part', 'wb') as o:
+            shutil.copyfileobj(i, o, 1 << 20)
+        os.replace(path + '.part', path)
+
+    with zipfile.ZipFile(j['From']) as z:
+        entries = {leaf(e.filename).lower(): e for e in z.infolist() if not e.is_dir()}
+        cues = sorted((e for n, e in entries.items() if n.endswith('.cue')), key=lambda e: leaf(e.filename).upper())
+        for cue in cues:
+            name = leaf(cue.filename)
+            stem = os.path.splitext(name)[0]
+            data = z.read(cue)
+            try:
+                text = data.decode('utf-8-sig')
+            except UnicodeDecodeError:
+                text = data.decode('latin-1')
+            tracks = [leaf((a or b).replace('\\', '/')) for a, b in re.findall(r'^[ \t]*FILE[ \t]+(?:"([^"\r\n]+)"|(\S+))', text, re.I | re.M)]
+            missing = [t for t in tracks if t.lower() not in entries]
+            if missing or not tracks:
+                raise RuntimeError(f"{name} names {missing[0]}, which is not in the zip" if missing else f'{name} names no tracks')
+            folder = os.path.join(j['Out'], stem)
+            C.mkdir(folder)
+            for t in dict.fromkeys(tracks):
+                put(z, entries[t.lower()], os.path.join(folder, t))
+            if stem.lower() + '.sbi' in entries:
+                put(z, entries[stem.lower() + '.sbi'], os.path.join(folder, stem + '.sbi'))
+            put(z, cue, os.path.join(folder, name))   # last: a disc with its .cue is complete
+
+
+def pocket_rom(system, data, ext):
+    """A ROM as the Pocket's core for its system loads it: (data, extension)."""
+    if system == 'MD':
+        return plain_md(data, ext), '.bin'
+    if system == 'N64':   # the core reads the .z64 byte order only
+        first = data[:4]
+        if first in (b'\x37\x80\x40\x12', b'\x40\x12\x37\x80'):
+            return to_z64(data), '.z64'
+        return data, '.z64' if first == b'\x80\x37\x12\x40' else ext
+    # PC Engine: no copier header; SuperGrafx games must be .sgx for the core to run them as such
+    return data[512:] if len(data) % 8192 == 512 else data, '.sgx' if system == 'SGX' else '.pce'
+
+
+def pocket_notes(layout, jobs, names_in):
+    """What the Pocket's cores still need for the systems exported: BIOS files not on the card, PlayStation's game files.
+    names_in(folder): the file names there."""
+    out = []
+    for s in layout:
+        if s['Pocket'] in POCKET_BIOS and any(j['System'] == s['Name'] for j in jobs):
+            folders, need = POCKET_BIOS[s['Pocket']]
+            have = [n for d in folders for n in names_in(d)]
+            missing = [show for show, pat in need if not any(re.fullmatch(pat, n, re.I) for n in have)]
+            if missing:
+                out.append(f"  {s['Source']}: its core also needs {', '.join(missing)} in {s['Pocket']}, from your own console. Not there yet.")
+        if s['Name'] == 'PS1' and any(j['System'] == 'PS1' for j in jobs):
+            out.append("  PlayStation: next, make its game files, with the card in this computer: Pocket Sync (Games, Instance JSONs) or pupdate (instance JSON files)."
+                       if s['Pocket'] == 'Assets/psx/common' else
+                       "  PlayStation: next, make its game files, with the card in this computer: the core's plugin (GuardianSoul/openfpga-PlayStation-plugin)"
+                       ' in Pocket Sync or pupdate. Without them, open a disc by its .cue; discs of one game then do not share a memory card.')
+    return out
+
+
 def ra_path(root, rel):
     """A path as RetroArch will see it: root (the destination, or --retroarch-path) joined with rel."""
     if root.startswith('/'):
@@ -755,6 +843,14 @@ def export(a, source, layout, srv, kinds, top):
     ra_root = a.retroarch_path or (srv.path if srv else dest)
     if srv and a.device == 'RetroArch' and not ra_root.startswith('/'):
         raise SystemExit('RetroArch on a server: say where it sees that folder there, with --retroarch-path (for example /storage/emulated/0/RetroArch).')
+    if a.device == 'Pocket' and any(s['Name'] == 'PS1' for s in layout):
+        if srv:
+            list(srv.look({os.path.dirname(PSX_CORE), os.path.dirname(PLAYSTATION_CORE)}))
+        psx, playstation = ((srv.size(os.path.join(dest, *c.split('/'))) is not None) if srv else os.path.exists(os.path.join(dest, *c.split('/')))
+                            for c in (PSX_CORE, PLAYSTATION_CORE))
+        if psx and not playstation:
+            say("  PlayStation: the card has akoaysigod's core, so games go to its folder, Assets/psx/common")
+            layout = [dict(s, Pocket='Assets/psx/common') if s['Name'] == 'PS1' else s for s in layout]
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs, chosen = [], {}
@@ -790,6 +886,12 @@ def export(a, source, layout, srv, kinds, top):
                 names = [os.path.splitext(leaf(f))[0] for f in cant]
                 warn(f"{s['Name']}: {len(cant)} games left out for {a.device}, as its emulator for them loads only "
                      f"{', '.join(sorted(takes))}: {', '.join(names[:10])}" + (f' and {len(names) - 10} more' if len(names) > 10 else ''))
+        if a.device == 'Pocket' and s.get('Disc'):
+            cant = [os.path.splitext(leaf(f))[0] for f in files if not f.lower().endswith('.zip')]
+            files = [f for f in files if f.lower().endswith('.zip')]
+            if cant:
+                warn(f"{s['Name']}: {len(cant)} games left out for Pocket, as its cores load only .cue and .bin (not .chd): "
+                     f"{', '.join(cant[:10])}" + (f' and {len(cant) - 10} more' if len(cant) > 10 else ''))
         picks = None if a.all_games else P.read_picks(src_dir, a.device_profile)
         if picks is not None:
             before = len(files)
@@ -807,8 +909,9 @@ def export(a, source, layout, srv, kinds, top):
             size = os.path.getsize(f)
             if s.get('Disc') and f.lower().endswith('.zip'):
                 try:
-                    to, mode = disc_plan(f, os.path.join(out_dir, os.path.dirname(rel)), chdman)
-                except (OSError, zipfile.BadZipFile) as e:
+                    out = os.path.join(out_dir, os.path.dirname(rel))
+                    to, mode = pocket_disc_plan(f, out) if a.device == 'Pocket' else disc_plan(f, out, chdman)
+                except (OSError, ValueError, zipfile.BadZipFile) as e:
                     warn(f'{f}: {e}')
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
@@ -816,6 +919,8 @@ def export(a, source, layout, srv, kinds, top):
             elif not s.get('Arcade') and f.lower().endswith('.zip') and (a.device == 'Pocket' or (prof and prof['Unzip'])):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
+            elif a.device == 'Pocket' and s['Name'] in POCKET_CONVERTS and ROM_EXT.search(f):   # kept unpacked: may still need converting
+                jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size})
             else:
                 jobs.append({'System': s['Name'], 'Kind': 'copy', 'From': f, 'To': os.path.join(out_dir, rel), 'Size': size})
             # Onion shows Roms/<system>/Imgs/<game>.png; RetroArch thumbnails/<playlist>/Named_Boxarts/<label>.png
@@ -839,7 +944,8 @@ def export(a, source, layout, srv, kinds, top):
     listed = {}
     if srv:
         say(f'  Looking at what is on {shown}...')
-        list(srv.look({'/'.join(srv.rel(j['To']).split('/')[:-1]) for j in jobs} | ({'playlists'} if a.device == 'RetroArch' else set())))
+        list(srv.look({'/'.join(srv.rel(j['To']).split('/')[:-1]) for j in jobs} | ({'playlists'} if a.device == 'RetroArch' else set())
+                      | ({d for s in layout for d in POCKET_BIOS.get(s['Pocket'], ([],))[0]} if a.device == 'Pocket' else set())))
 
     def there(path):
         return srv.size(path) is not None if srv else os.path.exists(path)
@@ -875,7 +981,15 @@ def export(a, source, layout, srv, kinds, top):
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
     if a.device == 'RetroArch':
         say(f"  Playlists: {'playlists' if srv else os.path.join(dest, 'playlists')}, games listed as {ra_path(ra_root, 'roms/...')}")
+
+    def names_in(d):
+        d = os.path.join(dest, *d.split('/'))
+        return srv.names(d) if srv else os.listdir(d) if os.path.isdir(d) else []
+
+    notes = pocket_notes(layout, jobs, names_in) if a.device == 'Pocket' else []
     if a.plan:
+        for n in notes:
+            say(n)
         say('  --plan: nothing copied.')
         return 0
     if free is not None and need > free:
@@ -890,27 +1004,27 @@ def export(a, source, layout, srv, kinds, top):
             if j['Kind'] in ('copy', 'art', 'extra'):
                 shutil.copyfile(j['From'], j['To'])
             elif j['Kind'] == 'unzip':
+                part = j['To'] + '.part'   # a temporary name first, so an interrupted run leaves no half file
                 if not j['From'].lower().endswith('.zip'):
-                    shutil.copyfile(j['From'], j['To'] + ext_of(j['From']).lower())
+                    with open(j['From'], 'rb') as f:
+                        data, ext = pocket_rom(j['System'], f.read(), ext_of(j['From']).lower())
+                    with open(part, 'wb') as f:
+                        f.write(data)
                 else:
-                    with zipfile.ZipFile(j['From']) as z:
+                    with zipfile.ZipFile(j['From']) as z, open(part, 'wb') as f:
                         roms = sorted([e for e in z.infolist() if ROM_EXT.search(leaf(e.filename))], key=lambda e: -e.file_size)
                         if not roms:
                             raise RuntimeError('no ROM inside')
-                        data = z.read(roms[0])
                         ext = ext_of(roms[0].filename).lower()
-                    if j['System'] == 'MD' and a.device == 'Pocket':
-                        data, ext = plain_md(data, ext), '.bin'
-                    if j['System'] in ('PCE', 'SGX') and a.device == 'Pocket':
-                        # no copier header; SuperGrafx games must be .sgx for the core to run them as such
-                        if len(data) % 8192 == 512:
-                            data = data[512:]
-                        ext = '.sgx' if j['System'] == 'SGX' else '.pce'
-                    # written under a temporary name first, so an interrupted run leaves no half file
-                    part = j['To'] + ext + '.part'
-                    with open(part, 'wb') as f:
-                        f.write(data)
-                    os.replace(part, j['To'] + ext)
+                        if a.device == 'Pocket' and j['System'] in POCKET_CONVERTS:
+                            data, ext = pocket_rom(j['System'], z.read(roms[0]), ext)
+                            f.write(data)
+                        else:   # as it is, bit by bit (DS games are up to 512 MB)
+                            with z.open(roms[0]) as i:
+                                shutil.copyfileobj(i, f, 1 << 20)
+                os.replace(part, j['To'] + ext)
+            elif j['Kind'] == 'disc' and j['Mode'] == 'discs':
+                unpack_pocket_discs(j)
             elif j['Kind'] == 'disc':
                 unpack_disc(j, chdman)
             ok += 1
@@ -919,10 +1033,14 @@ def export(a, source, layout, srv, kinds, top):
                 srv.send()
         except Exception as e:
             failed += 1
+            if j['Kind'] == 'unzip' and os.path.exists(j['To'] + '.part'):
+                os.remove(j['To'] + '.part')
             warn(f"{j['From']}: {e}")
     if srv:
         srv.send(last=True)
     say(f'  Copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
+    for n in notes:
+        say(n)
     if a.device == 'RetroArch':
         # one playlist per system: every game that is now on the destination
         root = ra_root

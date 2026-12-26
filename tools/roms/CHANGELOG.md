@@ -7,6 +7,13 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Four more systems on the Analogue Pocket**: Nintendo 64, Nintendo DS, PlayStation and TurboGrafx-CD now export
+  to it. Nintendo 64 games are converted to the byte order its core reads, and each disc gets a folder with its
+  `.cue` and `.bin` files. The export names the BIOS files still missing from the card. PlayStation then needs its
+  game files, made with Pocket Sync or pupdate (see the README).
+
 ## 1.17.0 (2026-12-25)
 
 - **Choices per device**: **Systems and rules...** on the Devices tab gives a device its own systems, kinds of
