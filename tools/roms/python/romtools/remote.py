@@ -1102,7 +1102,7 @@ def missing_there(r, systems=None):
     there = _listing(rclone, r, env, names)
     if there is None:
         return 1
-    box = (_listing(rclone, r, as_sender(env), names) or {}) if r.get('ToolsHost') else {}
+    box = (_listing(rclone, r, as_sender(env), names) or {}) if r.get('ToolsHost') and not (host_note(rclone, r, env) or {}).get('NoPushes') else {}
     rows, lists = [], [n for n in names if P.MISSING_FILE in there.get(n, {})]
     # its lists in full: what its own rules leave out is missing there all the same
     wanted = [f'{n}/{f}' for n in lists for f in (P.MISSING_FILE, P.SKIPPED_FILE) if f in there[n]]
@@ -1186,8 +1186,11 @@ def push(r, systems=None, plan=False, mirror=False):
         return 1
     env = rclone_env(r, rclone)
     sender = as_sender(env) if r.get('ToolsHost') else env
-    note = arrivals_note(rclone, sender) if r.get('ToolsHost') else {}
     host = (host_note(rclone, r, env) or {}) if r.get('ToolsHost') else {}
+    if host.get('NoPushes'):   # (the host refuses the login too; this says it plainly, before anything is compared)
+        say(f'{title(r)} refuses all pushes: its owner lets devices copy games from it, and send none. Nothing was sent.')
+        return 0
+    note = arrivals_note(rclone, sender) if r.get('ToolsHost') else {}
     send, totals, failed, extra, waiting, rejected, tmp_have = [], [0, 0], [], [], 0, 0, {}
     for sysname, d in folders:
         name = os.path.basename(d)

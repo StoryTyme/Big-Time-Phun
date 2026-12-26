@@ -16,7 +16,7 @@ KINDS = {**{c.lower(): f'drop_{c.lower()}' for c in C.CATEGORIES}, 'multipacks':
 # a system of the export's list -> the collection's system it is part of
 PART_OF = {'32X': 'MD', 'SGX': 'PCE', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}
 RATINGS_DAYS = 30
-DISCS = ['PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
+DISCS = ['PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD']
 
 
 class Top:

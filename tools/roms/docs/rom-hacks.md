@@ -33,7 +33,7 @@ hack whose game wasn't found. **Add ticked** adds them.
   (NINJA 2.0) and bsdiff: between them nearly every hack on the usual hack
   sites. Nothing else to install. xdelta patches made with DJW compression
   (`-S djw`, rare) are listed as *not supported yet*.
-- **Disc games** (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD) are
+- **Disc games** (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD) are
   patched from the zips the disc build keeps: the hack becomes a new zip beside
   its base, holding the patched track and the disc's other files, all renamed
   after the hack (the names inside its `.cue`, `.gdi` and `.m3u` too, so an

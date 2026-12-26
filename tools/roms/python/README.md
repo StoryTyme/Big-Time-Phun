@@ -82,7 +82,7 @@ Start with one of these:
   `update --scan <folder>` does the same as its first step.
 - **Or edit `sources.txt`** (in `~/.config/romtools` on Linux, `~/Library/Application Support/romtools` on macOS,
   `%LOCALAPPDATA%\romtools` on Windows): one `<system> <folder>` per line, e.g.
-  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD.
+  `SNES /mnt/media/sets/snes`. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS LYNX PS1 PS2 PSP SAT DC PCECD SCD.
 
 ## Making it faster
 

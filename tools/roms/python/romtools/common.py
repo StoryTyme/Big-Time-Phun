@@ -677,6 +677,7 @@ REDUMP_DATS = {
     'Sony - PlayStation Portable': 'http://redump.org/datfile/psp/',
     'Sega - Saturn': 'http://redump.org/datfile/ss/',
     'NEC - PC Engine CD & TurboGrafx CD': 'http://redump.org/datfile/pce/',
+    'Sega - Mega CD & Sega CD': 'http://redump.org/datfile/mcd/',
 }
 GENRE_URL = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/genre/'
 
@@ -767,6 +768,10 @@ def parse_dat(path):
     return ET.fromstring(data)
 
 
+# A Sega CD game's version for the 32X (it needs both add-ons): a game of its own beside the plain one, as 32X cartridges are
+CD_32X = re.compile(r'\((?:Sega|Mega)[- ]CD 32X\)', I)
+
+
 def read_dat_games(name_start):
     """One database's games: dicts with Name, Parent, Title, Regions, Roms, Category."""
     file = find_dat(name_start)
@@ -782,7 +787,7 @@ def read_dat_games(name_start):
         regions = re.split(r',\s*', m.group(1)) if m else []
         title = re.sub(r'\s*\(.*$', '', name).strip()
         cat = g.findtext('category') or ''
-        out.append({'Name': name, 'Parent': g.get('cloneof') or (name if clones else title), 'Title': title,
+        out.append({'Name': name, 'Parent': g.get('cloneof') or (name if clones else title + (' (32X)' if CD_32X.search(name) else '')), 'Title': title,
                     'Regions': regions, 'Roms': [r.attrib for r in g.findall('rom')], 'Category': cat})
     return out
 
@@ -790,7 +795,8 @@ def read_dat_games(name_start):
 def iso_system(path):
     """A disc image's (or a disc track's) system from its header, when it says: 'PSP' for a PSP UMD image,
     'SAT' for a Saturn disc (SEGA SEGASATURN at the start, in a 2048- or 2352-byte sector), 'PCECD' for a
-    TurboGrafx-CD / PC Engine CD data track (PC Engine CD-ROM SYSTEM in its second sector), else None."""
+    TurboGrafx-CD / PC Engine CD data track (PC Engine CD-ROM SYSTEM in its second sector), 'SCD' for a
+    Sega CD / Mega-CD disc (SEGADISCSYSTEM at the start), else None."""
     try:
         with open(path, 'rb') as f:
             start = f.read(0x8040)
@@ -799,6 +805,8 @@ def iso_system(path):
     first, head = start[:0x20], start[0x8000:0x8040]
     if b'SEGA SEGASATURN' in (first[0:15], first[16:31]):
         return 'SAT'
+    if re.match(rb'SEGA(DISC|BOOTDISC|DATADISC)', first) or re.match(rb'SEGA(DISC|BOOTDISC|DATADISC)', first[16:]):
+        return 'SCD'
     if b'PC Engine CD-ROM SYSTEM' in start[:0x1400]:
         return 'PCECD'
     if head[1:6] == b'CD001' and head[8:16] == b'PSP GAME':
@@ -807,9 +815,9 @@ def iso_system(path):
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -1399,7 +1407,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD. Sort-Sources.ps1 adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1472,6 +1480,7 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('SAT', 'Saturn', 'sat saturn segasaturn'),
     ('DC', 'Dreamcast', 'dc dreamcast'),
     ('PCECD', 'TurboGrafx-CD', 'pcecd tgcd tg16cd turbografxcd turbografx16cd pcenginecd pcenginecdturbografxcd pcenginecdandturbografxcd'),
+    ('SCD', 'Sega CD', 'scd segacd megacd mcd megacdsegacd megacdandsegacd segamegacd segacdmegacd'),
     ('ARCADE', 'Arcade', 'arcade'),
 ]
 

@@ -7,6 +7,25 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Sega CD / Mega-CD** (Python only for now), from your sets to every device: identified against Redump or by the mark on the disc,
+  with cover art, a missing list, ratings for the top games, ROM hacks, and export to OnionOS, the Analogue Pocket, MustardOS,
+  BananaOS, AmberELEC, Knulli, RetroArch, RetroPie and Batocera. The versions that need a 32X as well are kept apart, tagged (32X).
+- **Exact copy of what a device should have** (Python only for now): tick **Exact copy** on the Devices tab, and Export now first
+  shows the games on the device that you have since unticked or left out. You choose which to remove; saves stay, and your
+  collection keeps every game. **On this device...** has a **Remove games...** button for the same without copying. In a terminal:
+  `export --exact`. It is off unless you turn it on.
+- **Faster exports to Knulli, AmberELEC and BananaOS** (Python only for now): the tools remember which NES games are Famicom Disk
+  System ones (and which are WonderSwan or Neo Geo Pocket without Color), so only new and changed files are opened.
+- **Refuse all pushes** (set in the Python version only for now): a tick in **Host my collection**, for a host whose paired computers are also used
+  by others, such as the kids. Devices can still copy games from it, and send or delete nothing. The host itself refuses, whatever
+  the other computer is set to. In a terminal: `host accept --pushes off`. A PowerShell host follows the setting too.
+- **Fixed: only one disc was kept of games whose discs have names of their own** (Python only for now), such as Command & Conquer
+  (GDI and NOD), Gran Turismo 2 (Arcade and Simulation) and Metal Gear Solid 3 - Subsistence, or a revision of just one disc. To
+  complete a collection, run it again with those sets among your sources: the game's zip is made again with all its discs. The same
+  goes for a second disc you find later.
+
 ## 1.21.1 (2026-12-26)
 
 - **On this device...** no longer seems to hang with a big collection on a slow disk (Python only for now). For BananaOS,

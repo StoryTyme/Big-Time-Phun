@@ -95,6 +95,7 @@ flowchart LR
 - 🔑 **Pair once, with a code.** Type the code on the new device and approve it on your PC. **Revoke** cuts it off again at once.
 - 🌍 **At home or away.** The tools can open the port on many routers while you host, or show you the steps. From outside, a device needs its key *and* an internet password.
 - 🛡️ **Your games stay safe.** Devices can't change or overwrite them. Deleting needs a password you set, and goes to a trash folder first.
+- 🧒 **Sharing a computer with the kids?** One tick makes your PC refuse everything sent to it. Their devices can still copy games.
 - 🏠 **Got a home server?** Host without a window, as a service that starts with the computer. Or push to a NAS or any other SFTP server you already have.
 
 For **your own copies on your own devices**, not for sharing games with other people. **[How hosting works →](tools/roms/docs/servers.md#hosting-your-collection)**
@@ -124,6 +125,7 @@ For **your own copies on your own devices**, not for sharing games with other pe
 - **One-click export** into the folders each one expects, with box art where it shows it and playlists for RetroArch. Any other card or front end works too: the tools fit whatever folders are already there.
 - **A choice per device**: pick single games, systems and kinds of games to leave out. Short on space? Send only the best-rated games of the systems you choose, such as the top 50 of each disc system.
 - **See what's on it**: every game on the device, not copied yet, or left out and why.
+- **Exact copy**, if you want it: also take off the games you've since left out. It shows you the list first, and saves stay.
 - **Over Wi-Fi**, without taking the card out.
 
 [More about devices](tools/roms/docs/devices.md)
@@ -172,7 +174,7 @@ The Python version identifies and zips several games at once, always leaving one
 | | Systems |
 |---|---|
 | **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Channel F · Pokémon Mini · Commodore 64 |
-| **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD |
+| **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD · Sega CD / Mega-CD |
 | **Arcade** | FinalBurn Neo · MAME 2003-Plus (built from your MAME sets, BIOS and samples included) |
 
 [More about each system](tools/roms/docs/systems.md)

@@ -54,6 +54,7 @@ SYSTEMS = [
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'SAT', 'Folder': 'Saturn', 'Dats': ['Saturn (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'SCD', 'Folder': 'Sega CD', 'Dats': ['Mega CD & Sega CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 

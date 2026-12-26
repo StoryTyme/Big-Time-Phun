@@ -201,9 +201,14 @@ the way a build would: checked, renamed, cleaned up and in the right system fold
 doesn't take is rejected, and the device is told why.
 
 **What devices may send to your collection** is up to the host. This only concerns games sent *to* you: what a
-device copies *from* you follows that device's own rules, not yours. Three ticks in the box
-(`host accept` / `Host-Collection.ps1 Accept`), followed at once by a running host.
+device copies *from* you follows that device's own rules, not yours. The ticks in the box
+(`host accept` / `Host-Collection.ps1 Accept`) are followed at once by a running host.
 
+- **Refuse all pushes** (off; set in the Python version only for now): devices can copy games from your collection, and send or
+  delete nothing. For a collection shared with computers other people use, such as the kids'. The host itself turns every
+  push away, whatever the other computer is set to, and a mirror too, even with the right delete password. Pulls, the
+  message board and the lists of missing games keep working. Games that were still waiting in the arrivals folder stay
+  there until you untick it. In a terminal: `host accept --pushes off` (and `--pushes on`).
 - **Accept only games from the regions I ticked** (on): a game from a region that isn't ticked on the
   host's Regions tab is rejected. Off takes any region.
 - **Reject games I already have in another version or region** (on): with the USA Super
@@ -279,6 +284,7 @@ py romtools.py host internet
 py romtools.py host add-key Laptop laptop.pub
 py romtools.py host revoke Laptop
 py romtools.py host accept --other-versions on
+py romtools.py host accept --pushes off        # devices may only copy from here
 py romtools.py host message --text "New games are in"
 py romtools.py remote add pc --host 192.168.1.20 --tools-host
 py romtools.py remote pair pc

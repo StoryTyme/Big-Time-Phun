@@ -168,6 +168,7 @@ function Read-HostSettings {
     [ordered]@{ Port = [int]$(if ($s.Port) { $s.Port } else { $DefaultPort }); HomePassword = $(if ($s.HomePassword) { $s.HomePassword } else { $null })
         DeletePassword = $(if ($s.DeletePassword) { $s.DeletePassword } else { $null })
         OutsidePassword = $(if ($s.OutsidePassword) { $s.OutsidePassword } else { $null }); OutsideKeyOnly = [bool]($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly); OpenPort = [bool]($s.OpenPort -is [bool] -and $s.OpenPort)   # (the Python version's)
+        NoPushes = [bool]$s.NoPushes   # (set in the Python version, and followed here)
         Devices = [object[]]@($s.Devices | Where-Object { $_ })
         Accept = [ordered]@{ AnyRegion = [bool]$s.Accept.AnyRegion; OtherVersions = [bool]$s.Accept.OtherVersions; MyRules = [bool]$s.Accept.MyRules } }
 }
@@ -175,6 +176,7 @@ function Read-HostSettings {
 function Get-OutsideText ($S) { if ($S.OutsideKeyOnly) { 'From the internet, a key is enough' } else { 'From the internet, nobody gets in: that takes the internet password, which only the Python version can ask for (InternetPassword -Required Off: a key is enough)' } }
 # What is taken from devices, in words
 function Get-AcceptText ($S, [string[]]$Regions = @()) {
+    if ($S.NoPushes) { return 'nothing, all pushes are refused' }
     @($(if ($S.Accept.AnyRegion) { 'games of any region' } else { "only regions ticked here$(if ($Regions.Count) { " ($($Regions -join ', '))" })" })
         $(if ($S.Accept.OtherVersions) { 'other versions of a game are kept too' } else { 'one version of a game' })
         $(if ($S.Accept.MyRules) { 'your other rules apply' } else { 'your other rules do not count' })) -join ', '
@@ -404,9 +406,9 @@ function Write-About ($S, [switch]$SameNonce) {
     $b = New-Object byte[] 24; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $rng.Dispose()
     $script:nonce = [Convert]::ToBase64String($b)
     }
-    $p = $S.DeletePassword
+    $p = $(if (-not $S.NoPushes) { $S.DeletePassword })
     Write-Json (Join-Path $HostDir 'about\_romtools-host.json') ([ordered]@{ Host = $env:COMPUTERNAME; Version = "$(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1)".Trim()
-        Nonce = $script:nonce; Regions = [string[]]@(if (-not $S.Accept.AnyRegion) { $script:RegionOrder }); OtherVersions = $S.Accept.OtherVersions; Delete = $(if ($p) { [ordered]@{ Salt = [string]$p.Salt; Iterations = [int]$p.Iterations } } else { $null }) })
+        Nonce = $script:nonce; Regions = [string[]]@(if (-not $S.Accept.AnyRegion) { $script:RegionOrder }); OtherVersions = $S.Accept.OtherVersions; NoPushes = $S.NoPushes; Delete = $(if ($p) { [ordered]@{ Salt = [string]$p.Salt; Iterations = [int]$p.Iterations } } else { $null }) })
 }
 
 # Moves one game of the collection to the trash; gives why not, or $null. Only a file in a system folder: never a list or
@@ -746,7 +748,7 @@ function Start-Hosting {
             Read-ServerLines $proc
             Show-NewLogins
             Invoke-DeleteRequests $root $trashRoot
-            Update-Arrivals $root $arrivals $switches
+            if (-not $s.NoPushes) { Update-Arrivals $root $arrivals $switches }
             Update-Board
             Find-PairRequest $net.Gateways
             if (([DateTime]::UtcNow - $beat).TotalSeconds -ge 10) { $beat = [DateTime]::UtcNow; try { [IO.File]::SetLastWriteTimeUtc($RunFile, $beat) } catch { $null = $_ } }
@@ -760,7 +762,7 @@ function Start-Hosting {
                         Set-Taking $arrivals $s $switches
                         Write-About $s -SameNonce
                     }
-                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.OutsideKeyOnly, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.OutsideKeyOnly, $was.Devices))) {
+                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.OutsideKeyOnly, $s.NoPushes, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.OutsideKeyOnly, $was.NoPushes, $was.Devices))) {
                         Write-Host '  Who may log in has changed: closing the open connections.'
                         Stop-Serving $proc
                         Write-About $s

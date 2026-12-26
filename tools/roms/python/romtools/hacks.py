@@ -10,7 +10,7 @@ result when the patch holds checksums, and puts it in that system's folder, name
 Formats: IPS (with IPS32 and EBP), UPS, BPS, xdelta (with xdelta3's LZMA compression), APS (GBA and
 N64), PPF, RUP (NINJA 2) and bsdiff. xdelta patches compressed with DJW are listed, not applied.
 
-Disc games (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD) are patched from the zips the
+Disc games (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD) are patched from the zips the
 disc build keeps: the hack is a new zip beside its base, with the patched track and the rest of the
 disc's files renamed after the hack. Games kept as .chd or .cso can't be patched.
 

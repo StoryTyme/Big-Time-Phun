@@ -65,4 +65,4 @@
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat
-2026-12-21T11:26:56Z	ratings\launchbox-ratings-5.tsv
+2026-12-25T17:28:02Z	ratings\launchbox-ratings-5.tsv

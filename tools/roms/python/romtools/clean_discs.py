@@ -1,4 +1,4 @@
-"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD
 (the Python port of Clean-Discs.ps1).
 
 Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
@@ -43,6 +43,7 @@ SYSTEMS = [
     {'Name': 'SAT', 'Dat': 'Sega - Saturn (Redump)', 'Folder': 'Saturn', 'Sources': []},
     {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'Dreamcast ROMs')},
     {'Name': 'PCECD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)', 'Folder': 'TurboGrafx-CD', 'Sources': []},
+    {'Name': 'SCD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)', 'Folder': 'Sega CD', 'Sources': []},
 ]
 
 
@@ -277,6 +278,30 @@ SHORT_REGIONS = [(re.compile(r'\((?:US|USA|U|NTSC-U)\)', I), 'usa'), (re.compile
                  (re.compile(r'\((?:JAP|JPN|JP|J|NTSC-J)\)', I), 'japan')]
 
 
+def disc_parts(entry):
+    """A Redump name around its disc number: (what every disc of the game shares, the tags after the number)."""
+    base, _, rest = re.sub(r' \(Disc \d+\)', '\0', entry['Name'], count=1).partition('\0')
+    return base.lower(), {t.lower() for t in re.findall(r'\([^)]*\)', rest)}
+
+
+def other_discs(db, best, cands):
+    """The other discs of a game whose discs have names of their own ("(Disc 1) (GDI)", "(Disc 2) (NOD)") or revisions of their own: for
+    each disc number the best one's release doesn't have, the unit that fits it best."""
+    if not best['Entry'] or not best['Entry']['Disc'] and '(Disc 0)' not in best['Entry']['Name']:
+        return []
+    base, tags = disc_parts(best['Entry'])
+    same = lambda e: disc_parts(e)[0] == base and (e['Category'].lower() == 'preproduction') == (best['Entry']['Category'].lower() == 'preproduction')
+    has = {e['Disc'] for e in db['ByKey'].get(C.to_key(best['Entry']['Title']), []) if e['Release'] == best['Entry']['Release']}
+    out = {}
+    for c in cands:
+        e = c['Entry']
+        if e and '(Disc ' in e['Name'] and e['Disc'] not in has and same(e):
+            fit = (-len(tags & disc_parts(e)[1]), -e['Revision'], c['How'] != 'checksum', c['Unit']['Kind'] == 'chd', sort_key(c['Unit']['Path']))
+            if e['Disc'] not in out or fit < out[e['Disc']][0]:
+                out[e['Disc']] = (fit, c)
+    return [c for _, c in out.values()]
+
+
 def region_hint(name):
     """The region a set's own name gives, in lower case ('usa', 'europe', 'japan'), or ''."""
     for rx, r in SHORT_REGIONS:
@@ -380,7 +405,7 @@ class Run:
             fits = lambda e: (', '.join(e['Regions']).lower() in base.lower()) or (hint and hint in [r.lower() for r in e['Regions']])
             if hint and not any(fits(e) for e in cands):
                 return None, 'unknown'   # (the set says another region than Redump has: not the release Redump lists)
-            pick = sorted(cands, key=lambda e: (e['Disc'] != disc and not (disc == 0 and e['Disc'] == 1), not fits(e),
+            pick = sorted(cands, key=lambda e: (bool(C.CD_32X.search(e['Name'])) != bool(re.search(r'32X', base, I)), e['Disc'] != disc and not (disc == 0 and e['Disc'] == 1), not fits(e),
                                                 e['Category'].lower() == 'preproduction', sort_key(e['Name'])))[0]
             return pick, 'name'
         return None, 'unknown'
@@ -457,6 +482,8 @@ class Run:
             k = C.to_key(title_of(c))
             if c['Facts']['Translated'] and not c['Entry'] and k not in db['ByKey']:   # ("Segagaga (T)" with "SGGG - Segagaga")
                 k = C.to_key((loose_match(db, title_of(c), whole=True) or [{'Title': title_of(c)}])[0]['Title'])
+            if c['Entry'] and C.CD_32X.search(c['Entry']['Name']):
+                k += '|32x'
             groups.setdefault(k, []).append(c)
         no_genres = {'ByName': {}, 'ByKey': {}}
         kept = []
@@ -516,8 +543,11 @@ class Run:
                                              c['Unit']['Cdi'], c['Facts']['Tags'] if c['Unit']['Cdi'] else 0, sort_key(c['Unit']['Path'])))[0]
             release_of = lambda c: c['Entry']['Release'].lower() if c['Entry'] else c['Facts']['Release']
             seen_disc = {}
+            more = other_discs(db, best, ok)
+            for c in more:
+                c['Like'] = best['Entry']
             for c in sorted(ok, key=lambda c: (c['How'] != 'checksum', c['Unit']['Kind'] == 'chd', sort_key(c['Unit']['Path']))):
-                if bool(c['Entry']) != bool(best['Entry']) or release_of(c) != release_of(best):
+                if bool(c['Entry']) != bool(best['Entry']) or release_of(c) != release_of(best) and not any(c is x for x in more):
                     drop(c, f"other version of {best['Entry']['Name'] if best['Entry'] else leaf(best['Unit']['Path'])}")
                     continue
                 d = c['Disc']
@@ -541,7 +571,8 @@ class Run:
         for c in kept:
             e = c['Entry']
             if e:
-                tags = []
+                disc, e = e['Disc'], c.get('Like') or e   # (one zip, named after the disc that was chosen first)
+                tags = ['32X'] if C.CD_32X.search(e['Name']) else []
                 r = self.region_tag(e['Regions'])
                 if r:
                     tags.append(r)
@@ -551,7 +582,7 @@ class Run:
                 if e['Revision']:
                     tags.append(f"Rev {e['Revision']}")
                 c['Game'] = safe_name(C.format_title(e['Title']) + (' (' + ') ('.join(tags) + ')' if tags else ''))
-                c['Base'] = c['Game'] + (f" (Disc {e['Disc']})" if e['Disc'] else '')
+                c['Base'] = c['Game'] + (f' (Disc {disc})' if disc else '')
             else:
                 f = c['Facts']
                 tag = ' (Translated)' if f['Translated'] else ' (Prototype)' if f['Proto'] and c['Unit']['Cdi'] else ''
@@ -592,14 +623,16 @@ class Run:
         todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
         if self.mode == 'add' and os.path.exists(folder_report):
             # a game the collection already has in another version (region, revision) is not added again
-            have_files, have_keys = set(), set()
+            have_files, have_keys, had = set(), set(), {}
+            key_of = lambda n: C.to_key(re.sub(r'\s*\(.*$', '', n)) + ('|32x' if '(32X)' in n else '')
             for r in C.read_csv(folder_report):
                 if r.get('Action', '').startswith('kept') and r.get('Output') and not (a.only_missing and not os.path.exists(os.path.join(out, rel_out(r['Output'], out)))):
                     have_files.add(os.path.normcase(r['Output']))
-                    have_keys.add(C.to_key(re.sub(r'\s*\(.*$', '', stem(r['Output']))))
+                    have_keys.add(key_of(stem(r['Output'])))
+                    had.setdefault(os.path.normcase(rel_out(r['Output'], out)), set()).add(r.get('NoIntro') or '')
             keep_todo = []
             for name, grp in todo:
-                other = C.to_key(re.sub(r'\s*\(.*$', '', name)) in have_keys and not any(os.path.normcase(c['Output']) in have_files for c in grp)
+                other = key_of(name) in have_keys and not any(os.path.normcase(c['Output']) in have_files for c in grp)
                 if other:
                     outs = {c['Output'] for c in grp}
                     for r in rows:
@@ -608,6 +641,22 @@ class Run:
                 else:
                     keep_todo.append((name, grp))
             todo = keep_todo
+            # a game's zip with fewer discs than there are now (one turned up later): made again, when its other discs are here too
+            for grp in games.values():
+                was = had.get(os.path.normcase(os.path.relpath(grp[0]['Output'], out)), set())
+                now = {c['Entry']['Name'] if c['Entry'] else '' for c in grp}
+                if '' in was | now or not was or not now - was or not grp[0]['Output'].lower().endswith('.zip') or not os.path.exists(grp[0]['Output']):
+                    continue
+                if was < now:
+                    say(f"  {grp[0]['Game']}: more of its discs turned up, so its zip is made again with all {len(grp)}")
+                    todo.append((grp[0]['Game'], grp))
+                else:
+                    outs = {(c['Output'], c['Entry']['Name']) for c in grp if c['Entry']['Name'] not in was}
+                    for r in rows:
+                        if (r['Output'], r['NoIntro']) in outs:
+                            r['Action'], r['Reason'] = 'dropped', "its game is in the collection, but the sources of the game's other discs are gone"
+                    warn(f"{grp[0]['Game']}: another disc of it is here ({', '.join(sorted(now - was))}), but not those it was made of. "
+                         'Keep all its discs in your sets or acquired folder and add again.')
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
         if self.mode == 'add':
             say(f'  Adding {len(todo)} not in the folder yet')
@@ -821,10 +870,10 @@ def run_in_space(fn, items, sizes, n, budget):
 
 
 def add_parser(sub):
-    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD (dry run by default).',
+    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD, SCD (dry run by default).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
-    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC and/or PCECD (default all).')
+    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC, PCECD and/or SCD (default all).')
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
@@ -863,7 +912,7 @@ def run(a):
     if only:
         systems = [s for s in systems if s['Name'] in only]
     if not systems:
-        raise SystemExit('--only: use PS1, PS2, PSP, SAT, DC and/or PCECD')
+        raise SystemExit('--only: use PS1, PS2, PSP, SAT, DC, PCECD and/or SCD')
     if a.source:
         if len(systems) != 1:
             raise SystemExit('--source needs --only with one system')

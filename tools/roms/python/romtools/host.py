@@ -92,6 +92,8 @@ ACCEPT = {'AnyRegion': 'any region', 'OtherVersions': 'other versions of a game'
 def accept_text(s, regions=None):
     """What devices may send here, in words."""
     x = s['Accept']
+    if s['NoPushes']:
+        return 'nothing, all pushes are refused'
     return ', '.join([('games of any region' if x['AnyRegion'] else 'only regions ticked here' + (f" ({', '.join(regions)})" if regions else '')),
                       'other versions of a game are kept too' if x['OtherVersions'] else 'one version of a game',
                       'your other rules apply' if x['MyRules'] else 'your other rules do not count'])
@@ -100,6 +102,13 @@ def accept_text(s, regions=None):
 def set_accept(**new):
     s = read_settings()
     s['Accept'].update({k: bool(v) for k, v in new.items() if v is not None})
+    _write(SETTINGS, s)
+    return s
+
+
+def set_no_pushes(on):
+    """Whether every push is refused: devices can copy from this collection, and send nothing to it."""
+    s = dict(read_settings(), NoPushes=bool(on))
     _write(SETTINGS, s)
     return s
 
@@ -114,7 +123,7 @@ def read_settings():
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
     return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
             'OutsidePassword': s.get('OutsidePassword') or None, 'OutsideKeyOnly': s.get('OutsideKeyOnly') is True,   # (anything unclear: the password is needed)
-            'OpenPort': s.get('OpenPort') is True,
+            'OpenPort': s.get('OpenPort') is True, 'NoPushes': bool(s.get('NoPushes')),
             'Accept': {k: bool((s.get('Accept') or {}).get(k)) for k in ACCEPT}}
 
 
@@ -463,10 +472,10 @@ def beside(root, what):
 def write_about(s, nonce):
     """The note devices can read: this is a ROM tools host, and what a delete request must be signed with. The delete password
     itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
-    p = s['DeletePassword']
+    p = None if s['NoPushes'] else s['DeletePassword']
     _write(os.path.join(HOST_DIR, 'about', ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
                                                     'Regions': [] if s['Accept']['AnyRegion'] else C.O.region_order,
-                                                    'OtherVersions': s['Accept']['OtherVersions'],
+                                                    'OtherVersions': s['Accept']['OtherVersions'], 'NoPushes': s['NoPushes'],
                                                     'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})
 
 
@@ -985,8 +994,9 @@ def start(port=None, stdin_guard=False, switches=()):
         say(f'  From outside your network: {outside_text(s)}.')
         if not s['HomePassword'] and not s['Devices']:
             say('  Nobody can log in yet: pair a device, set a home password, or add a device with its key.')
-        say(f"  Games devices send are added when the collection is missing them: {accept_text(s, C.O.region_order)}. They arrive in {arrivals}")
-        say('  Nobody can change your games. ' + (f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
+        say('  All pushes are refused: devices can copy games from here, and send or delete nothing.' if s['NoPushes'] else
+            f"  Games devices send are added when the collection is missing them: {accept_text(s, C.O.region_order)}. They arrive in {arrivals}")
+        say('  Nobody can change your games. ' + ('Nobody can delete them.' if s['NoPushes'] else f'Deletes need the delete password, and go to {deletes.trash}' if s['DeletePassword'] else 'Nobody can delete them (no delete password is set).') + ('' if stdin_guard else '\n  Stop: Ctrl+C.'))
         opened = router(s, opened)
         beat = time.time()
         while p.poll() is None and not ended.wait(0.5):
@@ -994,7 +1004,8 @@ def start(port=None, stdin_guard=False, switches=()):
                 say(line)
             deletes.work()
             gate.work()
-            adder.work()
+            if not s['NoPushes']:   # (what came before pushes were refused waits)
+                adder.work()
             board.work()
             asks = pair_look(home_gateways)
             if asks:
@@ -1014,6 +1025,8 @@ def start(port=None, stdin_guard=False, switches=()):
                     write_about(s, deletes.nonce)
                 opened = router(s, opened)
                 if dict(s, Accept=0, OpenPort=0) != dict(was, Accept=0, OpenPort=0):
+                    if s['NoPushes'] != was['NoPushes']:
+                        say('  All pushes are refused from now on.' if s['NoPushes'] else f'  Devices may push again: {accept_text(s, C.O.region_order)}.')
                     say('  Who may log in has changed: closing the open connections.')
                     _stop(p)
                     deletes.renew(s)
@@ -1124,6 +1137,7 @@ def add_parser(sub):
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
         p.add_argument('--' + flag, choices=['on', 'off'], help=f'accept: {text}.')
+    p.add_argument('--pushes', choices=['on', 'off'], help='accept: off refuses every push; devices can then only copy from here (default: on).')
     p.add_argument('--text', help='message: what to say.')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
     p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
@@ -1157,6 +1171,8 @@ def run(a):
     if a.action == 'list':
         return show()
     if a.action == 'accept':
+        if a.pushes:
+            set_no_pushes(a.pushes == 'off')
         new = {k: v and v == 'on' for k, v in (('AnyRegion', a.any_region), ('OtherVersions', a.other_versions), ('MyRules', a.my_rules))}
         say(f'Devices may send: {accept_text(set_accept(**new) if any(v is not None for v in new.values()) else read_settings())}.')
         return 0

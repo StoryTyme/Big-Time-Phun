@@ -10,7 +10,7 @@ Cartridge, disc and arcade systems, one by one: folders, formats and quirks.
 
 WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Game Gear,
 Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Channel F,
-Pokemon Mini, Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
@@ -153,6 +153,12 @@ Pokemon Mini, Commodore 64 and TurboGrafx-CD. For arcade games, see [Arcade](#ar
   RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
   needs the `syscard3.pce` BIOS. The Pocket's `Assets\pcecd\common` gets them
   too: see [Disc games on the Analogue Pocket](devices.md#disc-games-on-the-analogue-pocket).
+- **Sega CD / Mega-CD** (`SCD`, folder `Sega CD`; Python only for now): a disc system, built by `clean-discs` against
+  Redump's Mega CD database. A game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc
+  Redump doesn't list is told by the `SEGADISCSYSTEM` mark at its start. Games made for the Sega CD and the 32X
+  together (Night Trap, Slam City...) are kept beside the plain version, tagged `(32X)`; they need the PicoDrive
+  emulator. Exports to Onion's `Roms\SEGACD`, the Pocket's `Assets\megacd\common`, `megacd` on BananaOS and `segacd`
+  elsewhere. Emulators need `bios_CD_U.bin`, and `bios_CD_E.bin` and `bios_CD_J.bin` for European and Japanese games.
 
 ## Nintendo 64 and TurboGrafx-16
 
@@ -188,12 +194,12 @@ all three N64 formats.
 `Clean-Discs.ps1` does for disc games what `Clean-Roms.ps1` does for cartridges,
 with the same switches (`-Mode Plan|Copy|Add`, `-Only PS2,DC`, `-Source`,
 `-Region`, `-RegionOrder`, the `-Drop` switches, `-KeepTitle`, the database
-options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD).
+options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD, Python only for now).
 
 1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, (PSP) a `.cso`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
-   (Alcohol 120%) or `.ccd` + `.img` (CloneCD); loose or in folders. PSP, Saturn and TurboGrafx-CD
+   (Alcohol 120%) or `.ccd` + `.img` (CloneCD); loose or in folders. PSP, Saturn, TurboGrafx-CD and Sega CD
    have no default folder yet (see [More systems](#cartridge-systems-and-computers)):
    add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
    for an `.iso`) tell a Saturn disc by the `SEGA SEGASATURN` mark at its start,

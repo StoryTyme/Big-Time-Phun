@@ -56,6 +56,7 @@ SYS = {
     'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},
     'SAT': {'Folder': 'Saturn', 'Redump': 'Sega - Saturn (Redump)'},
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Redump': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
+    'SCD': {'Folder': 'Sega CD', 'Redump': 'Sega - Mega CD & Sega CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.(gdi|cdi)$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)

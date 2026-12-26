@@ -101,6 +101,7 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         $up = (@([string]$run.Collection, [IO.Path]::Combine($Dir, 'about')) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + ':ro"' }) -join ' '
         return @{ Who = $who; Answer = [ordered]@{ type = 'union'; _root = ''; upstreams = $up; create_policy = 'ff'; action_policy = 'all'; search_policy = 'ff' } }
     }
+    if ($user -cin 'send', 'remove' -and $s.NoPushes) { return & $no "$who may only copy from here (all pushes are refused)" }
     if ($user -ceq 'remove' -and -not $s.DeletePassword) { return & $no 'deletes are off here (no delete password is set)' }
     $name = ($who -replace '[^\w .()-]', '_').Trim(' ', '.'); if (-not $name) { $name = 'device' }
     $box = [IO.Path]::Combine($(if ($user -ceq 'send') { [string]$run.Arrivals } else { [IO.Path]::Combine($Dir, $(if ($user -ceq 'board') { 'board' } else { 'requests' })) }), $name)

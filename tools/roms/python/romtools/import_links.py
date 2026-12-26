@@ -56,6 +56,7 @@ DISC_SYSTEMS = {
     'PSP': {'Folder': 'PlayStation Portable', 'Dat': 'Sony - PlayStation Portable (Redump)'},
     'SAT': {'Folder': 'Saturn', 'Dat': 'Sega - Saturn (Redump)'},
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
+    'SCD': {'Folder': 'Sega CD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
 DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi)$', re.I)
@@ -174,7 +175,7 @@ class Importer:
             return 'PSP', 'extension .cso'
         if ext == '.iso' and C.iso_system(path):
             return C.iso_system(path), 'disc header'
-        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC or --only PCECD)'
+        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC, --only PCECD or --only SCD)'
 
     def rom_system(self, path):
         """The system a ROM file belongs to, and how that was decided."""

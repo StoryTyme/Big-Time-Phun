@@ -183,7 +183,7 @@ each link it downloads the file, unpacks it, identifies each ROM by checksum
 Then it adds the new games to the curated folder with Clean-Roms (or
 Clean-Discs), fetches their art and updates the missing list. Disc games stay
 whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
-can't be told needs `-Only PS2`, `-Only SAT`, `-Only DC` or `-Only PCECD`. Files it can't place go to
+can't be told needs `-Only PS2`, `-Only SAT`, `-Only DC`, `-Only PCECD` or (Python) `-Only SCD`. Files it can't place go to
 `<acquired folder>\_unsorted`. Links already imported are skipped (log:
 `reports\link-imports.csv`) unless you add `-Force`. It takes the same rule
 switches as Clean-Roms.

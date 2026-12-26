@@ -53,6 +53,7 @@ SYSTEMS = [
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Repos': ['Sony_-_PlayStation_Portable'], 'Dats': ['PlayStation Portable (Redump)'], 'Discs': True},
     {'Name': 'SAT', 'Folder': 'Saturn', 'Repos': ['Sega_-_Saturn'], 'Dats': ['Saturn (Redump)'], 'Discs': True},
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Repos': ['NEC_-_PC_Engine_CD_-_TurboGrafx-CD'], 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Discs': True},
+    {'Name': 'SCD', 'Folder': 'Sega CD', 'Repos': ['Sega_-_Mega-CD_-_Sega_CD'], 'Dats': ['Mega CD & Sega CD (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
     # arcade: built by clean-arcade, one folder per emulator; art found by each game's full title
     {'Name': 'FBNEO', 'Folder': 'Arcade/FBNeo', 'Repos': ['FBNeo_-_Arcade_Games', 'MAME'], 'Dats': [], 'Arcade': 'FBNeo'},

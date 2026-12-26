@@ -166,6 +166,8 @@ def decide(d, q):
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
         up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about')))
         return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'all', 'search_policy': 'ff'}, who
+    if user in ('send', 'remove') and s.get('NoPushes'):
+        return None, f'{who} may only copy from here (all pushes are refused)'
     if user == 'remove' and not s.get('DeletePassword'):
         return None, 'deletes are off here (no delete password is set)'
     safe = safe_name(who)

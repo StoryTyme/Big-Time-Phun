@@ -61,10 +61,19 @@ MODES['device'] = {   # every game for a device (export --games-list): what is o
     'title': 'On this device',
     'head': 'What is on this device, and what it does not get',
     'help': ("Tick a game that was left out, and the next export copies it: it becomes an exception of this device only. Untick a game, and exports "
-             "skip it from then on; if it is on the device already, it stays there. Grey games can't be ticked."),
+             "skip it from then on; if it is on the device already, it stays there until you use Remove games... Grey games can't be ticked."),
     'filters': ['Everything', 'On the device', 'Not copied yet', 'Left out', 'Only on the device'],
     'info': 'Why',
     'none': 'No games found: neither in your collection for this device, nor on it.',
+}
+MODES['remove'] = {   # games on a device that no longer go there (export --exact), to take off it
+    'title': 'Remove games from this device',
+    'head': 'These games are on the device, but no longer go there',
+    'help': ("Ticked games are removed from the device, with their cover art; saves stay. Your collection is not changed. Not ticked to begin with: "
+             "games only the device has, and files that differ from your copy."),
+    'filters': ['Everything', 'In your collection', 'Only on the device'],
+    'info': 'Why',
+    'none': 'Nothing to remove: every game on this device goes there.',
 }
 ALL_REASONS = 'Any reason'
 ALL_SYSTEMS, ALL_GENRES = 'All systems', 'All genres'
@@ -74,21 +83,31 @@ WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
 
 
 class ListWindow:
-    def __init__(self, app, mode, server=None, note='', parent=None):
+    def __init__(self, app, mode, server=None, note='', parent=None, copy=False):
         self.app, self.mode, self.m = app, mode, MODES[mode]
         self.server, self.parent, self.view_only = server, parent, mode == 'server'
-        self.remote, self.ticks = mode in ('server', 'games', 'device'), set()   # (one list of every system, read from a file)
+        self.copy = copy   # (remove: the export follows)
+        self.remote, self.ticks = mode in ('server', 'games', 'device', 'remove'), set()   # (one list of every system, read from a file)
         # export picks: the saved device picked on the Devices tab has its own; else the shared ones
-        self.device = app.device_profile() if mode in ('export', 'device') and hasattr(app, 'device_profile') else None
+        self.device = app.device_profile() if mode in ('export', 'device', 'remove') and hasattr(app, 'device_profile') else None
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.target = app.target.get().strip()
         if self.remote:
             from . import pull as PL
             from . import remote as RM
-            from .export_roms import GAMES_LIST
+            from .export_roms import GAMES_LIST, left_there, ON
             self.all_rows = []
-            for r in C.read_csv(GAMES_LIST if mode == 'device' else PL.games_file(server) if mode == 'games' else RM.missing_file(server)):
-                if mode == 'device':
+            for r in C.read_csv(GAMES_LIST if mode in ('device', 'remove') else PL.games_file(server) if mode == 'games' else RM.missing_file(server)):
+                if mode == 'remove':
+                    if not r['There'] or r['Ticked']:
+                        continue
+                    mine = r['Status'] == ON
+                    r = dict(r, Name=r['File'], Kind=r['Type'], Type='In your collection' if mine else 'Only on the device', Checked=left_there(r),
+                             Why=r['Why'] + ('' if left_there(r) or not mine else ' (this file differs from your copy)'), Key=f"{r['System']}/{r['File']}".lower())
+                    self.all_rows.append(dict(r, Info=' '.join((r['System'], r['Type'], r['Why']))))
+                    if r['Checked']:
+                        self.ticks.add(r['Key'])
+                elif mode == 'device':
                     r = dict(r, Name=r['File'], Kind=r['Type'], Type=r['Status'], Info=' '.join((r['System'], r['Type'], r['Why'])), Checked=bool(r['Ticked']),
                              Key=f"{r['System']}/{r['File']}".lower())
                     self.all_rows.append(r)
@@ -110,10 +129,10 @@ class ListWindow:
         self.folder = None
         self.pending = None
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
-        w.title(self.m['title'] + (f': {self.device}' if self.device else '') if mode == 'device' else
+        w.title(self.m['title'] + (f': {self.device}' if self.device else '') if mode in ('device', 'remove') else
                 f"{'Games on' if mode == 'games' else 'Missing games of'} {RM.title(server)}" if self.remote else self.m['title'] + (f' ({self.device})' if self.device else ''))
         w.transient(app.root)
-        w.geometry('980x620' if mode == 'device' else '900x620')
+        w.geometry('980x620' if mode in ('device', 'remove') else '900x620')
         w.minsize(700, 420)
         f = app.font
         tk.Label(w, text=self.m['head'], font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
@@ -153,7 +172,7 @@ class ListWindow:
         style = ttk.Style(w)
         if 'clam' in style.theme_names():
             style.theme_use('clam')
-        if mode in ('games', 'device'):
+        if mode in ('games', 'device', 'remove'):
             row = tk.Frame(w, bg=T['Back'])
             row.pack(fill='x', padx=12, pady=(0, 4))
             tk.Label(row, text='Genre' if mode == 'games' else 'Why', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
@@ -165,7 +184,7 @@ class ListWindow:
             self.genre_box = ttk.Combobox(row, textvariable=self.genre, state='readonly', style='Pick.TCombobox', font=f, width=30, height=20,
                                           values=[ALL_GENRES] + sorted({r['Genre'] for r in self.all_rows if r['Genre']}, key=str.upper) if mode == 'games' else
                                           [ALL_REASONS] + sorted({r['Reason'] for r in self.all_rows if r['Reason']}, key=str.upper))
-            if mode == 'device':
+            if mode != 'games':
                 self.genre.set(ALL_REASONS)
             self.genre_box.pack(side='left', padx=(6, 16))
             self.genre_box.bind('<<ComboboxSelected>>', lambda e: (self.genre_box.selection_clear(), self.refilter()))
@@ -195,9 +214,9 @@ class ListWindow:
         if mode == 'games':
             spec = [('game', 'Game', 250, True), ('system', 'System', 120, False), ('region', 'Region', 90, False), ('genre', 'Genre', 110, False),
                     ('type', 'Type', 75, False), ('size', 'Size', 70, False), ('info', self.m['info'], 150, True)]
-        if mode == 'device':
+        if mode in ('device', 'remove'):
             spec = [('game', 'Game', 230, True), ('system', 'System', 115, False), ('region', 'Region', 80, False), ('kind', 'Type', 65, False),
-                    ('size', 'Size', 65, False), ('type', 'On the device?', 115, False), ('info', self.m['info'], 240, True)]
+                    ('size', 'Size', 65, False), ('type', 'On the device?' if mode == 'device' else 'Where else', 115, False), ('info', self.m['info'], 240, True)]
         cols = tuple(s[0] for s in spec)
         self.tree = tv = ttk.Treeview(mid, columns=cols, show='headings' if self.view_only else 'tree headings', style='Pick.Treeview', selectmode='extended')
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
@@ -216,11 +235,15 @@ class ListWindow:
         foot.pack(fill='x', padx=12, pady=10)
         self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
         self.status.pack(side='left', fill='x', expand=True)
-        for text, cmd, kind in (('Close', self.on_close, ''), ('Get ticked games', self.get_ticked, 'primary'), ('Fetch again', self.fetch_again, ''), ('Untick shown', lambda: self.set_shown(False), ''),
+        if mode == 'remove':
+            buttons = ((('Cancel', self.on_close, ''), ('Remove and copy', lambda: self.remove(True), 'primary'), ('Copy without removing', lambda: self.remove(False), '')) if copy else
+                       (('Close', self.on_close, ''), ('Remove ticked', lambda: self.remove(True), 'primary')))
+            buttons += (('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), ''))
+        for text, cmd, kind in buttons if mode == 'remove' else (('Close', self.on_close, ''), ('Get ticked games', self.get_ticked, 'primary'), ('Fetch again', self.fetch_again, ''), ('Untick shown', lambda: self.set_shown(False), ''),
                                 ('Tick shown', lambda: self.set_shown(True), '')) if mode == 'games' else (('Close', self.on_close, ''), ('Fetch again', self.fetch_again, '')) if self.view_only else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
-                                ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), ''), ('Look again', self.look_again, '')) if mode == 'device' else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
+                                ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), ''), ('Remove games...', self.remove_games, ''), ('Look again', self.look_again, '')) if mode == 'device' else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
-            b = app.button(foot, text, 0, 0, 130 if text.startswith('Get') else 100 if kind else 110, 28, kind=kind, command=cmd)
+            b = app.button(foot, text, 0, 0, 140 if text.startswith(('Get', 'Remove and', 'Copy')) else 100 if kind else 110, 28, kind=kind, command=cmd)
             b.pack(side='right', padx=(6, 0), ipady=3, ipadx=10)
 
         tv.bind('<Button-1>', self.on_click)
@@ -299,7 +322,7 @@ class ListWindow:
             return (r['Game'], r['System'], r['Region'], r['Type'], r['Where'], r['Name'])
         if self.mode == 'games':
             return (r['Game'], r['System'], r['Region'], r['Genre'], r['Type'], self.size(r['Size']), r['Rule'] or ('In your collection' if r['Key'] in self.locked else ''))
-        if self.mode == 'device':
+        if self.mode in ('device', 'remove'):
             return (r['Game'], r['System'], r['Region'], r['Kind'], self.size(r['Size']), r['Type'], r['Why'])
         if self.mode == 'missing':
             return (r['Game'], r['Region'], r['Type'], r['Where'], r['Name'])
@@ -318,7 +341,7 @@ class ListWindow:
 
     def dirty(self):
         """How many changes are not saved yet."""
-        if self.mode == 'games':
+        if self.mode in ('games', 'remove'):
             return 0   # (nothing to save: Get ticked games fetches them)
         if self.mode == 'device':
             return len(self.device_changes())
@@ -353,7 +376,7 @@ class ListWindow:
                 continue
             if self.mode == 'games' and (self.genre.get() not in (ALL_GENRES, r['Genre']) or self.rules.get() != RULE_FILTERS[0] and bool(r['Rule']) != (self.rules.get() == RULE_FILTERS[2])):
                 continue
-            if self.mode == 'device' and self.genre.get() not in (ALL_REASONS, r['Reason']):
+            if self.mode in ('device', 'remove') and self.genre.get() not in (ALL_REASONS, r['Reason']):
                 continue
             if self.mode in ('missing', 'server', 'games') and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
@@ -390,7 +413,7 @@ class ListWindow:
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
             field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'genre': 'Genre', 'size': 'Size', 'kind': 'Kind',
-                     'info': 'Info' if self.mode == 'skipped' else 'Rule' if self.mode == 'games' else 'Why' if self.mode == 'device' else 'Name'}[col]
+                     'info': 'Info' if self.mode == 'skipped' else 'Rule' if self.mode == 'games' else 'Why' if self.mode in ('device', 'remove') else 'Name'}[col]
             key = lambda iid: (int(self.by_iid[iid][field] or 0) if col == 'size' else self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
         self.sort = (col, rev)
@@ -451,7 +474,7 @@ class ListWindow:
             mine = sum(1 for i in self.visible if self.by_iid[i]['Where'] == 'In your collection')
             self.status.configure(text=f'Showing {len(self.visible)} of {len(self.rows)}   |   {mine} of them in your collection')
             return
-        if self.mode == 'games':
+        if self.mode in ('games', 'remove'):
             size = sum(int(r['Size'] or 0) for r in self.all_rows if r['Key'] in self.ticks)
             self.status.configure(text=f'Showing {len(self.visible)} of {len(self.rows)}   |   {len(self.ticks)} ticked' + (f' ({self.size(size)})' if self.ticks else ''),
                                   fg=self.app.theme['Gold'] if self.ticks else self.app.theme['Muted'])
@@ -550,6 +573,31 @@ class ListWindow:
         if self.ask_save():
             self.close()
             self.app.on_device_list()
+
+    def remove_games(self):
+        """Remove games...: those on the device that no longer go there."""
+        changed = self.dirty()
+        if self.ask_save():
+            self.close()
+            self.app.on_remove_games(look=bool(changed))
+
+    def remove(self, them):
+        """Remove ticked, Remove and copy; Copy without removing (them False)."""
+        rows = [r for r in self.all_rows if r['Key'] in self.ticks] if them else []
+        if them and not rows and not self.copy:
+            self.app.message('Tick the games to remove first.', self.m['title'])
+            return
+        if rows:
+            from tkinter import messagebox
+            only = sum(1 for r in rows if r['Type'] == 'Only on the device')
+            one = len(rows) == 1
+            text = f"Remove {'this game' if one else f'these {len(rows)} games'} from the device?\n\n"
+            text += ('Your collection does not have ' + ('it' if one else 'any of them' if only == len(rows) else f'{only} of them') + ', so '
+                     + ('that one is' if only == 1 else 'those are') + ' gone for good.') if only else 'Your collection keeps ' + ('it.' if one else 'them.')
+            if not messagebox.askyesno(self.m['title'], text, parent=self.w, icon='warning' if only else 'question', default='no' if only else 'yes'):
+                return
+        self.close()
+        self.app.remove_and_copy([[r['System'], r['File'], r['There']] for r in rows], self.copy)
 
     def fetch_again(self):
         self.close()

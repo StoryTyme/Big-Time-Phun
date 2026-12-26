@@ -52,7 +52,7 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
                'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
                'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
-               'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
+               'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
 EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'ARCADE': ['FBNEO', 'MAME']}
 # the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
@@ -63,7 +63,7 @@ DEVICE_KINDS = {'board': ('Board, card, casino', ''), 'puzzle': ('Puzzle games',
                 'regions': ('Other regions', 'Games released in none of the regions ticked on the Regions tab.')}
 # shorter names for the Collection tab's four columns of systems
 SYSTEM_SHORT = {'MD': 'Genesis / MD / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
-                'GBA': 'GB Advance', 'GBC': 'Game Boy Color', 'PS2': 'PlayStation 2', 'PCECD': 'TurboGrafx-CD'}
+                'GBA': 'GB Advance', 'GBC': 'Game Boy Color', 'PS2': 'PlayStation 2', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
                      'DropSports': 'Sports games (arcade and character sports stay)',
@@ -798,7 +798,7 @@ class App:
     def build_devices(self, pg):
         self.label(pg, 'Copy your collection to a device', 8, 8, bold=True)
         self.label(pg, "Puts the games of your target on a handheld's card, or where an emulator looks for them, in the folders it expects. "
-                       'Nothing on the device is ever deleted.', 8, 28, 534).configure(wraplength=530)
+                       'Nothing on the device is deleted unless you choose to.', 8, 28, 534).configure(wraplength=530)
         # a saved device fills in the rows below, and has its own game picks
         self.label(pg, 'Saved device:', 8, 76, 110)
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
@@ -847,6 +847,9 @@ class App:
         Tooltip(self.btn_export_plan, 'Only shows what would be copied.')
         Tooltip(self.btn_export, 'Copies what the device does not have yet: its own systems (Systems and rules...), else those ticked on the Collection tab.')
         self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
+        self.exact = self.check(pg, 'Exact copy: Export now first offers to remove games it no longer gets', 122, 384, self.get('Exact', False), 420)
+        Tooltip(pg.winfo_children()[-1], 'Shows the games on the device that you have since unticked or left out, before copying.\n'
+                                         'You tick what to remove; your collection keeps them. Runs never remove anything.')
         self.refresh_saved_devices()
         self.saved_device.trace_add('write', lambda *_: self.on_pick_device())
 
@@ -1680,7 +1683,7 @@ class App:
         w.title(title)
         winfit.soon(w)
         w.transient(self.root)
-        w.geometry(f'600x692+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+        w.geometry(f'600x712+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
 
         def lab(text, x, y, wd, h=20, color=None, bold=False):
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
@@ -1701,13 +1704,13 @@ class App:
         need_box = w.winfo_children()[-1]
         Tooltip(need_box, 'On (recommended): a key alone opens nothing from the internet, so a lost or stolen device can not get in.\n'
                                         'Off: a key is enough, from anywhere. On your own network a key is always enough.')
-        lab('Devices with a key', 16, 350, 400, bold=True, color=THEME['Gold'])
-        lst = self.listbox(w, 16, 372, 446, 92)
+        lab('Devices with a key', 16, 370, 400, bold=True, color=THEME['Gold'])
+        lst = self.listbox(w, 16, 392, 446, 92)
         column = gems.GemColumn(self, lst)
         Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
-        lab('Who connected, and what arrived', 16, 476, 220, bold=True, color=THEME['Gold'])
-        self.wrap_check(w, 244, 475)
-        act = self.text(w, 16, 500, 568, 144)
+        lab('Who connected, and what arrived', 16, 496, 220, bold=True, color=THEME['Gold'])
+        self.wrap_check(w, 244, 495)
+        act = self.text(w, 16, 520, 568, 144)
         shown = {}
 
         def settings():
@@ -1715,7 +1718,7 @@ class App:
                 return H.read_settings()
             except SystemExit as e:
                 messagebox.showerror(title, str(e), parent=w)
-                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'OpenPort': False, 'Devices': [], 'Accept': {}}
+                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'OpenPort': False, 'NoPushes': False, 'Devices': [], 'Accept': {}}
 
         def refresh_who():
             s = settings()
@@ -1827,28 +1830,45 @@ class App:
         for y, which in ((144, 'HomePassword'), (174, 'DeletePassword'), (204, 'OutsidePassword')):
             self.button(w, 'Set password...', 352, y, 110, 26, command=lambda x=which: password(x))
             self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
-        self.button(w, 'Open arrivals', 352, 471, 110, 24, command=lambda: show_folder('arrivals'))
-        self.button(w, 'Open trash', 470, 471, 114, 24, command=lambda: show_folder('trash'))
-        b = self.button(w, 'Pair a device...', 470, 372, 114, 26, command=pair)
+        self.button(w, 'Open arrivals', 352, 491, 110, 24, command=lambda: show_folder('arrivals'))
+        self.button(w, 'Open trash', 470, 491, 114, 24, command=lambda: show_folder('trash'))
+        b = self.button(w, 'Pair a device...', 470, 392, 114, 26, command=pair)
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
-        self.button(w, 'Add device...', 470, 404, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
-        self.button(w, 'Revoke', 470, 436, 114, 26, 'danger', command=revoke)
+        self.button(w, 'Add device...', 470, 424, 114, 26, command=lambda: self.host_device_form(w, refresh_who))
+        self.button(w, 'Revoke', 470, 456, 114, 26, 'danger', command=revoke)
         lab('What devices may send to my collection', 16, 260, 250, bold=True, color=THEME['Gold'])
         lab('What they copy from it follows their own rules.', 290, 260, 294)
-        take = settings()['Accept']
+        take, rules = settings()['Accept'], []
+        none = self.check(w, 'Refuse all pushes: devices can copy games from here, and send or delete nothing', 16, 280, settings()['NoPushes'], 560)
+        Tooltip(w.winfo_children()[-1], 'For a collection shared with computers other people use, such as the kids\'.\n'
+                                        'This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.')
+
+        def refuse(*_):
+            for b in rules:
+                b.configure(state='disabled' if none.get() else 'normal', disabledforeground=THEME['Muted'])
+
+        def refused():
+            try:
+                H.set_no_pushes(bool(none.get()))   # (a running host follows by itself)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror(title, str(e), parent=w)
+            refuse()
+        w.winfo_children()[-1].configure(command=refused)
         # (the first two are shown as what is turned away: ticked is the usual)
         for y, key, turned, text, tip in (
-                (280, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
-                (300, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
-                (320, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
+                (300, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
+                (320, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
+                (340, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
             v = self.check(w, text, 16, y, take.get(key, False) != turned, 560)
             v.trace_add('write', lambda *_, v=v, key=key, turned=turned: accept(key, bool(v.get()) != turned))
-            Tooltip(w.winfo_children()[-1], tip)
+            rules.append(w.winfo_children()[-1])
+            Tooltip(rules[-1], tip)
+        refuse()
         go.configure(command=toggle)
-        b = self.button(w, 'Message board...', 352, 654, 134, 28, command=self.host_board)
+        b = self.button(w, 'Message board...', 352, 674, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
-        self.button(w, 'Close', 494, 654, 90, 28, command=w.destroy)
-        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 652, 330, 34)
+        self.button(w, 'Close', 494, 674, 90, 28, command=w.destroy)
+        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 672, 330, 34)
         w.bind('<Destroy>', closed)
         refresh_who()
         refresh()
@@ -2114,7 +2134,7 @@ class App:
         dev = self.device.get()
         return {'Name': name, 'Device': 'Generic' if dev.startswith('Generic') else dev,
                 'Layout': dev[len('Generic: '):] if dev.startswith('Generic: ') else '', 'Destination': self.export_to.get().strip(),
-                'RetroArchPath': '', 'NoHacks': self.no_hacks.get(), 'NoArt': self.no_device_art.get(), **self.dev_choice}
+                'RetroArchPath': '', 'NoHacks': self.no_hacks.get(), 'NoArt': self.no_device_art.get(), 'Exact': self.exact.get(), **self.dev_choice}
 
     def show_device_choices(self):
         """What the device gets, in words under its buttons."""
@@ -2135,7 +2155,7 @@ class App:
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'708x560+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 10}')
-        self.label(w, 'What this device gets. Your collection is not changed, and nothing on the device is deleted.', 16, 12, 568)
+        self.label(w, 'What this device gets. Your collection is not changed, and games already on the device stay there.', 16, 12, 640)
         self.label(w, 'Systems, and how many of their top games each gives (empty: every game)', 16, 38, 480, bold=True)
         ticks, best, had = {}, {}, R.Top(c['Top'], c['TopBy'])
         for i, (s, name) in enumerate(SYSTEM_LIST.items()):
@@ -2208,7 +2228,7 @@ class App:
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'520x330+{self.panel.winfo_rootx() + 27}+{self.panel.winfo_rooty() + 80}')
-        self.label(w, 'Copies the games over SFTP to a device on your network, in the folders it expects. Nothing there is ever deleted.', 16, 12, 488).configure(wraplength=484)
+        self.label(w, 'Copies the games over SFTP to a device on your network, in the folders it expects. Nothing there is deleted unless you choose to.', 16, 12, 488).configure(wraplength=484)
         self.label(w, 'Your servers', 16, 52, bold=True)
         lst = tk.Listbox(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], selectbackground=THEME['Border'], selectforeground=THEME['Text'], relief='flat',
                          highlightthickness=1, highlightbackground=THEME['Border'], activestyle='none', exportselection=False)
@@ -2266,6 +2286,7 @@ class App:
         self.export_to.set(d.get('Destination', ''))
         self.no_hacks.set(bool(d.get('NoHacks')))
         self.no_device_art.set(bool(d.get('NoArt')))
+        self.exact.set(bool(d.get('Exact')))
         self.dev_choice = {'Systems': list(d.get('Systems') or []), 'LeaveOut': list(d.get('LeaveOut') or []), 'Top': int(d.get('Top') or 0),
                            'TopBy': dict(d.get('TopBy') or {})}
         self.show_device_choices()
@@ -2846,7 +2867,7 @@ class App:
             max_age = 30
         o = {'Sources': list(self.sources), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
-             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(),
+             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
@@ -3330,19 +3351,63 @@ class App:
 
     def on_export(self, plan):
         """Plan export, Export now: only the copy to the device, without a run."""
+        if not plan and self.exact.get():
+            self.on_exact()
+            return
         a = self.export_command(plan)
         if a:
-            self.start(a + (['--plan'] if plan else []), 'Plan export' if plan else 'Export', self.dest_env)
+            self.start(a + (['--plan', '--exact'] if plan and self.exact.get() else ['--plan'] if plan else ['--no-exact']), 'Plan export' if plan else 'Export', self.dest_env)
+
+    def on_exact(self):
+        """Export now to an exact copy: first the games on the device that no longer go there, if any."""
+        if self.runner and self.runner.running:
+            self.message('Something is running; wait for it to finish.', 'Export')
+            return
+        self.exact_args = self.export_command(False)   # (settled now: a Generic card is asked about once)
+        if not self.exact_args or not self.look_at_device('Export'):
+            return
+        from . import export_roms as E
+        if any(r['There'] and not r['Ticked'] and E.left_there(r) for r in C.read_csv(E.GAMES_LIST)):
+            from .listwin import ListWindow
+            self.list_window = ListWindow(self, 'remove', copy=True)
+        else:
+            self.remove_and_copy([], True)
+
+    def on_remove_games(self, look=False):
+        """Remove games... of On this device...: takes games off it, without copying."""
+        from .listwin import ListWindow
+        if look and not self.look_at_device('On this device'):
+            return
+        self.exact_args = self.export_command(True)
+        if self.exact_args:
+            self.list_window = ListWindow(self, 'remove')
+
+    def remove_and_copy(self, rows, copy):
+        """Removes these games (rows of the games list) from the device, then copies what it doesn't have yet (copy)."""
+        a = self.exact_args + ['--no-exact']
+        if rows:
+            path = C.user_file('device remove.json')
+            C.mkdir(os.path.dirname(path))
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(rows, f, ensure_ascii=False)
+            a += ['--remove-list', path]
+        self.start(a + ([] if copy else ['--no-copy']), 'Export' if copy else 'Remove games', self.dest_env)
 
     def on_device_list(self):
         """On this device...: looks at the device, and shows its games and those it doesn't get."""
         from .listwin import ListWindow
+        if self.look_at_device('On this device'):
+            self.list_window = ListWindow(self, 'device', note='' if self.device_profile() else
+                                          'No saved device is picked, so your ticks count for every device without picks of its own.')
+
+    def look_at_device(self, title):
+        """Writes the list of what is on the device and what it doesn't get (export --games-list); True when it is there."""
         if self.busy:
-            self.message('Something is running; wait for it to finish.', 'On this device')
-            return
+            self.message('Something is running; wait for it to finish.', title)
+            return False
         a = self.export_command(True)
         if not a:
-            return
+            return False
         self.sync_env()
         self.open_busy('Looking at your collection and the device...', cancel=True)
         try:
@@ -3351,13 +3416,12 @@ class App:
         finally:
             self.close_busy()
         if code is None:   # cancelled
-            return
+            return False
         if code or '  List: ' not in text:
             lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Device '))]
-            self.message('\n'.join(lines[-6:]) or 'The device could not be read.', 'On this device', 'error')
-            return
-        dev = self.device_profile()
-        self.list_window = ListWindow(self, 'device', note='' if dev else 'No saved device is picked, so your ticks count for every device without picks of its own.')
+            self.message('\n'.join(lines[-6:]) or 'The device could not be read.', title, 'error')
+            return False
+        return True
 
     def export_command(self, plan):
         """The export the Devices tab stands for, as a command; None (having said why) when something is missing."""
