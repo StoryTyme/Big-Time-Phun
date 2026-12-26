@@ -68,8 +68,8 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
   them. See [Top games (experimental)](top-games.md#top-games-experimental).
-- **Servers**: push to, pull from and connect to your own servers, and host your
-  collection for your own devices.
+- **Servers**: push to, pull from and connect to SFTP servers, and host your
+  collection for clients.
 - **Settings**: temporary folder, the folder holding your game sets, **Don't zip
   cartridge ROMs** (`-NoZip`), when to download the game databases again, the
   update question, and **Reset window settings...**. The Python window also has

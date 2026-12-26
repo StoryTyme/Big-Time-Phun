@@ -153,7 +153,7 @@ In it:
 - `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
 - `custom-picture.png` (the window's picture, if you picked one).
 - `host` (the settings and key of [your hosted collection](servers.md#hosting-your-collection))
-- `remotes.json` (your [servers](servers.md#your-own-servers-sftp)), `known_hosts`
+- `remotes.json` (your [servers](servers.md#sftp-servers)), `known_hosts`
   (their keys), `mirror-password.json` (a salted hash of your mirror password,
   never the password) and `bin` (rclone, if the tools downloaded it).
 - `reports`: what each plan would do (`<system>.csv`), and the saved
@@ -186,7 +186,7 @@ drive letter).
 
 Only one PC at a time changes a collection. While a run does, a small file named
 `_collection in use.lock` is in the collection's folder, and a run on another PC
-stops and says which PC is working on it. Games your devices send to a hosted
+stops and says which PC is working on it. Games clients send to a hosted
 collection wait their turn. The file goes away by itself when the run ends, also
 when it is stopped or the PC is switched off (a network drive may take a few
 minutes to notice). Both PCs need version 1.20.0 or newer. Plans and exports change

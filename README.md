@@ -19,19 +19,19 @@
 <tr>
 <td width="33%"><img src="tools/roms/docs/img/rules.png" alt="The Rules tab: the kinds of games to leave out"></td>
 <td width="33%"><img src="tools/roms/docs/img/devices.png" alt="The Devices tab: the kind of device, its card, and what goes on it"></td>
-<td width="33%"><img src="tools/roms/docs/img/servers.png" alt="The Servers tab: your servers, and hosting from this computer"></td>
+<td width="33%"><img src="tools/roms/docs/img/servers.png" alt="The Servers tab: saved servers, and hosting from this computer"></td>
 </tr>
 <tr>
 <td align="center"><b>1. Build</b><br>Keep what you like, leave out the rest</td>
 <td align="center"><b>2. Play</b><br>Copy it to your handheld</td>
-<td align="center"><b>3. Keep in step</b><br>Share it between your own devices</td>
+<td align="center"><b>3. Sync</b><br>Host it, push and pull</td>
 </tr>
 </table>
 
 You have GoodTools sets, No-Intro sets, a decade of downloads in random folders. You get **one copy of each game**: the best version, a clean name, sorted by system, with box art and a list of what you're still missing.
 
 > [!IMPORTANT]
-> These tools **never download games**. They organise the ROMs you already have. Use them only with games you have the right to own.
+> These tools **never download games**. They organise ROMs you already have, for personal use on your own devices. Use them only with games you have the right to own.
 
 ## ✨ What you get
 
@@ -80,25 +80,24 @@ Your originals are never changed, and **Plan** shows everything first. Several g
 </tr>
 </table>
 
-## 📡 One collection, all your devices
+## 📡 Hosting and sync
 
-Your PC can be the server for your laptop and your other computers: they fetch the games they're missing and send back new ones. No NAS, no accounts, no cloud: press **Start hosting**. Handhelds and servers with SSH get their games pushed to them.
+Host the collection on one computer; clients push and pull games over SFTP. Encrypted, with no accounts and no cloud.
 
-```mermaid
-flowchart LR
-    H["🖥️ Your PC<br/>Host my collection"] -- "pull what's missing,<br/>or choose games" --> L["💻 Your laptop"]
-    L -- "push new games" --> H
-    H <-- "💬 message board" --> L
-    L -- "push" --> N["🗄️ Your NAS, server<br/>or handheld"]
-```
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="tools/roms/docs/img/hosting-dark.svg">
+<img src="tools/roms/docs/img/hosting-light.svg" alt="Clients push games to the host and pull games from it. The host does the same with an SFTP server, such as a NAS or handheld.">
+</picture>
+</p>
 
-- 🔑 **Pair once, with a code.** Type the code on the new device and approve it on your PC. **Revoke** cuts it off again at once.
-- 🌍 **At home or away.** The tools can open the port on many routers while you host, or show you the steps. From outside, a device needs its key *and* an internet password.
-- 🛡️ **Your games stay safe.** Devices can't change or overwrite them. Deleting needs a password you set, and goes to a trash folder first.
-- 🧒 **Sharing a computer with the kids?** One tick makes your PC refuse everything sent to it. Their devices can still copy games.
-- 🏠 **Got a home server?** Host without a window, as a service that starts with the computer. Or push to a NAS or any other SFTP server you already have.
+- 🔑 **Pairing**: a one-time code, approved on the host. Revoke a client at any time.
+- 🌍 **LAN or internet**: automatic port forwarding (UPnP or NAT-PMP). Remote clients need their key and an internet password.
+- 🛡️ **Access control**: clients can't change or overwrite games. Deletes need a password and go to a trash folder.
+- 🚫 **Pull-only**: one setting makes the host refuse all pushes. Handy for a computer the kids use.
+- 🏠 **Headless**: run the host as a service, or sync with any SFTP server.
 
-For **your own copies on your own devices**, not for sharing games with other people. **[How hosting works →](tools/roms/docs/servers.md#hosting-your-collection)**
+**[Set up hosting →](tools/roms/docs/servers.md#hosting-your-collection)**
 
 ### Everything it does
 
@@ -136,12 +135,12 @@ For **your own copies on your own devices**, not for sharing games with other pe
 <summary><b>📡 Hosting and servers</b>: push, pull, choose games, message board</summary>
 <br>
 
-- **Host my collection**: one button makes your PC the server for your other devices. It's off until you start it, and stops when you close the window.
-- **Pull or choose**: fetch everything you're missing that fits your rules, or search the full list and tick just the games you want.
-- **Push**: send games the host is missing. It checks, renames and files them like any other, and turns away regions you didn't tick or games it already has, saying why.
-- **Connect**: see which of your devices are connected, and leave messages on a small board they all share.
+- **Host my collection**: one button turns a PC into the host. Off until you start it; stops when the window closes.
+- **Pull**: get every missing game that fits your rules, or pick games from the full list.
+- **Push**: send the games the host is missing. It checks, renames and files them, and rejects regions it doesn't take and games it already has, with the reason.
+- **Connect**: see which clients are online, and use the shared message board.
 
-It uses SFTP (encrypted, with [rclone](https://rclone.org), which the tools can fetch for you), so any SFTP server you already have works too: a NAS, a Linux box or a handheld with SSH. Hosting, pairing and the message board need the tools on both sides. Hosting has been tested between Windows PCs, at home and over the internet, not yet on macOS or Linux.
+Transfers use SFTP through [rclone](https://rclone.org), which the tools can install for you, so any SFTP server works too. Pairing and the message board need the tools on both ends. Hosting is tested on Windows, over LAN and internet; not yet on macOS or Linux.
 
 [More about servers and hosting](tools/roms/docs/servers.md)
 
@@ -211,7 +210,7 @@ The Python version identifies and zips several games at once, always leaving one
 |---|---|---|
 | [Getting started](tools/roms/docs/getting-started.md) | [Building and growing your collection](tools/roms/docs/building.md) | [ROM hacks](tools/roms/docs/rom-hacks.md) |
 | [The window](tools/roms/docs/window.md) | [Devices](tools/roms/docs/devices.md) | [Top games](tools/roms/docs/top-games.md) |
-| [Systems](tools/roms/docs/systems.md) | [Your own servers, and hosting](tools/roms/docs/servers.md) | [Speed](tools/roms/docs/speed.md) |
+| [Systems](tools/roms/docs/systems.md) | [Servers and hosting](tools/roms/docs/servers.md) | [Speed](tools/roms/docs/speed.md) |
 | [Help](tools/roms/docs/help.md) | [Commands and options](tools/roms/docs/commands.md) | [Changelog](tools/roms/CHANGELOG.md) |
 
 ## 🐛 Found a bug?

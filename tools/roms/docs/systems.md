@@ -315,4 +315,4 @@ py romtools.py clean-arcade --drop-all --mode copy
 
 ---
 
-← [Your own servers, and hosting](servers.md) · [Guide](../README.md) · [ROM hacks](rom-hacks.md) →
+← [Servers and hosting](servers.md) · [Guide](../README.md) · [ROM hacks](rom-hacks.md) →

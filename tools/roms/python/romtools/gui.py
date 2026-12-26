@@ -1287,7 +1287,7 @@ class App:
                     Tooltip(b, tip)
                 x += wd + 6
         buttons(118, [
-            ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'Your own server, NAS or handheld, or a computer of yours with "Host my collection" on.'),
+            ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer with "Host my collection" on.'),
             ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
             ('Remove', 84, remove, ''),
             ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
@@ -1313,7 +1313,7 @@ class App:
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
         Tooltip(self.auto_push_box, 'After a run, offers to push what it worked on to the server you are connected to.\nIt always asks first; untick it for a run that should stay on this computer.')
         self.label(pg, 'A push never deletes or overwrites anything there; only Mirror... deletes, with a password. Log in with an SSH key '
-                       '(recommended) or a password, which is asked once and never saved. For your own copies only.', 8, 234, 534).configure(wraplength=530)
+                       '(recommended) or a password, which is asked once and never saved.', 8, 234, 534).configure(wraplength=530)
 
         # this computer as the server
         self.label(pg, 'This computer as the server', 8, 308, 220, bold=True)
@@ -1630,7 +1630,7 @@ class App:
         self.host_spinner.show(on and not up)
         devices = self.host_devices() if up else []
         self.host_gems.set(devices, 'No devices yet. Let one in with "Host my collection...", "Pair a device...".' if up else
-                           'Your own devices read the collection and can send it games. Off until you start it; it stops when this program closes.')
+                           'Clients can pull games from the collection and push new ones to it. Off until you start it; it stops when this program closes.')
         for b in (self.host_target_box, self.host_browse, self.host_clear):
             b.configure(state='disabled' if on else 'normal')
         self.show_host_target()
@@ -1689,7 +1689,7 @@ class App:
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
-        lab('This computer becomes the server for your own devices. They can copy any game from your collection; games they send are added when it is missing '
+        lab('This computer becomes the host. Clients can pull any game from your collection; games they push are added when it is missing '
             'them, as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
         state = lab('', 16, 66, 330, 20, bold=True)
         lab('Port:', 356, 68, 34)
@@ -1840,7 +1840,7 @@ class App:
         lab('What they copy from it follows their own rules.', 290, 260, 294)
         take, rules = settings()['Accept'], []
         none = self.check(w, 'Refuse all pushes: devices can copy games from here, and send or delete nothing', 16, 280, settings()['NoPushes'], 560)
-        Tooltip(w.winfo_children()[-1], 'For a collection shared with computers other people use, such as the kids\'.\n'
+        Tooltip(w.winfo_children()[-1], 'For pull-only clients, such as a computer the kids use.\n'
                                         'This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.')
 
         def refuse(*_):

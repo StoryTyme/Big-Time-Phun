@@ -18,9 +18,9 @@ changes that need you to redo something (renamed options, files in a new format)
   `export --exact`. It is off unless you turn it on.
 - **Faster exports to Knulli, AmberELEC and BananaOS** (Python only for now): the tools remember which NES games are Famicom Disk
   System ones (and which are WonderSwan or Neo Geo Pocket without Color), so only new and changed files are opened.
-- **Refuse all pushes** (set in the Python version only for now): a tick in **Host my collection**, for a host whose paired computers are also used
-  by others, such as the kids. Devices can still copy games from it, and send or delete nothing. The host itself refuses, whatever
-  the other computer is set to. In a terminal: `host accept --pushes off`. A PowerShell host follows the setting too.
+- **Refuse all pushes** (set in the Python version only for now): a tick in **Host my collection**, for pull-only clients, such as a computer the
+  kids use. Clients can still pull, and send or delete nothing. The host itself refuses, whatever the client is set to. In a terminal: `host accept --pushes off`. A PowerShell host follows the setting too.
+- **Front page and guide**: a new picture of how hosting works, shorter texts, and host and client as the words for the two ends.
 - **Fixed: only one disc was kept of games whose discs have names of their own** (Python only for now), such as Command & Conquer
   (GDI and NOD), Gran Turismo 2 (Arcade and Simulation) and Metal Gear Solid 3 - Subsistence, or a revision of just one disc. To
   complete a collection, run it again with those sets among your sources: the game's zip is made again with all its discs. The same

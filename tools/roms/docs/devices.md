@@ -118,7 +118,7 @@ An export can go straight to a device on your network over SFTP, in the same fol
 1. Turn on SSH on the device. OnionOS: Apps, Tweaks, Network, SSH (user and password `onion`; the card
    is usually `/mnt/SDCARD`). For the others, see [MustardOS](#mustardos-muos), [BananaOS](#bananaos), [AmberELEC](#amberelec) and [Knulli](#knulli). ROCKNIX, Batocera and RetroPie have a setting for it as
    well; on a phone, an SFTP server app does it.
-2. Add it on the **Servers** tab (see [Your own servers](servers.md#your-own-servers-sftp)) and press **Test**.
+2. Add it on the **Servers** tab (see [SFTP servers](servers.md#sftp-servers)) and press **Test**.
 3. On the **Devices** tab pick the **Kind of device**, press **Over Wi-Fi...** and choose the server.
    **Plan export** shows what would go.
 
@@ -361,4 +361,4 @@ An export only adds to the card, unless you ask for [an exact copy](#an-exact-co
 
 ---
 
-← [Building and growing your collection](building.md) · [Guide](../README.md) · [Your own servers, and hosting](servers.md) →
+← [Building and growing your collection](building.md) · [Guide](../README.md) · [Servers and hosting](servers.md) →

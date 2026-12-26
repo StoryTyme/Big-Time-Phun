@@ -2,7 +2,7 @@
 
 # ROM hacks
 
-Patch your own copies with hacks and translations.
+Patch games with hacks and translations.
 
 ## Adding ROM hacks
 
