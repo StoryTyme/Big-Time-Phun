@@ -23,6 +23,10 @@ rated games each ticked system has), whether your rules apply, and press
 **Plan top games** (changes nothing) or **Build top games**. The systems are
 the ones ticked on the **Collection** tab.
 
+For a handheld you don't need this separate collection: the **Devices** tab
+takes only the best-rated games along, with [your own number for each
+system](devices.md#systems-and-rules-for-a-device).
+
 **On the command line:**
 
 ```sh

@@ -122,7 +122,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 <br>
 
 - **One-click export** into the folders each one expects, with box art where it shows it and playlists for RetroArch. Any other card or front end works too: the tools fit whatever folders are already there.
-- **A choice per device**: pick single games, systems and kinds of games to leave out. Short on space? Send only the best-rated games of the systems you choose, such as the top 50 of each disc system.
+- **A choice per device**: pick single games, systems and kinds of games to leave out. Short on space? Send only the best-rated games, with **your own number for each system**: every NES game, the top 120 for SNES and the top 30 for PlayStation, if you like.
 - **See what's on it**: every game on the device, not copied yet, or left out and why.
 - **Exact copy**, if you want it: also take off the games you've since left out. It shows you the list first, and saves stay.
 - **Over Wi-Fi**, without taking the card out.
@@ -150,7 +150,12 @@ Transfers use SFTP through [rclone](https://rclone.org), which the tools can ins
 <summary><b>🏅 Top games</b>: a "best of" collection, by ratings <i>(experimental)</i></summary>
 <br>
 
-A separate collection of the top 25 to 500 games per system, from community and critic ratings (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
+The best-rated games of each system, two ways:
+
+- **On a device**: type any number next to each system, and only those go along. Your collection stays complete.
+- **As a separate collection**: the top 25, 50, 100, 250 or 500 of each system, or any number from the command line.
+
+Ratings come from community and critic scores (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
 
 [More about top games](tools/roms/docs/top-games.md)
 
