@@ -3133,8 +3133,10 @@ class App:
         self.root.after(200, self.tick)
 
     # a small "working" window for the few things the window itself waits on
-    def open_busy(self, text):
+    def open_busy(self, text, cancel=False):
+        """The small "Working..." box. cancel: with a Cancel button, which ends what quiet() runs."""
         tk, ttk = self.tk, self.ttk
+        self.cancelled = False
         if self.busy:
             self.busy[1].configure(text=text)
             self.root.update()
@@ -3156,6 +3158,8 @@ class App:
         bar = ttk.Progressbar(inner, mode='indeterminate', style='Gold.Horizontal.TProgressbar')
         bar.place(x=16, y=62, width=346, height=8)
         bar.start(15)
+        if cancel:
+            self.button(inner, 'Cancel', 282, 8, 80, 24, command=lambda: setattr(self, 'cancelled', True)).configure(cursor='arrow')
         self.root.configure(cursor='watch')
         self.busy = (f, msg, bar)
         self.root.update()
@@ -3167,9 +3171,31 @@ class App:
             self.busy = None
         self.root.configure(cursor='')
 
-    def quiet(self, cmd, timeout=600, env=None, encoding=None):
-        """Runs a program without freezing the window; returns (exit code, output)."""
+    def quiet(self, cmd, timeout=600, env=None, encoding=None, step=None):
+        """Runs a program without freezing the window; returns (exit code, output). step: gets the text of each "Step:" line it prints
+        (they are left out of the output). Cancel in the busy box ends it: (None, '')."""
         out = {}
+        if step:
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding=encoding, errors='replace', env=env,
+                                 creationflags=0x08000000 if C.IS_WINDOWS else 0)
+            lines, new, end = [], [], time.time() + timeout
+
+            def read():
+                for line in p.stdout:
+                    (new if line.startswith('  Step: ') else lines).append(line)
+            th = threading.Thread(target=read, daemon=True)
+            th.start()
+            while th.is_alive() or p.poll() is None:
+                if self.cancelled or time.time() > end:
+                    p.kill()
+                    p.wait()
+                    return (None, '') if self.cancelled else (-1, 'timed out')
+                if new:
+                    step(new[-1].partition(':')[2].strip())
+                    new.clear()
+                self.root.update()
+                time.sleep(0.04)
+            return p.returncode, ''.join(lines).strip()
 
         def work():
             try:
@@ -3318,11 +3344,14 @@ class App:
         if not a:
             return
         self.sync_env()
-        self.open_busy('Looking at your collection and the device...')
+        self.open_busy('Looking at your collection and the device...', cancel=True)
         try:
-            code, text = self.quiet(romtools_cmd() + a + ['--games-list'], env=dict(tool_env(), PYTHONIOENCODING='utf-8', **(self.dest_env or {})), encoding='utf-8', timeout=3600)
+            code, text = self.quiet(romtools_cmd() + a + ['--games-list'], env=dict(tool_env(), PYTHONIOENCODING='utf-8', **(self.dest_env or {})), encoding='utf-8', timeout=3600,
+                                    step=lambda t: self.busy and self.busy[1].configure(text=f'Looking at {t}...'))
         finally:
             self.close_busy()
+        if code is None:   # cancelled
+            return
         if code or '  List: ' not in text:
             lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Device '))]
             self.message('\n'.join(lines[-6:]) or 'The device could not be read.', 'On this device', 'error')

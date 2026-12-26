@@ -7,6 +7,12 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **On this device...** no longer seems to hang with a big collection on a slow disk (Python only for now). For BananaOS,
+  AmberELEC and Knulli it opened every NES game, hacks included, to find the Famicom Disk System ones, which could take many
+  minutes. It now lists whole folders at a time, shows what it is looking at, and has a **Cancel** button.
+
 ## 1.21.0 (2026-12-26)
 
 - **Only the best games, per system** (Python only for now): **Top games...** on the Devices tab takes a number for

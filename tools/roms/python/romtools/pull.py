@@ -96,7 +96,7 @@ class Here:
             except RuntimeError as e:
                 warn(str(e))
         self.genres = C.read_genres(self.info['Genres']) if self.info else {'ByName': {}, 'ByKey': {}}
-        self.files = {k.lower() for k in RM.local_files(self.dir)} if os.path.isdir(self.dir) else set()
+        self.files = {k.lower() for k in RM.local_files(self.dir, sizes=False)} if os.path.isdir(self.dir) else set()
         self.parents, self.keys = set(), set()
         names = {f.split('/')[-1] for f in self.files}   # (a game deleted by hand is still in the report)
         report = os.path.join(self.dir, REPORT)

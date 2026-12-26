@@ -263,6 +263,34 @@ def rom_type(f):
     return ext
 
 
+class Sizes:
+    """The files of folders with their sizes, a whole folder at a time: a list of many thousands of games on a slow disk takes seconds
+    that way, and many minutes when every file is asked about by itself."""
+
+    def __init__(self):
+        self.dirs = {}
+
+    def of(self, path):
+        """A file's size (a folder's: 0), or None when it is not there."""
+        d, n = os.path.split(path)
+        if d not in self.dirs:
+            got = {}
+            try:
+                with os.scandir(d) as es:
+                    for e in es:
+                        try:
+                            got[os.path.normcase(e.name)] = 0 if e.is_dir() else e.stat().st_size
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+            self.dirs[d] = got
+        size = self.dirs[d].get(os.path.normcase(n))
+        if size is None and self.dirs[d] and not C.IS_WINDOWS and os.path.exists(path):   # (a card that doesn't mind capitals)
+            size = os.path.getsize(path)
+        return size
+
+
 def split_takes(files, takes):
     """(files whose ROM is a type in takes, the others). A zip is judged by the ROM inside it."""
     ok, cant = [], []
@@ -829,7 +857,7 @@ def only_there(s, target, ours, listing, discs):
     return out
 
 
-def games_list(a, source, layout, prof, jobs, everything, info, done, there, listing):
+def games_list(a, source, layout, prof, jobs, everything, info, done, there, listing, sizes):
     """--games-list: a file with every game of the collection for this device, and those only on it. everything: {system: (folder, files)};
     info: file -> dict(Picked, Rule, Always, Cant)."""
     rows, by_file = [], {j['From']: j for j in jobs if j['Kind'] not in ('art', 'extra')}
@@ -840,6 +868,7 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
         if t:
             same_dir.setdefault(t.lower(), []).append(s)
     for s in [s for s in layout if s['Name'] in everything]:
+        say(f"  Step: {s['Name']} on the device")
         src_dir, files = everything[s['Name']]
         folder, prefix = P.device_folder(source, s['Source'])
         regions, count = {}, dict.fromkeys((ON, NOT_YET, LEFT_OUT, ONLY_THERE), 0)
@@ -875,7 +904,7 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
                 why, reason = '', ''
             on = j is not None and (done(j) or (j['Kind'] == 'copy' and there(j['To'])))
             kind = 'Arcade' if s.get('Arcade') else 'Hack' if i['Hack'] else '32X' if s['Name'] == '32X' else 'SuperGrafx' if s['Name'] == 'SGX' else 'Game'
-            row(name, ON if on else NOT_YET if goes else LEFT_OUT, why, reason, Region=regions.get(leaf(f).lower(), ''), Type=kind, Size=os.path.getsize(f),
+            row(name, ON if on else NOT_YET if goes else LEFT_OUT, why, reason, Region=regions.get(leaf(f).lower(), ''), Type=kind, Size=sizes.of(f) or 0,
                 Rule=rule, Ticked='X' if goes else '', Locked='X' if i['Cant'] or j is None else '', File=prefix + rel)
         for t in sorted(dirs):
             if t.lower() in seen_dirs:
@@ -1221,6 +1250,7 @@ def export(a, source, layout, srv, kinds, top):
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs, chosen = [], {}
+    sizes = Sizes()   # (--games-list)
     everything, info, always = {}, {}, set()   # --games-list: what is known of each file; the files this device always gets
     for s in layout:
         target = target_of(s, a.device, prof)
@@ -1231,6 +1261,8 @@ def export(a, source, layout, srv, kinds, top):
         if not os.path.isdir(src_dir):
             say(f"  {s['Name']}: no {src_dir}")
             continue
+        if a.games_list:
+            say(f"  Step: {s['Name']} in your collection")
         files, hacks = [], set()
         for r, dirs, fs in os.walk(src_dir):
             rel_dir = os.path.relpath(r, src_dir)
@@ -1294,9 +1326,9 @@ def export(a, source, layout, srv, kinds, top):
             everything[s['Name']] = (src_dir, whole)
     reasons = {}
     if a.games_list:   # (the ones unticked don't count for the best N; their rules are worked out apart)
-        took = {f for _, fs in chosen.values() for f in fs}
-        R.choose(source, {n: (d, [f for f in fs if f not in took]) for n, (d, fs) in everything.items()}, kinds, 0, always, reasons, quiet=True)
-        R.choose(source, chosen, kinds, top, always, reasons)
+        took, known = {f for _, fs in chosen.values() for f in fs}, {}
+        R.choose(source, {n: (d, [f for f in fs if f not in took]) for n, (d, fs) in everything.items()}, kinds, 0, always, reasons, quiet=True, known=known)
+        R.choose(source, chosen, kinds, top, always, reasons, known=known)
         for f, why in reasons.items():
             info[f]['Rule'] = info[f]['Rule'] or why
         chosen = everything
@@ -1306,6 +1338,8 @@ def export(a, source, layout, srv, kinds, top):
         src_dir, files = chosen[s['Name']]
         main_dir = os.path.join(dest, *target_of(s, a.device, prof).split('/'))
         by_type, moved = BY_TYPE.get(a.device, {}).get(s['Name'], {}), {}
+        if a.games_list:   # (no need to look inside each zip: the device shows which of its folders a game is in, see below)
+            by_type = {}
         if by_type and len(files) > 1000:
             say(f"  {s['Name']}: looking inside {len(files)} files for {' and '.join(SPLIT_NAMES[t] for t in by_type)} games...")
         for f in files:
@@ -1314,7 +1348,7 @@ def export(a, source, layout, srv, kinds, top):
             if kind in by_type:
                 out_dir = os.path.join(dest, *by_type[kind].split('/'))
                 moved[kind] = moved.get(kind, 0) + 1
-            size = os.path.getsize(f)
+            size = (sizes.of(f) or 0) if a.games_list else os.path.getsize(f)
             if s.get('Disc') and f.lower().endswith('.zip'):
                 try:
                     out = os.path.join(out_dir, os.path.dirname(rel))
@@ -1336,7 +1370,7 @@ def export(a, source, layout, srv, kinds, top):
                 jobs.append({'System': s['Name'], 'Kind': 'copy', 'From': f, 'To': os.path.join(out_dir, rel), 'Size': size})
             # Onion shows Roms/<system>/Imgs/<game>.png; RetroArch thumbnails/<playlist>/Named_Boxarts/<label>.png
             art_dir = 'Imgs' if a.device == 'Onion' else (prof or {}).get('Art')
-            if (art_dir or a.device in ('RetroArch', 'MustardOS') or a.device in CARD_BIOS) and not a.no_art:
+            if (art_dir or a.device in ('RetroArch', 'MustardOS') or a.device in CARD_BIOS) and not a.no_art and not a.games_list:
                 pic = os.path.join(src_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')
                 if a.device == 'MustardOS':   # by the name muOS lists: the file's, or the game's own folder's
                     j = jobs[-1]
@@ -1382,7 +1416,7 @@ def export(a, source, layout, srv, kinds, top):
                                   BY_TYPE.get(a.device, {}).get(n, {}).values() for n in everything)) if everything else set())))
 
     def there(path):
-        return srv.size(path) is not None if srv else os.path.exists(path)
+        return srv.size(path) is not None if srv else sizes.of(path) is not None if a.games_list else os.path.exists(path)
 
     def done(j):
         if a.force:
@@ -1394,6 +1428,8 @@ def export(a, source, layout, srv, kinds, top):
             return leaf(j['To']).lower() in listed[d]
         if j['Kind'] == 'disc':
             return there(j['To'])
+        if a.games_list:
+            return there(j['To']) and (srv.size(j['To']) if srv else sizes.of(j['To'])) == sizes.of(j['From'])
         return there(j['To']) and (srv.size(j['To']) if srv else os.path.getsize(j['To'])) == os.path.getsize(j['From'])
 
     if a.games_list:
@@ -1408,7 +1444,12 @@ def export(a, source, layout, srv, kinds, top):
                 dirs.sort(key=str.upper)
                 for n in sorted(fs, key=str.upper):
                     yield os.path.relpath(os.path.join(r, n), top_dir).replace(os.sep, '/'), os.path.getsize(os.path.join(r, n))
-        return games_list(a, source, layout, prof, jobs, everything, info, done, there, listing)
+        for s in [s for s in layout if s['Name'] in everything]:   # a game in the other folder of a system the device splits in two
+            others = [os.path.join(dest, *t.split('/')) for t in BY_TYPE.get(a.device, {}).get(s['Name'], {}).values()]
+            main_dir = os.path.join(dest, *target_of(s, a.device, prof).split('/'))
+            for j in [j for j in jobs if others and j['System'] == s['Name'] and j['Kind'] == 'copy' and not there(j['To'])]:
+                j['To'] = next((p for p in (os.path.join(d, os.path.relpath(j['To'], main_dir)) for d in others) if there(p)), j['To'])
+        return games_list(a, source, layout, prof, jobs, everything, info, done, there, listing, sizes)
 
     todo = [j for j in jobs if not done(j)]
     need = sum(j['Size'] for j in todo)

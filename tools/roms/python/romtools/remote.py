@@ -827,15 +827,15 @@ def system_folders(systems):
     return [(s, folder(s)) for s in picked if os.path.isdir(folder(s))]
 
 
-def local_files(d):
-    """The files of a system folder, as paths inside it with / (not the reports these tools write: _*.csv)."""
+def local_files(d, sizes=True):
+    """The files of a system folder, as paths inside it with / (not the reports these tools write: _*.csv), with their sizes."""
     out = {}
     for base, dirs, files in os.walk(d):
         for f in files:
             rel = os.path.relpath(os.path.join(base, f), d).replace(os.sep, '/')
             if f.endswith('.part') or (f.startswith('_') and f.endswith('.csv')):
                 continue
-            out[rel] = os.path.getsize(os.path.join(base, f))
+            out[rel] = os.path.getsize(os.path.join(base, f)) if sizes else None
     return out
 
 

@@ -124,10 +124,10 @@ def _names(g):
     return [title, re.sub(r'\s*\(.*$', '', g['Name']) if '/' not in g['Name'] else '']
 
 
-def choose(source, files, kinds, top, always=(), reasons=None, quiet=False):
+def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, known=None):
     """files: {system of the export's list: (its folder, [files])}. Returns the same with only the files the device takes,
     saying what was left out. always: files that go along whatever the rules say; reasons: a dict that gets why the rules
-    leave out each file (those in always too)."""
+    leave out each file (those in always too); known: a dict that keeps what was read of each system, for a second call."""
     top = top if isinstance(top, Top) else Top(top)
     if not kinds and not top:
         return files
@@ -135,17 +135,21 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False):
     C.CURATED_ROOT = source
     a = SimpleNamespace(**{opt: k in kinds for k, opt in KINDS.items()}, drop_all=False, drop_hacks=False, keep_title=[], keep_title_file=None)
     C.apply_keep_options(a)
-    by_sys = {}
+    by_sys, known = {}, {} if known is None else known
     for name in files:
         by_sys.setdefault(PART_OF.get(name, name), []).append(name)
     out, ranks, lb = {}, None, None
     for sys_, names in by_sys.items():
-        rows = _report(source, sys_)
+        if quiet and any(files[n][1] for n in names):
+            say(f'  Step: your rules for {sys_}')
+        if sys_ not in known:
+            known[sys_] = {'Rows': _report(source, sys_)}
+        rows = known[sys_]['Rows']
         games = {n: [_game(sys_, files[n][0], f, rows, 'regions' in kinds) for f in files[n][1]] for n in names}
         total = sum(map(len, games.values()))
         why = {}
         if kinds and total:
-            here = Here(sys_, a)
+            here = known[sys_]['Here'] = known[sys_].get('Here') or Here(sys_, a)
             for g in (g for n in names for g in games[n] if g['Type'] not in ('BIOS', 'Samples')):
                 r = here.rule(g)
                 if r:
