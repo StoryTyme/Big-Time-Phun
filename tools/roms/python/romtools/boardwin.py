@@ -6,13 +6,14 @@ import time
 
 from . import board as B, gems
 
-TITLE = 'Message board'
+TITLE, EVERYONE = 'Message board', 'Everyone'
 
 
 class BoardWindow:
     def __init__(self, app, remote=None, runner=None):
         """remote: the server this computer is connected to, through runner (remote connect); without: the host's own board."""
         from . import remote as RM
+        from .gui import Tooltip
         self.app, self.remote, self.runner = app, remote, runner
         self.dir = B.folder(remote) if remote else os.path.join(B.BOXES, B.HERE)
         self.out = os.path.join(self.dir, 'out') if remote else self.dir
@@ -41,6 +42,13 @@ class BoardWindow:
             line = tk.Frame(w, bg=T['Surface'])
             line.pack(side='bottom', fill='x', padx=12, pady=4)
             self.text = tk.StringVar()
+            tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')
+            self.to = tk.StringVar(value=EVERYONE)   # (a device that is gone from the list stays picked: never everybody instead)
+            self.pick = tk.OptionMenu(line, self.to, EVERYONE)
+            self.pick.configure(font=app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'], disabledforeground=T['Muted'], relief='flat', highlightthickness=0, bd=0, anchor='w', width=18)
+            self.pick['menu'].configure(bg=T['Input'], fg=T['Text'])
+            self.pick.pack(side='left', padx=(4, 8), ipady=1)
+            Tooltip(self.pick, 'Everyone, or one device: a direct message, shown only there and here.\nDouble-click a device in the list to pick it.')
             self.box = tk.Entry(line, textvariable=self.text, font=app.font, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat',
                                 highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'])
             self.go = app.button(line, 'Leave message', 0, 0, 110, 26, 'primary', command=self.send)
@@ -57,6 +65,8 @@ class BoardWindow:
                                       highlightbackground=T['Border'], activestyle='none')
             self.devices.pack(fill='both', expand=True)
             self.gems = gems.GemColumn(app, self.devices)
+            self.devices.bind('<Double-Button-1>', self.pick_device)
+            self.names, self.can = [], []
             right = tk.Frame(mid, bg=T['Surface'])
             right.pack(side='left', fill='both', expand=True, padx=(10, 0))
             tk.Label(right, text='Messages', font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
@@ -126,7 +136,19 @@ class BoardWindow:
                     self.shown = view
         self.w.after(500, self.tick)
 
+    def pick_device(self, e):
+        i = self.devices.nearest(e.y)
+        if 0 <= i < len(self.names) and self.names[i] in self.can:
+            self.to.set(self.names[i])
+            self.box.focus_set()
+
     def show(self, b, ids, what):
+        self.names = [B.server_name(b.get('Host'))] + [d['Name'] for d in b.get('Devices') or []]
+        self.can = B.others(b) if b.get('Direct') else []
+        menu = self.pick['menu']
+        menu.delete(0, 'end')
+        for n in [EVERYONE] + self.can:
+            menu.add_command(label=n, command=lambda n=n: self.to.set(n))
         self.devices.delete(0, 'end')
         self.devices.insert('end', f"{b.get('Host')} (server)" + ('' if self.remote else ', this computer'))
         for d in b.get('Devices') or []:
@@ -144,11 +166,11 @@ class BoardWindow:
         l.delete('1.0', 'end')
         for m in b.get('Messages') or []:
             t = time.localtime(m['Time'])
-            l.insert('end', m['From'], 'who')
+            l.insert('end', B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'who')
             l.insert('end', time.strftime('   %H:%M' if t[:3] == time.localtime()[:3] else '   %d %b %H:%M', t) + '\n', 'when')
             l.insert('end', m['Text'] + '\n\n')
-        for text in self.pending.values():
-            l.insert('end', 'You', 'who')
+        for text, to in self.pending.values():
+            l.insert('end', f'You to {to}, only' if to else 'You', 'who')
             l.insert('end', '   Sending...\n', 'when')
             l.insert('end', text + '\n\n')
         if not b.get('Messages') and not self.pending:
@@ -171,7 +193,11 @@ class BoardWindow:
         if not self.text.get().strip() or str(self.go.cget('state')) == 'disabled':
             return
         text = B.clean(self.text.get())
-        self.pending[B.leave(self.out, text)] = text
+        to = '' if self.to.get() == EVERYONE else self.to.get()
+        if to and not self.can:   # (it would show it to everybody)
+            self.app.message('This server does not know direct messages. Update its ROM tools, or pick Everyone.', TITLE)
+            return
+        self.pending[B.leave(self.out, text, to)] = (text, to)
         self.text.set('')
 
     def close(self):

@@ -4,12 +4,17 @@
                             leave; a line you type is left as a message
   remote message NAME --text "..."   leaves one message
   host message --text "..."          the same, on the computer that hosts
+  --to DEVICE                        with either: a direct message, shown only to that device and the one that wrote it
+                                     (in remote connect: @DEVICE: text)
 
 The host keeps the board: it shows it to every device that logs in as 'board', in a folder of that device's own, and picks
-up what the device leaves there. Messages are plain text between your own devices; nothing else travels this way.
+up what the device leaves there. A direct message is put only in the folders of the two devices it is between; the host's files
+hold it, as they hold all messages. Messages are plain text between your own devices; nothing else travels this way.
 The window (boardwin.py) reads and writes the same small files, on the host and on a device alike:
-  board.json   {Host, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, From, Text}]}
-  <id>.json    a message to leave: {Id, Text}
+  board.json   {Host, You, Direct, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, From, Text}]}
+               Direct: this host knows direct messages (an older one would show them to everybody). Those have To as well, and
+               Failed when there is no such device
+  <id>.json    a message to leave: {Id, Text}, a direct one with To: a name of the board, or its server's
   me.json      a connected device is still here, every few seconds: {Computer} (with Once: only for the name)"""
 
 import json
@@ -68,14 +73,44 @@ def clean(text):
     return re.sub(r'\n{3,}', '\n\n', t).strip()[:MAX_TEXT]
 
 
-def leave(folder, text):
-    """Puts a message in the folder it is picked up from; returns its id."""
+def leave(folder, text, to=''):
+    """Puts a message in the folder it is picked up from, for everybody or for one device; returns its id."""
     text = clean(text)
     if not text:
         raise SystemExit('There is no message to leave.')
     rid = os.urandom(16).hex()
-    write(os.path.join(folder, rid + '.json'), {'Id': rid, 'Text': text})
+    write(os.path.join(folder, rid + '.json'), dict({'Id': rid, 'Text': text}, **({'To': to} if to else {})))
     return rid
+
+
+def server_name(host):
+    """How the server is called among the devices of its board."""
+    return f'{host} (server)'
+
+
+def others(board):
+    """Whom a direct message can go to, as this board (of a device, or of the host's own window) shows them."""
+    me = board.get('You') or ''
+    return ([server_name(board.get('Host'))] if me else []) + [d['Name'] for d in board.get('Devices') or [] if d['Name'] != me]
+
+
+def find_other(board, to):
+    """The name of the board that is meant by 'to'; stops when a direct message can't go there."""
+    if not board.get('Direct'):
+        raise SystemExit('That server does not know direct messages yet (everybody would see it), so nothing was sent. Update its ROM tools.')
+    names = others(board)
+    low = to.strip().lower()
+    for n in names:
+        if low in (n.lower(), 'server' if n == server_name(board.get('Host')) else n.lower()):
+            return n
+    raise SystemExit(f"There is no other device named '{to.strip()}' on the board, so nothing was sent. " + (f"There are: {', '.join(names)}" if names else 'There is no other device yet.'))
+
+
+def headline(m, me=''):
+    """Who wrote a message, and to whom when it is a direct one."""
+    if not m.get('To'):
+        return m['From']
+    return f"{'You' if m['From'] == me else m['From']} to {'you' if m['To'] == me else m['To']}" + (' (not delivered: no such device)' if m.get('Failed') else ', only')
 
 
 # ------------------------------------------------------------------ on the host
@@ -116,13 +151,14 @@ class Board:
             if on != d['Now']:
                 d['Now'] = on
                 say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}")
-        view = {'Host': platform.node() or 'The server', 'Messages': self.messages,
+        view = {'Host': platform.node() or 'The server', 'Direct': True,
                 'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen'])}
                             for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
         names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
         view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
         for box in os.listdir(BOXES):
-            mine = dict(view, You='' if box == HERE else self.name(box))
+            mine = dict(view, You='' if box == HERE else self.name(box), Messages=[
+                {k: v for k, v in m.items() if k not in ('FromBox', 'ToBox')} for m in self.messages if not m.get('To') or box in (m.get('FromBox'), m.get('ToBox'))])
             path = os.path.join(BOXES, box, BOARD)
             if self.shown.get(box) != mine or not os.path.exists(path):
                 try:
@@ -130,6 +166,13 @@ class Board:
                     self.shown[box] = json.loads(json.dumps(mine))
                 except OSError:
                     pass   # (being read: next time)
+
+    def box_of(self, to):
+        """The folder of the device with that name, or None."""
+        if to == server_name(platform.node() or 'The server'):
+            return HERE
+        from .host_login import safe_name
+        return next((b for b, d in self.devices.items() if to in (self.name(b), d['Who'])), None) or next((safe_name(n) for n in self.keyed() if n == to), None)
 
     @staticmethod
     def keyed():
@@ -160,18 +203,28 @@ class Board:
                 if box in self.devices:
                     self.devices[box]['Left'] = max(time.time(), at)
             elif q.get('Id') == f[:32] and clean(q.get('Text')) and not any(m.get('Id') == f[:32] for m in self.messages):
-                m = {'Id': f[:32], 'Time': int(time.time()), 'From': (platform.node() or 'The server') + ' (server)' if box == HERE else self.name(box), 'Text': clean(q['Text'])}
+                m = {'Id': f[:32], 'Time': int(time.time()), 'From': server_name(platform.node() or 'The server') if box == HERE else self.name(box), 'Text': clean(q['Text'])}
+                if q.get('To'):
+                    to = str(q['To'])[:100]
+                    m.update(To=to, FromBox=box, ToBox=self.box_of(to))
+                    if not m['ToBox']:
+                        m['Failed'] = True
                 self.messages = (self.messages + [m])[-KEEP:]
                 write(MESSAGES, {'Messages': self.messages})
-                say(f"  {time.strftime('%H:%M:%S')}  Message from {m['From']}: {m['Text']}")
+                if HERE in (m.get('ToBox'), m.get('FromBox')) or not m.get('To'):
+                    say(f"  {time.strftime('%H:%M:%S')}  Message from {m['From']}{' to ' + m['To'] + ' only' if m.get('To') else ''}: {m['Text']}")
+                else:   # (between two devices: not for this log)
+                    say(f"  {time.strftime('%H:%M:%S')}  {m['From']} left {m['To']} a direct message{' (no such device)' if m.get('Failed') else ''}")
 
 
-def host_message(text):
+def host_message(text, to=''):
     from .host import is_running
     if not is_running():
         raise SystemExit('Hosting is off: start it first (romtools host start).')
-    leave(os.path.join(BOXES, HERE), text)
-    say('Message left on the board.')
+    if to:
+        to = find_other(read(os.path.join(BOXES, HERE, BOARD)), to)
+    leave(os.path.join(BOXES, HERE), text, to)
+    say(f'Message left for {to}.' if to else 'Message left on the board.')
     return 0
 
 
@@ -235,10 +288,17 @@ def connect(r, guard=False):
     elif RM.can_ask() and r.get('ToolsHost'):
         def typed():
             for line in sys.stdin:
-                if line.strip():
-                    leave(out, line)
+                if not line.strip():
+                    continue
+                to, m = '', re.match(r'@([^:]+):(.*)', line.strip())
+                try:
+                    if m:
+                        to, line = find_other(read(os.path.join(d, BOARD)), m[1]), m[2]
+                    leave(out, line, to)
+                except SystemExit as e:
+                    say(str(e))
         threading.Thread(target=typed, daemon=True).start()
-    say(f'Connecting to {RM.describe(r)}' + ('' if guard else '\nType a message and press Enter to leave it on the board. Stop: Ctrl+C.' if r.get('ToolsHost') and RM.can_ask() else ''))
+    say(f'Connecting to {RM.describe(r)}' + ('' if guard else '\nType a message and press Enter to leave it on the board; @DEVICE: text is for that device only. Stop: Ctrl+C.' if r.get('ToolsHost') and RM.can_ask() else ''))
     old, devices, seen, code, missed = None, None, set(), 0, 0
     here = 0
     try:
@@ -274,7 +334,7 @@ def connect(r, guard=False):
                             for m in board['Messages']:
                                 if m['Id'] not in seen:
                                     seen.add(m['Id'])
-                                    say(f"  {_when(m['Time'])}  {m['From']}: {m['Text']}")
+                                    say(f"  {_when(m['Time'])}  {headline(m, board.get('You'))}: {m['Text']}")
                 elif not res or re.search(NOT_YET, err or '', re.I):
                     wait, missed = 1, missed + 1   # the host makes the board as soon as it sees the login
                     if missed == 15:
@@ -308,20 +368,34 @@ def connect(r, guard=False):
     return code
 
 
-def message(r, text):
-    """remote message NAME --text: one message, without staying connected."""
+def message(r, text, to=''):
+    """remote message NAME --text: one message, for everybody or --to one device, without staying connected."""
     from . import remote as RM
     if not r.get('ToolsHost'):
         raise SystemExit(f'{RM.title(r)} is not a ROM tools host, so it has no message board.')
     rclone, env = _login(r)
     d = folder(r) + ' message'
     shutil.rmtree(d, ignore_errors=True)
-    leave(d, text)
+    if to:
+        for _ in range(15):   # (the host makes the board as soon as it sees the login)
+            res, got, err = _rclone(rclone, ['cat', ':sftp:' + BOARD], env)
+            if not res and got.strip() or not re.search(NOT_YET, err or 'not found', re.I):
+                break
+            time.sleep(1)
+        try:
+            board = json.loads(got) if not res else {}
+        except ValueError:
+            board = {}
+        if not board:
+            warn('The message was not left: ' + (next((h for pat, h in RM.HINTS if re.search(pat, err.lower())), None) or RM._last_error(err)))
+            return 1
+        to = find_other(board, to)
+    leave(d, text, to)
     write(os.path.join(d, ME), {'Computer': platform.node() or 'Device', 'Once': 1})
     res, _, err = _rclone(rclone, ['move', d, ':sftp:', '--include', '*.json', '--no-traverse'], env)
     shutil.rmtree(d, ignore_errors=True)
     if res:
         warn('The message was not left: ' + (next((h for pat, h in RM.HINTS if re.search(pat, err.lower())), None) or RM._last_error(err)))
         return 1
-    say(f'Message left on the board of {RM.title(r)}.')
+    say(f'Message left for {to} on {RM.title(r)}.' if to else f'Message left on the board of {RM.title(r)}.')
     return 0

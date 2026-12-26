@@ -81,6 +81,11 @@ def pair(d, q, ip):
     return {'type': 'local', '_root': box}, 'A new device'
 
 
+def safe_name(who):
+    """A device's folder: on the board, in the arrivals."""
+    return re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device'
+
+
 def decide(d, q):
     """(the folder to serve as rclone's settings, None) or (None, why not)."""
     run_file = os.path.join(d, 'run.json')
@@ -128,7 +133,7 @@ def decide(d, q):
         return {'type': 'union', '_root': '', 'upstreams': up, 'create_policy': 'ff', 'action_policy': 'all', 'search_policy': 'ff'}, who
     if user == 'remove' and not s.get('DeletePassword'):
         return None, 'deletes are off here (no delete password is set)'
-    safe = re.sub(r'[^\w .()-]', '_', who).strip(' .') or 'device'
+    safe = safe_name(who)
     box = os.path.join(run['Arrivals'] if user == 'send' else os.path.join(d, 'board' if user == 'board' else 'requests'), safe)
     os.makedirs(box, exist_ok=True)
     if user == 'board':   # a connected device looks every few seconds: noted here, not in the list of logins

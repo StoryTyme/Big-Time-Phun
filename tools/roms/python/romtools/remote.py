@@ -1199,6 +1199,7 @@ def add_parser(sub):
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing', 'games', 'pull', 'connect', 'message'])
     p.add_argument('--text', help='message: what to say on the board of a ROM tools host.')
+    p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device of the board, or "server" (default: everybody).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
     p.add_argument('--nickname', help='add: a name to show for it, such as "Living room NAS" ("" for none).')
@@ -1296,7 +1297,7 @@ def run(a):
         return pair(r, True if a.trust else None)
     if a.action in ('connect', 'message'):
         from . import board as B
-        return B.connect(r, a.stdin_guard) if a.action == 'connect' else B.message(r, a.text)
+        return B.connect(r, a.stdin_guard) if a.action == 'connect' else B.message(r, a.text, a.to)
     if a.action == 'missing':
         return missing_there(r, _systems(a.only))
     if a.action in ('games', 'pull'):

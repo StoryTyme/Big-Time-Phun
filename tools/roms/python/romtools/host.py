@@ -11,7 +11,8 @@
   host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
                       with --remove, nobody can. This computer checks it and moves the games to a trash folder next to the
                       collection, where they stay until you empty it. Without one, deletes are off
-  host message --text "..."   leave a message on the board all your connected devices see (they: remote connect)
+  host message --text "..."   leave a message on the board all your connected devices see (they: remote connect);
+                             --to DEVICE: only that one sees it
   host accept         what is taken from devices, each on or off (shown when nothing is given; a running host follows at once):
                       --any-region      also regions that are not in the region order (off: they are rejected)
                       --other-versions  also a game the collection has in another version or region, kept beside it (off:
@@ -863,6 +864,7 @@ def add_parser(sub):
                        ('my-rules', "apply this computer's other rules to what devices send")):
         p.add_argument('--' + flag, choices=['on', 'off'], help=f'accept: {text}.')
     p.add_argument('--text', help='message: what to say.')
+    p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
     p.add_argument('name', nargs='?', help='The device (for add-key and revoke; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
     p.add_argument('--remove', action='store_true', help='password, delete-password: turn it off.')
@@ -888,7 +890,7 @@ def run(a):
         return 0
     if a.action == 'message':
         from .board import host_message
-        return host_message(a.text)
+        return host_message(a.text, a.to)
     if a.action == 'pair':
         return pair_cmd()
     if a.action in ('approve', 'deny'):
