@@ -153,7 +153,7 @@ Transfers use SFTP through [rclone](https://rclone.org), which the tools can ins
 The best-rated games of each system, two ways:
 
 - **On a device**: type any number next to each system, and only those go along. Your collection stays complete.
-- **As a separate collection**: the top 25, 50, 100, 250 or 500 of each system, or any number from the command line.
+- **As a separate collection**: a "best of" folder of its own, with one number for every system or a number for each.
 
 Ratings come from community and critic scores (LaunchBox, IGDB, RAWG, Progetto-SNAPS for arcade). Well-loved games with too few ratings are vouched for by how many people play, speedrun or read about them (RetroAchievements, IGDB, speedrun.com, Wikipedia).
 

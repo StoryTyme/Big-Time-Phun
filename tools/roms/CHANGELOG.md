@@ -7,6 +7,12 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Top games: your own number for each system** (Python only). The Top games tab takes any number instead of five fixed ones, and
+  **Per system...** a number for each system, as the Devices tab does. In a terminal: `top-games --top 50,PS1=25` or `--top 100,discs=25`.
+- The front page and guide say so too.
+
 ## 1.23.0 (2026-12-26)
 
 - **Security: Send my key gives the key as little as possible** (both versions). It is limited to file transfer, with no command line,

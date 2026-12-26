@@ -57,7 +57,6 @@ from .common import say, warn
 from .update import ALL, ARC, CART, DISC, Steps, rule_switches
 
 MARKER = '_top games collection.txt'
-SIZES = [25, 50, 100, 250, 500]   # the window's choices; the command line takes any number
 PRIOR_VOTES = 25                  # how many votes of the system's average a rating is weighed against
 # IGDB and RAWG rate a game, not one system's version of it: a game's rating counts on a system only when it came out
 # there first (or within FIRST_GRACE of its first release). The Japanese twins of a system count as the same system.
@@ -1102,10 +1101,11 @@ def clear_previous(t):
 
 
 def write_marker(t, names, top):
+    """top: the numbers in words (export_rules.Top.words)."""
     C.mkdir(t)
     with open(os.path.join(t, MARKER), 'w', encoding='utf-8') as f:
-        f.write('Made by top-games (EXPERIMENTAL) of Kid-Boffo\'s ROM Utilities: the best-rated '
-                f'{top} games of each system. Every top-games build deletes what is listed below first,\n'
+        f.write('Made by top-games (EXPERIMENTAL) of Kid-Boffo\'s ROM Utilities: '
+                f'{top}. Every top-games build deletes what is listed below first,\n'
                 'so put nothing of your own in those folders.\n\nWritten here:\n')
         for n in names:
             f.write(f'  {n}\n')
@@ -1187,7 +1187,8 @@ def add_parser(sub):
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--target', help='The folder for the top games: new, empty, or made by top-games before (it is cleared on every build). '
                    'Never your main collection. Default: the window\'s choice (ROM_TOP_TARGET).')
-    p.add_argument('--top', type=int, default=50, metavar='N', help='How many games of each system (default 50; the window offers 25 to 500).')
+    p.add_argument('--top', default='50', metavar='N', help='How many games of each system (default 50), or a number per system: 50,PS1=25,SAT=10, or '
+                   '50,discs=25 for every disc system. Systems without a number of their own get the first one.')
     p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL))
     p.add_argument('--plan', action='store_true', help='Show the rankings and what would be kept; write nothing in the folder.')
     p.add_argument('--ignore-rules', action='store_true', help='The ratings alone decide: no category, multi-pack or exception rules.')
@@ -1217,6 +1218,16 @@ def add_parser(sub):
     return p
 
 
+def top_numbers(value):
+    """--top as an export_rules.Top: a number for every system, and of some systems their own."""
+    from . import export_rules as R
+    value = str(value)
+    if re.search(r'(^|[=:,\s])0+(?=[,\s]|$)', value):
+        raise SystemExit('--top: give a number of games, 1 or more. To leave a system out, use --only with the systems you want.')
+    top = R.parse_top(value)
+    return top if top.base else R.Top(50, top.by)
+
+
 def write_ranks(ranks_dir, system, top, res):
     """A system's ranking (rank) as the file common.top_pick reads."""
     keys_, sets = {}, {}
@@ -1242,13 +1253,14 @@ def run(a):
     if a.keys_help:
         say(KEYS_HELP)
         return 0
-    if a.top < 1:
-        raise SystemExit('--top: give a number of games, 1 or more.')
+    top = top_numbers(a.top)
     only = [x.upper() for x in C.split_list(a.only)]
     for o in only:
         if o not in ALL:
             raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(ALL)}")
     selected = [s for s in ALL if s in only] if only else ALL
+    if top.by:
+        top.by = {s: n for s, n in top.by.items() if s in selected}
     leave_out = DEFAULT_LEAVE_OUT if a.leave_out is None else tuple(x.lower() for x in C.split_list([a.leave_out]) if x.lower() != 'none')
     for x in leave_out:
         if x not in KINDS:
@@ -1265,7 +1277,7 @@ def run(a):
     C.apply_dat_options(a)
     order = C.apply_region_options(a)
     say('*** top-games is EXPERIMENTAL and needs internet. Use it only on a folder you don\'t mind having cleared and built again.')
-    say(f'Top games: {t} on {C.drive_text(t)}; the best {a.top} of each system'
+    say(f'Top games: {t} on {C.drive_text(t)}; {top.words()}'
         + ('; ratings only (--ignore-rules)' if a.ignore_rules else '; your rules apply')
         + ('; hacks can make the list' if a.include_hacks else ''))
     left = [KINDS[x] for x in leave_out] + (['homebrew'] if a.drop_homebrew else []) + (['unlicensed'] if a.drop_unlicensed else [])
@@ -1287,13 +1299,14 @@ def run(a):
         res = rank(s, lb, k, a.max_age_days, a.include_hacks, not a.drop_unlicensed, not a.drop_homebrew, leave_out, a.min_votes, a.fill)
         r = res['Games']
         rankings[s] = r
-        write_ranks(ranks_dir, s, a.top, res)
+        n = top.of(s)
+        write_ranks(ranks_dir, s, n, res)
         usable = len(r) if res['Last'] is None else res['Last']
         note = ''
-        if a.top > usable:
-            short.append(f'{s} {usable:,}')
-            note = (f' (fewer than {a.top}: the rest are in the bottom third; --fill adds them)' if usable < len(r) else
-                    f' (fewer than {a.top}: only {usable:,} rated games with enough votes)')
+        if n > usable:
+            short.append(f'{s} {usable:,}' + (f' of {n:,}' if top.by else ''))
+            note = (f' (fewer than {n}: the rest are in the bottom third; --fill adds them)' if usable < len(r) else
+                    f' (fewer than {n}: only {usable:,} rated games with enough votes)')
         best = ', '.join(g['Title'] for g in r[:3])
         mv = f"at least {res['MinVotes']} votes" + (f", {res['MinVotesIgdb']} for games IGDB knows" if res.get('MinVotesIgdb') and k['igdb_id'] and k['igdb_secret'] else '')
         say(f"  {s}: {len(r):,} rated games ranked ({mv})"
@@ -1302,7 +1315,7 @@ def run(a):
         if not r:
             warn(f'{s}: no ratings found, so no {s} games will be kept.')
     if short:
-        say(f"  Fewer than {a.top} games can be kept on: {', '.join(short)}. The rest are rated too low or by too few people"
+        say(f"  Fewer than {'you asked for' if top.by else str(top.base) + ' games'} can be kept on: {', '.join(short)}. The rest are rated too low or by too few people"
             + ('.' if a.fill else ' (--fill adds the low-rated ones).'))
 
     # the build steps keep only the ranked games (common.top_pick), in this folder
@@ -1328,7 +1341,7 @@ def run(a):
 
     say('\n##### Clearing the folder')
     clear_previous(t)
-    write_marker(t, [folder_of(s) for s in selected] + ['_reports'], a.top)
+    write_marker(t, [folder_of(s) for s in selected] + ['_reports'], top.words())
     rep = os.path.join(t, '_reports')
     for kind, tool in ((CART, 'clean-roms'), (DISC, 'clean-discs')):
         systems = [s for s in selected if s in kind]
@@ -1343,10 +1356,10 @@ def run(a):
 
     say('\n##### Top games')
     for s in selected:
-        have, missing = write_list(t, s, rankings[s], a.top, ranks_dir)
+        have, missing = write_list(t, s, rankings[s], top.of(s), ranks_dir)
         if os.path.isdir(os.path.join(t, folder_of(s))):
             extra = f'; {missing} better-rated games are not in your sets' if missing else ''
-            say(f'  {s}: {have} of the top {a.top} kept{extra} (see {folder_of(s)}\\_top games.csv)')
+            say(f'  {s}: {have} of the top {top.of(s)} kept{extra} (see {folder_of(s)}\\_top games.csv)')
     say(f'\nTop games: {t}')
     say(keys_blurb(k))
     if steps.failures:

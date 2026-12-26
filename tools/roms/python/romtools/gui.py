@@ -2633,13 +2633,14 @@ class App:
         self.lbl_top_target = self.label(pg, '', 8, 150)
         self.lbl_top_target.configure(wraplength=512, justify='left')
         self.label(pg, 'How many games of each system', 8, 186, bold=True)
-        self.top_size = self.tk.IntVar(value=int(self.get('TopSize', 50) or 50))
-        for i, n in enumerate(T.SIZES):
-            self.tk.Radiobutton(pg, text=f'Top {n}', value=n, variable=self.top_size, font=self.font, fg=THEME['Text'], bg=THEME['Surface'],
-                                activebackground=THEME['Surface'], activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0,
-                                highlightthickness=0, command=self.update_top_info).place(x=8 + 92 * i, y=206, width=90, height=22)
-        # how many rated games each system has: a short hint here, the table in the "Rated games..." window
-        self.button(pg, 'Rated games...', 8, 234, 120, command=self.on_top_known)
+        saved = self.get('TopSizeBy', {})
+        self.top_by = {s: int(n) for s, n in (saved if isinstance(saved, dict) else {}).items() if s in SYSTEM_LIST and str(n).isdigit() and int(n)}
+        self.label(pg, 'The top', 8, 208, 48, color=THEME['Text'])
+        self.top_size = self.entry(pg, str(self.get('TopSize', 50) or 50), 58, 206, 56)
+        self.top_size.trace_add('write', lambda *_: self.update_top_info())
+        self.lbl_top_by = self.label(pg, '', 122, 208, 414, color=THEME['Text'])
+        # how many rated games each system has: a short hint here, the table in the "Per system..." window
+        Tooltip(self.button(pg, 'Per system...', 8, 234, 120, command=self.on_top_known), 'A number of games for each system, next to how many rated games it has.')
         self.lbl_top_known = self.label(pg, '', 136, 232, 400)
         self.lbl_top_known.configure(wraplength=396, justify='left', fg=THEME['Muted'])
         self.top_rules = self.check(pg, 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide',
@@ -2695,15 +2696,17 @@ class App:
             for b in (self.btn_top_plan, self.btn_top_run):
                 self.enable(b, not why)
         counts = T.rated_counts(include_hacks=self.top_hacks.get())
-        n = self.top_size.get()
+        top = self.top_numbers()
+        k = len(top.by)
+        own = ', '.join(f'{n} of {s}' for s, n in top.by.items()) if k < 4 else f'{k} systems with their own number'
+        self.lbl_top_by.configure(text='games of each system' + (f', except {own}.' if k else '.'))
         if counts is None:
             self.lbl_top_known.configure(text='How many rated games each system has shows after the first plan or build '
                                               '(the ratings download is about 110 MB).')
         else:
-            few = [s for s in self.selected_systems() if (self.top_known_row(s, counts)[3] or 0) < n and self.top_known_row(s, counts)[3] is not None]
-            self.lbl_top_known.configure(text=f"Need help choosing how many? Some systems have fewer than {n} games that can be "
-                                              f"kept: {', '.join(few)}." if few else
-                                              "Need help choosing how many? See each system's rated games.")
+            few = [s for s in self.selected_systems() if (self.top_known_row(s, counts)[3] or 0) < top.of(s) and self.top_known_row(s, counts)[3] is not None]
+            self.lbl_top_known.configure(text=f"Some systems have fewer games that can be kept than you ask for: {', '.join(few)}." if few else
+                                              "Your own number for each system, next to how many rated games it has.")
         k = T.keys()
         self.lbl_top_keys.configure(text='Ratings: LaunchBox.  IGDB: '
                                          + ('key set' if k['igdb_id'] and k['igdb_secret'] else 'no key') + '.  RAWG: '
@@ -2734,57 +2737,101 @@ class App:
             pass
         return rated, ranked, above, above
 
+    def top_numbers(self):
+        """How many games of each system: an export_rules.Top. A box without a number in it counts as 50."""
+        from . import export_rules as R
+        v = self.top_size.get().strip()
+        return R.Top(int(v) if v.isdigit() and int(v) else 50, self.top_by)
+
     def on_top_known(self):
-        """A table of each system's rated games (LaunchBox) and, from the last plan or build, how many were ranked and how
-        many can be kept (above the quality cut: not in the bottom third): to choose how many games to ask for."""
-        from . import top_games as T
+        """How many games to ask of each system, next to its rated games (LaunchBox) and, from the last plan or build, how many were
+        ranked and how many can be kept (above the quality cut: not in the bottom third)."""
+        from . import export_rules as R, top_games as T
         tk = self.tk
         counts = T.rated_counts(include_hacks=self.top_hacks.get())
-        n = self.top_size.get()
+        top = self.top_numbers()
         picked = set(self.selected_systems())
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
-        w.title('Top games: rated games of each system')
+        w.title('Top games: how many of each system')
         winfit.soon(w)
         w.transient(self.root)
-        tk.Label(w, text=f'How many games each system can give. Asking for Top {n}: a system with fewer gives all it can. '
+        tk.Label(w, text='Type how many games you want of each system. A system with fewer gives all it can. '
                          'Systems not ticked on the Collection tab are greyed.', font=self.font, fg=THEME['Muted'],
-                 bg=THEME['Surface'], justify='left', anchor='w', wraplength=470).grid(row=0, column=0, columnspan=5, sticky='w', padx=16, pady=(12, 8))
-        heads = ('System', 'Rated games', 'Ranked', 'Can be kept', f'Top {n}')
+                 bg=THEME['Surface'], justify='left', anchor='w', wraplength=560).grid(row=0, column=0, columnspan=6, sticky='w', padx=16, pady=(10, 6))
+        heads = ('System', 'Rated games', 'Ranked', 'Can be kept', 'Keep the top', '')
         for c, h in enumerate(heads):
             tk.Label(w, text=h, font=self.bold, fg=THEME['Gold'], bg=THEME['Input'], anchor='w' if c == 0 else 'e',
-                     padx=8, pady=3).grid(row=1, column=c, sticky='we', padx=(16 if c == 0 else 0, 16 if c == len(heads) - 1 else 0))
+                     padx=8, pady=2).grid(row=1, column=c, sticky='we', padx=(16 if c == 0 else 0, 16 if c == len(heads) - 1 else 0))
+        nums, says = {}, {}
+
+        def judge(s, can):
+            n = nums[s].get().strip()
+            short = can is not None and n.isdigit() and int(n) > can
+            says[s].configure(text='' if can is None or not n.isdigit() else f'only {can:,}' if short else 'full',
+                              fg=THEME['Danger'] if short and s in picked else THEME['Muted'])
         for r, s in enumerate(SYSTEM_LIST, 2):
             rated, ranked, above, can = self.top_known_row(s, counts)
-            on = s in picked
-            fg = THEME['Text'] if on else THEME['Muted']
-            if can is None:
-                status = '-'
-            elif can >= n:
-                status = 'full'
-            else:
-                status = f'only {can:,}'
+            fg = THEME['Text'] if s in picked else THEME['Muted']
             vals = (f'{SYSTEM_LIST[s]} ({s})', f'{rated:,}' if counts is not None else '-', '-' if ranked is None else f'{ranked:,}',
-                    '-' if above is None else f'{above:,}', status)
+                    '-' if above is None else f'{above:,}')
             bg = THEME['Surface'] if r % 2 else THEME['Back']
             for c, v in enumerate(vals):
-                col = THEME['Danger'] if c == 4 and on and status.startswith('only') else fg
-                tk.Label(w, text=v, font=self.font, fg=col, bg=bg, anchor='w' if c == 0 else 'e', padx=8, pady=1).grid(
-                    row=r, column=c, sticky='we', padx=(16 if c == 0 else 0, 16 if c == len(heads) - 1 else 0))
+                tk.Label(w, text=v, font=self.font, fg=fg, bg=bg, anchor='w' if c == 0 else 'e', padx=8, pady=0).grid(
+                    row=r, column=c, sticky='nswe', padx=(16 if c == 0 else 0, 0))
+            nums[s] = tk.StringVar(value=str(top.of(s)))
+            tk.Frame(w, bg=bg).grid(row=r, column=4, sticky='nswe')
+            tk.Entry(w, textvariable=nums[s], font=self.font, width=6, justify='right', bg=THEME['Input'], fg=fg, insertbackground=THEME['Text'], relief='flat', bd=0,
+                     highlightthickness=1, highlightbackground=THEME['Border'], highlightcolor=THEME['Gold']).grid(row=r, column=4, sticky='e', padx=8)
+            says[s] = tk.Label(w, font=self.font, bg=bg, anchor='e', padx=8, pady=0)
+            says[s].grid(row=r, column=5, sticky='nswe', padx=(0, 16))
+            nums[s].trace_add('write', lambda *_, s=s, can=can: judge(s, can))
+            judge(s, can)
         last = len(SYSTEM_LIST) + 2
+        fill = tk.Frame(w, bg=THEME['Surface'])
+        fill.grid(row=last, column=0, columnspan=6, sticky='w', padx=16, pady=(8, 0))
+        num = tk.StringVar(value=str(top.base))
+
+        def put(which):
+            for s, v in nums.items():
+                if which(s):
+                    v.set(num.get().strip())
+        look = dict(font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
+        press = dict(look, activebackground=THEME['Border'], activeforeground=THEME['Text'], bd=0, cursor='hand2')
+        tk.Label(fill, text='Fill in the top', font=self.font, fg=THEME['Text'], bg=THEME['Surface']).pack(side='left')
+        tk.Entry(fill, textvariable=num, width=6, justify='right', insertbackground=THEME['Text'], highlightcolor=THEME['Gold'], **look).pack(side='left', padx=6)
+        tk.Label(fill, text='for:', font=self.font, fg=THEME['Text'], bg=THEME['Surface']).pack(side='left', padx=(0, 6))
+        for text, which in (('Disc systems', lambda s: s in R.DISCS), ('Cartridge systems', lambda s: s not in R.DISCS and s != 'ARCADE'), ('Every system', lambda s: True)):
+            tk.Button(fill, text=text, command=lambda which=which: put(which), padx=10, **press).pack(side='left', padx=(0, 6))
         tk.Label(w, text='Rated games: rated by the LaunchBox Games Database (hacks ' + ('included' if self.top_hacks.get() else 'not counted') +
-                         '). Ranked, Can be kept and Top N come from the last plan or build ("-": not done yet): ranked games have enough '
-                         'votes; all but the bottom-rated third can be kept (all of them with "Fill" in Leave out...). '
-                         'Plan top games to bring them up to date.', font=self.font, fg=THEME['Muted'], bg=THEME['Surface'],
-                 justify='left', anchor='w', wraplength=560).grid(row=last, column=0, columnspan=5, sticky='w', padx=16, pady=(8, 4))
-        b = self.tk.Button(w, text='Close', font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'],
-                           activeforeground=THEME['Text'], relief='flat', bd=0, highlightthickness=1, highlightbackground=THEME['Border'],
-                           cursor='hand2', command=w.destroy, width=10)
-        b.grid(row=last + 1, column=4, sticky='e', padx=16, pady=(4, 12), ipady=3)
-        for c, mw in enumerate((200, 90, 80, 90, 80)):
+                         '). Ranked and Can be kept come from the last plan or build ("-": not done yet): ranked games have enough '
+                         'votes; all but the bottom-rated third can be kept (all of them with "Fill" in Leave out...).',
+                 font=self.font, fg=THEME['Muted'], bg=THEME['Surface'],
+                 justify='left', anchor='w', wraplength=580).grid(row=last + 1, column=0, columnspan=6, sticky='w', padx=16, pady=(6, 2))
+
+        def ok():
+            bad = next((s for s, v in nums.items() if not v.get().strip().isdigit() or not int(v.get())), None)
+            if bad:
+                self.message(f'{SYSTEM_LIST[bad]}: give the number of games as a number, 1 or more. To leave a system out, untick it on the Collection tab.', 'Top games')
+                return
+            n = {s: int(v.get()) for s, v in nums.items()}
+            many = list(n.values())
+            # the number most systems have goes in the box on the tab; the others are kept as their own
+            base = top.base if top.base in many else max(many, key=many.count)
+            self.top_by = {s: x for s, x in n.items() if x != base}
+            self.top_size.set(str(base))
+            w.destroy()
+            self.update_top_info()
+            self.save_settings()
+        foot = tk.Frame(w, bg=THEME['Surface'])
+        foot.grid(row=last + 2, column=0, columnspan=6, sticky='e', padx=16, pady=(2, 10))
+        tk.Button(foot, text='OK', width=10, command=ok, **dict(press, font=self.bold, bg=THEME['Gold'], fg=THEME['Back'])).pack(side='left', padx=(0, 6), ipady=2)
+        tk.Button(foot, text='Cancel', width=10, command=w.destroy, **press).pack(side='left', ipady=2)
+        for c, mw in enumerate((200, 90, 70, 90, 96, 80)):
             w.grid_columnconfigure(c, minsize=mw)
         w.bind('<Escape>', lambda e: w.destroy())
         w.update_idletasks()
-        w.geometry(f'+{self.panel.winfo_rootx() - 40}+{max(0, self.panel.winfo_rooty() - 40)}')
+        y = max(0, min(self.panel.winfo_rooty() - 40, w.winfo_screenheight() - w.winfo_reqheight() - 80))
+        w.geometry(f'+{self.panel.winfo_rootx() - 40}+{y}')
         w.grab_set()
         return w
 
@@ -2870,14 +2917,20 @@ class App:
         if not sys_:
             self.message('Tick at least one system (Collection tab).', 'Top games')
             return
+        if not self.top_size.get().strip().isdigit() or not int(self.top_size.get()):
+            self.message('How many games of each system: give a number, 1 or more.', 'Top games')
+            return
+        from . import export_rules as R
+        top = self.top_numbers()
+        top = R.Top(top.base, {s: n for s, n in top.by.items() if s in sys_})
         if not plan:
             from tkinter import messagebox
             if not messagebox.askokcancel('Build top games (experimental)',
-                                          f'Build the top {self.top_size.get()} games of each system in\n\n{t}\n\n'
+                                          f'Build a collection of {top.words()} in\n\n{t}\n\n'
                                           'Everything the last top-games build wrote there is deleted first. This is an '
                                           'experimental feature: use a folder you don\'t mind clearing.', parent=self.root):
                 return
-        a = ['top-games', '--target', t, '--top', str(self.top_size.get())]
+        a = ['top-games', '--target', t, '--top', str(top)]
         if len(sys_) < len(SYSTEM_LIST):
             a += ['--only', ','.join(sys_)]
         if plan:
@@ -3008,7 +3061,7 @@ class App:
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
              'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
-             'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
+             'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
              'TopFill': self.top_left['Fill'], 'TopMinVotes': self.top_left['MinVotes']}

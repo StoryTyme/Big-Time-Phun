@@ -17,11 +17,17 @@ Top games builds a separate collection of only the best-rated games of each
 system, from the sets you already have. It never downloads games; it downloads
 *ratings*.
 
-**In the window:** the **Top games** tab. Choose a new or empty folder, pick
-how many games of each system (25, 50, 100, 250 or 500; the tab shows how many
-rated games each ticked system has), whether your rules apply, and press
+**In the window:** the **Top games** tab. Choose a new or empty folder, type
+how many games of each system, choose whether your rules apply, and press
 **Plan top games** (changes nothing) or **Build top games**. The systems are
 the ones ticked on the **Collection** tab.
+
+**Per system...** takes a number for each system, such as 100 for the SNES and
+25 for PlayStation, next to how many rated games each one has. On the command
+line: `--top 50,SNES=100,PS1=25`, or `--top 100,discs=25` for every disc
+system; systems without a number of their own get the first one. (Python only
+for now; the PowerShell version has one number for all of them: 25, 50, 100,
+250 or 500 in its window, any number on its command line.)
 
 For a handheld you don't need this separate collection: the **Devices** tab
 takes only the best-rated games along, with [your own number for each
@@ -41,7 +47,7 @@ py romtools.py top-games --keys-help
 .\Get-TopGames.ps1 -KeysHelp                                        # how to get the optional keys
 ```
 
-`--top` takes any number; when a system has fewer rated games than that, it
+When a system has fewer rated games than that, it
 says so and keeps every rated game you have.
 
 **How games are ranked.**
@@ -146,7 +152,7 @@ says so and keeps every rated game you have.
   left out. That is where the shovelware is; the okay-to-good games stay. So
   a small system can get fewer than the top *N* rather than filling up with
   weak games: the run names the systems that come up short and why, and the
-  **Rated games...** window shows it before you build. `-Fill` fills up to
+  **Per system...** window (PowerShell: **Rated games...**) shows it before you build. `-Fill` fills up to
   *N* anyway, still only with ranked games (never packs, the left-out kinds,
   or games rated by too few people).
 - **Which version:** the usual rules choose it (your region order, plain
@@ -231,7 +237,7 @@ own: never put them in the tools folder or share them.
 | Option (PowerShell / Python) | What it does |
 |---|---|
 | `-Target` / `--target` | The folder for the top games (see above). The window remembers its choice. |
-| `-Top` / `--top` | How many games of each system. Default 50. |
+| `-Top` / `--top` | How many games of each system. Default 50. Python also takes numbers per system: `--top 50,PS1=25`, or `--top 100,discs=25` for every disc system. |
 | `-Only` / `--only` | These systems only. |
 | `-Plan` / `--plan` | Show the rankings and what would be kept; write nothing in the folder (the plans go to `reports\top games plan`). |
 | `-IgnoreRules` / `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |

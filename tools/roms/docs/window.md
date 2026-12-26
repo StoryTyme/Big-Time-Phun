@@ -62,9 +62,10 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   **[Over Wi-Fi...](devices.md#exporting-over-wi-fi)** are here too.
 - **Top games** (*experimental, needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
-  cleared and rebuilt. **Rated games...** shows a table of each system: its
-  rated games and, from the last plan, how many were ranked and how many can
-  be kept, to help choose how many to ask for. **Leave out...** chooses what is never ranked
+  cleared and rebuilt. Type one number for all of them, or press **Per
+  system...** for a number for each, next to its rated games and, from the last
+  plan, how many were ranked and how many can be kept (**Rated games...** in the
+  PowerShell version, which has one number for all). **Leave out...** chooses what is never ranked
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
   them. See [Top games (experimental)](top-games.md#top-games-experimental).
