@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.24.0 (2026-12-26)
 
 - **Adding acquired games swaps in better versions** (Python only). An acquired file that is a newer revision, a region you prefer, or a
   copy the game database knows takes the place of the one in your collection. The old file isn't deleted: it moves to a folder next to
@@ -21,6 +21,7 @@ changes that need you to redo something (renamed options, files in a new format)
   with the right key and password, and leaves your router alone. It starts unticked unless you had set up internet hosting already. The
   box is in the Python window; a PowerShell host follows it too.
 - **Fixed: on the Add games tab the folder field ran under the Add folder... button** (Python window).
+- **Fixed: the progress bar ran across the Stop button** on the tabs without Run, such as Log (Python window).
 - **Clearer report after adding games** (Python only): a file that wasn't added says **not added** and why, instead of **kept**.
 - **Top games: your own number for each system** (Python only). The Top games tab takes any number instead of five fixed ones, and
   **Per system...** a number for each system, as the Devices tab does. In a terminal: `top-games --top 50,PS1=25` or `--top 100,discs=25`.

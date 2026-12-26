@@ -647,7 +647,10 @@ class App:
             self.btn_stop.place(x=484, y=565, width=80, height=28)
         else:
             self.btn_stop.place_forget()
-        self.status.place(x=32 if busy else 12, width=(532 if busy else 552) - (88 if own and busy else 0))
+        room = 88 if own and busy else 0   # Stop is at the right end then: the text and the progress bar end before it
+        self.status.place(x=32 if busy else 12, width=(532 if busy else 552) - room)
+        if busy:
+            self.prog.place(x=12, y=565, width=552 - room, height=6)
 
     def build_collection(self, pg):
         self.label(pg, 'Sources to scan', 8, 5, 200, bold=True)
@@ -3287,8 +3290,7 @@ class App:
         self.run_what = what
         self.log_path = ''
         self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
-        self.prog.place(x=12, y=565, width=552, height=6)
-        self.set_busy(True)
+        self.set_busy(True)   # (shows the progress bar too)
         self.status.configure(text=f'{what}...')
         self.root.after(200, self.tick)
 
@@ -3337,7 +3339,7 @@ class App:
 
     def update_progress(self):
         p = self.progress
-        w = 552
+        w = 552 - (0 if self.current in BUILD_TABS else 88)   # (as in place_stop)
         if p['Total'] > 0 and p['Done'] >= 0:
             self.prog_fill.place(x=0, y=0, width=int(w * min(1.0, p['Done'] / p['Total'])), height=6)
         else:
