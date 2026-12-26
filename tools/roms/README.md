@@ -405,7 +405,7 @@ too, or stay off until you tick them.
 
 #### Systems and rules for a device
 
-**Systems and rules...** on the Devices tab decides what a device gets without ticking games one by
+**Systems and rules...** (or **Top games...**, the same box) on the Devices tab decides what a device gets without ticking games one by
 one:
 
 - **Systems**: only the ones ticked go there, whatever is ticked for runs on the Collection tab.
@@ -414,7 +414,7 @@ one:
   on your exceptions list and arcade BIOS files always go along.
 - **Only the best-rated games**: a number per system, out of the games you have (Python only for now; the
   PowerShell version has one number for all of them). Type it next to a system, or fill them in at once with
-  **Only the best 50 of: Disc systems**. Empty: every game. A system without ratings goes along whole, with a
+  **Only the top 50 of: Disc systems**. Empty: every game. A system without ratings goes along whole, with a
   warning. So a handheld can take every cartridge game and the best 50 of each disc system, in one export or as an
   addition to what is on it already.
 

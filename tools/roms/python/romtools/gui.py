@@ -827,11 +827,13 @@ class App:
         self.no_hacks = self.check(pg, 'Hacks', 122, 177, self.get('NoHacks', False), 90)
         self.no_device_art = self.check(pg, 'Cover art', 218, 177, self.get('NoDeviceArt', False), 120)
         self.dont_ask = self.check(pg, 'Generic: go ahead without showing the plan first', 122, 202, self.get('GenericNoPrompt', False), 400)
-        self.button(pg, 'Pick games...', 122, 236, 128, command=lambda: self.open_list('export'))
+        self.button(pg, 'Pick games...', 122, 236, 92, command=lambda: self.open_list('export'))
         Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
-        b = self.button(pg, 'Systems and rules...', 256, 236, 150, command=self.on_device_choices)
-        Tooltip(b, 'Which systems this device gets, kinds of games it does not, and only the best-rated ones.\nYour collection is not changed.')
-        b = self.button(pg, 'On this device...', 412, 236, 130, command=self.on_device_list)
+        b = self.button(pg, 'Top games...', 220, 236, 88, command=self.on_device_choices)
+        Tooltip(b, 'Only the best-rated games, for the systems you choose: every cartridge game and the best 50 of each\ndisc system, for example. They are added to what is on the device already.')
+        b = self.button(pg, 'Systems and rules...', 314, 236, 124, command=self.on_device_choices)
+        Tooltip(b, 'Which systems this device gets, kinds of games it does not, and how many of the best-rated ones.\nYour collection is not changed.')
+        b = self.button(pg, 'On this device...', 444, 236, 98, command=self.on_device_list)
         Tooltip(b, 'What is on it, what is not copied yet, and what was left out and why.\nTick a left-out game to make it an exception of this device. Nothing is copied yet.')
         self.dest_env = {}   # the password of the server exported to, for one run
         self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0),
@@ -2113,12 +2115,12 @@ class App:
         from . import export_rules as R
         tk, c = self.tk, self.dev_choice
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
-        w.title('Systems and rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
+        w.title('Top games, systems and rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'708x560+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 10}')
         self.label(w, 'What this device gets. Your collection is not changed, and nothing on the device is deleted.', 16, 12, 568)
-        self.label(w, 'Systems, and how many of their best-rated games (empty: every game)', 16, 38, 470, bold=True)
+        self.label(w, 'Systems, and how many of their top games each gives (empty: every game)', 16, 38, 480, bold=True)
         ticks, best, had = {}, {}, R.Top(c['Top'], c['TopBy'])
         for i, (s, name) in enumerate(SYSTEM_LIST.items()):
             on = not c['Systems'] or any(x in c['Systems'] for x in EXPORT_NAMES.get(s, [s]))
@@ -2126,7 +2128,7 @@ class App:
             best[s] = self.entry(w, str(had.of(s) or ''), 190 + 226 * (i // 11), 60 + 22 * (i % 11), 44)
         self.button(w, 'All', 504, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
         self.button(w, 'None', 600, 34, 88, 22, command=lambda: [v.set(False) for v in ticks.values()])
-        self.label(w, 'Only the best', 16, 312, 82)
+        self.label(w, 'Only the top', 16, 312, 82)
         num = self.entry(w, str(next((n for n in map(had.of, R.DISCS + list(SYSTEM_LIST)) if n), 50)), 100, 311, 44)
         self.label(w, 'of:', 150, 312, 20)
 
@@ -2441,6 +2443,12 @@ class App:
     def build_top(self, pg):
         from . import top_games as T
         self.label(pg, 'Top games  (EXPERIMENTAL, needs internet)', 8, 8, bold=True).configure(fg=THEME['Danger'])
+
+        def on_device():
+            self.show('Devices')
+            self.on_device_choices()
+        b = self.button(pg, 'Top games for a device...', 372, 4, 156, 24, command=on_device)
+        Tooltip(b, 'Puts the best-rated games of your collection on a handheld or card, next to what is there already.\nNo separate folder is built, and nothing is cleared.')
         self.label(pg, "Builds a separate collection of only the best-rated games of each system ticked on the Collection tab, "
                        "from your sets. Use it ONLY on a folder you don't mind having cleared completely and built again: "
                        "never your main collection, a micro SD card you use, or a collection you've put work into. "

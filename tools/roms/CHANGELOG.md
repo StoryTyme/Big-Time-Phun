@@ -9,7 +9,7 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
-- **Only the best games, per system** (Python only for now): **Systems and rules...** on the Devices tab now takes a number for
+- **Only the best games, per system** (Python only for now): **Top games...** on the Devices tab takes a number for
   each system, so a handheld can get every cartridge game and the best 50 of each disc system. `--top` takes `discs=50` or
   `PS1=50,SAT=25`. The PowerShell version doesn't export to a device set up like that.
 - **Hosting: an internet password** (Python only for now). A device outside your network now needs its key *and* the internet
