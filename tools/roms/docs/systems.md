@@ -8,8 +8,8 @@ Cartridge, disc and arcade systems, one by one: folders, formats and quirks.
 
 ## Cartridge systems and computers
 
-WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Game Gear,
-Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Channel F,
+WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Atari 5200, Game Gear,
+Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channel F,
 Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 
@@ -107,6 +107,12 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   which needs `exec.bin` and `grom.bin`; the older Spiritualized core only
   loads `.intv` files), RetroArch,
   RetroPie and Batocera (`intellivision`).
+- **Vectrex** (`VECTREX`, folder `Vectrex`; Python only for now): No-Intro's set (`.vec`).
+  Exports to Onion's `Roms\VECTREX`, the Pocket's `Assets\vectrex\common` (obsidian's core, which needs
+  `vectrex.bin`), RetroArch, RetroPie, Batocera and Knulli (`vectrex`), MustardOS, BananaOS and AmberELEC.
+- **Atari 5200** (`A5200`, folder `Atari 5200`; Python only for now): No-Intro's set (`.a52`).
+  Exports to Onion's `Roms\FIFTYTWOHUNDRED`, the Pocket's `Assets\5200\common` (danmorelle's core, which
+  needs `5200.rom`), RetroArch, RetroPie, Batocera and Knulli (`atari5200`), MustardOS, BananaOS and AmberELEC.
 - **Channel F** (`CHANF`, folder `Channel F`): No-Intro's set (`.bin`).
   Exports to Onion's `Roms\FAIRCHILD`, the Pocket's `Assets\channel_f\common`
   (needs `cfbios.bin`), RetroArch, RetroPie and Batocera (`channelf`).
@@ -114,7 +120,7 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   (`.min`). No genre list exists for it, so the genre rules only catch it by
   title words. Exports to Onion's `Roms\POKE`, the Pocket's
   `Assets\poke_mini\common`, RetroArch, RetroPie and Batocera (`pokemini`).
-- None of these five has a set listed by default: add a line such as
+- None of these seven has a set listed by default: add a line such as
   `COLECO E:\ColecoVision` to `sources.txt`, use `-Source` with `-Only`, or
   let Sort-Sources find them.
 - **Commodore 64** (`C64`, folder `Commodore 64`): cartridge games (`.crt`),
@@ -199,7 +205,7 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
 1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, (PSP) a `.cso`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
-   (Alcohol 120%) or `.ccd` + `.img` (CloneCD); loose or in folders. PSP, Saturn, TurboGrafx-CD and Sega CD
+   (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation, Python only for now) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD and Sega CD
    have no default folder yet (see [More systems](#cartridge-systems-and-computers)):
    add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
    for an `.iso`) tell a Saturn disc by the `SEGA SEGASATURN` mark at its start,
@@ -232,6 +238,12 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   subchannel data is dropped and byte-swapped CD audio is put right. An archive
   holding several discs (`DISK1.nrg`, `DISK2.nrg`...) becomes one game with
   `(Disc 1)`, `(Disc 2)`... and an `.m3u`.
+- A PlayStation `.pbp` (a disc packed for the PSP, with PSX2PSP and similar programs) is turned back into a
+  `.cue` with its tracks (Python only for now). What the packing added at the end is taken off, so the disc is
+  found in Redump by checksum, whatever the file is called. One holding several discs gives them all. A file
+  named `EBOOT.PBP` goes by the title in it. Left out, with the reason in the report: games bought from Sony's
+  store (encrypted for one console), those whose CD music was stored in Sony's compressed format, and the PSP's
+  own programs. In a zip, a `.pbp` is found by the zip's name.
 - A Dreamcast `.cdi` (DiscJuggler) goes in the game's zip as it is: Flycast,
   Redream and the like read it, and a `.cue` can't hold its two sessions properly.
   It is checked first (whole, and a Dreamcast disc). Redump lists no `.cdi`, so one is

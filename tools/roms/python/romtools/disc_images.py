@@ -3,6 +3,7 @@
   .nrg          Nero Burning ROM (version 1 and 2, disc-at-once and track-at-once)
   .mds + .mdf   Alcohol 120%
   .ccd + .img   CloneCD (its .sub, the subchannel data, is not needed)
+  .pbp          a PlayStation disc (or several) packed for the PSP, as PSX2PSP and others make them
 
 Tracks are written as stored: a data track kept as 2048-byte sectors becomes MODE1/2048 (emulators and
 chdman read it; the image never held the raw sector headers), raw 2352-byte sectors stay raw, and
@@ -17,8 +18,9 @@ import array
 import os
 import re
 import struct
+import zlib
 
-IMAGE_EXT = re.compile(r'\.(nrg|mds|ccd)$', re.I)
+IMAGE_EXT = re.compile(r'\.(nrg|mds|ccd|pbp)$', re.I)
 COMPANIONS = {'.mds': ['.mdf'], '.ccd': ['.img', '.sub']}   # files a descriptor reads (same name)
 CHUNK = 1 << 22
 
@@ -197,8 +199,265 @@ def ccd_tracks(path):
     return tracks
 
 
-def tracks_of(path):
+# ------------------------------------------------------------------ .pbp: PlayStation discs packed for the PSP
+# A .pbp is a header with the places of eight parts; PARAM.SFO (the title) is the first, DATA.PSAR the last. For a
+# PlayStation game that one starts with PSISOIMG0000 (one disc) or PSTITLEIMG000000 (several: their places at 0x200).
+# Of each disc: its ID at 0x400, its track list at 0x800, separately stored music at 0xC00, the places of its pieces
+# (16 raw sectors each, deflated or as they are) at 0x4000, the pieces from 0x100000.
+PBP_PIECE = 16 * 2352
+SYNC = b'\0' + b'\xff' * 10 + b'\0'
+_ENCRYPTED = "bought from Sony's store: it is encrypted for one console"
+_SONY_AUDIO = "its CD music is stored apart, in Sony's own compressed format, so the disc's tracks can't be made again"
+_SONY_PACKED = "packed in Sony's own format (only .pbp files packed the usual way are read)"
+
+
+def _sfo(d):
+    """PARAM.SFO's texts, as {name: text}."""
+    out = {}
+    if d[:4] != b'\0PSF' or len(d) < 20:
+        return out
+    try:
+        keys, data, n = struct.unpack_from('<III', d, 8)
+        for i in range(min(n, 64)):
+            k, kind, size, _, at = struct.unpack_from('<HHIII', d, 20 + 16 * i)
+            if kind in (0x0204, 0x0004):
+                name = d[keys + k:d.index(b'\0', keys + k)].decode('latin-1')
+                out[name] = d[data + at:data + at + size].split(b'\0')[0].decode('utf-8', 'replace').strip()
+    except (struct.error, ValueError):
+        pass
+    return out
+
+
+def pbp_info(f):
+    """What a .pbp says about itself, from an open file or a stream that only reads forward: {'Title', 'Id', 'Discs': where each
+    disc starts}. ImageError says why it is not a PlayStation game this tool reads."""
+    at = [0]
+
+    def skip_to(where):
+        while at[0] < where:
+            b = f.read(min(1 << 20, where - at[0]))
+            if not b:
+                raise ImageError('damaged .pbp (it ends early)')
+            at[0] += len(b)
+
+    def take(n):
+        b = b''
+        while len(b) < n:
+            more = f.read(n - len(b))
+            if not more:
+                raise ImageError('damaged .pbp (it ends early)')
+            b += more
+        at[0] += n
+        return b
+    head = take(40)
+    if head[:4] != b'\0PBP':
+        raise ImageError('not a .pbp')
+    parts = struct.unpack('<8I', head[8:])
+    if not 40 <= parts[0] <= parts[1] <= parts[7]:
+        raise ImageError('damaged .pbp (bad header)')
+    skip_to(parts[0])
+    sfo = _sfo(take(min(parts[1] - parts[0], 1 << 16)))
+    skip_to(parts[7])
+    psar = parts[7]
+    try:
+        magic = take(0x400)
+    except ImageError:
+        raise ImageError('a PSP program, not a PlayStation game')
+    discs = [0]
+    if magic[:16] == b'PSTITLEIMG000000':
+        discs = [x for x in struct.unpack_from('<5I', magic, 0x200) if x]
+        if not discs:
+            raise ImageError(_ENCRYPTED)
+        skip_to(psar + discs[0])
+        magic = take(0x400)
+    if magic[:12] != b'PSISOIMG0000':
+        raise ImageError('a PSP program, not a PlayStation game')
+    first = take(16)
+    if first[:4] == b'\0PGD':
+        raise ImageError(_ENCRYPTED)
+    return {'Title': sfo.get('TITLE', ''), 'Id': first.strip(b'\0').decode('latin-1').strip('_').replace('_', '-'), 'Discs': [psar + x for x in discs]}
+
+
+def pbp_problem(path):
+    """Why a .pbp can't be used as a PlayStation game, or ''."""
+    try:
+        with open(path, 'rb') as f:
+            n = len(pbp_info(f)['Discs'])
+        for disc in range(1, n + 1):
+            pbp_tracks(path, disc)
+    except ImageError as e:
+        return str(e)
+    except OSError as e:
+        return f'unreadable: {e}'
+    return ''
+
+
+class PbpDisc:
+    """One disc of a .pbp, read as if it were its .bin."""
+    def __init__(self, path, disc=1):
+        self.f = open(path, 'rb')
+        try:
+            starts = pbp_info(self.f)['Discs']
+            if not 1 <= disc <= len(starts):
+                raise ImageError(f'no disc {disc} in it')
+            self.at = starts[disc - 1]
+            self.f.seek(self.at)
+            self.head = self.f.read(0x4000)
+            table = self.f.read(0x100000 - 0x4000)
+        except BaseException:
+            self.f.close()
+            raise
+        if self.head[0x400:0x404] == b'\0PGD':
+            self.f.close()
+            raise ImageError(_ENCRYPTED)
+        self.pieces = []
+        for i in range(0, len(table) - 31, 32):
+            where, size = struct.unpack_from('<IH', table, i)
+            if not size:
+                break
+            if size > PBP_PIECE:
+                self.f.close()
+                raise ImageError('damaged .pbp (bad list of pieces)')
+            self.pieces.append((where, size))
+        if not self.pieces:
+            self.f.close()
+            raise ImageError('damaged .pbp (no list of pieces)')
+        self.pos, self.last = 0, (-1, b'')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.f.close()
+
+    def piece(self, n):
+        if self.last[0] != n:
+            where, size = self.pieces[n]
+            self.f.seek(self.at + 0x100000 + where)
+            b = self.f.read(size)
+            if len(b) < size:
+                raise ImageError('the .pbp ends early')
+            if size < PBP_PIECE:
+                try:
+                    b = zlib.decompressobj(-15).decompress(b, PBP_PIECE)
+                except zlib.error:
+                    raise ImageError(_SONY_PACKED if n == 0 else 'damaged .pbp (a piece can\'t be unpacked)')
+                if len(b) < PBP_PIECE and n < len(self.pieces) - 1:
+                    raise ImageError('damaged .pbp (a piece is too short)')
+            self.last = (n, b)
+        return self.last[1]
+
+    def seek(self, pos):
+        self.pos = pos
+
+    def read(self, n):
+        out = []
+        while n > 0 and self.pos // PBP_PIECE < len(self.pieces):
+            i, skip = divmod(self.pos, PBP_PIECE)
+            b = self.piece(i)[skip:skip + n]
+            if not b:
+                break
+            out.append(b)
+            self.pos += len(b)
+            n -= len(b)
+        return b''.join(out)
+
+
+def pbp_tracks(path, disc=1):
+    with PbpDisc(path, disc) as d:
+        d.piece(0)   # (says it when its packing is not one this tool reads)
+        toc = {}
+        for i in range(0x800, 0x800 + 1020, 10):
+            e = d.head[i:i + 10]
+            if not any(e):
+                break
+            toc.setdefault(e[2], e)
+        msf = lambda b: sum(((x >> 4) * 10 + (x & 15)) * n for x, n in zip(b, (4500, 75, 1)))
+        numbers = sorted((x >> 4) * 10 + (x & 15) for x in toc if 1 <= x <= 0x99)
+        entry = lambda n: toc[n // 10 * 16 + n % 10]
+        if numbers[:1] != [1] or numbers != list(range(1, len(numbers) + 1)):
+            numbers = [1]   # (no track list: one data track)
+        lead = msf(entry(1)[7:]) if 1 in toc else 150
+        lead = lead if lead in (0, 150) else 150
+        audio = lambda n: n > 1 and not entry(n)[0] & 0x40
+        starts = [0] + [msf(entry(n)[7:]) - lead for n in numbers[1:]]
+        stored = (len(d.pieces) - 1) * 16 + len(d.piece(len(d.pieces) - 1)) // 2352
+        if struct.unpack_from('<I', d.head, 0xC00)[0] and len(numbers) > 1 or starts[-1] >= stored:
+            raise ImageError(_SONY_AUDIO)
+        if starts != sorted(set(starts)):
+            raise ImageError('damaged .pbp (bad track list)')
+        # Where the disc ends: the track list's end, when it fits the last piece (some programs leave it wrong)
+        end = msf(toc[0xA2][7:]) - lead if 0xA2 in toc else 0
+        if not stored - 16 < end <= stored:
+            end = stored
+
+        def sector(n, size=2352):
+            d.seek(n * 2352)
+            return d.read(size)
+        sector(0, 16)
+        if not audio(numbers[-1]):   # the filling up of the last piece: a data track's sectors are never empty
+            while end > stored - 16 and end > 1 and not any(sector(end - 1)):
+                end -= 1
+        tracks = []
+        for i, n in enumerate(numbers):
+            gap = 0
+            if i:
+                # The list has no pregaps: 2 seconds, unless the data track before it shows where it ends
+                gap = min(150, starts[i] - starts[i - 1] - 1)
+                if audio(n) and not audio(numbers[i - 1]):
+                    for back in range(1, min(600, starts[i] - starts[i - 1])):
+                        if sector(starts[i] - back, 12) == SYNC:
+                            gap = back - 1
+                            break
+            tracks.append({'Number': n, 'Audio': audio(n), 'Size': 2352, 'Pregap': gap, 'Start': (starts[i] - gap) * 2352, 'Sectors': 0,
+                           'File': path, 'Mode': None, 'Open': lambda: PbpDisc(path, disc)})
+        for t, nxt in zip(tracks, tracks[1:] + [{'Start': end * 2352}]):
+            t['Sectors'] = (nxt['Start'] - t['Start']) // 2352
+        return tracks
+
+
+def disc_count(path):
+    """How many discs an image holds (a .pbp can hold up to five)."""
+    if not path.lower().endswith('.pbp'):
+        return 1
+    with open(path, 'rb') as f:
+        return len(pbp_info(f)['Discs'])
+
+
+def disc_size(path, disc=1):
+    """About how big the converted disc is."""
+    if not path.lower().endswith('.pbp'):
+        return os.path.getsize(path)
+    with PbpDisc(path, disc) as d:
+        return len(d.pieces) * PBP_PIECE
+
+
+def checksums(path, disc=1):
+    """[(crc, size)] of each track as convert() writes it, to find the disc in Redump."""
+    out = []
+    for t in tracks_of(path, disc):
+        c, left = 0, t['Sectors'] * t['Size']
+        with _open(t) as f:
+            f.seek(t['Start'])
+            while left > 0:
+                b = f.read(min(left, CHUNK))
+                if not b:
+                    raise ImageError(f"{os.path.basename(path)} ends early (track {t['Number']})")
+                c = zlib.crc32(b, c)
+                left -= len(b)
+        out.append((format(c, '08x'), t['Sectors'] * t['Size']))
+    return out
+
+
+def _open(t):
+    """A track's file: a real one, or a disc read out of a .pbp."""
+    return t['Open']() if t.get('Open') else open(t['File'], 'rb')
+
+
+def tracks_of(path, disc=1):
     e = os.path.splitext(path)[1].lower()
+    if e == '.pbp':
+        return pbp_tracks(path, disc)
     return {'.nrg': nrg_tracks, '.mds': mds_tracks, '.ccd': ccd_tracks}[e](path)
 
 
@@ -273,9 +532,9 @@ def cdi_problem(path):
 
 
 # ------------------------------------------------------------------ writing the .cue and .bin files
-def _swapped(path, t):
+def _swapped(t):
     """True when a CD audio track is stored byte-swapped (big-endian): it sounds smoother swapped."""
-    with open(path, 'rb') as f:
+    with _open(t) as f:
         f.seek(t['Start'] + t['Size'] * min(t['Sectors'] // 2, 3000))
         b = f.read(t['Size'] * 100)
     if t['Size'] == 2448:
@@ -306,25 +565,25 @@ def _cue_mode(t, first_bytes):
     return ('MODE2/2352' if len(first_bytes) > 15 and first_bytes[15] == 2 else 'MODE1/2352'), 2352
 
 
-def convert(path, dest, base, log=None):
+def convert(path, dest, base, log=None, disc=1):
     """Writes base.cue and base (Track NN).bin (base.bin for one track) into dest. Returns the .cue's name."""
-    tracks = tracks_of(path)
+    tracks = tracks_of(path, disc)
     if not tracks:
         raise ImageError('no tracks found')
     swap = None
     lines = []
     for t in tracks:
         name = f'{base}.bin' if len(tracks) == 1 else f"{base} (Track {t['Number']:02d}).bin"
-        with open(t['File'], 'rb') as f:
+        with _open(t) as f:
             f.seek(t['Start'] + t['Pregap'] * t['Size'])
             head = f.read(16)
         mode, keep = _cue_mode(t, head)
         if t['Audio'] and swap is None:
-            swap = _swapped(t['File'], t)
+            swap = _swapped(t)
             if swap and log:
                 log(f'  {os.path.basename(path)}: CD audio is byte-swapped; putting it right')
         out = os.path.join(dest, name)
-        with open(t['File'], 'rb') as src, open(out + '.part', 'wb') as dst:
+        with _open(t) as src, open(out + '.part', 'wb') as dst:
             src.seek(t['Start'])
             left = t['Sectors'] * t['Size']
             per = max(1, CHUNK // t['Size'])

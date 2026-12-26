@@ -5,7 +5,7 @@ Identifies discs by track checksums against the Redump databases (by name when t
 one version of each game (best region, latest revision, released before preproduction), and stores
 each game as one zip holding all its discs, with the .cue/.gdi rewritten to the new track names and
 an .m3u for multi-disc games. A game you only have as .chd (or, for PSP, .cso) stays as it is.
-Older .nrg / .mds / .ccd images are converted to .cue/.bin (disc_images.py). A Dreamcast .cdi goes in the zip as
+Older .nrg / .mds / .ccd images, and PlayStation games packed for the PSP (.pbp), are converted to .cue/.bin (disc_images.py). A Dreamcast .cdi goes in the zip as
 it is; it is never taken for the official release, so an official disc of the same game wins. An English fan
 translation is kept when the game has no official English version. Emulator folders (holding an .exe/.dll), files
 up to 2 MB, archives with no disc inside, BIOS packs and boot/swap discs are skipped.
@@ -92,8 +92,8 @@ def walk(folder):
 # A disc image is far bigger than this; .bin/.img/.iso files up to it are BIOS dumps, saves and the like
 MIN_DISC = 2 << 20
 # Archive members that make it a disc game (anything else, e.g. a video or a text guide, is not one)
-DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd|cdi)$', I)
-DISC_DATA = re.compile(r'\.(iso|bin|img|chd|cso|nrg|mdf|cdi|raw)$', I)   # those holding the disc's data
+DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd|cdi|pbp)$', I)
+DISC_DATA = re.compile(r'\.(iso|bin|img|chd|cso|nrg|mdf|cdi|raw|pbp)$', I)   # those holding the disc's data
 
 
 def emulator_dirs(files):
@@ -111,7 +111,7 @@ def archive_discs(members):
         return 'no disc image inside (not a game)', []
     split = [(re.split(r'[\\/]', n.lower()), n, s) for n, s, _ in members]
     programs = {tuple(p[:-1]) for p, n, _ in split if re.search(r'\.(exe|dll)$', n, I)}
-    data = [(p, n, s) for p, n, s in split if DISC_DATA.search(n) and s > MIN_DISC]
+    data = [(p, n, s) for p, n, s in split if DISC_DATA.search(n) and (s > MIN_DISC or n.lower().endswith('.pbp'))]
     if not data:
         return 'no disc image inside, only small files (a BIOS, saves or a tool)', []
     data = [n for p, n, _ in data if not any(tuple(p[:len(e)]) == e for e in programs)]
@@ -124,9 +124,32 @@ def archive_discs(members):
     return '', []
 
 
+def unit_name(unit):
+    """The game's name as its file gives it. A .pbp named EBOOT, as the PSP wants, gives the title in it instead."""
+    return unit.get('Name') or stem(unit['Path'])
+
+
+def pbp_units(f):
+    """A .pbp's units: one per disc in it. One that can't be read is one unit, with the reason in Problem."""
+    unit = {'Kind': 'image', 'Path': f, 'Files': [f], 'Number': 1}
+    try:
+        with open(f, 'rb') as fh:
+            info = DI.pbp_info(fh)
+    except (DI.ImageError, OSError) as e:
+        return [dict(unit, Problem=str(e))]
+    name = stem(f)
+    if re.match(r'^(eboot|pboot)$', name, I):
+        name = re.sub(r'[\s\x00-\x1f]+', ' ', info['Title']).strip() or leaf(os.path.dirname(f))
+    n = len(info['Discs'])
+    if n < 2:
+        return [dict(unit, Name=name)]
+    base = DISC_TAG.sub('', name)
+    return [dict(unit, Number=i, Name=f'{base} (Disc {i})') for i in range(1, n + 1)]
+
+
 def get_units(roots, quiet=False):
     """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso, .cdi,
-    and .nrg / .mds / .ccd images (converted to .cue/.bin when the game is built)."""
+    and .nrg / .mds / .ccd / .pbp images (converted to .cue/.bin when the game is built)."""
     files = []
     for r in roots:
         if os.path.isdir(r):
@@ -157,7 +180,10 @@ def get_units(roots, quiet=False):
         used |= {os.path.normcase(t) for t in tracks}
         units.append({'Kind': 'set', 'Path': f, 'Files': [f] + tracks})
     for f in files:
-        if DI.IMAGE_EXT.search(f):
+        if f.lower().endswith('.pbp'):
+            used.add(os.path.normcase(f))
+            units += pbp_units(f)
+        elif DI.IMAGE_EXT.search(f):
             comp = DI.companions(f)
             if any(os.path.normcase(x) in used for x in comp):
                 used.add(os.path.normcase(f))   # the same disc, already read through its .cue
@@ -267,7 +293,7 @@ ENGLISH = re.compile(r'\([^)]*\b(?:USA|World|Europe|UK|United Kingdom|Australia|
 def name_facts(unit):
     """What the unit's file name says: Translated, OtherLanguage, Proto, Homebrew, Disc, Release (the name without its
     disc number) and Tags (how many tags it carries)."""
-    n = stem(unit['Path'])
+    n = unit_name(unit)
     d, other = DISC_TAG.search(n), OTHER_TRANSLATION.search(n)
     return {'Translated': bool(other or TRANSLATION.search(n)), 'OtherLanguage': other.group(1) if other else '',
             'Proto': bool(PROTO_NAME.search(n)), 'Homebrew': bool(HOMEBREW_NAME.search(n)), 'Disc': int(d.group(1)) if d else 0,
@@ -378,10 +404,39 @@ class Run:
                 by_key.setdefault(C.to_key(e['Title']), []).append(e)
         return {'ByCrc': by_crc, 'ByKey': by_key, 'All': everything}
 
+    @staticmethod
+    def only_pbp(unit):
+        """True when an archive's only discs are .pbp files."""
+        return not any(DISC_MEMBER.search(n) and not re.search(r'\.pbp$', n, I) and s > MIN_DISC for n, s, _ in unit['List'])
+
+    def packed_pbp_problem(self, unit):
+        """Why the first .pbp in an archive is not a PlayStation game this tool reads, or '' (its start is read, no more)."""
+        name = next(n for n, _, _ in unit['List'] if re.search(r'\.pbp$', n, I))
+        try:
+            if unit['Path'].lower().endswith('.zip'):
+                with zipfile.ZipFile(unit['Path']) as z:
+                    with z.open(next(i for i in z.infolist() if i.filename.replace('\\', '/') == name.replace('\\', '/'))) as f:
+                        DI.pbp_info(f)
+            else:
+                p = subprocess.Popen([self.seven(), 'x', unit['Path'], '-so', '-bso0', '-bsp0', '--', name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                try:
+                    DI.pbp_info(p.stdout)
+                finally:
+                    p.kill()
+                    p.stdout.close()
+                    p.wait()
+        except DI.ImageError as e:
+            return str(e)
+        except (OSError, StopIteration, zipfile.BadZipFile, NotImplementedError, RuntimeError):
+            pass
+        return ''
+
     def find_entry(self, db, unit):
         """Which Redump entry a unit is: by track checksums (most matching tracks wins), else by name."""
         if unit['Kind'] == 'archive':
             sums = [f'{c}:{s}' for _, s, c in unit.get('List') or self.archive_list(unit['Path'])]
+        elif unit.get('Number'):
+            sums = [f'{c}:{s}' for c, s in DI.checksums(unit['Path'], unit['Number'])]
         elif unit['Kind'] in ('chd', 'image'):
             sums = []   # (an .nrg/.mds/.ccd is checked by name: its tracks are only known once converted)
         else:
@@ -397,7 +452,7 @@ class Run:
         if unit.get('Cdi') or translated:
             return None, 'unknown'   # (Redump has no .cdi: one is a remade disc, a translation, a prototype or homebrew)
         # by name: same title, then the same region and disc
-        base = stem(unit['Path'])
+        base = unit_name(unit)
         cands = db['ByKey'].get(C.to_key(re.sub(r'\s*\(.*$', '', base))) or loose_match(db, re.sub(r'\s*\(.*$', '', base))
         if cands:
             md = re.search(r'\(Disc (\d+)\)', base)
@@ -450,6 +505,11 @@ class Run:
                     u['Cdi'] = bool(cdis)
                 except Exception:
                     pass
+            pbp = u.get('Number') or any(re.search(r'\.pbp$', n, I) for n, _, _ in u.get('List') or []) and self.only_pbp(u)
+            if pbp and not why:
+                why = u.get('Problem') or ('a PlayStation game (.pbp): read for PlayStation only' if system['Name'] != 'PS1' else '')
+                if not why:
+                    why = DI.pbp_problem(u['Path']) if u.get('Number') else self.packed_pbp_problem(u)
             if u['Cdi'] and system['Name'] != 'DC':
                 why = 'a .cdi image: read for Dreamcast only'
             elif u['Kind'] == 'cdi':
@@ -472,7 +532,7 @@ class Run:
             cands.append({'Unit': u, 'Entry': e, 'How': how, 'Facts': facts, 'Disc': e['Disc'] if e else facts['Disc']})
 
         def title_of(c):
-            return c['Entry']['Title'] if c['Entry'] else re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))
+            return c['Entry']['Title'] if c['Entry'] else re.sub(r'\s*[\(\[].*$', '', unit_name(c['Unit']))
 
         def drop(c, why):
             e = c['Entry']
@@ -501,7 +561,7 @@ class Run:
                 if not e and BOOT_DISC.search(c['Unit']['Path']):
                     drop(c, 'not a game (a boot or swap disc for a real console)')
                     continue
-                if not e and BIOS_PACK.search(stem(c['Unit']['Path'])):
+                if not e and BIOS_PACK.search(unit_name(c['Unit'])):
                     drop(c, 'not a game (BIOS files)')
                     continue
                 if not e and c['Facts']['OtherLanguage']:
@@ -589,7 +649,7 @@ class Run:
             else:
                 f = c['Facts']
                 tag = ' (Translated)' if f['Translated'] else ' (Prototype)' if f['Proto'] and c['Unit']['Cdi'] else ''
-                c['Game'] = safe_name(C.format_title(re.sub(r'\s*[\(\[].*$', '', stem(c['Unit']['Path']))) + tag)
+                c['Game'] = safe_name(C.format_title(re.sub(r'\s*[\(\[].*$', '', unit_name(c['Unit']))) + tag)
                 c['Base'] = c['Game'] + (f" (Disc {c['Disc']})" if c['Disc'] else '')
         games = {}
         for c in kept:
@@ -737,16 +797,20 @@ class Run:
             elif subprocess.run([self.seven(), 'x', unit['Path'], f'-o{x}', '-y', '-bso0', '-bsp0']).returncode:
                 raise RuntimeError(f"7-Zip could not unpack {leaf(unit['Path'])}")
             inner = [u for u in get_units([x], quiet=True) if u['Kind'] != 'archive']
+            bad = next((u['Problem'] for u in inner if u.get('Problem')), '')
+            inner = [u for u in inner if not u.get('Problem')]
+            if any(not u.get('Number') for u in inner):   # (a .pbp beside the same disc's own image)
+                inner = [u for u in inner if not u.get('Number')]
             inner = [u for u in inner if u['Kind'] in ('set', 'image')] or [u for u in inner if u['Kind'] != 'cdi'] or inner
             if not inner:
-                raise RuntimeError(f"no disc image inside {leaf(unit['Path'])}")
+                raise RuntimeError(f"{leaf(unit['Path'])}: {bad or 'no disc image inside'}")
             units = sorted(inner, key=lambda u: [int(p) if p.isdigit() else p.lower() for p in re.split(r'(\d+)', u['Path'])])
         if len(units) == 1:
             return [self.one_disc(units[0], c['Base'], dest, links)]
         return [self.one_disc(u, f"{c['Game']} (Disc {i})", dest, links) for i, u in enumerate(units, 1)]
 
     def one_disc(self, unit, base, dest, links=None):
-        """One disc's files into dest as base.<ext> (a .cue/.gdi set's tracks renamed, an .nrg/.mds/.ccd converted).
+        """One disc's files into dest as base.<ext> (a .cue/.gdi set's tracks renamed, an .nrg/.mds/.ccd/.pbp converted).
         With links, the tracks and plain images stay where they are (see disc_files)."""
         def put(src, name):
             if links is None:
@@ -754,7 +818,7 @@ class Run:
             else:
                 links[name] = src
         if unit['Kind'] == 'image':
-            return DI.convert(unit['Path'], dest, base, say)
+            return DI.convert(unit['Path'], dest, base, say, unit.get('Number', 1))
         first = unit['Files'][0]
         if unit['Kind'] == 'cdi':
             why = DI.cdi_problem(first)
@@ -794,8 +858,8 @@ class Run:
                     listed = sum(s for _, s, _ in u.get('List') or self.archive_list(u['Path']))
                     total += listed or 2 * os.path.getsize(u['Path'])
                 elif u['Kind'] == 'image':
-                    total += os.path.getsize(u['Path'])
-            except OSError:
+                    total += DI.disc_size(u['Path'], u.get('Number', 1))
+            except (OSError, DI.ImageError):
                 pass
         return total
 

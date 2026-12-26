@@ -1,12 +1,14 @@
 # Databases shipped with the tools, for use without internet; refreshed by Update-DatSeed.ps1.
 # <date of the file, UTC><TAB><path>
 2026-12-20T12:39:08Z	genre\Atari - 2600.dat
+2026-12-26T21:22:29Z	genre\Atari - 5200.dat
 2026-12-25T11:44:14Z	genre\Atari - 7800.dat
 2026-12-20T11:08:58Z	genre\Atari - Lynx.dat
 2026-12-20T04:04:55Z	genre\Bandai - WonderSwan Color.dat
 2026-12-20T04:04:55Z	genre\Bandai - WonderSwan.dat
 2026-12-25T11:44:15Z	genre\Coleco - ColecoVision.dat
 2026-12-25T11:44:15Z	genre\Fairchild - Channel F.dat
+2026-12-26T21:22:29Z	genre\GCE - Vectrex.dat
 2026-12-25T11:44:15Z	genre\Mattel - Intellivision.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine - TurboGrafx 16.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine SuperGrafx.dat
@@ -27,6 +29,7 @@
 2026-12-20T20:53:38Z	genre\SNK - Neo Geo Pocket Color.dat
 2026-12-20T20:53:38Z	genre\SNK - Neo Geo Pocket.dat
 2026-12-23T02:49:59Z	pc - Atari - Atari 2600 (Parent-Clone) (20261210-162642).dat
+2026-12-26T21:22:29Z	pc - Atari - Atari 5200 (Parent-Clone) (20260412-121350).dat
 2026-12-25T11:44:13Z	pc - Atari - Atari 7800 (A78) (Parent-Clone) (20260903-044143).dat
 2026-12-25T11:44:14Z	pc - Atari - Atari 7800 (BIN) (Parent-Clone) (20260903-044143).dat
 2026-12-23T02:49:59Z	pc - Atari - Atari Lynx (LNX) (Parent-Clone) (20261111-013953).dat
@@ -36,6 +39,7 @@
 2026-12-25T11:44:14Z	pc - Coleco - ColecoVision (Parent-Clone) (20261026-214148).dat
 2026-12-23T02:49:59Z	pc - Commodore - Commodore 64 (Parent-Clone) (20261115-064949).dat
 2026-12-25T11:44:14Z	pc - Fairchild - Channel F (Parent-Clone) (20120223-000000).dat
+2026-12-26T21:22:29Z	pc - GCE - Vectrex (Parent-Clone) (20260525-000205).dat
 2026-12-25T11:44:14Z	pc - Mattel - Intellivision (Parent-Clone) (20261118-173655).dat
 2026-12-23T02:49:59Z	pc - NEC - PC Engine - TurboGrafx-16 (Parent-Clone) (20261121-040955).dat
 2026-12-20T11:08:34Z	pc - NEC - PC Engine CD & TurboGrafx CD (Redump).dat
@@ -66,4 +70,4 @@
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat
-2026-12-25T17:28:02Z	ratings\launchbox-ratings-5.tsv
+2026-12-26T21:23:12Z	ratings\launchbox-ratings-5.tsv

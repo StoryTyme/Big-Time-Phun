@@ -1003,7 +1003,7 @@ _NAMED = re.compile(r'([^\n\r:"\t]{3,120}?\((?:USA|Japan|Europe|World|Germany|Fr
 def _names_in(text):
     """Game names like "Super Mario World (USA)" in a readme, and each shorter by its first words ("Patch DIG (World)" -> "DIG (World)")."""
     for m in _NAMED.finditer(text or ''):
-        name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|sms|sg|a78|col|int|min|vb|ngc|ngp|a26|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '',
+        name = re.sub(r'\.(sfc|smc|nes|gba|gbc|gb|z64|n64|v64|md|bin|gen|pce|ws|wsc|nds|gg|sms|sg|a78|col|int|min|vb|ngc|ngp|a26|a52|vec|gam|lnx|lyx|crt|cue|iso|img|chd|gdi)$', '',
                       m.group(1).strip(), flags=I)
         name = re.sub(r'^(rom|game|base|original|database match|file)\s*[:=\-]?\s*', '', name, flags=I).strip(' -')
         words = name.split(' ')

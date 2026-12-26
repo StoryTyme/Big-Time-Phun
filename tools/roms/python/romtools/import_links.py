@@ -37,12 +37,14 @@ SYSTEMS = {
     '3DS': {'Folder': 'Nintendo 3DS', 'Dats': ['Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'], 'Ext': r'^\.(3ds|cci)$'},
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
     'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
+    'A5200': {'Folder': 'Atari 5200', 'Dats': ['Atari - Atari 5200 (Parent'], 'Ext': r'^\.a52$'},
     'GG': {'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Ext': r'^\.gg$'},
     'SMS': {'Folder': 'Master System', 'Dats': ['Sega - Master System - Mark III (Parent'], 'Ext': r'^\.sms$'},
     'SG1000': {'Folder': 'SG-1000', 'Dats': ['Sega - SG-1000 - SC-3000 (Parent'], 'Ext': r'^\.(sg|sc)$'},
     'A7800': {'Folder': 'Atari 7800', 'Dats': ['Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'], 'Ext': r'^\.a78$'},
     'COLECO': {'Folder': 'ColecoVision', 'Dats': ['Coleco - ColecoVision (Parent'], 'Ext': r'^\.col$'},
     'INTV': {'Folder': 'Intellivision', 'Dats': ['Mattel - Intellivision (Parent'], 'Ext': r'^\.(int|itv)$'},
+    'VECTREX': {'Folder': 'Vectrex', 'Dats': ['GCE - Vectrex (Parent'], 'Ext': r'^\.(vec|gam)$'},
     'CHANF': {'Folder': 'Channel F', 'Dats': ['Fairchild - Channel F (Parent'], 'Ext': r'^\.chf$'},
     'POKEMINI': {'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Ext': r'^\.min$'},
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
@@ -59,7 +61,7 @@ DISC_SYSTEMS = {
     'SCD': {'Folder': 'Sega CD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi|pbp)$', re.I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$', re.I)
 LOG_COLUMNS = ['Url', 'Time', 'File', 'System', 'Result']
 
@@ -171,6 +173,9 @@ class Importer:
         for x in ('.gdi', '.cdi'):
             if x in exts:
                 return 'DC', f'extension {x}'
+        if ext == '.pbp':
+            from .acquired import is_ps1_pbp
+            return ('PS1', 'a PlayStation game in it') if is_ps1_pbp(path) else (None, 'a PSP program, not a game this tool sorts')
         if '.cso' in exts:
             return 'PSP', 'extension .cso'
         if ext == '.iso' and C.iso_system(path):

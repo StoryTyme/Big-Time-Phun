@@ -664,6 +664,7 @@ DAT_NAMES = [
     'Atari - Atari Lynx (LYX) (Parent',
     'Atari - Atari Lynx (LNX) (Parent',
     'Atari - Atari 2600 (Parent',
+    'Atari - Atari 5200 (Parent',
     'Sega - Game Gear (Parent',
     'Sega - Master System - Mark III (Parent',
     'Sega - SG-1000 - SC-3000 (Parent',
@@ -671,6 +672,7 @@ DAT_NAMES = [
     'Atari - Atari 7800 (A78) (Parent',
     'Coleco - ColecoVision (Parent',
     'Mattel - Intellivision (Parent',
+    'GCE - Vectrex (Parent',
     'Fairchild - Channel F (Parent',
     'Nintendo - Pokemon Mini (Parent',
     'Commodore - Commodore 64 (Parent',
@@ -823,9 +825,9 @@ def iso_system(path):
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -1415,7 +1417,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD. Sort-Sources.ps1 adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1471,12 +1473,14 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('3DS', 'Nintendo 3DS', '3ds nintendo3ds new3ds newnintendo3ds'),
     ('LYNX', 'Atari Lynx', 'lynx atarilynx'),
     ('A2600', 'Atari 2600', 'a2600 atari2600 2600'),
+    ('A5200', 'Atari 5200', 'a5200 atari5200 5200 fiftytwohundred'),
     ('GG', 'Game Gear', 'gg gamegear'),
     ('SMS', 'Master System', 'sms mastersystem mastersystemmarkiii markiii'),
     ('SG1000', 'SG-1000', 'sg1000 sg1000sc3000'),
     ('A7800', 'Atari 7800', 'a7800 atari7800 7800'),
     ('COLECO', 'ColecoVision', 'coleco colecovision'),
     ('INTV', 'Intellivision', 'intv intellivision'),
+    ('VECTREX', 'Vectrex', 'vectrex gcevectrex'),
     ('CHANF', 'Channel F', 'chanf channelf'),
     ('POKEMINI', 'Pokemon Mini', 'pokemini pokemonmini pokmonmini'),
     ('C64', 'Commodore 64', 'c64 commodore64'),
@@ -1495,7 +1499,7 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
 _MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild)[\s_-]+', I)
 _EXTRA_WORD = re.compile(r'[\s_-]+(roms?|games?|isos?|romset|set|collection)$', I)
 _NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
-_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
+_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|pbp|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
 _NOT_SEARCHED = re.compile(r'^([.$].*|_rom-workspace|System Volume Information)$', I)
 
 

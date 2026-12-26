@@ -42,6 +42,18 @@ def disc_header(path):
     return None
 
 
+def is_ps1_pbp(path):
+    """True for a .pbp that holds a PlayStation game (the PSP's own programs are .pbp files too)."""
+    try:
+        with open(path, 'rb') as f:
+            DI.pbp_info(f)
+        return True
+    except DI.ImageError as e:
+        return str(e).startswith('bought')   # (the step that adds games says why it can't be used)
+    except OSError:
+        return False
+
+
 def identify(files):
     """{'Own': {system folder: files}, 'Unknown': files} for the given files."""
     own, unknown = {}, []
@@ -78,7 +90,7 @@ def identify(files):
                 used.add(os.path.normcase(f))   # the same disc, already read through its .cue
                 continue
             used |= {os.path.normcase(x) for x in [f] + parts}
-            put(first(parts or [f]), f)
+            put(('PS1' if is_ps1_pbp(f) else None) if f.lower().endswith('.pbp') else first(parts or [f]), f)
     for n, f in enumerate(files, 1):
         if n % 200 == 0:
             say(f'  Looked at {n} files...')

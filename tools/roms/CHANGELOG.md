@@ -13,6 +13,10 @@ changes that need you to redo something (renamed options, files in a new format)
   only the headings, so a long run looked stuck; it did its work, and the saved log had every line. The lines show as they come again.
 - **Clearer progress** (Python only): **Identified 1210 of 2920** with about how long is left, on every tab. Adding games no longer warns
   about missing source folders it doesn't read.
+- **New systems: Vectrex and Atari 5200** (Python only), for the collection, cover art, missing lists, top games and every device; the
+  Analogue Pocket's cores need `vectrex.bin` and `5200.rom`. If you chose your systems before, tick them on the Collection tab.
+- **PlayStation `.pbp` files** (Python only): a disc packed for the PSP is turned back into a `.cue` with its tracks, and found in the
+  database by its contents. Several discs in one file work. Games bought from Sony's store are encrypted and stay left out.
 - **Pull only, for one client** (set in the Python version only for now): in **Host my collection**, pick a paired client and press
   **Pull only**. It can copy games from the host, and send or delete nothing; your other clients still can. In a terminal:
   `host pull-only NAME`. A PowerShell host follows it too.

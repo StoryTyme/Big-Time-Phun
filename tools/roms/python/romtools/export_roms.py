@@ -9,18 +9,19 @@ folder, in the layout it expects (the Python port of Export-Roms.ps1).
          Assets/lynx/common, the Intellivision core exec.bin and grom.bin in Assets/intv/common, the Channel F core
          cfbios.bin in Assets/channel_f/common, the ColecoVision core coleco.bin in Assets/coleco/Spiritualized.Coleco
          (optional ones: 7800 7800bios.bin, NGP boot0.rom/boot1.rom, 32X 32X_G/M/S_BIOS.BIN).
+         The Atari 5200 core needs 5200.rom in Assets/5200/common, the Vectrex core vectrex.bin in Assets/vectrex/common.
          Nintendo 64 as .z64 to Assets/n64/common, Nintendo DS to Assets/nds/common (bios9.bin, bios7.bin and firmware.bin there),
          TurboGrafx-CD to Assets/pcecd/common (bios_3_0_usa.pce or bios_3_0_jap.pce there), Sega CD to Assets/megacd/common
          (a Sega CD BIOS there, any name, .bin) and PlayStation to
          Assets/playstation/common (GuardianSoul's core; a scph5501.bin or other BIOS there), or to Assets/psx/common when the card
          has only akoaysigod's core (scph1001.bin). Discs are .cue/.bin, a folder per disc; a .chd is left out. PlayStation then needs
          its game files, which the core's plugin for Pocket Sync or pupdate makes. The export says which BIOS files are missing.
-Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Game Gear to Roms/GG,
+Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Atari 5200 to Roms/FIFTYTWOHUNDRED, Game Gear to Roms/GG,
 Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYEIGHTHUNDRED, ColecoVision to Roms/COLECO,
-Intellivision to Roms/INTELLIVISION, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
-the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600 and 7800, ColecoVision, Intellivision, Channel F, Pokemon Mini,
+Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
+the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600, 5200 and 7800, ColecoVision, Intellivision, Vectrex, Channel F, Pokemon Mini,
 Commodore 64 cartridges, Virtual Boy and Neo Geo Pocket in
-Assets/<gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
+Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
@@ -127,6 +128,8 @@ LAYOUT = [
      'Playlist': 'Atari - Lynx', 'RetroPie': 'atarilynx', 'Batocera': 'lynx'},
     {'Name': 'A2600', 'Source': 'Atari 2600', 'Onion': 'Roms/ATARI', 'Pocket': 'Assets/2600/common',
      'Playlist': 'Atari - 2600', 'RetroPie': 'atari2600', 'Batocera': 'atari2600'},
+    {'Name': 'A5200', 'Source': 'Atari 5200', 'Onion': 'Roms/FIFTYTWOHUNDRED', 'Pocket': 'Assets/5200/common',
+     'Playlist': 'Atari - 5200', 'RetroPie': 'atari5200', 'Batocera': 'atari5200'},
     {'Name': 'GG', 'Source': 'Game Gear', 'Onion': 'Roms/GG', 'Pocket': 'Assets/gg/common',
      'Playlist': 'Sega - Game Gear', 'RetroPie': 'gamegear', 'Batocera': 'gamegear'},
     {'Name': 'SMS', 'Source': 'Master System', 'Onion': 'Roms/MS', 'Pocket': 'Assets/sms/common',
@@ -143,6 +146,8 @@ LAYOUT = [
      'Playlist': 'Coleco - ColecoVision', 'RetroPie': 'coleco', 'Batocera': 'colecovision'},
     {'Name': 'INTV', 'Source': 'Intellivision', 'Onion': 'Roms/INTELLIVISION', 'Pocket': 'Assets/intv/common',
      'Playlist': 'Mattel - Intellivision', 'RetroPie': 'intellivision', 'Batocera': 'intellivision'},
+    {'Name': 'VECTREX', 'Source': 'Vectrex', 'Onion': 'Roms/VECTREX', 'Pocket': 'Assets/vectrex/common',
+     'Playlist': 'GCE - Vectrex', 'RetroPie': 'vectrex', 'Batocera': 'vectrex'},
     {'Name': 'CHANF', 'Source': 'Channel F', 'Onion': 'Roms/FAIRCHILD', 'Pocket': 'Assets/channel_f/common',
      'Playlist': 'Fairchild - Channel F', 'RetroPie': 'channelf', 'Batocera': 'channelf'},
     {'Name': 'POKEMINI', 'Source': 'Pokemon Mini', 'Onion': 'Roms/POKE', 'Pocket': 'Assets/poke_mini/common',
@@ -193,12 +198,14 @@ MUOS = {
     '3DS': ('3DS', 'Nintendo 3DS', 'n3ds nintendo3ds'),
     'LYNX': ('LYNX', 'Atari Lynx', 'atarilynx'),
     'A2600': ('ATARI2600', 'Atari 2600', 'a2600 2600 atari twentysixhundred'),
+    'A5200': ('ATARI5200', 'Atari 5200', 'a5200 5200 fiftytwohundred'),
     'GG': ('GG', 'Sega Game Gear', 'gamegear segagamegear segagg'),
     'SMS': ('MS', 'Sega Master System', 'sms mastersystem segamastersystem segasms segams'),
     'SG1000': ('SG1000', 'Sega SG-1000', 'segasg1000 segasgone'),
     'A7800': ('ATARI7800', 'Atari 7800', 'a7800 7800 seventyeighthundred'),
     'COLECO': ('COLECO', 'ColecoVision', 'colecovision'),
     'INTV': ('INTELLIVISION', 'Mattel Intellivision', 'intv mattelintellivision'),
+    'VECTREX': ('VECTREX', 'GCE Vectrex', 'gcevectrex gce'),
     'CHANF': ('CHANNELF', 'Fairchild Channel F', 'fairchild fairchildchannelf'),
     'POKEMINI': ('POKEMINI', 'Nintendo Pokemon Mini', 'pokemonmini poke nintendopokemonmini nintendopokemini'),
     'C64': ('C64', 'Commodore C64', 'commodore64 commodore commodorec64'),
@@ -222,8 +229,8 @@ MUOS_BIOS = {'SCD': SCD_BIOS, 'COLECO': [('colecovision.rom', r'colecovision\.ro
 # BananaOS and AmberELEC, from their own system lists (systems.conf, es_systems.cfg): the folder of each system they run
 BANANA = {
     'NES': 'nes', 'SNES': 'snes', 'GB': 'gb', 'GBC': 'gbc', 'GBA': 'gba', 'MD': 'megadrive', '32X': 'sega32x', 'N64': 'n64', 'PCE': 'pcengine',
-    'WSC': 'wonderswancolor', 'NDS': 'nds', 'LYNX': 'atarilynx', 'A2600': 'atari2600', 'GG': 'gamegear', 'SMS': 'mastersystem', 'SG1000': 'sg-1000',
-    'A7800': 'atari7800', 'COLECO': 'coleco', 'INTV': 'intellivision', 'POKEMINI': 'pokemini', 'C64': 'c64', 'VB': 'virtualboy', 'NGP': 'ngpc',
+    'WSC': 'wonderswancolor', 'NDS': 'nds', 'LYNX': 'atarilynx', 'A2600': 'atari2600', 'A5200': 'atari5200', 'GG': 'gamegear', 'SMS': 'mastersystem', 'SG1000': 'sg-1000',
+    'A7800': 'atari7800', 'COLECO': 'coleco', 'INTV': 'intellivision', 'VECTREX': 'vectrex', 'POKEMINI': 'pokemini', 'C64': 'c64', 'VB': 'virtualboy', 'NGP': 'ngpc',
     'PS1': 'psx', 'PSP': 'psp', 'DC': 'dreamcast', 'PCECD': 'pcenginecd', 'SCD': 'megacd', 'FBNEO': 'arcade',
 }
 AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', SAT='saturn', FBNEO='fbneo', MAME='mame')
@@ -254,6 +261,8 @@ POCKET_CONVERTS = ('MD', 'N64', 'PCE', 'SGX')
 # BIOS files the Pocket's cores need, by the system's folder: (the folders they may be in, [(name to show, pattern)...], all needed)
 POCKET_BIOS = {
     'Assets/nds/common': (['Assets/nds/common'], [(n, re.escape(n)) for n in ('bios9.bin', 'bios7.bin', 'firmware.bin')]),
+    'Assets/5200/common': (['Assets/5200/common'], [('5200.rom', r'5200\.rom')]),
+    'Assets/vectrex/common': (['Assets/vectrex/common'], [('vectrex.bin', r'vectrex\.bin')]),
     'Assets/pcecd/common': (['Assets/pcecd/common', 'Assets/pcecd/frazilpop.PCEngineCD'],
                             [("bios_3_0_usa.pce (Mazamars312's core) or bios_3_0_jap.pce (Frazilpop's)", r'bios_\d_\d_(usa|jap)\.pce')]),
     'Assets/megacd/common': (['Assets/megacd/common'], [('a Sega CD BIOS (any name, .bin)', r'.+\.bin')]),
@@ -392,7 +401,8 @@ ALIASES = {
     'MD': ['genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'], '32X': ['32x', 'sega 32x', 'thirtytwox'],
     'N64': ['n64', 'nintendo 64'], 'PCE': ['tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'], 'SGX': ['sgx', 'sgfx', 'supergrafx'],
     'WSC': ['ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'], 'NDS': ['ds', 'nds', 'nintendo ds'], '3DS': ['3ds', 'n3ds', 'nintendo 3ds', 'citra', 'azahar'], 'LYNX': ['lynx', 'atari lynx'],
-    'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'], 'GG': ['gg', 'gamegear', 'game gear', 'sega game gear'],
+    'A2600': ['2600', 'a2600', 'atari 2600', 'atari', 'vcs'],
+    'A5200': ['5200', 'a5200', 'atari 5200'], 'VECTREX': ['vectrex', 'gce vectrex'], 'GG': ['gg', 'gamegear', 'game gear', 'sega game gear'],
     'SMS': ['sms', 'ms', 'mastersystem', 'master system', 'sega master system', 'mark iii', 'sega mark iii'],
     'SG1000': ['sg1000', 'sg 1000', 'sega sg 1000', 'segasgone', 'sc3000', 'sg'],
     'A7800': ['7800', 'a7800', 'atari 7800', 'atari7800', 'prosystem', 'seventyeighthundred'],
@@ -644,7 +654,7 @@ def describe(prof, layout):
     out.append('  Disc games: ' + ('.chd per disc' if prof['Discs'] == 'chd' else 'a folder per game (.cue/.bin)'))
     out.append('  Box art: ' + (f"<system folder>/{prof['Art']}/<game>.png" if prof.get('Art') else 'none (no picture folders found; most front ends fetch their own)'))
     return out
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc)$', re.I)
 
 
 def sega_at(b, at):

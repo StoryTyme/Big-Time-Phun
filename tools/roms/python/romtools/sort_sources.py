@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import uuid
+import zipfile
 import zlib
 
 from . import common as C
@@ -40,12 +41,14 @@ SYS = {
     '3DS': {'Folder': 'Nintendo 3DS', 'Dats': ['Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'], 'Ext': r'^\.(3ds|cci)$'},
     'LYNX': {'Folder': 'Atari Lynx', 'Dats': ['Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent'], 'Ext': r'^\.(lnx|lyx)$'},
     'A2600': {'Folder': 'Atari 2600', 'Dats': ['Atari - Atari 2600 (Parent'], 'Ext': r'^\.a26$'},
+    'A5200': {'Folder': 'Atari 5200', 'Dats': ['Atari - Atari 5200 (Parent'], 'Ext': r'^\.a52$'},
     'GG': {'Folder': 'Game Gear', 'Dats': ['Sega - Game Gear (Parent'], 'Ext': r'^\.gg$'},
     'SMS': {'Folder': 'Master System', 'Dats': ['Sega - Master System - Mark III (Parent'], 'Ext': r'^\.sms$'},
     'SG1000': {'Folder': 'SG-1000', 'Dats': ['Sega - SG-1000 - SC-3000 (Parent'], 'Ext': r'^\.(sg|sc)$'},
     'A7800': {'Folder': 'Atari 7800', 'Dats': ['Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'], 'Ext': r'^\.a78$'},
     'COLECO': {'Folder': 'ColecoVision', 'Dats': ['Coleco - ColecoVision (Parent'], 'Ext': r'^\.col$'},
     'INTV': {'Folder': 'Intellivision', 'Dats': ['Mattel - Intellivision (Parent'], 'Ext': r'^\.(int|itv)$'},
+    'VECTREX': {'Folder': 'Vectrex', 'Dats': ['GCE - Vectrex (Parent'], 'Ext': r'^\.(vec|gam)$'},
     'CHANF': {'Folder': 'Channel F', 'Dats': ['Fairchild - Channel F (Parent'], 'Ext': r'^\.chf$'},
     'POKEMINI': {'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Ext': r'^\.min$'},
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
@@ -60,7 +63,7 @@ SYS = {
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.(gdi|cdi)$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi|pbp)$', re.I)
 # Folders and archives of non-games in GoodTools sets: skipped
 SKIP_NAMES = re.compile(r'^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$', re.I)
 
@@ -86,6 +89,17 @@ def to_z64(d):
         n = len(d) - len(d) % 4
         o[0:n:4], o[1:n:4], o[2:n:4], o[3:n:4] = d[3:n:4], d[2:n:4], d[1:n:4], d[0:n:4]
     return bytes(o)
+
+
+def packed_pbp_system(path, name):
+    """PS1 when a .pbp in a zip holds a PlayStation game (its start is read, no more)."""
+    from . import disc_images as DI
+    try:
+        with zipfile.ZipFile(path) as z, z.open(name) as f:
+            DI.pbp_info(f)
+        return 'PS1'
+    except (DI.ImageError, OSError, KeyError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
+        return None
 
 
 class Sorter:
@@ -162,6 +176,9 @@ class Sorter:
             return 'DC', f'file type {ext}'
         if ext == '.cso':
             return 'PSP', 'file type .cso'
+        if ext == '.pbp':
+            from .acquired import is_ps1_pbp
+            return ('PS1', 'a PlayStation game in it') if is_ps1_pbp(path) else (None, 'a PSP program')
         if ext == '.iso' and C.iso_system(path):
             return C.iso_system(path), 'disc header'
         if ext == '.cue':
@@ -210,6 +227,8 @@ class Sorter:
                 s = 'DC'
             if not s and disc and ext == '.cso':
                 s = 'PSP'
+            if not s and ext == '.pbp' and path.lower().endswith('.zip'):
+                s = packed_pbp_system(path, name)
             if s:
                 found[s] = found.get(s, 0) + 1
             elif not disc:
@@ -295,7 +314,7 @@ class Sorter:
                 else:
                     self.unknown.append(f)
                 continue
-            if ext in ('.iso', '.chd', '.cso', '.cdi'):
+            if ext in ('.iso', '.chd', '.cso', '.cdi', '.pbp'):
                 s, how = self.disc_system(f, [])
                 if not s and ext == '.iso':
                     # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive

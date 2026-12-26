@@ -49,8 +49,8 @@ CUSTOM_PICTURE = C.user_file('custom-picture.png')   # the picture you picked fo
 PICTURE_MAX = (2000, 1200)   # a picked picture is stored no bigger than this
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
-               'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'GG': 'Game Gear',
-               'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
+               'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200', 'GG': 'Game Gear',
+               'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
                'C64': 'Commodore 64', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
@@ -687,11 +687,12 @@ class App:
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
         box.place(x=8, y=275, width=534, height=160)
         rows = -(-len(SYSTEM_LIST) // 4)   # four columns
+        step = min(19, 157 // rows)
         for i, (k, name) in enumerate(SYSTEM_LIST.items()):
             v = self.tk.BooleanVar(value=k in saved)
             self.tk.Checkbutton(box, text=SYSTEM_SHORT.get(k, name), variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
                                 activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
-                                highlightthickness=0).place(x=3 + 132 * (i // rows), y=1 + 19 * (i % rows), width=131, height=18)
+                                highlightthickness=0).place(x=3 + 132 * (i // rows), y=1 + step * (i % rows), width=131, height=step - 1)
             self.sys_vars[k] = v
         self.button(pg, 'All', 396, 254, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
         self.button(pg, 'None', 472, 254, 70, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])

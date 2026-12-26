@@ -69,7 +69,7 @@ one by one (a fifth). Now:
   needs room for its whole disc while it's made, so that's many Saturn or
   PlayStation games at once but only a few PlayStation 2 DVDs. Each zip is still made on its own, so the files are the
   same as one at a time. A disc's tracks are zipped straight from where they are (renamed inside the zip), so only
-  games unpacked from an archive, or converted from `.nrg`, `.mds` or `.ccd`, take temporary space. **Work on at once** on the window's Settings tab, or
+  games unpacked from an archive, or converted from `.nrg`, `.mds`, `.ccd` or `.pbp`, take temporary space. **Work on at once** on the window's Settings tab, or
   `--threads` with any command (`ROM_THREADS` in the environment), changes it:
   - **Automatic** (`auto`, the default): as above, never more than your
     processors minus one, so the computer stays usable.

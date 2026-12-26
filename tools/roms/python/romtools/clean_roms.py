@@ -72,6 +72,9 @@ SYSTEMS = [
     # (DropDemos: a file No-Intro doesn't know with "demo" in its title is a homebrew developer's demo, not a game)
     {'Name': 'A2600', 'Kind': 'plain', 'Ext': '.a26', 'Dats': ['Atari - Atari 2600 (Parent'], 'Folder': 'Atari 2600', 'Genres': ['Atari - 2600'],
      'Sources': [], 'DropDemos': True},
+    # Atari 5200: No-Intro's set (.a52)
+    {'Name': 'A5200', 'Kind': 'plain', 'Ext': '.a52', 'Dats': ['Atari - Atari 5200 (Parent'], 'Folder': 'Atari 5200',
+     'Genres': ['Atari - 5200'], 'Sources': []},
     # Game Gear: No-Intro's set (.gg); Master System games made for the Game Gear's SMS mode are in it too
     {'Name': 'GG', 'Kind': 'plain', 'Ext': '.gg', 'Dats': ['Sega - Game Gear (Parent'], 'Folder': 'Game Gear', 'Genres': ['Sega - Game Gear'],
      'Sources': _win(r'gg_20240312\GG.zip')},
@@ -91,6 +94,9 @@ SYSTEMS = [
     # Intellivision: No-Intro's set (.int, some .bin or .rom); files keep their extension
     {'Name': 'INTV', 'Kind': 'plain', 'Ext': '.int', 'Dats': ['Mattel - Intellivision (Parent'], 'Folder': 'Intellivision',
      'Genres': ['Mattel - Intellivision'], 'Sources': []},
+    # Vectrex: No-Intro's set (.vec)
+    {'Name': 'VECTREX', 'Kind': 'plain', 'Ext': '.vec', 'Dats': ['GCE - Vectrex (Parent'], 'Folder': 'Vectrex',
+     'Genres': ['GCE - Vectrex'], 'Sources': []},
     # Channel F: No-Intro's set (.bin)
     {'Name': 'CHANF', 'Kind': 'plain', 'Ext': '.bin', 'Dats': ['Fairchild - Channel F (Parent'], 'Folder': 'Channel F',
      'Genres': ['Fairchild - Channel F'], 'Sources': []},
@@ -109,7 +115,7 @@ SYSTEMS = [
      'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds'}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
