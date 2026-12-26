@@ -908,7 +908,8 @@ def games_card(device, dest, srv):
         inside = {'userdata/roms', 'share/roms'}
         bad = leaf((srv.path if srv else dest).rstrip('\\/')).lower() == 'roms' and (srv or not os.path.isdir(os.path.join(dest, 'roms')))
         # (its start-up partition, which Windows shows as a drive too)
-        bad = bad or not srv and any(os.path.exists(os.path.join(dest, n)) for n in ('knulli-boot.conf', 'batocera-boot.conf'))
+        if not srv and any(os.path.exists(os.path.join(dest, n)) for n in ('knulli-boot.conf', 'batocera-boot.conf')):
+            raise SystemExit(f"{dest} is Knulli's start-up drive, where games don't go. Pick the card's other drive, named SHARE (or the second card, if the handheld keeps its games there).")
     else:
         wrong = 'AmberELEC: give the folder that holds the system folders (nes, snes...) as the destination' + (': over Wi-Fi, /storage/roms.' if srv else ": the STORAGE drive itself.")
         inside = {'roms/bios', 'roms/gamedata', 'roms/nes'}

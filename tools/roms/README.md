@@ -569,7 +569,8 @@ so on. Start the handheld with the card once first, so AmberELEC has made its fo
 #### Knulli
 
 Pick the drive that holds `roms` and `bios`: the one named `SHARE` on a handheld with one card, or the
-second card if you told Knulli to keep its games there. Knulli reads only one of the two. Start the
+second card if you told Knulli to keep its games there. Knulli reads only one of the two. Windows also
+shows a small drive named `KNULLI`: that one only starts the handheld, and games don't go there. Start the
 handheld with the card once first, so Knulli has made its folders. Windows can read the card only when it
 is formatted as exFAT; with ext4, copy over Wi-Fi.
 

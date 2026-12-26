@@ -1081,7 +1081,9 @@ function Read-GamesCard {
         $inside = @('userdata/roms', 'share/roms')
         $bad = $(if ($Srv) { "$($Srv.Path)" -match '(^|/)roms/?$' } else { $Destination -match '[\\/]roms[\\/]?$' -and -not (Test-Path -LiteralPath (Join-Path $Destination 'roms')) })
         # (its start-up partition, which Windows shows as a drive too)
-        if (-not $Srv -and @('knulli-boot.conf', 'batocera-boot.conf' | Where-Object { Test-Path -LiteralPath (Join-Path $Destination $_) }).Count) { $bad = $true }
+        if (-not $Srv -and @('knulli-boot.conf', 'batocera-boot.conf' | Where-Object { Test-Path -LiteralPath (Join-Path $Destination $_) }).Count) {
+            throw "$Destination is Knulli's start-up drive, where games don't go. Pick the card's other drive, named SHARE (or the second card, if the handheld keeps its games there)."
+        }
     } else {
         $wrong = "AmberELEC: give the folder that holds the system folders (nes, snes...) as the destination: $(if ($Srv) { 'over Wi-Fi, /storage/roms.' } else { 'the STORAGE drive itself.' })"
         $inside = @('roms/bios', 'roms/gamedata', 'roms/nes')
