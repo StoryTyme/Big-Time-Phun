@@ -12,6 +12,7 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Export to MustardOS (muOS)**: a new kind of device on the Devices tab. Games go into the folders muOS knows, or the
   ones already on the card, with box art where muOS shows it. The export names missing BIOS files, and also works over
   Wi-Fi (see the README).
+- Fixed: on some Windows PCs, opening `romtools-gui.pyw` also opened a command prompt.
 - **Four more systems on the Analogue Pocket**: Nintendo 64, Nintendo DS, PlayStation and TurboGrafx-CD now export
   to it. Nintendo 64 games are converted to the byte order its core reads, and each disc gets a folder with its
   `.cue` and `.bin` files. The export names the BIOS files still missing from the card. PlayStation then needs its

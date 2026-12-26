@@ -1,5 +1,5 @@
-#!/usr/bin/env python3
 """Opens the window of Kid-Boffo's ROM Utilities. Double-click it (on Windows, without a console window)."""
+# No #! line here: Windows' launcher would follow it to a python3.exe, which opens a command prompt behind the window.
 import os
 import sys
 import traceback
