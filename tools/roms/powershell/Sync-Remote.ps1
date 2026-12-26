@@ -104,6 +104,10 @@
     Add: log in with this SSH private key file (recommended). SendKey: the key
     to send.
 
+.PARAMETER AllowPush
+    SendKey: let the key change files there too (default: pull only, it can
+    only read).
+
 .PARAMETER Agent
     Add: log in with the keys ssh-agent holds.
 
@@ -175,7 +179,7 @@ param(
     [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'Pair', 'MirrorPassword', 'Missing', 'Games', 'Pull', 'Connect', 'Message')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [string]$Nickname, [string]$HostName, [int]$Port = 0, [string]$User, [string]$Path,
-    [string]$Key, [switch]$Agent, [switch]$Password,
+    [string]$Key, [switch]$Agent, [switch]$Password, [switch]$AllowPush,
     [switch]$AutoPush, [switch]$NoAutoPush,
     [string[]]$Only = @(),
     [switch]$Mirror, [switch]$Trust, [switch]$Plan, [switch]$ToolsHost,
@@ -192,6 +196,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 . "$PSScriptRoot\RemoteTools.ps1"
 . "$PSScriptRoot\RemoteLogin.ps1"
+. "$PSScriptRoot\KeyNote.ps1"
 . "$PSScriptRoot\Steps.ps1"
 . "$PSScriptRoot\Received.ps1"
 . "$PSScriptRoot\Board.ps1"
@@ -288,13 +293,16 @@ An SSH key logs you in without typing a password, from anywhere.
 
 2. Add the public key (the .pub file, one line) to the server, for the user you log in as:
    - Easiest, for a remote you can log into with its password: "Send my key to a server..."
-     (Sync-Remote.ps1 SendKey NAME) adds it for you, then switches the remote to the key.
+     (Sync-Remote.ps1 SendKey NAME) adds it for you, limited to file transfer, then switches the remote
+     to the key. Advanced: read the safety notes first.
    - Linux, a NAS, macOS, or a handheld with SSH turned on (muOS, Knulli, ROCKNIX, Batocera...):
      from Windows (PowerShell):
        type "{key}.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
      from macOS or Linux:   ssh-copy-id -i ~/.ssh/romtools_ed25519.pub USER@SERVER
      or paste the line yourself at the end of ~/.ssh/authorized_keys on the server.
      A NAS may need its SSH service (and user home folders) turned on first, in its settings.
+     Advised: put this and a space in front of the key's line there, so the key can only transfer files:
+       restrict,command="internal-sftp"        (or, to only read:  restrict,command="internal-sftp -R")
    - A Windows PC running OpenSSH Server: paste the line into C:\Users\USER\.ssh\authorized_keys.
      If that user is an administrator, Windows reads C:\ProgramData\ssh\administrators_authorized_keys
      instead; after pasting it there, run (as administrator):
@@ -313,25 +321,56 @@ function New-SshKey {
     Write-Host "Made your key: $KeyFile"
 }
 
-# Adds your public key to the authorized_keys of a remote you log into with a password, then moves the remote to the
-# key and tests it. The server account is the one you already log into, so no other approval is needed.
-function Send-SshKey ($R, [string]$KeyPath) {
+# What a key sent by the tools may do on the server, as options in its authorized_keys: pull only, pull and push. "restrict" turns off
+# tunnels, terminals and forwarding (OpenSSH 7.2 and newer), and the command takes the place of whatever is asked for.
+$KeyLimits = @('restrict,command="internal-sftp -R"', 'restrict,command="internal-sftp"')
+
+# authorized_keys with this line in it. A line this key already has is replaced when it has no limits, or the tools' own; one with
+# other limits (yours) stays. Returns @{ Text; How = added, replaced, same or yours }.
+function Add-KeyLine ([string]$Old, [string]$Line, [string]$Blob, [string]$Limits) {
+    $out = New-Object Collections.Generic.List[string]; $done = ''
+    $lines = @($Old -split "`r?`n"); if ($lines.Count -and $lines[-1] -eq '') { $lines = @($lines | Select-Object -SkipLast 1) }
+    foreach ($l in $lines) {
+        $m = if ($l.TrimStart().StartsWith('#')) { $null } else { [regex]::Match($l, '(?:^|\s)\S+\s+' + [regex]::Escape($Blob) + '(?=\s|$)') }
+        if (-not $m -or -not $m.Success) { $out.Add($l); continue }
+        $has = $l.Substring(0, $m.Index).Trim()
+        if ($has -and $KeyLimits -cnotcontains $has) { return @{ Text = $Old; How = 'yours' } }
+        if (-not $done) {   # sshd goes by the first line that has the key; a second one is dropped
+            $done = if ($has -ceq $Limits) { 'same' } else { 'replaced' }
+            $out.Add($(if ($done -eq 'same') { $l } else { $Line }))
+        }
+    }
+    if (-not $done) { $out.Add($Line) }
+    if (($out -join "`n") -ceq ($lines -join "`n")) { return @{ Text = $Old; How = $done } }
+    @{ Text = ($out -join "`n") + "`n"; How = $(if ($done) { $done } else { 'added' }) }
+}
+
+# Adds your public key, limited to file transfer (and to reading, unless $MayPush), to the authorized_keys of a remote you log into with
+# a password, then moves the remote to the key and tests it. Sent again, it replaces the line. The server account is the one you already
+# log into, so no other approval is needed.
+function Send-SshKey ($R, [string]$KeyPath, [bool]$MayPush) {
     $rclone = Assert-Rclone
     if ($R.ToolsHost) { Write-Host "A ROM tools host lets keys in on its own side: pair with it instead (.\Sync-Remote.ps1 Pair $($R.Name))." -ForegroundColor Red; exit 1 }
     $key = if ($KeyPath) { [IO.Path]::GetFullPath($KeyPath) } else { $KeyFile }
     $pubText = if (Test-Path -LiteralPath "$key.pub") { ([IO.File]::ReadAllText("$key.pub")).Trim() } else { '' }
     $parts = @($pubText -split '\s+')
     if ($parts.Count -lt 2) { Write-Host "No public key at $key.pub: make one first (.\Sync-Remote.ps1 MakeKey)." -ForegroundColor Red; exit 1 }
-    if ($R.Key -or $R.Agent) { Write-Host "$($R.Name) logs in with $(Get-LoginKind $R) already; SendKey is for remotes that use a password." -ForegroundColor Red; exit 1 }
+    if ($R.Agent -or ($R.Key -and [IO.Path]::GetFullPath($R.Key) -ne $key)) { Write-Host "$($R.Name) logs in with $(Get-LoginKind $R) already; SendKey is for remotes that use a password." -ForegroundColor Red; exit 1 }
     $label = "romtools: $($R.Name) from $(if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { 'this computer' }), $((Get-Date).ToString('yyyy-MM-dd'))" -replace '[\r\n]', ' '
-    $line = "$($parts[0]) $($parts[1]) $label"
+    $limits = $KeyLimits[[int]$MayPush]
+    $line = "$limits $($parts[0]) $($parts[1]) $label"
+    Write-Host "$KeyNote`n"
     Write-Host "Sending your key to $(Get-RemoteText $R)"
     Write-Host "  Key: $key ($(Get-Fingerprint $parts[1]))"
+    Write-Host "  It may: $(if ($MayPush) { 'pull and push (read and change files)' } else { 'pull only (read files); for pushing too: -AllowPush' })"
     if (-not @(Get-KnownKeys $R).Count) { Write-Host "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." -ForegroundColor Red; exit 1 }
     if (-not (Confirm-ServerKey $R $false)) { return 1 }
+    # always with the password: a pull only key couldn't change its own line
+    $byPassword = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = ''; Agent = $false; Path = $R.Path; ToolsHost = $false; Nickname = $R.Nickname }
+    $ak = ':sftp:.ssh/authorized_keys'
     try {
-        Set-RcloneEnv $R $rclone
-        $res = Invoke-Capture $rclone @('cat', ':sftp:.ssh/authorized_keys', $NoConfig)
+        Set-RcloneEnv $byPassword $rclone
+        $res = Invoke-Capture $rclone @('cat', $ak, $NoConfig)
         $old = ''
         if ($res[0]) {
             $text = ($res[2] -join "`n").ToLower()
@@ -339,32 +378,45 @@ function Send-SshKey ($R, [string]$KeyPath) {
                 $hint = Get-Hint $text
                 Write-Warning "Could not read .ssh/authorized_keys there: $(Get-LastError $res[2])$(if ($hint) { ' ' + $hint })"; return 1
             }
-        } else { $old = ($res[1] -join "`n"); if ($old) { $old += "`n" } }
-        $present = $false
-        foreach ($l in ($old -split "`n")) { if (@($l.Trim() -split '\s+') -contains $parts[1]) { $present = $true } }
-        if ($present) { Write-Host '  Your key is already in .ssh/authorized_keys there.' }
+        } else { $old = ($res[1] -join "`n"); if ($old -and -not $old.EndsWith("`n")) { $old += "`n" } }
+        $new = Add-KeyLine $old $line $parts[1] $limits
+        $changed = $new.Text -cne $old
+        if ($new.How -eq 'yours') { Write-Host '  Your key is in .ssh/authorized_keys there with limits of your own; left as it is.' }
+        elseif (-not $changed) { Write-Host '  Your key is in .ssh/authorized_keys there already, with these limits.' }
         else {
             if ($old.Trim()) {
-                $w = Invoke-Capture $rclone @('rcat', ':sftp:.ssh/authorized_keys.romtools-bak', $NoConfig) $old
+                $w = Invoke-Capture $rclone @('rcat', "$ak.romtools-bak", $NoConfig) $old
                 if ($w[0]) { Write-Warning "Could not keep a copy of .ssh/authorized_keys there: $(Get-LastError $w[2])"; return 1 }
                 Write-Host '  Kept the old file as .ssh/authorized_keys.romtools-bak'
             } else { $null = Invoke-Capture $rclone @('mkdir', ':sftp:.ssh', $NoConfig) }
-            $w = Invoke-Capture $rclone @('rcat', ':sftp:.ssh/authorized_keys', $NoConfig) ($old + $line + "`n")
+            $w = Invoke-Capture $rclone @('rcat', $ak, $NoConfig) $new.Text
             if ($w[0]) { $hint = Get-Hint (($w[2] -join "`n").ToLower()); Write-Warning "Could not write .ssh/authorized_keys there: $(Get-LastError $w[2])$(if ($hint) { ' ' + $hint })"; return 1 }
-            Write-Host "  Added to .ssh/authorized_keys there: $label"
+            Write-Host "  $(if ($new.How -eq 'added') { 'Added to' } else { 'Replaced its line in' }) .ssh/authorized_keys there: $label"
         }
     } finally { Clear-RcloneEnv }
-    $keyed = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = $key; Agent = $false; Path = $R.Path; AutoPush = $R.AutoPush; Systems = @($R.Systems); Nickname = $R.Nickname }
+    $auto = [bool]$R.AutoPush -and ($MayPush -or $new.How -eq 'yours')
+    $keyed = [pscustomobject]@{ Name = $R.Name; Host = $R.Host; Port = $R.Port; User = $R.User; Key = $key; Agent = $false; Path = $R.Path; AutoPush = $auto; Systems = @($R.Systems); Nickname = $R.Nickname }
     Write-Host '  Logging in with the key...'
     try {
         Set-RcloneEnv $keyed $rclone
         $t = Invoke-Capture $rclone @('lsf', (Get-RemotePath $keyed), '--max-depth', '1', '--dirs-only', $NoConfig)
     } finally { Clear-RcloneEnv }
     if ($t[0] -and (($t[2] -join "`n").ToLower() -notmatch 'directory not found|file does not exist')) {
-        Write-Warning ("The key was added, but logging in with it failed ($(Get-LastError $t[2])), so $(Get-Title $R) stays on its password. " +
-            'The server may not read ~/.ssh/authorized_keys (a Windows administrator account uses C:\ProgramData\ssh\administrators_authorized_keys: see .\Sync-Remote.ps1 MakeKey), or it needs a moment to see the change.')
+        $why = "Logging in with the key failed ($(Get-LastError $t[2]))"
+        if ($changed) {   # never left there without use, and never without its limits
+            try {
+                Set-RcloneEnv $byPassword $rclone
+                $w = if ($old) { Invoke-Capture $rclone @('rcat', $ak, $NoConfig) $old } else { Invoke-Capture $rclone @('deletefile', $ak, $NoConfig) }
+            } finally { Clear-RcloneEnv }
+            $why += if ($w[0]) { ". Could not put .ssh/authorized_keys there back ($(Get-LastError $w[2])): take the line that ends with ""$label"" out of it yourself" }
+                    else { '; .ssh/authorized_keys there is as it was before' }
+        }
+        Write-Warning ("$why. $(Get-Title $R) still logs in with $(Get-LoginKind $R). " +
+            'The server may be too old for a key limited to file transfer (it needs OpenSSH 7.2 or newer; some handhelds use another program), or it may not read ' +
+            '~/.ssh/authorized_keys (a Windows administrator account uses C:\ProgramData\ssh\administrators_authorized_keys: see .\Sync-Remote.ps1 MakeKey).')
         return 1
     }
+    if ($R.AutoPush -and -not $auto) { Write-Host '  Its auto-push is off now: this key can only pull.' }
     Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $R.Name }) + @($keyed))
     Write-Host "  It works: $(Get-Title $R) now logs in with your key (no password needed any more)."
     0
@@ -879,7 +931,7 @@ if ($Action -in 'Games', 'Pull') {
     exit (Invoke-Pull $r $OnlyList ([bool]$Plan) $Pick @(Get-RuleSwitches $PSBoundParameters $RegionOrder))
 }
 if ($Action -eq 'Pair') { exit (Invoke-Pair $r $(if ($Trust) { $true } else { $null })) }
-if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key) }
+if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key ([bool]$AllowPush)) }
 if ($Action -eq 'Push') {
     exit (Invoke-Push $r $OnlyList ([bool]$Plan) ([bool]$Mirror))
 }

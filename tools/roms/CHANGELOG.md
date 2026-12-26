@@ -9,6 +9,10 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **Security: Send my key gives the key as little as possible** (both versions). It is limited to file transfer, with no command line,
+  programs or tunnels, and it can only read unless you choose **Pull and push**. If the server can't limit it, it is taken out again.
+  The first time, the window shows what sending a key means; **Safety notes...** opens that again. **If you sent a key with 1.22.0 or
+  older, send it again**: it has no limits, and this replaces it. For a computer that hosts with these tools, use **Pair...** instead.
 - **Fixed: the log stayed empty while a step ran** (Python window on Windows, since 1.15.0). A build, or **Add acquired games now**, showed
   only the headings, so a long run looked stuck; it did its work, and the saved log had every line. The lines show as they come again.
 - **Host my collection: no empty arrivals folder** (Python only). The folder next to your collection is made when a client sends a game,

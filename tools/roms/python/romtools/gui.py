@@ -1436,7 +1436,9 @@ class App:
         w.geometry(f'720x560+{parent.winfo_rootx() + 10}+{max(0, parent.winfo_rooty() - 60)}')
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=10, pady=8,
                       highlightthickness=1, highlightbackground=THEME['Border'])
-        txt.place(x=12, y=12, width=696, height=490)
+        txt.place(x=12, y=12, width=696, height=464)
+        tk.Label(w, text='Advanced: Send my key gives this computer a login on that server. Use it with care. For a ROM tools host, Pair... is safer.',
+                 font=self.font, fg=THEME['Gold'], bg=THEME['Surface'], anchor='w').place(x=12, y=484, width=696)
 
         def fill():
             key = RM.key_file()
@@ -1473,7 +1475,9 @@ class App:
             messagebox.showinfo('Copy public key', 'The public key is on the clipboard: paste it on the server (step 2).', parent=w)
 
         def send(btn):
-            rs = [r for r in RM.read_remotes() if not r.get('Key') and not r.get('Agent') and not r.get('ToolsHost')]
+            if not self.settings.get('KeyNoteRead') and not self.key_note(w, True):
+                return
+            rs = [r for r in RM.read_remotes() if not r.get('ToolsHost') and (RM.sent_key(r) or not r.get('Key') and not r.get('Agent'))]
             if not rs:
                 messagebox.showinfo('Send my key', 'None of your remotes logs in with a password. Add the remote first (with its password), '
                                     'press Test once, then send your key to it. (For a ROM tools host: press Pair... instead.)', parent=w)
@@ -1495,14 +1499,13 @@ class App:
             if not RM.known_keys(r):
                 messagebox.showinfo('Send my key', f"Test {RM.title(r)} first, to check the login and trust the server's key.", parent=w)
                 return
-            if not messagebox.askyesno('Send my key', f"Add your public key to {r['User']}@{r['Host']} ({RM.title(r)}), logging in with its password "
-                                       f"once more? It goes into ~/.ssh/authorized_keys there (the old file is kept), labelled with "
-                                       f"{r['Name']} and this computer's name; then {RM.title(r)} logs in with your key.", parent=w):
+            push = self.key_ask(w, r)
+            if push is None:
                 return
             if self.busy:
                 messagebox.showinfo('Send my key', 'Something is running; wait for it to finish.', parent=w)
                 return
-            env = self.remote_env([r])
+            env = self.remote_env([dict(r, Key='')])   # the password, also when it logs in with the key already: a pull only key can't change its line
             if env is None:
                 return
             top = w
@@ -1510,17 +1513,88 @@ class App:
                 nxt = top.master
                 top.destroy()
                 top = nxt
-            self.start(['remote', 'send-key', r['Name']], f"Send my key to {RM.title(r)}", env)
+            self.start(['remote', 'send-key', r['Name']] + (['--allow-push'] if push else []), f"Send my key to {RM.title(r)}", env)
 
         self.button(w, 'Make a key for me', 12, 516, 150, 30, 'primary', command=make)
         self.button(w, 'Copy public key', 170, 516, 130, 30, command=copy)
         sb = self.button(w, 'Send my key to a server...', 308, 516, 190, 30)
-        sb.configure(command=lambda: send(sb))
-        Tooltip(sb, 'For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,\n'
-                    'then switches the remote to the key (no password needed any more).')
+        sb.configure(command=lambda: send(sb), fg=THEME['Gold'], highlightbackground=THEME['Gold'])
+        Tooltip(sb, 'Advanced, use with care. For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,\n'
+                    'limited to file transfer, then switches the remote to the key. Send it again to change what it may do.')
+        Tooltip(self.button(w, 'Safety notes...', 506, 516, 104, 30, command=lambda: self.key_note(w)), 'What sending your key means, and how to do it safely.')
         self.button(w, 'Close', 618, 516, 90, 30, command=w.destroy)
         fill()
         return w
+
+    def key_note(self, parent, must=False):
+        """What sending your key means. must: the first time, it has to be read before the key can be sent. Returns whether to go on."""
+        from . import remote as RM
+        tk = self.tk
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title('Before you send your key' if must else 'Safety notes: sending your key')
+        winfit.soon(w)
+        w.transient(parent)
+        w.geometry(f'720x560+{parent.winfo_rootx() + 20}+{max(0, parent.winfo_rooty() - 40)}')
+        head, body = RM.KEY_NOTE.strip().split('\n\n', 1)
+        tk.Label(w, text=head, font=self.bold, fg=THEME['Gold'], bg=THEME['Surface'], anchor='w').place(x=12, y=10, width=696)
+        txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=10, pady=8,
+                      highlightthickness=1, highlightbackground=THEME['Border'])
+        txt.place(x=12, y=36, width=696, height=466)
+        txt.insert('1.0', re.sub(r'(?<!\n)\n(?![\n-])\s*', ' ', body))   # the window wraps the lines itself
+        txt.configure(state='disabled')
+        went = []
+
+        def go():
+            went.append(True)
+            self.settings['KeyNoteRead'] = True
+            self.save_settings()
+            w.destroy()
+        if must:
+            seen = self.check(w, 'I have read this', 12, 520, False, 300)
+            b = self.button(w, 'Continue', 508, 516, 100, 30, 'primary', command=go)
+            self.enable(b, False)
+            seen.trace_add('write', lambda *a: self.enable(b, seen.get()))
+        self.button(w, 'Cancel' if must else 'Close', 618, 516, 90, 30, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        parent.wait_window(w)
+        if parent.winfo_exists():
+            parent.grab_set()
+        return bool(went)
+
+    def key_ask(self, parent, r):
+        """Asks what the key may do on that server. True: pull and push; False: pull only; None: don't send it."""
+        from . import remote as RM
+        tk = self.tk
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title('Send my key')
+        winfit.soon(w)
+        w.transient(parent)
+        w.geometry(f'560x300+{parent.winfo_rootx() + 60}+{parent.winfo_rooty() + 60}')
+        tk.Label(w, text=f"{'Send your key again' if r.get('Key') else 'Add your key'} to {r['User']}@{r['Host']} ({RM.title(r)})?", font=self.bold, fg=THEME['Gold'],
+                 bg=THEME['Surface'], anchor='w').place(x=16, y=12, width=528)
+        tk.Label(w, text="It logs in with the password once more and puts the key's line in ~/.ssh/authorized_keys there, labelled with "
+                         f"{r['Name']} and this computer's name (the old file is kept). The key can only transfer files.",
+                 font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='nw', justify='left', wraplength=528).place(x=16, y=40, width=528, height=62)
+        may, out = tk.StringVar(value='pull'), []
+        for y, v, text, more in ((106, 'pull', 'Pull only (safest)', 'It can read files there, and change or delete nothing.'),
+                                 (160, 'push', 'Pull and push', 'It can also change and delete whatever that account can.')):
+            tk.Radiobutton(w, text=text, value=v, variable=may, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'], activebackground=THEME['Surface'],
+                           activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0).place(x=16, y=y, width=528, height=22)
+            tk.Label(w, text=more, font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], anchor='w').place(x=36, y=y + 22, width=508)
+
+        def go():
+            out.append(may.get() == 'push')
+            w.destroy()
+        self.button(w, 'Safety notes...', 16, 254, 110, 30, command=lambda: self.key_note(w))
+        self.button(w, 'Send my key', 340, 254, 110, 30, 'primary', command=go)
+        self.button(w, 'Cancel', 456, 254, 90, 30, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        parent.wait_window(w)
+        if parent.winfo_exists():
+            parent.grab_set()
+        return out[0] if out else None
 
     def remote_form(self, parent, r, done):
         """Add or change a remote."""
@@ -2933,7 +3007,7 @@ class App:
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(),
-             'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''),
+             'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_size.get(), 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),

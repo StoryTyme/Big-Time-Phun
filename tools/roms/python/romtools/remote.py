@@ -236,13 +236,16 @@ KEY_GUIDE = r"""An SSH key logs you in without typing a password, from anywhere.
 
 2. Add the public key (the .pub file, one line) to the server, for the user you log in as:
    - Easiest, for a remote you can log into with its password: "Send my key to a server..."
-     (romtools remote send-key NAME) adds it for you, then switches the remote to the key.
+     (romtools remote send-key NAME) adds it for you, limited to file transfer, then switches the remote
+     to the key. Advanced: read the safety notes first.
    - Linux, a NAS, macOS, or a handheld with SSH turned on (muOS, Knulli, ROCKNIX, Batocera...):
      from macOS or Linux:   ssh-copy-id -i {key}.pub USER@SERVER
      from Windows (PowerShell):
        type "{key}.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
      or paste the line yourself at the end of ~/.ssh/authorized_keys on the server.
      A NAS may need its SSH service (and user home folders) turned on first, in its settings.
+     Advised: put this and a space in front of the key's line there, so the key can only transfer files:
+       restrict,command="internal-sftp"        (or, to only read:  restrict,command="internal-sftp -R")
    - A Windows PC running OpenSSH Server: paste the line into C:\Users\USER\.ssh\authorized_keys.
      If that user is an administrator, Windows reads C:\ProgramData\ssh\administrators_authorized_keys
      instead; after pasting it there, run (as administrator):
@@ -295,8 +298,51 @@ def _last_error(text):
     return re.sub(r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d [A-Z]+ *: *', '', lines[-1]) if lines else 'no message'
 
 
-def _key_line(key, r):
-    """The public key, labelled for the server's authorized_keys: romtools: <remote name> from <this computer>, <date>."""
+# What a key sent by the tools may do on the server, as options in its authorized_keys: [pull only, pull and push]. "restrict" turns off
+# tunnels, terminals and forwarding (OpenSSH 7.2 and newer), and the command takes the place of whatever is asked for.
+KEY_LIMITS = ['restrict,command="internal-sftp -R"', 'restrict,command="internal-sftp"']
+
+KEY_NOTE = r"""Sending your key: advanced, use with care
+
+It adds this computer's key to the account you log into on a server, so no password is needed any more. It is meant for a NAS, a Linux
+server or a handheld. For a computer that hosts with these tools, use Pair instead: a paired client only ever reaches the games.
+
+Nobody is asked on the server: the account's password is the approval, and the key works right away. (With Pair, you approve or deny it
+on the host.)
+
+What the tools do for you:
+- The key is limited to file transfer: no command line, no programs, no tunnels to other computers.
+- It is pull only unless you choose otherwise: the server then refuses every change made with it.
+- If the server can't limit a key this way, the key is taken out again.
+
+What that can't do:
+- The key can read every file that account can read, not only your games.
+- With pull and push it can also change or delete those files, even the one that holds its limits. Somebody with a copy of the key
+  could lift them.
+- The key has no passphrase: whoever copies the file romtools_ed25519 from this computer can use it.
+
+To be safe:
+- Use an account on the server that is only for this and only reaches the games folder; never an administrator.
+- Choose pull only when you don't push to that server.
+- A server you can reach from the internet should turn down passwords and take only keys. Send my key can't get in there then: send it
+  from your home network if passwords still work there, or add the key by hand (Key help shows how).
+- Changing the account's password does not stop a key. After a leaked password, also delete the keys you don't know from
+  .ssh/authorized_keys there.
+- Lost or sold this computer? On the server, delete its line from .ssh/authorized_keys. It ends with "romtools:", the remote's name and
+  this computer's name.
+- A key sent with version 1.22.0 or older has no limits. Send it again to replace it with a limited one.
+"""
+
+
+def sent_key(r, key=None):
+    """Whether this remote logs in with the key the tools send (this one, or the one they made)."""
+    same = lambda p: os.path.normcase(os.path.abspath(os.path.expanduser(p)))
+    return bool(r.get('Key')) and not r.get('ToolsHost') and same(r['Key']) == same(key or key_file())
+
+
+def _key_line(key, r, push=False):
+    """The line for the server's authorized_keys, and the key in it: only file transfer (and only reading, unless push), labelled
+    romtools: <remote name> from <this computer>, <date>."""
     import datetime
     import platform as _pf
     parts = public_key(key).split()
@@ -304,26 +350,51 @@ def _key_line(key, r):
         raise SystemExit(f'No public key at {key}.pub: make one first (romtools remote make-key).')
     label = f"romtools: {r['Name']} from {_pf.node() or 'this computer'}, {datetime.date.today().isoformat()}"
     label = re.sub(r'[\r\n]', ' ', label)
-    return f'{parts[0]} {parts[1]} {label}', parts[1]
+    return f'{KEY_LIMITS[bool(push)]} {parts[0]} {parts[1]} {label}', parts[1]
 
 
-def send_key(r, key=None):
-    """Adds your public key to the authorized_keys of a remote you log into with a password, then moves the remote to
-    the key and tests it. The server account is the one you already log into, so no other approval is needed."""
+def _with_key(old, line, blob):
+    """authorized_keys with this line in it. A line this key already has is replaced when it has no limits, or the tools' own; one with
+    other limits (yours) stays. Returns (text, what happened: 'added', 'replaced', 'same' or 'yours')."""
+    out, done = [], ''
+    limits = line[:line.index(' ssh-') if ' ssh-' in line else line.index(blob)].strip()
+    for l in old.splitlines():
+        m = None if l.lstrip().startswith('#') else re.search(r'(?:^|\s)\S+\s+' + re.escape(blob) + r'(?=\s|$)', l)
+        if not m:
+            out.append(l)
+            continue
+        has = l[:m.start()].strip()
+        if has and has not in KEY_LIMITS:
+            return old, 'yours'
+        if not done:   # sshd goes by the first line that has the key; a second one is dropped
+            done = 'same' if has == limits else 'replaced'
+            out.append(l if done == 'same' else line)
+    if not done:
+        out.append(line)
+    text = '\n'.join(out) + '\n'
+    return (old, done) if text.splitlines() == old.splitlines() else (text, done or 'added')
+
+
+def send_key(r, key=None, push=False):
+    """Adds your public key, limited to file transfer (and to reading, unless push), to the authorized_keys of a remote you log into
+    with a password, then moves the remote to the key and tests it. Sent again, it replaces the line. The server account is the one
+    you already log into, so no other approval is needed."""
     if r.get('ToolsHost'):
         raise SystemExit(f"A ROM tools host lets keys in on its own side: pair with it instead (romtools remote pair {r['Name']}).")
     rclone = need_rclone()
     key = os.path.abspath(os.path.expanduser(key)) if key else key_file()
-    line, blob = _key_line(key, r)
-    if r.get('Key') or r.get('Agent'):
+    line, blob = _key_line(key, r, push)
+    if r.get('Agent') or r.get('Key') and not sent_key(r, key):
         raise SystemExit(f"{r['Name']} logs in with {login_kind(r)} already; send-key is for remotes that use a password.")
+    say(KEY_NOTE.strip() + '\n')
     say(f"Sending your key to {describe(r)}")
     say(f'  Key: {key} ({fingerprint(blob)})')
+    say('  It may: ' + ('pull and push (read and change files)' if push else 'pull only (read files); for pushing too: --allow-push'))
     if not known_keys(r):
         raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")
     if not trust(r, accept=False):
         return 1
-    env = rclone_env(r, rclone)
+    env = rclone_env(dict(r, Key='', Agent=False), rclone)   # always with the password: a pull only key couldn't change its own line
     ak = ':sftp:.ssh/authorized_keys'
     res = subprocess.run([rclone, 'cat', ak] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if res.returncode:
@@ -335,21 +406,26 @@ def send_key(r, key=None):
         old = ''
     else:
         old = res.stdout
-    if any(blob in l.split() for l in old.splitlines()):
-        say('  Your key is already in .ssh/authorized_keys there.')
+
+    def put(target, text):
+        p = subprocess.run([rclone, 'rcat', target] + NO_CONFIG, env=env, input=text, capture_output=True, text=True, encoding='utf-8', errors='replace')
+        if p.returncode:
+            hint = next((h for pat, h in HINTS if re.search(pat, (p.stderr or '').lower())), None)
+            raise SystemExit(f"Could not write {target.split(':', 2)[-1]} there: {_last_error(p.stderr)}" + (f' {hint}' if hint else ''))
+
+    new, how = _with_key(old, line, blob)
+    if how == 'yours':
+        say('  Your key is in .ssh/authorized_keys there with limits of your own; left as it is.')
+    elif new == old:
+        say('  Your key is in .ssh/authorized_keys there already, with these limits.')
     else:
-        def put(target, text):
-            p = subprocess.run([rclone, 'rcat', target] + NO_CONFIG, env=env, input=text, capture_output=True, text=True, encoding='utf-8', errors='replace')
-            if p.returncode:
-                hint = next((h for pat, h in HINTS if re.search(pat, (p.stderr or '').lower())), None)
-                raise SystemExit(f"Could not write {target.split(':', 2)[-1]} there: {_last_error(p.stderr)}" + (f' {hint}' if hint else ''))
         if old.strip():
-            put(':sftp:.ssh/authorized_keys.romtools-bak', old)
+            put(ak + '.romtools-bak', old)
             say('  Kept the old file as .ssh/authorized_keys.romtools-bak')
         else:
             subprocess.run([rclone, 'mkdir', ':sftp:.ssh'] + NO_CONFIG, env=env, capture_output=True)
-        put(ak, (old if not old or old.endswith('\n') else old + '\n') + line + '\n')
-        say(f'  Added to .ssh/authorized_keys there: {line.split(" ", 2)[2]}')
+        put(ak, new)
+        say(f"  {'Added to' if how == 'added' else 'Replaced its line in'} .ssh/authorized_keys there: {line.split(blob, 1)[1].strip()}")
     # now log in with the key
     keyed = dict(r, Key=key, Agent=False)
     say('  Logging in with the key...')
@@ -357,10 +433,23 @@ def send_key(r, key=None):
     t = subprocess.run([rclone, 'lsf', remote_path(keyed), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env2, capture_output=True, text=True, encoding='utf-8', errors='replace')
     text = (t.stderr or '').lower()
     if t.returncode and not ('directory not found' in text or 'file does not exist' in text):
-        warn(f"The key was added, but logging in with it failed ({_last_error(t.stderr)}), so {title(r)} stays on "
-             "its password. The server may not read ~/.ssh/authorized_keys (a Windows administrator account uses "
-             "C:\\ProgramData\\ssh\\administrators_authorized_keys: see romtools remote make-key), or it needs a moment to see the change.")
+        why = f"Logging in with the key failed ({_last_error(t.stderr)})"
+        if new != old:   # never left there without use, and never without its limits
+            try:
+                if old:
+                    put(ak, old)
+                elif subprocess.run([rclone, 'deletefile', ak] + NO_CONFIG, env=env, capture_output=True).returncode:
+                    raise SystemExit('Could not delete .ssh/authorized_keys there.')
+                why += '; .ssh/authorized_keys there is as it was before'
+            except SystemExit as e:
+                why += f'. {e} Take the line that ends with "{line.split(blob, 1)[1].strip()}" out of it yourself'
+        warn(f"{why}. {title(r)} still logs in with {login_kind(r)}. The server may be too old for a key limited to file transfer (it "
+             "needs OpenSSH 7.2 or newer; some handhelds use another program), or it may not read ~/.ssh/authorized_keys (a Windows "
+             "administrator account uses C:\\ProgramData\\ssh\\administrators_authorized_keys: see romtools remote make-key).")
         return 1
+    if not push and how != 'yours' and keyed.get('AutoPush'):
+        keyed['AutoPush'] = False
+        say('  Its auto-push is off now: this key can only pull.')
     save_remote(keyed)
     say(f"  It works: {title(r)} now logs in with your key (no password needed any more).")
     return 0
@@ -798,7 +887,7 @@ def remote_path(r, sub=''):
 HINTS = [(r'unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password.'),
          (r'knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run romtools remote test NAME."),
          (r'connection refused|actively refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
-         (r'permission denied', 'The server would not let this user write there: check the folder and its permissions.')]
+         (r'permission denied', 'The server would not let this user write there: check the folder and its permissions. (A key sent as pull only never can: send it again for pull and push.)')]
 
 
 NO_CONFIG = ['--config', '']   # in memory only: never the user's own rclone setup
@@ -1343,6 +1432,7 @@ def add_parser(sub):
     p.add_argument('--user', help='add: the user to log in as.')
     p.add_argument('--path', help='add: the folder there for the collection, e.g. /srv/roms or /mnt/SDCARD/Roms.')
     p.add_argument('--key', help='add: log in with this SSH private key file (recommended); send-key: the key to send.')
+    p.add_argument('--allow-push', action='store_true', help='send-key: let the key change files there too (default: pull only, it can only read).')
     p.add_argument('--agent', action='store_true', help='add: log in with the keys ssh-agent holds.')
     p.add_argument('--password', action='store_true', help='add: log in with a password (asked for each run, or ROM_SFTP_PASSWORD; never saved).')
     p.add_argument('--auto-push', action='store_true', help='add: offer to push to it at the end of every update run (it asks first).')
@@ -1426,7 +1516,7 @@ def run(a):
     if a.action == 'test':
         return test(r, True if a.trust else None)
     if a.action == 'send-key':
-        return send_key(r, a.key)
+        return send_key(r, a.key, a.allow_push)
     if a.action == 'pair':
         return pair(r, True if a.trust else None)
     if a.action in ('connect', 'message'):

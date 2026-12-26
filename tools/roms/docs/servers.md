@@ -64,16 +64,16 @@ private key: it stays on your computer. **Copy public key** puts the one line
 to add on the server on the clipboard. Then add it on the server, for the user
 you log in as:
 
-- **Easiest, for a remote you can log into with its password**: **Send my key
-  to a server...** (`remote send-key NAME` / `Sync-Remote.ps1 SendKey NAME`).
-  It logs in with the password once more and adds your key to
-  `~/.ssh/authorized_keys` there, unless it is already in it. The old file is
-  kept as `authorized_keys.romtools-bak`, and the new line is labelled
-  `romtools: <remote name> from <this computer>, <date>`, so you can see later
-  which device it is. Then it logs in with the key, and if that works, switches
-  the remote to it. If not, the remote keeps its password and you are told why.
-  No other approval is needed: you proved the account is yours with its
-  password.
+- **Send my key to a server...** (`remote send-key NAME` /
+  `Sync-Remote.ps1 SendKey NAME`), for a remote you log into with a password.
+  It is an advanced option: see
+  [Sending your key safely](#sending-your-key-safely) first. It logs in with
+  the password once more and puts your key's line in `~/.ssh/authorized_keys`
+  there. The old file is kept as `authorized_keys.romtools-bak`, and the line
+  is labelled `romtools: <remote name> from <this computer>, <date>`, so you
+  can see later which computer it is. Then it logs in with the key, and if that
+  works, switches the remote to it. If not, the file is put back as it was, the
+  remote keeps its password, and you are told why.
 - **Linux, a NAS, macOS, or a handheld with SSH turned on** (muOS, Knulli,
   ROCKNIX, Batocera...): from macOS or Linux,
   `ssh-copy-id -i ~/.ssh/romtools_ed25519.pub USER@SERVER`; from Windows
@@ -82,7 +82,10 @@ you log in as:
   type "$env:USERPROFILE\.ssh\romtools_ed25519.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
   ```
   Or paste the line at the end of `~/.ssh/authorized_keys` on the server. A NAS
-  may need its SSH service (and user home folders) turned on first.
+  may need its SSH service (and user home folders) turned on first. Advised:
+  put `restrict,command="internal-sftp"` and a space in front of that line, so
+  the key can only transfer files (`restrict,command="internal-sftp -R"` to
+  only read them).
 - **A Windows PC running OpenSSH Server**: paste the line into
   `C:\Users\USER\.ssh\authorized_keys`. For a user who is an administrator,
   Windows reads `C:\ProgramData\ssh\administrators_authorized_keys` instead;
@@ -92,6 +95,48 @@ you log in as:
 
 Then, in the remote, choose **SSH key file**, pick `romtools_ed25519` (the
 file without `.pub`), and press **Test**.
+
+### Sending your key safely
+
+**Send my key** gives this computer a login on the server. The first time you
+use it, the window shows these notes; **Safety notes...** opens them again.
+
+It is meant for a NAS, a Linux server or a handheld. For a computer that hosts
+with these tools, use **Pair...** instead: you approve each client on the host,
+and it only ever reaches the games. An ordinary server asks nobody: the
+account's password is the approval, and the key works right away.
+
+What the tools do for you:
+
+- The key is limited to file transfer: no command line, no programs, no tunnels
+  to other computers.
+- It is **pull only** unless you choose **Pull and push** (`--allow-push` /
+  `-AllowPush`): the server then refuses every change made with it. Send the
+  key again to change this. It always asks for the password.
+- If the server can't limit a key this way (it needs OpenSSH 7.2 or newer), the
+  key is taken out again.
+
+What that can't do:
+
+- The key can read every file that account can read, not only your games.
+- With pull and push it can also change or delete those files, even the one that
+  holds its limits. Somebody with a copy of the key could lift them.
+- The key has no passphrase: whoever copies the file from your computer can use
+  it.
+
+To be safe:
+
+- Use an account on the server that is only for this and only reaches the games
+  folder; never an administrator.
+- Choose pull only when you don't push to that server.
+- A server you can reach from the internet should turn down passwords and take
+  only keys. **Send my key** can't get in there then: send it from your home
+  network if passwords still work there, or add the key by hand, as above.
+- Changing the account's password does not stop a key. After a leaked password,
+  or when a computer is lost or sold, delete its line from
+  `.ssh/authorized_keys` on the server.
+- A key sent with version 1.22.0 or older has no limits. Send it again to
+  replace it with a limited one.
 
 **The server's key.** The first **Test** shows the server's key fingerprint.
 Compare it with the server's own (on the server:

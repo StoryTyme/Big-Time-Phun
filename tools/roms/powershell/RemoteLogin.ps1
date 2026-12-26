@@ -165,7 +165,7 @@ $Hints = @(
     @('unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password. (A ROM tools host outside your network may want its internet password, which only the Python version can give.)'),
     @('knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run .\Sync-Remote.ps1 Test NAME."),
     @('connection refused|actively refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
-    @('permission denied', 'The server would not let this user write there: check the folder and its permissions.'))
+    @('permission denied', 'The server would not let this user write there: check the folder and its permissions. (A key sent as pull only never can: send it again for pull and push.)'))
 function Get-Hint ([string]$Text) { foreach ($h in $Hints) { if ($Text -match $h[0]) { return $h[1] } }; $null }
 
 # Runs rclone, its messages shown as they come; returns @(exit code, a hint for a known failure)

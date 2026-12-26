@@ -68,6 +68,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 . "$PSScriptRoot\Received.ps1"
 . "$PSScriptRoot\Board.ps1"
+. "$PSScriptRoot\KeyNote.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 # Opened from the shortcut or Start-RomGui.cmd there is no console: show a problem in a box
@@ -2143,7 +2144,7 @@ function Save-Settings {
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = (Get-TopSize); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
-        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom }
+        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom; KeyNoteRead = [bool]$script:keyNoteRead }
     foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
@@ -2947,13 +2948,16 @@ An SSH key logs you in without typing a password, from anywhere.
 
 2. Add the public key (the .pub file, one line) to the server, for the user you log in as:
    - Easiest, for a remote you can log into with its password: "Send my key to a server..."
-     (Sync-Remote.ps1 SendKey NAME) adds it for you, then switches the remote to the key.
+     (Sync-Remote.ps1 SendKey NAME) adds it for you, limited to file transfer, then switches the remote
+     to the key. Advanced: read the safety notes first.
    - Linux, a NAS, macOS, or a handheld with SSH turned on (muOS, Knulli, ROCKNIX, Batocera...):
      from Windows (PowerShell):
        type "{key}.pub" | ssh USER@SERVER "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
      from macOS or Linux:   ssh-copy-id -i ~/.ssh/romtools_ed25519.pub USER@SERVER
      or paste the line yourself at the end of ~/.ssh/authorized_keys on the server.
      A NAS may need its SSH service (and user home folders) turned on first, in its settings.
+     Advised: put this and a space in front of the key's line there, so the key can only transfer files:
+       restrict,command="internal-sftp"        (or, to only read:  restrict,command="internal-sftp -R")
    - A Windows PC running OpenSSH Server: paste the line into C:\Users\USER\.ssh\authorized_keys.
      If that user is an administrator, Windows reads C:\ProgramData\ssh\administrators_authorized_keys
      instead; after pasting it there, run (as administrator):
@@ -2977,21 +2981,78 @@ function Send-KeyTo ([string]$Name) {
         if (-not (Test-Path -LiteralPath "$RomKeyFile.pub")) { [void][Windows.Forms.MessageBox]::Show('Could not make the key (is the OpenSSH Client installed?).', 'Make a key', 'OK', 'Error'); return }
     }
     if (-not (Test-RemoteKnown $r)) { [void][Windows.Forms.MessageBox]::Show("Test $(Get-RemoteTitle $r) first, to check the login and trust the server's key.", 'Send my key'); return }
-    $msg = "Add your public key to $($r.User)@$($r.Host) ($(Get-RemoteTitle $r)), logging in with its password once more? It goes into ~/.ssh/authorized_keys there (the old file is kept), labelled with $($r.Name) and this computer's name; then $(Get-RemoteTitle $r) logs in with your key."
-    if ([Windows.Forms.MessageBox]::Show($msg, 'Send my key', 'YesNo', 'Question') -ne 'Yes') { return }
+    $push = Show-KeyAsk $script:keyHelp.Form $r; if ($null -eq $push) { return }
     if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Send my key'); return }
-    $envs = Get-RemoteEnv @($r); if ($null -eq $envs) { return }
+    # the password, also when it logs in with the key already: a pull only key can't change its line
+    $envs = Get-RemoteEnv @([pscustomobject]@{ Name = $r.Name; Nickname = $r.Nickname; Host = $r.Host; User = $r.User; Key = ''; Agent = $false; ToolsHost = $false }); if ($null -eq $envs) { return }
     # close the key help and the dialogs under it: the log shows what happens
     if ($script:keyHelp -and $script:keyHelp.Form) { $script:keyHelp.Form.Close() }
     if ($script:rmForm -and $script:rmForm.Form -and -not $script:rmForm.Form.IsDisposed) { $script:rmForm.Form.Close() }
-    Start-ScriptWith 'Sync-Remote.ps1' @('SendKey', $r.Name) "Send my key to $(Get-RemoteTitle $r)" $envs
+    Start-ScriptWith 'Sync-Remote.ps1' @(@('SendKey', $r.Name) + @(if ($push) { '-AllowPush' })) "Send my key to $(Get-RemoteTitle $r)" $envs
+}
+# What sending your key means. -Must: the first time, it has to be read before the key can be sent. Returns whether to go on.
+$script:keyNoteRead = [bool](Get-Setting 'KeyNoteRead' $false)
+function Show-KeyNote ($Owner, [switch]$Must, [string]$Snapshot) {
+    $nf = New-Object Windows.Forms.Form; $nf.Text = $(if ($Must) { 'Before you send your key' } else { 'Safety notes: sending your key' }); $nf.Font = $font; $nf.Icon = $form.Icon
+    $nf.ShowInTaskbar = $false; $nf.MinimizeBox = $false; $nf.StartPosition = 'CenterParent'; $nf.Add_Load({ Enable-Resize $this })
+    $nf.ClientSize = New-Object Drawing.Size(720, 560); $nf.BackColor = $Theme.Surface
+    $head, $body = $KeyNote -replace "`r", '' -split "`n`n", 2
+    $l = New-Object Windows.Forms.Label; $l.Text = $head; $l.Font = New-Object Drawing.Font($font, [Drawing.FontStyle]::Bold); $l.Location = New-Object Drawing.Point(12, 10); $l.Size = New-Object Drawing.Size(696, 22); $nf.Controls.Add($l)
+    $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.WordWrap = $true
+    $t.Location = New-Object Drawing.Point(12, 36); $t.Size = New-Object Drawing.Size(696, 466); $nf.Controls.Add($t)
+    $t.Text = $body -replace "(?<!`n)`n(?![`n-])\s*", ' ' -replace "`n", "`r`n"   # the window wraps the lines itself
+    if ($Must) {
+        $script:keyNoteGo = Add-Button $nf 'Continue' 508 516 100 30; $script:keyNoteGo.Tag = 'primary'; $script:keyNoteGo.DialogResult = 'OK'; $script:keyNoteGo.Enabled = $false
+        $c = Add-Check $nf 'I have read this' 12 520 $false '' 300; $c.Add_CheckedChanged({ $script:keyNoteGo.Enabled = $this.Checked })
+    }
+    $bx = Add-Button $nf $(if ($Must) { 'Cancel' } else { 'Close' }) 618 516 90 30; $bx.DialogResult = 'Cancel'; $nf.CancelButton = $bx
+    Set-Dark $nf
+    $nf.ActiveControl = $bx
+    if ($Snapshot) {
+        $nf.Show(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($nf.Width, $nf.Height); $nf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $nf.Width, $nf.Height))); $bmp.Save($Snapshot)
+        $nf.Close(); $nf.Dispose(); return $false
+    }
+    $ok = $nf.ShowDialog($Owner) -eq 'OK'; $nf.Dispose()
+    if ($ok) { $script:keyNoteRead = $true; Save-Settings }
+    $ok
+}
+# Asks what the key may do on that server. $true: pull and push; $false: pull only; $null: don't send it.
+function Show-KeyAsk ($Owner, $R, [string]$Snapshot) {
+    $af = New-Object Windows.Forms.Form; $af.Text = 'Send my key'; $af.Font = $font; $af.Icon = $form.Icon; $af.ShowInTaskbar = $false; $af.MinimizeBox = $false; $af.StartPosition = 'CenterParent'
+    $af.Add_Load({ Enable-Resize $this }); $af.ClientSize = New-Object Drawing.Size(560, 300); $af.BackColor = $Theme.Surface
+    $texts = @(
+        @("$(if ($R.Key) { 'Send your key again' } else { 'Add your key' }) to $($R.User)@$($R.Host) ($(Get-RemoteTitle $R))?", 16, 12, 22),
+        @("It logs in with the password once more and puts the key's line in ~/.ssh/authorized_keys there, labelled with $($R.Name) and this computer's name (the old file is kept). The key can only transfer files.", 16, 40, 62),
+        @('It can read files there, and change or delete nothing.', 36, 128, 22), @('It can also change and delete whatever that account can.', 36, 182, 22))
+    foreach ($x in $texts) {
+        $l = New-Object Windows.Forms.Label; $l.Text = $x[0]; $l.UseMnemonic = $false; $l.Location = New-Object Drawing.Point($x[1], $x[2]); $l.Size = New-Object Drawing.Size((544 - $x[1]), $x[3])
+        if ($x[2] -eq 12) { $l.Font = New-Object Drawing.Font($font, [Drawing.FontStyle]::Bold) }
+        $af.Controls.Add($l)
+    }
+    $r1 = New-Object Windows.Forms.RadioButton; $r1.Text = 'Pull only (safest)'; $r1.Location = New-Object Drawing.Point(16, 106); $r1.Size = New-Object Drawing.Size(528, 22); $r1.Checked = $true; $af.Controls.Add($r1)
+    $r2 = New-Object Windows.Forms.RadioButton; $r2.Text = 'Pull and push'; $r2.Location = New-Object Drawing.Point(16, 160); $r2.Size = New-Object Drawing.Size(528, 22); $af.Controls.Add($r2)
+    $script:keyAsk = $af
+    $bn = Add-Button $af 'Safety notes...' 16 254 110 30; $bn.Add_Click({ $null = Show-KeyNote $script:keyAsk })
+    $bs = Add-Button $af 'Send my key' 340 254 110 30; $bs.Tag = 'primary'; $bs.DialogResult = 'OK'
+    $bx = Add-Button $af 'Cancel' 456 254 90 30; $bx.DialogResult = 'Cancel'; $af.CancelButton = $bx
+    Set-Dark $af
+    if ($Snapshot) {
+        $af.Show(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+        $bmp = New-Object Drawing.Bitmap($af.Width, $af.Height); $af.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $af.Width, $af.Height))); $bmp.Save($Snapshot)
+        $af.Close(); $af.Dispose(); return $null
+    }
+    $ok = $af.ShowDialog($Owner) -eq 'OK'; $push = $r2.Checked; $af.Dispose()
+    if ($ok) { $push } else { $null }
 }
 function Show-KeyHelp ($Owner, [string]$Snapshot) {
     $kf = New-Object Windows.Forms.Form; $kf.Text = 'SSH key help'; $kf.Font = $font; $kf.Icon = $form.Icon; $kf.ShowInTaskbar = $false
     $kf.Add_Load({ Enable-Resize $this }); $kf.MinimizeBox = $false; $kf.StartPosition = 'CenterParent'
     $kf.ClientSize = New-Object Drawing.Size(760, 560); $kf.BackColor = $Theme.Surface
     $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.WordWrap = $true
-    $t.Location = New-Object Drawing.Point(12, 12); $t.Size = New-Object Drawing.Size(736, 490); $kf.Controls.Add($t)
+    $t.Location = New-Object Drawing.Point(12, 12); $t.Size = New-Object Drawing.Size(736, 464); $kf.Controls.Add($t)
+    $la = New-Object Windows.Forms.Label; $la.Text = 'Advanced: Send my key gives this computer a login on that server. Use it with care. For a ROM tools host, Pair... is safer.'
+    $la.Location = New-Object Drawing.Point(12, 484); $la.Size = New-Object Drawing.Size(736, 22); $kf.Controls.Add($la)
     $script:keyHelp = @{ Text = $t; Form = $kf; Made = $false }
     $bm = Add-Button $kf 'Make a key for me' 12 516 150 30; $bm.Tag = 'primary'
     $bm.Add_Click({
@@ -3008,9 +3069,12 @@ function Show-KeyHelp ($Owner, [string]$Snapshot) {
         [void][Windows.Forms.MessageBox]::Show('The public key is on the clipboard: paste it on the server (step 2).', 'Copy public key')
     })
     $bs = Add-Button $kf 'Send my key to a server...' 308 516 190 30
-    $tips.SetToolTip($bs, "For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,`nthen switches the remote to the key (no password needed any more).")
+    $tips.SetToolTip($bs, "Advanced, use with care. For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,`nlimited to file transfer, then switches the remote to the key. Send it again to change what it may do.")
+    $bn = Add-Button $kf 'Safety notes...' 506 516 110 30; $bn.Add_Click({ $null = Show-KeyNote $script:keyHelp.Form })
+    $tips.SetToolTip($bn, 'What sending your key means, and how to do it safely.')
     $bs.Add_Click({
-        $rs = @(Read-RemoteList | Where-Object { -not $_.Key -and -not $_.Agent -and -not $_.ToolsHost })
+        if (-not $script:keyNoteRead -and -not (Show-KeyNote $script:keyHelp.Form -Must)) { return }
+        $rs = @(Read-RemoteList | Where-Object { -not $_.ToolsHost -and -not $_.Agent -and (-not $_.Key -or [IO.Path]::GetFullPath($_.Key) -eq $RomKeyFile) })
         if (-not $rs.Count) { [void][Windows.Forms.MessageBox]::Show('None of your remotes logs in with a password. Add the remote first (with its password), press Test once, then send your key to it. (For a ROM tools host: press Pair... instead.)', 'Send my key'); return }
         $menu = New-Object Windows.Forms.ContextMenuStrip
         foreach ($r in $rs) { $mi = $menu.Items.Add((Get-RemoteLine $r)); $mi.Tag = $r.Name; $mi.Add_Click({ Send-KeyTo $this.Tag }) }
@@ -3019,6 +3083,7 @@ function Show-KeyHelp ($Owner, [string]$Snapshot) {
     $bx = Add-Button $kf 'Close' 658 516 90 30; $bx.DialogResult = 'Cancel'; $kf.CancelButton = $bx
     Update-KeyHelpText
     Set-Dark $kf
+    $la.ForeColor = $Theme.Gold; $bs.ForeColor = $Theme.Gold; $bs.FlatAppearance.BorderColor = $Theme.Gold
     $kf.ActiveControl = $bx
     $kf.Add_Shown({ $script:keyHelp.Text.Select(0, 0) })
     if ($Snapshot) {
