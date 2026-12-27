@@ -215,9 +215,9 @@ def set_open_port(on):
     """Whether the host opens its port on the router while it runs."""
     s = read_settings()
     if on and L.local_only(s):
-        raise SystemExit('This host is for your own network only. First let devices in from the internet (Act Boffo, or romtools host internet --allow on).')
+        raise SystemExit('This host is for your own network only. First let devices in from the internet (How to act Boffo, or romtools host internet --allow on).')
     if on and not open_port_ok(s):
-        raise SystemExit('Set an internet password first (Act Boffo, or romtools host internet-password): without it nobody could get in anyway.')
+        raise SystemExit('Set an internet password first (How to act Boffo, or romtools host internet-password): without it nobody could get in anyway.')
     s['OpenPort'] = bool(on)
     _write(SETTINGS, s)
     if not on and not is_running() and N.read(HOST_DIR).get('Open'):   # left open by a run that was cut off
@@ -330,7 +330,7 @@ def is_running():
 def pair_open():
     """Starts pairing: returns the one-time code to type on the device. Only its salted hash is kept."""
     if not is_running():
-        raise SystemExit('Start hosting first: the new device has to reach this computer.')
+        raise SystemExit('Start hosting first (Act Boffo, or romtools host start): the new device has to reach this computer.')
     pair_close()
     import secrets
     code = ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(8))   # no 0/O or 1/I to mix up

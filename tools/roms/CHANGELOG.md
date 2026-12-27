@@ -6,6 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Act Boffo now is the button that starts hosting**, and the host's settings are under **How to act Boffo...**
+
 ## 2.9.0 (2026-12-27)
 
 - **The progress bar shows the whole run now**, with how much is done in percent, and it never goes back. The tools remember how long each step took,

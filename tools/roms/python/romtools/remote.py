@@ -899,7 +899,7 @@ def through_gate(r, rclone, env):
         if not q.get('Need'):
             return ''
         if not q.get('Salt'):
-            raise SystemExit(f'{title(r)} lets nobody in from outside its network yet: set an internet password there first (Act Boffo, or romtools host internet-password).')
+            raise SystemExit(f'{title(r)} lets nobody in from outside its network yet: set an internet password there first (How to act Boffo, or romtools host internet-password).')
         pw = pw or _internet_password(r)
         rid = os.urandom(16).hex()
         key = _derive(pw, base64.b64decode(q['Salt']), int(q['Iterations']))
@@ -932,8 +932,8 @@ def rclone_env(r, rclone, password=None, gate=True):
     """rclone's settings for this remote, as environment variables, so no password is on a command line or in a file. A ROM tools
     host outside your network is given its internet password first (gate)."""
     if r.get('User') != 'pair' and needs_pairing(r) and is_outside(r):
-        raise SystemExit(f"This computer is not paired with {title(r)} yet, and from outside its network a password alone doesn't get in. On the host: Start hosting, "
-                         f"Pair a device. Here: press Pair... and type the code it shows (or: romtools remote pair {r['Name']}).")
+        raise SystemExit(f"This computer is not paired with {title(r)} yet, and from outside its network a password alone doesn't get in. On the host: Act Boffo (start hosting), "
+                         f"then How to act Boffo, Pair a device. Here: press Pair... and type the code it shows (or: romtools remote pair {r['Name']}).")
     env = {k: v for k, v in os.environ.items() if not k.startswith('RCLONE_')}
     env.update({'RCLONE_SFTP_HOST': r['Host'], 'RCLONE_SFTP_USER': r['User'], 'RCLONE_SFTP_PORT': str(int(r.get('Port') or 22)),
                 'RCLONE_SFTP_KNOWN_HOSTS_FILE': KNOWN_HOSTS,
@@ -1205,7 +1205,7 @@ def delete_on_host(rclone, r, env, files):
     this computer can't delete anything there. True when they are gone."""
     note = host_note(rclone, r, env)
     if not note or not note.get('Delete') or not note.get('Nonce'):
-        warn('Nothing was deleted: ' + ('deletes are off on that host. To allow them, set a delete password there (Act Boffo, or romtools host delete-password).'
+        warn('Nothing was deleted: ' + ('deletes are off on that host. To allow them, set a delete password there (How to act Boffo, or romtools host delete-password).'
                                         if note else 'the host could not be asked.'))
         return False
     pw = os.environ.get('ROM_DELETE_PASSWORD')
@@ -1552,7 +1552,7 @@ def test(r, accept=None):
             hint = ('The host refused the login: check its home password, or pair with it (Pair...).' if needs_pairing(r) else
                     'The host refused the login: its window says why. If this computer was removed there, pair again (Pair...).')
             if is_outside(r):
-                hint += ' You are outside its network: it may be for its own network only (on the host: Act Boffo, Let devices in from the internet too).'
+                hint += ' You are outside its network: it may be for its own network only (on the host: How to act Boffo, Let devices in from the internet too).'
         warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
         return 1
     dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]

@@ -1324,7 +1324,7 @@ class App:
                     return None
                 fps = '\n'.join(f'{t}  {RM.fingerprint(b)}' for t, b in keys)
                 if not messagebox.askyesno('Trust this server?', f"{r['Host']} has not been seen before. Its key fingerprints:\n\n{fps}\n\n"
-                                           + ('Compare them with the one the host shows in its window (Act Boffo). ' if r.get('ToolsHost') else
+                                           + ('Compare them with the one the host shows in its window (How to act Boffo...). ' if r.get('ToolsHost') else
                                               'Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). ') +
                                            'Trust it? Later connections stop if its key ever changes.', parent=w):
                     return None
@@ -1334,8 +1334,8 @@ class App:
         def pair_first(r, what):
             """A ROM tools host this computer has no key for: offers to pair now."""
             home = '' if RM.is_outside(r) else '\n\n(On your own network its home password works too, if it has one: press No, then Test.)'
-            if messagebox.askyesno(what, f"This computer is not paired with {RM.title(r)} yet, so it can't log in there.\n\nOn that computer: Act Boffo, "
-                                   f"Start hosting, Pair a device... It shows a one-time code to type here.\n\nPair now?{home}", parent=w):
+            if messagebox.askyesno(what, f"This computer is not paired with {RM.title(r)} yet, so it can't log in there.\n\nOn that computer, press Act Boffo "
+                                   f"(start hosting), then How to act Boffo..., Pair a device... It shows a one-time code to type here.\n\nPair now?{home}", parent=w):
                 pair(r)
 
         def usable(r, what):
@@ -1359,11 +1359,11 @@ class App:
 
         def pair(r=None):
             from tkinter import simpledialog
-            r = r or picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Act Boffo, Start hosting, then Pair a device...')
+            r = r or picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Act Boffo (start hosting), then How to act Boffo..., Pair a device...')
             if not r or not need_rclone():
                 return
             if not r.get('ToolsHost'):
-                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.\n\nTo let a device in here, press Act Boffo, Start hosting, then Pair a device...', parent=w)
+                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.\n\nTo let a device in here, press Act Boffo (start hosting), then How to act Boffo..., Pair a device...', parent=w)
                 return
             if self.busy:
                 messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
@@ -1371,7 +1371,7 @@ class App:
             trusted = ask_trust(r, 'Pair')
             if not trusted:
                 return
-            code = simpledialog.askstring('Pair', f'On {RM.title(r)}: Act Boffo, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
+            code = simpledialog.askstring('Pair', f'On {RM.title(r)}: How to act Boffo..., Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
             if not (code or '').strip():
                 return
             self.start(['remote', 'pair', r['Name']] + (['--trust'] if trusted == '--trust' else []), f'Pair with {RM.title(r)}', {'ROM_NO_PROMPT': '1', 'ROM_PAIR_CODE': code.strip()})
@@ -1399,7 +1399,7 @@ class App:
             extra = {}
             if ans and r.get('ToolsHost'):   # the host checks it, and moves the games to its own trash
                 from tkinter import simpledialog
-                pw = simpledialog.askstring('Delete password of the host', f"Delete password of {RM.title(r)}. It is set on that computer (Act Boffo), "
+                pw = simpledialog.askstring('Delete password of the host', f"Delete password of {RM.title(r)}. It is set on that computer (How to act Boffo...), "
                                             'which checks it and moves the games to its trash folder:', show='\u2022', parent=w)
                 if not pw:
                     return
@@ -1468,7 +1468,7 @@ class App:
             sel, rs = lst.curselection(), RM.read_remotes()
             if sel and sel[0] < len(rs) and rs[sel[0]].get('ToolsHost'):   # (it has a password of its own)
                 messagebox.showinfo('Mirror password', f"{RM.title(rs[sel[0]])} is a ROM tools host: its delete password is set on that computer. There: "
-                                    'Act Boffo, then Set password... next to "Delete password".\n\nMirror asks you for that one. '
+                                    'How to act Boffo..., then Set password... next to "Delete password".\n\nMirror asks you for that one. '
                                     'The mirror password here is only for other servers (a NAS...).', parent=w)
                 return
             old = None
@@ -1594,10 +1594,11 @@ class App:
         self.host_browse = self.button(pg, 'Browse...', 366, 362, 84, command=lambda: self._browse(self.host_target, 'The collection to host'))
         self.host_clear = self.button(pg, 'Same', 456, 362, 86, command=lambda: self.host_target.set(''))
         Tooltip(self.host_clear, 'Back to the target folder of the Collection tab.')
-        self.btn_go = self.button(pg, 'Start hosting', 8, 396, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
-        self.btn_host = self.button(pg, 'Act Boffo (host collection)...', 142, 396, 214, 28, command=self.on_host)
-        Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
-        b = self.btn_board = self.button(pg, 'Message board...', 362, 396, 180, 28, command=self.host_board)
+        self.btn_go = self.button(pg, 'Act Boffo (start hosting)', 8, 396, 204, 28, 'primary', command=lambda: self.host_toggle(self.root))
+        Tooltip(self.btn_go, 'Makes this computer a host: your devices can pull games from the collection above and push new ones to it,\nuntil you press Stop hosting or close this program.')
+        self.btn_host = self.button(pg, 'How to act Boffo...', 218, 396, 158, 28, command=self.on_host)
+        Tooltip(self.btn_host, 'The settings of the host: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
+        b = self.btn_board = self.button(pg, 'Message board...', 382, 396, 160, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
         self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
@@ -1954,7 +1955,7 @@ class App:
         from tkinter import messagebox
         from . import host as H
         from . import remote as RM
-        title = 'Act Boffo (host collection)'
+        title = 'How to act Boffo'
         if self.host_on():
             self.host.end()
             self.host_tick()
@@ -1985,10 +1986,10 @@ class App:
         up = on and any(l.startswith('Hosting ') for l in self.host_log)
         at = next((l.strip()[9:] for l in self.host_log if l.startswith('  Address: ')), '') if on else ''
         self.host_state.configure(text=(f'Hosting is on: {at}' if at else 'Hosting is on') if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Good'] if up else THEME['Muted'])
-        self.btn_go.configure(text='Stop hosting' if on else 'Start hosting')
+        self.btn_go.configure(text='Stop hosting' if on else 'Act Boffo (start hosting)')
         self.host_spinner.show(on and not up)
         devices = self.host_devices() if up else []
-        self.host_gems.set(devices, 'No devices yet. Let one in with "Act Boffo", "Pair a device...".' if up else
+        self.host_gems.set(devices, 'No devices yet. Let one in with "How to act Boffo...", "Pair a device...".' if up else
                            'Clients can pull games from the collection and push new ones to it. Off until you start it; it stops when this program closes.')
         for b in (self.host_target_box, self.host_browse, self.host_clear):
             b.configure(state='disabled' if on else 'normal')
@@ -2117,7 +2118,7 @@ class App:
         from . import board as B
         from . import host as H
         from . import remote as RM
-        tk, title = self.tk, 'Act Boffo (host collection)'
+        tk, title = self.tk, 'How to act Boffo'
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title(title)
         winfit.soon(w)
@@ -2150,7 +2151,7 @@ class App:
         lab('Port:', 356, 66, 34)
         port = self.entry(w, str(H.read_settings()['Port']), 392, 64, 56)
         port_box = w.winfo_children()[-1]
-        go = self.button(w, 'Start hosting', 460, 62, 124, 28, 'primary')
+        go = self.button(w, 'Act Boffo', 460, 62, 124, 28, 'primary')
         info = self.text(w, 16, 96, 568, 40)
         pw_lbl = lab('', 16, 146, 330)
         del_lbl = lab('', 16, 176, 334)
@@ -2203,7 +2204,7 @@ class App:
             on = self.host_on()
             up = on and any(l.startswith('Hosting ') for l in self.host_log)
             state.configure(text=f'Hosting is on, version {__version__}' if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Gold'] if on else THEME['Muted'])
-            go.configure(text='Stop hosting' if on else 'Start hosting')
+            go.configure(text='Stop hosting' if on else 'Act Boffo')
             port_box.configure(state='disabled' if on else 'normal', disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
             top = [l.strip() for l in self.host_log if l.startswith(('  Address: ', '  Fingerprint: '))] if on else []
             rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
@@ -2288,7 +2289,7 @@ class App:
 
         def pair():
             if not self.host_on() or not H.is_running():
-                messagebox.showinfo(title, 'Start hosting first: the new device has to reach this computer.', parent=w)
+                messagebox.showinfo(title, 'Press Act Boffo first (it starts hosting): the new device has to reach this computer.', parent=w)
                 return
             self.host_pair_box(w, refresh_who)
 
@@ -2421,7 +2422,7 @@ class App:
             if not s['OpenPort']:
                 head, text, color = 'Not opened by itself', '', 'Muted'
             elif not H.open_port_ok(s):
-                head, text, color = 'Waiting for an internet password', 'Set one in Act Boffo; the port is opened then.', 'Danger'
+                head, text, color = 'Waiting for an internet password', 'Set one in How to act Boffo; the port is opened then.', 'Danger'
             elif not on:
                 head, text, color = 'Opens when you start hosting', '', 'Muted'
             elif not st:
