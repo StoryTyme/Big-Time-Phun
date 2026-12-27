@@ -58,9 +58,9 @@
     Systems to do, e.g. -Only N64,PCE. Default: all.
     Cartridges: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis and 32X), N64, PCE
     (TurboGrafx-16 / PC Engine and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS,
-    LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64 cartridges), VB (Virtual Boy), NGP (Neo Geo Pocket), ARCADE
+    LYNX (Atari Lynx), A2600 (Atari 2600), A5200 (Atari 5200), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), VECTREX (Vectrex), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64 cartridges), VB (Virtual Boy), NGP (Neo Geo Pocket), ARCADE
     (built by Clean-Arcade.ps1: FinalBurn Neo and MAME 2003-Plus).
-    Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD).
+    Discs: PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), SCD (Sega CD).
 
 .PARAMETER Plan
     Dry run: show and report what would happen, change nothing.

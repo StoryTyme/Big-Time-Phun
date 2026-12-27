@@ -19,7 +19,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD),
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), A5200 (Atari 5200), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), VECTREX (Vectrex), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD), SCD (Sega CD),
     FBNEO and MAME (the arcade's two emulator folders). Default: all. Systems not built yet are
     skipped with a note. Disc games get one picture per game, named after it
     without the disc number.
@@ -85,12 +85,14 @@ $Systems = @(
     @{ Name = '3DS'; Folder = (Join-Path $CuratedRoot 'Nintendo 3DS'); Repos = @('Nintendo_-_Nintendo_3DS'); Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent') }
     @{ Name = 'LYNX'; Folder = (Join-Path $CuratedRoot 'Atari Lynx'); Repos = @('Atari_-_Lynx'); Dats = @('Atari Lynx (LYX) (Parent', 'Atari Lynx (LNX) (Parent') }
     @{ Name = 'A2600'; Folder = (Join-Path $CuratedRoot 'Atari 2600'); Repos = @('Atari_-_2600'); Dats = @('Atari - Atari 2600 (Parent') }
+    @{ Name = 'A5200'; Folder = (Join-Path $CuratedRoot 'Atari 5200'); Repos = @('Atari_-_5200'); Dats = @('Atari - Atari 5200 (Parent') }
     @{ Name = 'GG'; Folder = (Join-Path $CuratedRoot 'Game Gear'); Repos = @('Sega_-_Game_Gear'); Dats = @('Sega - Game Gear (Parent') }
     @{ Name = 'SMS'; Folder = (Join-Path $CuratedRoot 'Master System'); Repos = @('Sega_-_Master_System_-_Mark_III'); Dats = @('Sega - Master System - Mark III (Parent') }
     @{ Name = 'SG1000'; Folder = (Join-Path $CuratedRoot 'SG-1000'); Repos = @('Sega_-_SG-1000'); Dats = @('Sega - SG-1000 - SC-3000 (Parent') }
     @{ Name = 'A7800'; Folder = (Join-Path $CuratedRoot 'Atari 7800'); Repos = @('Atari_-_7800'); Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent') }
     @{ Name = 'COLECO'; Folder = (Join-Path $CuratedRoot 'ColecoVision'); Repos = @('Coleco_-_ColecoVision'); Dats = @('Coleco - ColecoVision (Parent') }
     @{ Name = 'INTV'; Folder = (Join-Path $CuratedRoot 'Intellivision'); Repos = @('Mattel_-_Intellivision'); Dats = @('Mattel - Intellivision (Parent') }
+    @{ Name = 'VECTREX'; Folder = (Join-Path $CuratedRoot 'Vectrex'); Repos = @('GCE_-_Vectrex'); Dats = @('GCE - Vectrex (Parent') }
     @{ Name = 'CHANF'; Folder = (Join-Path $CuratedRoot 'Channel F'); Repos = @('Fairchild_-_Channel_F'); Dats = @('Fairchild - Channel F (Parent') }
     @{ Name = 'POKEMINI'; Folder = (Join-Path $CuratedRoot 'Pokemon Mini'); Repos = @('Nintendo_-_Pokemon_Mini'); Dats = @('Nintendo - Pokemon Mini (Parent') }
     @{ Name = 'VB'; Folder = (Join-Path $CuratedRoot 'Virtual Boy'); Repos = @('Nintendo_-_Virtual_Boy'); Dats = @('Nintendo - Virtual Boy (Parent') }
@@ -100,6 +102,7 @@ $Systems = @(
     @{ Name = 'PS2'; Folder = (Join-Path $CuratedRoot 'PlayStation 2'); Repos = @('Sony_-_PlayStation_2'); Dats = @('PlayStation 2 (Redump)'); Discs = $true }
     @{ Name = 'PSP'; Folder = (Join-Path $CuratedRoot 'PlayStation Portable'); Repos = @('Sony_-_PlayStation_Portable'); Dats = @('PlayStation Portable (Redump)'); Discs = $true }
     @{ Name = 'SAT'; Folder = (Join-Path $CuratedRoot 'Saturn'); Repos = @('Sega_-_Saturn'); Dats = @('Saturn (Redump)'); Discs = $true }
+    @{ Name = 'SCD'; Folder = (Join-Path $CuratedRoot 'Sega CD'); Repos = @('Sega_-_Mega-CD_-_Sega_CD'); Dats = @('Mega CD & Sega CD (Redump)'); Discs = $true }
     @{ Name = 'PCECD'; Folder = (Join-Path $CuratedRoot 'TurboGrafx-CD'); Repos = @('NEC_-_PC_Engine_CD_-_TurboGrafx-CD'); Dats = @('PC Engine CD & TurboGrafx CD (Redump)'); Discs = $true }
     @{ Name = 'DC'; Folder = (Join-Path $CuratedRoot 'Dreamcast'); Repos = @('Sega_-_Dreamcast'); Dats = @('Dreamcast (Redump)'); Discs = $true }
     # the arcade (Clean-Arcade.ps1): pictures named by each game's full title, in either emulator's collection

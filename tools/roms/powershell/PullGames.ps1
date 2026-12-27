@@ -41,7 +41,7 @@ function Get-Here ([string]$Sys) {
             try { foreach ($g in (Read-DatGames $d)) { $p = "$d|$($g.Parent)".ToLower(); $h.Parent[$g.Name] = $p; $k = ConvertTo-Key $g.Title; if (-not $h.ByKey.ContainsKey($k)) { $h.ByKey[$k] = $p } } }
             catch { Write-Warning $_.Exception.Message }
         }
-        if ($info.Genres.Count) { $h.Genres = Read-Genres $info.Genres }
+        if ($DiscPlatforms.ContainsKey($Sys)) { $h.Genres = Read-DiscGenres $Sys } elseif ($info.Genres.Count) { $h.Genres = Read-Genres $info.Genres }
     }
     if (Test-Path -LiteralPath $dir -PathType Container) { $h.Files = Get-LocalFiles $dir }
     $names = @{}; foreach ($f in $h.Files.Keys) { $names[(Get-Leaf $f)] = $true }   # (a game deleted by hand is still in the report)

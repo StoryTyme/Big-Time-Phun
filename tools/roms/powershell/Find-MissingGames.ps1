@@ -44,7 +44,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 and SuperGrafx), WSC (WonderSwan Color), NDS, 3DS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD). Default: all. Systems not built yet are
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), A5200 (Atari 5200), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), VECTREX (Vectrex), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PCECD (TurboGrafx-CD), SCD (Sega CD). Default: all. Systems not built yet are
     skipped with a note. Disc systems are compared with the Redump database
     (every version of a title counts as one game) and their marked games are
     added by Clean-Discs.ps1.
@@ -284,7 +284,7 @@ foreach ($sys in $Systems) {
         if ($byKey.ContainsKey($key)) { foreach ($id in $byKey[$key]) { [void]$have.Add($id) } }
     }
 
-    $genres = Read-Genres $sys.Genres
+    $genres = if ($DiscPlatforms.ContainsKey($sys.Name)) { Read-DiscGenres $sys.Name } else { Read-Genres $sys.Genres }
     $haveTitle = { param($t) $k = ConvertTo-Key $t; $byKey.ContainsKey($k) -and @($byKey[$k] | Where-Object { $have.Contains($_) }).Count -gt 0 }
 
     $missing = New-Object System.Collections.Generic.List[object]

@@ -174,12 +174,12 @@ function Get-DatArgs {
 # your own. Logiqx XML (.dat/.xml, or a .zip of them), used to identify and name
 # games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
-$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')
+$ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD')
 $SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
 $ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Get-UserFile 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\extra\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -284,6 +284,7 @@ $DatNames = @(
     'Atari - Atari Lynx (LYX) (Parent'
     'Atari - Atari Lynx (LNX) (Parent'
     'Atari - Atari 2600 (Parent'
+    'Atari - Atari 5200 (Parent'
     'Sega - Game Gear (Parent'
     'Sega - Master System - Mark III (Parent'
     'Sega - SG-1000 - SC-3000 (Parent'
@@ -291,6 +292,7 @@ $DatNames = @(
     'Atari - Atari 7800 (A78) (Parent'
     'Coleco - ColecoVision (Parent'
     'Mattel - Intellivision (Parent'
+    'GCE - Vectrex (Parent'
     'Fairchild - Channel F (Parent'
     'Nintendo - Pokemon Mini (Parent'
     'Commodore - Commodore 64 (Parent'
@@ -342,7 +344,8 @@ function Update-Dats {
 
 # A disc image's (or a disc track's) system from its header, when it says: 'PSP' for a PSP UMD image, 'SAT' for
 # a Saturn disc (SEGA SEGASATURN at the start, in a 2048- or 2352-byte sector), 'PCECD' for a TurboGrafx-CD /
-# PC Engine CD data track (PC Engine CD-ROM SYSTEM in its second sector), else $null
+# PC Engine CD data track (PC Engine CD-ROM SYSTEM in its second sector), 'SCD' for a Sega CD / Mega-CD disc (SEGADISCSYSTEM
+# at the start), else $null
 function Get-IsoSystem ([string]$Path) {
     try {
         $fs = [IO.File]::OpenRead($Path)
@@ -352,11 +355,14 @@ function Get-IsoSystem ([string]$Path) {
         } finally { $fs.Dispose() }
     } catch { return $null }
     if ($nf -ge 31 -and ([Text.Encoding]::ASCII.GetString($f, 0, 15) -eq 'SEGA SEGASATURN' -or [Text.Encoding]::ASCII.GetString($f, 16, 15) -eq 'SEGA SEGASATURN')) { return 'SAT' }
+    if ($nf -ge 32 -and [Text.Encoding]::ASCII.GetString($f, 0, 32) -cmatch '(?s)^(.{16})?SEGA(DISC|BOOTDISC|DATADISC)') { return 'SCD' }
     if ($nf -gt 0 -and [Text.Encoding]::ASCII.GetString($f, 0, $nf).Contains('PC Engine CD-ROM SYSTEM')) { return 'PCECD' }
     if ($n -ge 16 -and [Text.Encoding]::ASCII.GetString($b, 1, 5) -eq 'CD001' -and [Text.Encoding]::ASCII.GetString($b, 8, 8) -eq 'PSP GAME') { return 'PSP' }
     return $null
 }
 
+# A Sega CD game's version for the 32X (it needs both add-ons): a game of its own beside the plain one, as 32X cartridges are
+$Cd32X = '\((?:Sega|Mega)[- ]CD 32X\)'
 # Disc systems: Redump databases (no parent/clone links; versions are grouped by title)
 $RedumpDats = [ordered]@{
     'Sony - PlayStation'   = 'http://redump.org/datfile/psx/'
@@ -365,6 +371,7 @@ $RedumpDats = [ordered]@{
     'Sega - Saturn'        = 'http://redump.org/datfile/ss/'
     'NEC - PC Engine CD & TurboGrafx CD' = 'http://redump.org/datfile/pce/'
     'Sony - PlayStation Portable' = 'http://redump.org/datfile/psp/'
+    'Sega - Mega CD & Sega CD' = 'http://redump.org/datfile/mcd/'
 }
 
 # Downloads the Redump databases when missing or older than $MaxAgeDays, saved as
@@ -411,7 +418,7 @@ function Read-DatGames ([string]$NameStart) {
         [pscustomobject]@{
             Name = $name
             # without parent/clone links (Redump), every version of a title is one game
-            Parent = $(if ($g.GetAttribute('cloneof')) { $g.GetAttribute('cloneof') } elseif ($clones) { $name } else { $title })
+            Parent = $(if ($g.GetAttribute('cloneof')) { $g.GetAttribute('cloneof') } elseif ($clones) { $name } else { $title + $(if ($name -match $Cd32X) { ' (32X)' } else { '' }) })
             Title = $title
             Regions = $regions
             Roms = @($g.rom)
@@ -532,12 +539,14 @@ $TopSources = [ordered]@{
     '3DS' = @(@('Nintendo 3DS'), @(37), @('Nintendo 3DS'))
     LYNX = @(@('Atari Lynx'), @(61), @('Atari Lynx'))
     A2600 = @(@('Atari 2600'), @(59), @('Atari 2600'))
+    A5200 = @(@('Atari 5200'), @(66), @('Atari 5200'))
     GG = @(@('Sega Game Gear'), @(35), @('Game Gear'))
     SMS = @(@('Sega Master System'), @(64), @('SEGA Master System'))
     SG1000 = @(@('Sega SG-1000'), @(84), @())
     A7800 = @(@('Atari 7800'), @(60), @('Atari 7800'))
     COLECO = @(@('ColecoVision'), @(68), @())
     INTV = @(@('Mattel Intellivision'), @(67), @())
+    VECTREX = @(@('GCE Vectrex'), @(70), @())
     CHANF = @(@('Fairchild Channel F'), @(127), @())
     POKEMINI = @(@('Nintendo Pokemon Mini'), @(166), @())
     C64 = @(@('Commodore 64'), @(15), @())
@@ -549,6 +558,7 @@ $TopSources = [ordered]@{
     SAT = @(@('Sega Saturn'), @(32), @('SEGA Saturn'))
     DC = @(@('Sega Dreamcast'), @(23), @('Dreamcast'))
     PCECD = @(@('NEC TurboGrafx-CD'), @(150), @())
+    SCD = @(@('Sega CD', 'Sega CD 32X'), @(78, 482), @('SEGA CD'))
     ARCADE = @(@('Arcade'), @(52), @())
 }
 
@@ -708,6 +718,9 @@ $Categories = [ordered]@{
                          'Sanrio Cup', 'Heisei Inu Monogatari', 'Zany Golf', 'Itchy & Scratchy', "Kirby's Dream Course", 'Penguin',
                          'Shufflepuck', 'Elf Bowling', 'Caveman Games', 'Alien Olympics', 'Aquatic Games', 'Quidditch',
                          'American Gladiators', 'GUTS', 'SSX', "Skitchin'", 'Barbie',
+                         # disc games
+                         '(NBA|NFL|FIFA) Street', 'Blitz', 'Def Jam', 'Simpsons', 'Animaniacs', 'Slammin'' D-Ball', 'Klonoa', 'Hot Shots (Golf|Tennis)', 'Minna no (Golf|Tennis)',
+                         'Everybody''s (Golf|Tennis)', 'Sega Superstars', 'Outlaw (Golf|Tennis|Volleyball)', 'Rumble Roses', 'Cosmic Smash', 'Bouncers', 'Cyber ?Tiger', 'Pangya', 'Extreme Skate Adventure',
                          # filed under Sports, but not sports games
                          'Paperboy', "Toobin'", 'Pirates!', 'Jet Grind Radio', 'Over the Hedge', 'Metro-Cross', 'Rollergames'
                      ) -join '|') + ')' }
@@ -848,6 +861,11 @@ $NotBoardWords = '\b(' + (@(
     'Toy Story Racer', 'Nicktoons Racing', 'Looney Tunes Racing', 'Magical Racing Tour', 'Woody Woodpecker Racing',
     "Mickey's Speedway", "Mickey's Racing Adventure", 'LEGO Racers', 'Antz', 'Armada', 'Car Battler', 'Banjo-Pilot',
     'Cartoon Network Speedway', 'Digimon Racing', 'Gadget Racers', 'Demon Driver', 'Monster Jam', 'Starsky',
+    # disc games
+    'Crash Team Racing', 'Crash Tag Team', 'Wipe.?out', 'Destruction Derby', 'Demolition Racer', 'Jak X', 'Star Wars.*\bRacer', 'Micro Machines', 'Micro Maniacs',
+    'Rollcage', 'Rumble Racing', 'NASCAR Rumble', 'Sonic R(?:iders)?', 'Space Race', 'Motor Toon', 'Speed (Punks|Freaks)', 'Battle & Chase', 'RaceMania',
+    'Pac-Man World Rally', 'Smurf Racer', 'Pen Pen', 'Rayman Rush', 'Circuit Breakers', 'Crazy Taxi', 'Road Rage', 'Extreme-?G', 'XGIII',
+    'Arctic Thunder', 'Hydro Thunder', 'Cartoon Network Racing',
     'Racing Gears', 'Karnaaj', 'Velocity X', 'BC Racers', 'Metal Fangs', 'Bimini Run', 'Uchuu Race', 'Turbo Toons'
 ) -join '|') + ')\b'
 $GenreUrl = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/genre/'
@@ -880,6 +898,43 @@ function Read-Genres ([string[]]$Files) {
         }
     }
     return @{ ByName = $byName; ByKey = $byKey }
+}
+
+# Disc games: Redump has no genres, so they come from the LaunchBox ratings (Get-TopGames.ps1), also shipped with the tools
+$DiscPlatforms = @{ PS1 = @('Sony Playstation'); PS2 = @('Sony Playstation 2'); PSP = @('Sony PSP'); SAT = @('Sega Saturn'); DC = @('Sega Dreamcast'); PCECD = @('NEC TurboGrafx-CD'); SCD = @('Sega CD', 'Sega CD 32X') }
+$DiscGenres = @{ 'Board Game' = 'Board'; 'Casino' = 'Board'; 'Puzzle' = 'Puzzle'; 'Quiz' = 'Quiz'; 'Racing' = 'Racing'; 'Education' = 'Educational'; 'Sports' = 'Sports' }
+# LaunchBox gives a game several genres. It is of a kind when it has nothing else, or only these: Resident Evil (Action, Horror,
+# Puzzle) and Twisted Metal (Racing, Shooter) are neither puzzle nor racing games, but wrestling (Fighting, Sports) is a sport
+$GenresWith = @{ Sports = @('Fighting', 'Construction and Management Simulation', 'Strategy'); Racing = @('Vehicle Simulation'); Board = @('Strategy', 'Party'); Quiz = @('Party') }
+# The kinds ($Categories) a disc game with these LaunchBox genres is of; none when it is also something else
+function Get-DiscKinds ([string[]]$Genres) {
+    $rest = @($Genres | Where-Object { $_ -and $_ -ne 'Compilation' })
+    $kinds = @($rest | ForEach-Object { $DiscGenres[$_] } | Where-Object { $_ } | Select-Object -Unique)
+    $also = @($kinds | ForEach-Object { $GenresWith[$_] } | Where-Object { $_ })
+    if (@($rest | Where-Object { -not $DiscGenres.ContainsKey($_) -and $also -notcontains $_ }).Count) { return @() }
+    return $kinds
+}
+# Read-Genres for a disc system: Discs = title key -> its genres. Nothing is downloaded.
+function Read-DiscGenres ([string]$Sys) {
+    $out = @{ ByName = @{}; ByKey = @{}; Discs = @{} }
+    if (-not $DiscPlatforms.ContainsKey($Sys)) { return $out }
+    $path = @((Join-Path $script:DatDir 'ratings\launchbox-ratings-5.tsv'), (Join-Path $script:SeedDir 'ratings\launchbox-ratings-5.tsv') | Where-Object { Test-Path -LiteralPath $_ })[0]
+    if (-not $path) { return $out }
+    $sep = [string][char]0x1F; $rows = New-Object System.Collections.Generic.List[object]
+    foreach ($line in [IO.File]::ReadLines($path)) {
+        if (-not $line.StartsWith("G`t")) { continue }
+        $p = $line.Split("`t"); if ($p.Count -gt 7 -and $p[7] -and $DiscPlatforms[$Sys] -contains $p[1]) { $rows.Add($p) }
+    }
+    foreach ($own in $true, $false) {   # (its own name first: another game may have it as another name)
+        foreach ($plat in $DiscPlatforms[$Sys]) { foreach ($p in $rows) {
+            if ($p[1] -cne $plat) { continue }
+            foreach ($n in $(if ($own) { , $p[2] } else { $p[6].Split($sep) })) {
+                $k = ConvertTo-Key ($n -replace '\s*[\(\[].*$', '')
+                if ($k -and -not $out.Discs.ContainsKey($k)) { $out.Discs[$k] = $p[7].Split($sep); $out.ByKey[$k] = $out.Discs[$k] -join ', ' }
+            }
+        } }
+    }
+    return $out
 }
 
 # "2 Games in 1 - Sonic Advance + ChuChu Rocket!" -> the games in it; none if it doesn't say
@@ -921,10 +976,16 @@ function Get-BoardReason ($Genres, [string[]]$Names, [string]$Title) {
     if ($Title -match $NotBoardWords) { return $null }
     $genre = @($Names | Where-Object { $_ } | ForEach-Object { $Genres.ByName[$_] } | Where-Object { $_ })[0]
     if (-not $genre) { $genre = $Genres.ByKey[(ConvertTo-Key $Title)] }
+    $disc = $Genres.Discs -and $Genres.Discs.ContainsKey((ConvertTo-Key $Title)); $kinds = @()
+    if ($disc) {
+        $kinds = @(Get-DiscKinds $Genres.Discs[(ConvertTo-Key $Title)])
+        if (@($kinds | Where-Object { $DropCategories -notcontains $_ }).Count) { $kinds = @() }   # (a racing and sports game goes only when both kinds do)
+    }
     foreach ($cat in $DropCategories) {
         if ($Categories[$cat].Keep -and $Title -match $Categories[$cat].Keep) { continue }
         if ($Categories[$cat].Titles -and $Title -match $Categories[$cat].Titles) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
-        if ($genre) { if ($Categories[$cat].Genres -contains $genre) { return "$($cat.ToLower()) (genre: $genre)" } }
+        if ($disc) { if ($kinds -contains $cat) { return "$($cat.ToLower()) (genre: $genre)" } }
+        elseif ($genre) { if ($Categories[$cat].Genres -contains $genre) { return "$($cat.ToLower()) (genre: $genre)" } }
         elseif ($Categories[$cat].Words -and $Title -match ('\b(' + $Categories[$cat].Words + ')\b')) { return "$($cat.ToLower()) (title: $($Matches[0]))" }
     }
     return $null
@@ -1050,7 +1111,7 @@ function Get-SourceList {
 }
 function Set-SourceList ($Entries) {
     $lines = @('# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 GG SMS SG1000 A7800 COLECO INTV CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD. Sort-Sources.ps1 adds its workspaces here.') +
+               '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD. Sort-Sources.ps1 adds its workspaces here.') +
              @($Entries | ForEach-Object { "$($_.System) $($_.Where)" })
     [IO.File]::WriteAllLines($SourcesFile, [string[]]$lines)
 }
@@ -1115,12 +1176,14 @@ $AcquiredNames = @(   # system, its folder, and the other names its folder may h
     @('3DS', 'Nintendo 3DS', '3ds nintendo3ds new3ds newnintendo3ds'),
     @('LYNX', 'Atari Lynx', 'lynx atarilynx'),
     @('A2600', 'Atari 2600', 'a2600 atari2600 2600'),
+    @('A5200', 'Atari 5200', 'a5200 atari5200 5200 fiftytwohundred'),
     @('GG', 'Game Gear', 'gg gamegear'),
     @('SMS', 'Master System', 'sms mastersystem mastersystemmarkiii markiii'),
     @('SG1000', 'SG-1000', 'sg1000 sg1000sc3000'),
     @('A7800', 'Atari 7800', 'a7800 atari7800 7800'),
     @('COLECO', 'ColecoVision', 'coleco colecovision'),
     @('INTV', 'Intellivision', 'intv intellivision'),
+    @('VECTREX', 'Vectrex', 'vectrex gcevectrex'),
     @('CHANF', 'Channel F', 'chanf channelf'),
     @('POKEMINI', 'Pokemon Mini', 'pokemini pokemonmini pokmonmini'),
     @('C64', 'Commodore 64', 'c64 commodore64'),
@@ -1132,10 +1195,11 @@ $AcquiredNames = @(   # system, its folder, and the other names its folder may h
     @('SAT', 'Saturn', 'sat saturn segasaturn'),
     @('DC', 'Dreamcast', 'dc dreamcast'),
     @('PCECD', 'TurboGrafx-CD', 'pcecd tgcd tg16cd turbografxcd turbografx16cd pcenginecd pcenginecdturbografxcd pcenginecdandturbografxcd'),
+    @('SCD', 'Sega CD', 'scd segacd megacd mcd megacdsegacd megacdandsegacd segamegacd segacdmegacd'),
     @('ARCADE', 'Arcade', 'arcade')
 )
 $NotGameFiles = '^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$'
-$GameFiles = '^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$'
+$GameFiles = '^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|pbp|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$'
 # The system folder a folder's name stands for ('PSX', 'Sega - Mega Drive - Genesis (Parent-Clone)', 'SNES ROMs'), or ''
 function Get-AcquiredSystem ([string]$Name) {
     if (-not $script:acquiredByName) {
@@ -1283,7 +1347,7 @@ $HomebrewRoot = if ($SetsRoot) { [IO.Path]::Combine($SetsRoot, 'Homebrew Downloa
 # Reads a CSV that a spreadsheet may have re-saved with ; or tabs between fields.
 # Returns @{ Rows; Delimiter }.
 function Import-AnyCsv ([string]$Path) {
-    $first = [string](Get-Content -LiteralPath $Path -TotalCount 1 -Encoding UTF8)
+    $first = "$(Get-Content -LiteralPath $Path -TotalCount 1 -Encoding UTF8)"
     $delim = ','
     foreach ($d in @(';', "`t")) { if ($first.Split($d).Count -gt $first.Split($delim).Count) { $delim = $d } }
     return @{ Rows = @(Import-Csv -LiteralPath $Path -Delimiter $delim -Encoding UTF8); Delimiter = $delim }

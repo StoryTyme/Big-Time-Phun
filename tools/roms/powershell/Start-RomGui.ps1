@@ -278,11 +278,11 @@ $script:ToolsVer = Get-VersionFile
 $ReleasesUrl = 'https://github.com/StoryTyme/Big-Time-Phun/releases'
 $ReleasesApi = 'https://api.github.com/repos/StoryTyme/Big-Time-Phun/releases?per_page=30'
 $SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Genesis / Mega Drive / 32X'
-    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'
-    A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'
-    C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'
+    N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan (Color)'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; A5200 = 'Atari 5200'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'
+    A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; VECTREX = 'Vectrex'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'
+    C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; SCD = 'Sega CD / Mega-CD'
     ARCADE = 'Arcade (FBNeo / MAME)' }
-$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; ARCADE = 'Arcade' }
+$SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; A5200 = 'Atari 5200'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; VECTREX = 'Vectrex'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; SCD = 'Sega CD'; ARCADE = 'Arcade' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
     DropRacing = 'Racing games (kart and combat racers stay)'; DropEducational = 'Learning games'
@@ -2102,6 +2102,22 @@ function Start-HackScan ([bool]$Folder) {
 }
 
 # ------------------------------------------------------------------ behaviour
+# The systems a pull fetches: those ticked on the Collection tab (of them, the ones this server was saved for). None, and a
+# message, when there are none, or no region is ticked.
+function Get-PullSystems ($R) {
+    $ticked = @(Get-SelectedSystems); $own = @($R.Systems | Where-Object { $_ })
+    $some = @($ticked | Where-Object { -not $own.Count -or $own -contains $_ })
+    if ($some.Count -and @(Get-RegionOrder).Count) { return $some }
+    $say = if (-not $ticked.Count) { 'Tick at least one system first (Collection tab): a pull fetches games for those.' }
+           elseif (-not $some.Count) { "None of the systems ticked on the Collection tab are among this server's own ($($own -join ', ')). Tick one of those, or change the server's (Edit...)." }
+           else { 'Tick at least one region first (Regions tab).' }
+    [void][Windows.Forms.MessageBox]::Show($say, 'Pull')
+}
+# What a pull will and won't fetch, for its question
+function Get-PullRules ([string[]]$Some) {
+    $cats = @(@($catChecks.Keys | Where-Object { $catChecks[$_].Checked } | ForEach-Object { $catChecks[$_].Text }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked } | ForEach-Object { $otherChecks[$_].Text }) | ForEach-Object { $_ -replace ' \(.*|:.*', '' })
+    "Systems (Collection tab): $(if ($Some.Count -eq $SystemList.Count) { 'all' } else { $Some -join ', ' })`nRegions (Regions tab): $(@(Get-RegionOrder) -join ', ')`nLeft out (Rules tab): $(if ($cats.Count) { $cats -join ', ' } else { 'nothing' })"
+}
 function Get-SelectedSystems { $keys = @($SystemList.Keys); @(for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { if ($lstSys.GetItemChecked($i)) { $keys[$i] } }) }
 function Get-RegionOrder { @(for ($i = 0; $i -lt $lstReg.Items.Count; $i++) { if ($lstReg.GetItemChecked($i)) { $lstReg.Items[$i] } }) }
 
@@ -3314,13 +3330,13 @@ function Initialize-ServersTab ($pg) {
         $r
     }
     $script:rmUi.Ready = $ready
-    $tips.SetToolTip($b['Pull new games...'], 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.')
+    $tips.SetToolTip($b['Pull new games...'], "Fetch the games your collection is missing, for the systems ticked on the Collection tab,`nas your own rules and regions want them, and add them.")
     $b['Pull new games...'].Add_Click({
         $r = & $script:rmUi.Ready 'Pull new games'; if (-not $r) { return }
-        $sys = if (@($r.Systems | Where-Object { $_ }).Count) { @($r.Systems) -join ', ' } else { 'all systems' }
-        $ans = [Windows.Forms.MessageBox]::Show("Fetch from $(Get-RemoteTitle $r) the games your collection is missing and your rules and regions want ($sys), and add them?`n`nYes: fetch and add them now.`nNo: only list what would be fetched.`nCancel: nothing.", 'Pull new games', 'YesNoCancel', 'Question')
+        $some = @(Get-PullSystems $r); if (-not $some.Count) { return }
+        $ans = [Windows.Forms.MessageBox]::Show("Fetch from $(Get-RemoteTitle $r) the games your collection is missing, and add them?`n`n$(Get-PullRules $some)`n`nYes: fetch and add them now.`nNo: only list what would be fetched.`nCancel: nothing.", 'Pull new games', 'YesNoCancel', 'Question')
         if ($ans -eq 'Cancel') { return }
-        Start-RemoteAction $r (@('Pull', $r.Name) + @(Get-TargetArg) + @(Get-RuleArgs) + @(if ($ans -eq 'No') { '-Plan' })) "$(if ($ans -eq 'No') { 'Plan pull' } else { 'Pull' }) from $(Get-RemoteTitle $r)" $null
+        Start-RemoteAction $r (@('Pull', $r.Name, '-Only', ($some -join ',')) + @(Get-TargetArg) + @(Get-RuleArgs) + @(if ($ans -eq 'No') { '-Plan' })) "$(if ($ans -eq 'No') { 'Plan pull' } else { 'Pull' }) from $(Get-RemoteTitle $r)" $null
     })
     $tips.SetToolTip($b['Choose games...'], "See every game on that server and tick the ones you want. Those are fetched whatever your rules say,`nand go on your exceptions, so they stay from then on.")
     $b['Choose games...'].Add_Click({ $r = & $script:rmUi.Ready 'Choose games'; if ($r) { Show-ServerGames $r $script:rmUi.Form } })

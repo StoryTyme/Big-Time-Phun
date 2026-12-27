@@ -43,7 +43,7 @@
 .PARAMETER Only
     Put everything from these links in this one system instead of working it
     out: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE, WSC, NDS, 3DS, PS1, PS2,
-    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color) or PCECD (TurboGrafx-CD).
+    PSP, SAT (Saturn), DC, LYNX (Atari Lynx), A2600 (Atari 2600), A5200 (Atari 5200), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), VECTREX (Vectrex), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color) PCECD (TurboGrafx-CD) or SCD (Sega CD).
 
 .PARAMETER Plan
     Download and identify, and show where each game would go, but move and add
@@ -153,7 +153,7 @@
 #>
 param(
     [string[]]$Url = @(), [string]$UrlFile,
-    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD')][string]$Only = '',
+    [ValidateSet('', 'NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD')][string]$Only = '',
     [switch]$Plan, [switch]$Force,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
@@ -200,6 +200,8 @@ $Systems = [ordered]@{
     SG1000 = @{ Folder = 'SG-1000';        Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Ext = '^\.(sg|sc)$' }
     A7800 = @{ Folder = 'Atari 7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Ext = '^\.a78$' }
     COLECO = @{ Folder = 'ColecoVision'; Dats = @('Coleco - ColecoVision (Parent'); Ext = '^\.col$' }
+    VECTREX = @{ Folder = 'Vectrex'; Dats = @('GCE - Vectrex (Parent'); Ext = '^\.(vec|gam)$' }
+    A5200 = @{ Folder = 'Atari 5200'; Dats = @('Atari - Atari 5200 (Parent'); Ext = '^\.a52$' }
     INTV = @{ Folder = 'Intellivision'; Dats = @('Mattel - Intellivision (Parent'); Ext = '^\.(int|itv)$' }
     CHANF = @{ Folder = 'Channel F'; Dats = @('Fairchild - Channel F (Parent'); Ext = '^\.chf$' }
     POKEMINI = @{ Folder = 'Pokemon Mini'; Dats = @('Nintendo - Pokemon Mini (Parent'); Ext = '^\.min$' }
@@ -213,10 +215,11 @@ $DiscSystems = [ordered]@{
     PS2 = @{ Folder = 'PlayStation 2'; Dat = 'Sony - PlayStation 2 (Redump)' }
     PSP = @{ Folder = 'PlayStation Portable'; Dat = 'Sony - PlayStation Portable (Redump)' }
     SAT = @{ Folder = 'Saturn';        Dat = 'Sega - Saturn (Redump)' }
+    SCD = @{ Folder = 'Sega CD'; Dat = 'Sega - Mega CD & Sega CD (Redump)' }
     PCECD = @{ Folder = 'TurboGrafx-CD'; Dat = 'NEC - PC Engine CD & TurboGrafx CD (Redump)' }
     DC  = @{ Folder = 'Dreamcast';     Dat = 'Sega - Dreamcast (Redump)' }
 }
-$DiscExt = '^\.(cue|gdi|iso|chd|cso|cdi)$'
+$DiscExt = '^\.(cue|gdi|iso|chd|cso|cdi|pbp)$'
 $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$'
 
 if (-not ('LinkCrc' -as [type])) {
@@ -320,8 +323,12 @@ function Get-DiscSystem ([string]$Path) {
     foreach ($c in $sums) { if ($idx.ContainsKey($c)) { return @($idx[$c], 'checksum') } }
     foreach ($x in '.gdi', '.cdi') { if ($exts -contains $x) { return @('DC', "extension $x") } }
     if ($exts -contains '.cso') { return @('PSP', 'extension .cso') }
+    if ($ext -eq '.pbp') {
+        . (Join-Path $PSScriptRoot 'DiscImages.ps1')
+        return $(if (Test-Ps1Pbp $Path) { @('PS1', 'a PlayStation game in it') } else { @($null, 'a PSP program, not a game this tool sorts') })
+    }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $Path; if ($iso) { return @($iso, 'disc header') } }
-    return @($null, 'disc image of unknown system (use -Only PS2, -Only PSP, -Only SAT, -Only DC or -Only PCECD)')
+    return @($null, 'disc image of unknown system (use -Only PS2, -Only PSP, -Only SAT, -Only DC, -Only PCECD or -Only SCD)')
 }
 
 # The system a ROM file belongs to, and how that was decided

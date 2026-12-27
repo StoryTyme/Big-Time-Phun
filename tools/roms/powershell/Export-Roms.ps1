@@ -8,7 +8,7 @@
 .DESCRIPTION
     Reads a collection made by these tools (one folder per system:
     NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Mega Drive (Genesis),
-    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Game Gear,
+    Nintendo 64, TurboGrafx-16, WonderSwan Color, Nintendo DS, Atari Lynx, Atari 2600, Atari 5200, Game Gear,
     Commodore 64, Virtual Boy, Neo Geo Pocket, PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Arcade) and writes it to
     -Destination in the layout of -Device. Systems not built yet are skipped.
 
@@ -23,9 +23,9 @@
             Roms\THIRTYTWOX (32X games, split out of the Mega Drive folder),
             Roms\PCE, Roms\SGFX (SuperGrafx games, split out of TurboGrafx-16),
             Roms\WS (WonderSwan and Color), Roms\NDS (Nintendo DS, DraStic) (Nintendo 3DS: only RetroArch and front ends),
-            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\GG (Game Gear), Roms\MS
+            Roms\LYNX (Atari Lynx), Roms\ATARI (Atari 2600), Roms\FIFTYTWOHUNDRED (Atari 5200), Roms\GG (Game Gear), Roms\MS
             (Master System), Roms\SEGASGONE (SG-1000), Roms\SEVENTYEIGHTHUNDRED
-            (Atari 7800), Roms\COLECO, Roms\INTELLIVISION, Roms\FAIRCHILD (Channel F),
+            (Atari 7800), Roms\COLECO, Roms\INTELLIVISION, Roms\VECTREX, Roms\FAIRCHILD (Channel F),
             Roms\POKE (Pokemon Mini), Roms\COMMODORE
             (Commodore 64), Roms\VB (Virtual Boy), Roms\NGP (Neo Geo Pocket),
             Roms\FBNEO and Roms\ARCADE (arcade), Roms\PS and Roms\PCECD (TurboGrafx-CD; put
@@ -40,7 +40,7 @@
             Assets\gbc\common, Assets\gba\common, Assets\genesis\common,
             Assets\pce\common (agg23's PC Engine core), Assets\wonderswan\common
             (agg23's WonderSwan core), and the community cores' folders:
-            Assets\gg, sms, sg1000, 32x, lynx, 2600, 7800, coleco, intv,
+            Assets\gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex,
             channel_f, poke_mini, c64 (cartridges), virtualboy, ngpc, n64, nds,
             pcecd (TurboGrafx-CD) and playstation, each \common.
             ROMs are unzipped, because the cores load plain ROM files.
@@ -188,9 +188,9 @@
     or ROM_TARGET).
 
 .PARAMETER Only
-    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600),
-    GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision),
-    CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD),
+    Systems to copy: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), A5200 (Atari 5200),
+    GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), VECTREX (Vectrex),
+    CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), PSP, N64, PCE, SGX (SuperGrafx), PS1, PS2, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD),
     FBNEO and MAME (the arcade's two emulators). Default: all. (Onion and the Pocket run no
     PS2, PSP, Saturn or Dreamcast games; they are skipped there.)
     Example: -Only GBA,SNES
@@ -352,6 +352,8 @@ $Layout = @(
        Playlist = 'Atari - Lynx'; RetroPie = 'atarilynx'; Batocera = 'lynx' }
     @{ Name = 'A2600'; Source = 'Atari 2600';     Onion = 'Roms\ATARI';      Pocket = 'Assets\2600\common'
        Playlist = 'Atari - 2600'; RetroPie = 'atari2600'; Batocera = 'atari2600' }
+    @{ Name = 'A5200'; Source = 'Atari 5200';     Onion = 'Roms\FIFTYTWOHUNDRED'; Pocket = 'Assets\5200\common'
+       Playlist = 'Atari - 5200'; RetroPie = 'atari5200'; Batocera = 'atari5200' }
     @{ Name = 'GG';   Source = 'Game Gear';        Onion = 'Roms\GG';         Pocket = 'Assets\gg\common'
        Playlist = 'Sega - Game Gear'; RetroPie = 'gamegear'; Batocera = 'gamegear' }
     @{ Name = 'SMS';  Source = 'Master System';    Onion = 'Roms\MS';         Pocket = 'Assets\sms\common'
@@ -369,6 +371,8 @@ $Layout = @(
        Playlist = 'Coleco - ColecoVision'; RetroPie = 'coleco'; Batocera = 'colecovision' }
     @{ Name = 'INTV'; Source = 'Intellivision'; Onion = 'Roms\INTELLIVISION'; Pocket = 'Assets\intv\common'
        Playlist = 'Mattel - Intellivision'; RetroPie = 'intellivision'; Batocera = 'intellivision' }
+    @{ Name = 'VECTREX'; Source = 'Vectrex'; Onion = 'Roms\VECTREX'; Pocket = 'Assets\vectrex\common'
+       Playlist = 'GCE - Vectrex'; RetroPie = 'vectrex'; Batocera = 'vectrex' }
     @{ Name = 'CHANF'; Source = 'Channel F'; Onion = 'Roms\FAIRCHILD'; Pocket = 'Assets\channel_f\common'
        Playlist = 'Fairchild - Channel F'; RetroPie = 'channelf'; Batocera = 'channelf' }
     @{ Name = 'POKEMINI'; Source = 'Pokemon Mini'; Onion = 'Roms\POKE'; Pocket = 'Assets\poke_mini\common'
@@ -391,6 +395,8 @@ $Layout = @(
        Playlist = 'Sega - Dreamcast'; RetroPie = 'dreamcast'; Batocera = 'dreamcast' }
     @{ Name = 'PCECD'; Source = 'TurboGrafx-CD';   Onion = 'Roms\PCECD';      Pocket = 'Assets\pcecd\common'; Disc = $true
        Playlist = 'NEC - PC Engine CD - TurboGrafx-CD'; RetroPie = 'pcengine'; Batocera = 'pcenginecd' }
+    @{ Name = 'SCD'; Source = 'Sega CD';           Onion = 'Roms\SEGACD';     Pocket = 'Assets\megacd\common'; Disc = $true
+       Playlist = 'Sega - Mega-CD - Sega CD'; RetroPie = 'segacd'; Batocera = 'segacd' }
     # arcade (built by Clean-Arcade.ps1): one folder per emulator. Zips keep MAME's short names; never unzipped.
     @{ Name = 'FBNEO'; Source = 'Arcade\FBNeo';   Onion = 'Roms\FBNEO';      Pocket = $null; Arcade = $true
        Playlist = 'FBNeo - Arcade Games'; RetroPie = 'fba'; Batocera = 'fbneo' }
@@ -415,12 +421,14 @@ $MuosSystems = @{
     '3DS' = @('3DS', 'Nintendo 3DS', 'n3ds nintendo3ds')
     LYNX = @('LYNX', 'Atari Lynx', 'atarilynx')
     A2600 = @('ATARI2600', 'Atari 2600', 'a2600 2600 atari twentysixhundred')
+    A5200 = @('ATARI5200', 'Atari 5200', 'a5200 5200 fiftytwohundred')
     GG = @('GG', 'Sega Game Gear', 'gamegear segagamegear segagg')
     SMS = @('MS', 'Sega Master System', 'sms mastersystem segamastersystem segasms segams')
     SG1000 = @('SG1000', 'Sega SG-1000', 'segasg1000 segasgone')
     A7800 = @('ATARI7800', 'Atari 7800', 'a7800 7800 seventyeighthundred')
     COLECO = @('COLECO', 'ColecoVision', 'colecovision')
     INTV = @('INTELLIVISION', 'Mattel Intellivision', 'intv mattelintellivision')
+    VECTREX = @('VECTREX', 'GCE Vectrex', 'gcevectrex gce')
     CHANF = @('CHANNELF', 'Fairchild Channel F', 'fairchild fairchildchannelf')
     POKEMINI = @('POKEMINI', 'Nintendo Pokemon Mini', 'pokemonmini poke nintendopokemonmini nintendopokemini')
     C64 = @('C64', 'Commodore C64', 'commodore64 commodore commodorec64')
@@ -431,6 +439,7 @@ $MuosSystems = @{
     SAT = @('SATURN', 'Sega Saturn', 'segasaturn sat ss')
     DC = @('DC', 'Sega Dreamcast', 'dreamcast segadreamcast segadc')
     PCECD = @('PCECD', 'NEC PC Engine CD', 'pcenginecd turbografxcd tgcd necpcenginecd necturbografxcd')
+    SCD = @('SEGACD', 'Sega Mega CD - Sega CD', 'megacd segamegacd segasegacd segamcd segascd scd megadrivecd mdsegacd mdcd genesiscd gencd')
     FBNEO = @('FBNEO', 'Arcade', 'fba')
     MAME = @('MAME', 'Arcade', '')
 }
@@ -438,17 +447,18 @@ foreach ($s in $Layout) { $s.MustardOS = $(if ($MuosSystems.ContainsKey($s.Name)
 # BIOS files its default emulators can't do without (in MUOS\bios): name to show, pattern
 $MuosBiosNeed = @{
     COLECO = @(, @('colecovision.rom', 'colecovision\.rom')); INTV = @(@('exec.bin', 'exec\.bin'), @('grom.bin', 'grom\.bin'))
+    SCD = @(, @('bios_CD_U.bin (for European and Japanese games bios_CD_E.bin and bios_CD_J.bin)', 'bios_CD_[UEJ]\.bin'))
     PCECD = @(, @('syscard3.pce', 'syscard3\.pce')); CHANF = @(@('sl31253.bin (or sl90025.bin)', 'sl(31253|90025)\.bin'), @('sl31254.bin', 'sl31254\.bin'))
 }
 # BananaOS and AmberELEC, from their own system lists (systems.conf, es_systems.cfg): the folder of each system they run
 $BananaSystems = @{
     NES = 'nes'; SNES = 'snes'; GB = 'gb'; GBC = 'gbc'; GBA = 'gba'; MD = 'megadrive'; '32X' = 'sega32x'; N64 = 'n64'; PCE = 'pcengine'
-    WSC = 'wonderswancolor'; NDS = 'nds'; LYNX = 'atarilynx'; A2600 = 'atari2600'; GG = 'gamegear'; SMS = 'mastersystem'; SG1000 = 'sg-1000'
-    A7800 = 'atari7800'; COLECO = 'coleco'; INTV = 'intellivision'; POKEMINI = 'pokemini'; C64 = 'c64'; VB = 'virtualboy'; NGP = 'ngpc'
-    PS1 = 'psx'; PSP = 'psp'; DC = 'dreamcast'; PCECD = 'pcenginecd'; FBNEO = 'arcade'
+    WSC = 'wonderswancolor'; NDS = 'nds'; LYNX = 'atarilynx'; A2600 = 'atari2600'; A5200 = 'atari5200'; GG = 'gamegear'; SMS = 'mastersystem'; SG1000 = 'sg-1000'
+    A7800 = 'atari7800'; COLECO = 'coleco'; INTV = 'intellivision'; VECTREX = 'vectrex'; POKEMINI = 'pokemini'; C64 = 'c64'; VB = 'virtualboy'; NGP = 'ngpc'
+    PS1 = 'psx'; PSP = 'psp'; DC = 'dreamcast'; PCECD = 'pcenginecd'; SCD = 'megacd'; FBNEO = 'arcade'
 }
 $AmberSystems = $BananaSystems.Clone()
-$AmberSystems.SGX = 'sgfx'; $AmberSystems.CHANF = 'channelf'; $AmberSystems.SAT = 'saturn'; $AmberSystems.FBNEO = 'fbneo'; $AmberSystems.MAME = 'mame'
+$AmberSystems.SCD = 'segacd'; $AmberSystems.SGX = 'sgfx'; $AmberSystems.CHANF = 'channelf'; $AmberSystems.SAT = 'saturn'; $AmberSystems.FBNEO = 'fbneo'; $AmberSystems.MAME = 'mame'
 foreach ($s in $Layout) {
     $s.BananaOS = $(if ($BananaSystems.ContainsKey($s.Name)) { 'roms\' + $BananaSystems[$s.Name] } else { $null })
     $s.AmberELEC = $AmberSystems[$s.Name]
@@ -465,11 +475,11 @@ $SplitNames = @{ '.fds' = 'Famicom Disk System'; '.ws' = 'WonderSwan'; '.ngp' = 
 $FdsBios = @(, @('disksys.rom', 'disksys\.rom'))
 $LynxBios = @(, @('lynxboot.img', 'lynxboot\.img'))
 $CardBiosNeed = @{
-    BananaOS = @{ FDS = $FdsBios; COLECO = $MuosBiosNeed.COLECO; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; LYNX = $LynxBios }
-    AmberELEC = @{ FDS = $FdsBios; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; CHANF = $MuosBiosNeed.CHANF; LYNX = $LynxBios
+    BananaOS = @{ FDS = $FdsBios; COLECO = $MuosBiosNeed.COLECO; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; SCD = $MuosBiosNeed.SCD; LYNX = $LynxBios }
+    AmberELEC = @{ FDS = $FdsBios; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; SCD = $MuosBiosNeed.SCD; CHANF = $MuosBiosNeed.CHANF; LYNX = $LynxBios
                    COLECO = @(, @('Machines and Databases (the folders of blueMSX)', 'machines')) }
     # (Knulli brings blueMSX's folders itself)
-    Knulli = @{ FDS = $FdsBios; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; CHANF = $MuosBiosNeed.CHANF; LYNX = $LynxBios }
+    Knulli = @{ FDS = $FdsBios; INTV = $MuosBiosNeed.INTV; PCECD = $MuosBiosNeed.PCECD; SCD = $MuosBiosNeed.SCD; CHANF = $MuosBiosNeed.CHANF; LYNX = $LynxBios }
 }
 # Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
 $SamplesDir = @{ Onion = 'BIOS'; MustardOS = 'MUOS\bios'; AmberELEC = 'bios'; Knulli = 'bios'; RetroArch = 'system'; RetroPie = 'BIOS'; Batocera = 'bios' }
@@ -480,6 +490,9 @@ $PocketConverts = @('MD', 'N64', 'PCE', 'SGX')
 # BIOS files the Pocket's cores need, by the system's folder: the folders they may be in, and what (name to show, pattern), all needed
 $PocketBios = @{
     'Assets\nds\common' = @{ In = @('Assets\nds\common'); Need = @(@('bios9.bin', 'bios9\.bin'), @('bios7.bin', 'bios7\.bin'), @('firmware.bin', 'firmware\.bin')) }
+    'Assets\5200\common' = @{ In = @('Assets\5200\common'); Need = @(, @('5200.rom', '5200\.rom')) }
+    'Assets\vectrex\common' = @{ In = @('Assets\vectrex\common'); Need = @(, @('vectrex.bin', 'vectrex\.bin')) }
+    'Assets\megacd\common' = @{ In = @('Assets\megacd\common'); Need = @(, @('a Sega CD BIOS (any name, .bin)', '.+\.bin')) }
     'Assets\pcecd\common' = @{ In = @('Assets\pcecd\common', 'Assets\pcecd\frazilpop.PCEngineCD')
                                Need = @(, @("bios_3_0_usa.pce (Mazamars312's core) or bios_3_0_jap.pce (Frazilpop's)", 'bios_\d_\d_(usa|jap)\.pce')) }
     'Assets\playstation\common' = @{ In = @('Assets\playstation\common'); Need = @(, @('scph5501.bin (or another PlayStation BIOS, named like that)', 'scph\d+\.bin')) }
@@ -499,7 +512,7 @@ function Get-Target ($Sys) {
         default { return $Sys[$Device] }
     }
 }
-$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc)$'
+$RomExt = '\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc)$'
 $AllLayout = $Layout   # every system (Generic names folders for all of them)
 
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -550,13 +563,14 @@ $Aliases = @{
     MD = @('genesis', 'sega genesis', 'mega drive', 'sega mega drive', 'megadrive', 'md'); '32X' = @('32x', 'sega 32x', 'thirtytwox')
     N64 = @('n64', 'nintendo 64'); PCE = @('tg16', 'turbografx 16', 'turbografx', 'pc engine', 'pce'); SGX = @('sgx', 'sgfx', 'supergrafx')
     WSC = @('ws', 'wsc', 'wonderswan', 'wonderswan color', 'wswan'); NDS = @('ds', 'nds', 'nintendo ds'); '3DS' = @('3ds', 'n3ds', 'nintendo 3ds', 'citra', 'azahar'); LYNX = @('lynx', 'atari lynx')
-    A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); GG = @('gg', 'gamegear', 'game gear', 'sega game gear')
+    A2600 = @('2600', 'a2600', 'atari 2600', 'atari', 'vcs'); A5200 = @('5200', 'a5200', 'atari 5200'); VECTREX = @('vectrex', 'gce vectrex')
+    GG = @('gg', 'gamegear', 'game gear', 'sega game gear')
     SMS = @('sms', 'ms', 'mastersystem', 'master system', 'sega master system', 'mark iii', 'sega mark iii'); SG1000 = @('sg1000', 'sg 1000', 'sega sg 1000', 'segasgone', 'sc3000', 'sg')
     A7800 = @('7800', 'a7800', 'atari 7800', 'atari7800', 'prosystem', 'seventyeighthundred'); COLECO = @('coleco', 'colecovision', 'cv'); INTV = @('intv', 'intellivision', 'mattel intellivision'); CHANF = @('channelf', 'channel f', 'fairchild', 'fairchild channel f', 'chanf'); POKEMINI = @('pokemini', 'pokemon mini', 'poke', 'pm')
     C64 = @('c64', 'commodore', 'commodore 64', 'commodore64', 'vice'); VB = @('vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy')
     NGP = @('ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'); PS1 = @('ps1', 'ps', 'psx', 'playstation'); PS2 = @('ps2', 'playstation 2')
     PSP = @('psp', 'playstation portable'); SAT = @('saturn', 'sega saturn', 'ss'); DC = @('dc', 'dreamcast', 'sega dreamcast')
-    PCECD = @('pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd')
+    PCECD = @('pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'); SCD = @('segacd', 'sega cd', 'megacd', 'mega cd', 'sega mega cd', 'scd', 'mcd')
     FBNEO = @('fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo')
     MAME = @('mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro')
 }

@@ -98,7 +98,7 @@ $HacksFile = '_hacks.csv'
 $HackColumns = @('File', 'Title', 'Version', 'Base', 'BaseCrc', 'Patch', 'Format', 'PatchCrc', 'Crc', 'Added')
 $PlanColumns = @('Id', 'Use', 'Title', 'Version', 'System', 'Base', 'BaseName', 'Form', 'Format', 'Status', 'Output', 'Patch', 'PatchFile', 'Readme')
 $MaxPatch = 128MB
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc)$'
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; a7800 = ''; plain = '' }
 $IC = [Text.RegularExpressions.RegexOptions]::IgnoreCase
@@ -123,6 +123,8 @@ $HackSystems = @(
     @{ Name = 'SG1000'; Kind = 'plain'; Ext = '.sg'; Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Folder = 'SG-1000'; Sources = @() }
     @{ Name = 'A7800'; Kind = 'a7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Folder = 'Atari 7800'; Sources = @() }
     @{ Name = 'COLECO'; Kind = 'plain'; Ext = '.col'; Dats = @('Coleco - ColecoVision (Parent'); Folder = 'ColecoVision'; Sources = @() }
+    @{ Name = 'A5200'; Kind = 'plain'; Ext = '.a52'; Dats = @('Atari - Atari 5200 (Parent'); Folder = 'Atari 5200'; Sources = @() }
+    @{ Name = 'VECTREX'; Kind = 'plain'; Ext = '.vec'; Dats = @('GCE - Vectrex (Parent'); Folder = 'Vectrex'; Sources = @() }
     @{ Name = 'INTV'; Kind = 'plain'; Ext = '.int'; Dats = @('Mattel - Intellivision (Parent'); Folder = 'Intellivision'; Sources = @() }
     @{ Name = 'CHANF'; Kind = 'plain'; Ext = '.bin'; Dats = @('Fairchild - Channel F (Parent'); Folder = 'Channel F'; Sources = @() }
     @{ Name = 'POKEMINI'; Kind = 'plain'; Ext = '.min'; Dats = @('Nintendo - Pokemon Mini (Parent'); Folder = 'Pokemon Mini'; Sources = @() }
@@ -138,6 +140,7 @@ $DiscSystems = @(
     @{ Name = 'PSP'; Dat = 'Sony - PlayStation Portable (Redump)'; Folder = 'PlayStation Portable' }
     @{ Name = 'SAT'; Dat = 'Sega - Saturn (Redump)'; Folder = 'Saturn' }
     @{ Name = 'DC'; Dat = 'Sega - Dreamcast (Redump)'; Folder = 'Dreamcast' }
+    @{ Name = 'SCD'; Dat = 'Sega - Mega CD & Sega CD (Redump)'; Folder = 'Sega CD' }
     @{ Name = 'PCECD'; Dat = 'NEC - PC Engine CD & TurboGrafx CD (Redump)'; Folder = 'TurboGrafx-CD' }
 )
 $DiscOf = @{}; foreach ($s in $DiscSystems) { $DiscOf[$s.Name] = $s }

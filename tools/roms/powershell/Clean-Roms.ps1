@@ -46,7 +46,7 @@
 .PARAMETER Only
     Systems to do, by name: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64,
     PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color,
-    WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS, kept unzipped), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini),
+    WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS, kept unzipped), LYNX (Atari Lynx), A2600 (Atari 2600), A5200 (Atari 5200), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), VECTREX (Vectrex), CHANF (Channel F), POKEMINI (Pokemon Mini),
     C64 (Commodore 64 cartridges), VB (Virtual Boy),
     NGP (Neo Geo Pocket and Pocket Color). Default: all.
     Example: -Only NES,SNES
@@ -314,6 +314,11 @@ $Systems = @(
     @{ Name = 'COLECO'; Kind = 'plain'; Ext = '.col'; Dats = @('Coleco - ColecoVision (Parent'); Out = (Join-Path $CuratedRoot 'ColecoVision'); Genres = @('Coleco - ColecoVision')
        Sources = @() }
     # Intellivision: No-Intro's set (.int, some .bin or .rom); files keep their extension
+    # Atari 5200: No-Intro's set (.a52); Vectrex: No-Intro's set (.vec)
+    @{ Name = 'A5200'; Kind = 'plain'; Ext = '.a52'; Dats = @('Atari - Atari 5200 (Parent'); Out = (Join-Path $CuratedRoot 'Atari 5200'); Genres = @('Atari - 5200')
+       Sources = @() }
+    @{ Name = 'VECTREX'; Kind = 'plain'; Ext = '.vec'; Dats = @('GCE - Vectrex (Parent'); Out = (Join-Path $CuratedRoot 'Vectrex'); Genres = @('GCE - Vectrex')
+       Sources = @() }
     @{ Name = 'INTV'; Kind = 'plain'; Ext = '.int'; Dats = @('Mattel - Intellivision (Parent'); Out = (Join-Path $CuratedRoot 'Intellivision'); Genres = @('Mattel - Intellivision')
        Sources = @() }
     # Channel F: No-Intro's set (.bin)
@@ -807,7 +812,7 @@ function Get-PdVersion ([string]$Title) {
     if ($Title -match '\bV\.?x') { return -1 }
     return 0
 }
-$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|gg|sms|sg|sc|a78|col|int|itv|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$'
+$ZipExt = '\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$'
 # The ROM extension to give a game taken from a chip-named zip entry, by system kind
 $DefaultExt = @{ snes = '.sfc'; nes = '.nes'; md = '.bin'; n64 = '.z64'; pce = '.pce'; lynx = ''; a7800 = ''; plain = ''; '3ds' = '.3ds' }
 $TextExt = '^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$'

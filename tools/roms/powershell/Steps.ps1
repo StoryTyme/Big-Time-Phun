@@ -1,8 +1,8 @@
 # Shared by Update-Collection, Find-MissingGames, Add-Arrivals, Host-Collection and Sync-Remote (loaded after RomDats.ps1): the systems, their
 # folders, and running one of the other scripts as a step.
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
-$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD' }
+$Cart = [ordered]@{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; A5200 = 'Atari 5200'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; VECTREX = 'Vectrex'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket' }
+$Disc = [ordered]@{ PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; SCD = 'Sega CD' }
 $AllSystems = @($Cart.Keys) + @($Disc.Keys) + @('ARCADE')   # ARCADE: built by Clean-Arcade.ps1 into Arcade\FBNeo and Arcade\MAME 2003-Plus
 
 function Get-Folder ([string]$Sys) {
@@ -25,12 +25,14 @@ $ListSystems = @(
     @{ Name = '3DS'; Dats = @('Nintendo - Nintendo 3DS (Decrypted) (Parent', 'Nintendo - New Nintendo 3DS (Decrypted) (Parent'); Genres = @('Nintendo - Nintendo 3DS') }
     @{ Name = 'LYNX'; Dats = @('Atari Lynx (LYX) (Parent'); Genres = @('Atari - Lynx') }
     @{ Name = 'A2600'; Dats = @('Atari - Atari 2600 (Parent'); Genres = @('Atari - 2600') }
+    @{ Name = 'A5200'; Dats = @('Atari - Atari 5200 (Parent'); Genres = @('Atari - 5200') }
     @{ Name = 'GG'; Dats = @('Sega - Game Gear (Parent'); Genres = @('Sega - Game Gear') }
     @{ Name = 'SMS'; Dats = @('Sega - Master System - Mark III (Parent'); Genres = @('Sega - Master System - Mark III') }
     @{ Name = 'SG1000'; Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Genres = @('Sega - SG-1000') }
     @{ Name = 'A7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent'); Genres = @('Atari - 7800') }
     @{ Name = 'COLECO'; Dats = @('Coleco - ColecoVision (Parent'); Genres = @('Coleco - ColecoVision') }
     @{ Name = 'INTV'; Dats = @('Mattel - Intellivision (Parent'); Genres = @('Mattel - Intellivision') }
+    @{ Name = 'VECTREX'; Dats = @('GCE - Vectrex (Parent'); Genres = @('GCE - Vectrex') }
     @{ Name = 'CHANF'; Dats = @('Fairchild - Channel F (Parent'); Genres = @('Fairchild - Channel F') }
     @{ Name = 'POKEMINI'; Dats = @('Nintendo - Pokemon Mini (Parent'); Genres = @() }
     @{ Name = 'VB'; Dats = @('Nintendo - Virtual Boy (Parent'); Genres = @('Nintendo - Virtual Boy') }
@@ -41,6 +43,7 @@ $ListSystems = @(
     @{ Name = 'PSP'; Dats = @('PlayStation Portable (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'SAT'; Dats = @('Saturn (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'PCECD'; Dats = @('PC Engine CD & TurboGrafx CD (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
+    @{ Name = 'SCD'; Dats = @('Mega CD & Sega CD (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
     @{ Name = 'DC'; Dats = @('Dreamcast (Redump)'); Genres = @(); Tool = 'Clean-Discs.ps1' }
 )
 

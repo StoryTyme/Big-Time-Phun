@@ -45,7 +45,7 @@
 
 .PARAMETER Only
     Sort only these systems (NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE,
-    WSC, NDS, 3DS, LYNX, A2600, GG, SMS, SG1000, A7800, COLECO, INTV, CHANF, POKEMINI, C64, VB, NGP, PS1, PS2, PSP, SAT, DC, PCECD). Files of other systems are skipped.
+    WSC, NDS, 3DS, LYNX, A2600, A5200, GG, SMS, SG1000, A7800, COLECO, INTV, VECTREX, CHANF, POKEMINI, C64, VB, NGP, PS1, PS2, PSP, SAT, DC, PCECD, SCD). Files of other systems are skipped.
 
 .PARAMETER Plan
     Show which system each file belongs to, and change nothing.
@@ -137,6 +137,8 @@ $Sys = [ordered]@{
     SG1000 = @{ Folder = 'SG-1000';        Dats = @('Sega - SG-1000 - SC-3000 (Parent'); Ext = '^\.(sg|sc)$' }
     A7800 = @{ Folder = 'Atari 7800'; Dats = @('Atari - Atari 7800 (BIN) (Parent', 'Atari - Atari 7800 (A78) (Parent'); Ext = '^\.a78$' }
     COLECO = @{ Folder = 'ColecoVision'; Dats = @('Coleco - ColecoVision (Parent'); Ext = '^\.col$' }
+    VECTREX = @{ Folder = 'Vectrex'; Dats = @('GCE - Vectrex (Parent'); Ext = '^\.(vec|gam)$' }
+    A5200 = @{ Folder = 'Atari 5200'; Dats = @('Atari - Atari 5200 (Parent'); Ext = '^\.a52$' }
     INTV = @{ Folder = 'Intellivision'; Dats = @('Mattel - Intellivision (Parent'); Ext = '^\.(int|itv)$' }
     CHANF = @{ Folder = 'Channel F'; Dats = @('Fairchild - Channel F (Parent'); Ext = '^\.chf$' }
     POKEMINI = @{ Folder = 'Pokemon Mini'; Dats = @('Nintendo - Pokemon Mini (Parent'); Ext = '^\.min$' }
@@ -147,13 +149,14 @@ $Sys = [ordered]@{
     PS2  = @{ Folder = 'PlayStation 2';    Redump = 'Sony - PlayStation 2 (Redump)' }
     PSP  = @{ Folder = 'PlayStation Portable'; Redump = 'Sony - PlayStation Portable (Redump)'; Ext = '^\.cso$' }
     SAT  = @{ Folder = 'Saturn';           Redump = 'Sega - Saturn (Redump)' }
+    SCD = @{ Folder = 'Sega CD';   Redump = 'Sega - Mega CD & Sega CD (Redump)' }
     PCECD = @{ Folder = 'TurboGrafx-CD';   Redump = 'NEC - PC Engine CD & TurboGrafx CD (Redump)' }
     DC   = @{ Folder = 'Dreamcast';        Redump = 'Sega - Dreamcast (Redump)'; Ext = '^\.(gdi|cdi)$' }
 }
 $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Object { $_ })
 foreach ($o in $Only) { if (-not $Sys.Contains($o)) { throw "-Only: unknown system '$o'. Use: $($Sys.Keys -join ', ')" } }
 $TextExt = '^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$'
-$DiscExt = '^\.(cue|gdi|iso|chd|cso|cdi)$'
+$DiscExt = '^\.(cue|gdi|iso|chd|cso|cdi|pbp)$'
 # Folders and archives of non-games in GoodTools sets: skipped
 $SkipNames = '(?i)^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$'
 
@@ -318,6 +321,10 @@ function Get-DiscFileSystem ([string]$File, [string[]]$Tracks) {
     foreach ($c in $sums) { if ($crcIdx.ContainsKey($c)) { return @($crcIdx[$c], 'checksum') } }
     if ($ext -in '.gdi', '.cdi') { return @('DC', "file type $ext") }
     if ($ext -eq '.cso') { return @('PSP', 'file type .cso') }
+    if ($ext -eq '.pbp') {
+        . (Join-Path $PSScriptRoot 'DiscImages.ps1')
+        return $(if (Test-Ps1Pbp $File) { @('PS1', 'a PlayStation game in it') } else { @($null, 'a PSP program') })
+    }
     if ($ext -eq '.iso') { $iso = Get-IsoSystem $File; if ($iso) { return @($iso, 'disc header') } }
     # a TurboGrafx-CD's data is on its second track, after an audio warning
     if ($ext -eq '.cue') { foreach ($t in @($Tracks | Select-Object -First 4)) { $iso = Get-IsoSystem $t; if ($iso) { return @($iso, 'disc header') } } }
@@ -349,6 +356,10 @@ function Get-ArchiveSystems ([string]$File, [switch]$NoName) {
         if (-not $s -and -not $disc) { $s = Get-ByExt $ext }
         if (-not $s -and $disc -and $ext -in '.gdi', '.cdi') { $s = 'DC' }
         if (-not $s -and $disc -and $ext -eq '.cso') { $s = 'PSP' }
+        if (-not $s -and $ext -eq '.pbp' -and $File -match '\.zip$') {
+            . (Join-Path $PSScriptRoot 'DiscImages.ps1')
+            if (-not (Get-PackedPbpProblem $File $e.Name)) { $s = 'PS1' }
+        }
         if ($s) { $found[$s] = 1 + [int]$found[$s] } elseif (-not $disc) { $found['?'] = 1 + [int]$found['?'] }
     }
     if (-not $NoName -and $disc -and -not @($found.Keys | Where-Object { $_ -notin '?', 'archive' }).Count) {
@@ -416,6 +427,7 @@ if ($Identify) {
     }
     $companions = @{ '.mds' = @('.mdf'); '.ccd' = @('.img', '.sub') }
     foreach ($f in $files) {
+        if ($f -match '\.pbp$') { . (Join-Path $PSScriptRoot 'DiscImages.ps1'); [void]$used.Add($f); & $put $(if (Test-Ps1Pbp $f) { 'PS1' }) $f; continue }
         if ($f -notmatch '\.(nrg|mds|ccd)$' -or $used.Contains($f)) { continue }
         $parts = @($companions[[IO.Path]::GetExtension($f).ToLower()] | Where-Object { $_ } | ForEach-Object { [IO.Path]::ChangeExtension($f, $_) } | Where-Object { Test-Path -LiteralPath $_ })
         [void]$used.Add($f)
@@ -505,7 +517,7 @@ function Invoke-Folder ([string]$Root, [string]$RelBase) {
             } else { $unknown.Add($f.FullName) }
             continue
         }
-        if ($ext -in '.iso', '.chd', '.cso', '.cdi') {
+        if ($ext -in '.iso', '.chd', '.cso', '.cdi', '.pbp') {
             $s, $how = Get-DiscFileSystem $f.FullName @()
             if (-not $s -and $ext -eq '.iso') {
                 # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive
