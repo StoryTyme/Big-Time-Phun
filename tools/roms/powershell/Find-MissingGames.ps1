@@ -138,6 +138,12 @@
     ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder. Several folders: give them all
     (comma-separated, or one string separated by ;).
 
+.PARAMETER NoSwap
+    When an acquired game is a better version of one you have (recognised, a
+    region you prefer, a newer revision), leave yours as it is. Otherwise the
+    better one takes its place and the old file is moved to
+    "<collection> replaced".
+
 .PARAMETER SearchAllSources
     Games marked X that aren't in the acquired folder: look for them in your
     full sets too (every source, unpacked again: slow), and tag the missing
@@ -185,7 +191,7 @@ param(
     [string[]]$KeepTitle = @(), [string]$KeepTitleFile,
     [switch]$DropMultiPacks, [switch]$DropAll, [switch]$OnlyRegions,
     [switch]$NoAdd, [switch]$ListAcquired, [switch]$NoZip, [switch]$NoArt,
-    [string[]]$AcquiredPath, [switch]$SearchAllSources,
+    [string[]]$AcquiredPath, [switch]$SearchAllSources, [switch]$NoSwap,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -200,7 +206,7 @@ $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 $AddArgs = @(Get-KeepArgs $PSBoundParameters) + @('-RegionOrder', ($RegionOrder -join ',')) + @(Get-DatArgs)
 foreach ($sw in 'DropUnlicensed', 'DropHomebrew', 'NoZip') { if ($PSBoundParameters[$sw]) { $AddArgs += "-$sw" } }
 # (the acquired folder reaches them through ROM_ACQUIRED; passing it would save it again)
-$AddArgs += @(if (-not $SearchAllSources) { '-QuickAdd' })
+$AddArgs += @(if (-not $SearchAllSources) { '-QuickAdd' }) + @(if (-not $NoSwap) { '-SwapBetter' })
 $Today = Get-Date -Format 'yyyy-MM-dd'
 $MarkedColumn = 'Marked on'
 

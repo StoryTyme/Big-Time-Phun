@@ -183,6 +183,12 @@
     Acquired ROMs in your game sets folder, if you have one. Only read, never
     created.
 
+.PARAMETER NoSwap
+    When an acquired game is a better version of one you have (recognised, a
+    region you prefer, a newer revision), leave yours as it is. Otherwise the
+    better one takes its place and the old file is moved to
+    "<collection> replaced".
+
 .PARAMETER SearchAllSources
     Games marked X that aren't in the acquired folder: look for them in the
     full sets too (slow: every source is read again).
@@ -321,7 +327,7 @@ param(
     [string[]]$DeviceOnly, [string[]]$DeviceLeaveOut, [int]$DeviceTop = 0,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [string[]]$Push = @(), [switch]$NoPush,
-    [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources,
+    [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources, [switch]$NoSwap,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -487,7 +493,7 @@ if (-not $Plan -and -not $NoArt -and $built.Count) { Invoke-Step "Cover art: $($
 # 5. Missing lists (and games marked X)
 # (the arcade's are written by Clean-Arcade.ps1)
 $listed = @($built | Where-Object { $_ -ne 'ARCADE' })
-if (-not $Plan -and -not $NoMissing -and $listed.Count) { Invoke-Step "Missing games: $($listed -join ', ')" 'Find-MissingGames.ps1' (@('-Only', ($listed -join ',')) + @(if ($SearchAllSources) { '-SearchAllSources' }) + @(if ($UserNoArt) { '-NoArt' })) }
+if (-not $Plan -and -not $NoMissing -and $listed.Count) { Invoke-Step "Missing games: $($listed -join ', ')" 'Find-MissingGames.ps1' (@('-Only', ($listed -join ',')) + @(if ($SearchAllSources) { '-SearchAllSources' }) + @(if ($UserNoArt) { '-NoArt' }) + @(if ($NoSwap) { '-NoSwap' })) }
 
 # 6. Export
 if ($ExportTo) {

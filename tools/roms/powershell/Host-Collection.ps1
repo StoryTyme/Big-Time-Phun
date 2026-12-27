@@ -390,12 +390,6 @@ function Get-NetworkInfo {
         Gateways = @($gates | Select-Object -Unique | Where-Object { $_ -ne '0.0.0.0' }) }
 }
 
-# The arrivals or trash folder: next to the collection, on the same drive; inside it only when the collection is a whole drive
-function Get-Beside ([string]$Root, [string]$What) {
-    $parent = [IO.Path]::GetDirectoryName($Root)
-    if (-not $parent) { Join-Path $Root "_$What" } else { Join-Path $parent ((Split-Path $Root -Leaf) + " $What") }
-}
-
 function Test-PortBusy ([int]$P) { [bool]@([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | Where-Object { $_.Port -eq $P }).Count }
 
 # ------------------------------------------------------------------ deletes a device asks for

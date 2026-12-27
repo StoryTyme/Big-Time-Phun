@@ -588,9 +588,10 @@ $txtAcq = New-Object Windows.Forms.TextBox; $txtAcq.Location = New-Object Drawin
 $btnAcq = Add-Button $pgMiss 'Add folder...' 354 328
 $btnAcqOpen = Add-Button $pgMiss 'Open' 450 328 92
 $chkSearchAll = Add-Check $pgMiss 'Also search the full sets: for games marked X, and to tag missing games they hold (slow)' 8 360 ([bool](Get-Setting 'SearchAll' $false)) 'Reads every source again, like a full run, to find the games you marked X in a missing list, and tags the missing games your sets hold "In your sets".' 534
-$btnAddAcq = Add-Button $pgMiss 'Add acquired games now' 8 392 170 30
+$chkSwapBetter = Add-Check $pgMiss 'Swap in better versions of games you have (the old files move to a "replaced" folder)' 8 384 ([bool](Get-Setting 'SwapBetter' $true)) 'An acquired game that is a better version of one you have (one the game database knows, a region you prefer, a newer revision) takes its place. The old file is not deleted: it goes to a folder next to your collection, named "<collection> replaced".' 534
+$btnAddAcq = Add-Button $pgMiss 'Add acquired games now' 8 416 170 30
 $tips.SetToolTip($btnAddAcq, 'Only this: add what is in the folder and what you marked X, then update the missing lists and their cover art. No build, homebrew or export.')
-$btnAddHacks = Add-Button $pgMiss 'Add ROM hacks...' 186 392 160 30
+$btnAddHacks = Add-Button $pgMiss 'Add ROM hacks...' 186 416 160 30
 $tips.SetToolTip($btnAddHacks, 'Patch your own copies of games with ROM hacks (IPS, UPS, BPS) and add them to their systems, named after the hack.')
 $hacksFrom = [string](Get-Setting 'HacksFrom' '')
 $tips.SetToolTip($btnOpenLists, 'Open a system''s "_missing games.csv" (put an X in "Manually Acquired" for games you got).')
@@ -2166,7 +2167,7 @@ function Save-Settings {
         DeviceSystems = [string[]]@($script:devChoice.Systems); DeviceLeaveOut = [string[]]@($script:devChoice.LeaveOut); DeviceTop = $script:devChoice.Top
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
-        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = $(if ((Get-TopSize) -eq 50 -and $savedTop -gt 0) { if ($topRadios.Contains("$savedTop")) { 50 } else { $savedTop } } else { Get-TopSize }); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
+        Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; SwapBetter = $chkSwapBetter.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = $(if ((Get-TopSize) -eq 50 -and $savedTop -gt 0) { if ($topRadios.Contains("$savedTop")) { 50 } else { $savedTop } } else { Get-TopSize }); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
         TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom; KeyNoteRead = [bool]$script:keyNoteRead }
     # where these folders are, to find them again when their drive has another letter
     $o.ToolsAt = $ToolsRoot
@@ -2295,6 +2296,7 @@ function Get-RunArgs ([switch]$Plan, [switch]$NoAsk) {
     $a.Add('-MaxAgeDays'); $a.Add("$([int]$numAge.Value)")
     if ($txtAcq.Text.Trim()) { $a.Add('-AcquiredPath'); $a.Add($txtAcq.Text.Trim()) }
     if ($chkSearchAll.Checked) { $a.Add('-SearchAllSources') }
+    if (-not $chkSwapBetter.Checked) { $a.Add('-NoSwap') }
     return @($a)
 }
 

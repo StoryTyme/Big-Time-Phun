@@ -1583,6 +1583,11 @@ function Get-AcquiredNames ([string]$Path) {
 
 # ------------------------------------------------------------------ -DeleteLeftOut (Clean-Roms.ps1, Clean-Discs.ps1)
 # A report's Output path inside its system folder (reports may hold paths from before the folder moved)
+# The arrivals, trash or replaced folder: next to the collection, on the same drive; inside it only when the collection is a whole drive
+function Get-Beside ([string]$Root, [string]$What) {
+    $parent = [IO.Path]::GetDirectoryName($Root)
+    if (-not $parent) { Join-Path $Root "_$What" } else { Join-Path $parent ((Split-Path $Root -Leaf) + " $What") }
+}
 function Get-RelOut ([string]$Out, [string]$OutDir) {
     $root = $OutDir.TrimEnd('\') + '\'
     if ($Out.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { return $Out.Substring($root.Length) }

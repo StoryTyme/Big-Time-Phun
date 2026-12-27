@@ -79,6 +79,11 @@
     this system's games. Find-MissingGames.ps1 uses this unless given
     -SearchAllSources.
 
+.PARAMETER SwapBetter
+    With -Mode Add: an acquired game that is a better version of one in the
+    collection (recognised, a region you prefer, a newer revision) takes its
+    place. The old file is moved to "<collection> replaced".
+
 .PARAMETER ListFound
     With -Mode Add (not -QuickAdd): list the games your full sets have that
     the folder doesn't, in its "_found games.csv", even when nothing is
@@ -227,7 +232,7 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$ListFound, [switch]$DeleteLeftOut,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AddSource = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$SwapBetter, [switch]$ListFound, [switch]$DeleteLeftOut,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -241,6 +246,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+. "$PSScriptRoot\Swap.ps1"
 $null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-AcquiredOption $PSBoundParameters
 Set-KeepOptions $PSBoundParameters
@@ -1200,7 +1206,7 @@ function Invoke-System ($System) {
     }
 
     # Names
-    $taken = @{}
+    $taken = @{}; $script:Picks = @{}   # (Picks: a kept row -> what it was made from, for -SwapBetter)
     foreach ($item in @($plan | Sort-Object { $_.C.Rank }, { $_.C.Source })) {
         $c = $item.C
         $title = Format-Title $c.Title
@@ -1251,6 +1257,7 @@ function Invoke-System ($System) {
         $report.Add([pscustomobject]@{ Join = $(if ($c.ContainsKey('Join')) { $c.Join } else { '' }); Action = $(if ($item.Hack) { 'kept (hack)' } elseif ($c.ContainsKey('Translated')) { 'kept (translation)' } else { 'kept' })
             Reason = ''; Source = $c.Source; Output = $out; NoIntro = $(if ($c.Match) { $c.Match.Name } else { '' }); Region = (@($c.Regions) -join ', ')
             Entry = $entry })
+        $script:Picks[$report[$report.Count - 1]] = $c
     }
 
     New-Dir $ReportDir
@@ -1314,10 +1321,12 @@ function Invoke-System ($System) {
                 if ($OnlyMissing -and $r.Action -in 'kept', 'kept (translation)' -and $r.Output) { [void]$haveKeys.Add((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', ''))) }
             }
         }
+        $mine = { param($r) $fromAcquired.Contains($r.Source) -or ($fromLoose.Contains($r.Source) -and [bool]$r.NoIntro) }
+        $better = if ($OnlyMissing -or -not (Test-Path -LiteralPath $folderRows)) { @{} } else { Get-BetterOnes $System.Out $kept $mine $db.ByName }
+        $toSwap = @{}; if ($SwapBetter) { foreach ($r in $better.Keys) { if ($better[$r].Why) { $toSwap[$r] = $better[$r] } } }
         $isAcquired = {
             param($r)
-            $mine = $fromAcquired.Contains($r.Source) -or ($fromLoose.Contains($r.Source) -and $r.NoIntro)
-            if (-not $mine) { return $false }
+            if (-not (& $mine $r) -or $better.ContainsKey($r)) { return $false }
             # (not in No-Intro: told by its title)
             if ($OnlyMissing -and -not ($r.NoIntro -and $db.ByName.ContainsKey($r.NoIntro)) -and $r.Action -ne 'kept (hack)' -and
                 $haveKeys.Contains((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(.*$', '')))) { return $false }
@@ -1349,7 +1358,7 @@ function Invoke-System ($System) {
         foreach ($r in $kept) {
             if ($r.Action -ne 'kept' -or -not $r.NoIntro -or $haveNames.ContainsKey($r.NoIntro) -or -not $db.ByName.ContainsKey($r.NoIntro)) { continue }
             $theirs = $fileGame[(Get-RelOut $r.Output $System.Out)]
-            if (-not $theirs -or $theirs -eq $db.ByName[$r.NoIntro].Parent -or -not ((& $isWanted $r) -or (& $isAdded $r) -or (& $isAcquired $r))) { continue }
+            if (-not $theirs -or $theirs -eq $db.ByName[$r.NoIntro].Parent -or -not ((& $isWanted $r) -or (& $isAdded $r) -or (& $isAcquired $r) -or $toSwap.ContainsKey($r))) { continue }
             $ext = [IO.Path]::GetExtension($r.Output); $base = $r.Output.Substring(0, $r.Output.Length - $ext.Length)
             $tags = @([regex]::Matches($r.NoIntro, '\(([^)]+)\)') | Select-Object -Skip 1 | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -cnotmatch '^(([A-Z][a-z][,+-]?)+|Rev .*|V\d.*)$' -and -not $base.Contains("($_)") })
             foreach ($t in $tags + @(2..99)) {
@@ -1357,13 +1366,36 @@ function Invoke-System ($System) {
                 if (-not $usedNames.ContainsKey($name) -and -not (Test-Path -LiteralPath $name)) { $r.Output = $name; $usedNames[$name] = $true; break }
             }
         }
-        $new = @($kept | Where-Object { -not ($_.Action -eq 'kept' -and $_.NoIntro -and $haveNames.ContainsKey($_.NoIntro)) -and (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
+        $new = @($kept | Where-Object { -not $toSwap.ContainsKey($_) -and -not ($_.Action -eq 'kept' -and $_.NoIntro -and $haveNames.ContainsKey($_.NoIntro)) -and (($_.Action -ne 'kept (hack)' -and (& $isWanted $_)) -or (& $isAdded $_) -or (& $isAcquired $_)) -and -not (Test-Path -LiteralPath $_.Output) })
         foreach ($s in $lo.Swaps.Values) { if (-not (Test-Path -LiteralPath $s.Output) -and -not ($new -contains $s)) { $new += $s } }
         foreach ($r in $new) { Copy-Kept $r; Write-Host "  Added $($r.Output)" -ForegroundColor Green }
+        $todo = New-Object System.Collections.Generic.List[object]; $swapped = @()
+        foreach ($r in $kept) {
+            if (-not $toSwap.ContainsKey($r)) { continue }
+            $old = $toSwap[$r].Old; $now = Join-Path $System.Out (Get-RelOut $old.Output $System.Out)
+            if (((Test-Path -LiteralPath $r.Output) -and $r.Output -ne $now) -or @($todo | Where-Object { $_.Row.Output -eq $r.Output -or [object]::ReferenceEquals($_.Old, $old) }).Count) {
+                Write-Warning "$(Split-Path $r.Output -Leaf): a better version was found, but another game has its name, so nothing was changed"
+                continue
+            }
+            $todo.Add([pscustomobject]@{ Row = $r; Old = $old; Why = $toSwap[$r].Why })
+        }
+        $offered = @($better.Values | Where-Object { $_.Why }).Count
+        if ($todo.Count) {
+            $swapped = @(Invoke-SwapIn $System $todo)
+            $new += @($swapped | ForEach-Object { $_.Row })
+        } elseif (-not $SwapBetter -and $offered) { Write-Host "  $offered game(s) are better versions of games you have; not swapped in (that is turned off)" }
+        foreach ($r in $kept) {
+            if ($OnlyMissing -or $new -contains $r -or -not (& $mine $r)) { continue }
+            # (in this run's report: kept is what is in the collection)
+            $h = $better[$r]
+            $r.Action = 'not added'
+            $r.Reason = if ($h -and $h.Why) { "better than $(Split-Path $h.Old.Output -Leaf) ($($h.Why)), but not swapped in" }
+                else { "you have it already: $(Split-Path $(if ($h) { $h.Old.Output } else { $r.Output }) -Leaf)" }
+        }
         $unknown = @($report | Where-Object { $fromLoose.Contains($_.Source) -and -not $_.NoIntro -and -not ($new -contains $_) })
         foreach ($r in $unknown) { Write-Host "  $(Split-Path $r.Source -Leaf): not in the game database; to add it anyway, put it in a folder named $(Split-Path $System.Out -Leaf)" -ForegroundColor Gray }
         $already = @($report | Where-Object { ($fromAcquired.Contains($_.Source) -or $fromLoose.Contains($_.Source)) -and -not ($new -contains $_) -and -not ($unknown -contains $_) }).Count
-        if ($already) { Write-Host "  $already file(s) in $(Get-AcquiredWhere) are games you already have (or not this system's); left there" -ForegroundColor Gray }
+        if ($already) { Write-Host "  $already file(s) in $(Get-AcquiredWhere) are games you already have, left out by your rules, or not this system's; left there" -ForegroundColor Gray }
         foreach ($r in @($report | Where-Object { (& $isAdded $_) -and -not ($new -contains $_) })) {
             $file = Split-Path $r.Source -Leaf
             if ($r.Action -like 'kept*') { Write-Host "  Already in the collection: $file -> $(Split-Path $r.Output -Leaf)" -ForegroundColor Gray }
@@ -1378,6 +1410,7 @@ function Invoke-System ($System) {
             $cols = 'Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry'
             $deleted = @{}
             foreach ($g in $lo.Gone) { $deleted["$($g.Old.Source)|$($g.Old.Output)"] = $g.Now }
+            foreach ($s in $swapped) { $now = $s.Old | Select-Object $cols; $now.Action = 'dropped'; $now.Reason = "replaced by $(Split-Path $s.Row.Output -Leaf): $($s.Why)"; $deleted["$($s.Old.Source)|$($s.Old.Output)"] = $now }
             $oldRows = foreach ($r in (Import-Csv -LiteralPath $folderReport)) {
                 $k = "$($r.Source)|$($r.Output)"
                 # a deleted game: now a dropped row, with this run's reason
@@ -1398,7 +1431,11 @@ function Invoke-System ($System) {
             @($found | Where-Object { ($p -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $p) -or
                                       ((ConvertTo-Key ([IO.Path]::GetFileNameWithoutExtension($_.Output) -replace '\s*\(.*$', '')) -eq $k) }).Count -eq 0
         })
-        Write-Host "  Added $($new.Count)"
+        Write-Host "  Added $($new.Count - $swapped.Count)$(if ($swapped.Count) { ", swapped $($swapped.Count) for a better version" })"
+        if (($fromAcquired.Count -or $fromLoose.Count) -and -not $OnlyMissing) {
+            # (the plan report again, now with what became of each file)
+            $report | Sort-Object Action, Output, Source | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding UTF8
+        }
         foreach ($n in $notFound) {
             $pn = if ($db.ByName.ContainsKey($n)) { $db.ByName[$n].Parent } else { $null }
             $why = @($report | Where-Object { $pn -and $_.Action -eq 'dropped' -and $_.Reason -notlike 'other version*' -and $_.Reason -notlike 'identical copy*' -and $_.NoIntro -and $db.ByName.ContainsKey($_.NoIntro) -and $db.ByName[$_.NoIntro].Parent -eq $pn } | Select-Object -First 1)
@@ -1407,6 +1444,65 @@ function Invoke-System ($System) {
             else { Write-Warning "Not found in the sources yet: $n. Put the ROM in $acqFolder" }
         }
     }
+}
+
+# Acquired games the collection has in another version: row -> @{ Old = the collection's row; Why = why ours is better, or '' }
+function Get-BetterOnes ([string]$OutDir, $Kept, $Mine, $ByName) {
+    $byGroup = @{}; $byTitle = @{}; $out = @{}
+    $title = { param($n) $(if ($n -like '*(32X)*') { '32x|' } else { '' }) + (ConvertTo-Key ($n -replace '\s*\(.*$', '')) }
+    foreach ($r in (Import-Csv -LiteralPath (Join-Path $OutDir '_cleanup report.csv'))) {
+        if (-not $r.Output -or $r.Action -notin 'kept', 'kept (translation)' -or -not [IO.File]::Exists((Join-Path $OutDir (Get-RelOut $r.Output $OutDir)))) { continue }
+        $m = if ($r.NoIntro) { $ByName[[string]$r.NoIntro] }
+        if ($m) {
+            $k = if (($m.Unl -or $m.Pirate) -and (ConvertTo-Key $m.Title) -ne $m.ParentKey) { "own|$($m.Name)" } else { $m.Parent }
+            $byGroup[$k] = @(if ($byGroup.ContainsKey($k)) { $byGroup[$k] }) + $r
+        } elseif (-not $r.NoIntro) {
+            $k = & $title ([IO.Path]::GetFileNameWithoutExtension($r.Output))
+            $byTitle[$k] = @(if ($byTitle.ContainsKey($k)) { $byTitle[$k] }) + $r
+        }
+    }
+    foreach ($r in $Kept) {
+        $c = $script:Picks[$r]
+        if (-not $c -or $r.Action -eq 'kept (hack)' -or -not (& $Mine $r)) { continue }
+        $same = @($byGroup[[string]$c.Group] | Where-Object { $_ })
+        if (-not $same.Count) { $same = @($byTitle[(& $title ([IO.Path]::GetFileNameWithoutExtension($r.Output)))] | Where-Object { $_ }) }
+        if (-not $same.Count) { continue }
+        $whys = @($same | ForEach-Object { Get-WhyBetter $c $_ $ByName })
+        $out[$r] = @{ Old = $same[0]; Why = $(if ($whys -contains '') { '' } else { $whys[0] }) }   # (better than every copy there)
+    }
+    return $out
+}
+
+# Puts better versions in the place of the old ones ($Todo: Row, Old, Why). Returns those that worked.
+function Invoke-SwapIn ($System, $Todo) {
+    $tmp = New-SwapFolder $System.Out; $where = ''; $n = 0
+    try {
+        foreach ($t in $Todo) {
+            $r = $t.Row; $rel = Get-RelOut $t.Old.Output $System.Out
+            try {
+                $made = $r | Select-Object *; $made.Output = Join-Path $tmp (Split-Path $r.Output -Leaf)
+                Copy-Kept $made
+                if ($made.Output -like '*.zip' -and -not (Test-ZipWhole $made.Output)) { throw 'the new zip failed its test' }
+                $where = Switch-Files $System.Out @($rel) @(@{ Made = $made.Output; Final = $r.Output })
+            } catch {
+                Write-Warning "$(Split-Path $r.Output -Leaf): the better version could not be put in, so the old one stays ($($_.Exception.Message))"
+                continue
+            }
+            Move-SwappedArt $System.Out ($rel -replace '\.[^.\\]*$', '') ([IO.Path]::GetFileNameWithoutExtension($r.Output))
+            $wasName = Split-Path $rel -Leaf
+            Write-Host "  Swapped in $(Split-Path $r.Output -Leaf): $($t.Why)$(if ($wasName -ne (Split-Path $r.Output -Leaf)) { " (was $wasName)" })" -ForegroundColor Green
+            $n++; $t
+        }
+    } finally { Clear-SwapFolder }
+    if ($n) { Write-Host "  The $n old version(s) are in $where" }
+}
+# Every file in a zip read to its end, against the checksums it carries
+function Test-ZipWhole ([string]$Path) {
+    try {
+        $z = [IO.Compression.ZipFile]::OpenRead($Path)
+        try { foreach ($e in $z.Entries) { $s = $e.Open(); try { $s.CopyTo([IO.Stream]::Null) } finally { $s.Dispose() } } } finally { $z.Dispose() }
+        return $true
+    } catch { return $false }
 }
 
 # Copies one kept game to its place in the curated folder

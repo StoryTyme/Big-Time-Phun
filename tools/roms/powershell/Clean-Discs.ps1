@@ -97,6 +97,11 @@
     With -Mode Add: look only in the acquired folder (see -AcquiredPath), not
     in the full sets, so adding doesn't hash every disc you own again.
     Find-MissingGames.ps1 uses this unless given -SearchAllSources.
+.PARAMETER SwapBetter
+    With -Mode Add: an acquired game that is a better version of one in the
+    collection (recognised, a region you prefer, a newer revision) takes its
+    place. The old file is moved to "<collection> replaced".
+
 .PARAMETER Region
     Your preferred region. Default: USA (World and Canada releases count as
     USA). Any No-Intro/Redump region works: Japan, Europe (or PAL), Germany,
@@ -221,7 +226,7 @@
 #>
 param(
     [ValidateSet('Plan', 'Copy', 'Add')][string]$Mode = 'Plan',
-    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$DeleteLeftOut,
+    [string[]]$Only = @(), [string[]]$Source = @(), [string[]]$AcquiredPath, [switch]$QuickAdd, [switch]$SwapBetter, [switch]$DeleteLeftOut,
     [string]$Region, [string[]]$RegionOrder = @('USA', 'Japan', 'Europe'),
     [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$NoZip,   # accepted for the other scripts; nothing to do for discs
@@ -235,6 +240,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
+. "$PSScriptRoot\Swap.ps1"
 $null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-AcquiredOption $PSBoundParameters
 Set-KeepOptions $PSBoundParameters
@@ -792,6 +798,7 @@ function Invoke-System ($System) {
 
     if ($Mode -eq 'Copy' -and -not $kept.Count) { Write-Host "  Nothing to copy: no games found in its sources, so $out was not created" -ForegroundColor Yellow; return }
     $null = [IO.Directory]::CreateDirectory($out)
+    $swaps = @{}; $off = 0   # a game's name -> @{ Rows = the collection's rows for it; Why = why ours is better }
     $todo = @($games | Where-Object { @($_.Group | Where-Object { -not (Test-Path -LiteralPath $_.Output) }).Count })
     if ($Mode -eq 'Add' -and (Test-Path -LiteralPath $folderReport)) {
         # a game the collection already has in another version (region, revision) is not added again
@@ -804,14 +811,18 @@ function Invoke-System ($System) {
             [void]$haveFiles.Add($r.Output); [void]$haveKeys.Add((& $keyOf ([IO.Path]::GetFileNameWithoutExtension($r.Output))))
             $rel = Get-RelOut $r.Output $out; if (-not $had.ContainsKey($rel)) { $had[$rel] = @() }; $had[$rel] += [string]$r.NoIntro
         }
+        $found = if ($OnlyMissing) { @{} } else { Get-BetterDiscs $out $folderReport $games $db $keyOf }
+        if ($SwapBetter) { $swaps = $found } else { $off = $found.Count }
         $todo = @($todo | Where-Object {
             $g = $_
+            if ($swaps.ContainsKey($g.Name)) { return $false }
             $other = $haveKeys.Contains((& $keyOf $g.Name)) -and -not @($g.Group | Where-Object { $haveFiles.Contains($_.Output) }).Count
             if ($other) { foreach ($r in $rows) { if (@($g.Group | ForEach-Object { $_.Output }) -contains $r.Output) { $r.Action = 'dropped'; $r.Reason = 'you have another version of this game' } } }
             -not $other
         })
         # a game's zip with fewer discs than there are now (one turned up later): made again, when its other discs are here too
         foreach ($g in $games) {
+            if ($swaps.ContainsKey($g.Name)) { $todo += $g; continue }
             $file = $g.Group[0].Output; $was = @($had[(Get-RelOut $file $out)] | Where-Object { $null -ne $_ } | Select-Object -Unique)
             $now = @($g.Group | ForEach-Object { if ($_.Entry) { $_.Entry.Name } else { '' } } | Select-Object -Unique)
             $new = @($now | Where-Object { $was -notcontains $_ })
@@ -824,29 +835,93 @@ function Invoke-System ($System) {
                 Write-Warning "$($g.Name): another disc of it is here ($(@($new | Sort-Object) -join ', ')), but not those it was made of. Keep all its discs in your sets or acquired folder and add again."
             }
         }
+        if (-not $OnlyMissing) { $rows | Sort-Object Action, Output, Source | Export-Csv -LiteralPath (Join-Path $ReportDir "$($System.Name).csv") -NoTypeInformation -Encoding UTF8 }   # (again, now with what became of each game)
         $rows = @($rows | Where-Object { $_.Action -ne 'dropped' -or $_.Reason -ne 'you have another version of this game' })
     }
-    if ($Mode -eq 'Add') { Write-Host "  Adding $($todo.Count) not in the folder yet" }
+    if ($Mode -eq 'Add') {
+        Write-Host "  Adding $($todo.Count - $swaps.Count) not in the folder yet$(if ($swaps.Count) { ", and swapping in $($swaps.Count) better version(s)" })"
+        if ($off) { Write-Host "  $off game(s) are better versions of games you have; not swapped in (that is turned off)" }
+    }
     $n = 0
+    # (a better version is made in a folder of its own first; the old one is moved away once it is finished)
+    $madeIn = if ($swaps.Count) { New-SwapFolder $out } else { '' }
+    $place = { param($f) if ($swaps.ContainsKey($g.Name)) { Join-Path $madeIn (Split-Path $f -Leaf) } else { $f } }
+    $gone = @{}; $movedTo = ''
     foreach ($g in $todo) {
         $n++; Write-Host "  [$n/$($todo.Count)] $($g.Name)"
         $discs = @($g.Group | Sort-Object Disc)
         try {
             if ($discs[0].Output -match '\.(chd|cso)$') {
-                foreach ($c in $discs) { if (-not (Test-Path -LiteralPath $c.Output)) { Copy-Item -LiteralPath $c.Unit.Path -Destination "$($c.Output).part"; Move-Item -LiteralPath "$($c.Output).part" -Destination $c.Output } }
-                if ($discs.Count -gt 1) { [IO.File]::WriteAllLines((Join-Path $out "$($g.Name).m3u"), [string[]]@($discs | ForEach-Object { Split-Path $_.Output -Leaf })) }
-            } else { New-GameZip $discs[0].Output $discs }
+                foreach ($c in $discs) { $f = & $place $c.Output; if (-not (Test-Path -LiteralPath $f)) { Copy-Item -LiteralPath $c.Unit.Path -Destination "$f.part"; Move-Item -LiteralPath "$f.part" -Destination $f } }
+                if ($discs.Count -gt 1) { [IO.File]::WriteAllLines((& $place (Join-Path $out "$($g.Name).m3u")), [string[]]@($discs | ForEach-Object { Split-Path $_.Output -Leaf })) }
+            } else { New-GameZip (& $place $discs[0].Output) $discs }
+            if ($swaps.ContainsKey($g.Name)) {
+                $old = $swaps[$g.Name].Rows; $why = $swaps[$g.Name].Why
+                $rels = @($old | ForEach-Object { Get-RelOut $_.Output $out } | Select-Object -Unique)
+                $game = [IO.Path]::GetFileNameWithoutExtension($rels[0]) -replace '\s*\(Disc \d+\)', ''
+                $files = @($discs | ForEach-Object { $_.Output } | Select-Object -Unique)
+                if (Test-Path -LiteralPath (Join-Path $madeIn "$($g.Name).m3u")) { $files += Join-Path $out "$($g.Name).m3u" }
+                $movedTo = Switch-Files $out ($rels + "$game.m3u") @($files | ForEach-Object { @{ Made = (& $place $_); Final = $_ } })
+                Move-SwappedArt $out $game $g.Name
+                Write-Host "  Swapped in $($g.Name): $why$(if ($game -ne $g.Name) { " (was $game)" })" -ForegroundColor Green
+                foreach ($r in $old) { $gone["$($r.Source)|$($r.Output)"] = "replaced by $($g.Name): $why" }
+            }
         } catch {
-            Write-Warning "  $($g.Name): $($_.Exception.Message)"
+            if ($swaps.ContainsKey($g.Name)) { Write-Warning "$($g.Name): the better version could not be put in, so the old one stays ($($_.Exception.Message))" }
+            else { Write-Warning "  $($g.Name): $($_.Exception.Message)" }
             $outs = @($discs | ForEach-Object { $_.Output })
             foreach ($r in $rows) { if ($outs -contains $r.Output) { $r.Action = 'failed'; $r.Reason = $_.Exception.Message } }
         }
     }
+    if ($swaps.Count) {
+        Clear-SwapFolder
+        if ($gone.Count) { Write-Host "  The old versions are in $movedTo" }
+    }
     if ($Mode -eq 'Add' -and (Test-Path -LiteralPath $folderReport)) {
+        $before = @(Import-Csv -LiteralPath $folderReport)
+        # (a file under a name that is taken already was not added: the row of the one that is there stays)
+        $built = @{}; foreach ($g in $todo) { $built[$g.Name] = $true }
+        $idle = @{}; $swapOuts = @{}
+        foreach ($g in $games) { foreach ($c in $g.Group) { if (-not $built.ContainsKey($g.Name)) { $idle[$c.Output] = $true }; if ($swaps.ContainsKey($g.Name)) { $swapOuts[$c.Output] = $true } } }
+        $theirs = @{}
+        foreach ($r in $before) { if ($r.Action -like 'kept*' -and $r.Output) { $k = Get-RelOut $r.Output $out; if (-not $theirs.ContainsKey($k)) { $theirs[$k] = @{} }; $theirs[$k][[string]$r.Source] = $true } }
+        $rows = @($rows | Where-Object {
+            $t = if ($_.Output) { $theirs[(Get-RelOut $_.Output $out)] }
+            -not ($_.Output -and $idle.ContainsKey($_.Output) -and $t -and -not $t.ContainsKey([string]$_.Source)) -and
+            -not ($_.Action -eq 'failed' -and $swapOuts.ContainsKey([string]$_.Output))
+        })
+        foreach ($r in $before) { $why = $gone["$($r.Source)|$($r.Output)"]; if ($why) { $r.Action = 'dropped'; $r.Reason = $why; $r.Output = '' } }
         $srcs = New-Object System.Collections.Generic.HashSet[string]; foreach ($r in $rows) { [void]$srcs.Add($r.Source) }
-        $rows = @(@(Import-Csv -LiteralPath $folderReport | Where-Object { -not $srcs.Contains($_.Source) }) + $rows | Sort-Object Action, Output, Source)
+        $rows = @(@($before | Where-Object { -not $srcs.Contains($_.Source) }) + $rows | Sort-Object Action, Output, Source)
     }
     $rows | Export-Csv -LiteralPath $folderReport -NoTypeInformation -Encoding UTF8
+}
+
+# Acquired games that are a better version of one in the collection: the game's name -> @{ Rows = the collection's rows for it; Why }
+function Get-BetterDiscs ([string]$Out, [string]$FolderReport, $Games, $Db, $KeyOf) {
+    $byName = @{}; foreach ($e in $Db.All) { $byName[$e.Name] = $e }
+    $have = @{}; $found = @{}
+    foreach ($r in (Import-Csv -LiteralPath $FolderReport)) {
+        if ($r.Action -ne 'kept' -or -not $r.Output -or -not [IO.File]::Exists((Join-Path $Out (Get-RelOut $r.Output $Out)))) { continue }
+        $game = [IO.Path]::GetFileNameWithoutExtension($r.Output) -replace '\s*\(Disc \d+\)', ''
+        $k = & $KeyOf $game
+        if (-not $have.ContainsKey($k)) { $have[$k] = @{} }
+        $have[$k][$game] = @(if ($have[$k].ContainsKey($game)) { $have[$k][$game] }) + $r
+    }
+    $folder = Split-Path $Out -Leaf
+    $loose = @{}; foreach ($f in @(Get-LooseAcquired $folder)) { $loose[[string]$f] = $true }
+    $roots = @(Get-AcquiredFolder $folder | ForEach-Object { $_.TrimEnd('\') + '\' })
+    foreach ($g in $Games) {
+        $theirs = @($g.Group | Where-Object { $p = $_.Unit.Path; -not $loose.ContainsKey($p) -and -not @($roots | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count })
+        $old = $have[(& $KeyOf $g.Name)]
+        if ($theirs.Count -or -not $old -or $old.Count -ne 1) { continue }   # (several games of that title: can't be told which one it would replace)
+        $was = @($old.Values | ForEach-Object { $_ })
+        $taken = @($was | ForEach-Object { Get-RelOut $_.Output $Out })
+        if (@($g.Group | Where-Object { (Test-Path -LiteralPath $_.Output) -and $taken -notcontains (Get-RelOut $_.Output $Out) }).Count) { continue }
+        $why = Get-WhyBetterDisc $g.Group $was $byName
+        if ($why) { $found[$g.Name] = @{ Rows = $was; Why = $why } }
+    }
+    return $found
 }
 
 # Puts one disc's files in $Dir, named after it (descriptor rewritten to match). Returns the file to load.
