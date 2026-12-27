@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.4.0 (2026-12-27)
 
 - **Split a pull between your servers (experimental).** When several of your servers have the same games, they can now all send at once: each one
   sends different games, and a fast server sends more of them. Tick **Split between servers (experimental)** in **Pull new games...**, **Pull from all...**
