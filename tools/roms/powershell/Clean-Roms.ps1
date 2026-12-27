@@ -1268,7 +1268,7 @@ function Invoke-System ($System) {
             $also = if ($lo.Swaps.ContainsKey($g.Old)) { "; and add $(Split-Path $lo.Swaps[$g.Old].Output -Leaf) in its place" } else { '' }
             Write-Host "  Would delete $(Get-RelOut $g.Old.Output $System.Out) ($($g.Now.Reason))$also"
         }
-        Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) game(s) in $($System.Out) would be deleted"
+        Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) game(s) in $($System.Out) would be deleted$(Get-RewindNote @($lo.Gone | ForEach-Object { Join-Path $System.Out (Get-RelOut $_.Old.Output $System.Out) }))"
     }
 
     if ($Mode -eq 'Add') {
@@ -1325,7 +1325,7 @@ function Invoke-System ($System) {
         foreach ($g in $lo.Gone) {
             $rel = Get-RelOut $g.Old.Output $System.Out
             foreach ($f in @((Join-Path $System.Out $rel), (Join-Path $System.Out ('Cover Art\' + [IO.Path]::ChangeExtension($rel, '.png'))))) {
-                if ([IO.File]::Exists($f)) { Remove-Item -LiteralPath $f -Force }
+                if ([IO.File]::Exists($f)) { Remove-CollectionFile $f }
             }
             Write-Host "  Deleted $rel ($($g.Now.Reason))" -ForegroundColor Yellow
         }

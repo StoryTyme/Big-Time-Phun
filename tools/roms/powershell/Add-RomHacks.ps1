@@ -2104,6 +2104,7 @@ function Save-Hack ($Row) {
     $tmp = "$file.tmp"
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
     if ($NoZip) { [IO.File]::WriteAllBytes($tmp, $Row._Data) } else { [RomHack]::WriteZip($tmp, $stem + $Row._Ext, $Row._Data) }
+    if (Test-Path -LiteralPath $file) { Remove-CollectionFile $file }
     Move-Item -LiteralPath $tmp -Destination $file -Force
     Write-HackRecord $folder (New-HackRecord $Row (Get-Leaf $file) (Format-Crc $Row._BaseCrc) (Format-Crc $Row._Crc))
     return "added: $(Join-Path $SystemOf[$Row.System].Folder (Get-Leaf $file))"
@@ -2127,7 +2128,7 @@ function Save-MsuHack ($Row) {
     if ($msu.Msu) { [IO.File]::Copy($msu.Msu, (Join-Path $tmp "$stem.msu")) }
     else { [IO.File]::WriteAllBytes((Join-Path $tmp "$stem.msu"), (New-Object byte[] 0)) }   # empty: it tells the emulator the game has MSU-1 audio
     foreach ($t in $msu.Tracks) { [IO.File]::Copy($t.F, (Join-Path $tmp "$stem-$($t.N).pcm")) }
-    if (Test-Path -LiteralPath $sub) { Remove-Item -LiteralPath $sub -Recurse -Force }
+    if (Test-Path -LiteralPath $sub) { [RomRewind]::RemoveTree($sub) }
     Move-Item -LiteralPath $tmp -Destination $sub
     Write-HackRecord $folder (New-HackRecord $Row $rel (Format-Crc $Row._BaseCrc) (Format-Crc $Row._Crc))
     return "added: $(Join-Path $SystemOf[$Row.System].Folder $stem)\ (the game, its .msu file and $($msu.Tracks.Count) .pcm tracks)"
@@ -2174,6 +2175,7 @@ function Save-DiscHack ($Group) {
         }
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
         [RomPatch3]::RepackDisc($base.Path, $tmp, $base.NoIntro, $stem, $patched)
+        if (Test-Path -LiteralPath $file) { Remove-CollectionFile $file }
         Move-Item -LiteralPath $tmp -Destination $file -Force
     } catch { return "not used: $(Get-InnerMessage $_)" }
     finally {

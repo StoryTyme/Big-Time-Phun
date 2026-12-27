@@ -601,12 +601,12 @@ function Remove-LeftOutDiscs ([string]$Out, $Report, [string]$FolderReport) {
             $game = $base -replace '\s*\(Disc \d+\)', ''
             foreach ($f in @($rel, "$game.m3u", "Cover Art\$base.png", "Cover Art\$game.png") | Select-Object -Unique) {
                 $p = Join-Path $Out $f
-                if ([IO.File]::Exists($p)) { Remove-Item -LiteralPath $p -Force }
+                if ([IO.File]::Exists($p)) { Remove-CollectionFile $p }
             }
         }
         Write-Host "  $(if ($Mode -eq 'Add') { 'Deleted' } else { 'Would delete' }) $rel ($($g.Now.Reason))"
     }
-    Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) disc(s) $(if ($Mode -eq 'Add') { 'deleted' } else { 'would be deleted' })"
+    Write-Host "  -DeleteLeftOut: $($lo.Gone.Count) disc(s) $(if ($Mode -eq 'Add') { 'deleted' } else { "would be deleted$(Get-RewindNote @($lo.Gone | ForEach-Object { Join-Path $Out (Get-RelOut $_.Old.Output $Out) }))" })"
     if ($Mode -eq 'Add' -and $lo.Gone.Count) {
         $cols = 'Join', 'Action', 'Reason', 'Source', 'Output', 'NoIntro', 'Region', 'Entry'
         $deleted = @{}

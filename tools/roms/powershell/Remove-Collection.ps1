@@ -48,6 +48,10 @@
 .PARAMETER Force
     Delete without asking (the GUI asks first, then uses this).
 
+.PARAMETER NoRewind
+    Really delete the files, to free their space. Otherwise they are moved
+    aside, and Rewind-Collection.ps1 puts them back.
+
 .PARAMETER Workspaces
     Also remove the Sort-Sources.ps1 workspaces and forget them as sources.
 
@@ -67,7 +71,7 @@
 param(
     [string]$Target,
     [string[]]$Only = @(),
-    [switch]$Plan, [switch]$Force, [switch]$Workspaces
+    [switch]$Plan, [switch]$Force, [switch]$NoRewind, [switch]$Workspaces
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
@@ -158,7 +162,7 @@ if (-not $Force) {
     if ($answer -cne 'YES') { Write-Host 'Nothing was deleted.'; return }
 }
 
-foreach ($f in $delete) { Remove-Item -LiteralPath $f -Force }
+foreach ($f in $delete) { if ($NoRewind) { Remove-Item -LiteralPath $f -Force } else { Remove-CollectionFile $f } }
 foreach ($d in $systems) {
     # empty folders, deepest first
     foreach ($sub in @(Get-ChildItem -LiteralPath $d.FullName -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending)) {
@@ -172,4 +176,5 @@ foreach ($d in $systems) {
 }
 foreach ($w in $wsDirs) { Remove-Item -LiteralPath $w -Recurse -Force; Write-Host "  Removed workspace $w" }
 if ($wsDirs.Count) { Set-SourceList @(Get-SourceList | Where-Object { $e = $_; -not @($wsDirs | Where-Object { $e.Where.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }).Count }) }
-Write-Host "Deleted $($delete.Count) files." -ForegroundColor Green
+if ($NoRewind) { Write-Host "Deleted $($delete.Count) files." -ForegroundColor Green }
+else { Write-Host "$($delete.Count) files are gone from the collection. They are kept in $([RomRewind]::Home($Target)), so they take their space until you clear it (Rewind-Collection.ps1 -Clear)." -ForegroundColor Green }

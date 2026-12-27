@@ -927,7 +927,11 @@ if ($Action -in 'Games', 'Pull') {
     Set-KeepOptions $PSBoundParameters; Set-DatOptions $PSBoundParameters
     $RegionOrder = Resolve-RegionOrder $PSBoundParameters
     if ($Action -eq 'Games') { exit (Get-ServerGames $r $OnlyList) }
-    if (-not $Plan) { Enter-Collection }
+    if (-not $Plan) {
+        Enter-Collection
+        . "$PSScriptRoot\Rewind.ps1"
+        Start-RewindPoint $CuratedRoot "$(if ($Pick) { 'Games picked' } else { 'Pull' }) from $(if ($r.Nickname) { $r.Nickname } else { $r.Name })"
+    }
     exit (Invoke-Pull $r $OnlyList ([bool]$Plan) $Pick @(Get-RuleSwitches $PSBoundParameters $RegionOrder))
 }
 if ($Action -eq 'Pair') { exit (Invoke-Pair $r $(if ($Trust) { $true } else { $null })) }

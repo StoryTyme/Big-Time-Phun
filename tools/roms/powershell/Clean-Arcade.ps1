@@ -673,13 +673,13 @@ if ($DeleteLeftOut -and $Mode -in 'Plan', 'Add' -and (Test-Path -LiteralPath (Jo
     $gone = Get-LeftOutNow $target $Rows
     foreach ($g in $gone) {
         if ($Mode -eq 'Add') {
-            Remove-Item -LiteralPath $g[0] -Force
+            Remove-CollectionFile $g[0]
             $pic = Join-Path (Split-Path $g[0] -Parent) ('Cover Art\' + [IO.Path]::GetFileNameWithoutExtension($g[0]) + '.png')
-            if ([IO.File]::Exists($pic)) { Remove-Item -LiteralPath $pic -Force }
+            if ([IO.File]::Exists($pic)) { Remove-CollectionFile $pic }
         }
         Write-Host "  $(if ($Mode -eq 'Add') { 'Deleted' } else { 'Would delete' }) $($g[0].Substring($target.Length + 1)) ($($g[1]))"
     }
-    Write-Host "  -DeleteLeftOut: $($gone.Count) game(s) $(if ($Mode -eq 'Add') { 'deleted' } else { 'would be deleted' })"
+    Write-Host "  -DeleteLeftOut: $($gone.Count) game(s) $(if ($Mode -eq 'Add') { 'deleted' } else { "would be deleted$(Get-RewindNote @($gone | ForEach-Object { $_[0] }))" })"
 }
 if ($Mode -in 'Copy', 'Add') {
     if ($Mode -eq 'Copy' -and (Test-Path -LiteralPath $target)) { throw "$target already exists: use -Mode Add for new games, or wipe it first (Remove-Collection.ps1 -Only ARCADE)." }

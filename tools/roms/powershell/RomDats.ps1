@@ -85,7 +85,7 @@ function Copy-Reports {
 }
 Copy-Reports
 $DefaultDatDir = Join-Path $ToolsRoot 'dat'
-$SavedDatDir = [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User')
+$SavedDatDir = $(if ($env:ROM_DAT_PATH) { $env:ROM_DAT_PATH } else { [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User') })
 $DatDir = $(if ($SavedDatDir) { $SavedDatDir } else { $DefaultDatDir })
 $MaxAgeDays = 30          # No-Intro and genre databases are downloaded again when older (-MaxAgeDays)
 $HubMaxAgeDays = 7        # the Homebrew Hub index changes more often
@@ -1490,6 +1490,12 @@ function Get-LeftOutNow ([string]$OutDir, $Report) {
     return @{ Gone = $gone.ToArray(); Swaps = $swaps }   # (not @($gone): PowerShell 5.1 fails on some lists)
 }
 
+# For a plan that would delete these: how much room they need, for the window's ?! box
+function Get-RewindNote ([string[]]$Paths) {
+    $n = 0; foreach ($f in $Paths) { if ([IO.File]::Exists($f)) { $n += ([IO.FileInfo]$f).Length } }
+    if ($n) { ' ({0} MB for Rewind to keep)' -f ($n / 1MB).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) } else { '' }
+}
+
 # A log of every run in tools\roms\logs, as the Python version keeps: everything the script shows (a PowerShell
 # transcript), with the command and settings at the top. The steps Update-Collection starts get files named after
 # the run's own ("<run> - Clean-Roms.log"). The newest 30 runs are kept.
@@ -1581,12 +1587,22 @@ function Enter-Collection ([string]$Root, [switch]$Wait) {
     $env:ROM_HOLDS_COLLECTION = '1'
     # typed at a PowerShell prompt, the script ends but this program doesn't: let go when the prompt is back
     $null = Register-EngineEvent -SourceIdentifier PowerShell.OnIdle -SupportEvent -MaxTriggerCount 1 -Action {
+        if ($global:RomRewindEnd) { & $global:RomRewindEnd }
         foreach ($n in 'RomCollectionLock', 'RomFolderLock') { $v = Get-Variable -Name $n -Scope Global -ValueOnly -ErrorAction SilentlyContinue; if ($v) { $v.Dispose(); Set-Variable -Name $n -Scope Global -Value $null; $env:ROM_HOLDS_COLLECTION = $null } }
     }
 }
 # the scripts that write to the collection's folders and reports (not when they only plan)
 if ([IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) -in 'Update-Collection', 'Clean-Roms', 'Clean-Discs', 'Clean-Arcade', 'Find-MissingGames', 'Get-FreeHomebrew',
-        'Import-Links', 'Add-RomHacks', 'Get-TopGames', 'Remove-Collection', 'Add-Arrivals' -and
+        'Import-Links', 'Add-RomHacks', 'Get-TopGames', 'Remove-Collection', 'Add-Arrivals', 'Get-CoverArt' -and
     -not (Get-Variable -Name Plan -ValueOnly -ErrorAction SilentlyContinue) -and (Get-Variable -Name Mode -ValueOnly -ErrorAction SilentlyContinue) -ne 'Plan') {
-    Enter-Collection ([string](Get-Variable -Name Target -ValueOnly -ErrorAction SilentlyContinue)) -Wait:([IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath) -eq 'Add-Arrivals')   # (what devices send waits its turn)
+    $first = -not $env:ROM_HOLDS_COLLECTION   # (the steps a run starts are part of it)
+    $here = [IO.Path]::GetFileNameWithoutExtension($MyInvocation.PSCommandPath); $where = [string](Get-Variable -Name Target -ValueOnly -ErrorAction SilentlyContinue)
+    Enter-Collection $where -Wait:($here -eq 'Add-Arrivals')   # (what devices send waits its turn)
+    if ($here -ne 'Get-TopGames') {   # (that writes a folder of its own)
+        . "$PSScriptRoot\Rewind.ps1"
+        $asked = @{}; foreach ($n in 'Only', 'AddAcquired', 'FromDevice') { $asked[$n] = Get-Variable -Name $n -ValueOnly -ErrorAction SilentlyContinue }
+        if ($first -and -not (Get-Variable -Name NoRewind -ValueOnly -ErrorAction SilentlyContinue)) {
+            Start-RewindPoint $(if ($where) { $where } else { $CuratedRoot }) (Get-RewindTitle $here $asked) -Pinned:($here -eq 'Remove-Collection')
+        }
+    }
 }
