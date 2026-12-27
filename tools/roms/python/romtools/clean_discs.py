@@ -487,7 +487,7 @@ class Run:
     def system(self, system):
         a = self.a
         out = system['Out']
-        say(f"\n=== {system['Name']}")
+        C.box(system['Name'])
         C.update_dats()
         db = self.read_db(system)
         if not db['All']:

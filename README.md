@@ -234,6 +234,7 @@ The tools identify and zip several games at once, always leaving one processor f
 2. **On macOS**, take the plain zip, and [install two things first](tools/roms/python/README.md#macos). (The `-lite` one is smaller, and fetches the game databases, about 100 MB, on its first run.)
 3. **Open the window**: double-click `Start ROM Utilities.cmd` on Windows (a small file that starts the Python app), or run `"./Start ROM Utilities.sh"` in a terminal on Linux and macOS.
 4. **Choose your game folders and a target folder**, press **Plan** for a dry run, then **Run**. ✨
+5. **New version out?** Press **Check for updates**. A copy from a zip updates itself: no git, no unzipping again, and your settings stay.
 
 <details>
 <summary>Prefer the command line, or your own Python?</summary>

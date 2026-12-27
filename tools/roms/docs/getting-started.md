@@ -149,6 +149,7 @@ In it:
 - `keep-titles.txt` (your exceptions) and `extra-dats.txt` (extra databases).
 - `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
 - `custom-picture.png` (the window's picture, if you picked one).
+- `pull-art.txt` (your own drawing [at the end of a pull](window.md), if you made one) and `run-times.json` (how long each step took).
 - `host` (the settings and key of [your hosted collection](servers.md#hosting-your-collection))
 - `remotes.json` (your [servers](servers.md#sftp-servers)), `known_hosts`
   (their keys), `mirror-password.json` (a salted hash of your mirror password,

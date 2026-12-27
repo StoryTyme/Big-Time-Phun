@@ -80,12 +80,26 @@ def say(msg=''):
         print(msg, flush=True)
 
 
+def box(name):
+    """A system's heading in the log. Its letters are spaced out: that makes every name an odd length, so each sits exactly in the middle."""
+    side = '=' * 29
+    say(f"\n{side}\n={' '.join(name).center(27)}=\n{side}")
+
+
+def boxed(line):
+    """The system a line of the log is the heading of ('' for the box's edges), or None for any other line."""
+    t = line.strip()
+    if len(t) == 29 and t[0] == t[-1] == '=':
+        return '' if not t.strip('=') else t[1:-1].replace(' ', '')
+    return None
+
+
 # ------------------------------------------------------------------ your own files
 # Your settings, sources file, exceptions, saved devices, export profiles, window picture and logs live in your user
 # profile, so a new copy of the tools (a fresh zip, another folder) finds them. ROM_USER_DIR chooses another folder;
 # a file named portable.txt in tools/roms keeps them in tools/roms (a copy on a USB stick).
 PERSONAL_FILES = ('gui-settings.json', 'sources.txt', 'keep-titles.txt', 'extra-dats.txt', 'devices.json',
-                  'export-profiles.json', 'custom-picture.png')
+                  'export-profiles.json', 'custom-picture.png', 'pull-art.txt')
 
 
 def _user_dir():

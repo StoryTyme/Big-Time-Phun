@@ -208,8 +208,7 @@ class ListWindow:
             self.rules.set(RULE_FILTERS[0])
             from . import genrewin
             self.split = genrewin.split_box(app, w, T['Back'])
-            if self.split:
-                self.split.f.pack(side='bottom', anchor='e', padx=12, pady=(0, 8))
+            self.split.f.pack(side='bottom', anchor='e', padx=12, pady=(0, 8))
         style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
                         font=f, bordercolor=T['Border'], lightcolor=T['Border'], darkcolor=T['Border'], borderwidth=0)
         style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])

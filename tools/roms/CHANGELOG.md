@@ -6,6 +6,18 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.9.0 (2026-12-27)
+
+- **The progress bar shows the whole run now**, with how much is done in percent, and it never goes back. The tools remember how long each step took,
+  so from the second run on you also see about how long is left. It only reads what a run prints anyway, so nothing gets slower.
+- **A pull that worked ends with a little Boffo handheld** in the log, with the numbers on its screen: added, had and refused. Put your own drawing
+  in `pull-art.txt` to see that instead ([how](docs/window.md)).
+- **Split between servers (experimental)** is always shown now. With fewer than two saved servers it is greyed out and says why.
+- Each system in the log starts with a box around its name, all the same size.
+- The front page says it now: **Check for updates** also updates a copy from a zip by itself (since 1.30.0).
+- The poster has a Boffo logo, credits line and badge.
+- During a pull, the line at the bottom shows how much has come and how fast.
+
 ## 2.8.0 (2026-12-27)
 
 - **Arcade games through Add acquired games now.** Folders called CPS1, CPS2, NeoGeo, FBNeo, MAME and so on are recognised, and loose arcade sets by

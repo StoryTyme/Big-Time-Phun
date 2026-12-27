@@ -153,7 +153,7 @@ def names(app, box, text, tag):
 
 class BoltBox:
     """A tick box with a lightning bolt before its text, which lights up with it. f: its frame, tick: the box."""
-    def __init__(self, app, parent, text, variable, bg, tip):
+    def __init__(self, app, parent, text, variable, bg, tip, usable=True):
         tk, T = app.tk, app.theme
         self.theme, self.var = T, variable
         self.f = f = tk.Frame(parent, bg=bg)
@@ -163,8 +163,11 @@ class BoltBox:
         for w, pad in ((self.tick, 0), (self.bolt, (0, 5)), (self.text, 0)):
             w.pack(side='left', padx=pad)
             tip(w)
+        if not usable:
+            self.tick.configure(state='disabled')
+            self.text.configure(fg=T['Muted'])
         for w in (self.bolt, self.text):
-            w.bind('<Button-1>', lambda e: self.tick.invoke())
+            w.bind('<Button-1>', lambda e: self.tick.invoke())   # (does nothing when it is disabled)
         name = variable.trace_add('write', lambda *_: self.show(True))
         self.bolt.bind('<Destroy>', lambda e: variable.trace_remove('write', name))
         self.show()

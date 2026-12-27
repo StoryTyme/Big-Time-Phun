@@ -82,6 +82,14 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
 - **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
   lines in every log window; without it, scroll sideways with the bar at the bottom.
 
+**The bar at the bottom** is for the whole run, not only for the step at hand, and never goes back. The tools remember how long each step took
+for each system (`run-times.json` in [your own files](getting-started.md#your-own-files)), so from the second time on you also see about how long
+is left. The first time it goes by a rough guess, and gives no time. For a job it knows nothing about yet, it slides back and forth.
+
+**A pull that worked ends with a little handheld** in the log, with the numbers on its screen. For a drawing of your own instead, put a text file
+named `pull-art.txt` in [your own files](getting-started.md#your-own-files). In it, `{added}`, `{had}` and `{refused}` become the numbers. Each
+number ends where its closing brace is, so the rest of the line stays in place; put spaces before it to leave room for big ones.
+
 The pencil button (**✎**, in the poster's bottom corner; or right-click the
 poster) puts your own picture on that side of the window: **Choose a
 picture...** takes a PNG, JPG, GIF, BMP or TIFF, fitted to the poster's space

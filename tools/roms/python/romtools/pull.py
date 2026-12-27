@@ -604,4 +604,7 @@ def _bring(servers, todo, here, a, picks, members):
         for why, n in waiting.items():
             say(f'  {n}: {why}')
         say('  The next pull adds what is waiting there.')
+    if sum(added.values()) and not failed:
+        from . import handheld
+        handheld.show(sum(added.values()), sum(here[n] for n in servers), len(not_kept))
     return 1 if failed else 0

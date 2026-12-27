@@ -35,6 +35,7 @@ from . import common as C
 from . import gems
 from . import look
 from . import news
+from . import overall
 from . import winfit
 from . import picklists as P
 from . import portable as PT
@@ -325,6 +326,7 @@ class App:
         self.busy = None
         self.no_save = False   # Reset window settings: closing doesn't save the old choices again
         self.progress = {}
+        self.overall = overall.Overall([])
         self.run_what = ''
         self.log_path = ''
         self.split_pulls = tk.BooleanVar(value=bool(self.get('SplitPulls', False)))
@@ -494,6 +496,8 @@ class App:
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
         self.status.place(x=12, y=574, width=552)
+        from tkinter import font as tkfont
+        self.status_font = tkfont.Font(root=self.root, font=self.font)
         self.spinner = gems.Spinner(self, panel, 13, 577)
         done = SU.finished()
         if done:
@@ -3713,6 +3717,8 @@ class App:
         self.run_servers, self.env_servers = self.env_servers, []
         self.log_path = ''
         self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
+        self.overall = overall.Overall(args)
+        self.prog_fill.place(x=0, y=0, width=0, height=6)   # (not where the run before ended)
         self.set_busy(True)   # (shows the progress bar too)
         self.status.configure(text=f'{what}...')
         self.root.after(200, self.tick)
@@ -3743,9 +3749,10 @@ class App:
         if m:
             p.update(Step=p['Step'] + 1, StepName=m.group(1), Sys='', Detail='', Total=0, Done=-1)
             return
-        m = re.match(r'^===\s+(\S+)', t)
-        if m:
-            p.update(Sys=m.group(1), Detail='starting', Total=0, Done=-1)
+        name = C.boxed(t)
+        if name is not None:
+            if name:
+                p.update(Sys=name, Detail='starting', Total=0, Done=-1)
             return
         m = re.match(r'^unpacking (.+?)(\s+\(.*\))?$', t, re.I)
         if m:
@@ -3755,6 +3762,12 @@ class App:
         if m:   # (disc games being built: this one has just started)
             n, total, name = int(m.group(1)), int(m.group(2)), m.group(3)
             p.update(Total=total, Done=n - 1, Detail=f'game {n} of {total}: {name if len(name) <= 40 else name[:37] + "..."}')
+            return
+        m = overall.STATS.match(t)
+        if m:   # (rclone, every half minute)
+            speed = re.search(r'([\d.]+) ([KMGT]?)i?B/s', t)
+            unit = lambda u: u.replace('i', '')
+            p.update(Total=0, Done=-1, Detail=f'{m.group(1)} {unit(m.group(2))} of {m.group(3)} {unit(m.group(4))}' + (f' at {speed.group(1)} {speed.group(2)}B/s' if speed else ''))
             return
         m = re.match(r'^(\d+) files$', t)
         if m:
@@ -3777,8 +3790,11 @@ class App:
     def update_progress(self):
         p = self.progress
         w = 552 - (0 if self.current in BUILD_TABS else 88)   # (as in place_stop)
-        if p['Total'] > 0 and p['Done'] >= 0:
-            self.prog_fill.place(x=0, y=0, width=int(w * min(1.0, p['Done'] / p['Total'])), height=6)
+        far, left = self.overall.at()   # (the whole run; without anything to go by yet, the piece that is counted now)
+        if far is None and p['Total'] > 0 and p['Done'] >= 0:
+            far = min(1.0, p['Done'] / p['Total'])
+        if far is not None:
+            self.prog_fill.place(x=0, y=0, width=int(w * far), height=6)
         else:
             p['Phase'] = (p['Phase'] + 10) % (w + 120)
             self.prog_fill.place(x=p['Phase'] - 120, y=0, width=120, height=6)
@@ -3788,12 +3804,20 @@ class App:
             parts.append(f"step {p['Step']}: {sn}")
         d = f"{p['Sys']}: {p['Detail']}" if p['Sys'] else p['Detail']
         if d:
+            if left is not None:   # (one time left is enough: the whole run's)
+                d = re.sub(r', (about (?:\d+ min|a minute)|under a minute) left', '', d)
             parts.append(d)
+        if self.overall.shown:
+            parts.insert(1, f'{int(100 * self.overall.shown)} %' + (f', {overall.words(left)}' if left is not None else ''))
         el = int(time.time() - p['Start'])
         txt = f'[{el // 3600}:{el // 60 % 60:02d}:{el % 60:02d}] ' + ' - '.join(parts)
         quiet = int(time.time() - p['Last'])
         if quiet >= 20:
             txt += f' - still working ({quiet} s since its last message)'
+        if self.status_font.measure(txt) > w - 30:
+            while txt and self.status_font.measure(txt + '...') > w - 30:
+                txt = txt[:-1]
+            txt = txt.rstrip() + '...'
         self.status.configure(text=txt)
 
     def tick(self):
@@ -3805,6 +3829,7 @@ class App:
             pass
         for l in lines:
             self.read_progress(l)
+            self.overall.line(l)
             self.password_refused(l)
         if lines:
             self.set_text(self.log, '\n'.join(lines) + '\n', append=True)
@@ -3815,6 +3840,7 @@ class App:
             el = int(time.time() - self.progress['Start'])
             took = f' (took {el // 3600}:{el // 60 % 60:02d}:{el % 60:02d})'
             code = self.runner.p.returncode
+            self.overall.ended(code == 0)
             msg = f'{self.run_what}: finished{took}.' if code == 0 else f'{self.run_what}: finished with problems (exit code {code}){took}; see the log.'
             self.status.configure(text=msg)
             saved = f'\nThe log is saved in {self.log_path} (Report a bug can open its folder).' if self.log_path else ''

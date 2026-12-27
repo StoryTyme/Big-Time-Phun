@@ -10,6 +10,8 @@ sources.txt
 gui-settings.json
 # the picture you picked for the window
 custom-picture.png
+pull-art.txt
+run-times.json
 custom-picture.png.new
 export-profiles.json
 devices.json

@@ -1069,7 +1069,7 @@ class Run:
     def system(self, system):
         a = self.a
         out_dir = system['Out']
-        say(f"\n=== {system['Name']}")
+        C.box(system['Name'])
         wanted = []
         acq_folders = C.acquired_folders(system['Folder'])
         acq_folder = ', '.join(acq_folders) or C.acquired_where()

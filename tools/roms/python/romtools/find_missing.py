@@ -120,7 +120,7 @@ def dat_args():
 
 def system(sys_, a, add_args, today):
     folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
-    say(f"\n=== {sys_['Name']}")
+    C.box(sys_['Name'])
     report = os.path.join(folder, '_cleanup report.csv')
     started = not os.path.exists(report) and not a.no_add and C.can_start(sys_['Name'], sys_['Folder'])
     if started:   # its first games: an empty collection to add them to
@@ -331,7 +331,7 @@ def arcade(a, add_args):
         return
     folder = os.path.join(C.CURATED_ROOT, FOLDER)
     if not os.path.exists(os.path.join(folder, '_cleanup report.csv')) and not C.can_start('ARCADE', FOLDER):
-        say('\n=== ARCADE')
+        C.box('ARCADE')
         say('  Not built yet: run romtools clean-arcade --mode copy first')
         return
     takes = accepted_options('clean-arcade')

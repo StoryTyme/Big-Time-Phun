@@ -372,7 +372,8 @@ def run(a):
     passed += dat + ['--region-order', ','.join(order)]
     missing_args = [x for x in passed if x not in ('--drop-hacks', '--drop-translations', '--drop-prototypes', '--no-zip')]
     for sys_, where in placed.items():
-        say(f'\n=== adding to {sys_}')
+        C.box(sys_)
+        say('  Adding what was downloaded')
         is_disc = sys_ in DISC_SYSTEMS
         tool = 'clean-discs' if is_disc else 'clean-roms'
         curated = os.path.join(C.CURATED_ROOT, (DISC_SYSTEMS.get(sys_) or SYSTEMS[sys_])['Folder'])

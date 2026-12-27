@@ -172,7 +172,7 @@ def fetch_one(url, path):
 
 def system(sys_, parallel):
     folder = os.path.join(C.CURATED_ROOT, *sys_['Folder'].split('/'))
-    say(f"\n=== {sys_['Name']}")
+    C.box(sys_['Name'])
     if not os.path.isdir(folder):
         say(f"  Not built yet: run romtools {'clean-arcade' if sys_.get('Arcade') else 'clean-roms'} --mode copy"
             f"{'' if sys_.get('Arcade') else ' --only ' + sys_['Name']} first")

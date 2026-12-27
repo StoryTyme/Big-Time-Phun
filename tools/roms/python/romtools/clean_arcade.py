@@ -829,7 +829,7 @@ def run(a):
     seven = C.seven_zip()
     start = time.time()
     quick = a.quick_add and a.mode == 'add'
-    say('=== ARCADE')
+    C.box('ARCADE')
     folder = os.path.join(C.O.dat_dir, 'arcade')
     C.mkdir(folder)
     mame_path = mame_xml(folder)

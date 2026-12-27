@@ -109,7 +109,7 @@ def run(a):
         if only and s['Name'] not in only:
             continue
         folder = os.path.join(C.CURATED_ROOT, s['Folder'])
-        say(f"\n=== {s['Name']}")
+        C.box(s['Name'])
         missing_path = os.path.join(folder, '_missing games.csv')
         report_path = os.path.join(folder, '_cleanup report.csv')
         if not os.path.exists(missing_path):

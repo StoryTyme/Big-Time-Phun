@@ -246,8 +246,8 @@ deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote
 
 When several of your servers have the same games, they can all send at once. Tick **Split between servers (experimental)** in **Pull new
 games...**, **Pull from all...** or **Choose games...**, and the pull looks which of your other servers have the games you are getting. Then it
-fetches different games from each at the same time. The choice is kept for the next pull. (`--split` with any `remote pull`.) You only see the
-box once two servers are saved.
+fetches different games from each at the same time. The choice is kept for the next pull. (`--split` with any `remote pull`.) The box
+is greyed out until two servers are saved.
 
 **When it helps.** When your servers' connections are the slow part: a slow upload line, a NAS on Wi-Fi, a small computer. If your own
 internet connection is already full, more servers can't make it faster. In our test, 114 MB from three servers limited to 4, 6 and
