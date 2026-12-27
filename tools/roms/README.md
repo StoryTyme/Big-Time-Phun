@@ -12,6 +12,7 @@ One clean, well-named copy of each game you own, copied to every device you play
 |---|---|
 | <a name="use-the-python-version-if-you-can"></a><a name="quick-start"></a><a name="your-own-files"></a><a name="opening-the-tools-from-another-computer"></a><a name="without-internet"></a><a name="starting-fresh"></a><a name="versions"></a>**[Getting started](docs/getting-started.md)** | Install it, first run, where your own files are, updating, working offline |
 | <a name="what-counts-as-part-of-the-collection"></a><a name="sorting-any-folder-of-games"></a><a name="adding-games-you-acquire"></a><a name="progress"></a><a name="importing-from-links"></a><a name="a-golden-set-unpack-the-big-packs-once"></a><a name="making-one"></a><a name="notes"></a>**[Building and growing your collection](docs/building.md)** | What is kept and left out, sorting folders, adding games, golden sets |
+| **[Rewind](docs/rewind.md)** | Take back a bad pull or build, redo it, and the space that takes |
 | <a name="the-window"></a><a name="ticking-games-in-a-list"></a>**[The window](docs/window.md)** | What each tab and button does |
 | <a name="picking-the-games-for-a-device"></a><a name="systems-and-rules-for-a-device"></a><a name="what-is-on-a-device"></a><a name="exporting-over-wi-fi"></a><a name="saved-devices"></a><a name="disc-games-on-a-device"></a><a name="disc-games-on-the-analogue-pocket"></a><a name="mustardos-muos"></a><a name="bananaos"></a><a name="amberelec"></a><a name="knulli"></a><a name="generic-export"></a><a name="export-romsps1"></a>**[Devices](docs/devices.md)** | Export to a card, handheld or emulator; pick games; top games per system; over Wi-Fi |
 | <a name="your-own-servers-sftp"></a><a name="hosting-your-collection"></a><a name="hosting-over-the-internet"></a><a name="hosting-without-a-window"></a>**[Servers and hosting](docs/servers.md)** | SFTP servers, hosting, clients, internet access, headless hosts |
@@ -37,6 +38,7 @@ One clean, well-named copy of each game you own, copied to every device you play
 | reach my collection from outside my home | [Hosting over the internet](docs/servers.md#hosting-over-the-internet) |
 | run it on a home server | [Hosting without a window](docs/servers.md#hosting-without-a-window) |
 | make a slow first build faster | [Tips for speed](docs/speed.md#tips-for-speed) |
+| undo a bad pull or a bad build | [Rewind](docs/rewind.md#going-back) |
 | start over | [Starting fresh](docs/getting-started.md#starting-fresh) |
 
 ## What's in this folder

@@ -7,14 +7,16 @@ import traceback
 
 from . import common as C
 from . import (__version__, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, find_missing, free_homebrew, gui,
-               hacks, host, import_links, remote, remove_collection, runlog, sort_sources, takein, top_games, update)
+               hacks, host, import_links, remote, remove_collection, rewind, runlog, sort_sources, takein, top_games, update)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            cold_storage, export_roms, remote, host, takein, top_games, remove_collection, fastzip, dat_seed, gui]
+            cold_storage, export_roms, remote, host, takein, top_games, rewind, remove_collection, fastzip, dat_seed, gui]
 # those that write to the collection's folders and reports
 CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
-           'remove-collection', 'wipe', 'take-in', 'cold-storage'}
+           'remove-collection', 'wipe', 'take-in', 'cold-storage', 'cover-art'}
+# those of them that can be taken back (rewind.py); top-games writes a folder of its own, cold-storage only your acquired folder
+RECORDED = CHANGES - {'top-games', 'cold-storage'}
 
 
 def build_parser():
@@ -31,6 +33,18 @@ def build_parser():
     return p
 
 
+def ended(point):
+    """The run is over: what it changed is written down, so it can be taken back."""
+    if not point or not point[1]:
+        return
+    try:
+        p = rewind.finish(*point)
+        if p:
+            print(f"Rewind: this run can be taken back ({rewind.summary(p)})." + (f" {len(rewind.lost(p)):,} deleted file(s) did not fit and can't be." if rewind.lost(p) else ''), flush=True)
+    except OSError as e:
+        C.warn(f'Rewind: what this run changed could not be written down ({e})')
+
+
 def main(argv=None):
     p = build_parser()
     a = p.parse_args(argv)
@@ -43,11 +57,15 @@ def main(argv=None):
         else:
             os.environ['ROM_THREADS'] = a.threads   # the steps a command starts use it too
     runlog.start(sys.argv[1:] if argv is None else list(argv), a.command)
-    code = 1
+    code, point = 1, None
     try:
         if a.command in CHANGES and not getattr(a, 'plan', False) and getattr(a, 'mode', 'add') != 'plan':
             # (one at a time: a host adds what devices send while the window works, so that waits its turn)
+            first = not os.environ.get('ROM_HOLDS_COLLECTION')   # (the steps a run starts are part of it)
             C.hold_collection(getattr(a, 'target', None), wait=a.command == 'take-in')
+            root = (getattr(a, 'target', None) or C.CURATED_ROOT or '').strip()
+            if first and a.command in RECORDED and root and not C.is_drive_root(root) and not getattr(a, 'no_rewind', False):
+                point = root, rewind.begin(root, rewind.title_of(a), os.environ.get('ROM_REWIND_GROUP', ''), pinned=a.command == 'wipe')
         code = a.func(a) or 0
     except KeyboardInterrupt:
         print('\nStopped.', file=sys.stderr)
@@ -62,8 +80,10 @@ def main(argv=None):
             print(e.code, file=sys.stderr)
     except BaseException as e:
         traceback.print_exc()
+        ended(point)
         runlog.end(1)
         raise SystemExit(1) from e
+    ended(point)
     runlog.end(code)
     return code
 

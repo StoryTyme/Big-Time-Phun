@@ -28,6 +28,7 @@ import zlib
 
 from . import common as C
 from . import disc_images as DI
+from . import rewind as RW
 from . import swap as SW
 from .common import I, say, warn
 from .clean_roms import COLUMNS, ext_of, leaf, left_out_now, rel_out, sort_key, stem, zip_entries
@@ -851,9 +852,9 @@ class Run:
                 game = re.sub(r'\s*\(Disc \d+\)', '', base)
                 for f in dict.fromkeys([rel, game + '.m3u', os.path.join('Cover Art', base + '.png'), os.path.join('Cover Art', game + '.png')]):
                     if os.path.isfile(os.path.join(out, f)):
-                        os.remove(os.path.join(out, f))
+                        RW.remove(os.path.join(out, f))
             say(f"  {'Deleted' if self.mode == 'add' else 'Would delete'} {rel} ({now['Reason']})")
-        say(f"  --delete-left-out: {len(gone)} disc(s) {'deleted' if self.mode == 'add' else 'would be deleted'}")
+        say(f"  --delete-left-out: {len(gone)} disc(s) {'deleted' if self.mode == 'add' else 'would be deleted' + RW.size_note([os.path.join(out, rel_out(o['Output'], out)) for o, _ in gone])}")
         if self.mode == 'add' and gone:
             deleted = {(old['Source'], old['Output']): now for old, now in gone}
             rows = [dict(deleted[(r.get('Source'), r.get('Output'))], Source=r['Source'], Output='') if (r.get('Source'), r.get('Output')) in deleted

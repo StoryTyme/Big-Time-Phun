@@ -35,6 +35,7 @@ from . import common as C
 from . import gems
 from . import winfit
 from . import picklists as P
+from . import rewindwin as RWW
 from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
@@ -471,6 +472,7 @@ class App:
         self.spinner = gems.Spinner(self, panel, 13, 577)
         self.show('Collection')
         self.update_target_status()
+        self.show_odd()
 
     def hover_tip(self, widget, text):
         """A small note that shows while the mouse is over the widget."""
@@ -680,7 +682,13 @@ class App:
         self.button(pg, 'Browse...', 436, 132, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
         self.lbl_target = self.label(pg, '', 8, 159, 534)
         self.lbl_target.configure(wraplength=520)
-        self.label(pg, 'What a run does', 8, 193, 200, bold=True)
+        self.label(pg, 'What a run does', 8, 191, 200, bold=True)
+        self.btn_rewind = self.button(pg, '\u23ea Rewind...', 436, 192, 106, 19, command=lambda: RWW.RewindWindow(self))
+        self.btn_rewind.configure(fg=THEME['Gold'], font=self.bold)
+        Tooltip(self.btn_rewind, 'A bad pull or a bad build? Take it back: the games it added go, the ones it deleted or\n'
+                                 'replaced return, and so do the reports and lists. Every run is recorded by itself.')
+        self.rewind_need, self.odd_boxes = None, []   # (what the last plan would delete, in bytes)
+        self.odd_boxes.append((RWW.odd_box(self, pg, 406, 192, lambda: RWW.explain(self)), 406, 192))
         steps = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
         ticks = []
         for i, (key, text, tip) in enumerate((
@@ -727,11 +735,13 @@ class App:
             Tooltip(pg.winfo_children()[-1], f'On the command line: {flag(k)}')
             y += 20
         # off unless ticked: deletes files from the collection
-        self.delete_left_out = self.check(pg, 'Also delete left-out games already in the target (removes files)', 8, y + 8, 'DeleteLeftOut' in saved, 530)
+        self.delete_left_out = self.check(pg, 'Also delete left-out games already in the target (removes files)', 8, y + 8, 'DeleteLeftOut' in saved, 360)
         c = pg.winfo_children()[-1]
+        self.odd_boxes.append((RWW.odd_box(self, pg, 372, y + 9, lambda: RWW.explain(self)), 372, y + 9))
+        self.delete_left_out.trace_add('write', lambda *_: self.show_odd())
         c.configure(fg=THEME['Danger'], activeforeground=THEME['Danger'])
         Tooltip(c, 'When these rules now leave out a game that is already in your collection, a run deletes it there (--delete-left-out).\n'
-                   'Unticked, games already there are never deleted.')
+                   'Unticked, games already there are never deleted. Rewind keeps what a run deletes, up to the space you give it.')
         y += 42
         self.label(pg, 'Always keep these games (comma-separated; added to your exceptions file):', 8, y)
         self.keep = self.entry(pg, '', 8, y + 20, 300)
@@ -739,6 +749,12 @@ class App:
         self.button(pg, 'Open file', 436, y + 18, 106, command=self.on_keep_file)
         self.all_var.set(all(v.get() for v in self.cat_vars.values()))
         self.all_var.trace_add('write', lambda *_: self._sync_all(True))
+
+    def show_odd(self, *_):
+        """The red ?! boxes: there while a run may delete more than Rewind can keep."""
+        on = self.delete_left_out.get() and RWW.fits(self)[0] is not True
+        for b, x, y in self.odd_boxes:
+            b.place(x=x, y=y, width=24, height=19) if on else b.place_forget()
 
     def _sync_all(self, from_all):
         if self.syncing:
@@ -2745,7 +2761,7 @@ class App:
         self.target_ok = ok
         self.show_adds_to()
         if not getattr(self, 'busy', False):
-            for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_add_acq', 'btn_add_hacks', 'btn_export_plan', 'btn_export')]:
+            for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_rewind', 'btn_add_acq', 'btn_add_hacks', 'btn_export_plan', 'btn_export')]:
                 if b is not None:
                     self.enable(b, ok)
         if not t:
@@ -3456,7 +3472,7 @@ class App:
     # ------------------------------------------------------------------ running
     def set_busy(self, busy):
         self.busy = busy
-        for b in (self.btn_update, self.btn_add_acq, self.btn_add_hacks, self.btn_cold, self.btn_from_device, self.btn_plan, self.btn_run, self.btn_wipe, self.btn_top_plan, self.btn_top_run, self.btn_export_plan, self.btn_export):
+        for b in (self.btn_update, self.btn_add_acq, self.btn_add_hacks, self.btn_cold, self.btn_from_device, self.btn_plan, self.btn_run, self.btn_wipe, self.btn_rewind, self.btn_top_plan, self.btn_top_run, self.btn_export_plan, self.btn_export):
             self.enable(b, not busy)
         if not busy:
             self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
@@ -3487,6 +3503,7 @@ class App:
         self.show('Log')
         self.runner = Runner(args, extra_env)
         self.run_what, self.run_at = what, ''
+        self.planned, self.stopped = 0, False
         self.run_servers, self.env_servers = self.env_servers, []
         self.log_path = ''
         self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
@@ -3503,6 +3520,9 @@ class App:
             return
         p = self.progress
         p['Last'] = time.time()
+        m = re.search(r'would be deleted \(([\d.]+) MB for Rewind to keep\)$', t)
+        if m:
+            self.planned += float(m.group(1)) * 1024 ** 2
         m = re.match(r'^#####\s+(.+)$', t)
         if m:
             p.update(Step=p['Step'] + 1, StepName=m.group(1), Sys='', Detail='', Total=0, Done=-1)
@@ -3584,6 +3604,10 @@ class App:
             self.set_text(self.log, f'\n[{msg}]{saved}\n', append=True)
             self.update_target_status()
             self.update_missing_progress()
+            self.rewind_need = self.planned if self.run_what == 'Plan' and code == 0 and self.delete_left_out.get() else None
+            self.show_odd()
+            if self.stopped:   # (what it did until then is written down now, before anything else changes there)
+                self.finish_rewind()
             after, self.after_run = self.after_run, None
             if after:
                 after(code)
@@ -4365,8 +4389,14 @@ class App:
 
     def on_stop(self):
         if self.runner:
+            self.stopped = True
             self.runner.kill()
             self.set_text(self.log, '[stopped]\n', append=True)
+
+    def finish_rewind(self):
+        t = self.target.get().strip()
+        if t and not C.is_drive_root(t) and any(p['State'] == 'running' for p in RWW.RW.points(t)):
+            Runner(['rewind', '--finish', '--target', t])
 
     def on_wipe(self):
         from tkinter import messagebox
@@ -4396,20 +4426,22 @@ class App:
 
         def wipe():
             w.destroy()
-            self.start(['wipe', '--target', t, '--force'] + only + (['--workspaces'] if ws.get() else []), 'Wipe')
+            self.start(['wipe', '--target', t, '--force'] + only + (['--workspaces'] if ws.get() else []) + ([] if keep.get() else ['--no-rewind']), 'Wipe')
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title('Wipe the collection')
         winfit.soon(w)
         w.transient(self.root)
-        w.geometry(f'560x400+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 60}')
+        w.geometry(f'560x424+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 60}')
         tk.Label(w, text='This is what a wipe deletes', font=(self.font[0], 12, 'bold'), fg=THEME['Danger'], bg=THEME['Surface']).place(x=16, y=12)
-        self.label(w, 'Only files these tools made; anything else stays. It cannot be undone.', 16, 40, 528)
+        self.label(w, 'Only files these tools made; anything else stays.', 16, 40, 528)
         box = self.text(w, 16, 64, 528, 250)
         ws = self.check(w, 'Also remove the scan workspaces, and forget them as sources', 16, 322, False, 528)
         Tooltip(w.winfo_children()[-1], 'The _rom-workspace folders: links to your files, not the files themselves.')
         ws.trace_add('write', lambda *_: preview())
-        go = self.button(w, 'Delete them', 340, 358, 110, 28, 'danger', command=wipe)
-        self.button(w, 'Cancel', 456, 358, 88, 28, command=w.destroy)
+        keep = self.check(w, 'Keep the games for Rewind, so this can be taken back (frees no space until you clear it)', 16, 344, True, 528)
+        Tooltip(w.winfo_children()[-1], 'Unticked, the files are really deleted, and nothing brings them back.')
+        go = self.button(w, 'Delete them', 340, 382, 110, 28, 'danger', command=wipe)
+        self.button(w, 'Cancel', 456, 382, 88, 28, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         preview()
         w.grab_set()

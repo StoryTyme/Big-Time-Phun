@@ -74,7 +74,17 @@ A list per system of the released games you don't have yet, and box art for all 
 <td valign="top">
 
 ### 🛡️ Safe and fast
-Your originals are never changed, and **Plan** shows everything first. Several games are worked on at once.
+Your originals are never changed, **Plan** shows everything first, and **Rewind** takes a run back. Several games are worked on at once.
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
+### ⏪ Rewind: undo for your whole collection
+Pulled the wrong games? A new rule threw out half your favourites? Press **Rewind** and pick a run: the games it added go, the ones it deleted or replaced come back, and so do the box art, reports and lists. Go back one run or ten, and **Redo** if you change your mind.
+
+Nothing to set up: every build, pull, hack and wipe is recorded by itself, and even a run that was cut off halfway can be taken back. **[How Rewind works →](tools/roms/docs/rewind.md)**
 
 </td>
 </tr>

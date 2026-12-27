@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Rewind: undo for your whole collection** (Python only). A bad pull, a bad build, a rule that threw out too much, even a wipe: take it back.
+  The games a run added go, the ones it deleted or replaced come back, and the cover art, reports and lists with them. Go back over as many
+  runs as you like, and **Redo**.
+  - Nothing to switch on: every run that changes the collection is recorded. **⏪ Rewind...** is on the Collection tab; `rewind` in a terminal.
+  - What a run deletes is moved to `<collection> rewind` instead, up to a limit you choose (10% of the free space unless you change it).
+    A red **?!** box says when a run may delete more than that, and what couldn't come back.
+  - A run, or a rewind, that was cut off halfway can still be taken back. Files you changed yourself since are left alone.
+  - **Wipe target...** asks whether to keep the games for Rewind. See [the guide](docs/rewind.md).
+
 ## 1.28.0 (2026-12-26)
 
 - **Kick** (Python only): disconnects a client from your hosted collection now, without taking its key away. It is turned away for five

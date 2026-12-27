@@ -20,6 +20,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import rewind as RW
 from . import swap as SW
 from .common import I, say, warn
 
@@ -1361,7 +1362,7 @@ class Run:
             for old, new_row in gone:
                 say(f"  Would delete {rel_out(old['Output'], out_dir)} ({new_row['Reason']})"
                     + (f"; and add {leaf(swaps[id(old)]['Output'])} in its place" if id(old) in swaps else ''))
-            say(f'  --delete-left-out: {len(gone)} game(s) in {out_dir} would be deleted')
+            say(f'  --delete-left-out: {len(gone)} game(s) in {out_dir} would be deleted' + RW.size_note([os.path.join(out_dir, rel_out(o['Output'], out_dir)) for o, _ in gone]))
         if self.mode == 'add':
             self.add(system, db, report, kept, wanted, from_acq, from_loose, acq_folder)
             if (from_acq or from_loose) and not a.only_missing:
@@ -1505,7 +1506,7 @@ class Run:
             rel = rel_out(old['Output'], out_dir)
             for f in [os.path.join(out_dir, rel), os.path.join(out_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png')]:
                 if os.path.isfile(f):
-                    os.remove(f)
+                    RW.remove(f)
             say(f"  Deleted {rel} ({new_row['Reason']})")
         # (the same game may be in the folder under another name, and another game under this one: this run saw other files, so
         # it told the names apart differently)

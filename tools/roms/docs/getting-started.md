@@ -258,7 +258,8 @@ py romtools.py wipe --only N64,PCE
 Only folders with a `_cleanup report.csv` are touched, and in them only the
 games listed there, the [ROM hacks you added](rom-hacks.md#adding-rom-hacks) (listed in
 `_hacks.csv`), their cover art, `.m3u` playlists and our CSV files.
-Anything else stays (and is listed). `-Workspaces` also removes the
+Anything else stays (and is listed). In Python the files are kept for [Rewind](rewind.md) unless you say `--no-rewind`,
+so a wipe can be taken back. `-Workspaces` also removes the
 Sort-Sources workspaces.
 
 ## Versions and updates

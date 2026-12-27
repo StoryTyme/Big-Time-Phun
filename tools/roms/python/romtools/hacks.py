@@ -35,6 +35,7 @@ import zlib
 from . import common as C
 from . import clean_discs as D
 from . import clean_roms as R
+from . import rewind as RW
 from .common import I, say, warn
 
 SUPPORTED = ('IPS', 'IPS32', 'UPS', 'BPS', 'xdelta', 'APS', 'APS-N64', 'PPF', 'RUP', 'bsdiff')
@@ -1807,6 +1808,8 @@ def place(row, zip_it, replace):
     else:
         with open(tmp, 'wb') as f:
             f.write(row['_data'])
+    if os.path.exists(path):
+        RW.remove(path)
     os.replace(tmp, path)
     write_hack(folder, _record(row, R.leaf(path), format(row['_basecrc'], '08x'), format(row['_crc'], '08x')))
     return f"added: {os.path.join(SYSTEMS[row['System']]['Folder'], R.leaf(path))}"
@@ -1843,7 +1846,7 @@ def place_msu(row, replace):
     for n, f in msu['Tracks']:
         shutil.copyfile(f, os.path.join(tmp, f'{stem}-{n}.pcm'))
     if os.path.exists(sub):
-        shutil.rmtree(sub)
+        RW.remove_tree(sub)
     os.replace(tmp, sub)
     write_hack(folder, _record(row, rel, format(row['_basecrc'], '08x'), format(row['_crc'], '08x')))
     return f"added: {os.path.join(SYSTEMS[row['System']]['Folder'], stem)}\\ (the game, its .msu file and {len(msu['Tracks'])} .pcm tracks)"
@@ -1950,6 +1953,8 @@ def place_disc(group, replace):
                     zo.compress_type = zipfile.ZIP_DEFLATED
                     with zin.open(zi) as fi, zout.open(zo, 'w', force_zip64=zi.file_size > 0x7FFFFFFF) as fo:
                         shutil.copyfileobj(fi, fo, 1 << 20)
+        if os.path.exists(path):
+            RW.remove(path)
         os.replace(tmp, path)
     except PatchError as e:
         return f'not used: {e}'

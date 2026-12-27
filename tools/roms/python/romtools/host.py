@@ -830,7 +830,8 @@ class Arrivals:
             say(f'  {now()}  Adding what {who} sent: {len(games)} game file(s)...')
         rows, tail = [], []
         if files:
-            env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8')
+            env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8',
+                       ROM_REWIND_TITLE=f'Games sent by {who}')
             self.proc = subprocess.Popen([sys.executable, '-m', 'romtools', 'take-in', '--box', side, '--results', results, '--target', self.root] +
                                          ([] if self.how['MyRules'] else ['--everything']) + ([] if self.how['AnyRegion'] else ['--only-regions']) +
                                          (['--other-versions'] if self.how['OtherVersions'] else []) + self.switches,

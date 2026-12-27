@@ -9,6 +9,7 @@ import re
 import shutil
 
 from . import common as C
+from . import rewind as RW
 from .common import I
 
 
@@ -50,6 +51,7 @@ def exchange(out_dir, old_files, new_files):
                 dst = f'{base} [{n}]{ext}'
                 n += 1
             C.mkdir(os.path.dirname(dst))
+            RW.moved(src, dst)
             os.rename(src, dst)
             done.append((src, dst))
         for made, final in new_files:

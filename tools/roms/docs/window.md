@@ -37,10 +37,10 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   `sources.txt` listed below them in grey (red: not there now; **Sources
   file...** opens it), *Target* (it tells you whether it found a collection
   there to add to, or will build a new one), *What a run does* (build, homebrew,
-  cover art, missing lists) and the *Systems* to do.
+  cover art, missing lists) and the *Systems* to do. **⏪ Rewind...** [takes back a run](rewind.md) that went wrong.
 - **Rules**: every `-Drop` switch (rest the mouse on one for its command-line
   name), **Also delete left-out games already in the target** (`-DeleteLeftOut`, in red
-  because it removes files; off by default) and your `-KeepTitle` exceptions.
+  because it removes files; off by default; a red **?!** says when [Rewind couldn't bring them all back](rewind.md#the-red--box)) and your `-KeepTitle` exceptions.
   **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
   games left out for their kind, to pick exceptions.
 - **Regions**: tick the regions you want; the ticked ones move to the top, where

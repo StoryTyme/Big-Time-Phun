@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from . import common as C
 from . import remote as RM
@@ -307,6 +308,8 @@ def pull(r, systems, a):
     batches.append(now)
     from .update import rule_switches
     switches = rule_switches(a, C.O.region_order)
+    os.environ['ROM_REWIND_TITLE'] = f"{'Games picked' if picks is not None else 'Pull'} from {RM.title(r)}"
+    os.environ['ROM_REWIND_GROUP'] = f'pull {time.time():.3f}'   # (its parts are taken back together)
     for i, b in enumerate(batches, 1):
         if len(batches) > 1:
             say(f"  Part {i} of {len(batches)}: {len(b)} game(s), {_size(sum(g['Size'] for g in b))}")
@@ -365,6 +368,8 @@ def pull(r, systems, a):
         os.replace(refused_file(r) + '.part', refused_file(r))
         if code:
             break
+    for k in ('ROM_REWIND_TITLE', 'ROM_REWIND_GROUP'):
+        os.environ.pop(k, None)
     for f in ('_romtools-list.txt', '_romtools-art.txt'):
         if os.path.exists(os.path.join(stage, f)):
             os.remove(os.path.join(stage, f))

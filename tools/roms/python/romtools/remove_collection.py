@@ -12,6 +12,7 @@ import re
 import shutil
 
 from . import common as C
+from . import rewind as RW
 from .common import say
 
 FOLDERS = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
@@ -35,6 +36,7 @@ def add_parser(sub):
     p.add_argument('--only', action='append', default=[], help='Systems to wipe (default all): ' + ' '.join(FOLDERS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--plan', action='store_true', help='Only show what would be deleted.')
     p.add_argument('--force', action='store_true', help="Don't ask; delete.")
+    p.add_argument('--no-rewind', action='store_true', help='Really delete the files, to free their space. Otherwise they are moved aside, and romtools rewind puts them back.')
     p.add_argument('--workspaces', action='store_true', help='Also remove the _rom-workspace folders sort-sources made (links to your files).')
     p.set_defaults(func=run)
     return p
@@ -135,7 +137,7 @@ def run(a):
             say('Nothing was deleted.')
             return 0
     for f in delete:
-        os.remove(f)
+        (os.remove if a.no_rewind else RW.remove)(f)
     for d in systems:
         # empty folders, deepest first
         subs = sorted((os.path.join(r, s) for r, ss, _ in os.walk(d) for s in ss), key=len, reverse=True)
@@ -154,5 +156,5 @@ def run(a):
         say(f'  Removed workspace {w}')
     if ws_dirs:
         C.write_source_list([(s, w) for s, w in C.source_list() if not any(C.under(w, x) for x in ws_dirs)])
-    say(f'Deleted {len(delete)} files.')
+    say(f'Deleted {len(delete)} files.' if a.no_rewind else f'{len(delete)} files are gone from the collection. They are kept in {RW.home(target)}, so they take their space until you clear it (romtools rewind --clear).')
     return 0

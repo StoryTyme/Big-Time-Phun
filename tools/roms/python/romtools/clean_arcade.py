@@ -37,6 +37,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import rewind as RW
 from .clean_roms import zip_entries
 from .common import I, say, warn
 
@@ -666,12 +667,12 @@ def run(a):
         gone = left_out_now(target, plan.rows)
         for path, why in gone:
             if a.mode == 'add':
-                os.remove(path)
+                RW.remove(path)
                 pic = os.path.join(os.path.dirname(path), 'Cover Art', os.path.splitext(os.path.basename(path))[0] + '.png')
                 if os.path.isfile(pic):
-                    os.remove(pic)
+                    RW.remove(pic)
             say(f"  {'Deleted' if a.mode == 'add' else 'Would delete'} {os.path.relpath(path, target)} ({why})")
-        say(f"  --delete-left-out: {len(gone)} game(s) {'deleted' if a.mode == 'add' else 'would be deleted'}")
+        say(f"  --delete-left-out: {len(gone)} game(s) {'deleted' if a.mode == 'add' else 'would be deleted' + RW.size_note([p for p, _ in gone])}")
     if a.mode in ('copy', 'add'):
         if a.mode == 'copy' and os.path.exists(target):
             raise SystemExit(f'{target} already exists: use --mode add for new games, or wipe it first (romtools wipe --only ARCADE).')
