@@ -2,7 +2,7 @@
 
 import threading
 
-from . import everywhere, gems, remote as RM
+from . import everywhere, gems, genrewin, remote as RM
 
 TEXT = {'push': ('Push to all', 'Sends each ticked server the games it doesn\'t have yet, one server after the other. Nothing there is overwritten or deleted, '
                  'and each host decides what it takes: one that is pull only for this computer is skipped.', 'Push now', 'Only show what would be sent'),
@@ -20,7 +20,7 @@ class AllServers:
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.title(self.title)
         w.transient(app.root)
-        w.geometry(f'520x330+{app.panel.winfo_rootx() + 20}+{app.panel.winfo_rooty() + 90}')
+        w.geometry(f"520x{365 if action == 'pull' else 330}+{app.panel.winfo_rootx() + 20}+{app.panel.winfo_rooty() + 90}")
         w.minsize(470, 260)
         tk.Label(w, text=about, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=490).pack(fill='x', padx=14, pady=(12, 8))
         foot = tk.Frame(w, bg=T['Surface'])
@@ -30,6 +30,9 @@ class AllServers:
         cancel = app.button(foot, 'Cancel', 0, 0, 90, 28, command=w.destroy)
         for b, side in ((self.go, 'left'), (self.plan, 'left'), (cancel, 'right')):
             b.pack(side=side, padx=(0, 8) if side == 'left' else 0, ipadx=10, ipady=3)
+        if action == 'pull':
+            self.genres = genrewin.GenreLine(app, w, w)
+            self.genres.f.pack(side='bottom', fill='x', padx=14, pady=(8, 0))
         mid = tk.Frame(w, bg=T['Surface'])
         mid.pack(fill='both', expand=True, padx=14)
         self.list = tk.Listbox(mid, font=app.font, bg=T['Input'], fg=T['Text'], selectbackground=T['Border'], relief='flat', highlightthickness=1,
@@ -102,6 +105,6 @@ class AllServers:
                 args += ['--except', r['Name']]
         args += self.app.target_arg()
         if self.action == 'pull':
-            args += ['--only', ','.join(some)] + self.app.rule_args(True) + ([] if self.app.step_art.get() else ['--no-art'])
+            args += ['--only', ','.join(some)] + self.app.rule_args(True) + genrewin.args(self.app) + ([] if self.app.step_art.get() else ['--no-art'])
         self.w.destroy()
         self.app.start(args + (['--plan'] if plan else []), ('Plan: ' if plan else '') + self.title, env)

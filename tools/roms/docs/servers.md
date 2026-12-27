@@ -161,8 +161,15 @@ fetches the games on the server that your collection is missing, as **this compu
 rules, regions and exceptions want them, and adds them like a build does: named, cleaned
 up and in the right system folder. The window fetches for the systems ticked on its Collection tab (of
 those, the server's own, if you saved it for some systems only), and asks first, naming the systems,
-regions and rules it goes by; **No** only lists what it would fetch (`--plan` / `-Plan`). On the command
+regions and rules it goes by; **Only show what would be fetched** just lists it (`--plan` / `-Plan`). On the command
 line: `--only NES,SNES` / `-Only`. From a ROM tools host, small games come 8 at a time and big ones 4.
+
+**Pulling by genre.** Press **Choose...** beside **Genres** in that window (or in **Pull from all...**), and tick the genres you like: a
+pull then only fetches games of those. Your rules, regions and systems still count, so a kind of game your Rules tab leaves out
+isn't fetched either. A game can have several genres, and one of them ticked is enough. **Unknown** is for games whose
+genre isn't known. The choice is kept until you close the program. (`remote pull NAME --genre "Puzzle,Role-playing"`; Python
+only for now.) The genres are: Action, Adventure, Beat 'em up, Board and card, Educational, Fighting, Horror, Music, Party, Pinball, Platform,
+Puzzle, Quiz, Racing, Role-playing, Shooter, Simulation, Sports, Strategy, Visual novel, Other and Unknown.
 
 **Choosing games yourself.** **Choose games...** (`remote games NAME`, then `remote pull NAME
 --pick FILE` / `Sync-Remote.ps1 Games NAME` and `Pull NAME -Pick FILE`) shows everything the
@@ -209,7 +216,7 @@ fetched again from the next. The list shows which are ready; one that is off, or
 tested yet, is skipped, and so is a host that refuses pushes from this computer. If one has
 trouble the others still go on, and the log ends with a line for each. Nothing is
 deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote pull --all`, with
-`--plan`, `--only`, and `--except NAME` to leave one out.)
+`--plan`, `--only`, `--genre` for a pull, and `--except NAME` to leave one out.)
 
 **Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
 a run ends** on the Servers tab or in the connected window. After a run it asks **Proceed with
@@ -227,6 +234,7 @@ py romtools.py remote push nas --only NES,SNES --plan
 py romtools.py remote mirror-password
 py romtools.py remote push nas --mirror
 py romtools.py remote pull nas --plan
+py romtools.py remote pull nas --genre "Puzzle,Role-playing"
 py romtools.py remote connect pc
 py romtools.py update --push nas
 ```

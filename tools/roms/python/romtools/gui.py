@@ -1396,11 +1396,12 @@ class App:
             some = self.pull_systems(r)
             if some is None:
                 return
-            ans = messagebox.askyesnocancel('Pull new games', f"Fetch from {RM.title(r)} the games your collection is missing, and add them?\n\n{self.pull_rules(some)}\n\n"
-                                            'Yes: fetch and add them now.\nNo: only list what would be fetched.\nCancel: nothing.', parent=w)
-            if ans is not None:
-                run(['remote', 'pull', r['Name'], '--only', ','.join(some)] + self.target_arg() + self.rule_args(True) + ([] if self.step_art.get() else ['--no-art']) + ([] if ans else ['--plan']),
-                    f"{'Pull' if ans else 'Plan pull'} from {RM.title(r)}", r)
+            from . import genrewin
+
+            def go(plan):
+                run(['remote', 'pull', r['Name'], '--only', ','.join(some)] + self.target_arg() + self.rule_args(True) + genrewin.args(self) + ([] if self.step_art.get() else ['--no-art'])
+                    + (['--plan'] if plan else []), f"{'Plan pull' if plan else 'Pull'} from {RM.title(r)}", r)
+            self.pull_win = genrewin.PullWindow(self, RM.title(r), self.pull_rules(some), go)
 
         def ready(what):
             r = picked()
@@ -1507,7 +1508,7 @@ class App:
             ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
         buttons(192, [
-            ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them.'),
+            ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them. You can pull only the genres you like.'),
             ('Choose games...', 100, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
             ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
             ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"

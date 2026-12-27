@@ -1481,6 +1481,8 @@ def add_parser(sub):
                    'systems pushed); lists it and asks for your mirror password. Never saved, never automatic.')
     p.add_argument('--plan', action='store_true', help='push, pull: list what would be sent or fetched; change nothing.')
     p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your exceptions.')
+    p.add_argument('--genre', action='append', default=[], metavar='GENRE', help='pull: only games of these genres, such as Puzzle or "Role-playing,Racing" (see docs/servers.md; '
+                   'Unknown: games whose genre is not known). Your rules count as well.')
     p.add_argument('--no-art', action='store_true', help='pull: no cover art.')
     from .takein import add_rules
     add_rules(p)   # pull and games follow this computer's rules
@@ -1525,6 +1527,8 @@ def _run_all(a):
 
 
 def run(a):
+    if a.genre and (a.action != 'pull' or a.pick):
+        raise SystemExit('--genre is for remote pull' + (', without --pick: that fetches just the games you picked.' if a.pick else '.'))
     if a.action == 'get-rclone':
         return get_rclone()
     if a.action == 'mirror-password':

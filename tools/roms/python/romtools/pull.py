@@ -2,7 +2,8 @@
 
   games   every game the server has, whether this collection has it, its genre and which rule here would leave it out
   pull    fetches the games this collection is missing, following this computer's rules; with --pick, exactly the ones
-          picked, whatever the rules say: those go on this computer's exceptions, so they stay from then on
+          picked, whatever the rules say: those go on this computer's exceptions, so they stay from then on.
+          --genre narrows it to the games of these genres
 
 What is fetched is added like any other game (take-in): identified, cleaned, named and put in its system's folder.
 Nothing on the server changes.
@@ -17,6 +18,7 @@ import tempfile
 import time
 
 from . import common as C
+from . import genres as G
 from . import remote as RM
 from . import takein as TI
 from .common import I, say, warn
@@ -25,7 +27,6 @@ REPORT = '_cleanup report.csv'
 GAMES_DIR = os.path.join(C.USER_DIR, 'server-games')
 GAMES_COLS = ['System', 'Game', 'Region', 'Type', 'Genre', 'Here', 'Rule', 'Size', 'Name', 'Files']
 HERE, NOT_HERE = 'In your collection', 'Not in your collection'
-NO_GENRE = 'Unknown'
 SMALL = 16 * 1024 ** 2   # files up to this size: mostly waiting for the line, so a ROM tools host sends more of them at once
 BATCH = 20 * 1024 ** 3   # fetched and added at a time, so a big pull needs little spare room and can be picked up where it stopped
 
@@ -118,8 +119,8 @@ class Here:
         return p in self.parents if p else C.to_key(_title(g['Game'])) in self.keys
 
     def genre(self, g):
-        x = self.genres['ByName'].get(g['Name'].lower()) or self.genres['ByKey'].get(C.to_key(_title(g['Game'])))
-        return 'Hack' if not x and g['Type'] == 'Hack' else x or g.get('Genre') or NO_GENRE
+        name = os.path.splitext(g['Paths'][0].split('/')[-1])[0] if self.sys == 'ARCADE' else g['Name'] if '/' not in g['Name'] else ''
+        return G.text(G.of_system(self.sys).of(name, g['Game'], g.get('Genre') or ''))
 
     def rule(self, g):
         """Which of this computer's rules leaves the game out, or ''. Exceptions come first, as everywhere."""
@@ -244,11 +245,14 @@ def pull(r, systems, a):
     root = C.CURATED_ROOT
     say(f"Pull from {RM.describe(r)}")
     say(f'  To {root}')
+    only = G.wanted(a.genre)
     if not a.pick:
         out = [c.lower() for c in C.O.drop_categories] + (['multi-packs'] if C.O.drop_multipacks else []) + [k for k in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew') if getattr(a, 'drop_' + k)]
         from .update import ALL
         some = systems or r.get('Systems') or ALL
         say(f"  Systems: {'all' if len(some) == len(ALL) else ', '.join(some)}. Regions: {', '.join(C.O.region_order)}. Left out by your rules: {', '.join(out) or 'nothing'}.")
+        if only:
+            say(f"  Only these genres: {', '.join(only)}.")
     picks = None
     if a.pick:
         with open(a.pick, encoding='utf-8-sig') as f:
@@ -258,7 +262,7 @@ def pull(r, systems, a):
         return 1
     rclone, env = tools
     left = _refused(r)
-    todo, counts = [], {'here': 0, 'rule': 0, 'before': 0}
+    todo, counts = [], {'here': 0, 'rule': 0, 'genre': 0, 'before': 0}
     for g in rows:
         if picks is not None:
             if not any(f"{g['System']}/{p}".lower() in picks for p in g['Paths']):
@@ -272,12 +276,18 @@ def pull(r, systems, a):
         elif g['Rule']:
             counts['rule'] += 1
             continue
+        elif only and g['Type'] not in ('BIOS', 'Samples') and not set(G.split(g['Genre'])) & set(only):
+            counts['genre'] += 1
+            continue
         elif all((left.get(f"{g['System']}/{p}") or [None])[0] == s for p, s in zip(g['Paths'], g['Sizes'])):
             counts['before'] += 1
             continue
         todo.append(g)
+    if only and not any(g['Type'] == 'Arcade' for g in todo):   # (an arcade game may need them; on their own they are no use)
+        todo = [g for g in todo if g['Type'] not in ('BIOS', 'Samples')]
     total = sum(g['Size'] for g in todo)
     say(f"  {len(todo)} game(s) to fetch{f' ({_size(total)})' if todo else ''}, {counts['here']} already in your collection" + (f", {counts['rule']} left out by your rules" if counts['rule'] else '')
+        + (f", {counts['genre']} of other genres" if counts['genre'] else '')
         + (f", {counts['before']} left out when they were fetched before" if counts['before'] else '') + '.')
     if picks is not None:   # wanted from now on, whatever the rules say (also when it is here already)
         chosen = [g for g in rows if any(f"{g['System']}/{p}".lower() in picks for p in g['Paths'])]

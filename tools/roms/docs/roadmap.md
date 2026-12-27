@@ -8,10 +8,6 @@ What is finished is in the [changelog](../CHANGELOG.md).
 **Missing something?** [Ask for it](https://github.com/StoryTyme/Big-Time-Phun/issues/new) in a GitHub issue, or email
 kid-boffo@proton.me. Say what you would like to do, and which device or system it is for.
 
-## Being built now
-
-- **Genres:** filter the lists of games by genre, and pull only the genres you want from a server.
-
 ## Next
 
 - **A fresh look:** 8 and 16-bit style lettering that stays easy to read, and maybe new colours.
@@ -22,7 +18,7 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 - **Add games from a device over Wi-Fi,** without taking the card out.
 - **More kinds of files:** Nintendo 3DS `.cia` files, and disc images with several sessions.
 - **The PowerShell version** catches up now and then, in one go. New features come to the Python version first. Waiting for it now:
-  updating with one button, and the bigger Rewind button.
+  updating with one button, the genre choices, and the bigger Rewind button.
 
 ## Not planned
 

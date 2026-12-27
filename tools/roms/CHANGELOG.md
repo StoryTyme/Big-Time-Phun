@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Pull only the genres you like.** **Pull new games...** and **Pull from all...** have a **Genres** choice: tick Puzzle and Role-playing,
+  say, and only those are fetched. Your rules, regions and systems count as well, and the choice is kept until you close the program.
+  In a terminal: `remote pull NAME --genre "Puzzle,Role-playing"`, also with `--all` and `--plan`.
+- **Filter by genre in every list of games**: missing games, skipped games, the games for a device, what is on a device, and the games of a
+  server. The names are now the same for every system.
+- **Many more games have a genre**, on Nintendo DS, 3DS, Commodore 64 and Pokemon Mini above all, where hardly any did. This is for
+  the lists and for pulling: what your rules leave out of a build doesn't change.
+- **Pull new games...** asks in a window of its own, with **Pull now** and **Only show what would be fetched**.
+
 ## 1.30.0 (2026-12-27)
 
 - **Check for updates now installs the update** in a copy that came from a zip. Say yes, and it downloads the new version of the same kind

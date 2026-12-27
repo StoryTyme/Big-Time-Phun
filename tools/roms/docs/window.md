@@ -130,6 +130,7 @@ list to tick:
   region, type and reason (`mario japan`). Your ticks stay as they are while
   you search. The row you were on stays selected, and clearing the search
   (**x** or Esc) brings you back to it in the full list.
+- **Genre** shows the games of one genre, in every list (Python version). A game can have several.
 - The filters show one type (licensed, unlicensed, homebrew; or in your sets /
   missing) and ticked or unticked games. **Tick shown** / **Untick shown** act
   on what the search and filters show. Click a column heading to sort by it.

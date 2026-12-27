@@ -6,6 +6,7 @@ import os
 import re
 
 from . import common as C
+from . import genres as G
 from . import picklists as P
 
 MODES = {
@@ -117,9 +118,12 @@ class ListWindow:
                         self.ticks.add(r['Key'])
                 elif mode == 'games':
                     r['Where'] = r['Here']
+                    r['Genre'] = G.text(G.split(r['Genre']))   # (the list may be from an older version)
                     self.all_rows.append(dict(r, Info=' '.join((r['System'], r['Genre'], r['Rule'])), Key=f"{r['System']}/{r['Files']}".lower(), Checked=False))
                 else:
                     self.all_rows.append(dict(r, Info=r['System'] + ' ' + r['Where'], Key=f"{r['System']}/{r['Name']}".lower(), Checked=False))
+            if mode in ('server', 'device'):
+                G.add_to(self.all_rows)
             names = sorted({r['System'] for r in self.all_rows}, key=str.upper)
             self.folders = [ALL_SYSTEMS] + names if names else []
         else:
@@ -162,7 +166,7 @@ class ListWindow:
         self.kind = tk.StringVar(value=self.m['filters'][0])
         self.menu(bar, self.kind, self.m['filters'], lambda *_: self.refilter()).pack(side='left', padx=(0, 6))
         self.where = tk.StringVar(value=WHERE_FILTERS[0])
-        self.genre = tk.StringVar(value=ALL_GENRES)
+        self.genre, self.why = tk.StringVar(value=ALL_GENRES), tk.StringVar(value=ALL_REASONS)
         if self.view_only:
             self.menu(bar, self.where, WHERE_FILTERS[:1] + sorted({r['Where'] for r in self.all_rows}), lambda *_: self.refilter()).pack(side='left')
         if mode == 'missing':
@@ -186,15 +190,17 @@ class ListWindow:
         self.region_box = ttk.Combobox(row, textvariable=self.region, state='readonly', style='Pick.TCombobox', font=f, width=16, height=20)
         self.region_box.pack(side='left', padx=(6, 16))
         self.region_box.bind('<<ComboboxSelected>>', lambda e: (self.region_box.selection_clear(), self.refilter()))
-        if mode in ('games', 'device', 'remove'):
-            tk.Label(row, text='Genre' if mode == 'games' else 'Why', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
-            self.genre_box = ttk.Combobox(row, textvariable=self.genre, state='readonly', style='Pick.TCombobox', font=f, width=20 if mode == 'games' else 30, height=20,
-                                          values=[ALL_GENRES] + sorted({r['Genre'] for r in self.all_rows if r['Genre']}, key=str.upper) if mode == 'games' else
-                                          [ALL_REASONS] + sorted({r['Reason'] for r in self.all_rows if r['Reason']}, key=str.upper))
-            if mode != 'games':
-                self.genre.set(ALL_REASONS)
+        if mode != 'remove':
+            tk.Label(row, text='Genre', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+            self.genre_box = ttk.Combobox(row, textvariable=self.genre, state='readonly', style='Pick.TCombobox', font=f, width=18, height=24)
             self.genre_box.pack(side='left', padx=(6, 16))
             self.genre_box.bind('<<ComboboxSelected>>', lambda e: (self.genre_box.selection_clear(), self.refilter()))
+        if mode in ('device', 'remove'):
+            tk.Label(row, text='Why', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+            self.why_box = ttk.Combobox(row, textvariable=self.why, state='readonly', style='Pick.TCombobox', font=f, width=30, height=20,
+                                        values=[ALL_REASONS] + sorted({r['Reason'] for r in self.all_rows if r['Reason']}, key=str.upper))
+            self.why_box.pack(side='left', padx=(6, 16))
+            self.why_box.bind('<<ComboboxSelected>>', lambda e: (self.why_box.selection_clear(), self.refilter()))
         if mode == 'games':
             self.menu(row, self.where, WHERE_FILTERS[:1] + sorted({r['Where'] for r in self.all_rows}), lambda *_: self.refilter()).pack(side='left')
             self.rules = tk.StringVar(value='Any')
@@ -210,16 +216,16 @@ class ListWindow:
         mid = tk.Frame(w, bg=T['Back'])
         mid.pack(fill='both', expand=True, padx=12)
         self.img_on, self.img_off = self.box(True), self.box(False)
-        spec = [('game', 'Game', 300, True), ('region', 'Region', 130, False),
-                ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 300, True)]
+        spec = [('game', 'Game', 280, True), ('region', 'Region', 100, False), ('genre', 'Genre', 165, False),
+                ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 220, True)]
         if mode == 'missing':
-            spec = [('game', 'Game', 260, True), ('region', 'Region', 120, False), ('type', 'Type', 90, False),
-                    ('where', 'Where', 120, False), ('info', self.m['info'], 250, True)]
+            spec = [('game', 'Game', 240, True), ('region', 'Region', 90, False), ('genre', 'Genre', 155, False), ('type', 'Type', 75, False),
+                    ('where', 'Where', 110, False), ('info', self.m['info'], 190, True)]
         if self.view_only:
-            spec = [('game', 'Game', 260, True), ('system', 'System', 130, False), ('region', 'Region', 110, False), ('type', 'Type', 80, False),
-                    ('where', 'Where', 130, False), ('info', self.m['info'], 200, True)]
+            spec = [('game', 'Game', 260, True), ('system', 'System', 110, False), ('region', 'Region', 80, False), ('genre', 'Genre', 110, False), ('type', 'Type', 75, False),
+                    ('where', 'Where', 120, False), ('info', self.m['info'], 130, True)]
         if mode == 'games':
-            spec = [('game', 'Game', 250, True), ('system', 'System', 120, False), ('region', 'Region', 90, False), ('genre', 'Genre', 110, False),
+            spec = [('game', 'Game', 250, True), ('system', 'System', 120, False), ('region', 'Region', 80, False), ('genre', 'Genre', 155, False),
                     ('type', 'Type', 75, False), ('size', 'Size', 70, False), ('info', self.m['info'], 150, True)]
         if mode in ('device', 'remove'):
             spec = [('game', 'Game', 230, True), ('system', 'System', 115, False), ('region', 'Region', 80, False), ('kind', 'Type', 65, False),
@@ -307,6 +313,7 @@ class ListWindow:
         except (OSError, ValueError) as e:
             self.app.message(f'Could not read the list for {name}: {e}', self.m['title'], 'error')
             self.rows = []
+        G.add_to(self.rows, name)
         lower = {e.lower() for e in self.exceptions}
         self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and r['Checked'] and r['Key'] not in lower}
         self.fill()
@@ -321,6 +328,11 @@ class ListWindow:
         self.region_box.configure(values=[ALL_REGIONS] + sorted(there, key=lambda x: (order.index(x) if x in order else len(order), x.upper())))
         if self.region.get() not in there:
             self.region.set(ALL_REGIONS)
+        if self.mode != 'remove':
+            there = {g for r in self.rows for g in G.split(r['Genre'])}
+            self.genre_box.configure(values=[ALL_GENRES] + [g for g in G.GENRES if g in there])
+            if self.genre.get() not in there:
+                self.genre.set(ALL_GENRES)
         self.show_sort()
         tv = self.tree
         tv.delete(*getattr(self, 'order', ()))
@@ -341,14 +353,14 @@ class ListWindow:
 
     def values(self, r):
         if self.view_only:
-            return (r['Game'], r['System'], r['Region'], r['Type'], r['Where'], r['Name'])
+            return (r['Game'], r['System'], r['Region'], r['Genre'], r['Type'], r['Where'], r['Name'])
         if self.mode == 'games':
             return (r['Game'], r['System'], r['Region'], r['Genre'], r['Type'], self.size(r['Size']), r['Rule'] or ('In your collection' if r['Key'] in self.locked else ''))
         if self.mode in ('device', 'remove'):
             return (r['Game'], r['System'], r['Region'], r['Kind'], self.size(r['Size']), r['Type'], r['Why'])
         if self.mode == 'missing':
-            return (r['Game'], r['Region'], r['Type'], r['Where'], r['Name'])
-        return (r['Game'], r['Region'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
+            return (r['Game'], r['Region'], r['Genre'], r['Type'], r['Where'], r['Name'])
+        return (r['Game'], r['Region'], r['Genre'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
 
     def tags(self, r):
         return ('locked',) if r['Key'] in self.locked else ('on',) if self.state[r['Key']] else ()
@@ -390,16 +402,18 @@ class ListWindow:
         kind = self.kind.get()
         where = self.where.get()
         show = self.show.get()
-        region = self.region.get()
+        region, genre = self.region.get(), self.genre.get()
         first = self.m['filters'][0]
         visible = []
         for iid in self.order:
             r = self.by_iid[iid]
             if kind != first and r['Type'] != kind:
                 continue
-            if self.mode == 'games' and (self.genre.get() not in (ALL_GENRES, r['Genre']) or self.rules.get() != RULE_FILTERS[0] and bool(r['Rule']) != (self.rules.get() == RULE_FILTERS[2])):
+            if genre != ALL_GENRES and genre not in G.split(r['Genre']):
                 continue
-            if self.mode in ('device', 'remove') and self.genre.get() not in (ALL_REASONS, r['Reason']):
+            if self.mode == 'games' and self.rules.get() != RULE_FILTERS[0] and bool(r['Rule']) != (self.rules.get() == RULE_FILTERS[2]):
+                continue
+            if self.mode in ('device', 'remove') and self.why.get() not in (ALL_REASONS, r['Reason']):
                 continue
             if region != ALL_REGIONS and region not in self.regions_of(r):
                 continue
