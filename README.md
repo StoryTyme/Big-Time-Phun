@@ -4,10 +4,7 @@
 
 **Turn a messy pile of ROM sets into one clean retro game collection, and put it on everything you play on.**
 
-[![Latest release](https://img.shields.io/github/v/release/StoryTyme/Big-Time-Phun?label=release&color=f5c542&style=flat-square)](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/StoryTyme/Big-Time-Phun/total?color=5b8def&style=flat-square)](https://github.com/StoryTyme/Big-Time-Phun/releases)
-![Windows, macOS, Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-30363d?style=flat-square)
-[![License: MIT](https://img.shields.io/github/license/StoryTyme/Big-Time-Phun?color=3fb950&style=flat-square)](LICENSE)
+<a href="https://github.com/StoryTyme/Big-Time-Phun/releases/latest"><img src="tools/roms/docs/img/badge-release.svg" alt="Latest release"></a> <img src="tools/roms/docs/img/badge-systems.svg" alt="Windows, macOS, Linux"> <a href="LICENSE"><img src="tools/roms/docs/img/badge-license.svg" alt="License: MIT"></a>
 
 <a href="https://github.com/StoryTyme/Big-Time-Phun/releases/latest"><img src="tools/roms/docs/img/btn-download.svg" alt="Download"></a>
 
@@ -140,7 +137,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 - 🔑 **Pairing**: a one-time code, approved on the host. Revoke a client at any time.
 - 🌍 **LAN only, or internet too**: one tick box decides, and it starts as LAN only. Automatic port forwarding (UPnP or NAT-PMP). Remote clients always need their key, plus an internet password unless you turn that off (it's optional, on by default).
 - 🛡️ **Access control**: clients can't change or overwrite games. Deletes need a password and go to a trash folder.
-- 🚫 **Pull-only**: one setting makes the host refuse all pushes. Handy for a computer the kids use.
+- 🚫 **Pull-only**: one setting makes the host refuse all pushes. Useful for shared computers and environments.
 - 🏠 **Headless**: run the host as a service, or sync with any SFTP server.
 
 **[Set up hosting →](tools/roms/docs/servers.md#hosting-your-collection)**

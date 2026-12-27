@@ -314,7 +314,7 @@ client copies *from* you follows that client's own rules, not yours. The ticks i
 (`host accept`) are followed at once by a running host.
 
 - **Refuse all pushes** (off): clients can copy games from your collection, and send or
-  delete nothing. For pull-only clients, such as a computer the kids use. The host itself turns every
+  delete nothing. For pull-only clients: useful for shared computers and environments. The host itself turns every
   push away, whatever the other computer is set to, and a mirror too, even with the right delete password. Pulls, the
   message board and the lists of missing games keep working. Games that were still waiting in the arrivals folder stay
   there until you untick it. In a terminal: `host accept --pushes off` (and `--pushes on`).
