@@ -15,7 +15,7 @@ py romtools.py gui                     # Linux, macOS: python3 romtools.py gui
 py romtools.py gui --create-shortcut   # a desktop shortcut (Windows) or menu entry (Linux)
 ```
 
-The PowerShell version's window (`powershell\Start-RomGui.cmd`) looks the same; newer buttons may be missing there.
+The PowerShell version's window (`powershell\Start-RomGui.cmd`) looks the same.
 
 ![The window, on the Collection tab](img/window.png)
 
@@ -69,8 +69,7 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   only the best-rated games of each system, in a folder you don't mind having
   cleared and rebuilt. Type one number for all of them, or press **Per
   system...** for a number for each, next to its rated games and, from the last
-  plan, how many were ranked and how many can be kept (**Rated games...** in the
-  PowerShell version, which has one number for all). **Leave out...** chooses what is never ranked
+  plan, how many were ranked and how many can be kept. **Leave out...** chooses what is never ranked
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
   them. See [Top games (experimental)](top-games.md#top-games-experimental).

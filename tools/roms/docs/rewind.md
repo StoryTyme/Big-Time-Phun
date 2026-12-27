@@ -77,7 +77,8 @@ py romtools.py rewind --space 50GB            # how much may be kept (or 10%)
 py romtools.py rewind --clear                 # delete what is kept
 ```
 
-`--plan` only says what would be done; `--force` doesn't ask. `wipe --no-rewind` really deletes the files.
+`--plan` only says what would be done; `--force` doesn't ask. `wipe --no-rewind` really deletes the files. The PowerShell
+version has the same: `.\Rewind-Collection.ps1 -Last`, `-To`, `-Redo`, `-Space`, `-Clear`. Either version can take back the other's runs.
 
 ## How it works
 

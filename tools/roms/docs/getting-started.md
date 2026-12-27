@@ -38,7 +38,7 @@ Commands work too: `runtime\python\python.exe python\romtools.py --help`.
 **PowerShell:** on Windows, `powershell\Start-RomGui.cmd` opens the original version. It catches up with new
 features at major milestones only; fixes for anything that could lose or damage files, security fixes and changes to the
 files both share come to both right away. Both use the same collection, settings and saved devices, so you can switch at
-any time. The [changelog](../CHANGELOG.md) says which features are Python only for now.
+any time. The [changelog](../CHANGELOG.md) says which features a release has in Python only.
 
 The Python commands take the same options as the PowerShell scripts, in lower case
 with dashes: `Update-Collection.ps1 -DropAll -Plan` is

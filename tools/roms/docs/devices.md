@@ -57,8 +57,7 @@ one:
 - **Leave out these kinds of games**: the same kinds as on the Rules tab, for this device only, and
   **Other regions**: games released in none of the regions ticked on the Regions tab. Games
   on your exceptions list and arcade BIOS files always go along.
-- **Only the best-rated games**: a number per system, out of the games you have (Python only for now; the
-  PowerShell version has one number for all of them). Type it next to a system, or fill them in at once with
+- **Only the best-rated games**: a number per system, out of the games you have. Type it next to a system, or fill them in at once with
   **Only the top 50 of: Disc systems**. Empty: every game. A system without ratings goes along whole, with a
   warning. So a handheld can take every cartridge game and the best 50 of each disc system, in one export or as an
   addition to what is on it already.
@@ -90,7 +89,7 @@ among [your own files](getting-started.md#your-own-files). With a big collection
 
 ## Adding games from a device
 
-*(Python only)* **Add games from this device...** on the Devices tab goes the other way: it adds the games on a card that your
+**Add games from this device...** on the Devices tab goes the other way: it adds the games on a card that your
 collection doesn't have. Choose the kind of device and the card itself (not a folder on it). It shows how many files each
 system has there, and asks first. Your rules, regions and **Swap in better versions** count as they do for
 [games you acquire](building.md#adding-games-you-acquire), and only systems your collection already has are added to. The card is only
@@ -101,7 +100,7 @@ Arcade games are left out, and it doesn't work over Wi-Fi yet. In a terminal:
 
 ## An exact copy
 
-*Python only for now.* Normally an export only adds. If you later untick games, choose fewer top games or leave out another
+Normally an export only adds. If you later untick games, choose fewer top games or leave out another
 kind, what was copied before stays on the device. To have the device hold just what it should:
 
 - **In the window:** tick **Exact copy** on the Devices tab (a saved device remembers it). **Export now** then first shows
@@ -356,15 +355,15 @@ add, and none is copied to the device.
 | `-SaveProfile <name>` | Generic: don't ask; save what it finds under this name. |
 | `-NoPrompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `-Source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
-| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200) and VECTREX (both Python only), FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD; Python only). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, Channel F, SuperGrafx and MAME 2003-Plus). |
+| `-Only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200), VECTREX, FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD; Python only). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, Channel F, SuperGrafx and MAME 2003-Plus). |
 | `-LeaveOut <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `-RegionOrder`, else those ticked in the window), or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
-| `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Python also takes numbers per system: `--top PS1=50,SAT=25`, or `--top discs=50` for every disc system. |
+| `-Top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Numbers per system work too: `-Top "PS1=50,SAT=25"`, or `-Top discs=50` for every disc system. |
 | `-DeviceOnly <systems>` | The systems this device gets, as `-Only` names them; kept with `-SaveDevice`. `all`: every one. |
 | `-NoHacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](rom-hacks.md#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
 | `-NoArt` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, Generic). |
 | `-AllGames` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `-GamesList` | Copies nothing: lists what is [on the device](#what-is-on-a-device), not copied yet, left out and why, and only there. |
-| `--exact` | Python only: before copying, lists the games that no longer go to the device and asks to remove them there. See [An exact copy](#an-exact-copy). `--yes`: don't ask. `--no-exact`: not this time. |
+| `-Exact` | Before copying, lists the games that no longer go to the device and asks to remove them there. See [An exact copy](#an-exact-copy). `-Yes`: don't ask. `-NoExact`: not this time. |
 | `-Force` | Overwrite files already on the card. By default they are skipped, so a rerun copies only what is new. |
 | `-Plan` | Show what would be copied, the space it needs and the space free. Copy nothing. |
 

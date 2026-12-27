@@ -25,9 +25,7 @@ the ones ticked on the **Collection** tab.
 **Per system...** takes a number for each system, such as 100 for the SNES and
 25 for PlayStation, next to how many rated games each one has. On the command
 line: `--top 50,SNES=100,PS1=25`, or `--top 100,discs=25` for every disc
-system; systems without a number of their own get the first one. (Python only
-for now; the PowerShell version has one number for all of them: 25, 50, 100,
-250 or 500 in its window, any number on its command line.)
+system; systems without a number of their own get the first one.
 
 For a handheld you don't need this separate collection: the **Devices** tab
 takes only the best-rated games along, with [your own number for each

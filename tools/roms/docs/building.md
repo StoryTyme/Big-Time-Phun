@@ -136,7 +136,7 @@ when its contents change.
    -QuickAdd`). Its cover art is fetched and it comes off the list. Your
    acquired files stay where they are.
 
-   <a id="better-versions-of-games-you-have"></a>**Better versions of games you have** (Python only): when an
+   <a id="better-versions-of-games-you-have"></a>**Better versions of games you have**: when an
    acquired file is a better version of a game in your collection, it takes that
    game's place. Better means what a full build would pick:
 
@@ -173,7 +173,7 @@ when its contents change.
 
 ### Archiving to cold storage
 
-*(Python only)* Once the games you acquired are in your collection, you may not need the loose files any more.
+Once the games you acquired are in your collection, you may not need the loose files any more.
 **Archive to cold storage...** on the **Add games** tab packs them into one zip or 7z. The same window opens by itself
 after **Add acquired games now**, unless you untick **Ask this after every time I add acquired games**.
 

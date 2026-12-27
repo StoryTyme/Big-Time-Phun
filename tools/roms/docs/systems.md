@@ -107,10 +107,10 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   which needs `exec.bin` and `grom.bin`; the older Spiritualized core only
   loads `.intv` files), RetroArch,
   RetroPie and Batocera (`intellivision`).
-- **Vectrex** (`VECTREX`, folder `Vectrex`; Python only for now): No-Intro's set (`.vec`).
+- **Vectrex** (`VECTREX`, folder `Vectrex`): No-Intro's set (`.vec`).
   Exports to Onion's `Roms\VECTREX`, the Pocket's `Assets\vectrex\common` (obsidian's core, which needs
   `vectrex.bin`), RetroArch, RetroPie, Batocera and Knulli (`vectrex`), MustardOS, BananaOS and AmberELEC.
-- **Atari 5200** (`A5200`, folder `Atari 5200`; Python only for now): No-Intro's set (`.a52`).
+- **Atari 5200** (`A5200`, folder `Atari 5200`): No-Intro's set (`.a52`).
   Exports to Onion's `Roms\FIFTYTWOHUNDRED`, the Pocket's `Assets\5200\common` (danmorelle's core, which
   needs `5200.rom`), RetroArch, RetroPie, Batocera and Knulli (`atari5200`), MustardOS, BananaOS and AmberELEC.
 - **Channel F** (`CHANF`, folder `Channel F`): No-Intro's set (`.bin`).
@@ -159,7 +159,7 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
   needs the `syscard3.pce` BIOS. The Pocket's `Assets\pcecd\common` gets them
   too: see [Disc games on the Analogue Pocket](devices.md#disc-games-on-the-analogue-pocket).
-- **Sega CD / Mega-CD** (`SCD`, folder `Sega CD`; Python only for now): a disc system, built by `clean-discs` against
+- **Sega CD / Mega-CD** (`SCD`, folder `Sega CD`): a disc system, built by `clean-discs` against
   Redump's Mega CD database. A game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc
   Redump doesn't list is told by the `SEGADISCSYSTEM` mark at its start. Games made for the Sega CD and the 32X
   together (Night Trap, Slam City...) are kept beside the plain version, tagged `(32X)`; they need the PicoDrive
@@ -200,12 +200,12 @@ all three N64 formats.
 `Clean-Discs.ps1` does for disc games what `Clean-Roms.ps1` does for cartridges,
 with the same switches (`-Mode Plan|Copy|Add`, `-Only PS2,DC`, `-Source`,
 `-Region`, `-RegionOrder`, the `-Drop` switches, `-KeepTitle`, the database
-options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD, Python only for now).
+options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD).
 
 1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `-Source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, (PSP) a `.cso`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
-   (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation, Python only for now) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD and Sega CD
+   (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD and Sega CD
    have no default folder yet (see [More systems](#cartridge-systems-and-computers)):
    add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
    for an `.iso`) tell a Saturn disc by the `SEGA SEGASATURN` mark at its start,
@@ -239,7 +239,7 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   holding several discs (`DISK1.nrg`, `DISK2.nrg`...) becomes one game with
   `(Disc 1)`, `(Disc 2)`... and an `.m3u`.
 - A PlayStation `.pbp` (a disc packed for the PSP, with PSX2PSP and similar programs) is turned back into a
-  `.cue` with its tracks (Python only for now). What the packing added at the end is taken off, so the disc is
+  `.cue` with its tracks. What the packing added at the end is taken off, so the disc is
   found in Redump by checksum, whatever the file is called. One holding several discs gives them all. A file
   named `EBOOT.PBP` goes by the title in it. Left out, with the reason in the report: games bought from Sony's
   store (encrypted for one console), those whose CD music was stored in Sony's compressed format, and the PSP's

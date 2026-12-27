@@ -9,7 +9,7 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
-- **Rewind: undo for your whole collection** (Python only). A bad pull, a bad build, a rule that threw out too much, even a wipe: take it back.
+- **Rewind: undo for your whole collection**. A bad pull, a bad build, a rule that threw out too much, even a wipe: take it back.
   The games a run added go, the ones it deleted or replaced come back, and the cover art, reports and lists with them. Go back over as many
   runs as you like, and **Redo**.
   - Nothing to switch on: every run that changes the collection is recorded. **⏪ Rewind...** is on the Collection tab; `rewind` in a terminal.
@@ -18,7 +18,7 @@ changes that need you to redo something (renamed options, files in a new format)
   - A run, or a rewind, that was cut off halfway can still be taken back. Files you changed yourself since are left alone.
   - **Wipe target...** asks whether to keep the games for Rewind. See [the guide](docs/rewind.md).
 
-- **Your rules now know what kind of game a disc game is** (Python only). Puzzle, racing, sports, quiz, board and learning games on PlayStation,
+- **Your rules now know what kind of game a disc game is**. Puzzle, racing, sports, quiz, board and learning games on PlayStation,
   PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD and Sega CD were only recognised by words in their title; now by their genres, for
   about nine in ten of them. A game that is also something else stays, and so do kart and combat racers and arcade sports games.
   **If you leave out racing or sports games, your next build leaves out more disc games than before**, and with *Also delete left-out games*
@@ -26,10 +26,19 @@ changes that need you to redo something (renamed options, files in a new format)
 
 - **Windows: nothing to install any more.** A new download, ending in `-windows`, brings its own Python and 7-Zip: unzip it and double-click
   `Start ROM Utilities.cmd`. The other zips stay as they were, for macOS, Linux and your own Python.
-- **Portable, with one tick** (Python only): **Keep my settings with these tools** on the Settings tab moves your settings, exceptions, saved devices
+- **Portable, with one tick**: **Keep my settings with these tools** on the Settings tab moves your settings, exceptions, saved devices
   and servers into the tools' folder, for a USB drive you use on several computers. No more `portable.txt` to make by hand.
-- **A drive with another letter is found again** (Python only): when the drive with your collection or your games gets another letter, or is plugged into
+- **A drive with another letter is found again**: when the drive with your collection or your games gets another letter, or is plugged into
   another computer along with the tools, the saved folders follow it.
+
+- **The PowerShell version has caught up.** It now does everything the Python version does, in its window and on its command line: all of the
+  above, and what was marked "Python only" in the releases since 1.20.0. That is Sega CD, Vectrex, Atari 5200 and `.pbp` files; better versions
+  swapped in, cold storage and games added from a device; exact copies and top games per system; hosting over the internet with its password,
+  **Kick** and **Pull only**; **All boards**, **Push to all...** and **Pull from all...**.
+  - Python only, still: building several games and systems at once, and the add-on for faster zipping. A big build is several times faster there.
+- **Fixed: a cold storage zip could be left without its older games** if a run that added to it was cut off (a power cut, or **Stop**) right
+  after it stored a game that is a `.zip` itself. The next run now notices, and puts the archive back as it was. Runs that finished are fine.
+- Fixed: Top games in the PowerShell version stopped with "Argument types do not match" when multi-game carts were kept.
 
 ## 1.28.0 (2026-12-26)
 

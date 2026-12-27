@@ -162,7 +162,7 @@ rules, regions and exceptions want them, and adds them like a build does: named,
 up and in the right system folder. The window fetches for the systems ticked on its Collection tab (of
 those, the server's own, if you saved it for some systems only), and asks first, naming the systems,
 regions and rules it goes by; **No** only lists what it would fetch (`--plan` / `-Plan`). On the command
-line: `--only NES,SNES` / `-Only`. From a ROM tools host, small games come 8 at a time and big ones 4 (Python only).
+line: `--only NES,SNES` / `-Only`. From a ROM tools host, small games come 8 at a time and big ones 4.
 
 **Choosing games yourself.** **Choose games...** (`remote games NAME`, then `remote pull NAME
 --pick FILE` / `Sync-Remote.ps1 Games NAME` and `Pull NAME -Pick FILE`) shows everything the
@@ -192,7 +192,7 @@ this computer is paired with. One that is off is tried again until it answers. O
 servers with their devices. To write, pick the board beside **To:**, or click a message to answer on
 its board (a direct message is answered to that device only). Messages are only shown together: each stays on its own server,
 so no device sees one from a server it isn't connected to. **Disconnect all**, or closing the last
-window with the boards, ends these connections. (Python version only for now.)
+window with the boards, ends these connections.
 
 **A direct message** (shown in violet) goes to one client: pick it beside **To:** (or double-click it in the list)
 instead of Everyone. Only that client and yours show it. The server passes it on and keeps it in its
@@ -209,7 +209,7 @@ fetched again from the next. The list shows which are ready; one that is off, or
 tested yet, is skipped, and so is a host that refuses pushes from this computer. If one has
 trouble the others still go on, and the log ends with a line for each. Nothing is
 deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote pull --all`, with
-`--plan`, `--only`, and `--except NAME` to leave one out. Python version only for now.)
+`--plan`, `--only`, and `--except NAME` to leave one out.)
 
 **Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
 a run ends** on the Servers tab or in the connected window. After a run it asks **Proceed with
@@ -260,8 +260,7 @@ another. Games clients send go into the hosted one. It can't be changed while ho
 
 **What clients can do.** They read the collection; they can't change or overwrite anything
 in it, and can't delete from it without the delete password. What they send lands in an
-arrivals folder next to the collection first (made when a client sends something, and taken away once it is empty; the PowerShell
-version always keeps it). The host then adds each game it is **missing**,
+arrivals folder next to the collection first (made when a client sends something, and taken away once it is empty). The host then adds each game it is **missing**,
 the way a build would: checked, renamed, cleaned up and in the right system folder. A game it
 doesn't take is rejected, and the client is told why.
 
@@ -269,7 +268,7 @@ doesn't take is rejected, and the client is told why.
 client copies *from* you follows that client's own rules, not yours. The ticks in the box
 (`host accept` / `Host-Collection.ps1 Accept`) are followed at once by a running host.
 
-- **Refuse all pushes** (off; set in the Python version only for now): clients can copy games from your collection, and send or
+- **Refuse all pushes** (off): clients can copy games from your collection, and send or
   delete nothing. For pull-only clients, such as a computer the kids use. The host itself turns every
   push away, whatever the other computer is set to, and a mirror too, even with the right delete password. Pulls, the
   message board and the lists of missing games keep working. Games that were still waiting in the arrivals folder stay
@@ -299,7 +298,7 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 - **A client with a key**, on the local network. **Pair a device...** lets one in (below), or
   **Add device...** takes its public key by hand (on the client: **Servers**
   tab, **Key help...**, **Copy public key**). **Kick** disconnects a client now and turns it away for five minutes; it keeps its key and can
-  then connect again (`host kick NAME`; Python only for now). **Revoke** takes the key away and cuts
+  then connect again (`host kick NAME`). **Revoke** takes the key away and cuts
   its open connection.
 - **The home password**: for any client, on the local network only. Only a
   salted hash of it is kept, and ten wrong tries from an address block it for ten
@@ -307,17 +306,15 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 - **From outside your network**: nobody, until you tick **Let devices in from the internet too**
   (`host internet --allow on`). While it is off, the host refuses every login and pairing from outside, even with the
   right key and password, and doesn't open the port on your router. It is off unless you had set up internet hosting
-  with an older version. A client then needs its key **and the internet password** (on by default;
-  asking for it is Python only for now). Set it with **Set password...** (`host internet-password`); until then
+  with an older version. A client then needs its key **and the internet password** (on by default). Set it with **Set password...** (`host internet-password`); until then
   nobody gets in from outside. So a lost laptop, or a copied key, opens nothing from the internet. The client asks
   you for it once, and again only after you disconnect from that host, close the program, or the host refuses it. It is never saved or sent, only
   proof of it, and ten wrong tries block that client for ten minutes. An address outside your network that keeps trying to log in
-  without a key you let in is blocked after ten tries, until it has been quiet for ten minutes (Python only for now). Clients you
+  without a key you let in is blocked after ten tries, until it has been quiet for ten minutes. Clients you
   let in are never blocked by that, also not from the same address, and nobody is ever disconnected for being connected long.
   - To let a key in on its own, untick **Devices outside my network need the internet password too**
     (`host internet-password --required off`). Pushes that run unattended from outside need that.
-  - Both ends need version 1.21.0 or newer. A PowerShell host lets nobody in from outside while this is on
-    (`Host-Collection.ps1 InternetPassword -Required Off` turns it off), and a PowerShell client can't give the password.
+  - Both ends need version 1.21.0 or newer. With the PowerShell version, as a host or as a client, the first release after 1.28.0.
 
 **Pairing a client.** No password and no copying of keys:
 
@@ -379,7 +376,7 @@ py romtools.py remote pair pc
 
 ## Hosting over the internet
 
-Python only for now. Clients can reach your collection from anywhere, once your router lets
+Clients can reach your collection from anywhere, once your router lets
 them through to the host.
 
 1. In **Host my collection...**, tick **Let devices in from the internet too**, and choose an internet password when
