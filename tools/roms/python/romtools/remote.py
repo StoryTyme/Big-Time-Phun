@@ -1436,6 +1436,10 @@ def test(r, accept=None):
             say(f"  Logged in; {r.get('Path') or '.'} does not exist yet there: the first push makes it.")
             return 0
         hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+        why = kicked(r, rclone, env) if hint == HINTS[0][1] else ''
+        if why:
+            warn(why)
+            return 1
         if hint == HINTS[0][1] and r.get('ToolsHost'):
             hint = ('The host refused the login: check its home password, or pair with it (Pair...).' if needs_pairing(r) else
                     'The host refused the login: its window says why. If this computer was removed there, pair again (Pair...).')

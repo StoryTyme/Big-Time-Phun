@@ -1055,7 +1055,7 @@ function Invoke-System ($System) {
     foreach ($f in $files) {
         $n++
         # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
-        if ($n % 100 -eq 0 -or $tick.ElapsedMilliseconds -ge 3000) { Write-Host "  Identified $n"; $tick.Restart() }
+        if ($n % 100 -eq 0 -or $tick.ElapsedMilliseconds -ge 3000) { Write-Host "  Identified $n of $($files.Count)"; $tick.Restart() }
         try { $c = Get-Candidate $System $db $f } catch {
             $report.Add([pscustomobject]@{ Join = ''; Action = 'dropped'; Reason = "unreadable: $($_.Exception.Message)"; Source = $f.FullName; Output = ''; NoIntro = ''; Region = ''; Entry = '' })
             continue

@@ -62,6 +62,12 @@ function Get-DeleteProof ([byte[]]$Key, [string]$Nonce, [string]$Id, [string[]]$
     try { [Convert]::ToBase64String($h.ComputeHash($Utf8.GetBytes((@($Nonce, $Id) + $Files) -join "`n"))) } finally { $h.Dispose() }
 }
 
+# What a device outside its host's network shows there: that it knows the internet password ('proof'), and the secret both work out
+function Get-GateProof ([byte[]]$Key, [string]$What, [string]$Nonce, [string]$Id) {
+    $h = New-Object Security.Cryptography.HMACSHA256 (, $Key)
+    try { -join ($h.ComputeHash($Utf8.GetBytes((@('romtools gate', $What, $Nonce, $Id) -join "`n"))) | ForEach-Object { $_.ToString('x2') }) } finally { $h.Dispose() }
+}
+
 function Get-Fingerprint ([string]$Blob) {
     $sha = [Security.Cryptography.SHA256]::Create()
     'SHA256:' + [Convert]::ToBase64String($sha.ComputeHash([Convert]::FromBase64String($Blob))).TrimEnd('=')

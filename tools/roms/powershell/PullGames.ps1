@@ -4,6 +4,7 @@
 $GamesDir = Join-Path $UserDir 'server-games'
 $GamesColumns = 'System', 'Game', 'Region', 'Type', 'Genre', 'Here', 'Rule', 'Size', 'Name', 'Files'
 $ReportName = '_cleanup report.csv'
+$PullSmall = 16MB    # files up to this size: mostly waiting for the line, so a ROM tools host sends more of them at once
 $PullBatch = 20GB   # fetched and added at a time, so a big pull needs little spare room and can be picked up where it stopped
 
 function Get-SafeName ($R) { ($R.Name -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.') }
@@ -232,10 +233,16 @@ function Invoke-Pull ($R, [string[]]$Systems, [bool]$PlanOnly, [string]$PickFile
         for ($i = 0; $i -lt $batches.Count; $i++) {
             $b = $batches[$i]
             if ($batches.Count -gt 1) { $sum = 0L; foreach ($g in $b) { $sum += $g.Size }; Write-Host "  Part $($i + 1) of $($batches.Count): $($b.Count) game(s), $(Get-SizeText $sum)" }
-            [IO.File]::WriteAllText($list, (@(foreach ($g in $b) { foreach ($p in $g.Paths) { "$($g.System)/$p`n" } }) -join ''), $Utf8)
             Set-RcloneEnv $R $rclone
-            $res = Invoke-Rclone $rclone @('copy', (Get-RemotePath $R), $stage, '--files-from-raw', $list, '--no-traverse', '--transfers', '4', '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO')
-            $code = $res[0]
+            $files = @(foreach ($g in $b) { for ($k = 0; $k -lt @($g.Paths).Count; $k++) { [pscustomobject]@{ Path = "$($g.System)/$(@($g.Paths)[$k])`n"; Small = [bool]$R.ToolsHost -and [long]@($g.Sizes)[$k] -le $PullSmall } } })
+            $code = 0; $res = @(0, '')
+            foreach ($small in $true, $false) {   # (small ones 8 at a time from a ROM tools host, big ones 4)
+                $some = @($files | Where-Object { $_.Small -eq $small } | ForEach-Object { $_.Path })
+                if (-not $some.Count -or $code) { continue }
+                [IO.File]::WriteAllText($list, ($some -join ''), $Utf8)
+                $res = Invoke-Rclone $rclone @('copy', (Get-RemotePath $R), $stage, '--files-from-raw', $list, '--no-traverse', '--transfers', $(if ($small) { '8' } else { '4' }), '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO')
+                $code = $res[0]
+            }
             if ($code) { Write-Warning "Fetching from $(Get-Title $R) failed (rclone exit code $code).$(if ($res[1]) { ' ' + $res[1] }) Run it again: what came through is kept."; $failed++ }
             elseif (-not $NoArt) {
                 $lines = foreach ($g in $b) {

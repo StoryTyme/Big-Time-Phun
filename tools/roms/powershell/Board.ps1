@@ -151,8 +151,9 @@ function Remove-Folder ([string]$D) { if ([IO.Directory]::Exists($D)) { [IO.Dire
 # The login for the board, once the server's key is trusted; for a plain server, for its folder. Why not, or ''
 function Set-BoardLogin ($R, [string]$Rclone) {
     if (-not @(Get-KnownKeys $R).Count) { return "The server's key is not trusted yet: run .\Sync-Remote.ps1 Test $($R.Name) first (or the window's Test button)." }
-    Set-RcloneEnv $R $Rclone
-    if ($R.ToolsHost) { $env:RCLONE_SFTP_USER = 'board' }
+    $script:LoginThrows = $true
+    try { Set-RcloneEnv $R $Rclone } catch { return $_.Exception.Message } finally { $script:LoginThrows = $false }
+    if ($R.ToolsHost) { Set-LoginName 'board' }
     ''
 }
 
@@ -218,7 +219,7 @@ function Connect-Server ($R, [bool]$Guard) {
             }
             if ($res[0] -and $err -notmatch $BoardNotYet) {
                 $hint = Get-Hint $err; if (-not $hint) { $hint = Get-LastError $res[2] }
-                if ($err -match $Hints[0][0] -or $err -match $Hints[1][0]) { & $tell 'refused' $hint; return 1 }   # (not again and again: the server counts wrong logins)
+                if ($err -match $Hints[0][0] -or $err -match $Hints[1][0]) { $why = Get-KickedText $R $rclone; & $tell 'refused' $(if ($why) { $why } else { $hint }); return 1 }   # (not again and again: the server counts wrong logins)
                 & $tell 'lost' "$hint Trying again..."; $wait = 8
             }
             $end = [DateTime]::UtcNow.AddSeconds($wait)

@@ -9,9 +9,12 @@
 #                by the host itself (Host-Collection.ps1); this login can't delete anything either
 #   pair         with the one-time code the host shows for ten minutes (Pair a device): a folder where a new device leaves
 #                its public key and a name. Nothing is let in by that: whoever sits at the host approves it, or not
-# A device's key works on your own network; from outside it the internet password is needed too, which only the Python version
-# (host_login.py) can ask for so far: this one lets nobody in from there, unless that was turned off. The home password works
-# only on your own network.
+#   gate         where a device from outside your network shows it knows the internet password (HostGate.ps1 checks it). It gets
+#                a secret for that connection only, which its other logins must carry: collection.<secret>, send.<secret>...
+#   notice       only read: why a device that was let in before is turned away for the moment (Host-Collection.ps1 Kick)
+# A device's key works on your own network; from outside it the internet password is needed too, unless you turned that off.
+# The home password works only on your own network. With the host set to your own network only, nothing from outside it gets in.
+# The Python version (host_login.py) is its twin.
 param([switch]$Define)   # -Define: only the functions, for tests
 $ErrorActionPreference = 'Stop'
 $MaxTries = 10; $TryMinutes = 10   # wrong passwords from one address before it is refused for a while
@@ -48,6 +51,46 @@ function Get-RecentTries ([string]$File) {
     $recent
 }
 function Add-Try ([string]$File) { $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($File)); [IO.File]::AppendAllText($File, "$(Get-UnixTime)`n") }
+function Get-TriesFile ([string]$Dir, [string]$Who) { if (-not $Who) { $Who = 'unknown' }; [IO.Path]::Combine($Dir, 'tries', (($Who -replace '[^0-9a-zA-Z.]', '_') + '.txt')) }
+
+# Refuses a login without a key that is known here. An address outside your network that keeps trying is blocked until it has
+# been quiet for a while: then nothing is looked at any more, and it is said once.
+function Get-StrangerAnswer ([string]$Dir, [string]$Ip, [string]$Why) {
+    $tries = Get-TriesFile $Dir "out-$Ip"; $was = Get-RecentTries $tries
+    # only the last ones count, so the file stays small however often somebody tries
+    $last = @(try { [IO.File]::ReadAllText($tries) -split '\s+' | Where-Object { $_ } | Select-Object -Last ($MaxTries * 2) } catch { $null = $_ })
+    try { $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($tries)); [IO.File]::WriteAllText($tries, ((@($last) + "$(Get-UnixTime)") -join "`n") + "`n") } catch { $null = $_ }   # (another login of the same address writes it now)
+    if ($was -ge $MaxTries) { return @{ Answer = $null; Quiet = $true; Who = 'too many refused logins from this address' } }
+    @{ Answer = $null; Who = $Why + $(if ($was -eq $MaxTries - 1) { ". That was $MaxTries refused logins: this address is blocked until it stops trying for $TryMinutes minutes" }) }
+}
+
+# A small file the host may be saving right now; $null when it isn't there
+function Read-HostFile ([string]$File) {
+    for ($try = 0; $try -lt 10; $try++) {
+        if (-not [IO.File]::Exists($File)) { return $null }
+        try { return [IO.File]::ReadAllText($File) | ConvertFrom-Json } catch { [Threading.Thread]::Sleep(50) }
+    }
+}
+# Until when a device the host disconnected is turned away, or 0
+function Get-KickedUntil ([string]$Dir, [string]$Who) {
+    $j = Read-HostFile ([IO.Path]::Combine($Dir, 'kicked.json')); if (-not $j) { return 0 }
+    $until = $j.PSObject.Properties[$Who]; if ($until -and [double]$until.Value -gt (Get-UnixTime)) { [double]$until.Value } else { 0 }
+}
+# A device's folder: on the board, in the arrivals
+function Get-SafeDevice ([string]$Who) { $n = ($Who -replace '[^\w .()-]', '_').Trim(' ', '.'); if ($n) { $n } else { 'device' } }
+function Get-Sha256 ([string]$Text) { $h = [Security.Cryptography.SHA256]::Create(); try { -join ($h.ComputeHash($Utf8.GetBytes($Text)) | ForEach-Object { $_.ToString('x2') }) } finally { $h.Dispose() } }
+function Get-DeviceId ([string]$Key) { (Get-Sha256 $Key).Substring(0, 32) }
+# The device gave the internet password for this connection (HostGate.ps1 keeps the list, of hashes only)
+function Test-Session ([string]$Dir, [string]$Key, [string]$Secret) {
+    if (-not $Secret) { return $false }
+    $j = Read-HostFile ([IO.Path]::Combine($Dir, 'sessions.json')); if (-not $j) { return $false }
+    $mine = $j.PSObject.Properties[(Get-DeviceId $Key)]; if (-not $mine) { return $false }
+    $h = Get-Sha256 $Secret; $good = $false   # (a hash of a long random secret: comparing it gives nothing away)
+    foreach ($x in @($mine.Value)) { if ($x -and [string]$x.Hash -ceq $h -and (Get-UnixTime) -lt [double]$x.Until) { $good = $true } }
+    $good
+}
+# Whether only your own network is let in. Until it is chosen: yes, unless the internet was set up already.
+function Test-LocalOnly ($S) { if ($S.LocalOnly -is [bool]) { $S.LocalOnly } else { -not $S.OutsidePassword -and -not ($S.OutsideKeyOnly -is [bool] -and $S.OutsideKeyOnly) } }
 
 # A new device with the one-time code: its own folder, named after its address, which is all it can reach
 function Get-PairAnswer ([string]$Dir, $Q, [string]$Ip) {
@@ -76,24 +119,28 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
             try { [IO.File]::ReadAllText([IO.Path]::Combine($Dir, 'settings.json')) | ConvertFrom-Json; break } catch { if ($try -ge 10) { throw }; [Threading.Thread]::Sleep(50) }
         })
     } catch { return & $no 'the host is not running' }
-    $user = [string]$Q.user; $ip = [string]$Q.client_ip
-    $pullOnly = [bool]$s.NoPushes   # (set in the Python version, for all devices or for one)
-    # your own network only: until it is chosen (in the Python version), unless the internet was set up already
-    $localOnly = $(if ($s.LocalOnly -is [bool]) { $s.LocalOnly } else { -not $s.OutsidePassword -and -not ($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly) })
-    if ($localOnly -and -not (Test-HomeAddress $ip @($run.Gateways))) { return & $no 'an address outside your network, and this host is for your own network only' }
+    $user, $secret = ([string]$Q.user) -split '\.', 2   # (the secret is never written down)
+    $ip = [string]$Q.client_ip; $atHome = Test-HomeAddress $ip @($run.Gateways)
+    $pullOnly = [bool]$s.NoPushes; $keyOnly = $s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly
+    $box = { param($Path, $Who) $null = [IO.Directory]::CreateDirectory($Path); @{ Who = $Who; Answer = [ordered]@{ type = 'local'; _root = $Path } } }
+    if ((Test-LocalOnly $s) -and -not $atHome) { return Get-StrangerAnswer $Dir $ip 'an address outside your network, and this host is for your own network only' }   # (whatever it has to show)
     if ($user -ceq 'pair') { return Get-PairAnswer $Dir $Q $ip }
-    if ($user -cnotin 'collection', 'send', 'remove', 'board') { return & $no "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
+    $refuse = { param($Why) if ($atHome) { & $no $Why } else { Get-StrangerAnswer $Dir $ip $Why } }
+    if ($user -cnotin 'collection', 'send', 'remove', 'board', 'gate', 'notice') { return & $refuse "no login named '$($user.Substring(0, [Math]::Min(40, $user.Length)))'" }
     if ($Q.public_key) {
         $dev = @($s.Devices | Where-Object { $_ -and $_.Key -ceq [string]$Q.public_key })[0]
-        if (-not $dev) { return & $no 'an unknown key' }
+        if (-not $dev) { return & $refuse 'an unknown key' }
         $who = [string]$dev.Name
         if ($dev.PullOnly) { $pullOnly = $true }
-        if ($s.OutsideKeyOnly -isnot [bool] -or -not $s.OutsideKeyOnly) {
-            if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no "$who is outside your network: the internet password is needed there, and only the Python version can ask for it (or: .\Host-Collection.ps1 InternetPassword -Required Off)" }
+        $free = $atHome -or $keyOnly
+        if ($user -ceq 'gate') { return & $box ([IO.Path]::Combine($Dir, 'gate', (Get-DeviceId $dev.Key), $(if ($free) { 'open' } else { 'ask' }))) $who }
+        if (-not $free -and $user -cne 'notice' -and -not (Test-Session $Dir $dev.Key $secret)) {
+            return & $no $(if ($s.OutsidePassword) { "$who is outside your network and did not give the internet password (its ROM tools need to be 1.21.0 or newer)" } else { "$who is outside your network, and no internet password is set here" })
         }
-    } else {
-        if (-not (Test-HomeAddress $ip @($run.Gateways))) { return & $no 'a password from outside your network (a key is needed there)' }
-        $tries = [IO.Path]::Combine($Dir, 'tries', (($ip -replace '[^0-9a-zA-Z.]', '_') + '.txt'))
+    } elseif ($user -ceq 'gate') { return & $no 'the gate needs a key' }
+    else {
+        if (-not $atHome) { return & $refuse 'a password from outside your network (a key is needed there)' }
+        $tries = Get-TriesFile $Dir $ip
         if ((Get-RecentTries $tries) -ge $MaxTries) { return & $no 'too many wrong passwords; try again later' }
         if (-not (Test-HomePassword $s.HomePassword ([string]$Q.pass))) {
             Add-Try $tries
@@ -101,31 +148,38 @@ function Get-LoginAnswer ([string]$Dir, $Q) {
         }
         $who = "Home $ip"
     }
+    $name = Get-SafeDevice $who
+    if ($user -ceq 'notice') { return & $box ([IO.Path]::Combine($Dir, 'notice', $name)) $who }
+    $until = Get-KickedUntil $Dir $who
+    if ($until) { return & $no "$who was kicked, and can connect again at $([DateTimeOffset]::FromUnixTimeSeconds([long]$until).ToLocalTime().ToString('HH:mm'))" }
+    $join = { param([string[]]$Paths) (@($Paths) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + '"' }) -join ' ' }
     if ($user -ceq 'collection') {
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
-        $up = (@([string]$run.Collection, [IO.Path]::Combine($Dir, $(if ($pullOnly) { 'about-pull-only' } else { 'about' }))) | ForEach-Object { '"' + $_.Replace('\', '/').Replace('"', '""') + ':ro"' }) -join ' '
+        $up = & $join @("$($run.Collection):ro", "$([IO.Path]::Combine($Dir, $(if ($pullOnly) { 'about-pull-only' } else { 'about' }))):ro")
         return @{ Who = $who; Answer = [ordered]@{ type = 'union'; _root = ''; upstreams = $up; create_policy = 'ff'; action_policy = 'all'; search_policy = 'ff' } }
     }
-    if ($user -cin 'send', 'remove' -and $pullOnly) { return & $no "$who may only copy from here (pull only)" }
+    if ($user -cin 'send', 'remove' -and $pullOnly) { return & $no "$who may only copy from here ($(if ($s.NoPushes) { 'all pushes are refused' } else { 'it is set to pull only' }))" }
     if ($user -ceq 'remove' -and -not $s.DeletePassword) { return & $no 'deletes are off here (no delete password is set)' }
-    $name = ($who -replace '[^\w .()-]', '_').Trim(' ', '.'); if (-not $name) { $name = 'device' }
-    $box = [IO.Path]::Combine($(if ($user -ceq 'send') { [string]$run.Arrivals } else { [IO.Path]::Combine($Dir, $(if ($user -ceq 'board') { 'board' } else { 'requests' })) }), $name)
-    $null = [IO.Directory]::CreateDirectory($box)
+    if ($user -ceq 'send') {
+        # its own arrivals folder, which its first game makes, with the note of what became of earlier ones (only read)
+        $notes = [IO.Path]::Combine($Dir, 'arrivals-notes', $name); $null = [IO.Directory]::CreateDirectory($notes)
+        return @{ Who = $who; Answer = [ordered]@{ type = 'union'; _root = ''; upstreams = (& $join @([IO.Path]::Combine([string]$run.Arrivals, $name), "${notes}:ro")); create_policy = 'ff'; action_policy = 'epall'; search_policy = 'ff' } }
+    }
     if ($user -ceq 'board') {   # a connected device looks every few seconds: noted here, not in the list of logins
         $seen = [IO.Path]::Combine($Dir, 'seen'); $null = [IO.Directory]::CreateDirectory($seen)
         [IO.File]::WriteAllText([IO.Path]::Combine($seen, "$name.json"), (ConvertTo-Json -InputObject @{ Who = $who } -Compress), $Utf8)
     }
-    @{ Who = $who; Answer = [ordered]@{ type = 'local'; _root = $box } }
+    & $box ([IO.Path]::Combine($Dir, $(if ($user -ceq 'board') { 'board' } else { 'requests' }), $name)) $who
 }
 if ($Define) { return }
 
 $in = New-Object IO.StreamReader ([Console]::OpenStandardInput()), $Utf8
 $q = $in.ReadToEnd() | ConvertFrom-Json
 $r = Get-LoginAnswer $env:ROM_HOST_STATE $q
-$u = [string]$q.user
+$u = (([string]$q.user) -split '\.')[0]   # (without a connection's secret)
 $note = [ordered]@{ Time = (Get-UnixTime); Ip = [string]$q.client_ip; User = $u.Substring(0, [Math]::Min(40, $u.Length)); Ok = [bool]$r.Answer }
 $note[$(if ($r.Answer) { 'Who' } else { 'Why' })] = [string]$r.Who
-if (-not ($r.Answer -and $u -ceq 'board')) {
+if (-not ($r.Answer -and $u -cin 'board', 'gate', 'notice') -and -not $r.Quiet) {   # (Quiet: blocked, and said already)
 $line = $Utf8.GetBytes((ConvertTo-Json -InputObject $note -Compress) + "`n")
 for ($i = 0; $i -lt 20; $i++) {   # two logins at the same moment take turns
     try { $f = [IO.File]::Open([IO.Path]::Combine($env:ROM_HOST_STATE, 'logins.txt'), 'Append', 'Write', 'Read'); try { $f.Write($line, 0, $line.Length) } finally { $f.Dispose() }; break }

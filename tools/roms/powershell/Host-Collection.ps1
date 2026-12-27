@@ -23,14 +23,34 @@
                   it on the device (Sync-Remote.ps1 Pair NAME). You then see
                   its name, address and key fingerprint, and approve it or
                   not (elsewhere: Approve [NAME], Deny)
+      InternetPassword  set the internet password: devices outside your
+                  network need it besides their key. -Required Off: their key
+                  is enough. -Remove: forget it
+      Internet    how to reach this host from the internet, with your
+                  network's details. -Allow On: let devices in from the
+                  internet too (Off, as it starts: only from your own
+                  network). -Open On: the port is opened on your router by
+                  itself while you host. -LookUp: also ask a website
+                  (api.ipify.org) for your public address
+      Service     what starts the host with this computer, without a window
+                  or anyone logged in (Task Scheduler), ready to paste with
+                  your paths filled in. It changes nothing itself
       List        the devices with a key, and whether a home password is set
       Revoke NAME take a device's key away; a running host closes its
                   connections at once
+      Kick NAME   disconnect a device now, without taking its key away: it is
+                  turned away for five minutes, and can then connect again by
+                  itself (to keep it out: Revoke)
+      PullOnly NAME  this device may only copy from here: its pushes and
+                  deletes are refused. -Remove: let it push again
       Message -Text "..."   leave a message on the board all your connected
                   devices see (they: Sync-Remote.ps1 Connect); with -To DEVICE
                   only that one sees it
-      Accept      what is taken from devices, each On or Off (shown when nothing
-                  is given; a running host follows at once):
+      Accept      what devices may send to your collection (what they copy
+                  from it follows their own rules), each On or Off (shown when
+                  nothing is given; a running host follows at once):
+                  -Pushes         Off refuses every push: devices can then
+                                  only copy from here
                   -AnyRegion      also regions that are not in the region order
                                   (off: they are rejected)
                   -OtherVersions  also a game the collection has in another
@@ -51,11 +71,13 @@
     For your own copies and your own devices only.
 
 .PARAMETER Action
-    Start, Password, DeletePassword, InternetPassword, AddKey, Pair, Approve,
-    Deny, List, Revoke, Message or Accept.
+    Start, Password, DeletePassword, InternetPassword, Internet, Service,
+    AddKey, Pair, Approve, Deny, List, Revoke, Kick, PullOnly, Message or
+    Accept.
 
 .PARAMETER Name
-    The device (for AddKey and Revoke; Approve: another name than its own).
+    The device (for AddKey, Revoke, Kick and PullOnly; Approve: another name
+    than its own).
 
 .PARAMETER Key
     AddKey: its public key line in quotes, or its .pub file.
@@ -64,15 +86,29 @@
     Start: the port to listen on (default 2022; remembered).
 
 .PARAMETER Target
-    Start: where the collection is (default: your chosen target).
+    Start, Service: where the collection is (default: your chosen target).
 
 .PARAMETER Remove
-    Password, DeletePassword: turn it off.
+    Password, DeletePassword, InternetPassword: forget it. PullOnly: let the
+    device push again.
 
 .PARAMETER Required
-    InternetPassword: Off lets devices in from outside your network with
-    their key alone. On (default) also takes the internet password, which only
-    the Python version can ask for: hosting from here, nobody gets in then.
+    InternetPassword: whether devices outside your network need it besides
+    their key (default: On).
+
+.PARAMETER Allow
+    Internet: whether devices outside your network are let in at all. Off: your
+    own network only.
+
+.PARAMETER Open
+    Internet: On opens the port on your router by itself while hosting (UPnP or
+    NAT-PMP), and closes it afterwards.
+
+.PARAMETER LookUp
+    Internet: also ask a website (api.ipify.org) for your public address.
+
+.PARAMETER Pushes
+    Accept: Off refuses every push (default: On).
 
 .PARAMETER AnyRegion
     Accept: On or Off; take games of regions that are not in the region order.
@@ -113,12 +149,13 @@
     Host the collection until you press Ctrl+C.
 #>
 param(
-    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'InternetPassword', 'AddKey', 'Pair', 'Approve', 'Deny', 'List', 'Revoke', 'Message', 'Accept')][string]$Action,
+    [Parameter(Position = 0, Mandatory = $true)][ValidateSet('Start', 'Password', 'DeletePassword', 'InternetPassword', 'Internet', 'Service', 'AddKey', 'Pair', 'Approve', 'Deny', 'List', 'Revoke', 'Kick', 'PullOnly', 'Message', 'Accept')][string]$Action,
     [Parameter(Position = 1)][string]$Name,
     [Parameter(Position = 2)][string]$Key,
     [int]$Port = 0, [string]$Target, [switch]$Remove, [switch]$StdinGuard, [string]$Text, [string]$To, [switch]$NoArt,
     [ValidateSet('On', 'Off')][string]$AnyRegion, [ValidateSet('On', 'Off')][string]$OtherVersions, [ValidateSet('On', 'Off')][string]$MyRules,
-    [ValidateSet('On', 'Off')][string]$Required,
+    [ValidateSet('On', 'Off')][string]$Pushes, [ValidateSet('On', 'Off')][string]$Required,
+    [ValidateSet('On', 'Off')][string]$Allow, [ValidateSet('On', 'Off')][string]$Open, [switch]$LookUp,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -145,7 +182,12 @@ $PairFile = Join-Path $HostDir 'pairing.json'          # the one-time code (salt
 $PairAsk = Join-Path $HostDir 'pairing-request.json'   # the device waiting for a yes or no
 $PairBox = Join-Path $HostDir 'pairing'                # what new devices leave, a folder per address
 $PairMinutes = 10
-$PwNames = @{ HomePassword = 'home password'; DeletePassword = 'delete password' }
+$PwNames = @{ HomePassword = 'home password'; DeletePassword = 'delete password'; OutsidePassword = 'internet password' }
+$KickedFile = Join-Path $HostDir 'kicked.json'         # {device: until when it is turned away}
+$NoticeDir = Join-Path $HostDir 'notice'               # what a device that is turned away can read: why, a folder each
+$KickMinutes = 5
+. "$PSScriptRoot\HostGate.ps1"
+. "$PSScriptRoot\HostNet.ps1"
 
 function Stop-WithError ([string]$Text) { Write-Host $Text -ForegroundColor Red; exit 1 }
 
@@ -167,14 +209,46 @@ function Read-HostSettings {
     }
     [ordered]@{ Port = [int]$(if ($s.Port) { $s.Port } else { $DefaultPort }); HomePassword = $(if ($s.HomePassword) { $s.HomePassword } else { $null })
         DeletePassword = $(if ($s.DeletePassword) { $s.DeletePassword } else { $null })
-        OutsidePassword = $(if ($s.OutsidePassword) { $s.OutsidePassword } else { $null }); OutsideKeyOnly = [bool]($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly); OpenPort = [bool]($s.OpenPort -is [bool] -and $s.OpenPort)   # (the Python version's)
-        LocalOnly = $(if ($s.LocalOnly -is [bool]) { $s.LocalOnly } else { $null })   # (chosen in the Python version; not chosen yet: see Get-OutsideText)
-        NoPushes = [bool]$s.NoPushes   # (set in the Python version, and followed here)
+        OutsidePassword = $(if ($s.OutsidePassword) { $s.OutsidePassword } else { $null }); OutsideKeyOnly = [bool]($s.OutsideKeyOnly -is [bool] -and $s.OutsideKeyOnly); OpenPort = [bool]($s.OpenPort -is [bool] -and $s.OpenPort)   # (anything unclear: the password is needed)
+        LocalOnly = $(if ($s.LocalOnly -is [bool]) { $s.LocalOnly } else { $null })   # ($null: not chosen yet, see Test-LocalOnly)
+        NoPushes = [bool]$s.NoPushes
         Devices = [object[]]@($s.Devices | Where-Object { $_ })
         Accept = [ordered]@{ AnyRegion = [bool]$s.Accept.AnyRegion; OtherVersions = [bool]$s.Accept.OtherVersions; MyRules = [bool]$s.Accept.MyRules } }
 }
 # Who gets in from outside your network, in words
-function Get-OutsideText ($S) { if ($(if ($S.LocalOnly -is [bool]) { $S.LocalOnly } else { -not $S.OutsidePassword -and -not $S.OutsideKeyOnly })) { 'From the internet, nobody gets in: this host is for your own network only' } elseif ($S.OutsideKeyOnly) { 'From the internet, a key is enough' } else { 'From the internet, nobody gets in: that takes the internet password, which only the Python version can ask for (InternetPassword -Required Off: a key is enough)' } }
+function Get-OutsideText ($S) {
+    if (Test-LocalOnly $S) { 'nobody gets in from the internet: this host is for your own network only' }
+    elseif ($S.OutsideKeyOnly) { 'from the internet, a key is enough (the internet password is turned off)' }
+    elseif ($S.OutsidePassword) { 'from the internet, a device needs its key and the internet password' }
+    else { 'nobody gets in from the internet until an internet password is set' }
+}
+function Write-Sentence ([string]$T) { Write-Host "$($T.Substring(0, 1).ToUpper())$($T.Substring(1))." }
+
+# Changes some of the settings, read just before
+function Edit-HostSettings ([hashtable]$New) { $s = Read-HostSettings; foreach ($k in $New.Keys) { $s[$k] = $New[$k] }; Write-Json $HostSettings $s; $s }
+
+# The port is opened on the router only when that lets in just your own devices
+function Test-OpenPort ($S) { -not (Test-LocalOnly $S) -and ($S.OutsideKeyOnly -or [bool]$S.OutsidePassword) }
+# Whether the host is for your own network only, or devices can also come in from the internet
+function Set-LocalOnly ([bool]$On) { $s = Edit-HostSettings @{ LocalOnly = $On }; if ($On -and -not (Test-Hosting)) { Close-LeftPort $s.Port }; $s }
+# Whether the host opens its port on the router while it runs
+function Set-OpenPort ([bool]$On) {
+    $s = Read-HostSettings
+    if ($On -and (Test-LocalOnly $s)) { Stop-WithError 'This host is for your own network only. First let devices in from the internet (Host my collection, or .\Host-Collection.ps1 Internet -Allow On).' }
+    if ($On -and -not (Test-OpenPort $s)) { Stop-WithError 'Set an internet password first (Host my collection, or .\Host-Collection.ps1 InternetPassword): without it nobody could get in anyway.' }
+    $s = Edit-HostSettings @{ OpenPort = $On }
+    if (-not $On -and -not (Test-Hosting)) { Close-LeftPort $s.Port }   # left open by a run that was cut off
+    $s
+}
+function Get-InternetGuide ([string]$Public) { $s = Read-HostSettings; Get-NetGuide $s.Port $Public (Read-PortState) $(if (-not $s.OutsideKeyOnly) { 'It asks for the internet password.' }) }
+# Whether one device may only copy from here: its pushes and deletes are refused, those of the others are not
+function Set-PullOnly ([string]$N, [bool]$On) {
+    $s = Read-HostSettings; $dev = @($s.Devices | Where-Object { $_.Name -ieq $N })[0]
+    if (-not $dev) { Stop-WithError "No device named $N (.\Host-Collection.ps1 List)." }
+    $dev | Add-Member -NotePropertyName PullOnly -NotePropertyValue $On -Force
+    Write-Json $HostSettings $s
+    [string]$dev.Name
+}
 # What is taken from devices, in words
 function Get-AcceptText ($S, [string[]]$Regions = @()) {
     if ($S.NoPushes) { return 'nothing, all pushes are refused' }
@@ -187,10 +261,10 @@ function Get-AcceptText ($S, [string[]]$Regions = @()) {
 function Test-PwRecord ($Rec, [string]$Pw) { $Rec -and (Test-SameBytes (Get-Derived $Pw ([Convert]::FromBase64String($Rec.Salt)) ([int]$Rec.Iterations)) ([Convert]::FromBase64String($Rec.Hash))) }
 function Test-SameBytes ([byte[]]$A, [byte[]]$B) { if ($A.Length -ne $B.Length) { return $false }; $d = 0; for ($i = 0; $i -lt $A.Length; $i++) { $d = $d -bor ($A[$i] -bxor $B[$i]) }; $d -eq 0 }
 
-# Sets the home password, or the delete password. They must differ: whoever can log in could delete otherwise.
+# Sets one of the passwords. The delete password must differ from the others: whoever can log in could delete otherwise.
 function Set-HostPassword ([string]$Which) {
     $label = $PwNames[$Which]
-    $var = $(if ($Which -eq 'HomePassword') { 'ROM_HOST_PASSWORD_NEW' } else { 'ROM_HOST_DELETE_PASSWORD_NEW' })
+    $var = @{ HomePassword = 'ROM_HOST_PASSWORD_NEW'; DeletePassword = 'ROM_HOST_DELETE_PASSWORD_NEW'; OutsidePassword = 'ROM_HOST_INTERNET_PASSWORD_NEW' }[$Which]
     $new = [Environment]::GetEnvironmentVariable($var)
     if (-not $new) {
         if (-not (Test-CanAsk)) { Stop-WithError "Set the $label at a console (or give $var)." }
@@ -199,12 +273,15 @@ function Set-HostPassword ([string]$Which) {
     }
     if (-not $new -or $new.Length -lt 8) { Stop-WithError "The $label needs at least 8 characters." }
     $s = Read-HostSettings
-    if (Test-PwRecord $s[$(if ($Which -eq 'HomePassword') { 'DeletePassword' } else { 'HomePassword' })] $new) { Stop-WithError 'The home password and the delete password must be different.' }
+    foreach ($other in @(if ($Which -eq 'DeletePassword') { 'HomePassword', 'OutsidePassword' } else { 'DeletePassword' })) {
+        if (Test-PwRecord $s[$other] $new) { Stop-WithError "The $($PwNames[$(if ($Which -eq 'DeletePassword') { $other } else { $Which })]) and the delete password must be different." }
+    }
     $salt = New-Object byte[] 16
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($salt); $rng.Dispose()
     $s[$Which] = [ordered]@{ Algorithm = 'PBKDF2-SHA256'; Iterations = $PwIterations; Salt = [Convert]::ToBase64String($salt); Hash = [Convert]::ToBase64String((Get-Derived $new $salt $PwIterations)) }
     Write-Json $HostSettings $s
     if ($Which -eq 'HomePassword') { Write-Host "Home password set (only a salted hash is kept, in $HostSettings). It works on your own network only." }
+    elseif ($Which -eq 'OutsidePassword') { Write-Host "Internet password set (only a salted hash is kept, in $HostSettings): $(Get-OutsideText $s)." }
     else { Write-Host "Delete password set (only a salted hash is kept, in $HostSettings). A device that gives it can have games moved to the trash here." }
 }
 
@@ -350,12 +427,54 @@ function Remove-HostDevice ([string]$N) {
     Write-Host "$N can no longer log in."
 }
 
+# Disconnects a device now. Its key stays: after a few minutes it can connect again. Gives its name.
+function Send-Away ([string]$N) {
+    if (-not (Test-Hosting)) { Stop-WithError 'Hosting is off, so nobody is connected.' }
+    $N = "$N".Trim()
+    $who = [string]@((Read-HostSettings).Devices | Where-Object { $_.Name -ieq $N })[0].Name
+    if (-not $who) {   # one with the home password: the board shows it as COMPUTER (address), or Home address
+        $shown = @((Read-JsonFile (Join-Path (Join-Path $BoardBoxes $BoardHere) 'board.json')).Devices | Where-Object { $_ -and $_.Name -ieq $N }).Count
+        if (-not $shown -or $N -notmatch '^(?:home |.*\()([0-9a-f.:%]+)\)?$') { Stop-WithError "No device named '$N' (.\Host-Collection.ps1 List)." }
+        $who = "Home $($Matches[1].ToLower())"
+    }
+    $until = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000 + $(if ($env:ROM_HOST_KICK) { [double]::Parse($env:ROM_HOST_KICK, [Globalization.CultureInfo]::InvariantCulture) } else { $KickMinutes }) * 60
+    Write-Json ([IO.Path]::Combine($NoticeDir, (Get-SafeDevice $who), 'why.json')) ([ordered]@{ Kicked = $until; Minutes = $KickMinutes })
+    $all = [ordered]@{}; $old = Read-Json $KickedFile
+    if ($old) { foreach ($x in $old.PSObject.Properties) { if ([double]$x.Value -gt (Get-UnixNow)) { $all[$x.Name] = $x.Value } } }
+    $all[$who] = $until; Write-Json $KickedFile $all   # (the running host does the rest)
+    $who
+}
+
+# What starts the host with this computer, ready to paste, with the paths filled in. It changes nothing itself.
+function Get-ServiceText ([string]$Where) {
+    $q = { param($X) "'" + $X.Replace("'", "''") + "'" }
+    $Where = [IO.Path]::GetFullPath($Where)
+    $run = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'Host-Collection.ps1')`" Start -Target `"$Where`""
+    @"
+In PowerShell as administrator, paste:
+
+`$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $(& $q $run)
+`$t = New-ScheduledTaskTrigger -AtStartup
+`$p = New-ScheduledTaskPrincipal -UserId $(& $q "$env:USERDOMAIN\$env:USERNAME") -LogonType S4U
+`$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit 0
+Register-ScheduledTask -TaskName 'romtools host' -Action `$a -Trigger `$t -Principal `$p -Settings `$s
+
+Start it now:   Start-ScheduledTask -TaskName 'romtools host'
+Stop it:        Stop-ScheduledTask -TaskName 'romtools host'
+Take it away:   Unregister-ScheduledTask -TaskName 'romtools host'
+
+It runs without anyone logged in. The collection must be on a drive of this computer: a network drive is not there then.
+Allow it through the firewall once (no question comes up without a window):
+New-NetFirewallRule -DisplayName 'romtools host' -Direction Inbound -Protocol TCP -LocalPort $((Read-HostSettings).Port) -Action Allow$(if ($env:ROM_USER_DIR) { "`n`nROM_USER_DIR is set here: set it for the whole account too, or the task uses other settings." })
+"@
+}
+
 function Show-HostSettings {
     $s = Read-HostSettings
     Write-Host "Home password: $(if ($s.HomePassword) { 'set (your own network only)' } else { 'not set (.\Host-Collection.ps1 Password)' })"
     Write-Host "Delete password: $(if ($s.DeletePassword) { 'set (deleted games go to the trash folder)' } else { 'not set: no device can delete (.\Host-Collection.ps1 DeletePassword)' })"
-    Write-Host "$(Get-OutsideText $s)."
-    Write-Host "From devices: $(Get-AcceptText $s) (.\Host-Collection.ps1 Accept)"
+    Write-Host "Internet password: $(if ($s.OutsidePassword) { 'set' } else { 'not set' }): $(Get-OutsideText $s) (.\Host-Collection.ps1 InternetPassword)"
+    Write-Host "Devices may send: $(Get-AcceptText $s) (.\Host-Collection.ps1 Accept)"
     Write-Host $(if ($s.Devices.Count) { 'Devices with a key:' } else { 'Devices with a key: none yet (.\Host-Collection.ps1 AddKey NAME -Key KEY)' })
     foreach ($d in $s.Devices) { Write-Host "  $($d.Name)  $(Get-Fingerprint $d.Key)  added $($d.Added)$(if ($d.PullOnly) { '  pull only' })" }
 }
@@ -397,10 +516,7 @@ function Test-PortBusy ([int]$P) { [bool]@([Net.NetworkInformation.IPGlobalPrope
 # itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list.
 $script:nonce = ''; $script:requestsSeen = @{}
 function Write-About ($S, [switch]$SameNonce) {
-    if (-not $SameNonce) {
-    $b = New-Object byte[] 24; $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($b); $rng.Dispose()
-    $script:nonce = [Convert]::ToBase64String($b)
-    }
+    if (-not $SameNonce) { $script:nonce = Get-RandomText }
     foreach ($a in @(@{ Dir = 'about'; None = $S.NoPushes }, @{ Dir = 'about-pull-only'; None = $true })) {   # (the login check picks the one a device gets to see)
     $p = $(if (-not $a.None) { $S.DeletePassword })
     Write-Json (Join-Path $HostDir "$($a.Dir)\_romtools-host.json") ([ordered]@{ Host = $env:COMPUTERNAME; Version = "$(Get-Content -LiteralPath (Join-Path $ToolsRoot 'VERSION') -TotalCount 1)".Trim()
@@ -486,28 +602,47 @@ function Invoke-DeleteRequests ([string]$Root, [string]$TrashRoot) {
 }
 
 # ------------------------------------------------------------------ what devices send
-$ArrivalsNote = '_romtools-arrivals.json'   # in each device's arrivals folder: what became of the files it sent, for its next push
+$ArrivalsNote = '_romtools-arrivals.json'   # what became of the files a device sent, for its next push: kept with the host's settings, and shown to the device among its own files
+$ArrivalsNotes = Join-Path $HostDir 'arrivals-notes'
 $ArrivalsQuiet = $(if ($env:ROM_HOST_QUIET) { [double]$env:ROM_HOST_QUIET } else { 20 })   # seconds without a change before a device's games are added
-$script:adding = $null; $script:arrivalsSeen = @{}; $script:arrivalsLooked = [DateTime]::MinValue
+$script:adding = $null; $script:arrivalsSeen = @{}; $script:arrivalsLooked = [DateTime]::MinValue; $script:arrivalsCleaned = [DateTime]::MinValue
 
-function Read-ArrivalsNote ([string]$Dir) {
-    $h = [ordered]@{}; $x = Read-JsonFile (Join-Path $Dir $ArrivalsNote)
+function Read-ArrivalsNote ([string]$Who) {
+    $h = [ordered]@{}; $x = Read-JsonFile ([IO.Path]::Combine($ArrivalsNotes, $Who, $ArrivalsNote))
     if ($x) { foreach ($p in $x.PSObject.Properties) { $h[$p.Name] = $p.Value } }
     $h
+}
+function Save-ArrivalsNote ([string]$Who, $Note) { Write-JsonFile ([IO.Path]::Combine($ArrivalsNotes, $Who, $ArrivalsNote)) $Note }
+# Up to 1.28.0 the notes of this version were among the games
+function Move-OldNotes ([string]$Arrivals) {
+    if (-not [IO.Directory]::Exists($Arrivals)) { return }
+    foreach ($d in [IO.Directory]::GetDirectories($Arrivals)) {
+        $old = Join-Path $d $ArrivalsNote; $new = [IO.Path]::Combine($ArrivalsNotes, [IO.Path]::GetFileName($d), $ArrivalsNote)
+        if (-not [IO.File]::Exists($old)) { continue }
+        try { if ([IO.File]::Exists($new)) { [IO.File]::Delete($old) } else { $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($new)); [IO.File]::Move($old, $new) } } catch { $null = $_ }
+    }
+}
+# Takes away the empty folders games leave behind, and the arrivals folder itself with the last of them: it is made when a device
+# sends something. Only folders unchanged for so many seconds (a device may be about to put a game in a new one), and a folder
+# that holds anything is never taken.
+function Clear-Arrivals ([string]$Arrivals, [double]$Age) {
+    if (-not [IO.Directory]::Exists($Arrivals)) { return }
+    foreach ($d in @(@([IO.Directory]::GetDirectories($Arrivals, '*', 'AllDirectories')) + $Arrivals | Sort-Object { $_.Length } -Descending)) {
+        try { if (-not $Age -or ([DateTime]::UtcNow - [IO.Directory]::GetLastWriteTimeUtc($d)).TotalSeconds -ge $Age) { [IO.Directory]::Delete($d, $false) } } catch { $null = $_ }
+    }
 }
 
 # What is taken from now on. When that is not what it was, files rejected before may be sent again.
 $script:how = $null
-function Set-Taking ([string]$Arrivals, $S, [string[]]$Switches) {
+function Set-Taking ($S, [string[]]$Switches) {
     $script:how = $S.Accept
     $now = ConvertTo-Json -Compress -InputObject ([ordered]@{ Accept = $S.Accept; Regions = @($script:RegionOrder); Rules = @(if ($S.Accept.MyRules) { $Switches }) })
     $path = Join-Path $HostDir 'arrivals-rules.json'
     if ([IO.File]::Exists($path) -and [IO.File]::ReadAllText($path) -ceq $now) { return }
-    foreach ($d in [IO.Directory]::GetDirectories($Arrivals)) {
-        if ([IO.Path]::GetFileName($d).StartsWith('.') -or -not [IO.File]::Exists((Join-Path $d $ArrivalsNote))) { continue }
-        $note = Read-ArrivalsNote $d
+    foreach ($d in @(if ([IO.Directory]::Exists($ArrivalsNotes)) { [IO.Directory]::GetDirectories($ArrivalsNotes) })) {
+        $who = [IO.Path]::GetFileName($d); $note = Read-ArrivalsNote $who; if (-not $note.Count) { continue }
         foreach ($k in @($note.Keys)) { if ($note[$k].Result -in 'Rejected', 'Left out') { $note.Remove($k) } }
-        Write-JsonFile (Join-Path $d $ArrivalsNote) $note
+        Save-ArrivalsNote $who $note
     }
     [IO.File]::WriteAllText($path, $now, $Utf8)
 }
@@ -518,6 +653,7 @@ function Update-Arrivals ([string]$Root, [string]$Arrivals, [string[]]$Switches)
     if ($script:adding) { if ($script:adding.Proc -and -not $script:adding.Proc.HasExited) { return }; Complete-Adding $Arrivals; return }
     if (([DateTime]::UtcNow - $script:arrivalsLooked).TotalSeconds -lt 2) { return }
     $script:arrivalsLooked = [DateTime]::UtcNow
+    if (-not [IO.Directory]::Exists($Arrivals)) { return }   # (made when a device sends something)
     $aside = Join-Path $Arrivals '.adding'
     if ([IO.Directory]::Exists($aside)) {   # moved aside before the host was stopped
         $first = @([IO.Directory]::GetDirectories($aside) | Sort-Object)[0]
@@ -528,7 +664,7 @@ function Update-Arrivals ([string]$Root, [string]$Arrivals, [string[]]$Switches)
         if ($who.StartsWith('.')) { continue }
         $files = Get-ReceivedFiles $d
         $half = [IO.Directory]::GetFiles($d, '*.partial', 'AllDirectories').Count -gt 0
-        $note = Read-ArrivalsNote $d
+        $note = Read-ArrivalsNote $who
         $hour = (Get-Date).ToString('yyyyMMddHH')   # (one that could not be added yet is tried again every hour)
         $new = @(foreach ($f in $files.Keys) {
             $n = $note[$f]
@@ -539,7 +675,7 @@ function Update-Arrivals ([string]$Root, [string]$Arrivals, [string[]]$Switches)
         if (-not $script:arrivalsSeen[$who] -or $script:arrivalsSeen[$who].State -cne $state) { $script:arrivalsSeen[$who] = @{ State = $state; Since = [DateTime]::UtcNow } }
         if (-not $new.Count -or $half -or ([DateTime]::UtcNow - $script:arrivalsSeen[$who].Since).TotalSeconds -lt $ArrivalsQuiet) { continue }
         foreach ($f in $new) { $note[$f] = [ordered]@{ Size = $files[$f]; Result = 'Adding'; As = ''; Why = '' } }
-        Write-JsonFile (Join-Path $d $ArrivalsNote) $note
+        Save-ArrivalsNote $who $note
         foreach ($f in $new) {
             $dst = [IO.Path]::Combine($aside, $who, $f.Replace('/', '\'))
             $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dst))
@@ -562,6 +698,7 @@ function Start-Adding ([string]$Root, [string]$Arrivals, [string]$Who, [string[]
         @(if ($script:how.OtherVersions) { '-OtherVersions' }) + $Switches
     $psi = New-Object Diagnostics.ProcessStartInfo $PS51, ((@($a | ForEach-Object { if ($_ -match '[\s"]' -or $_ -eq '') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } })) -join ' ')
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['ROM_REWIND_TITLE'] = "Games sent by $Who"
     $proc = [Diagnostics.Process]::Start($psi)
     $proc.StandardInput.Close()
     $script:adding.Out = $proc.StandardOutput.ReadToEndAsync(); $script:adding.Err = $proc.StandardError.ReadToEndAsync()
@@ -585,14 +722,13 @@ function Complete-Adding ([string]$Arrivals) {
         if ([IO.File]::Exists($dst)) { [IO.File]::Delete($src) } else { [IO.File]::Move($src, $dst) }
     }
     if ([IO.Directory]::Exists($x.Side)) { try { [IO.Directory]::Delete($x.Side, $true) } catch { $null = $_ } }
-    $note = Read-ArrivalsNote $box
+    $note = Read-ArrivalsNote $who
     foreach ($r in $rows) {
         $n = [ordered]@{ Size = [long]$r.Size; Result = [string]$r.Result; As = [string]$r.As; Why = [string]$r.Why }
         if ($r.Result -eq 'Waiting') { $n.Tried = (Get-Date).ToString('yyyyMMddHH') }
         $note[[string]$r.File] = $n
     }
-    Write-JsonFile (Join-Path $box $ArrivalsNote) $note
-    Remove-EmptyFolders $box
+    Save-ArrivalsNote $who $note
     $shown = @($rows | Where-Object { $_.File -notmatch '/cover art/' -and $_.File -notmatch $SideFile })
     foreach ($r in $shown) { if ($r.Result -eq 'Added') { Write-Host "    Added $($r.As)" } }
     foreach ($w in @('Rejected', 'Rejected'), @('Left out', 'Left in the arrivals folder'), @('Waiting', 'Waiting in the arrivals folder')) {
@@ -697,6 +833,14 @@ function Show-NewLogins {
 
 function Stop-Serving ($Proc) { if ($Proc -and -not $Proc.HasExited) { try { $Proc.Kill() } catch { $null = $_ }; [void]$Proc.WaitForExit(10000) } }
 
+# Opens the port on the router, or closes it, as the settings say; gives what keeps it open
+function Update-Router ($S, $Now, [int]$P) {
+    $want = $S.OpenPort -and (Test-OpenPort $S)
+    if ($want -and -not $Now) { return (New-Object RomPort $HostDir, $P).Start() }
+    if (-not $want) { if ($Now) { $Now.Stop(); Show-PortNews $Now } else { Close-LeftPort $P }; return $null }
+    $Now
+}
+
 function Start-Hosting {
     $rclone = [IO.Path]::GetFullPath((Assert-Rclone))
     if (-not $CuratedRoot -or -not (Test-Path -LiteralPath $CuratedRoot -PathType Container)) { Stop-WithError 'No collection to host: choose your target first (the window, -Target or ROM_TARGET).' }
@@ -709,13 +853,19 @@ function Start-Hosting {
         $s = Read-HostSettings; $s.Port = $p; Write-Json $HostSettings $s }   # (read again: something may have been set meanwhile)
     $keyBlob = Get-ServerKey
     $arrivals = Get-Beside $root 'arrivals'; $trashRoot = Get-Beside $root 'trash'
-    $null = [IO.Directory]::CreateDirectory($arrivals)
     $net = Get-NetworkInfo
     if ([IO.Directory]::Exists($RequestsDir)) { [IO.Directory]::Delete($RequestsDir, $true) }
     Close-Pairing
     Open-Board
     Write-About $s
-    Set-Taking $arrivals $s $switches
+    Reset-Gate $s $null
+    Move-OldNotes $arrivals
+    Set-Taking $s $switches
+    if ([IO.File]::Exists($KickedFile)) { [IO.File]::Delete($KickedFile) }
+    $kicks = @{}
+    $tries = Join-Path $HostDir 'tries'   # (addresses that tried long ago)
+    foreach ($f in @(if ([IO.Directory]::Exists($tries)) { [IO.Directory]::GetFiles($tries) })) { try { if (([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($f)).TotalDays -gt 1) { [IO.File]::Delete($f) } } catch { $null = $_ } }
+    $opened = $null
     if ([IO.File]::Exists($LoginsFile)) { $script:loginsPos = (New-Object IO.FileInfo $LoginsFile).Length }
     Write-Json $RunFile ([ordered]@{ Collection = $root; Arrivals = $arrivals; Gateways = [string[]]$net.Gateways; Port = $p })
     $guard = $null
@@ -734,20 +884,38 @@ function Start-Hosting {
         Write-Host "  Address: $(if ($net.Addresses.Count) { $net.Addresses -join ' or ' } else { $env:COMPUTERNAME }), port $p"
         Write-Host "  Fingerprint: $(Get-Fingerprint $keyBlob)"
         Write-Host "  Home password: $(if ($s.HomePassword) { 'on, for your own network only' } else { 'not set' }). Devices with a key: $($s.Devices.Count)."
-        Write-Host "  $(Get-OutsideText $s)."
+        Write-Host "  From outside your network: $(Get-OutsideText $s)."
         if (-not $s.HomePassword -and -not $s.Devices.Count) { Write-Host '  Nobody can log in yet: pair a device, set a home password, or add a device with its key.' }
-        Write-Host "  Games devices send are added when the collection is missing them: $(Get-AcceptText $s $script:RegionOrder). They arrive in $arrivals"
-        Write-Host "  Nobody can change your games. $(if ($s.DeletePassword) { "Deletes need the delete password, and go to $trashRoot" } else { 'Nobody can delete them (no delete password is set).' })"
+        if ($s.NoPushes) { Write-Host '  All pushes are refused: devices can copy games from here, and send or delete nothing.' }
+        else { Write-Host "  Games devices send are added when the collection is missing them: $(Get-AcceptText $s $script:RegionOrder). They arrive in $arrivals" }
+        Write-Host "  Nobody can change your games. $(if ($s.NoPushes) { 'Nobody can delete them.' } elseif ($s.DeletePassword) { "Deletes need the delete password, and go to $trashRoot" } else { 'Nobody can delete them (no delete password is set).' })"
         if (-not $StdinGuard) { Write-Host '  Stop: Ctrl+C.' }
+        $opened = Update-Router $s $opened $p
         $beat = [DateTime]::UtcNow
         while (-not $proc.HasExited -and -not ($guard -and $guard.IsCompleted)) {
             Start-Sleep -Milliseconds 400
             Read-ServerLines $proc
             Show-NewLogins
             Invoke-DeleteRequests $root $trashRoot
-            if (-not $s.NoPushes) { Update-Arrivals $root $arrivals $switches }
+            Invoke-Gate
+            Show-PortNews $opened
+            if (-not $s.NoPushes) { Update-Arrivals $root $arrivals $switches }   # (what came before pushes were refused waits)
+            if (-not $script:adding -and ([DateTime]::UtcNow - $script:arrivalsCleaned).TotalSeconds -ge [Math]::Min(30, $ArrivalsQuiet)) {
+                $script:arrivalsCleaned = [DateTime]::UtcNow
+                Clear-Arrivals $arrivals $(if ($ArrivalsQuiet -ge 20) { [Math]::Max(60, $ArrivalsQuiet) } else { $ArrivalsQuiet * 2 })
+            }
             Update-Board
             Find-PairRequest $net.Gateways
+            if ([IO.File]::Exists($KickedFile)) {
+                $j = Read-Json $KickedFile
+                $out = @(if ($j) { $j.PSObject.Properties | Where-Object { $kicks[$_.Name] -ne $_.Value } })
+                foreach ($x in $out) {
+                    $kicks[$x.Name] = $x.Value
+                    Write-Host "  $((Get-Date).ToString('HH:mm:ss'))  Kicked $($x.Name): disconnected, and turned away until $([DateTimeOffset]::FromUnixTimeSeconds([long]$x.Value).ToLocalTime().ToString('HH:mm')). The others connect again by themselves."
+                    $d = $script:board.Devices[(Get-SafeDevice $x.Name)]; if ($d) { $d.Left = [DateTime]::UtcNow }
+                }
+                if ($out.Count) { Stop-Serving $proc; $proc = Start-Serving $rclone $p }   # (all connections go through one program: it starts again right away)
+            }
             if (([DateTime]::UtcNow - $beat).TotalSeconds -ge 10) { $beat = [DateTime]::UtcNow; try { [IO.File]::SetLastWriteTimeUtc($RunFile, $beat) } catch { $null = $_ } }
             if ([IO.File]::Exists($HostSettings)) {
                 $now = [IO.File]::GetLastWriteTimeUtc($HostSettings)
@@ -755,14 +923,19 @@ function Start-Hosting {
                     $stamp = $now; $was = $s; $s = Read-HostSettings
                     $text = { param($X) ConvertTo-Json -InputObject $X -Depth 5 -Compress }
                     if ((& $text $s.Accept) -ne (& $text $was.Accept)) {
-                        Write-Host "  From devices now: $(Get-AcceptText $s $script:RegionOrder)."
-                        Set-Taking $arrivals $s $switches
+                        Write-Host "  Devices may now send: $(Get-AcceptText $s $script:RegionOrder)."
+                        Set-Taking $s $switches
                         Write-About $s -SameNonce
                     }
-                    if ((& $text @($s.Port, $s.HomePassword, $s.DeletePassword, $s.OutsideKeyOnly, $s.LocalOnly, $s.NoPushes, $s.Devices)) -ne (& $text @($was.Port, $was.HomePassword, $was.DeletePassword, $was.OutsideKeyOnly, $was.LocalOnly, $was.NoPushes, $was.Devices))) {
+                    $opened = Update-Router $s $opened $p
+                    $logins = { param($X) & $text @($X.Port, $X.HomePassword, $X.DeletePassword, $X.OutsidePassword, $X.OutsideKeyOnly, $X.LocalOnly, $X.NoPushes, $X.Devices) }
+                    if ((& $logins $s) -cne (& $logins $was)) {
+                        if ($s.NoPushes -ne $was.NoPushes) { Write-Host $(if ($s.NoPushes) { '  All pushes are refused from now on.' } else { "  Devices may push again: $(Get-AcceptText $s $script:RegionOrder)." }) }
                         Write-Host '  Who may log in has changed: closing the open connections.'
                         Stop-Serving $proc
                         Write-About $s
+                        Reset-Gate $s $was
+                        if ((Get-OutsideText $s) -cne (Get-OutsideText $was)) { Write-Host "  From outside your network now: $(Get-OutsideText $s)." }
                         $proc = Start-Serving $rclone $p
                     }
                 }
@@ -776,7 +949,10 @@ function Start-Hosting {
     } finally {
         Remove-Item -LiteralPath $RunFile -Force -ErrorAction SilentlyContinue
         Stop-Serving $proc
+        if ($opened) { $opened.Stop(); Show-PortNews $opened }
+        if ([IO.File]::Exists($SessionsFile)) { try { [IO.File]::Delete($SessionsFile) } catch { $null = $_ } }
         Stop-Adding $arrivals
+        if (-not $script:adding) { Clear-Arrivals $arrivals 0 }
         Close-Pairing
         if ($proc) { Write-Host 'Hosting stopped.' }
     }
@@ -795,18 +971,38 @@ switch ($Action) {
         exit 0
     }
     'InternetPassword' {
-        if (-not $Required) { Stop-WithError 'The internet password is set in the Python version, which can ask devices for it. Here: InternetPassword -Required On (nobody gets in from outside your network) or Off (a key is enough).' }
-        $s = Read-HostSettings; $s.OutsideKeyOnly = $Required -eq 'Off'; Write-Json $HostSettings $s; Write-Host "$(Get-OutsideText $s)."; exit 0
+        if ($Required) { Write-Sentence (Get-OutsideText (Edit-HostSettings @{ OutsideKeyOnly = $Required -eq 'Off' })) }
+        elseif ($Remove) { Write-Host "Internet password removed: $(Get-OutsideText (Edit-HostSettings @{ OutsidePassword = $null }))." }
+        else { Set-HostPassword 'OutsidePassword' }
+        exit 0
+    }
+    'Internet' {
+        if ($Allow) { Write-Sentence (Get-OutsideText (Set-LocalOnly ($Allow -eq 'Off'))); if (-not $Open) { exit 0 } }
+        if ($Open) {
+            $s = Set-OpenPort ($Open -eq 'On')
+            Write-Host "$(if ($s.OpenPort) { "The port opens on your router while you host$(if (-not (Test-Hosting)) { ', from the next start' })" } else { 'The port is not opened on your router any more' })."; exit 0
+        }
+        $public = ''
+        if ($LookUp) { try { $public = Get-PublicAddress } catch { Write-Warning "Your public address could not be looked up ($($_.Exception.Message))." } }
+        $s = Read-HostSettings; $st = Read-PortState
+        Write-Sentence (Get-OutsideText $s)
+        Write-Host "Opening the port by itself: $(if ($s.OpenPort) { 'on' } else { 'off (.\Host-Collection.ps1 Internet -Open On)' })$(if ($st.Open -and (Test-Hosting)) { "; open now, through $($st.How)" }).`n"
+        Write-Host (Get-InternetGuide $public); exit 0
+    }
+    'Service' {
+        if ($Target) { $null = Assert-Target $Target } elseif (-not $CuratedRoot) { $null = Assert-Target }
+        Write-Host (Get-ServiceText $CuratedRoot); exit 0
     }
     'List' { Show-HostSettings; exit 0 }
     'Pair' { exit (Invoke-Pairing) }
     'Approve' { Send-PairAnswer $true $Name; exit 0 }
     'Deny' { Send-PairAnswer $false; exit 0 }
     'Accept' {
+        if ($Pushes) { $null = Edit-HostSettings @{ NoPushes = $Pushes -eq 'Off' } }
         $s = Read-HostSettings; $set = $false
         foreach ($k in 'AnyRegion', 'OtherVersions', 'MyRules') { $v = [string]$PSBoundParameters[$k]; if ($v) { $s.Accept[$k] = $v -eq 'On'; $set = $true } }
         if ($set) { Write-Json $HostSettings $s }
-        Write-Host "From devices: $(Get-AcceptText $s)."; exit 0
+        Write-Host "Devices may send: $(Get-AcceptText $s)."; exit 0
     }
     'Message' {
         if (-not (Test-Path -LiteralPath $RunFile) -or ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($RunFile)).TotalSeconds -gt 60) { Stop-WithError 'Hosting is off: start it first (.\Host-Collection.ps1 Start).' }
@@ -826,5 +1022,10 @@ switch ($Action) {
     }
 }
 if (-not $Name) { Stop-WithError "$Action needs the device's name." }
-if ($Action -eq 'AddKey') { Add-HostDevice $Name $Key } else { Remove-HostDevice $Name }
+switch ($Action) {
+    'AddKey' { Add-HostDevice $Name $Key }
+    'Revoke' { Remove-HostDevice $Name }
+    'Kick' { Write-Host "$(Send-Away $Name) is disconnected, and can connect again in $KickMinutes minutes. To keep it out: .\Host-Collection.ps1 Revoke." }
+    'PullOnly' { $n = Set-PullOnly $Name (-not $Remove); Write-Host $(if ($Remove) { "$n may push again." } else { "$n is pull only: it can copy games from here, and send or delete nothing." }) }
+}
 exit 0

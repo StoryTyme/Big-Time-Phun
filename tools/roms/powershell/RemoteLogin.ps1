@@ -3,6 +3,7 @@
 # RemoteTools.ps1; the Python version has all of it in remote.py.
 $RemotesFile = Join-Path $UserDir 'remotes.json'
 $KnownHosts = Join-Path $UserDir 'known_hosts'
+. "$PSScriptRoot\HostLogin.ps1" -Define   # what counts as your own network
 
 function Read-Remotes {
     if (-not (Test-Path -LiteralPath $RemotesFile)) { return @() }
@@ -124,20 +125,103 @@ function Confirm-ServerKey ($R, $Accept) {
 }
 
 # ------------------------------------------------------------------ running rclone
+# Stops with this message: the run, or (while $script:LoginThrows) only the login, for who wants to show it itself
+$script:LoginThrows = $false
+function Stop-Login ([string]$Text) { if ($script:LoginThrows) { throw $Text }; Write-Host $Text -ForegroundColor Red; exit 1 }
 function Get-RemotePassword ($R) {
     $envName = 'ROM_SFTP_PASSWORD_' + ($R.Name.ToUpper() -replace '[^A-Z0-9]', '_')
     $pw = [Environment]::GetEnvironmentVariable($envName); if (-not $pw) { $pw = $env:ROM_SFTP_PASSWORD }
     if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  password for $($R.User)@$($R.Host)" }
     if (-not $pw) {
-        Write-Host ("$($R.Name) logs in with a password, and none was given: set $envName (or ROM_SFTP_PASSWORD) for this run, " +
-            "or better, use an SSH key (.\Sync-Remote.ps1 Add $($R.Name) -Key FILE ...), which also lets pushes run unattended.") -ForegroundColor Red
-        exit 1
+        Stop-Login ("$($R.Name) logs in with a password, and none was given: set $envName (or ROM_SFTP_PASSWORD) for this run, " +
+            "or better, use an SSH key (.\Sync-Remote.ps1 Add $($R.Name) -Key FILE ...), which also lets pushes run unattended.")
     }
     $pw
 }
 
-# rclone's settings for this remote, as environment variables of this process, so no password is on a command line or in a file
-function Set-RcloneEnv ($R, [string]$Rclone, [string]$Password) {
+# ---- a host outside your network: its key opens only the gate, until the internet password is given there
+$script:Secrets = @{}   # remote -> the secret of this run's connection
+
+# The host is not on this computer's own network (then it may want the internet password)
+function Test-Outside ($R) {
+    try { $all = @([Net.Dns]::GetHostAddresses([string]$R.Host)) } catch { return $false }   # (not found: the login itself will say so)
+    -not @($all | Where-Object { Test-HomeAddress $_.ToString() @() }).Count
+}
+# A ROM tools host this computer has no key for
+function Test-NeedsPairing ($R) { [bool]$R.ToolsHost -and -not $R.Key -and -not $R.Agent }
+# The same login to a ROM tools host under another of its names (with the secret of this connection, when it has one)
+function Set-LoginName ([string]$Name) { $env:RCLONE_SFTP_USER = @(@($Name) + @(([string]$env:RCLONE_SFTP_USER -split '\.') | Select-Object -Skip 1)) -join '.' }
+
+$GateQuick = @('--retries', '1', '--low-level-retries', '1', '--contimeout', '15s', '--timeout', '30s')
+function Invoke-GateRclone ([string]$Rclone, [string[]]$Arguments) { Invoke-Capture $Rclone (@($Arguments) + $GateQuick + $NoConfig) }
+function Read-GateFile ($Res) { if (-not $Res[0]) { try { ($Res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } } }
+# Puts a small request in the gate; $true when it arrived
+function Send-GateFile ([string]$Rclone, [string]$Id, $Data) {
+    $tmp = [IO.Path]::GetTempFileName()
+    try { [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $Data -Compress), $Utf8); -not (Invoke-GateRclone $Rclone @('copyto', $tmp, ":sftp:$Id.json"))[0] }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+function Get-InternetPassword ($R) {
+    $name = 'ROM_INTERNET_PASSWORD_' + ($R.Name.ToUpper() -replace '[^A-Z0-9]', '_')
+    $pw = [Environment]::GetEnvironmentVariable($name); if (-not $pw) { $pw = $env:ROM_INTERNET_PASSWORD }
+    if (-not $pw -and (Test-CanAsk)) { $pw = Read-Secret "  Internet password of $(Get-Title $R)" }
+    if (-not $pw) { Stop-Login "$(Get-Title $R) is outside your network and wants its internet password besides your key, and none was given: set $name (or ROM_INTERNET_PASSWORD) for this run. It is never saved." }
+    $pw
+}
+# The secret for this connection, or '' when the host doesn't want the internet password here (or can't be asked: then the login
+# after this says why). Stops when the password is missing or wrong. (The login is set already.)
+function Get-GateSecret ($R, [string]$Rclone) {
+    $title = Get-Title $R; $pw = ''; $unread = 0; $endAll = [DateTime]::UtcNow.AddSeconds(90); $was = $env:RCLONE_SFTP_USER
+    $env:RCLONE_SFTP_USER = 'gate'
+    try {
+        # (each question counts for one answer: with several programs of this device connecting at once, the others ask again)
+        while ([DateTime]::UtcNow -lt $endAll) {
+            $res = Invoke-GateRclone $Rclone @('cat', ':sftp:gate.json'); $q = Read-GateFile $res
+            if (-not $q) {
+                $unread++
+                if ($unread -gt 10 -or (($res[2] -join "`n").ToLower()) -match (@($Hints[0..2] | ForEach-Object { $_[0] }) -join '|')) { return '' }   # an older host, a key it doesn't know, or not reached
+                Start-Sleep -Seconds 1; continue   # (just let in, or a new question is being put there: the host is getting ready)
+            }
+            if (-not $q.Need) { return '' }
+            if (-not $q.Salt) { Stop-Login "$title lets nobody in from outside its network yet: set an internet password there first (Host my collection, or .\Host-Collection.ps1 InternetPassword)." }
+            if (-not $pw) { $pw = Get-InternetPassword $R }
+            $id = [Guid]::NewGuid().ToString('N'); $key = Get-Derived $pw ([Convert]::FromBase64String([string]$q.Salt)) ([int]$q.Iterations)
+            if (-not (Send-GateFile $Rclone $id ([ordered]@{ Id = $id; Nonce = [string]$q.Nonce; Proof = (Get-GateProof $key 'proof' $q.Nonce $id) }))) { Stop-Login "The internet password could not be given to ${title}: the connection broke off. Try again." }
+            $a = $null; $end = [DateTime]::UtcNow.AddSeconds(30)
+            while (-not $a -and [DateTime]::UtcNow -lt $end) { Start-Sleep -Milliseconds 700; $a = Read-GateFile (Invoke-GateRclone $Rclone @('cat', ":sftp:$id.answer.json")) }
+            if (-not $a) { break }
+            if ($a.Ok) { return (Get-GateProof $key 'secret' $q.Nonce $id) }
+            if (-not $a.Again) { Stop-Login "$title refused the login: $(if ($a.Why) { $a.Why } else { 'no reason given' })." }
+            Start-Sleep -Milliseconds (Get-Random -Minimum 100 -Maximum 1500)
+        }
+        Stop-Login "$title did not answer about the internet password. Is it still hosting? Try again."
+    } finally { $env:RCLONE_SFTP_USER = $was }
+}
+# Tells the hosts that this run is done: its secrets work no more. Gives back what it is given, for: exit (Close-Logins (...))
+function Close-Logins ($Code) {
+    foreach ($n in @($script:Secrets.Keys)) {
+        $x = $script:Secrets[$n]; $script:Secrets.Remove($n)
+        if (-not $x.Secret) { continue }
+        try { Set-RcloneEnv $x.Remote $x.Rclone -NoGate; $env:RCLONE_SFTP_USER = 'gate'; $null = Send-GateFile $x.Rclone ([Guid]::NewGuid().ToString('N')) @{ End = $x.Secret } } catch { $null = $_ } finally { Clear-RcloneEnv }
+    }
+    $Code
+}
+# After a refused login: what to say when it was refused because the host disconnected this device (Kick), else ''. (The login is set.)
+function Get-KickedText ($R, [string]$Rclone) {
+    if (-not $R.ToolsHost) { return '' }
+    $was = $env:RCLONE_SFTP_USER; $env:RCLONE_SFTP_USER = 'notice'
+    try { $x = Read-GateFile (Invoke-GateRclone $Rclone @('cat', ':sftp:why.json')) } finally { $env:RCLONE_SFTP_USER = $was }
+    $left = $(if ($x.Kicked) { [double]$x.Kicked - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } else { 0 })
+    if ($left -gt 0) { "$(Get-Title $R) disconnected this computer. You can connect again in $([Math]::Max(1, [Math]::Round($left / 60))) minute(s)." } else { '' }
+}
+
+# rclone's settings for this remote, as environment variables of this process, so no password is on a command line or in a file.
+# A ROM tools host outside your network is given its internet password first (the gate).
+function Set-RcloneEnv ($R, [string]$Rclone, [string]$Password, [switch]$NoGate) {
+    if ($R.User -cne 'pair' -and (Test-NeedsPairing $R) -and (Test-Outside $R)) {
+        Stop-Login ("This computer is not paired with $(Get-Title $R) yet, and from outside its network a password alone doesn't get in. On the host: Start hosting, " +
+            "Pair a device. Here: press Pair... and type the code it shows (or: .\Sync-Remote.ps1 Pair $($R.Name)).")
+    }
     foreach ($v in @(Get-ChildItem env: | Where-Object { $_.Name -like 'RCLONE_*' })) { Remove-Item "env:$($v.Name)" }
     $env:RCLONE_SFTP_HOST = $R.Host; $env:RCLONE_SFTP_USER = $R.User
     $env:RCLONE_SFTP_PORT = [string]$(if ($R.Port) { [int]$R.Port } else { 22 })
@@ -151,6 +235,11 @@ function Set-RcloneEnv ($R, [string]$Rclone, [string]$Password) {
         if ($res[0]) { Write-Host "rclone could not take the password: $($res[2] -join ' ')" -ForegroundColor Red; exit 1 }
         $env:RCLONE_SFTP_PASS = "$($res[1])".Trim()
     }
+    if (-not $NoGate -and $R.ToolsHost -and ($R.Key -or $R.Agent) -and @(Get-KnownKeys $R).Count -and (Test-Outside $R)) {
+        $n = [string]$R.Name
+        if (-not $script:Secrets[$n]) { $script:Secrets[$n] = @{ Secret = [string](Get-GateSecret $R $Rclone); Remote = $R; Rclone = $Rclone } }
+        if ($script:Secrets[$n].Secret) { $env:RCLONE_SFTP_USER = "$($R.User).$($script:Secrets[$n].Secret)" }
+    }
 }
 
 function Clear-RcloneEnv { foreach ($v in @(Get-ChildItem env: | Where-Object { $_.Name -like 'RCLONE_SFTP_*' })) { Remove-Item "env:$($v.Name)" } }
@@ -162,7 +251,7 @@ function Get-RemotePath ($R, [string]$Sub = '') {
 }
 
 $Hints = @(
-    @('unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password. (A ROM tools host outside your network may want its internet password, which only the Python version can give.)'),
+    @('unable to authenticate|permission denied \(publickey|ssh: handshake failed: .*auth', 'The server refused the login: check the user name and the key or password.'),
     @('knownhosts: key mismatch|key is unknown', "The server's key is not the trusted one: run .\Sync-Remote.ps1 Test NAME."),
     @('connection refused|actively refused|no route to host|i/o timeout|no such host', 'Could not reach the server: is it on, and are the address and port right?'),
     @('permission denied', 'The server would not let this user write there: check the folder and its permissions. (A key sent as pull only never can: send it again for pull and push.)'))

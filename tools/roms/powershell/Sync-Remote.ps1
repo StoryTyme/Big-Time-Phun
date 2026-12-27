@@ -503,7 +503,7 @@ function Remove-OnHost ([string]$Rclone, $R, [string[]]$Files) {
     $id = [Guid]::NewGuid().ToString('N')
     $key = Get-Derived $pw ([Convert]::FromBase64String($note.Delete.Salt)) ([int]$note.Delete.Iterations)
     $q = [ordered]@{ Id = $id; Nonce = [string]$note.Nonce; Files = [string[]]$Files; Proof = (Get-DeleteProof $key $note.Nonce $id $Files) }
-    $env:RCLONE_SFTP_USER = 'remove'
+    Set-LoginName 'remove'
     $a = $null
     try {
         $tmp = [IO.Path]::GetTempFileName()
@@ -518,7 +518,7 @@ function Remove-OnHost ([string]$Rclone, $R, [string[]]$Files) {
             if (-not $res[0]) { try { $a = ($res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } }
             if (-not $a) { Start-Sleep -Seconds 1 }
         }
-    } finally { $env:RCLONE_SFTP_USER = $R.User }
+    } finally { Set-LoginName $R.User }
     if (-not $a) { Write-Warning 'The host has not answered: look at its window to see what was deleted before trying again.'; return $false }
     if (-not $a.Ok) { Write-Warning "Nothing was deleted: the host says $(if ($a.Why) { $a.Why } else { 'no' })."; return $false }
     $failed = @($a.Failed | Where-Object { $_ })
@@ -549,7 +549,7 @@ function Invoke-Pair ($R, $Accept) {
         $res = Invoke-Capture $rclone @('copyto', $tmp, ":sftp:$id.json", '--retries', '1', $NoConfig)
     } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     if ($res[0]) {
-        if ((($res[2] -join "`n").ToLower()) -match $Hints[0][0]) { Write-Warning 'The host did not take the code: it may be mistyped, used already or older than ten minutes. Press Pair a device there for a new one.' }
+        if ((($res[2] -join "`n").ToLower()) -match $Hints[0][0]) { Write-Warning "The host did not take the code: it may be mistyped, used already or older than ten minutes. Press Pair a device there for a new one.$(if (Test-Outside $R) { ' Or the host is for its own network only: tick Let devices in from the internet too there.' })" }
         else { Write-Warning "The host could not be asked ($(Get-LastError $res[2]))." }
         return 1
     }
@@ -564,15 +564,17 @@ function Invoke-Pair ($R, $Accept) {
     if (-not $a) { Write-Warning 'Nobody approved it on the host in time; nothing was changed.'; return 1 }
     if (-not $a.Ok) { Write-Warning 'The host said no; nothing was changed.'; return 1 }
     $keyed = $R.PSObject.Copy(); $keyed.Key = $key; $keyed.Agent = $false
-    Set-RcloneEnv $keyed $rclone
-    for ($i = 0; $i -lt 10; $i++) {   # the host restarts its server to let the key in
+    Set-RcloneEnv $keyed $rclone -NoGate
+    for ($i = 0; $i -lt 20; $i++) {   # the host restarts its server to let the key in (the gate opens to every key it knows; older hosts have none)
+        $env:RCLONE_SFTP_USER = $(if ($i % 2) { 'collection' } else { 'gate' })
         $res = Invoke-Capture $rclone @('lsf', ':sftp:', '--max-depth', '1', '--dirs-only', '--retries', '1', $NoConfig)
         if (-not $res[0]) { break }
         Start-Sleep -Seconds 1
     }
     if ($res[0]) { Write-Warning "It was approved, but logging in with the key failed ($(Get-LastError $res[2])). Edit the remote to use $key, and test it."; return 1 }
     Write-Remotes (@(Read-Remotes | Where-Object { $_.Name -ine $R.Name }) + @($keyed))
-    Write-Host "  Paired: the host knows this computer as $($a.Name), and $(Get-Title $R) now logs in with your key (no password needed any more)."
+    Write-Host "  Paired: the host knows this computer as $($a.Name), and $(Get-Title $R) now logs in with your key (no home password needed any more)."
+    if (Test-Outside $keyed) { Write-Host '  From outside its network, it also asks for its internet password, unless that is turned off there.' }
     0
 }
 
@@ -588,6 +590,7 @@ function Get-ServerListing ([string]$Rclone, $R, [string[]]$Names) {
         $text = ($res[2] -join "`n").ToLower()
         if ($text -match 'directory not found|file does not exist') { return @{} }
         $hint = Get-Hint $text
+        if ($hint -eq $Hints[0][1]) { $why = Get-KickedText $R $Rclone; if ($why) { Write-Warning $why; return $null } }
         Write-Warning "Could not list the server's games: $(Get-LastError $res[2])$(if ($hint) { ' ' + $hint })"
         return $null
     }
@@ -625,8 +628,8 @@ function Get-ServerMissing ($R, [string[]]$Systems) {
         if ($null -eq $there) { return 1 }
         $box = @{}
         if ($R.ToolsHost) {
-            $env:RCLONE_SFTP_USER = 'send'
-            try { $box = Get-ServerListing $rclone $R $names } finally { $env:RCLONE_SFTP_USER = $R.User }
+            Set-LoginName 'send'
+            try { $box = Get-ServerListing $rclone $R $names } finally { Set-LoginName $R.User }
             if ($null -eq $box) { $box = @{} }
         }
         $lists = @($names | Where-Object { $there.ContainsKey($_) -and $there[$_].ContainsKey('_missing games.csv') })
@@ -725,7 +728,7 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
     }
     if (-not (Confirm-ServerKey $R $false)) { return 1 }   # stops if the server's key has changed
     # a ROM tools host: its 'collection' login only reads, 'send' (the same key or password) reaches this device's arrivals
-    $asSender = { param([bool]$On) if ($R.ToolsHost) { $env:RCLONE_SFTP_USER = $(if ($On) { 'send' } else { $R.User }) } }
+    $asSender = { param([bool]$On) if ($R.ToolsHost) { Set-LoginName $(if ($On) { 'send' } else { $R.User }) } }
     $waiting = 0; $rejected = 0; $note = @{}; $hostNote = $null
     $send = New-Object Collections.Generic.List[string]
     $extra = New-Object Collections.Generic.List[string]
@@ -811,7 +814,7 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
             foreach ($p in $extra) { Write-Host "    $(if ($PlanOnly) { 'Would delete' } else { 'To delete' }): $p" }
             if (-not $PlanOnly) {
                 $ok = $false
-                if ($R.ToolsHost) { $env:RCLONE_SFTP_USER = $R.User; $refused = -not (Remove-OnHost $rclone $R $extra.ToArray()) }
+                if ($R.ToolsHost) { Set-LoginName $R.User; $refused = -not (Remove-OnHost $rclone $R $extra.ToArray()) }
                 elseif (-not (Get-MirrorPwRecord)) {
                     $refused = $true
                     Write-Warning 'Nothing was deleted: deletes need a mirror password, and none is set yet (.\Sync-Remote.ps1 MirrorPassword, or the window''s "Mirror password..." button).'
@@ -844,12 +847,18 @@ function Test-Remote ($R, $Accept) {
     try {
         Set-RcloneEnv $R $rclone
         $res = Invoke-Capture $rclone @('lsf', (Get-RemotePath $R), '--max-depth', '1', '--dirs-only', $NoConfig)
+        $kicked = $(if ($res[0] -and (($res[2] -join "`n").ToLower()) -match $Hints[0][0]) { Get-KickedText $R $rclone })
     } finally { Clear-RcloneEnv }
     $code = $res[0]; $out = $res[1]; $err = $res[2]
     if ($code) {
         $text = ($err -join "`n").ToLower()
         if ($text -match 'directory not found|file does not exist') { Write-Host "  Logged in; $where does not exist yet there: the first push makes it."; return 0 }
         $hint = Get-Hint $text
+        if ($kicked) { Write-Warning $kicked; return 1 }
+        if ($hint -eq $Hints[0][1] -and $R.ToolsHost) {
+            $hint = $(if (Test-NeedsPairing $R) { 'The host refused the login: check its home password, or pair with it (Pair...).' } else { 'The host refused the login: its window says why. If this computer was removed there, pair again (Pair...).' })
+            if (Test-Outside $R) { $hint += ' You are outside its network: it may be for its own network only (on the host: Host my collection, Let devices in from the internet too).' }
+        }
         Write-Warning "Could not log in or list $($where): $(if ($err) { $err[-1] })$(if ($hint) { ' ' + $hint })"
         return 1
     }
@@ -918,24 +927,24 @@ if ($Action -eq 'Add') {
 }
 if ($Target) { $null = Assert-Target $Target }
 $r = Get-Remote $Name
-if ($Action -eq 'Test') { exit (Test-Remote $r $(if ($Trust) { $true } else { $null })) }
-if ($Action -eq 'Missing') { exit (Get-ServerMissing $r $OnlyList) }
-if ($Action -eq 'Connect') { exit (Connect-Server $r ([bool]$StdinGuard)) }
-if ($Action -eq 'Message') { exit (Send-Message $r $Text $To) }
+if ($Action -eq 'Test') { exit (Close-Logins (Test-Remote $r $(if ($Trust) { $true } else { $null }))) }
+if ($Action -eq 'Missing') { exit (Close-Logins (Get-ServerMissing $r $OnlyList)) }
+if ($Action -eq 'Connect') { exit (Close-Logins (Connect-Server $r ([bool]$StdinGuard))) }
+if ($Action -eq 'Message') { exit (Close-Logins (Send-Message $r $Text $To)) }
 if ($Action -in 'Games', 'Pull') {
     $null = Assert-Target
     Set-KeepOptions $PSBoundParameters; Set-DatOptions $PSBoundParameters
     $RegionOrder = Resolve-RegionOrder $PSBoundParameters
-    if ($Action -eq 'Games') { exit (Get-ServerGames $r $OnlyList) }
+    if ($Action -eq 'Games') { exit (Close-Logins (Get-ServerGames $r $OnlyList)) }
     if (-not $Plan) {
         Enter-Collection
         . "$PSScriptRoot\Rewind.ps1"
         Start-RewindPoint $CuratedRoot "$(if ($Pick) { 'Games picked' } else { 'Pull' }) from $(if ($r.Nickname) { $r.Nickname } else { $r.Name })"
     }
-    exit (Invoke-Pull $r $OnlyList ([bool]$Plan) $Pick @(Get-RuleSwitches $PSBoundParameters $RegionOrder))
+    exit (Close-Logins (Invoke-Pull $r $OnlyList ([bool]$Plan) $Pick @(Get-RuleSwitches $PSBoundParameters $RegionOrder)))
 }
-if ($Action -eq 'Pair') { exit (Invoke-Pair $r $(if ($Trust) { $true } else { $null })) }
-if ($Action -eq 'SendKey') { exit (Send-SshKey $r $Key ([bool]$AllowPush)) }
+if ($Action -eq 'Pair') { exit (Close-Logins (Invoke-Pair $r $(if ($Trust) { $true } else { $null }))) }
+if ($Action -eq 'SendKey') { exit (Close-Logins (Send-SshKey $r $Key ([bool]$AllowPush))) }
 if ($Action -eq 'Push') {
-    exit (Invoke-Push $r $OnlyList ([bool]$Plan) ([bool]$Mirror))
+    exit (Close-Logins (Invoke-Push $r $OnlyList ([bool]$Plan) ([bool]$Mirror)))
 }

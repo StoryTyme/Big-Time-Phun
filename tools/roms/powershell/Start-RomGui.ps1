@@ -2420,9 +2420,20 @@ function Read-ProgressLine ([string]$Line) {
     if ($t -match '^#####\s+(.+)$') { $p.Step++; $p.StepName = $Matches[1]; $p.Sys = ''; $p.Detail = ''; $p.Total = 0; $p.Done = -1; return }
     if ($t -match '^===\s+(\S+)') { $p.Sys = $Matches[1]; $p.Detail = 'starting'; $p.Total = 0; $p.Done = -1; return }
     if ($t -match '^unpacking (.+?)(\s+\(.*\))?$') { $p.Detail = "unpacking $(Split-Path $Matches[1] -Leaf) (big archives take minutes)"; $p.Total = 0; $p.Done = -1; return }
-    if ($t -match '^(\d+) files$') { $p.Total = [int]$Matches[1]; $p.Done = 0; $p.Detail = "identifying $($p.Total) files"; return }
-    if ($t -match '^identified (\d+)$' -and $p.Total) { $p.Done = [int]$Matches[1]; $p.Detail = "identified $($p.Done) of $($p.Total) files"; return }
-    if ($p.Done -ge 0 -and $p.Done -lt $p.Total) { return }   # keep the count while identifying
+    if ($t -match '^(\d+) files$') { $p.Total = [int]$Matches[1]; $p.Done = 0; $p.Began = Get-Date; $p.Detail = "identifying $($p.Total) files"; return }
+    if ($t -match '^(Reading|Packing|Checking) (\d+) of (\d+) (MB|%)$') { $p.Total = [int]$Matches[3]; $p.Done = [int]$Matches[2]; $p.Detail = "$($Matches[1].ToLower()): $($Matches[2]) of $($Matches[3]) $($Matches[4])"; return }
+    if ($t -match '^identified (\d+)(?: of (\d+))?$' -or $t -match '^identifying (\d+) of (\d+)\.\.\.$') {
+        $done = [int]$Matches[1]; $total = $(if ($Matches[2]) { [int]$Matches[2] } else { $p.Total })
+        if ($total) {
+            if ($p.Done -lt 0 -or -not $p.Began) { $p.Began = Get-Date }
+            $took = ((Get-Date) - $p.Began).TotalSeconds
+            $left = $(if ($done -and $took -ge 15) { $took / $done * ($total - $done) } else { 0 })   # (a guess, once there is something to go by)
+            $p.Total = $total; $p.Done = $done
+            $p.Detail = "identified $done of $total files$(if ($left -ge 45) { ", about $([Math]::Max(1, [Math]::Round($left / 60))) min left" } elseif ($left -gt 0) { ', under a minute left' })"
+            return
+        }
+    }
+    if ($p.Done -ge 0 -and $p.Done -lt $p.Total -and $t -notmatch '^(Kept|Added|Adding|Copied|Packing|Packed|Reading|All|\d+ (files known|discs?|games?))\b') { return }   # keep the count while identifying
     $p.Total = 0; $p.Done = -1
     $p.Detail = if ($t.Length -gt 80) { $t.Substring(0, 77) + '...' } else { $t }
 }
@@ -2432,7 +2443,7 @@ function Update-Progress {
     if ($p.Total -gt 0 -and $p.Done -ge 0) { $progFill.Left = 0; $progFill.Width = [int]($w * [Math]::Min([double]1, [double]$p.Done / $p.Total)) }
     else { $p.Phase = ($p.Phase + 10) % ($w + 120); $progFill.Width = 120; $progFill.Left = $p.Phase - 120 }
     $parts = @($script:runWhat)
-    if ($p.StepName) { $sn = $p.StepName; if ($sn.Length -gt 34) { $sn = $sn.Substring(0, 31) + '...' }; $parts += "step $($p.Step): $sn" }
+    if ($p.StepName -and -not ($p.Total -gt 0 -and $p.Done -ge 0)) { $sn = $p.StepName; if ($sn.Length -gt 34) { $sn = $sn.Substring(0, 31) + '...' }; $parts += "step $($p.Step): $sn" }
     $d = if ($p.Sys) { "$($p.Sys): $($p.Detail)" } else { $p.Detail }
     if ($d) { $parts += $d }
     $quiet = [int]((Get-Date) - $p.Last).TotalSeconds
