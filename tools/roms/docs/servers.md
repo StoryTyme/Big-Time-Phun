@@ -314,7 +314,7 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
   let in are never blocked by that, also not from the same address, and nobody is ever disconnected for being connected long.
   - To let a key in on its own, untick **Devices outside my network need the internet password too**
     (`host internet-password --required off`). Pushes that run unattended from outside need that.
-  - Both ends need version 1.21.0 or newer. With the PowerShell version, as a host or as a client, the first release after 1.28.0.
+  - Both ends need version 1.21.0 or newer. With the PowerShell version, as a host or as a client, version 1.29.0 or newer.
 
 **Pairing a client.** No password and no copying of keys:
 

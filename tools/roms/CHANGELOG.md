@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.29.0 (2026-12-27)
 
 - **Rewind: undo for your whole collection**. A bad pull, a bad build, a rule that threw out too much, even a wipe: take it back.
   The games a run added go, the ones it deleted or replaced come back, and the cover art, reports and lists with them. Go back over as many
