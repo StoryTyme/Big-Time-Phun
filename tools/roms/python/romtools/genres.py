@@ -85,7 +85,7 @@ _ratings = {}
 def _platforms():
     """The LaunchBox ratings, read once."""
     from . import top_games as T
-    path = next((p for p in (os.path.join(T.ratings_dir(), T.LB_FILE), os.path.join(C.SEED_DIR, T.SEED_RATINGS)) if os.path.exists(p)), None)
+    path = T.ratings_file()
     if path not in _ratings:
         try:
             _ratings[path] = T.read_launchbox(path)['Platforms'] if path else {}

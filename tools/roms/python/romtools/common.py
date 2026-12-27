@@ -1450,7 +1450,7 @@ def disc_genres(sys_):
     if sys_ not in DISC_PLATFORMS:
         return out
     from . import top_games as T
-    path = next((p for p in (os.path.join(T.ratings_dir(), T.LB_FILE), os.path.join(SEED_DIR, T.SEED_RATINGS)) if os.path.exists(p)), None)
+    path = T.ratings_file()
     if not path:
         return out
     platforms = T.read_launchbox(path)['Platforms']

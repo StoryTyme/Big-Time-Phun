@@ -343,6 +343,13 @@ def _has_newest_system(jpath):
         return b'\nG\t3DO Interactive Multiplayer\t' in f.read()
 
 
+def ratings_file():
+    """The LaunchBox ratings to read when nothing may be downloaded: yours, or the shipped ones when yours are from before the newest
+    systems; None when there are none."""
+    have = [p for p in (os.path.join(ratings_dir(), LB_FILE), os.path.join(C.SEED_DIR, SEED_RATINGS)) if os.path.exists(p)]
+    return next((p for p in have if _has_newest_system(p)), have[0] if have else None)
+
+
 def launchbox(days):
     """{'Platforms': {platform: [[name, rating 0-5, votes, [other names], release type, [genres]]]}, 'Mame': {set: name}} from the LaunchBox
     Games Database: a 110 MB download, read once per download into a small ratings file (the one shipped with the
