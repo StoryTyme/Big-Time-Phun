@@ -49,15 +49,15 @@ BOLT = ('....ooooo',
         '..o......')
 
 
-def bolt(canvas, x, y, state, theme):
-    """On: lit up. Off: only its outline."""
-    fill = {'o': '#ff8a1c', 'l': '#fff3b0', 'g': '#ffd23f'} if state else {'o': theme['Muted'], 'l': theme['Input'], 'g': theme['Input']}
+def bolt(canvas, x, y, state, theme, size=1, usable=True):
+    """On: lit up. Off: grey, with a bright outline (or none of it bright, when it can't be used)."""
+    fill = {'o': '#ff8a1c', 'l': '#fff3b0', 'g': '#ffd23f'} if state else {'o': '#ff8a1c' if usable else theme['Muted'], 'l': theme['Input'], 'g': theme['Input']}
     if state == 2:   # (the flash when it is switched on)
         fill = {'o': '#ffd23f', 'l': '#ffffff', 'g': '#ffffff'}
     for j, row in enumerate(BOLT):
         for i, p in enumerate(row):
             if p in fill:
-                canvas.create_rectangle(x + i, y + j, x + i + 1, y + j + 1, fill=fill[p], outline='')
+                canvas.create_rectangle(x + size * i, y + size * j, x + size * (i + 1), y + size * (j + 1), fill=fill[p], outline='')
 
 
 # a fireball, for what deletes games. o: its edge, r: red heat, y: yellow, w: white hot
@@ -151,22 +151,44 @@ def names(app, box, text, tag):
     box.insert('end', text[i + 1 + len(sign):], tag)
 
 
+ELECTRIC = '#4de8ff'   # the colour of splitting a pull: nothing else has it
+
+
+def tick_pictures(app, usable):
+    """The tick box of a BoltBox, not ticked and ticked: a bright edge, grey inside until it is ticked."""
+    T, n = app.theme, 18
+    edge, out = ELECTRIC if usable else T['Muted'], []
+    for on in (False, True):
+        p = app.tk.PhotoImage(width=n, height=n, master=app.root)
+        p.put(edge, to=(0, 0, n, n))
+        p.put(T['Input'], to=(2, 2, n - 2, n - 2))
+        if on:
+            for x, y in ((4, 8), (5, 9), (6, 10), (7, 11), (8, 10), (9, 9), (10, 8), (11, 7), (12, 6), (13, 5)):
+                p.put('#ffffff', to=(x, y - 1, x + 1, y + 2))
+        out.append(p)
+    return out
+
+
 class BoltBox:
-    """A tick box with a lightning bolt before its text, which lights up with it. f: its frame, tick: the box."""
-    def __init__(self, app, parent, text, variable, bg, tip, usable=True):
+    """A framed tick box with a lightning bolt, which lights up with it. f: its frame, tick: the box. The whole of it can be pressed.
+    Its edges are bright, so that it is found; the inside stays grey until it is ticked. why: the reason it can't be used, if it can't."""
+    def __init__(self, app, parent, text, variable, bg, tip, why=''):
         tk, T = app.tk, app.theme
-        self.theme, self.var = T, variable
-        self.f = f = tk.Frame(parent, bg=bg)
-        self.tick = tk.Checkbutton(f, variable=variable, bg=bg, activebackground=bg, fg=T['Text'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
-        self.bolt = tk.Canvas(f, width=9, height=13, bg=bg, highlightthickness=0, bd=0)
-        self.text = tk.Label(f, text=text, font=app.font, fg=T['Text'], bg=bg)
-        for w, pad in ((self.tick, 0), (self.bolt, (0, 5)), (self.text, 0)):
-            w.pack(side='left', padx=pad)
+        self.theme, self.var, self.why = T, variable, why
+        edge = T['Border'] if why else ELECTRIC
+        self.f = f = tk.Frame(parent, bg=T['Input'], highlightthickness=2, highlightbackground=edge, highlightcolor=edge)
+        self.pictures = tick_pictures(app, not why)
+        self.tick = tk.Checkbutton(f, variable=variable, image=self.pictures[0], selectimage=self.pictures[1], indicatoron=False, bg=T['Input'], activebackground=T['Input'],
+                                   selectcolor=T['Input'], bd=0, highlightthickness=1, highlightbackground=T['Input'], highlightcolor=T['Text'], relief='flat', offrelief='flat', overrelief='flat')
+        self.bolt = tk.Canvas(f, width=18, height=26, bg=T['Input'], highlightthickness=0, bd=0)
+        self.text = tk.Label(f, text=text, font=app.look.big(12), fg=T['Muted'] if why else ELECTRIC, bg=T['Input'])
+        self.note = tk.Label(f, text=why or '(experimental)', font=app.font, fg=T['Muted'], bg=T['Input'])
+        for w, pad in ((self.tick, (8, 6)), (self.bolt, (0, 7)), (self.text, 0), (self.note, (7, 10))):
+            w.pack(side='left', padx=pad, pady=4)
             tip(w)
-        if not usable:
+        if why:
             self.tick.configure(state='disabled')
-            self.text.configure(fg=T['Muted'])
-        for w in (self.bolt, self.text):
+        for w in (f, self.bolt, self.text, self.note):
             w.bind('<Button-1>', lambda e: self.tick.invoke())   # (does nothing when it is disabled)
         name = variable.trace_add('write', lambda *_: self.show(True))
         self.bolt.bind('<Destroy>', lambda e: variable.trace_remove('write', name))
@@ -177,7 +199,7 @@ class BoltBox:
             return
         on = bool(self.var.get())
         self.bolt.delete('all')
-        bolt(self.bolt, 0, 0, 2 if on and flash else on, self.theme)
+        bolt(self.bolt, 0, 0, 2 if on and flash else on, self.theme, 2, not self.why)
         if on and flash:
             self.bolt.after(130, self.show)
 

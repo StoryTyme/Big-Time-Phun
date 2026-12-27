@@ -33,7 +33,7 @@ class AllServers:
         if action == 'pull':
             self.genres = genrewin.GenreLine(app, w, w)
             self.split = genrewin.split_box(app, w)
-            self.split.f.pack(side='bottom', anchor='w', padx=10, pady=(6, 0))
+            self.split.f.pack(side='bottom', anchor='w', padx=14, pady=(10, 0))
             self.genres.f.pack(side='bottom', fill='x', padx=14, pady=(8, 0))
         self.every = tk.BooleanVar(value=False)
         self.every_box = tk.Checkbutton(w, text='Try all servers', variable=self.every, font=app.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'],

@@ -42,9 +42,9 @@ def split_box(app, parent, bg=None):
     """Split between servers (experimental): one choice for every pull, kept in the settings. Greyed out, with the reason, until two servers are saved."""
     from . import gems, gui, remote as RM
     if len(RM.read_remotes()) < 2:
-        return gems.BoltBox(app, parent, 'Split between servers (experimental): needs two saved servers', app.tk.BooleanVar(value=False), bg or app.theme['Surface'],
-                            lambda w: gui.Tooltip(w, SPLIT_TIP + '\nSave a second server on the Servers tab to use it.'), False)
-    return gems.BoltBox(app, parent, 'Split between servers (experimental)', app.split_pulls, bg or app.theme['Surface'], lambda w: gui.Tooltip(w, SPLIT_TIP))
+        return gems.BoltBox(app, parent, 'Split between servers', app.tk.BooleanVar(value=False), bg or app.theme['Surface'],
+                            lambda w: gui.Tooltip(w, SPLIT_TIP + '\nSave a second server on the Servers tab to use it.'), 'needs two saved servers')
+    return gems.BoltBox(app, parent, 'Split between servers', app.split_pulls, bg or app.theme['Surface'], lambda w: gui.Tooltip(w, SPLIT_TIP))
 
 
 def split_args(app):
@@ -135,7 +135,7 @@ class PullWindow:
         self.genres = GenreLine(app, w, w)
         self.genres.f.pack(fill='x', padx=14, pady=(8, 0))
         self.split = split_box(app, w)
-        self.split.f.pack(anchor='w', padx=10, pady=(6, 0))
+        self.split.f.pack(anchor='w', padx=14, pady=(10, 0))
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(fill='x', padx=14, pady=12)
         self.now = app.button(foot, 'Pull now', 0, 0, 90, 28, 'primary', command=lambda: self.start(False))

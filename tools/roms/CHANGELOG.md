@@ -9,6 +9,7 @@ changes that need you to redo something (renamed options, files in a new format)
 ## Unreleased
 
 - **Act Boffo now is the button that starts hosting**, and the host's settings are under **How to act Boffo...**
+- **Split between servers** is easy to find now: a framed box with a bigger lightning bolt and larger coloured letters. Press anywhere on it.
 
 ## 2.9.0 (2026-12-27)
 
