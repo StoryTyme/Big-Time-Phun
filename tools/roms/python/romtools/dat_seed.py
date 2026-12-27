@@ -74,6 +74,14 @@ def same_file(a, b):
     return os.path.exists(b) and os.path.getsize(a) == os.path.getsize(b) and sha1(a) == sha1(b)
 
 
+def stamp(rel, path, when=None):
+    """How new a database is: the date in its name, else the file's."""
+    m = re.search(r' \((\d{8})-(\d{6})\)\.dat$', rel, C.I)
+    if m:
+        return m.group(1) + m.group(2)
+    return (when.astimezone(dt.timezone.utc) if when else dt.datetime.fromtimestamp(os.path.getmtime(path), dt.timezone.utc)).strftime('%Y%m%d%H%M%S')
+
+
 def add_parser(sub):
     p = sub.add_parser('dat-seed', help='Refresh the databases shipped with the tools (for use without internet).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -119,7 +127,19 @@ def run(a):
     def local(rel):
         return os.path.join(seed, *rel.split('\\'))
 
+    # one that is older here than the one shipped (which another computer refreshed) must not take its place
+    old, behind = {('\\'.join(k.split(os.sep))): v for k, v in C.seed_info().items()}, 0
+    there = {C.dat_key(rel).lower(): rel for rel in old if os.path.exists(local(rel))}
+    for rel in list(src):
+        mine, kept = stamp(rel, src[rel]), there.get(C.dat_key(rel).lower())
+        if kept and mine < stamp(kept, None, old[kept]) and not same_file(src[rel], local(kept)):
+            del src[rel]
+            behind += 1
+    if behind:
+        say(f'{behind} database(s) in {root} are older than the shipped ones, which stay.')
+
     added = changed = removed = 0
+    copied = set()
     keys = {C.dat_key(rel).lower(): rel for rel in src}
     for rel in sorted(src, key=sort_key):
         to = local(rel)
@@ -132,6 +152,7 @@ def run(a):
             added += 1
         C.mkdir(os.path.dirname(to))
         shutil.copyfile(src[rel], to)
+        copied.add(rel)
         say(f'  {what}  {rel}')
     # a database replaced by a newer one: drop the old copy (others stay, even if you no longer have them)
     shipped = []
@@ -147,11 +168,10 @@ def run(a):
             say(f'  Removed  {rel} (replaced by {keys[k]})')
 
     # the date of each shipped file (git does not keep file dates)
-    old = {('\\'.join(k.split(os.sep))): v for k, v in C.seed_info().items()}
     lines = ['# Databases shipped with the tools, for use without internet; refreshed by dat-seed.',
              '# <date of the file, UTC><TAB><path>']
     for rel in sorted([r for r in shipped if os.path.exists(local(r))], key=lambda r: sort_key(os.path.join(seed, r))):
-        if rel in src:
+        if rel in src and (rel in copied or rel not in old):   # (the same file keeps its date: a copy of it can have another one)
             when = dt.datetime.fromtimestamp(os.path.getmtime(src[rel]), dt.timezone.utc)
         elif rel in old:
             when = old[rel].astimezone(dt.timezone.utc)

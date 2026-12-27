@@ -1,5 +1,7 @@
 """The genres of a pull: the line that says which, the window to tick them, and the question of Pull new games..."""
 
+import re
+
 from . import genres as G
 
 
@@ -28,6 +30,37 @@ def shown(some):
 def args(app):
     some = getattr(app, 'pull_genres', [])
     return ['--genre', ','.join(some)] if some else []
+
+
+SPLIT_TIP = ('A game that several of your servers have only has to come from one of them. Ticked, this looks which of your other servers have the\n'
+             'same games, and gets different ones from each at the same time: faster when their connections are the slow part, not yours.\n'
+             'Only the exact same version counts. A server that is off, or whose password was not given yet, stays out.\n'
+             'If anything goes wrong it goes on the usual way, says so, and puts the details in the log.')
+
+
+def split_box(app, parent, bg=None):
+    """Split between servers (experimental): one choice for every pull, kept in the settings. None with fewer than two servers."""
+    from . import gems, gui, remote as RM
+    if len(RM.read_remotes()) < 2:
+        return None
+    return gems.BoltBox(app, parent, 'Split between servers (experimental)', app.split_pulls, bg or app.theme['Surface'], lambda w: gui.Tooltip(w, SPLIT_TIP))
+
+
+def split_args(app):
+    from . import remote as RM
+    return ['--split'] if app.split_pulls.get() and len(RM.read_remotes()) > 1 else []
+
+
+def split_env(app):
+    """The passwords given before for any of your servers, for the ones that help. Nothing is asked."""
+    from . import remote as RM
+    env = {}
+    for r in RM.read_remotes() if split_args(app) else []:
+        end = re.sub(r'[^A-Z0-9]', '_', r['Name'].upper())
+        for what, given in (('ROM_SFTP_PASSWORD_', app.passwords), ('ROM_INTERNET_PASSWORD_', app.internet)):
+            if given.get(r['Name'].lower()):
+                env[what + end] = given[r['Name'].lower()]
+    return env
 
 
 class GenrePicker:
@@ -100,6 +133,9 @@ class PullWindow:
         tk.Label(w, text=rules, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=490).pack(fill='x', padx=14)
         self.genres = GenreLine(app, w, w)
         self.genres.f.pack(fill='x', padx=14, pady=(8, 0))
+        self.split = split_box(app, w)
+        if self.split:
+            self.split.f.pack(anchor='w', padx=10, pady=(6, 0))
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(fill='x', padx=14, pady=12)
         self.now = app.button(foot, 'Pull now', 0, 0, 90, 28, 'primary', command=lambda: self.start(False))

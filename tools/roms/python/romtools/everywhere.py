@@ -2,7 +2,7 @@
 Pull from all...).
 
 One server after the other: a game pulled from the first is in your collection by the time the next one is looked at, so it is not
-fetched twice. A server that is off, or not set up yet, is skipped, and one that has trouble doesn't stop the others. A push here never
+fetched twice (with --split they fetch at the same time: split.py). A server that is off, or not set up yet, is skipped, and one that has trouble doesn't stop the others. A push here never
 deletes anything (--mirror works on one server at a time). A host decides itself what it takes, as always."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -33,8 +33,9 @@ def look(remotes):
         return {r['Name']: x for r, x in zip(remotes, found)}
 
 
-def run(action, leave_out, one):
-    """one(r) does it for one server and returns its exit code. leave_out: names or nicknames of servers to skip."""
+def run(action, leave_out, one, together=None):
+    """one(r) does it for one server and returns its exit code. leave_out: names or nicknames of servers to skip. together([servers]): does
+    it for all of them at once, and returns {name: exit code of one that had trouble}, or None when they must go one after the other after all."""
     skip = {RM.get_remote(n)['Name'] for n in leave_out}
     remotes = RM.read_remotes()
     if not remotes:
@@ -54,7 +55,17 @@ def run(action, leave_out, one):
         else:
             todo.append(r)
     what = 'Push to' if action == 'push' else 'Pull from'
-    for i, r in enumerate(todo, 1):
+    codes = None
+    if together and len(todo) > 1:
+        for r in todo:
+            RM.RESULTS.pop(r['Name'], None)
+        codes = together(todo)
+    if codes is not None:
+        for r in todo:
+            code, result = codes.get(r['Name']), RM.RESULTS.get(r['Name'])
+            told[r['Name']] = ('not everything worked, see above. ' if code and result else '') + (result or ('failed, see above.' if code else 'nothing to do.'))
+            bad += bool(code)
+    for i, r in enumerate(todo if codes is None else [], 1):
         say(f'\n##### {what} {RM.title(r)} ({i} of {len(todo)})')
         RM.RESULTS.pop(r['Name'], None)
         try:

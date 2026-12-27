@@ -6,6 +6,22 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Split a pull between your servers (experimental).** When several of your servers have the same games, they can now all send at once: each one
+  sends different games, and a fast server sends more of them. Tick **Split between servers (experimental)** in **Pull new games...**, **Pull from all...**
+  or **Choose games...** (`--split`). It is off until you tick it. In our test, 114 MB from three servers limited to 4, 6 and 10 MB/s took 12 seconds,
+  against 34 seconds from the first one alone.
+  - Only the exact same version of a game counts, and what another server sent is tested before it is added.
+  - It works with every server you have saved, a NAS too, and they need nothing new.
+  - If a server drops out, the others take over its games. If the splitting itself fails, the pull says so and goes on the usual way, with the details in the log.
+  - [How it works](docs/servers.md#split-a-pull-between-servers)
+- **Try all servers**: one tick box in **Push to all...** and **Pull from all...** that ticks every server that is ready.
+- **A lightning bolt and a fireball.** The bolt lights up when you split pulls between servers. The fireball marks what deletes games: **Wipe target...**,
+  **Mirror...**, the **Remove** buttons, deleting left-out games, and **Exact copy**. Beside a tick box it only burns while the box is ticked.
+- The **B** and the **f** of the pixel lettering are redrawn, so the title reads better.
+- For developers: `dat-seed` no longer replaces a shipped database with an older one.
+
 ## 2.3.0 (2026-12-27)
 
 - **Three new systems: Neo Geo CD, Atari Jaguar and Amiga.** Build them, add to them, see what is missing, get box art, use Top games and genres, and

@@ -68,6 +68,11 @@ class _Tee:
         return getattr(self.stream, name)
 
 
+def only(text):
+    """A line for the log alone, not shown."""
+    _write(text.rstrip('\n') + '\n')
+
+
 def path():
     return _path
 

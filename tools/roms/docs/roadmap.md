@@ -10,6 +10,8 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
+- **One big game from several servers at once**: a pull can already get different games from each of your servers at the same time. Next, a single
+  big disc game in pieces. We are looking into how to do it with plain SFTP, so that a NAS keeps working.
 - **Android handhelds**: exports for Retroid's and Konkr's handhelds, and for Android devices in general.
 
 ## Not planned

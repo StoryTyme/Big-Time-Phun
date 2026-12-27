@@ -26,6 +26,9 @@
                       file (System/Name.zip, one a line) whatever the rules say; they go on your exceptions
   remote push --all, remote pull --all   every saved server that can be reached, one after the other; one that is off, not set
                       up yet or refuses is skipped, and the others go on. --except NAME leaves one out. No --mirror, no --pick
+  remote pull ... --split   (experimental) with any pull: looks which of your other servers have the same games, and fetches
+                      different ones from each at the same time. A server that needs a password it wasn't given
+                      (ROM_SFTP_PASSWORD_NAME) or is off stays out; on any trouble the pull goes on the usual way
   remote games NAME   every game on that server, with its genre and what your rules say of it, in a CSV file (server-games
                       in your own folder)
   remote connect NAME   stay connected to a ROM tools host (until Ctrl+C): which of your devices are there, and the message
@@ -1559,6 +1562,7 @@ def add_parser(sub):
     p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your exceptions.')
     p.add_argument('--genre', action='append', default=[], metavar='GENRE', help='pull: only games of these genres, such as Puzzle or "Role-playing,Racing" (see docs/servers.md; '
                    'Unknown: games whose genre is not known). Your rules count as well.')
+    p.add_argument('--split', action='store_true', help='pull (experimental): fetch from your other servers at the same time, the ones that have the same games; with --all, from every server at once.')
     p.add_argument('--no-art', action='store_true', help='pull: no cover art.')
     from .takein import add_rules
     add_rules(p)   # pull and games follow this computer's rules
@@ -1599,10 +1603,25 @@ def _run_all(a):
     C.apply_region_options(a)
     if not a.plan:
         C.hold_collection()
-    return everywhere.run('pull', a.leave_out, lambda r: one(r, lambda some: PL.pull(r, some, a)))
+
+    def together(rs):
+        from . import split as SP
+        some = [(r, [s for s in only if not r.get('Systems') or s in r['Systems']]) for r in rs]
+        for r, x in some:
+            if only and not x:
+                RESULTS[r['Name']] = f"nothing to do: it is only for {', '.join(r['Systems'])}."
+        try:
+            return PL.pull_all([(r, x) for r, x in some if x or not only], a)
+        except Exception as e:   # (what was fetched already is added by the pull that follows)
+            SP.trouble(f'{type(e).__name__}: {e}')
+            return None
+    split, a.split = a.split, False   # (when it does go one after the other, that is the usual way)
+    return everywhere.run('pull', a.leave_out, lambda r: one(r, lambda some: PL.pull(r, some, a)), together if split else None)
 
 
 def run(a):
+    if a.split and a.action != 'pull':
+        raise SystemExit('--split is for remote pull.')
     if a.genre and (a.action != 'pull' or a.pick):
         raise SystemExit('--genre is for remote pull' + (', without --pick: that fetches just the games you picked.' if a.pick else '.'))
     if a.action == 'get-rclone':

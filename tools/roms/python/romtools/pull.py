@@ -118,6 +118,13 @@ class Here:
         p = self.parent.get(g['Name'].lower())
         return p in self.parents if p else C.to_key(_title(g['Game'])) in self.keys
 
+    def keys_of(self, g):
+        """What says that a game of another server is this one, in some version (as has() tells it): a set."""
+        out = {f.lower() for f in g['Paths']}
+        if self.sys != 'ARCADE' and g['Type'] != 'Hack':
+            out.add(self.parent.get(g['Name'].lower()) or '=' + C.to_key(_title(g['Game'])))
+        return {(self.sys, x) for x in out}
+
     def genre(self, g):
         name = os.path.splitext(g['Paths'][0].split('/')[-1])[0] if self.sys == 'ARCADE' else g['Name'] if '/' not in g['Name'] else ''
         return G.text(G.of_system(self.sys).of(name, g['Game'], g.get('Genre') or ''))
@@ -158,7 +165,17 @@ class Here:
 
 
 def games_there(r, systems, a):
-    """Every game on the server: [{System, Sys, Game, Region, Type, Genre, Here, Rule, Size, Name, Paths, Sizes}], or None."""
+    """Every game on the server: [{System, Sys, Game, Region, Type, Genre, Here, Rule, Size, Name, Paths, Sizes, Keys}], or None."""
+    rows, tools = listed(r, systems)
+    here = {}
+    for g in rows or []:
+        h = here.get(g['Sys']) or here.setdefault(g['Sys'], Here(g['Sys'], a))
+        g['Here'], g['Genre'], g['Rule'], g['Keys'] = HERE if h.has(g) else NOT_HERE, h.genre(g), h.rule(g), h.keys_of(g)
+    return rows, tools
+
+
+def listed(r, systems, quiet=False):
+    """The games on the server, before they are compared with this collection. quiet: for a server that only helps out."""
     from .update import ALL, folder
     rclone = RM.need_rclone()
     picked = [s.upper() for s in (systems or r.get('Systems') or ALL)]
@@ -169,15 +186,16 @@ def games_there(r, systems, a):
         return None, None
     names = {os.path.basename(folder(s)): s for s in picked}
     env = RM.rclone_env(r, rclone)
-    RM.greet(r, rclone, env)
+    if not quiet:
+        RM.greet(r, rclone, env)
     there = RM._listing(rclone, r, env, names)
     if there is None:
         return None, None
     out = []
     with tempfile.TemporaryDirectory() as tmp:
-        _reports(rclone, r, env, [n for n in names if REPORT in there.get(n, {})], tmp)
+        _reports(rclone, r, env, [n for n in names if REPORT in there.get(n, {})], tmp, quiet)
         for n in sorted(there, key=str.upper):
-            here, info = Here(names[n], a), {}
+            info = {}
             report = os.path.join(tmp, 'got', n, REPORT)
             for x in C.read_csv(report) if os.path.exists(report) else []:
                 if x.get('Output') and (x.get('Action') or '').startswith('kept'):
@@ -216,7 +234,6 @@ def games_there(r, systems, a):
                 if not g['Region']:
                     m = re.search(r'\(((?:USA|Japan|Europe|World)[^)]*)\)', g['Game'])
                     g['Region'] = m.group(1) if m else ''
-                g['Here'], g['Genre'], g['Rule'] = HERE if here.has(g) else NOT_HERE, here.genre(g), here.rule(g)
                 out.append(g)
     return out, (rclone, env)
 
@@ -241,12 +258,8 @@ def _size(n):
     return f'{n / 1024 ** 3:.1f} GB' if n >= 1024 ** 3 else f'{max(n / 1024 ** 2, 0.1):.1f} MB'
 
 
-def pull(r, systems, a):
-    """remote pull NAME: the games this collection lacks and its rules want; or (--pick FILE) the picked ones."""
-    root = C.CURATED_ROOT
-    say(f"Pull from {RM.describe(r)}")
-    say(f'  To {root}')
-    only = G.wanted(a.genre)
+def _settings(r, systems, a, only):
+    """Says which systems, regions, rules and genres this pull goes by."""
     if not a.pick:
         out = [c.lower() for c in C.O.drop_categories] + (['multi-packs'] if C.O.drop_multipacks else []) + [k for k in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew') if getattr(a, 'drop_' + k)]
         from .update import ALL
@@ -254,6 +267,14 @@ def pull(r, systems, a):
         say(f"  Systems: {'all' if len(some) == len(ALL) else ', '.join(some)}. Regions: {', '.join(C.O.region_order)}. Left out by your rules: {', '.join(out) or 'nothing'}.")
         if only:
             say(f"  Only these genres: {', '.join(only)}.")
+
+
+def pull(r, systems, a):
+    """remote pull NAME: the games this collection lacks and its rules want; or (--pick FILE) the picked ones."""
+    say(f"Pull from {RM.describe(r)}")
+    say(f'  To {C.CURATED_ROOT}')
+    only = G.wanted(a.genre)
+    _settings(r, systems, a, only)
     picks = None
     if a.pick:
         with open(a.pick, encoding='utf-8-sig') as f:
@@ -261,7 +282,101 @@ def pull(r, systems, a):
     rows, tools = games_there(r, systems, a)
     if rows is None:
         return 1
-    rclone, env = tools
+    todo, counts = _choose(r, rows, picks, only)
+    if picks is not None:   # wanted from now on, whatever the rules say (also when it is here already)
+        chosen = [g for g in rows if any(f"{g['System']}/{p}".lower() in picks for p in g['Paths'])]
+        if not a.plan:
+            C.add_exceptions([_title(g['Name']) if '/' not in g['Name'] else _title(g['Game']) for g in chosen if g['Type'] not in ('Hack', 'BIOS', 'Samples')])
+    if a.plan:
+        _plan(todo)
+        RM.RESULTS[r['Name']] = f"{len(todo)} would be fetched, {counts['here']} already in your collection (plan only)."
+        return 0
+    if not todo:
+        RM.RESULTS[r['Name']] = f"nothing new, {counts['here']} already in your collection."
+        return 0
+    members = []
+    if getattr(a, 'split', False):
+        members = _together(r, tools, rows, todo, systems)
+    for g in todo:
+        g['From'] = r['Name']
+    return _bring({r['Name']: (r, tools)}, todo, {r['Name']: counts['here']}, a, picks, members)
+
+
+def _together(r, tools, rows, todo, systems):
+    """Who fetches the games of this pull: its server and the others that can help. [] when it is just that one."""
+    from . import split as SP
+    total = sum(g['Size'] for g in todo)
+    if len(todo) < 2 or total < SP.LEAST:
+        say(f'  Not split between servers: with {_size(total)} to fetch, asking the others would take longer than it saves.')
+        return []
+    try:
+        say('  Split between servers (experimental): looking at what your other servers have...')
+        own = SP.Member(r, tools, rows)
+        found = SP.helpers(r, systems or r.get('Systems') or [])
+        members = [own] + [m for m in found if any(SP.same(g, m.there) for g in todo)]
+        for m in found:
+            n = sum(1 for g in todo if SP.same(g, m.there))
+            say(f"  {m.title} helps with {n} of the {len(todo)} games." if n else f'  {m.title} has none of these games.')
+        if len(members) < 2:
+            say(f'  No other server can help now, so everything comes from {RM.title(r)}.')
+            return []
+        return members
+    except Exception as e:
+        SP.trouble(f'{type(e).__name__}: {e}')
+        return []
+
+
+def pull_all(remotes, a):
+    """remote pull --all --split: what every server has, in one list, fetched from all of them at the same time.
+    remotes: [(server, systems)]. The results go in RM.RESULTS. Returns {name: exit code}; None: nothing was done, go the usual way."""
+    from . import split as SP
+    say('\nPull from all, split between servers (experimental): looking at what they have...')
+    only, looks = G.wanted(a.genre), {}
+    say(f'  To {C.CURATED_ROOT}')
+    told = {}
+    for r, systems in remotes:
+        say(f'\n{RM.describe(r)}')
+        _settings(r, systems, a, only)
+        try:
+            rows, tools = games_there(r, systems, a)
+        except SystemExit as e:
+            warn(f'{RM.title(r)}: {e.code}')
+            rows = None
+        if rows is None:
+            told[r['Name']] = 1
+            continue
+        looks[r['Name']] = (r, rows, tools) + _choose(r, rows, None, only)
+    if not looks:
+        return told
+    todo, seen = [], set()
+    for r, rows, tools, some, counts in looks.values():
+        new = [g for g in some if not g['Keys'] & seen]   # (as when they go in turn: a game the first one has is not wanted again from
+        for g in new:                                     # the next, in whatever version)
+            g['From'] = r['Name']
+        todo += new
+        counts['again'] = len(some) - len(new)
+        seen.update(*(g['Keys'] for g in new))
+    here = {n: x[4]['here'] for n, x in looks.items()}
+    todo.sort(key=lambda g: g['System'].upper())
+    total = _size(sum(g['Size'] for g in todo))
+    say(f"\n  Together: {len(todo)} game(s) to fetch{f' ({total})' if todo else ''}.")
+    for n, x in looks.items():
+        mine = sum(1 for g in todo if g['From'] == n)
+        RM.RESULTS[n] = (f"{mine} would be fetched, {here[n]} already in your collection (plan only)." if a.plan else f'nothing new, {here[n]} already in your collection.') + (
+            f" {x[4]['again']} more also on another server." if x[4].get('again') else '')
+    if a.plan:
+        _plan(todo)
+        return told
+    if todo:
+        members = [SP.Member(x[0], x[2], x[1]) for x in looks.values()]
+        code = _bring({n: (x[0], x[2]) for n, x in looks.items()}, todo, here, a, None, members)
+        if code:
+            told.update({n: told.get(n) or code for n in looks})
+    return told
+
+
+def _choose(r, rows, picks, only):
+    """The games of these to fetch, and how many are not, by why."""
     left = _refused(r)
     todo, counts = [], {'here': 0, 'rule': 0, 'genre': 0, 'before': 0}
     for g in rows:
@@ -290,26 +405,65 @@ def pull(r, systems, a):
     say(f"  {len(todo)} game(s) to fetch{f' ({_size(total)})' if todo else ''}, {counts['here']} already in your collection" + (f", {counts['rule']} left out by your rules" if counts['rule'] else '')
         + (f", {counts['genre']} of other genres" if counts['genre'] else '')
         + (f", {counts['before']} left out when they were fetched before" if counts['before'] else '') + '.')
-    if picks is not None:   # wanted from now on, whatever the rules say (also when it is here already)
-        chosen = [g for g in rows if any(f"{g['System']}/{p}".lower() in picks for p in g['Paths'])]
-        if not a.plan:
-            C.add_exceptions([_title(g['Name']) if '/' not in g['Name'] else _title(g['Game']) for g in chosen if g['Type'] not in ('Hack', 'BIOS', 'Samples')])
-    if a.plan:
-        for g in todo:
-            say(f"    Would fetch: {g['System']}/{g['Game']} ({_size(g['Size'])})")
-        say('  Plan only: nothing was fetched.')
-        RM.RESULTS[r['Name']] = f"{len(todo)} would be fetched, {counts['here']} already in your collection (plan only)."
-        return 0
-    if not todo:
-        RM.RESULTS[r['Name']] = f"nothing new, {counts['here']} already in your collection."
-        return 0
+    return todo, counts
+
+
+def _plan(todo):
+    for g in todo:
+        say(f"    Would fetch: {g['System']}/{g['Game']} ({_size(g['Size'])})")
+    say('  Plan only: nothing was fetched.')
+
+
+def _usual(r, tools, games, stage):
+    """Fetches games from one server; returns rclone's exit code and a hint."""
+    rclone, env = tools
+    listfile = os.path.join(stage, '_romtools-list.txt')
+    files = [(f"{g['System']}/{p}\n", s <= SMALL and bool(r.get('ToolsHost'))) for g in games for p, s in zip(g['Paths'], g['Sizes'])]
+    code, hint = 0, ''
+    for small in (True, False):
+        some = [p for p, x in files if x == small]
+        if not some or code:
+            continue
+        with open(listfile, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(''.join(some))
+        code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', '8' if small else '4', '--stats', '30s',
+                                            '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
+    if code:
+        warn(f"Fetching from {RM.title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else '') + ' Run it again: what came through is kept.')
+    return code
+
+
+def _art(r, tools, rows, stage):
+    """The cover art a server has for these games of it."""
+    arts = os.path.join(stage, '_romtools-art.txt')
+    with open(arts, 'w', encoding='utf-8', newline='\n') as f:
+        for g in rows:
+            d, _, _ = g['Paths'][0].rpartition('/')
+            name = os.path.splitext(g['Paths'][0].split('/')[-1])[0]
+            for n in dict.fromkeys([name, re.sub(r'\s*\(Disc \d+[^)]*\)', '', name, flags=I)]):
+                f.write(f"{g['System']}/{d + '/' if d else ''}Cover Art/{n}.png\n")
+    subprocess.run([tools[0], 'copy', RM.remote_path(r), stage, '--files-from-raw', arts, '--no-traverse', '--retries', '1'] + RM.NO_CONFIG, env=tools[1], capture_output=True)
+
+
+def _bring(servers, todo, here, a, picks, members):
+    """Fetches these games (g['From']: the server whose list it is on) and adds them to the collection.
+    servers: {name: (r, tools)}; here: {name: how many it has that are here already}; members: who fetches them together, or []."""
+    from . import split as SP
     from .host import beside
+    root, total = C.CURATED_ROOT, sum(g['Size'] for g in todo)
+    names = [n for n in servers if any(g['From'] == n for g in todo)]
     stage = beside(root, 'pulled')
     C.mkdir(stage)
+    SP.sweep(stage)
     free = shutil.disk_usage(stage).free
     if free < total + 2 * min(total, BATCH):
         raise SystemExit(f'Not enough room in {root}: {_size(total)} to fetch, {_size(free)} free. Pull fewer systems (--only), or make room.')
-    added, failed, not_kept, waiting = 0, 0, [], {}
+    everyone = {**{n: servers[n][0] for n in servers}, **{m.r['Name']: m.r for m in members}}
+    left = {n: _refused(x) for n, x in everyone.items()}
+    added, failed, not_kept, waiting = {n: 0 for n in everyone}, 0, [], {}
+    by_path = {f"{g['System']}/{p}".lower(): g for g in todo for p in g['Paths']}
+    team = SP.Split(members, stage) if len(members) > 1 else None
+    staged = team.staged if team else None
     batches, now = [], []
     for g in todo:   # (in system order: each batch is added before the next is fetched)
         if now and (sum(x['Size'] for x in now) + g['Size'] > BATCH):
@@ -319,34 +473,48 @@ def pull(r, systems, a):
     batches.append(now)
     from .update import rule_switches
     switches = rule_switches(a, C.O.region_order)
-    os.environ['ROM_REWIND_TITLE'] = f"{'Games picked' if picks is not None else 'Pull'} from {RM.title(r)}"
+    os.environ['ROM_REWIND_TITLE'] = f"{'Games picked' if picks is not None else 'Pull'} from {' and '.join(RM.title(servers[n][0]) for n in names) if len(names) < 4 else f'{len(names)} servers'}"
     os.environ['ROM_REWIND_GROUP'] = f'pull {time.time():.3f}'   # (its parts are taken back together)
     for i, b in enumerate(batches, 1):
         if len(batches) > 1:
             say(f"  Part {i} of {len(batches)}: {len(b)} game(s), {_size(sum(g['Size'] for g in b))}")
-        listfile = os.path.join(stage, '_romtools-list.txt')
-        arts = os.path.join(stage, '_romtools-art.txt')
-        files = [(f"{g['System']}/{p}\n", s <= SMALL and bool(r.get('ToolsHost'))) for g in b for p, s in zip(g['Paths'], g['Sizes'])]
-        code, hint = 0, ''
-        for small in (True, False):
-            some = [p for p, x in files if x == small]
-            if not some or code:
-                continue
-            with open(listfile, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(''.join(some))
-            code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', '8' if small else '4', '--stats', '30s',
-                                                '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
-        if code:
-            warn(f"Fetching from {RM.title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else '') + ' Run it again: what came through is kept.')
-            failed += 1
-        elif not a.no_art:
-            with open(arts, 'w', encoding='utf-8', newline='\n') as f:
-                for g in b:
-                    d, _, _ = g['Paths'][0].rpartition('/')
-                    name = os.path.splitext(g['Paths'][0].split('/')[-1])[0]
-                    for n in dict.fromkeys([name, re.sub(r'\s*\(Disc \d+[^)]*\)', '', name, flags=I)]):
-                        f.write(f"{g['System']}/{d + '/' if d else ''}Cover Art/{n}.png\n")
-            subprocess.run([rclone, 'copy', RM.remote_path(r), stage, '--files-from-raw', arts, '--no-traverse', '--retries', '1'] + RM.NO_CONFIG, env=env, capture_output=True)
+        rest, code = b, 0
+        if team:
+            try:
+                own = {m.r['Name']: m for m in members}
+                rest = team.fetch([(g, team.owners(g, own.get(g['From']))) for g in b])
+                if rest:
+                    say(f'  {len(rest)} game(s) did not come that way: fetching them the usual way.')
+            except Exception as e:
+                SP.trouble(f'{type(e).__name__}: {e}')
+                SP.sweep(stage)
+                came = {id(g) for g, _ in team.staged.values()}
+                rest, team = [g for g in b if id(g) not in came], None
+        taken, clash = {p: g for p, (g, _) in (staged or {}).items()}, []
+        for g in rest if len(everyone) > 1 else ():   # (two servers can have the same file name for different games: one of them comes the next time)
+            keys = [f"{g['System']}/{p}".lower() for p in g['Paths']]
+            if any(taken.get(k, g) is not g for k in keys):
+                clash.append(g)
+            else:
+                taken.update({k: g for k in keys})
+        if clash:
+            warn(f"{len(clash)} game(s) have the same file name as another game of this pull ({', '.join(g['Game'] for g in clash[:5])}). Pull again to get them.")
+            failed, rest = failed + 1, [g for g in rest if not any(g is x for x in clash)]
+        for n in names:
+            some = [g for g in rest if g['From'] == n]
+            if some:
+                c = _usual(*servers[n], some, stage)
+                failed, code = failed + bool(c), code or c
+        if not a.no_art and not code:
+            came = {id(g): m for g, m in team.staged.values()} if team else {}   # (only from where the file has the name it has here)
+            came = {id(g): came[id(g)] for g in b if id(g) in came and (came[id(g)].r['Name'] == g['From'] or SP.same(g, came[id(g)].there)['Paths'] == g['Paths'])}
+            for n in servers:
+                r, tools = servers[n]
+                some = [g for g in b if id(g) not in came and g['From'] == n]
+                _art(r, tools, some, stage) if some else None
+            for m in members if team else ():
+                some = [g if m.r['Name'] == g['From'] else SP.same(g, m.there) for g in b if came.get(id(g)) is m]
+                _art(m.r, (m.rclone, m.env), [g for g in some if g], stage) if some else None
         results = os.path.join(C.USER_DIR, 'pull-result.json')
         if os.path.exists(results):
             os.remove(results)
@@ -360,13 +528,19 @@ def pull(r, systems, a):
             return 1
         for x in res:
             p = os.path.join(stage, *x['File'].split('/'))
+            g, m = (team.staged.get(x['File'].lower()) if team else None) or (by_path.get(x['File'].lower()), None)
+            owner = m.r['Name'] if m else g['From'] if g else names[0]
             if TI.ART in x['File'].lower() or TI.SIDE.search(x['File']):
                 if os.path.isfile(p):
                     os.remove(p)
             elif x['Result'] == 'Added':
-                added += 1
+                added[owner] += 1
             elif x['Result'] in ('Left out', 'Rejected'):   # fetched for nothing: not again
-                left[x['File']] = [x['Size'], x['Why']]
+                left[owner][x['File']] = [x['Size'], x['Why']]
+                for o in members if g else ():   # (nor the same game from the others)
+                    y = g if o.r['Name'] == g['From'] else SP.same(g, o.there)
+                    if y:
+                        left[o.r['Name']].update({f"{y['System']}/{q}": [s, x['Why']] for q, s in zip(y['Paths'], y['Sizes'])})
                 not_kept.append(x)
                 if os.path.isfile(p):
                     os.remove(p)
@@ -374,9 +548,11 @@ def pull(r, systems, a):
                 failed += 1
                 waiting[x['Why']] = waiting.get(x['Why'], 0) + 1
         C.mkdir(GAMES_DIR)
-        with open(refused_file(r) + '.part', 'w', encoding='utf-8') as f:
-            json.dump(left, f, ensure_ascii=False, indent=1)
-        os.replace(refused_file(r) + '.part', refused_file(r))
+        for n in left:
+            f = refused_file(everyone[n])
+            with open(f + '.part', 'w', encoding='utf-8') as out:
+                json.dump(left[n], out, ensure_ascii=False, indent=1)
+            os.replace(f + '.part', f)
         if code:
             break
     for k in ('ROM_REWIND_TITLE', 'ROM_REWIND_GROUP'):
@@ -387,7 +563,16 @@ def pull(r, systems, a):
     for base, _, _ in os.walk(stage, topdown=False):
         if not os.listdir(base):
             os.rmdir(base)
-    RM.finished(r, 'Pull from', f"{added} added, {counts['here']} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
+    if team:
+        team.told()
+    if len(servers) > 1:
+        for n in servers:
+            if added[n]:
+                RM.RESULTS[n] = f'{added[n]} added, {here[n]} already in your collection.'
+        say(f"Pull from all done: {sum(added.values())} added" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
+    else:
+        r = servers[names[0]][0]
+        RM.finished(r, 'Pull from', f"{sum(added.values())} added, {here[names[0]]} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
     if waiting:   # (said last, where it is seen)
         warn(f'{sum(waiting.values())} file(s) you fetched are not in your collection yet. They wait in {stage}:')
         for why, n in waiting.items():

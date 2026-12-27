@@ -1,4 +1,4 @@
-"""Push to all... and Pull from all...: which servers, then one after the other (everywhere.py)."""
+"""Push to all... and Pull from all...: which servers, then one after the other, or a pull split between them (everywhere.py)."""
 
 import threading
 
@@ -20,7 +20,7 @@ class AllServers:
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.title(self.title)
         w.transient(app.root)
-        w.geometry(f"520x{365 if action == 'pull' else 330}+{app.panel.winfo_rootx() + 20}+{app.panel.winfo_rooty() + 90}")
+        w.geometry(f"520x{(415 if len(self.remotes) > 1 else 391) if action == 'pull' else 356}+{app.panel.winfo_rootx() + 20}+{app.panel.winfo_rooty() + 90}")
         w.minsize(470, 260)
         tk.Label(w, text=about, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=490).pack(fill='x', padx=14, pady=(12, 8))
         foot = tk.Frame(w, bg=T['Surface'])
@@ -32,7 +32,14 @@ class AllServers:
             b.pack(side=side, padx=(0, 8) if side == 'left' else 0, ipadx=10, ipady=3)
         if action == 'pull':
             self.genres = genrewin.GenreLine(app, w, w)
+            self.split = genrewin.split_box(app, w)
+            if self.split:
+                self.split.f.pack(side='bottom', anchor='w', padx=10, pady=(6, 0))
             self.genres.f.pack(side='bottom', fill='x', padx=14, pady=(8, 0))
+        self.every = tk.BooleanVar(value=False)
+        self.every_box = tk.Checkbutton(w, text='Try all servers', variable=self.every, font=app.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'],
+                                        activeforeground=T['Text'], disabledforeground=T['Muted'], selectcolor=T['Input'], bd=0, highlightthickness=0, command=self.all_or_none)
+        self.every_box.pack(anchor='w', padx=10, pady=(0, 4))
         mid = tk.Frame(w, bg=T['Surface'])
         mid.pack(fill='both', expand=True, padx=14)
         self.list = tk.Listbox(mid, font=app.font, bg=T['Input'], fg=T['Text'], selectbackground=T['Border'], relief='flat', highlightthickness=1,
@@ -75,6 +82,12 @@ class AllServers:
             self.app.all_untick ^= {r['Name']}
             self.show()
 
+    def all_or_none(self):
+        """Try all servers: ticks every one that is ready, or none."""
+        names = {r['Name'] for r in self.remotes if self.ready(r)}
+        self.app.all_untick = self.app.all_untick - names if self.every.get() else self.app.all_untick | names
+        self.show()
+
     def show(self):
         top = self.list.yview()[0]
         self.list.delete(0, 'end')
@@ -86,6 +99,9 @@ class AllServers:
         self.list.yview_moveto(top)
         on = self.ticked()
         self.ticks.set([r in on for r in self.remotes])
+        able = [r for r in self.remotes if self.ready(r)]
+        self.every.set(bool(able) and len(on) == len(able))
+        self.every_box.configure(state='normal' if able else 'disabled')
         for b in (self.go, self.plan):
             self.app.enable(b, bool(on))
 
@@ -105,6 +121,7 @@ class AllServers:
                 args += ['--except', r['Name']]
         args += self.app.target_arg()
         if self.action == 'pull':
-            args += ['--only', ','.join(some)] + self.app.rule_args(True) + genrewin.args(self.app) + ([] if self.app.step_art.get() else ['--no-art'])
+            env = dict(genrewin.split_env(self.app), **env)
+            args += ['--only', ','.join(some)] + self.app.rule_args(True) + genrewin.args(self.app) + genrewin.split_args(self.app) + ([] if self.app.step_art.get() else ['--no-art'])
         self.w.destroy()
         self.app.start(args + (['--plan'] if plan else []), ('Plan: ' if plan else '') + self.title, env)

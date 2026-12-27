@@ -220,12 +220,43 @@ the message to everyone.
 
 **Push to all, pull from all.** **Push to all...** sends every server you tick the games it doesn't
 have yet; **Pull from all...** fetches the games you are missing, by your rules, from every server you
-tick. They work through the servers one after the other, so a game that came from the first is not
+tick. They work through the servers one after the other (unless you [split the pull](#split-a-pull-between-servers)), so a game that came from the first is not
 fetched again from the next. The list shows which are ready; one that is off, or not paired or
 tested yet, is skipped, and so is a host that refuses pushes from this computer. If one has
 trouble the others still go on, and the log ends with a line for each. Nothing is
 deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote pull --all`, with
 `--plan`, `--only`, `--genre` for a pull, and `--except NAME` to leave one out.)
+
+**Try all servers**, at the top of both lists, ticks every server that is ready, or none.
+
+### Split a pull between servers
+
+> **Experimental**, and off until you tick it. If it runs into trouble, the pull goes on the usual way.
+
+When several of your servers have the same games, they can all send at once. Tick **Split between servers (experimental)** in **Pull new
+games...**, **Pull from all...** or **Choose games...**, and the pull looks which of your other servers have the games you are getting. Then it
+fetches different games from each at the same time. The choice is kept for the next pull. (`--split` with any `remote pull`.) You only see the
+box once two servers are saved.
+
+**When it helps.** When your servers' connections are the slow part: a slow upload line, a NAS on Wi-Fi, a small computer. If your own
+internet connection is already full, more servers can't make it faster. In our test, 114 MB from three servers limited to 4, 6 and
+10 MB/s took 12 seconds, against 34 seconds from the first one alone. The log ends with how much came from each server, and how fast.
+
+**How it works.**
+
+- Every game comes whole, from one server. A fast server takes more of them, a slow one fewer.
+- Only the exact same version counts: the same game, region and revision, as each server's own report names it. On a server without a report,
+  such as a NAS, the name and size have to match.
+- A game that came from another server than the one you picked is tested before it is added.
+- Any server you saved can help: a ROM tools host, a NAS or another SFTP server. It needs nothing new.
+- A pull of less than 64 MB is not split: asking the other servers would take longer than it saves.
+
+**Which servers help.** The ones that are on and ready. A server that is off, isn't paired or tested yet, or needs a password you haven't given
+since you opened the program stays out, and the log says why. In **Pull from all...** only the servers you tick take part.
+
+**When something goes wrong.** A server that stops answering is left out, and the others take over its games. What none of them could send is
+fetched the usual way at the end. If the splitting itself fails, the pull says so and goes on as it would without it. Either way the log has the details:
+please [send it to us](help.md) if you see that.
 
 **Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
 a run ends** on the Servers tab or in the connected window. After a run it asks **Proceed with

@@ -321,6 +321,7 @@ class App:
         self.progress = {}
         self.run_what = ''
         self.log_path = ''
+        self.split_pulls = tk.BooleanVar(value=bool(self.get('SplitPulls', False)))
         self.passwords, self.internet, self.run_servers, self.env_servers = {}, {}, [], []   # of your servers: only in memory, until you disconnect
         self.after_run = None   # called with the exit code when a run ends (the ROM hacks scan opens its window)
         self.syncing = False
@@ -465,13 +466,13 @@ class App:
         self.build_servers(self.pages['Servers'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
         self.wrap_check(self.pages['Log'], 4, 457)
-        self.btn_plan = self.button(panel, 'Plan', 10, 524, 82, 34, command=self.on_plan)
-        self.btn_run = self.button(panel, 'Run', 98, 524, 82, 34, 'primary', command=self.on_run)
-        self.btn_stop = self.button(panel, 'Stop', 186, 524, 70, 34, command=self.on_stop)
+        self.btn_plan = self.button(panel, 'Plan', 10, 524, 72, 34, command=self.on_plan)
+        self.btn_run = self.button(panel, 'Run', 88, 524, 72, 34, 'primary', command=self.on_run)
+        self.btn_stop = self.button(panel, 'Stop', 166, 524, 66, 34, command=self.on_stop)
         self.btn_stop.configure(state='disabled')
-        self.btn_mine = self.button(panel, 'Missing games...', 262, 524, 110, 34, command=lambda: self.open_list('missing'))
+        self.btn_mine = self.button(panel, 'Missing games...', 238, 524, 110, 34, command=lambda: self.open_list('missing'))
         Tooltip(self.btn_mine, MINE_TIP)
-        self.btn_wipe = self.button(panel, 'Wipe target...', 378, 524, 94, 34, 'danger', command=self.on_wipe)
+        self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe target...', 354, 524, 118, 34, 'danger', command=self.on_wipe))
         self.btn_open = self.button(panel, 'Open target', 478, 524, 86, 34, command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 438, 10, 126, 28, command=lambda: self.update_check())
         self.btn_music = self.button(panel, '', 346, 10, 86, 28, command=self.on_music)
@@ -653,7 +654,7 @@ class App:
         # these build the collection: only on the tabs that say what a build does. The others get their row for themselves
         own = name not in BUILD_TABS
         self.page_host.place(height=480 if own else 438)
-        for b, x, wd in ((self.btn_plan, 10, 82), (self.btn_run, 98, 82), (self.btn_mine, 262, 110), (self.btn_wipe, 378, 94), (self.btn_open, 478, 86)):
+        for b, x, wd in ((self.btn_plan, 10, 72), (self.btn_run, 88, 72), (self.btn_mine, 238, 110), (self.btn_wipe, 354, 118), (self.btn_open, 478, 86)):
             if own:
                 b.place_forget()
             else:
@@ -672,7 +673,7 @@ class App:
         """Stop: beside Run; on the tabs without Run it shows at the bottom while something is running."""
         busy, own = getattr(self, 'busy', False), self.current not in BUILD_TABS
         if not own:
-            self.btn_stop.place(x=186, y=524, width=70, height=34)
+            self.btn_stop.place(x=166, y=524, width=66, height=34)
         elif busy:
             self.btn_stop.place(x=484, y=565, width=80, height=28)
         else:
@@ -765,11 +766,12 @@ class App:
             Tooltip(pg.winfo_children()[-1], f'On the command line: {flag(k)}')
             y += 20
         # off unless ticked: deletes files from the collection
-        self.delete_left_out = self.check(pg, 'Also delete left-out games already in the target (removes files)', 8, y + 8, 'DeleteLeftOut' in saved, 360)
+        self.delete_left_out = self.check(pg, 'Also delete left-out games in the target (removes files)', 8, y + 8, 'DeleteLeftOut' in saved, 360)
         c = pg.winfo_children()[-1]
         self.odd_boxes.append((RWW.odd_box(self, pg, 372, y + 9, lambda: RWW.explain(self)), 372, y + 9))
         self.delete_left_out.trace_add('write', lambda *_: self.show_odd())
         c.configure(fg=THEME['Danger'], activeforeground=THEME['Danger'])
+        gems.burning(self, c, self.delete_left_out)
         Tooltip(c, 'When these rules now leave out a game that is already in your collection, a run deletes it there (--delete-left-out).\n'
                    'Unticked, games already there are never deleted. Rewind keeps what a run deletes, up to the space you give it.')
         y += 42
@@ -912,6 +914,7 @@ class App:
         Tooltip(self.btn_export, 'Copies what the device does not have yet: its own systems (Systems and rules...), else those ticked on the Collection tab.')
         self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
         self.exact = self.check(pg, 'Exact copy: Export now first offers to remove games it no longer gets', 122, 384, self.get('Exact', False), 420)
+        gems.burning(self, pg.winfo_children()[-1], self.exact)
         Tooltip(pg.winfo_children()[-1], 'Shows the games on the device that you have since unticked or left out, before copying.\n'
                                          'You tick what to remove; your collection keeps them. Runs never remove anything.')
         self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 216, 30, command=self.on_from_device)
@@ -1291,6 +1294,9 @@ class App:
             env = self.remote_env([r]) if r else {'ROM_NO_PROMPT': '1'}
             if env is None:
                 return
+            if '--split' in args:
+                from . import genrewin
+                env = dict(genrewin.split_env(self), **env)
             self.start(args, what, env)
 
         def ask_trust(r, what):
@@ -1422,7 +1428,7 @@ class App:
             from . import genrewin
 
             def go(plan):
-                run(['remote', 'pull', r['Name'], '--only', ','.join(some)] + self.target_arg() + self.rule_args(True) + genrewin.args(self) + ([] if self.step_art.get() else ['--no-art'])
+                run(['remote', 'pull', r['Name'], '--only', ','.join(some)] + self.target_arg() + self.rule_args(True) + genrewin.args(self) + genrewin.split_args(self) + ([] if self.step_art.get() else ['--no-art'])
                     + (['--plan'] if plan else []), f"{'Plan pull' if plan else 'Pull'} from {RM.title(r)}", r)
             self.pull_win = genrewin.PullWindow(self, RM.title(r), self.pull_rules(some), go)
 
@@ -1511,6 +1517,8 @@ class App:
         def buttons(y, row, x=8):
             for text, wd, cmd, tip in row:
                 b = self.button(pg, text, x, y, wd, 26, 'primary' if text == 'Connect' else '', command=cmd)
+                if text == 'Mirror...':
+                    gems.burning(self, b)
                 if tip:
                     Tooltip(b, tip)
                 x += wd + 6
@@ -1526,9 +1534,9 @@ class App:
                                      'connected now, and a message board they all share. Close it to disconnect.'),
             ('Push now', 92, lambda: push(False), "Sends the games it doesn't have yet. Nothing there is overwritten or deleted."),
             ('Plan push', 92, lambda: push(True), 'Only shows what a push would send.'),
-            ('Mirror...', 84, mirror, 'Push, then delete there what your collection no longer has (asks first).\n'
+            ('Mirror...', 98, mirror, 'Push, then delete there what your collection no longer has (asks first).\n'
                                       'Never saved and never automatic: only when you press it, with a password.'),
-            ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
+            ('Mirror password...', 144, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
         buttons(192, [
             ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them. You can pull only the genres you like.'),
@@ -1623,14 +1631,15 @@ class App:
 
     def get_games(self, r, files):
         """Fetches the games ticked in that list."""
-        from . import remote as RM
+        from . import genrewin, remote as RM
         env = self.remote_env([r])
         if env is None:
             return
+        env = dict(genrewin.split_env(self), **env)
         path = C.user_file('picked-games.txt')
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(''.join(x + '\n' for x in files))
-        self.start(['remote', 'pull', r['Name'], '--pick', path] + self.target_arg() + self.rule_args(True) + ([] if self.step_art.get() else ['--no-art']),
+        self.start(['remote', 'pull', r['Name'], '--pick', path] + self.target_arg() + self.rule_args(True) + genrewin.split_args(self) + ([] if self.step_art.get() else ['--no-art']),
                    f'Get games from {RM.title(r)}', env)
 
     def server_list(self, r, parent, action, mode, title, extra=()):
@@ -3405,7 +3414,7 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
-             'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'Cold': self.cold,
+             'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
@@ -4638,7 +4647,7 @@ class App:
         ws.trace_add('write', lambda *_: preview())
         keep = self.check(w, 'Keep the games for Rewind, so this can be taken back (frees no space until you clear it)', 16, 344, True, 528)
         Tooltip(w.winfo_children()[-1], 'Unticked, the files are really deleted, and nothing brings them back.')
-        go = self.button(w, 'Delete them', 340, 382, 110, 28, 'danger', command=wipe)
+        go = gems.burning(self, self.button(w, 'Delete them', 326, 382, 124, 28, 'danger', command=wipe))
         self.button(w, 'Cancel', 456, 382, 88, 28, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         preview()

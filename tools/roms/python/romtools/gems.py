@@ -33,6 +33,102 @@ def tick(canvas, x, y, state):
         canvas.create_line(x + 3, y + 6, x + 5, y + 9, x + 10, y + 3, fill=TICK['mark'], width=2)
 
 
+# a lightning bolt, pixel by pixel. o: its edge, l: its lit side, g: its body
+BOLT = ('....ooooo',
+        '...ollgo.',
+        '...olgo..',
+        '..ollgo..',
+        '..olgoooo',
+        '.ollggggo',
+        '.oooolgo.',
+        '...olgo..',
+        '...olgo..',
+        '..olgo...',
+        '..ogo....',
+        '..oo.....',
+        '..o......')
+
+
+def bolt(canvas, x, y, state, theme):
+    """On: lit up. Off: only its outline."""
+    fill = {'o': '#ff8a1c', 'l': '#fff3b0', 'g': '#ffd23f'} if state else {'o': theme['Muted'], 'l': theme['Input'], 'g': theme['Input']}
+    if state == 2:   # (the flash when it is switched on)
+        fill = {'o': '#ffd23f', 'l': '#ffffff', 'g': '#ffffff'}
+    for j, row in enumerate(BOLT):
+        for i, p in enumerate(row):
+            if p in fill:
+                canvas.create_rectangle(x + i, y + j, x + i + 1, y + j + 1, fill=fill[p], outline='')
+
+
+# a fireball, for what deletes games. o: its edge, r: red heat, y: yellow, w: white hot
+FIRE = ('....o......',
+        '....oo.....',
+        '.o..oro....',
+        '.oo.orro.o.',
+        '.oroorrooo.',
+        'oorrrryrroo',
+        'orrryyyrrro',
+        'orryywyyrro',
+        'orryywwyrro',
+        'orryywwyrro',
+        '.orryyyrro.',
+        '..oorrroo..',
+        '....ooo....')
+
+
+def fire(app, on=True):
+    """The fireball as a picture with room for text after it; not on: burnt out, only its outline."""
+    made = app.__dict__.setdefault('fires', {})
+    if on not in made:
+        t = app.theme
+        fill = {'o': '#e0341c', 'r': '#ff6a1c', 'y': '#ffd23f', 'w': '#fff8d8'} if on else {'o': t['Muted'], 'r': t['Input'], 'y': t['Input'], 'w': t['Input']}
+        made[on] = p = app.tk.PhotoImage(master=app.root, width=16, height=13)
+        for j, row in enumerate(FIRE):
+            for i, c in enumerate(row):
+                if c in fill:
+                    p.put(fill[c], (i, j))
+    return made[on]
+
+
+def burning(app, b, var=None):
+    """Puts the fireball before the text of a button, or of a tick box (var: its choice), where it only burns while it is ticked."""
+    def show(*_):
+        if b.winfo_exists():
+            b.configure(image=fire(app, var is None or bool(var.get())), compound='left')
+    show()
+    if var is not None:
+        var.trace_add('write', show)
+    return b
+
+
+class BoltBox:
+    """A tick box with a lightning bolt before its text, which lights up with it. f: its frame, tick: the box."""
+    def __init__(self, app, parent, text, variable, bg, tip):
+        tk, T = app.tk, app.theme
+        self.theme, self.var = T, variable
+        self.f = f = tk.Frame(parent, bg=bg)
+        self.tick = tk.Checkbutton(f, variable=variable, bg=bg, activebackground=bg, fg=T['Text'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
+        self.bolt = tk.Canvas(f, width=9, height=13, bg=bg, highlightthickness=0, bd=0)
+        self.text = tk.Label(f, text=text, font=app.font, fg=T['Text'], bg=bg)
+        for w, pad in ((self.tick, 0), (self.bolt, (0, 5)), (self.text, 0)):
+            w.pack(side='left', padx=pad)
+            tip(w)
+        for w in (self.bolt, self.text):
+            w.bind('<Button-1>', lambda e: self.tick.invoke())
+        name = variable.trace_add('write', lambda *_: self.show(True))
+        self.bolt.bind('<Destroy>', lambda e: variable.trace_remove('write', name))
+        self.show()
+
+    def show(self, flash=False):
+        if not self.bolt.winfo_exists():
+            return
+        on = bool(self.var.get())
+        self.bolt.delete('all')
+        bolt(self.bolt, 0, 0, 2 if on and flash else on, self.theme)
+        if on and flash:
+            self.bolt.after(130, self.show)
+
+
 class GemColumn:
     """The gems beside a list box: one for each line, scrolling along with it. Placed lists make room for it themselves.
     mark draws something else than gems (high: its height); click gets the line that was clicked."""
