@@ -34,8 +34,13 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   A dump trimmed of its unused end is recognised too. **Encrypted** dumps (as
   they come off a cartridge) are left out, and the report says
   `encrypted ...: decrypt it first`: no emulator plays them; GodMode9 on a 3DS
-  decrypts them. `.cia` files (installable titles) are listed as not handled
-  yet. Exports go to RetroArch (`Nintendo - Nintendo 3DS` playlist), RetroPie
+  decrypts them.
+  Installable games (`.cia`) and bare programs (`.cxi`) are made into a `.3ds`, with
+  their manual and Download Play part, so an emulator opens them without installing. No-Intro
+  doesn't list these, so they go by their name (or by the title in the game, when the
+  file is only called `0004000000123400`), and a cartridge dump of the same game wins. Updates,
+  DLC, demos and DSiWare are left out, as they aren't games by themselves, and encrypted files
+  too; the report says which. Exports go to RetroArch (`Nintendo - Nintendo 3DS` playlist), RetroPie
   and Batocera (`3ds`); Onion and the Pocket have no 3DS emulator. Add ROM
   hacks does not patch 3DS games yet.
 - **PSP** (`PSP`, folder `PlayStation Portable`): a disc system, built by
@@ -231,8 +236,11 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   named `EBOOT.PBP` goes by the title in it. Left out, with the reason in the report: games bought from Sony's
   store (encrypted for one console), those whose CD music was stored in Sony's compressed format, and the PSP's
   own programs. In a zip, a `.pbp` is found by the zip's name.
+- An image with several sessions keeps them: the `.cue` says where each one starts
+  (`REM SESSION 02`), which Flycast and chdman read. That is mostly Dreamcast
+  games made for a CD-R, as `.nrg`, `.mds` or `.ccd`.
 - A Dreamcast `.cdi` (DiscJuggler) goes in the game's zip as it is: Flycast,
-  Redream and the like read it, and a `.cue` can't hold its two sessions properly.
+  Redream and the like read it.
   It is checked first (whole, and a Dreamcast disc). Redump lists no `.cdi`, so one is
   never taken for the official release: an official disc of the same game wins,
   and a `.cdi` is kept for homebrew, prototypes, translations and games you have no

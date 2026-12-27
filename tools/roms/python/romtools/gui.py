@@ -907,8 +907,8 @@ class App:
                                          'You tick what to remove; your collection keeps them. Runs never remove anything.')
         self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 216, 30, command=self.on_from_device)
         Tooltip(self.button(pg, 'Missing games...', 344, 422, 198, 30, command=lambda: self.open_list('missing')), MINE_TIP)
-        Tooltip(self.btn_from_device, "The other way round: adds the games on the card that your collection doesn't have, by your rules.\n"
-                                      'The card is only read. Shows what is there and asks first.')
+        Tooltip(self.btn_from_device, "The other way round: adds the games on the card (or on the device, over Wi-Fi) that your collection doesn't have, by your rules.\n"
+                                      'The device is only read. Shows what is there and asks first.')
         self.refresh_saved_devices()
         self.saved_device.trace_add('write', lambda *_: self.on_pick_device())
 
@@ -4198,9 +4198,12 @@ class App:
         """Add games from this device...: its card read like an acquired folder; what the collection doesn't have is added."""
         try:
             card = self.export_to.get().strip()
-            if not card or card.lower().startswith('sftp://'):
-                raise ValueError('Put the card in this computer and choose it at Card or folder. (Games can not be added over Wi-Fi yet.)')
-            if not os.path.isdir(card):
+            if not card:
+                raise ValueError('Put the card in this computer and choose it at Card or folder, or press Over Wi-Fi... and choose the device.')
+            env = self.export_env()
+            if env is None:
+                return
+            if not env and not os.path.isdir(card):
                 raise ValueError(f'{card} is not there. Is the card in?')
             systems = self.selected_systems()
             where = ['--from-device', card, '--device', self.device.get()]
@@ -4209,27 +4212,32 @@ class App:
                 i = args.index('--acquired-path')
                 del args[i:i + 2]
             args = [x for x in args if x != '--search-all-sources']
-            if self.acquired_ask(systems, where):
-                self.start(args + where + ['--no-update-check', '--no-push'], 'Add games from the device')
+            if self.acquired_ask(systems, where, env):
+                self.start(args + where + ['--no-update-check', '--no-push'], 'Add games from the device', env)
                 self.after_run = lambda code: self.offer_push(code, systems)
         except ValueError as e:
             self.message(str(e), 'Add games from this device')
 
-    def acquired_ask(self, systems, where=()):
+    def acquired_ask(self, systems, where=(), extra=None):
         """Shows what is in the acquired folders (or on a device's card), by system, and asks before adding it."""
         from tkinter import messagebox
         self.sync_env()
-        self.open_busy('Looking at the card...' if where else 'Looking in your acquired folders...')
+        self.open_busy('Looking at the device over Wi-Fi...' if extra else 'Looking at the card...' if where else 'Looking in your acquired folders...')
         try:
             code, out = self.quiet(romtools_cmd() + ['find-missing', '--list-acquired', '--only', ','.join(systems)] + list(where), 600,
-                                   env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip()))
+                                   env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip(), **(extra or {})))
         finally:
             self.close_busy()
         lines = out.splitlines()
         at = next((i for i, l in enumerate(lines) if l.startswith('In ') and l.endswith(':')), None)
         if code or at is None:
-            raise ValueError(f"Could not look {'at the card' if where else 'in your acquired folders'}:\n\n{out[-1500:]}")
+            raise ValueError(f"Could not look {'at the device' if where else 'in your acquired folders'}:\n\n{out[-1500:]}")
         found = [l.strip() for l in lines[at + 1:] if l.startswith('  ')]
+        if extra and found and found[0].startswith('Nothing new'):
+            self.message(found[0], 'Add games from this device')
+            return False
+        if extra:
+            found += ['', 'These are fetched first, then checked: games you turn out to have already are not added again.']
         return messagebox.askyesno('Add games from this device' if where else 'Add acquired games', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?']))
 
     def on_add_acquired(self):

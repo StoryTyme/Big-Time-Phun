@@ -8,8 +8,30 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **Send a log to the other side.** **Send log...** on the message board sends the log of your last run, or a file you choose. The other side can read,
+  copy and save it.
+- **Longer messages.** 4,000 letters instead of 1,000, on several lines (Shift+Enter), with a counter near the limit. A message that is too long is no longer
+  cut without a word: it isn't sent, and you are told.
+- **Nintendo 3DS `.cia` and `.cxi` files** are made into `.3ds` games, which emulators open without installing. Encrypted ones, updates and DLC are left
+  out, with the reason in the report.
+- **Disc images with several sessions** (`.nrg`, `.mds`, `.ccd`), such as Dreamcast games made for a CD-R, become a `.cue` that keeps them.
 - **Message board:** the newest message stays in view when you make the window narrower, and a long line about the connection wraps
   instead of being cut off.
+
+### Wi-Fi sync, now both ways
+
+You could already copy games to a handheld over Wi-Fi. Now you can also **add the games on it to your collection**, and the card never leaves the device.
+
+- Turn on SSH or SFTP on the handheld, and save it as a server on the **Servers** tab (**Add**, then **Test**).
+- On the **Devices** tab, press **Over Wi-Fi...** and choose it.
+- **Export now** sends it what it doesn't have yet. **Add games from this device...** goes the other way.
+
+Adding shows what's new and asks first. Only games your collection doesn't have by name are fetched, then checked by your rules like any other game. Nothing on the
+device is changed. In a terminal: `update --from-device server:NAME --device Onion`. [More about it](docs/devices.md#adding-games-from-a-device)
+
+### Want to help?
+
+**We're looking for macOS testers**, as we have no Mac to try things on. Linux and handheld reports are welcome too: [how to help](../../README.md#-want-to-help).
 
 ## 2.0.0 (2026-12-27)
 

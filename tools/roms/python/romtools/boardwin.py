@@ -3,8 +3,8 @@ all your servers together (allboards.py). A window of its own: it can go anywher
 
 import os
 
-from . import board as B, gems
-from .allboards import AllBoards, Follow, wrap, connection_state, device_gem, device_line
+from . import board as B, gems, logshare
+from .allboards import AllBoards, Follow, Writer, ask_log, wrap, connection_state, device_gem, device_line
 
 TITLE, EVERYONE = 'Message board', 'Everyone'
 
@@ -51,10 +51,12 @@ class BoardWindow:
         b = app.button(foot, 'Disconnect' if remote else 'Close', 0, 0, 100, 28, command=self.close)
         b.pack(side='right', ipady=3, ipadx=8)
         self.leave = b
+        self.log = app.button(foot, 'Send log...', 0, 0, 100, 28, command=lambda: self.all.send_log() if self.on_all else self.send_log())
+        self.log.pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
+        Tooltip(self.log, 'Sends the log of a run to one of your devices, such as when something went wrong here.')
         if self.has_board:
             line = tk.Frame(one, bg=T['Surface'])
             line.pack(side='bottom', fill='x', padx=12, pady=4)
-            self.text = tk.StringVar()
             tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')
             self.to = tk.StringVar(value=EVERYONE)   # (a device that is gone from the list stays picked: never everybody instead)
             self.pick = tk.OptionMenu(line, self.to, EVERYONE)
@@ -62,12 +64,12 @@ class BoardWindow:
             self.pick['menu'].configure(bg=T['Input'], fg=T['Text'])
             self.pick.pack(side='left', padx=(4, 8), ipady=1)
             Tooltip(self.pick, 'Everyone, or one device: a direct message, shown only there and here.\nDouble-click a device in the list to pick it.')
-            self.box = tk.Entry(line, textvariable=self.text, font=app.font, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat',
-                                highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'])
+            self.text = Writer(app, line, lambda: B.limit(B.read(os.path.join(self.dir, B.BOARD))), self.send)
+            self.box = self.text.box
+            Tooltip(self.box, 'Enter sends it, Shift+Enter starts a new line.')
             self.go = app.button(line, 'Leave message', 0, 0, 110, 26, 'primary', command=self.send)
             self.go.pack(side='right', padx=(6, 0), ipadx=6, ipady=1)
-            self.box.pack(side='left', fill='x', expand=True, ipady=4)
-            self.box.bind('<Return>', lambda e: self.send())
+            self.box.pack(side='left', fill='x', expand=True)
             mid = tk.Frame(one, bg=T['Surface'])
             mid.pack(fill='both', expand=True, padx=12)
             left = tk.Frame(mid, bg=T['Surface'], width=200)
@@ -127,6 +129,10 @@ class BoardWindow:
                 self.push.pack_forget()
             else:
                 self.push.pack(side='left')
+        if self.has_board or on_all:
+            self.log.pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
+        else:
+            self.log.pack_forget()
         self.w.deiconify()
         self.w.lift()
         self.name_tabs()
@@ -227,7 +233,10 @@ class BoardWindow:
         for m in sorted(b.get('Messages') or [], key=B.exact):
             l.insert('end', B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'direct who' if m.get('To') else 'who')
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
-            l.insert('end', m['Text'] + '\n\n', 'direct' if m.get('To') else '')
+            l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
+            if m.get('Log'):
+                logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: B.log_here(self.dir, i) if self.remote else os.path.join(B.LOGS, i + '.log'))
+            l.insert('end', '\n')
         for text, to in self.pending.values():
             l.insert('end', f'You to {to}{B.DIRECT}' if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n', 'when')
@@ -248,13 +257,22 @@ class BoardWindow:
     def send(self):
         if not self.text.get().strip() or str(self.go.cget('state')) == 'disabled':
             return
-        text = B.clean(self.text.get())
+        text = self.text.ready(TITLE)
+        if not text:
+            return
         to = '' if self.to.get() == EVERYONE else self.to.get()
         if to and not self.can:   # (it would show it to everybody)
             self.app.message('This server does not know direct messages. Update its ROM tools, or pick Everyone.', TITLE)
             return
-        self.pending[B.leave(self.out, text, to)] = (text, to)
+        self.pending[B.leave(self.out, text, to, self.text.most())] = (text, to)
         self.text.set('')
+
+    def send_log(self):
+        b = B.read(os.path.join(self.dir, B.BOARD)) if self.has_board else {}
+        if not b or self.status()[0] != 'on':
+            self.app.message('Not connected to a message board now.' if self.remote else 'Hosting is off: start it to send a log.', TITLE)
+            return
+        ask_log(self.app, self.w, b, self.to.get(), lambda text, to, log: self.pending.__setitem__(B.leave(self.out, text, to, B.limit(b), log), (text, to)))
 
     def close(self):
         """The X: only this window. A device is disconnected; the host goes on hosting. On the All boards tab, or when it was the last

@@ -188,6 +188,14 @@ for the host and the other clients. Put it wherever you like; closing it only
 disconnects. (`remote connect NAME`, and `remote message NAME --text "..."` to leave just
 one.)
 
+**Longer messages and logs.** A message can have 4,000 letters and several lines: **Enter** sends it, **Shift+Enter** starts a new
+line. Near the limit a counter shows how much room is left, and a message that is too long isn't sent, so nothing is ever cut off
+without you knowing. For more, use **Send log...**: it sends the log of your last run, or another file you choose, along with a
+message. Click the log in the message to read, copy or save it. Of a big log only the end is sent (500 KB), and your own user folder is written as
+`~`. Who gets the message gets the log: everyone on the board, or only the client you picked beside **To:**. The host keeps the last 30
+logs. In a terminal: `remote message NAME --log last` (or a file), and `--save-log ID` to save one. Both sides need version 2.1.0 or newer;
+an older host takes 1,000 letters and no logs.
+
 **All boards.** The second tab of that window shows the message boards of all your servers in one
 list, by time, each message with its board's name in front; your own board is there too while this
 computer hosts. **Connect to all** (there, and on the Servers tab) connects to every ROM tools host

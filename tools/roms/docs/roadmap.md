@@ -10,8 +10,7 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-- **Add games from a device over Wi-Fi,** without taking the card out.
-- **More kinds of files:** Nintendo 3DS `.cia` files, and disc images with several sessions.
+Nothing is waiting right now: everything that was on this list is done. The next plans will be here, and your ideas are welcome.
 
 ## Not planned
 

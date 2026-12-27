@@ -1461,6 +1461,8 @@ def add_parser(sub):
     p.add_argument('--all', action='store_true', help='push, pull: every saved server that can be reached, one after the other, instead of one NAME.')
     p.add_argument('--except', action='append', default=[], dest='leave_out', metavar='NAME', help='with --all: not this server (can be given more than once).')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device of the board, or "server" (default: everybody).')
+    p.add_argument('--log', default='', metavar='FILE', help='message: sends the log of a run too: "last" for the newest, or a .log file.')
+    p.add_argument('--save-log', default='', metavar='ID', help='message: saves the log that came with a message here (connect names the ID), and leaves none.')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
     p.add_argument('--nickname', help='add: a name to show for it, such as "Living room NAS" ("" for none).')
@@ -1596,7 +1598,7 @@ def run(a):
         return pair(r, True if a.trust else None)
     if a.action in ('connect', 'message'):
         from . import board as B
-        return B.connect(r, a.stdin_guard) if a.action == 'connect' else B.message(r, a.text, a.to)
+        return B.connect(r, a.stdin_guard) if a.action == 'connect' else B.message(r, a.text, a.to, a.log, a.save_log)
     if a.action == 'missing':
         return missing_there(r, _systems(a.only))
     if a.action in ('games', 'pull'):

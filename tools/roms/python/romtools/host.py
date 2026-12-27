@@ -1237,6 +1237,7 @@ def add_parser(sub):
         p.add_argument('--' + flag, choices=['on', 'off'], help=f'accept: {text}.')
     p.add_argument('--pushes', choices=['on', 'off'], help='accept: off refuses every push; devices can then only copy from here (default: on).')
     p.add_argument('--text', help='message: what to say.')
+    p.add_argument('--log', default='', metavar='FILE', help='message: sends the log of a run too: "last" for the newest, or a .log file.')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
     p.add_argument('name', nargs='?', help='The device (for add-key, revoke, kick and pull-only; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
@@ -1277,7 +1278,7 @@ def run(a):
         return 0
     if a.action == 'message':
         from .board import host_message
-        return host_message(a.text, a.to)
+        return host_message(a.text, a.to, a.log)
     if a.action == 'pair':
         return pair_cmd()
     if a.action in ('approve', 'deny'):

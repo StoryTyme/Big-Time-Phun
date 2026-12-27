@@ -4,6 +4,7 @@
                             leave; a line you type is left as a message
   remote message NAME --text "..."   leaves one message
   host message --text "..."          the same, on the computer that hosts
+  --log last (or a .log file)        with either: sends the log of a run with it (logshare.py)
   --to DEVICE                        with either: a direct message, shown only to that device and the one that wrote it
                                      (in remote connect: @DEVICE: text)
 
@@ -15,6 +16,8 @@ The window (boardwin.py) reads and writes the same small files, on the host and 
                Direct: this host knows direct messages (an older one would show them to everybody). Those have To as well, and
                Failed when there is no such device
   <id>.json    a message to leave: {Id, Text}, a direct one with To: a name of the board, or its server's
+               Max: the letters a message can have (an older host: 1000); Logs: this host takes logs. A message with one has
+               Log: {Name, Size}, and it lies beside the board as <id>.log
   me.json      a connected device is still here, every few seconds: {Computer} (with Once: only for the name)"""
 
 import json
@@ -29,6 +32,7 @@ import time
 
 from . import common as C
 from .common import say, warn
+from .logshare import PACKED, find, prune, safe, take
 
 HOST_DIR = os.path.join(C.USER_DIR, 'host')
 BOXES = os.path.join(HOST_DIR, 'board')     # a folder per device, and HERE for this computer's own window
@@ -36,7 +40,8 @@ HERE = '.host'                              # (no device's folder can start with
 SEEN = os.path.join(HOST_DIR, 'seen')       # written by the login check: which device each folder belongs to
 MESSAGES = os.path.join(HOST_DIR, 'messages.json')
 BOARD, ME, BYE = 'board.json', 'me.json', 'bye.json'
-KEEP, MAX_TEXT = 500, 1000                  # messages kept; letters in one
+KEEP, MAX_TEXT, SHOWN = 500, 4000, 300_000  # messages kept; letters in one, and in all a board shows (it is fetched every few seconds)
+LOGS = os.path.join(HOST_DIR, 'logs')       # the logs that came with messages
 AWAY = 25                                   # seconds without a look before a device counts as gone
 LOOK = 4                                    # seconds between a device's looks
 # the host has yet to make the board, or is just writing it
@@ -68,18 +73,32 @@ def read(path):
 
 
 def clean(text):
-    """A message as plain text: no control characters, not too long."""
+    """A message as plain text: no control characters."""
     t = re.sub(r'[\x00-\x09\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]', ' ', str(text or '').replace('\r\n', '\n'))
-    return re.sub(r'\n{3,}', '\n\n', t).strip()[:MAX_TEXT]
+    return re.sub(r'\n{3,}', '\n\n', t).strip()
 
 
-def leave(folder, text, to=''):
-    """Puts a message in the folder it is picked up from, for everybody or for one device; returns its id."""
+def limit(board):
+    """How long a message can be there: an older host cuts off what is over 1000 letters."""
+    return board.get('Max') or 1000
+
+
+def too_long(text, most):
+    return f'This message has {len(clean(text)):,} letters, and the board takes {most:,}. Make it shorter, or send it in parts.'
+
+
+def leave(folder, text, to='', most=MAX_TEXT, log=None):
+    """Puts a message in the folder it is picked up from, for everybody or for one device; returns its id. log: a log's file, to go with it."""
     text = clean(text)
     if not text:
         raise SystemExit('There is no message to leave.')
+    if len(text) > most:   # (never cut off without a word)
+        raise SystemExit(too_long(text, most))
+    if log:
+        from .logshare import pack
+        log = pack(log)
     rid = os.urandom(16).hex()
-    write(os.path.join(folder, rid + '.json'), dict({'Id': rid, 'Text': text}, **({'To': to} if to else {})))
+    write(os.path.join(folder, rid + '.json'), dict({'Id': rid, 'Text': text}, **({'To': to} if to else {}), **({'Log': log} if log else {})))
     return rid
 
 
@@ -177,7 +196,7 @@ class Board:
             if on != d['Now']:
                 d['Now'] = on
                 say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}")
-        view = {'Host': platform.node() or 'The server', 'Direct': True,
+        view = {'Host': platform.node() or 'The server', 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
                 'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen'])}
                             for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
         names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
@@ -185,6 +204,9 @@ class Board:
         for box in os.listdir(BOXES):
             mine = dict(view, You='' if box == HERE else self.name(box), Messages=[
                 {k: v for k, v in m.items() if k not in ('FromBox', 'ToBox')} for m in self.messages if not m.get('To') or box in (m.get('FromBox'), m.get('ToBox'))])
+            mine['Messages'] = self.newest(mine['Messages'])
+            if box != HERE:
+                self.logs_for(box, mine['Messages'])
             path = os.path.join(BOXES, box, BOARD)
             if self.shown.get(box) != mine or not os.path.exists(path):
                 try:
@@ -192,6 +214,30 @@ class Board:
                     self.shown[box] = json.loads(json.dumps(mine))
                 except OSError:
                     pass   # (being read: next time)
+
+    @staticmethod
+    def newest(messages):
+        """The newest messages, as many as fit in what a board shows."""
+        left, i = SHOWN, len(messages)
+        while i and left >= len(messages[i - 1]['Text']):
+            i -= 1
+            left -= len(messages[i]['Text'])
+        return messages[i:]
+
+    @staticmethod
+    def logs_for(box, messages):
+        """The logs a device can open, in its folder."""
+        d = os.path.join(BOXES, box)
+        want = {m['Id'] + '.log' for m in messages if m.get('Log') and not m['Log'].get('Gone')}
+        for f in {f for f in os.listdir(d) if f.endswith('.log')} ^ want:
+            try:
+                if f in want:
+                    shutil.copyfile(os.path.join(LOGS, f), os.path.join(d, f + '.part'))
+                    os.replace(os.path.join(d, f + '.part'), os.path.join(d, f))
+                else:
+                    os.remove(os.path.join(d, f))
+            except OSError:
+                pass   # (being read: next time)
 
     def box_of(self, to):
         """The folder of the device with that name, or None."""
@@ -213,7 +259,7 @@ class Board:
         """One file a device left: a message, its computer's name, or a goodbye."""
         if f == ME or f == BYE or re.fullmatch(r'[0-9a-f]{32}\.json', f):
             try:
-                q = read(path) if os.path.getsize(path) <= 20000 else {}
+                q = read(path) if os.path.getsize(path) <= PACKED else {}
                 at, came = os.path.getmtime(path), arrived(os.stat(path))
                 os.remove(path)
             except OSError:
@@ -229,27 +275,31 @@ class Board:
                 if box in self.devices:
                     self.devices[box]['Left'] = max(time.time(), at)
             elif q.get('Id') == f[:32] and clean(q.get('Text')) and not any(m.get('Id') == f[:32] for m in self.messages):
-                m = {'Id': f[:32], 'Time': int(came), 'At': round(came, 6), 'From': server_name(platform.node() or 'The server') if box == HERE else self.name(box), 'Text': clean(q['Text'])}
+                m = {'Id': f[:32], 'Time': int(came), 'At': round(came, 6), 'From': server_name(platform.node() or 'The server') if box == HERE else self.name(box), 'Text': clean(q['Text'])[:MAX_TEXT]}
+                log = take(m['Id'], q['Log'], LOGS) if isinstance(q.get('Log'), dict) else None
+                if log:
+                    m['Log'] = log
                 if q.get('To'):
                     to = str(q['To'])[:100]
                     m.update(To=to, FromBox=box, ToBox=self.box_of(to))
                     if not m['ToBox']:
                         m['Failed'] = True
                 self.messages = sorted(self.messages + [m], key=exact)[-KEEP:]
+                prune(self.messages, LOGS)
                 write(MESSAGES, {'Messages': self.messages})
                 if HERE in (m.get('ToBox'), m.get('FromBox')) or not m.get('To'):
-                    say(f"  {time.strftime('%H:%M:%S')}  Message from {m['From']}{' to ' + m['To'] + ' only' if m.get('To') else ''}: {m['Text']}")
+                    say(f"  {time.strftime('%H:%M:%S')}  Message from {m['From']}{' to ' + m['To'] + ' only' if m.get('To') else ''}: {m['Text']}" + (f" (its log: {os.path.join(LOGS, m['Id'] + '.log')})" if log else ''))
                 else:   # (between two devices: not for this log)
-                    say(f"  {time.strftime('%H:%M:%S')}  {m['From']} left {m['To']} a direct message{' (no such device)' if m.get('Failed') else ''}")
+                    say(f"  {time.strftime('%H:%M:%S')}  {m['From']} left {m['To']} a {'log' if log else 'direct message'}{' (no such device)' if m.get('Failed') else ''}")
 
 
-def host_message(text, to=''):
+def host_message(text, to='', log=''):
     from .host import is_running
     if not is_running():
         raise SystemExit('Hosting is off: start it first (romtools host start).')
     if to:
         to = find_other(read(os.path.join(BOXES, HERE, BOARD)), to)
-    leave(os.path.join(BOXES, HERE), text, to)
+    leave(os.path.join(BOXES, HERE), text or (log and 'Here is a log.'), to, log=find(log) if log else None)
     say(f'Message left for {to}.' if to else 'Message left on the board.')
     return 0
 
@@ -283,6 +333,38 @@ def _login(r):
 
 def _when(t):
     return time.strftime('%d %b %H:%M', time.localtime(t))
+
+
+def wanted(d):
+    """The logs the window asks for: empty files named after their messages."""
+    w = os.path.join(d, 'want')
+    return [f for f in os.listdir(w) if re.fullmatch('[0-9a-f]{32}', f)] if os.path.isdir(w) else []
+
+
+def _fetch_logs(rclone, env, d):
+    for rid in wanted(d):
+        to = os.path.join(d, 'logs', rid + '.log')
+        C.mkdir(os.path.dirname(to))
+        res, _, err = _rclone(rclone, ['copyto', f':sftp:{rid}.log', to], env)
+        if res:
+            write(to + '.why', {'Why': 'It could not be fetched: ' + ('the server does not keep it any more.' if re.search(NOT_YET, err or '', re.I) else 'the connection was lost.')})
+        os.remove(os.path.join(d, 'want', rid))
+
+
+def log_here(d, rid):
+    """For the window of a device: the file of a log, once it is here (asks for it the first time); SystemExit when it can't be had."""
+    to, ask = os.path.join(d, 'logs', rid + '.log'), os.path.join(d, 'want', rid)
+    if os.path.exists(ask):
+        return None
+    if os.path.exists(to + '.why'):
+        why = read(to + '.why').get('Why') or 'It could not be fetched.'
+        os.remove(to + '.why')
+        raise SystemExit(why)
+    if os.path.exists(to):
+        return to
+    C.mkdir(os.path.dirname(ask))
+    open(ask, 'w').close()
+    return None
 
 
 def connect(r, guard=False):
@@ -321,7 +403,7 @@ def connect(r, guard=False):
                 try:
                     if m:
                         to, line = find_other(read(os.path.join(d, BOARD)), m[1]), m[2]
-                    leave(out, line, to)
+                    leave(out, line, to, limit(read(os.path.join(d, BOARD))))
                 except SystemExit as e:
                     say(str(e))
         threading.Thread(target=typed, daemon=True).start()
@@ -342,6 +424,7 @@ def connect(r, guard=False):
                         here = 0
                     else:
                         time.sleep(1)   # the host looks every second: what was sent is on the board then
+                _fetch_logs(rclone, env, d)
                 res, text, err = _rclone(rclone, ['cat', ':sftp:' + BOARD], env)
                 try:
                     board = json.loads(text) if not res and text.strip() else None
@@ -361,7 +444,8 @@ def connect(r, guard=False):
                             for m in board['Messages']:
                                 if m['Id'] not in seen:
                                     seen.add(m['Id'])
-                                    say(f"  {_when(m['Time'])}  {headline(m, board.get('You'))}: {m['Text']}")
+                                    say(f"  {_when(m['Time'])}  {headline(m, board.get('You'))}: {m['Text']}" + (
+                                        f" (a log, {m['Log']['Name']}: get it with remote message {r['Name']} --save-log {m['Id'][:8]})" if m.get('Log') and not m['Log'].get('Gone') else ''))
                 elif not res or re.search(NOT_YET, err or '', re.I):
                     wait, missed = 1, missed + 1   # the host makes the board as soon as it sees the login
                     if missed == 15:
@@ -382,7 +466,7 @@ def connect(r, guard=False):
                 wait = 8
             end = time.time() + wait
             while time.time() < end and not ended.wait(0.2):
-                if state.get('State') == 'on' and any(f.endswith('.json') for f in os.listdir(out)):
+                if state.get('State') == 'on' and (any(f.endswith('.json') for f in os.listdir(out)) or wanted(d)):
                     break
     except KeyboardInterrupt:
         pass
@@ -395,15 +479,20 @@ def connect(r, guard=False):
     return code
 
 
-def message(r, text, to=''):
-    """remote message NAME --text: one message, for everybody or --to one device, without staying connected."""
+def message(r, text, to='', log='', save=''):
+    """remote message NAME --text: one message, for everybody or --to one device, without staying connected. log: with this log; save:
+    fetches the log of that message instead."""
     from . import remote as RM
     if not r.get('ToolsHost'):
         raise SystemExit(f'{RM.title(r)} is not a ROM tools host, so it has no message board.')
+    if log:
+        log, text = find(log), text or 'Here is a log.'
+    elif not save and not clean(text):
+        raise SystemExit('Say something with --text, or send a log with --log.')
     rclone, env = _login(r)
-    d = folder(r) + ' message'
+    most, d = MAX_TEXT, folder(r) + ' message'
     shutil.rmtree(d, ignore_errors=True)
-    if to:
+    if to or log or save or len(clean(text)) > 1000:
         for _ in range(15):   # (the host makes the board as soon as it sees the login)
             res, got, err = _rclone(rclone, ['cat', ':sftp:' + BOARD], env)
             if not res and got.strip() or not re.search(NOT_YET, err or 'not found', re.I):
@@ -414,10 +503,27 @@ def message(r, text, to=''):
         except ValueError:
             board = {}
         if not board:
-            warn('The message was not left: ' + (next((h for pat, h in RM.HINTS if re.search(pat, err.lower())), None) or RM._last_error(err)))
+            warn(('The log was not fetched: ' if save else 'The message was not left: ') + (next((h for pat, h in RM.HINTS if re.search(pat, err.lower())), None) or RM._last_error(err)))
             return 1
-        to = find_other(board, to)
-    leave(d, text, to)
+        if save:
+            m = next((m for m in board['Messages'] if m.get('Log') and not m['Log'].get('Gone') and len(save) >= 4 and m['Id'].startswith(save.lower())), None)
+            if not m:
+                raise SystemExit(f"There is no message with a log named '{save}' on that board.")
+            name = safe(m['Log']['Name'])
+            while os.path.exists(name):   # (never over a file of yours)
+                name = f"{name[:-4]} (from {RM.title(r)}) {time.strftime('%H%M%S')}.log" if '(from ' not in name else f'{name[:-4]}_.log'
+            name = re.sub(r'[<>:"/\\|?*]', '_', name)
+            res, _, err = _rclone(rclone, ['copyto', f":sftp:{m['Id']}.log", os.path.abspath(name)], env)
+            if res:
+                warn('The log was not fetched: ' + RM._last_error(err))
+                return 1
+            say(f'Saved {os.path.abspath(name)}')
+            return 0
+        if log and not board.get('Logs'):
+            raise SystemExit('That server does not take logs yet, so nothing was sent. Update its ROM tools.')
+        most = limit(board)
+        to = find_other(board, to) if to else ''
+    leave(d, text, to, most, log)
     write(os.path.join(d, ME), {'Computer': platform.node() or 'Device', 'Once': 1})
     res, _, err = _rclone(rclone, ['move', d, ':sftp:', '--include', '*.json', '--no-traverse'], env)
     shutil.rmtree(d, ignore_errors=True)

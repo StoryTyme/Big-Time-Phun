@@ -90,7 +90,7 @@ def identify(files):
                 used.add(os.path.normcase(f))   # the same disc, already read through its .cue
                 continue
             used |= {os.path.normcase(x) for x in [f] + parts}
-            put(('PS1' if is_ps1_pbp(f) else None) if f.lower().endswith('.pbp') else first(parts or [f]), f)
+            put(('PS1' if is_ps1_pbp(f) else None) if f.lower().endswith('.pbp') else first(parts or [f]) or ('DC' if DI.is_dreamcast(f) else None), f)
     for n, f in enumerate(files, 1):
         if n % 200 == 0:
             say(f'  Looked at {n} files...')

@@ -19,6 +19,7 @@ import time
 import zipfile
 import zlib
 
+from . import cia_files as CIA
 from . import common as C
 from . import slow as SL
 from . import rewind as RW
@@ -625,6 +626,18 @@ def fingerprint_3ds(open_data, size):
     return out, hdr
 
 
+def installable_3ds(open_data, size, name):
+    """What a .cia or .cxi is, for the fingerprints: 'V:<product code>|<its own title>', 'V: (encrypted)', or 'X:<why it can't be used>'."""
+    try:
+        with open_data() as f:
+            i = CIA.info(f, size, name)
+        return f"V:{i['Code']}|{i['Title']}"
+    except CIA.Encrypted:
+        return 'V: (encrypted)'
+    except CIA.CiaError as e:
+        return f'X:{e}'
+
+
 def header_text(b):
     return re.sub(r'\s+', ' ', ''.join(chr(x) if 32 <= x < 127 else ' ' for x in b)).strip()
 
@@ -713,11 +726,14 @@ def get_candidate(system, db, path):
 
     if not c['Match']:
         # Headers and formats No-Intro leaves out: unpack and check without them (or use what an earlier run saw)
-        if not rec[4] and kind == '3ds':
+        installable = kind == '3ds' and CIA.FILE.search(c.get('Inner', name))
+        if kind == '3ds' and (not rec[4] or installable and not rec[11]):
             if index >= 0:
                 rec[4:9], rec[11] = fingerprint_3ds(lambda: _ZipEntry(path, index), entry_size)
             else:
                 rec[4:9], rec[11] = fingerprint_3ds(lambda: open(path, 'rb'), size)
+            if installable:
+                rec[11] = installable_3ds((lambda: _ZipEntry(path, index)) if index >= 0 else (lambda: open(path, 'rb')), entry_size, c.get('Inner', name))
             learned = True
             if FP:
                 FP.count('read')
@@ -749,6 +765,8 @@ def get_candidate(system, db, path):
     c['RawSize'] = entry_size if raw_crc else int(rec[5] or size)
     c['Probe'] = (rec[6], int(rec[7])) if rec[6] else None
     c['Encrypted'] = kind == '3ds' and rec[11].endswith('(encrypted)')
+    c['Installable'] = kind == '3ds' and not c['Match'] and bool(CIA.FILE.search(c.get('Inner', name)))
+    c['Unusable'] = rec[11][2:] if c['Installable'] and rec[11].startswith('X:') else ''
 
     # A dump under a chip name (.u1, 'binary') that has a real ROM header: named from another version in the
     # same zip that No-Intro knows, else from its header title (the No-Intro spelling when there is one)
@@ -774,6 +792,8 @@ def get_candidate(system, db, path):
         label = title_case(stem(c['Inner']))
         # "(usa)" in these lower-case names is the GoodTools (U)
         label = re.sub(r'\((Usa|Jpn|Eur)\)', lambda m: '(' + m.group(1)[0].upper() + ')', label, flags=I)
+    if c['Installable'] and '|' in rec[11] and CIA.needs_title(stem(c.get('Inner', name))) and (label == stem(name) and CIA.needs_title(label) or 'Inner' in c and CIA.needs_title(stem(name))):
+        label = rec[11].split('|', 1)[1] or label   # (a file named after a number: by the title in the game itself)
     good = read_good_name(label, os.path.dirname(path))
     c['Good'] = good
     m = c['Match']
@@ -970,10 +990,17 @@ class Run:
         C.mkdir(os.path.dirname(r['Output']))
         out_stem = stem(r['Output'])
         if system.get('NoZip'):
-            # kept as it is, unzipped (3DS): out of its zip a piece at a time, or copied
+            # kept unzipped (3DS): out of its zip a piece at a time, or copied
             if os.path.exists(r['Output']):
                 raise FileExistsError(r['Output'])
-            if str(r['Entry']) != '':
+            inner = entry_name(r['Source'], int(r['Entry'])) if str(r['Entry']) != '' else r['Source']
+            if CIA.FILE.search(inner):   # an installable game: made into a .3ds
+                tmp, zipped = r['Output'] + '.part', str(r['Entry']) != ''
+                with (_ZipEntry(r['Source'], int(r['Entry'])) if zipped else open(r['Source'], 'rb')) as fi, open(tmp, 'wb') as fo:
+                    n = fi.z.infolist()[int(r['Entry'])].file_size if zipped else os.path.getsize(r['Source'])
+                    CIA.convert(fi, n, inner, fo, SL.Slow('Converting', n, name=out_stem).add)
+                os.replace(tmp, r['Output'])
+            elif str(r['Entry']) != '':
                 tmp = r['Output'] + '.part'
                 with zipfile.ZipFile(r['Source']) as z, z.open(z.infolist()[int(r['Entry'])]) as fi, open(tmp, 'wb') as fo:
                     SL.pour(fi, fo, z.infolist()[int(r['Entry'])].file_size, name=out_stem)
@@ -1114,11 +1141,11 @@ class Run:
                     drop(c, f"encrypted{' dump of ' + enc['Name'] if enc else ' 3DS game'}: decrypt it first (no emulator plays "
                             'encrypted 3DS games; GodMode9 on a 3DS can decrypt it)')
                     continue
-                if re.search(r'\.(cia|cxi|cfa|3dsx)$', inner, I):
-                    drop(c, 'a .cia / .cxi file (an installable 3DS title): not handled yet, only cartridge dumps (.3ds, .cci)')
+                if c.get('Unusable'):
+                    drop(c, c['Unusable'])
                     continue
             # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
-            if not c['Match'] and not ZIP_EXT.search(inner) and not c.get('RomHeader') and not C.keep_title(stem(c['Source'])):
+            if not c['Match'] and not ZIP_EXT.search(inner) and not c.get('RomHeader') and not c.get('Installable') and not C.keep_title(stem(c['Source'])):
                 drop(c, 'not a ROM file')
                 continue
             if (c['Match'] and c['Match']['Name'].startswith('[BIOS]')) or (not c['Match'] and re.match(

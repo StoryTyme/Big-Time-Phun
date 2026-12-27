@@ -10,8 +10,10 @@ chdman read it; the image never held the raw sector headers), raw 2352-byte sect
 subchannel data (2448-byte sectors) is dropped. Each track's file starts at its pregap (INDEX 00), as on
 Redump, except the first track's, which is never stored. CD audio in the wrong byte order is put right.
 
-A .cdi (DiscJuggler) of a Dreamcast game is not converted: it is a disc in two sessions, which a .cue can't hold
-properly, and the Dreamcast emulators read it as it is. It is only checked (cdi_problem).
+A disc in several sessions (Dreamcast games on a CD-R have two) keeps them: the .cue says where each starts (REM SESSION), which
+chdman and the Dreamcast emulators read. The gap between two sessions is not stored, as on Redump.
+
+A .cdi (DiscJuggler) of a Dreamcast game is not converted: the Dreamcast emulators read it as it is. It is only checked (cdi_problem).
 """
 
 import array
@@ -77,57 +79,72 @@ def nrg_tracks(path):
             if cid == b'END!':
                 break
     sinf = chunks.get(b'SINF', [])
-    if len(sinf) > 1:
-        raise ImageError('a multi-session Nero image (not a game disc)')
     tracks = []
-    dao = chunks.get(b'DAOX' if v2 else b'DAOI')
-    if dao:
-        d = dao[0]
-        q = 8 if v2 else 4
-        entry = 12 + 2 + 1 + 3 + 3 * q
-        # control bits (data or audio) per track, from the cue sheet chunk
-        ctl = {}
-        cue = (chunks.get(b'CUEX') or chunks.get(b'CUES') or [b''])[0]
-        for i in range(0, len(cue) - 7, 8):
-            mode, tno = cue[i], cue[i + 1]
-            if 0 < _bcd(tno, v2) < 100:
-                ctl[_bcd(tno, v2)] = mode
-        first = d[20]
-        for i in range((len(d) - 22) // entry):
-            r = d[22 + entry * i:22 + entry * (i + 1)]
-            ss, mode = struct.unpack('>HB', r[12:15])
-            i0, i1, end = struct.unpack('>QQQ' if v2 else '>III', r[18:18 + 3 * q])
-            num = first + i
-            # Nero's mode codes: 0x07 / 0x10 audio (0x10 with subchannel); 0x00, 0x02, 0x03, 0x05, 0x06, 0x0F, 0x11 data
-            audio = mode in (0x07, 0x10) if mode in (0x00, 0x02, 0x03, 0x05, 0x06, 0x07, 0x0F, 0x10, 0x11) \
-                else (num in ctl and not ctl[num] & 0x40)
-            tracks.append({'Number': num, 'Audio': audio, 'Size': ss, 'Pregap': (i1 - i0) // ss, 'Start': i0,
-                           'Sectors': (end - i0) // ss, 'File': path, 'Mode': mode})
-    else:
-        etn = chunks.get(b'ETN2' if v2 else b'ETNF')
-        if not etn:
+    daos, cues, etns = chunks.get(b'DAOX' if v2 else b'DAOI') or [], chunks.get(b'CUEX') or chunks.get(b'CUES') or [], chunks.get(b'ETN2' if v2 else b'ETNF') or []
+    many = max(1, len(sinf))   # (each session has a track list of its own, in order)
+    if many > 1 and len(daos) != many and len(etns) != many:
+        raise ImageError('a multi-session Nero image whose track lists are not all there')
+    for n in range(many):
+        if len(daos) == many or daos and many == 1:
+            found = _nrg_dao(path, daos[n], cues[n] if n < len(cues) else b'', v2)
+        elif etns:
+            found = _nrg_tao(path, etns[n], v2, len(tracks))
+        else:
             raise ImageError('a Nero image without a track list this tool reads')
-        d = etn[0]
-        q = 8 if v2 else 4
-        entry = 2 * q + 12
-        for i in range(len(d) // entry):
-            r = d[entry * i:entry * (i + 1)]
-            start, ln = struct.unpack('>QQ' if v2 else '>II', r[:2 * q])
-            mode = struct.unpack('>I', r[2 * q:2 * q + 4])[0]
-            ss = {0: 2048, 3: 2336, 6: 2352, 7: 2352, 16: 2448, 17: 2448}.get(mode)
-            if not ss:
-                raise ImageError(f'a Nero track mode this tool does not know ({mode})')
-            tracks.append({'Number': i + 1, 'Audio': mode in (7, 16), 'Size': ss, 'Pregap': 0, 'Start': start,
-                           'Sectors': ln // ss, 'File': path, 'Mode': mode})
+        # a session's first track: its stored pregap (silence before INDEX 01) is not part of a cue/bin
+        if found and found[0]['Pregap']:
+            t = found[0]
+            t['Start'] += t['Pregap'] * t['Size']
+            t['Sectors'] -= t['Pregap']
+            t['Pregap'] = 0
+        for t in found:
+            t['Session'] = n + 1
+        tracks += found
     for t in tracks:
         if t['Size'] not in (2048, 2336, 2352, 2448):
             raise ImageError(f"track {t['Number']}: {t['Size']}-byte sectors are not supported")
-    # the first track's stored pregap (silence before INDEX 01) is not part of a cue/bin
-    if tracks and tracks[0]['Pregap']:
-        t = tracks[0]
-        t['Start'] += t['Pregap'] * t['Size']
-        t['Sectors'] -= t['Pregap']
-        t['Pregap'] = 0
+    return tracks
+
+
+def _nrg_dao(path, d, cue, v2):
+    """The tracks of a session written disc-at-once."""
+    tracks = []
+    q = 8 if v2 else 4
+    entry = 12 + 2 + 1 + 3 + 3 * q
+    # control bits (data or audio) per track, from the cue sheet chunk
+    ctl = {}
+    for i in range(0, len(cue) - 7, 8):
+        mode, tno = cue[i], cue[i + 1]
+        if 0 < _bcd(tno, v2) < 100:
+            ctl[_bcd(tno, v2)] = mode
+    first = d[20]
+    for i in range((len(d) - 22) // entry):
+        r = d[22 + entry * i:22 + entry * (i + 1)]
+        ss, mode = struct.unpack('>HB', r[12:15])
+        i0, i1, end = struct.unpack('>QQQ' if v2 else '>III', r[18:18 + 3 * q])
+        num = first + i
+        # Nero's mode codes: 0x07 / 0x10 audio (0x10 with subchannel); 0x00, 0x02, 0x03, 0x05, 0x06, 0x0F, 0x11 data
+        audio = mode in (0x07, 0x10) if mode in (0x00, 0x02, 0x03, 0x05, 0x06, 0x07, 0x0F, 0x10, 0x11) \
+            else (num in ctl and not ctl[num] & 0x40)
+        tracks.append({'Number': num, 'Audio': audio, 'Size': ss, 'Pregap': (i1 - i0) // ss, 'Start': i0,
+                       'Sectors': (end - i0) // ss, 'File': path, 'Mode': mode})
+    return tracks
+
+
+def _nrg_tao(path, d, v2, before):
+    """The tracks of a session written track-at-once; before: how many tracks earlier sessions have."""
+    tracks = []
+    q = 8 if v2 else 4
+    entry = 2 * q + 12
+    for i in range(len(d) // entry):
+        r = d[entry * i:entry * (i + 1)]
+        start, ln = struct.unpack('>QQ' if v2 else '>II', r[:2 * q])
+        mode = struct.unpack('>I', r[2 * q:2 * q + 4])[0]
+        ss = {0: 2048, 3: 2336, 6: 2352, 7: 2352, 16: 2448, 17: 2448}.get(mode)
+        if not ss:
+            raise ImageError(f'a Nero track mode this tool does not know ({mode})')
+        tracks.append({'Number': before + i + 1, 'Audio': mode in (7, 16), 'Size': ss, 'Pregap': 0, 'Start': start,
+                       'Sectors': ln // ss, 'File': path, 'Mode': mode})
     return tracks
 
 
@@ -142,37 +159,39 @@ def mds_tracks(path):
     if d[:16] != b'MEDIA DESCRIPTOR':
         raise ImageError('not an Alcohol 120% descriptor (.mds)')
     sessions, off = struct.unpack_from('<H', d, 0x14)[0], struct.unpack_from('<I', d, 0x50)[0]
-    if sessions != 1:
-        raise ImageError('a multi-session Alcohol image (not a game disc)')
     mdf = companions(path)
     if not mdf:
         raise ImageError(f'{os.path.basename(path)}: its .mdf is missing')
-    blocks, toff = struct.unpack_from('<B', d, off + 10)[0], struct.unpack_from('<I', d, off + 20)[0]
     tracks = []
-    for i in range(blocks):
-        b = toff + 80 * i
-        mode, point = d[b], d[b + 4]
-        if point == 0 or point >= 0xA0:
-            continue
-        extra, ss = struct.unpack_from('<IH', d, b + 12)
-        start_sector, start_off = struct.unpack_from('<IQ', d, b + 36)
-        pregap, length = struct.unpack_from('<II', d, extra) if extra else (0, 0)
-        # the mode's low nibble: 9 audio, A mode 1, B mode 2, C/D mode 2 form 1/2
-        tracks.append({'Number': point, 'Audio': mode & 0x0F == 9, 'Size': ss, 'Pregap': pregap, 'Start': start_off,
-                       'Sectors': length, 'File': mdf[0], 'Mode': mode, 'Index1': start_sector})
+    for n in range(max(1, sessions)):
+        at = off + 24 * n
+        blocks, toff = struct.unpack_from('<B', d, at + 10)[0], struct.unpack_from('<I', d, at + 20)[0]
+        for i in range(blocks):
+            b = toff + 80 * i
+            mode, point = d[b], d[b + 4]
+            if point == 0 or point >= 0xA0:
+                continue
+            extra, ss = struct.unpack_from('<IH', d, b + 12)
+            start_sector, start_off = struct.unpack_from('<IQ', d, b + 36)
+            pregap, length = struct.unpack_from('<II', d, extra) if extra else (0, 0)
+            # the mode's low nibble: 9 audio, A mode 1, B mode 2, C/D mode 2 form 1/2
+            tracks.append({'Number': point, 'Audio': mode & 0x0F == 9, 'Size': ss, 'Pregap': pregap, 'Start': start_off,
+                           'Sectors': length, 'File': mdf[0], 'Mode': mode, 'Index1': start_sector, 'Session': n + 1})
     tracks.sort(key=lambda t: t['Number'])
-    # The .mdf holds the disc as one stream: each track's pregap sits just before its INDEX 01 (the first
-    # track's is not stored). Track lengths in the descriptor leave the next track's pregap out.
-    for n, t in enumerate(tracks):
-        if n and t['Pregap']:
-            t['Start'] -= t['Pregap'] * t['Size']
-            t['Sectors'] += t['Pregap']
-        elif not n:
-            t['Pregap'] = 0
+    # The .mdf holds the disc as one stream: each track's pregap sits just before its INDEX 01 (that of a session's first
+    # track is not stored). Track lengths in the descriptor leave the next track's pregap out.
     total = os.path.getsize(mdf[0])
+    first = [not n or t['Session'] != tracks[n - 1]['Session'] for n, t in enumerate(tracks)]
+    for n, t in enumerate(tracks):
+        if first[n]:
+            t['Pregap'] = 0
+        elif t['Pregap']:
+            t['Start'] -= t['Pregap'] * t['Size']
     for n, t in enumerate(tracks):
         nxt = tracks[n + 1]['Start'] if n + 1 < len(tracks) else total
-        t['Sectors'] = (nxt - t['Start']) // t['Size']
+        room = (nxt - t['Start']) // t['Size']
+        last = n + 1 < len(tracks) and first[n + 1]   # (of its session: what may lie between two sessions is not the track's)
+        t['Sectors'] = min(room, t['Pregap'] + t['Sectors']) if last and t['Sectors'] else room
     return tracks
 
 
@@ -192,12 +211,42 @@ def ccd_tracks(path):
     if not found:
         raise ImageError('no tracks in the .ccd')
     sectors = os.path.getsize(img[0]) // 2352
+    entries = [{k.upper(): v for k, v in re.findall(r'^(\w+)\s*=\s*(\S+)', m, re.M)} for m in re.findall(r'^\[Entry\s+\d+\]\s*$(.*?)(?=^\[|\Z)', text, re.M | re.S | re.I)]
+    if len({e.get('SESSION') for e in entries}) > 1:
+        return _ccd_sessions(found, entries, img[0], sectors)
     tracks = []
     for n, t in enumerate(found):
         begin = t['I1'] if n == 0 else t['I0']
         end = found[n + 1]['I0'] if n + 1 < len(found) else sectors
         tracks.append({'Number': t['Number'], 'Audio': t['Audio'], 'Size': 2352, 'Pregap': t['I1'] - begin,
                        'Start': begin * 2352, 'Sectors': end - begin, 'File': img[0], 'Mode': None})
+    return tracks
+
+
+def _ccd_sessions(found, entries, img, sectors):
+    """The tracks of a CloneCD image with several sessions: they follow each other in the .img, without what lies between them on the
+    disc, so their places come from the disc's own table of contents (the .ccd's entries)."""
+    tracks, base, known = [], 0, {t['Number']: t for t in found}
+    try:
+        toc = [(int(e['SESSION'], 0), int(e['POINT'], 0), int(e['PLBA'], 0), int(e.get('CONTROL', '0'), 0)) for e in entries]
+    except (KeyError, ValueError):
+        raise ImageError('a damaged .ccd (its table of contents)')
+    for s in sorted({x[0] for x in toc}):
+        mine = sorted(x[1:] for x in toc if x[0] == s and 0 < x[1] < 100)
+        end = next((x[2] for x in toc if x[0] == s and x[1] == 0xA2), None)
+        if not mine or end is None:
+            raise ImageError('a damaged .ccd (its table of contents)')
+        begin = mine[0][1]
+        gap = [known[p]['I1'] - known[p]['I0'] if i and p in known else 0 for i, (p, _, _) in enumerate(mine)]
+        for i, (p, at, control) in enumerate(mine):
+            a, b = at - gap[i], mine[i + 1][1] - gap[i + 1] if i + 1 < len(mine) else end
+            if b <= a:
+                raise ImageError('a damaged .ccd (its table of contents)')
+            tracks.append({'Number': p, 'Audio': not control & 4, 'Size': 2352, 'Pregap': gap[i], 'Start': (base + a - begin) * 2352,
+                           'Sectors': b - a, 'File': img, 'Mode': None, 'Session': s})
+        base += end - begin
+    if base != sectors:
+        raise ImageError("a multi-session CloneCD image whose .img doesn't fit its .ccd")
     return tracks
 
 
@@ -521,6 +570,19 @@ def cdi_tracks(path):
     return tracks
 
 
+def is_dreamcast(path):
+    """True for an .nrg, .mds or .ccd of a Dreamcast game: its start sector is in the last session's data."""
+    try:
+        for t in reversed(tracks_of(path)):
+            if not t['Audio']:
+                with _open(t) as f:
+                    f.seek(t['Start'] + t['Pregap'] * t['Size'])
+                    return b'SEGA SEGAKATANA' in f.read(64)
+    except (ImageError, OSError, struct.error, IndexError):
+        pass
+    return False
+
+
 def cdi_problem(path):
     """Why a .cdi can't be used as a Dreamcast game, or '' when it is a whole Dreamcast disc."""
     try:
@@ -575,7 +637,8 @@ def convert(path, dest, base, log=None, disc=1):
     if not tracks:
         raise ImageError('no tracks found')
     swap = None
-    lines = []
+    lines, session = [], 0
+    several = tracks[-1].get('Session', 1) > 1   # (REM SESSION: how Redump, chdman and the emulators mark them)
     s_ = SL.Slow('Converting', sum(t['Sectors'] * t['Size'] for t in tracks), name=base)
     for t in tracks:
         name = f'{base}.bin' if len(tracks) == 1 else f"{base} (Track {t['Number']:02d}).bin"
@@ -607,6 +670,9 @@ def convert(path, dest, base, log=None, disc=1):
                     b = bytes(sw)
                 dst.write(b)
         os.replace(out + '.part', out)
+        if several and t['Session'] != session:
+            session = t['Session']
+            lines.append(f'REM SESSION {session:02d}')
         lines.append(f'FILE "{name}" BINARY')
         lines.append(f"  TRACK {t['Number']:02d} {mode}")
         if t['Pregap']:

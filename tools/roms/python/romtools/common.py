@@ -1639,7 +1639,7 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
 _MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild)[\s_-]+', I)
 _EXTRA_WORD = re.compile(r'[\s_-]+(roms?|games?|isos?|romset|set|collection)$', I)
 _NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
-_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|pbp|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
+_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|cia|cxi|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|bin|zip|7z|rar|cue|pbp|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
 _NOT_SEARCHED = re.compile(r'^([.$].*|_rom-workspace|System Volume Information)$', I)
 
 

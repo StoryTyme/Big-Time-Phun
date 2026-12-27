@@ -228,7 +228,7 @@ def add_parser(sub):
     p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
-    p.add_argument('--from-device', metavar='CARD', help="Add the games on a device's card (with --device: Onion, Pocket...) that your collection doesn't have. The card is only read.")
+    p.add_argument('--from-device', metavar='CARD', help="Add the games on a device's card (with --device: Onion, Pocket...) that your collection doesn't have. server:NAME: a device over Wi-Fi, one of your saved servers. It is only read.")
     p.add_argument('--no-swap', action='store_true', help='Acquired games that are better versions of games you have: leave yours as they are. Otherwise the '
                    'better one takes its place and the old file is moved to "<collection> replaced".')
     C.add_region_args(p)
@@ -265,7 +265,7 @@ def run(a):
     C.apply_dat_options(a)
     if a.from_device:
         from .export_roms import read_from
-        a.device, a.add_acquired, a.acquired_path = read_from(a.from_device, a.device), True, None
+        a.device, a.add_acquired, a.acquired_path = read_from(a.from_device, a.device, C.split_list(a.only)), True, None
     C.apply_acquired_option(a)
     order = C.apply_region_options(a)
     scan, url, url_file, export_to, device = a.scan, a.url, a.url_file, a.export_to, a.device

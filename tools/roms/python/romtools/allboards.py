@@ -4,7 +4,7 @@ message stays on its own board; they are only shown together here, so no device 
 import bisect
 import os
 
-from . import board as B, everywhere, gems
+from . import board as B, everywhere, gems, logshare
 
 TITLE, EVERYONE, PICK = 'All boards', 'Everyone', 'Pick a board'
 NEWEST = 1000   # messages shown
@@ -44,6 +44,64 @@ class Link:
 def wrap(label):
     """The text of a label wraps where its window ends, also after a resize."""
     label.bind('<Configure>', lambda e: label.configure(wraplength=max(100, e.width - 4)))
+
+
+class Writer:
+    """The box a message is typed in. It grows with the text; Enter sends, Shift+Enter starts a new line. Near the most a board takes, it
+    counts the letters, and over it the message is not sent: nothing is ever cut off."""
+
+    def __init__(self, app, line, most, send):
+        """line: the row it is in (the count shows above it); most(): the letters that board takes."""
+        T, self.app, self.line, self.most = app.theme, app, line, most
+        self.box = b = app.tk.Text(line, height=1, width=8, wrap='word', undo=True, font=app.font, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat',
+                                   highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'], padx=4, pady=4)
+        self.note = app.tk.Label(line.master, text='', font=app.font, bg=T['Surface'], anchor='e')
+        b.bind('<Return>', lambda e: (send(), 'break')[1])
+        b.bind('<KP_Enter>', lambda e: (send(), 'break')[1])
+        b.bind('<Shift-Return>', lambda e: None)   # (as Text does it: a new line)
+        b.bind('<Tab>', lambda e: (e.widget.tk_focusNext().focus_set(), 'break')[1])
+        b.bind('<<Modified>>', self.changed)
+        b.bind('<Configure>', lambda e: b.after_idle(self.fit))
+
+    def get(self):
+        return self.box.get('1.0', 'end-1c')
+
+    def set(self, text):
+        self.box.delete('1.0', 'end')
+        self.box.insert('1.0', text)
+        self.count()
+
+    def focus_set(self):
+        self.box.focus_set()
+
+    def changed(self, e=None):
+        if self.box.edit_modified():
+            self.box.edit_modified(False)
+            self.fit()
+            self.count()
+
+    def fit(self):
+        n = self.box.count('1.0', 'end', 'displaylines')
+        n = min(max(1, n if isinstance(n, int) else (n or [1])[0]), 6 if self.box.winfo_toplevel().winfo_height() >= 400 else 3)
+        if n != self.box.cget('height'):
+            self.box.configure(height=n)
+            self.box.see('insert')
+
+    def count(self):
+        n, most, T = len(B.clean(self.get())), self.most(), self.app.theme
+        if n > most * 0.8:
+            self.note.configure(text=f'{n:,} of {most:,} letters' + (': too long for this board' if n > most else ''), fg=T['Danger'] if n > most else T['Muted'])
+            self.note.pack(side='bottom', fill='x', padx=12, after=self.line)
+        else:
+            self.note.pack_forget()
+
+    def ready(self, title):
+        """The text to send, or '' (and says so) when it is too long."""
+        text, most = B.clean(self.get()), self.most()
+        if len(text) > most:
+            self.app.message(B.too_long(text, most), title)
+            return ''
+        return text
 
 
 class Follow:
@@ -99,7 +157,7 @@ class AllBoards:
         line = tk.Frame(f, bg=T['Surface'])
         line.pack(side='bottom', fill='x', padx=12, pady=4)
         tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')
-        self.board, self.to, self.text = tk.StringVar(value=PICK), tk.StringVar(value=EVERYONE), tk.StringVar()
+        self.board, self.to, self.text = tk.StringVar(value=PICK), tk.StringVar(value=EVERYONE), None
 
         def menu(var, wide):
             m = tk.OptionMenu(line, var, var.get())
@@ -112,10 +170,10 @@ class AllBoards:
         Tooltip(self.pick, 'Everyone on that board, or one device: a direct message, shown only there and here.\nDouble-click a device in the list to pick it.')
         self.go = app.button(line, 'Leave message', 0, 0, 110, 26, 'primary', command=self.send)
         self.go.pack(side='right', padx=(6, 0), ipadx=6, ipady=1)
-        self.box = tk.Entry(line, textvariable=self.text, font=app.font, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat',
-                            highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'])
-        self.box.pack(side='left', fill='x', expand=True, padx=(8, 0), ipady=4)
-        self.box.bind('<Return>', lambda e: self.send())
+        self.text = Writer(app, line, lambda: B.limit((self.source(self.at) or {}).get('Board') or {}), self.send)
+        self.box = self.text.box
+        self.box.pack(side='left', fill='x', expand=True, padx=(8, 0))
+        Tooltip(self.box, 'Enter sends it, Shift+Enter starts a new line.')
         mid = tk.Frame(f, bg=T['Surface'])
         mid.pack(fill='both', expand=True, padx=12)
         left = tk.Frame(mid, bg=T['Surface'], width=220)
@@ -256,7 +314,10 @@ class AllBoards:
             l.insert('end', f"[{s['Name']}] ", 'board')
             l.insert('end', B.headline(m, self.me(s['Board'])), 'direct who' if m.get('To') else 'who')
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
-            l.insert('end', m['Text'] + '\n\n', 'direct' if m.get('To') else '')
+            l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
+            if m.get('Log'):
+                logshare.link(self.app, l, m, m['From'], l.winfo_toplevel(), lambda s=s, i=m['Id']: self.log_of(s['Key'], i))
+            l.insert('end', '\n')
         for key, text, to in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
@@ -326,13 +387,49 @@ class AllBoards:
         at = self.source(self.at)
         if not self.text.get().strip() or not at or str(self.go.cget('state')) == 'disabled':
             return
-        text = B.clean(self.text.get())
+        text = self.text.ready(TITLE)
+        if not text:
+            return
         to = '' if self.to.get() == EVERYONE else self.to.get()
         if to and not at['Board'].get('Direct'):   # (it would show it to everybody)
             self.app.message('That server does not know direct messages. Update its ROM tools, or pick Everyone.', TITLE)
             return
-        self.pending[B.leave(at['Out'], text, to)] = (self.at, text, to)
+        self.pending[B.leave(at['Out'], text, to, B.limit(at['Board']))] = (self.at, text, to)
         self.text.set('')
+
+    @staticmethod
+    def log_of(key, rid):
+        """The file of a log that came with a message, once it is here."""
+        if not key:
+            return os.path.join(B.LOGS, rid + '.log')
+        from . import remote as RM
+        return B.log_here(B.folder(RM.get_remote(key)), rid)
+
+    def send_log(self):
+        at = self.source(self.at)
+        if not at or not at['Board'] or at['State'] != 'on':
+            self.app.message('Pick a board you are connected to first, beside To:.', TITLE)
+            return
+        ask_log(self.app, self.list.winfo_toplevel(), at['Board'], self.to.get(), lambda text, to, log: self.pending.__setitem__(
+            B.leave(at['Out'], text, to, B.limit(at['Board']), log), (at['Key'], text, to)))
+
+
+def ask_log(app, parent, board, to, leave):
+    """Send log...: only one device gets it unless Everyone is picked. leave(text, to, file) sends it."""
+    if not board.get('Logs'):
+        app.message('That server does not take logs yet. Update its ROM tools.', 'Send a log')
+        return None
+    names = B.others(board)
+    me = board.get('You')
+    here = [d['Name'] for d in board.get('Devices') or [] if d.get('Now') and d['Name'] in names]
+    first = to if to in names else names[0] if me and names else (here or names or [EVERYONE])[0]
+
+    def go(text, to, log):
+        try:
+            leave(text, '' if to == EVERYONE else to, log)
+        except (SystemExit, OSError) as e:
+            app.message(str(e), 'Send a log')
+    return logshare.SendLog(app, parent, names + [EVERYONE], first, board.get('Host') or 'The server', go)
 
 
 class BoardsWindow:
@@ -347,6 +444,7 @@ class BoardsWindow:
         foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))
         app.button(foot, 'Disconnect all', 0, 0, 100, 28, command=self.close).pack(side='right', ipady=3, ipadx=8)
         self.all = AllBoards(app, w)
+        app.button(foot, 'Send log...', 0, 0, 100, 28, command=lambda: self.all.send_log()).pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
         self.all.frame.pack(fill='both', expand=True)
         w.protocol('WM_DELETE_WINDOW', self.close)
         self.tick()

@@ -95,8 +95,13 @@ system has there, and asks first. Your rules, regions and **Swap in better versi
 [games you acquire](building.md#adding-games-you-acquire), and only systems your collection already has are added to. The card is only
 read; nothing on it is changed or deleted.
 
-Arcade games are left out, and it doesn't work over Wi-Fi yet. In a terminal:
-`py romtools.py update --from-device E:\ --device Onion`.
+**Over Wi-Fi** it works without taking the card out: press **Over Wi-Fi...** and choose the device, as for
+[exporting over Wi-Fi](#exporting-over-wi-fi), then **Add games from this device...**. Games your collection has under the same name
+are not fetched. The others are copied to the temporary folder first, which needs room for them, and are then checked as if they came from
+the card. So a better version of a game you have, under the same name, is only found with the card in this computer.
+
+Arcade games are left out. In a terminal: `py romtools.py update --from-device E:\ --device Onion`, or
+`--from-device server:NAME` over Wi-Fi.
 
 ## An exact copy
 

@@ -412,8 +412,20 @@ def device_folders(card, device):
     return out
 
 
-def read_from(card, device):
-    """Makes a device's card the acquired folder of this run and its steps (nothing is saved, and the card is only read)."""
+def read_from(card, device, only=None, plan=False):
+    """Makes a device's card the acquired folder of this run and its steps (nothing is saved, and the card is only read). server:NAME: a
+    device over Wi-Fi, whose new games are fetched first; with plan nothing is fetched: the device, and lines that say what would be."""
+    from . import export_server as S
+    if S.is_server(card):
+        from .import_server import read
+        names = {n: f for n, f, _ in C.ACQUIRED_NAMES}
+        root, device, folders = read(card, device, {names[s.upper()] for s in only if s.upper() in names} if only else None, plan)
+        if plan:
+            return device, folders
+        os.environ['ROM_ACQUIRED_FOLDERS'] = json.dumps(folders)
+        os.environ['ROM_ACQUIRED'] = root
+        C.ACQUIRED_ROOTS, C.ACQUIRED_ROOT = [root], root
+        return device
     card = os.path.abspath(card)
     if not os.path.isdir(card):
         raise SystemExit(f'{card} is not there. Is the card in?')

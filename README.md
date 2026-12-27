@@ -91,6 +91,14 @@ Nothing to set up: every build, pull, hack and wipe is recorded by itself, and e
 <tr>
 <td colspan="2" valign="top">
 
+### 📶 Sync your handheld over Wi-Fi
+Leave the card where it is. If your handheld has SSH or SFTP, as muOS, Knulli and OnionOS do, send it new games over Wi-Fi. Or go the other way: add the games on it that your collection doesn't have. You see the list first, and only what's new is copied. **[How to set it up →](tools/roms/docs/devices.md#exporting-over-wi-fi)**
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
 ### 🎒 Take it all with you
 Nothing to install on Windows; just Python and 7-Zip on macOS and Linux. Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
 
@@ -143,7 +151,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 - **A choice per device**: pick single games, systems and kinds of games to leave out. Short on space? Send only the best-rated games, with **your own number for each system**: every NES game, the top 120 for SNES and the top 30 for PlayStation, if you like.
 - **See what's on it**: every game on the device, not copied yet, or left out and why.
 - **Exact copy**, if you want it: also take off the games you've since left out. It shows you the list first, and saves stay.
-- **Over Wi-Fi**, without taking the card out.
+- **Over Wi-Fi, both ways**, without taking the card out: copy games to the device, and add the ones it has that your collection doesn't.
 
 [More about devices](tools/roms/docs/devices.md)
 
@@ -156,7 +164,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 - **Host my collection**: one button turns a PC into the host. Off until you start it; stops when the window closes.
 - **Pull**: get every missing game that fits your rules, only the genres you like, or games you pick from the full list.
 - **Push**: send the games the host is missing. It checks, renames and files them, and rejects regions it doesn't take and games it already has, with the reason.
-- **Connect**: see which clients are online, and use the shared message board.
+- **Connect**: see which clients are online, and use the shared message board. **Send log...** passes a log to the other side.
 
 Transfers use SFTP through [rclone](https://rclone.org), which the tools can install for you, so any SFTP server works too. Pairing and the message board need the tools on both ends. Hosting is tested on Windows, over LAN and internet; not yet on macOS or Linux.
 
@@ -240,6 +248,18 @@ The tools identify and zip several games at once, always leaving one processor f
 ## 🐛 Found a bug?
 
 Thanks for telling us! Press **Report a bug** at the top of the window: it gathers the details that help. Or [open an issue](https://github.com/StoryTyme/Big-Time-Phun/issues/new), or email **kid-boffo@proton.me**.
+
+## 🙌 Want to help?
+
+You don't need to write code. Trying things out and telling us how it went helps a lot, also when everything just works.
+
+- 🍎 **macOS testers wanted!** The tools are made to run there, but we have no Mac to try them on. Does the window open and look right? Does a small build work? How about hosting?
+- 🐧 **Linux**: the same goes for the window and hosting.
+- 🎮 **Handhelds**: tell us how syncing over Wi-Fi goes on yours, and which system it runs.
+
+**Tell us** in [an issue](https://github.com/StoryTyme/Big-Time-Phun/issues/new) or at **kid-boffo@proton.me**, with your system's version and the log if something went wrong.
+
+💡 **Testing on another computer?** Connect it to [your own host](tools/roms/docs/servers.md#hosting-your-collection) and press **Send log...** on the message board. The log lands on your main computer, ready to attach. (It goes only to your own devices, not to us.) Have a look through it before you post it, as it can name your folders and servers.
 
 <details>
 <summary><b>💛 Credits and licenses</b></summary>

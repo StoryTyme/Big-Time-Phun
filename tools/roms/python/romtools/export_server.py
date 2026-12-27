@@ -78,8 +78,9 @@ class Server:
 
     def skeleton(self):
         """The folders and (empty) files there, as a local folder, for finding out how they are laid out."""
+        self.paths = list(self.look())   # (first: when that fails, nothing is left behind)
         d = tempfile.mkdtemp(prefix='romtools-look-')
-        for p in self.look():
+        for p in self.paths:
             q = os.path.join(d, *(re.sub(r'[<>:"\\|?*\x00-\x1f]', '_', x) for x in p.split('/')))
             try:
                 os.makedirs(os.path.dirname(q), exist_ok=True)

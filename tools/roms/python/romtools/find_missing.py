@@ -264,7 +264,7 @@ def add_parser(sub):
     C.add_region_args(p)
     C.add_only_regions_arg(p)
     p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked as acquired.')
-    p.add_argument('--from-device', metavar='CARD', help="Read a device's card instead of your acquired folder (with --device). The card is only read.")
+    p.add_argument('--from-device', metavar='CARD', help="Read a device's card (or server:NAME, a device over Wi-Fi) instead of your acquired folder (with --device). It is only read.")
     p.add_argument('--device', type=lambda s: __import__('romtools.export_roms', fromlist=['x']).device_name(s), help='The kind of device --from-device is.')
     p.add_argument('--no-swap', action='store_true', help='When an acquired game is a better version of one you have (recognised, a region you prefer, a newer revision), leave '
                    'yours as it is. Otherwise the better one takes its place and the old file is moved to "<collection> replaced".')
@@ -286,7 +286,14 @@ def run(a):
     C.apply_dat_options(a)
     if a.from_device:
         from .export_roms import read_from
-        read_from(a.from_device, a.device)
+        only = C.split_list(a.only)
+        if a.list_acquired and str(a.from_device).lower().startswith('server:'):   # (by name, without fetching anything)
+            _, lines = read_from(a.from_device, a.device, only, True)
+            say(f'In {a.from_device}:')
+            for line in lines or ['Nothing new: your collection has every game on it, by name.']:
+                say(f'  {line}')
+            return 0
+        read_from(a.from_device, a.device, only)
         a.acquired_path = None
     C.apply_acquired_option(a)
     order = C.apply_region_options(a)
