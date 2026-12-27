@@ -1,5 +1,4 @@
-"""cover-art: downloads box art for the curated folders from libretro-thumbnails
-(the Python port of Get-CoverArt.ps1).
+"""cover-art: downloads box art for the curated folders from libretro-thumbnails.
 
 For each game a folder holds, finds the box art by its No-Intro name; when that has none, the game's
 other regional versions, then any game with the same title. Saves it as 'Cover Art/<ROM name>.png'

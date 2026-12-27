@@ -11,15 +11,9 @@ particular game (its *base*). The tools patch a copy of a game you have and add
 the result to your collection. Your own files are never changed.
 
 ```sh
-py romtools.py add-hacks ~/Downloads/"Some Hack.zip" --plan
-py romtools.py add-hacks ~/Downloads/Hacks
+py romtools.py add-hacks ~/Downloads/"Some Hack.zip" --plan   # what it would do
+py romtools.py add-hacks ~/Downloads/Hacks                  # a folder of them
 py romtools.py add-hacks mystery.ips --base "Super Mario World (USA)" --title "My Hack"
-```
-
-```powershell
-.\Add-RomHacks.ps1 "$env:USERPROFILE\Downloads\Some Hack.zip" -Plan   # what it would do
-.\Add-RomHacks.ps1 "$env:USERPROFILE\Downloads\Hacks"                 # a folder of them
-.\Add-RomHacks.ps1 .\mystery.ips -Base 'Super Mario World (USA)' -Title 'My Hack'
 ```
 
 In the window: **Add ROM hacks...** on the **Add games** tab, then a patch or
@@ -61,7 +55,7 @@ hack whose game wasn't found. **Add ticked** adds them.
   - Otherwise (IPS, PPF 1.0, bsdiff, the rest), a checksum or a No-Intro or
     Redump name in the hack's readme.
 
-  Failing that, choose it (`-Base`/`--base`: a file, or a game's name in your
+  Failing that, choose it (`--base`: a file, or a game's name in your
   collection; for a disc game, its zip). SNES copier headers, NES iNES headers and N64 byte orders are
   added, taken off or changed as the patch needs.
 - **Checked**: a hack is only added when the base (and, for most formats, the
@@ -71,29 +65,29 @@ hack whose game wasn't found. **Add ticked** adds them.
 - **Names**: `<hack title> (v<version>) (Hack)`, such as
   `Rex Run Plus (v1.1) (Hack).zip`. The title comes from the patch's notes, its
   readme (`Title:`, `Hack name:`, `Version:`) or its file name; change it with
-  `-Title`/`-HackVersion` or in the window.
+  `--title`/`--hack-version` or in the window.
 - **Where they go**: into the system folder itself, next to the games (the
   build's own fan hacks stay in `Hacks`). `_hacks.csv` in that folder lists
   each one with its base, patch and checksums (an MSU-1 hack as
   `<hack>/<hack>.sfc`). A second copy of the same hack
   (the same patch in another archive) is added once. Running it again skips
-  hacks already added (`-Replace`/`--replace` makes them again).
+  hacks already added (`--replace` makes them again).
 - **The rest of the tools know them**: cover art gives a hack its base game's
   picture, an export with **no hacks** leaves them out (MSU-1 folders too), and
   a wipe removes them.
   RetroArch gets them as ordinary games (patched copies, not soft-patching), so
   they work in every core and on every device.
 
-| Option (PowerShell / Python) | What it does |
+| Option | What it does |
 |---|---|
-| `-Plan` / `--plan` | Show what would be done and write the plan (`reports\hacks-plan.csv`). Change nothing. |
-| `-Base` / `--base` | The game the hack is for: a file (ROM or zip; for a disc game its zip, or `zip|entry` for one of its tracks), or a game's name in your collection. For one patch. |
-| `-System` / `--system` | The base's system, when `-Base` is a file outside your collection that the databases don't know. |
-| `-Title`, `-HackVersion` / `--title`, `--hack-version` | The hack's title and version. For one patch. |
-| `-NoZip` / `--no-zip` | Write the patched game as it is instead of zipping it (cartridge games; disc games are always zipped). |
-| `-Replace` / `--replace` | Make a hack again when it is already in the collection. |
-| `-ApplyPlan <file>` / `--apply-plan` | Add the ticked rows (`Use` = 1) of a plan file, with their titles and bases (what the window does). |
-| plus | `-Target`, `-AcquiredPath`, `-DatPath`, `-MaxAgeDays`, `-RefreshDats`. |
+| `--plan` | Show what would be done and write the plan (`reports\hacks-plan.csv`). Change nothing. |
+| `--base` | The game the hack is for: a file (ROM or zip; for a disc game its zip, or `zip|entry` for one of its tracks), or a game's name in your collection. For one patch. |
+| `--system` | The base's system, when `--base` is a file outside your collection that the databases don't know. |
+| `--title`, `--title`, `--hack-version` | The hack's title and version. For one patch. |
+| `--no-zip` | Write the patched game as it is instead of zipping it (cartridge games; disc games are always zipped). |
+| `--replace` | Make a hack again when it is already in the collection. |
+| `--apply-plan` | Add the ticked rows (`Use` = 1) of a plan file, with their titles and bases (what the window does). |
+| plus | `--target`, `--acquired-path`, `--dat-path`, `--max-age-days`, `--refresh-dats`. |
 
 ---
 

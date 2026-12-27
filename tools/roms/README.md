@@ -20,9 +20,10 @@ One clean, well-named copy of each game you own, copied to every device you play
 | <a name="adding-rom-hacks"></a>**[ROM hacks](docs/rom-hacks.md)** | Patch games with hacks and translations |
 | <a name="top-games-experimental"></a><a name="rating-keys-optional"></a>**[Top games](docs/top-games.md)** | A separate "best of" collection, by ratings |
 | <a name="tips-for-speed"></a><a name="faster-builds-python-only"></a><a name="storage-speed-put-the-workspace-on-a-fast-drive"></a><a name="fingerprints-faster-repeat-runs"></a>**[Speed](docs/speed.md)** | Faster builds, with measurements |
-| <a name="options"></a><a name="shared-by-clean-roms-find-missinggames-get-freehomebrew-and-get-coverart"></a><a name="clean-romsps1"></a><a name="find-missinggamesps1"></a><a name="get-freehomebrewps1"></a><a name="get-coverartps1"></a>**[Commands and options](docs/commands.md)** | Every command and shared option, Python and PowerShell |
+| <a name="options"></a><a name="shared-by-clean-roms-find-missinggames-get-freehomebrew-and-get-coverart"></a><a name="clean-romsps1"></a><a name="find-missinggamesps1"></a><a name="get-freehomebrewps1"></a><a name="get-coverartps1"></a>**[Commands and options](docs/commands.md)** | Every command and shared option |
 | <a name="reporting-a-bug"></a><a name="logs"></a>**[Help](docs/help.md)** | Report a bug, find the logs |
 | **[What's coming](docs/roadmap.md)** | What we plan to build, and how to ask for something |
+| **[Legacy PowerShell guide](docs/legacy-powershell.md)** | For the scripts of the versions before 2.0.0: each one's new command, and how they were used |
 
 ## Find it by what you want to do
 
@@ -46,10 +47,9 @@ One clean, well-named copy of each game you own, copied to every device you play
 
 ```
 START HERE.txt  the quick start, for the zip
-python/         the tools, in Python (Windows, Linux, macOS): use this one
-powershell/     the original Windows version (retired, goes in 2.0.0)
+python/         the tools (Windows, Linux, macOS)
 docs/           this guide
-assets/ dat/ dat-seed/   pictures and music, and the game databases both versions share
+assets/ dat/ dat-seed/   pictures and music, and the game databases
 ```
 
 Your own files (settings, exceptions, saved devices, reports, logs) are kept in your user profile, not here: see
@@ -64,7 +64,7 @@ your own risk. Found a problem? [Tell us](docs/help.md).
 
 ## Credits and licenses
 
-- The tools (the scripts, the Python port and these documents) are under the
+- The tools (the programs and these documents) are under the
   [MIT License](LICENSE).
 - Music: "Famicom Connection" by **Sabrepulse** (2005), from
   [sabrepulse.bandcamp.com](https://sabrepulse.bandcamp.com/album/famicom-connection),

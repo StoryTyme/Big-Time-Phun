@@ -1,4 +1,4 @@
-"""clean-roms: builds a curated folder per cartridge system (the Python port of Clean-Roms.ps1).
+"""clean-roms: builds a curated folder per cartridge system.
 
 One copy of each game, the best region and version, named cleanly and zipped. Identifies
 ROMs by CRC against the No-Intro databases; reads GoodTools-style names for the rest.
@@ -165,7 +165,7 @@ def sort_key(s):
 
 
 def ordinal_key(s):
-    """The tie-break key Clean-Roms.ps1 uses (Get-OrdinalKey): the text upper-cased, compared as UTF-16."""
+    """The tie-break key: the text upper-cased, compared as UTF-16."""
     return ''.join(ch.upper() if len(ch.upper()) == 1 else ch for ch in s).encode('utf-16-be')
 
 
@@ -461,7 +461,7 @@ def find_match(db, crc, size):
 # ------------------------------------------------------------------ identifying one file
 # ------------------------------------------------------------------ fingerprints
 # What a file's contents say, saved so the next run needn't read it again (romtools/reports/fingerprints.tsv,
-# shared with Clean-Roms.ps1). Only checksums are kept, never matches, so new databases still apply.
+# the retired PowerShell scripts too). Only checksums are kept, never matches, so new databases still apply.
 # One line per file, tab-separated: path, size, modified (UTC .NET ticks), system kind, then
 # crc and length of the contents, crc and length without a header / in .z64 order / un-split from .smd,
 # the ROM size used when nothing matches, crc and length of joined chip files, and the internal
@@ -920,7 +920,7 @@ class Run:
         name = re.sub(r'\.part\d+$', '', stem(src), flags=I)
         ident = hashlib.md5(src.lower().encode('utf-8')).hexdigest()[:8]
         if per_game:
-            # one game's .7z/.rar inside a source folder: its own folder, told apart by path (as Clean-Roms.ps1 names it)
+            # one game's .7z/.rar inside a source folder: its own folder, told apart by path
             dest = os.path.join(self.staging, 'per-game', ident)
             self.per_game_of[os.path.normcase(dest)] = src
             self.unpacked.add(os.path.join(self.staging, 'per-game'))

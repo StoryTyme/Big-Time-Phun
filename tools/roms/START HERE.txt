@@ -43,8 +43,8 @@ with these tools" on the Settings tab, and they stay here instead.)
 A handheld or an emulator: the Devices tab copies your collection to it.
 Your own server, NAS or second PC: the Servers tab (docs\servers.md).
 
-The original PowerShell version (powershell\Start-RomGui.cmd) is retired:
-it gets no new features, and 2.0.0 removes it.
+The PowerShell scripts of the versions before 2.0.0 are gone. Their new commands:
+docs\legacy-powershell.md
 
 Full instructions: README.md lists the pages, which are in the docs folder. They
 read best on GitHub:

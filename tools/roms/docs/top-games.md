@@ -34,15 +34,9 @@ system](devices.md#systems-and-rules-for-a-device).
 **On the command line:**
 
 ```sh
-py romtools.py top-games --target "C:\Top games" --top 50 --drop-all --plan
-py romtools.py top-games --target "C:\Top games" --top 50 --drop-all
-py romtools.py top-games --keys-help
-```
-
-```powershell
-.\Get-TopGames.ps1 -Target "C:\Top games" -Top 50 -DropAll -Plan    # rankings and what would be kept
-.\Get-TopGames.ps1 -Target "C:\Top games" -Top 50 -DropAll          # build
-.\Get-TopGames.ps1 -KeysHelp                                        # how to get the optional keys
+py romtools.py top-games --target "C:\Top games" --top 50 --drop-all --plan   # rankings and what would be kept
+py romtools.py top-games --target "C:\Top games" --top 50 --drop-all          # build
+py romtools.py top-games --keys-help                                          # how to get the optional keys
 ```
 
 When a system has fewer rated games than that, it
@@ -53,8 +47,8 @@ says so and keeps every rated game you have.
 - **Where the ratings come from:**
   - [LaunchBox Games Database](https://gamesdb.launchbox-app.com) community
     ratings: always used, no key needed. It's a download of about 110 MB,
-    refreshed every `-MaxAgeDays`. A copy of its ratings ships with the tools
-    (`dat-seed`, refreshed by `Update-DatSeed.ps1`), so a first run doesn't
+    refreshed every `--max-age-days`. A copy of its ratings ships with the tools
+    (in `dat-seed`), so a first run doesn't
     need the download, and a run without internet uses the ratings it has.
   - [IGDB](https://www.igdb.com) critic and user ratings, and
     [RAWG](https://rawg.io) user ratings: used too when you have added their
@@ -67,18 +61,18 @@ says so and keeps every rated game you have.
     the votes a game needs to be ranked (those are people's). It comes with
     no license, so it is downloaded to `dat\ratings`, never shipped. The
     arcade genres (`catver.ini`, the one the arcade step uses) also decide
-    the kinds `-LeaveOut` leaves out (casino, quiz, mahjong and other
+    the kinds `--leave-out` leaves out (casino, quiz, mahjong and other
     tabletop games), and its "MultiGame / Compilation" sets count as packs.
   - [RetroAchievements](https://retroachievements.org): how many people play
     a game there. Used when you have added its free key. It doesn't rate
     games: it vouches for them. A game rated by too few people, but above
     the system's quality cut, is ranked anyway when 1,000 or more
     people play it on RetroAchievements. Only those games are looked up (one
-    request each, then saved for `-MaxAgeDays`). Its hack, homebrew and
+    request each, then saved for `--max-age-days`). Its hack, homebrew and
     unlicensed sets never count.
   - Three more vouchers, which work the same way (only the games rated by
     too few people but above the quality cut are looked up, and saved for
-    `-MaxAgeDays`). Any one of them is enough:
+    `--max-age-days`). Any one of them is enough:
     - [IGDB](https://www.igdb.com) popularity: the game's share of IGDB's
       "played" marks, at least 10 in a million (more than most ranked
       games have). Needs the IGDB keys.
@@ -96,7 +90,7 @@ says so and keeps every rated game you have.
     score above the quality cut. `_top games.csv` says which voucher picked
     it.
 - **Caching:** every source's ratings are saved in `dat\ratings` and reused
-  for `-MaxAgeDays` (30 days), so runs in between ask IGDB and RAWG nothing.
+  for `--max-age-days` (30 days), so runs in between ask IGDB and RAWG nothing.
 - **When a source runs out of requests** (IGDB allows 4 a second; RAWG's free
   plan has a monthly allowance), the run waits briefly and retries. If it is
   still refused, it carries on with what it has: the ratings fetched before it
@@ -127,11 +121,11 @@ says so and keeps every rated game you have.
     Super Mario Advance 4, Bubble Bobble also featuring Rainbow Islands,
     Sonic 3 & Knuckles (and the two Sonic & Knuckles lock-on pairings);
   - kinds of games, by the LaunchBox genres: educational and casino games
-    (pachinko, slots, poker...) by default; `-LeaveOut` (window: **Leave
+    (pachinko, slots, poker...) by default; `--leave-out` (window: **Leave
     out...**) chooses among education, casino, quiz and board. Only
     LaunchBox's genres are used: IGDB's and RAWG's are too loose (IGDB files
     Banjo-Kazooie as a quiz game);
-  - with `-DropHomebrew` / `-DropUnlicensed`, homebrew and unlicensed games
+  - with `--drop-homebrew` / `--drop-unlicensed`, homebrew and unlicensed games
     (by LaunchBox's release type on that system). Assembloids (C64) stays
     either way;
   - games rated by too few people. The bar is set per system: the votes of
@@ -141,7 +135,7 @@ says so and keeps every rated game you have.
     with a digit, rated near 5 by 20 to 29 people). A C64 game IGDB also
     knows needs only 20: IGDB lists the real classics with that few votes
     (Wizard of Wor, Defender of the Crown) and none of the stuffed ones.
-    Without an IGDB key every C64 game needs 30. `-MinVotes` sets the bar
+    Without an IGDB key every C64 game needs 30. `--min-votes` sets the bar
     yourself (0: no minimum).
 - **Votes count:** a rating is weighed by how many people gave it. A game
   rated 5 stars by ten people doesn't beat a classic rated 4.7 by a thousand.
@@ -150,7 +144,7 @@ says so and keeps every rated game you have.
   left out. That is where the shovelware is; the okay-to-good games stay. So
   a small system can get fewer than the top *N* rather than filling up with
   weak games: the run names the systems that come up short and why, and the
-  **Per system...** window (PowerShell: **Rated games...**) shows it before you build. `-Fill` fills up to
+  **Per system...** window shows it before you build. `--fill` fills up to
   *N* anyway, still only with ranked games (never packs, the left-out kinds,
   or games rated by too few people).
 - **Which version:** the usual rules choose it (your region order, plain
@@ -158,10 +152,10 @@ says so and keeps every rated game you have.
   have** are kept.
 
 **Your rules.** By default the rule switches you give apply. For example,
-`-DropAll` leaves out a top-rated puzzle game such as Tetris. `-IgnoreRules`
+`--drop-all` leaves out a top-rated puzzle game such as Tetris. `--ignore-rules`
 (window: untick **Apply my rules**) lets the ratings alone decide.
 
-Hacks are left out unless you add `-IncludeHacks`. Even then, a hack only
+Hacks are left out unless you add `--include-hacks`. Even then, a hack only
 counts when it is rated under its own name. In the window, **Leave out...**
 holds the other choices of what is left out: kinds of games, homebrew,
 unlicensed games (bootlegs, unofficial carts and arcade bootlegs), the vote
@@ -169,7 +163,7 @@ minimum and the quality cut. The line under it sums them up.
 
 **What you get.** One folder per system, as in your main collection, with
 cover art and a `_cleanup report.csv`. You can export it to a device with
-`Export-Roms.ps1 -Source <folder>`.
+`export --source <folder>`.
 
 Each system folder also gets `_top games.csv`. It lists the ranking down to
 the last game kept, with each source's rating and number of votes, and what
@@ -232,21 +226,21 @@ setx RA_API_KEY "your web API key"
 (Linux / macOS: `export` the same names in your shell profile.) They are your
 own: never put them in the tools folder or share them.
 
-| Option (PowerShell / Python) | What it does |
+| Option | What it does |
 |---|---|
-| `-Target` / `--target` | The folder for the top games (see above). The window remembers its choice. |
-| `-Top` / `--top` | How many games of each system. Default 50. Python also takes numbers per system: `--top 50,PS1=25`, or `--top 100,discs=25` for every disc system. |
-| `-Only` / `--only` | These systems only. |
-| `-Plan` / `--plan` | Show the rankings and what would be kept; write nothing in the folder (the plans go to `reports\top games plan`). |
-| `-IgnoreRules` / `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |
-| `-IncludeHacks` / `--include-hacks` | Hacks rated under their own name can make the list. |
-| `-DropUnlicensed` / `--drop-unlicensed` | Leave out unlicensed games (bootlegs, unofficial carts): neither ranked nor kept. |
-| `-DropHomebrew` / `--drop-homebrew` | Leave out homebrew (games made by fans or small makers, often long after the system): neither ranked nor kept. |
-| `-LeaveOut` / `--leave-out` | Kinds of games never ranked, by LaunchBox's genres: any of `education`, `casino`, `quiz`, `board`, or `none`. Default `education,casino`. `-IgnoreRules` makes it `none`. |
-| `-MinVotes` / `--min-votes` | Games rated by fewer people are not ranked. Default: set per system (3 to 20; C64 30, or 20 for games IGDB knows). 0: no minimum. |
-| `-Fill` / `--fill` | Fill up to `-Top` with each system's bottom-rated third too. |
-| `-NoArt` / `--no-art` | No cover art. |
-| `-KeysHelp` / `--keys-help` | How to get the keys, and where to put them. |
+| `--target` | The folder for the top games (see above). The window remembers its choice. |
+| `--top` | How many games of each system. Default 50. Numbers per system: `--top 50,PS1=25`, or `--top 100,discs=25` for every disc system. |
+| `--only` | These systems only. |
+| `--plan` | Show the rankings and what would be kept; write nothing in the folder (the plans go to `reports\top games plan`). |
+| `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |
+| `--include-hacks` | Hacks rated under their own name can make the list. |
+| `--drop-unlicensed` | Leave out unlicensed games (bootlegs, unofficial carts): neither ranked nor kept. |
+| `--drop-homebrew` | Leave out homebrew (games made by fans or small makers, often long after the system): neither ranked nor kept. |
+| `--leave-out` | Kinds of games never ranked, by LaunchBox's genres: any of `education`, `casino`, `quiz`, `board`, or `none`. Default `education,casino`. `--ignore-rules` makes it `none`. |
+| `--min-votes` | Games rated by fewer people are not ranked. Default: set per system (3 to 20; C64 30, or 20 for games IGDB knows). 0: no minimum. |
+| `--fill` | Fill up to `--top` with each system's bottom-rated third too. |
+| `--no-art` | No cover art. |
+| `--keys-help` | How to get the keys, and where to put them. |
 
 It also takes the usual rule, region and database switches.
 

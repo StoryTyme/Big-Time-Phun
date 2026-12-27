@@ -1,5 +1,5 @@
 """take-in: adds games that came from another of your devices to the collection (used by the host for what devices send,
-and by 'remote pull' for what this computer fetches; the twin of Add-Arrivals.ps1).
+and by 'remote pull' for what this computer fetches).
 
 The games are in a folder laid out like a collection: <folder>/<system folder>/<game>. A game is added only when the
 collection has no version of it (or, with --other-versions, not this very version), and then as in any build: identified, cleaned, named and put in its system's folder

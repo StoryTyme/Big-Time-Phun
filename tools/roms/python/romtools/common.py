@@ -1,11 +1,11 @@
-"""Shared by the ROM tools (the Python port of RomDats.ps1).
+"""Shared by the ROM tools.
 
 Keeps a local copy of the game databases (No-Intro for cartridge systems,
 Redump for disc systems, libretro genre lists), names games, ranks regions,
-applies the category rules and reads the settings and lists the PowerShell
-scripts use, so both versions can work on the same collection.
+applies the category rules and reads the settings and lists. The PowerShell scripts
+of the versions before 2.0.0 (retired) used the same files.
 
-Matching follows PowerShell: text comparisons ignore case unless noted.
+Text comparisons ignore case unless noted, as PowerShell's do.
 """
 
 import csv
@@ -21,7 +21,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-# tools/roms: the databases live here, shared with the PowerShell scripts (your own files are in
+# tools/roms: the databases live here (your own files are in
 # USER_DIR, below)
 TOOLS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 IS_WINDOWS = os.name == 'nt'
@@ -83,8 +83,7 @@ def say(msg=''):
 # ------------------------------------------------------------------ your own files
 # Your settings, sources file, exceptions, saved devices, export profiles, window picture and logs live in your user
 # profile, so a new copy of the tools (a fresh zip, another folder) finds them. ROM_USER_DIR chooses another folder;
-# a file named portable.txt in tools/roms keeps them in tools/roms (a copy on a USB stick). The PowerShell scripts
-# use the same folder (RomDats.ps1).
+# a file named portable.txt in tools/roms keeps them in tools/roms (a copy on a USB stick).
 PERSONAL_FILES = ('gui-settings.json', 'sources.txt', 'keep-titles.txt', 'extra-dats.txt', 'devices.json',
                   'export-profiles.json', 'custom-picture.png')
 
@@ -197,7 +196,7 @@ copy_reports()
 # ------------------------------------------------------------------ doing several things at once
 # Zipping, checksums and file reads let other threads run meanwhile, so a few at a time keep more of the
 # computer busy (and hide the wait while a virus scanner checks each file opened). --threads / ROM_THREADS
-# sets how many: 1 does one thing at a time. (The Python version only: the PowerShell scripts do one at a time.)
+# sets how many: 1 does one thing at a time.
 def workers(heavy=False):
     """Threads for one step. Automatic: up to 8 (4 when each holds a big file or a disc's worth of space), never
     more than the computer's processors minus one. ROM_THREADS (--threads, the window's Settings tab) overrides it: a
@@ -246,9 +245,9 @@ def pmap(fn, items, n=None):
 
 
 # ------------------------------------------------------------------ remembered settings
-# The PowerShell scripts remember choices (-DatPath, -KeepTitleFile...) as user environment
-# variables. On Windows the Python version reads and writes the same ones; elsewhere they
-# live in ~/.config/romtools/settings.json. A variable set in the environment wins.
+# Choices (--dat-path, --keep-title-file...) are remembered on Windows as user environment
+# variables; elsewhere they live in
+# ~/.config/romtools/settings.json. A variable set in the environment wins.
 PORTABLE = not os.environ.get('ROM_USER_DIR', '').strip() and os.path.exists(os.path.join(TOOLS_DIR, 'portable.txt'))
 
 
@@ -1558,7 +1557,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD. Sort-Sources.ps1 adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 VB NGP PS1 PS2 PSP SAT DC PCECD SCD. sort-sources adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1911,8 +1910,7 @@ def _hold_folder(root, wait):
 
 def hold_collection(target=None, wait=False):
     """Waits until no other run on this computer is changing the collection, then keeps others out until this program ends (however it
-    ends). A run on another computer stops this one (wait: is waited for). The steps a run starts are part of it. The PowerShell version
-    holds the same files."""
+    ends). A run on another computer stops this one (wait: is waited for). The steps a run starts are part of it."""
     if os.environ.get('ROM_HOLDS_COLLECTION') or _held:
         return
     path = user_file('collection.lock')

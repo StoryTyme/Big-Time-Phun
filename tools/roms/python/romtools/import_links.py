@@ -1,5 +1,4 @@
-"""import-links: downloads games from links you give and adds them to the collection
-(the Python port of Import-Links.ps1).
+"""import-links: downloads games from links you give and adds them to the collection.
 
 Only for files you may download (your own uploads, free homebrew, public domain). Each download is
 unpacked if needed, each game's system worked out (by checksum, else file type), and moved to

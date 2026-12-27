@@ -1,5 +1,5 @@
 """export: copies the collection to a handheld's SD card, or a RetroArch / RetroPie / Batocera
-folder, in the layout it expects (the Python port of Export-Roms.ps1).
+folder, in the layout it expects.
 
   Onion  (OnionOS): zipped ROMs to Roms/<system>, box art to Roms/<system>/Imgs,
          PlayStation as .chd (with chdman) or .cue/.bin folders

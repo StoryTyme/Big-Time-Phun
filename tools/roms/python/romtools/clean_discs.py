@@ -1,5 +1,4 @@
-"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD
-(the Python port of Clean-Discs.ps1).
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD.
 
 Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
 one version of each game (best region, latest revision, released before preproduction), and stores

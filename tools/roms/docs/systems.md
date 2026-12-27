@@ -12,19 +12,18 @@ WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Atari 
 Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channel F,
 Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
-
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `Bandai - WonderSwan Color [95 ROMs]` in your game sets folder. Original (black and white)
   WonderSwan games belong in the same folder, as the Color plays them; they
   count in its missing list too. No-Intro's WonderWitch titles (programs made
-  with Bandai's own homebrew kit) count as homebrew, so `-DropHomebrew` leaves
+  with Bandai's own homebrew kit) count as homebrew, so `--drop-homebrew` leaves
   them out. Exports to Onion's `Roms\WS` and the Pocket's
   `Assets\wonderswan\common` (which also needs the `bw.rom` and `color.rom`
   BIOS files).
 - **Nintendo DS** (`NDS`, folder `Nintendo DS`): identified against No-Intro's
   decrypted DS set, the usual dump format (encrypted dumps are kept by name).
-  No set is listed yet: add a line such as `NDS E:\DS` to `sources.txt` (read
-  by both versions), use `-Source` with `-Only NDS`, or let Sort-Sources find
+  No set is listed yet: add a line such as `NDS E:\DS` to `sources.txt`,
+  use `--source` with `--only NDS`, or let `sort-sources` find
   them. Games are zipped like the rest; Onion's DraStic (`Roms\NDS`)
   reads zips, and for the Pocket (`Assets\nds\common`) they are unzipped.
 - **Nintendo 3DS** (`3DS`, folder `Nintendo 3DS`): cartridge dumps (`.3ds`,
@@ -40,20 +39,20 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   and Batocera (`3ds`); Onion and the Pocket have no 3DS emulator. Add ROM
   hacks does not patch 3DS games yet.
 - **PSP** (`PSP`, folder `PlayStation Portable`): a disc system, built by
-  Clean-Discs against Redump's PSP database. A game can be an `.iso` (or a
+  `clean-discs` against Redump's PSP database. A game can be an `.iso` (or a
   zip/7z/rar holding one), identified by checksum; or a `.cso` (compressed),
-  identified by name and kept as `.cso`. Sort-Sources and Import-Links also
+  identified by name and kept as `.cso`. `sort-sources` and `import-links` also
   recognise a PSP `.iso` by its disc header, and any `.cso`. No set is listed
-  yet: add a line such as `PSP E:\PSP` to `sources.txt`, or use `-Source` with
-  `-Only PSP`. Each game is one zip holding its `.iso`; PPSSPP (the PSP
+  yet: add a line such as `PSP E:\PSP` to `sources.txt`, or use `--source` with
+  `--only PSP`. Each game is one zip holding its `.iso`; PPSSPP (the PSP
   emulator) needs the `.iso` unzipped. Neither device runs PSP.
 - **Atari Lynx** (`LYNX`, folder `Atari Lynx`): identified against No-Intro's
   headerless LYX set, which lists the commercial games, then its LNX set
   (mostly aftermarket games). A `.lnx` file, which carries a 64-byte `LYNX`
   header, is also checked without the header, so `.lnx` and `.lyx` copies of a
   game both match; each keeps its own extension. No set is listed yet: add a
-  line such as `LYNX E:\Lynx` to `sources.txt`, use `-Source` with
-  `-Only LYNX`, or let Sort-Sources find them (by `.lnx`/`.lyx`). Exports to
+  line such as `LYNX E:\Lynx` to `sources.txt`, use `--source` with
+  `--only LYNX`, or let `sort-sources` find them (by `.lnx`/`.lyx`). Exports to
   Onion's `Roms\LYNX`, RetroArch, RetroPie (`atarilynx`) and Batocera
   (`lynx`), and the Pocket's `Assets\lynx\common` (the community Lynx core);
   most Lynx emulators, the Pocket's included, need the `lynxboot.img` BIOS.
@@ -62,8 +61,8 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   usual rules, tech demos (titles with "Demo") and single chips of a cartridge
   dumped in pieces (`(Chip 1 of 2)`) are left out, as neither plays as a game.
   No set is listed yet: add a line such as `A2600 E:\2600` to `sources.txt`
-  (a `.zip` or `.rar` of the set works too), or use `-Source` with
-  `-Only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
+  (a `.zip` or `.rar` of the set works too), or use `--source` with
+  `--only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
   Batocera (`atari2600`), and the Pocket's `Assets\2600\common` (the
   community 2600 core works out the cartridge type itself).
 - **Game Gear** (`GG`, folder `Game Gear`): identified against No-Intro's Game
@@ -74,14 +73,14 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
 - **Master System** (`SMS`, folder `Master System`): identified against
   No-Intro's Master System / Mark III set; games are `.sms` files. No set is
   listed yet: add a line such as `SMS E:\Master System` to `sources.txt`, use
-  `-Source` with `-Only SMS`, or let Sort-Sources find them. Exports to Onion's
+  `--source` with `--only SMS`, or let `sort-sources` find them. Exports to Onion's
   `Roms\MS`, the Pocket's `Assets\sms\common`, RetroArch, RetroPie and
   Batocera (`mastersystem`).
 - **SG-1000** (`SG1000`, folder `SG-1000`): identified against No-Intro's
   SG-1000 / SC-3000 set; games are `.sg` files, and the SC-3000 computer's
   cartridges `.sc` (each keeps its extension). No set is listed yet: add a line
-  such as `SG1000 E:\SG-1000` to `sources.txt`, use `-Source` with
-  `-Only SG1000`, or let Sort-Sources find them. Exports to Onion's
+  such as `SG1000 E:\SG-1000` to `sources.txt`, use `--source` with
+  `--only SG1000`, or let `sort-sources` find them. Exports to Onion's
   `Roms\SEGASGONE`, the Pocket's `Assets\sg1000\common`, RetroArch, RetroPie
   (`sg-1000`) and Batocera (`sg1000`). No-Intro's `.sc` files are all SC-3000
   programs, left out like other programs unless you keep them; Onion's and the
@@ -121,8 +120,8 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   title words. Exports to Onion's `Roms\POKE`, the Pocket's
   `Assets\poke_mini\common`, RetroArch, RetroPie and Batocera (`pokemini`).
 - None of these seven has a set listed by default: add a line such as
-  `COLECO E:\ColecoVision` to `sources.txt`, use `-Source` with `-Only`, or
-  let Sort-Sources find them.
+  `COLECO E:\ColecoVision` to `sources.txt`, use `--source` with `--only`, or
+  let `sort-sources` find them.
 - **Commodore 64** (`C64`, folder `Commodore 64`): cartridge games (`.crt`),
   identified against No-Intro's Commodore 64 set. Reads
   `commodore-64-romset-us` in your sets folder. Programs (utilities, freezer
@@ -132,29 +131,29 @@ Pokemon Mini, Commodore 64, TurboGrafx-CD and Sega CD. For arcade games, see [Ar
   Disk and tape images (`.d64`, `.t64`, `.tap`) are not read yet.
 - **Virtual Boy** (`VB`, folder `Virtual Boy`): identified against No-Intro's
   Virtual Boy set; games are `.vb` files. No set is listed yet: add a line such
-  as `VB E:\Virtual Boy` to `sources.txt`, or use `-Source` with `-Only VB`.
+  as `VB E:\Virtual Boy` to `sources.txt`, or use `--source` with `--only VB`.
   Exports to Onion's `Roms\VB`, RetroArch, RetroPie and Batocera
   (`virtualboy`), and the Pocket's `Assets\virtualboy\common`.
 - **Neo Geo Pocket and Pocket Color** (`NGP`, folder `Neo Geo Pocket`):
   identified against No-Intro's Neo Geo Pocket Color set, then the original
   Pocket's; games are `.ngc` and `.ngp` files (the Color plays both). No set is
   listed yet: add a line such as `NGP E:\Neo Geo Pocket` to `sources.txt`, or
-  use `-Source` with `-Only NGP`. Exports to Onion's `Roms\NGP`, RetroArch,
+  use `--source` with `--only NGP`. Exports to Onion's `Roms\NGP`, RetroArch,
   RetroPie and Batocera (`ngpc`), and the Pocket's `Assets\ngpc\common`
   (`boot0.rom` and `boot1.rom` are optional there).
 - **Neo Geo** (the arcade and home console, MVS and AES): built with the arcade
-  games by Clean-Arcade (see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)).
+  games by `clean-arcade` (see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)).
   Games are rebuilt by checksum, so sets renamed with long names
   (`artoffighting1.zip`) are found too and come out under FinalBurn Neo's
   names (`aof.zip`), with `neogeo.zip` beside them. Add their folder as an
   `ARCADE` line in `sources.txt`.
 - **TurboGrafx-CD / PC Engine CD** (`PCECD`, folder `TurboGrafx-CD`): a disc
-  system, built by Clean-Discs against Redump's PC Engine CD database. A game is
+  system, built by `clean-discs` against Redump's PC Engine CD database. A game is
   a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`.
-  Sort-Sources tells one by the `PC Engine CD-ROM SYSTEM` mark on its data
+  `sort-sources` tells one by the `PC Engine CD-ROM SYSTEM` mark on its data
   track (usually the second, after an audio warning), even when Redump doesn't
   list it. No set is listed yet: add a line such as `PCECD E:\PCE CD` to
-  `sources.txt`, or use `-Source` with `-Only PCECD`. Exports unpacked (see
+  `sources.txt`, or use `--source` with `--only PCECD`. Exports unpacked (see
   [Disc games on a device](devices.md#disc-games-on-a-device)) to Onion's `Roms\PCECD`,
   RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
   needs the `syscard3.pce` BIOS. The Pocket's `Assets\pcecd\common` gets them
@@ -184,12 +183,6 @@ folders. Their curated folders are `<target>\Nintendo 64` and
    py romtools.py cover-art --only N64
    py romtools.py find-missing --only N64 --drop-all
    ```
-   ```powershell
-   .\Clean-Roms.ps1 -Only N64 -DropAll                 # dry run: reports\N64.csv
-   .\Clean-Roms.ps1 -Only N64 -DropAll -Mode Copy
-   .\Get-CoverArt.ps1 -Only N64
-   .\Find-MissingGames.ps1 -Only N64 -DropAll
-   ```
    The same with `PCE`.
 
 ROMs are copied as they are (byte order included); every emulator here reads
@@ -197,18 +190,18 @@ all three N64 formats.
 
 ## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD)
 
-`Clean-Discs.ps1` does for disc games what `Clean-Roms.ps1` does for cartridges,
-with the same switches (`-Mode Plan|Copy|Add`, `-Only PS2,DC`, `-Source`,
-`-Region`, `-RegionOrder`, the `-Drop` switches, `-KeepTitle`, the database
+`clean-discs` does for disc games what `clean-roms` does for cartridges,
+with the same switches (`--mode plan|copy|add`, `--only PS2,DC`, `--source`,
+`--region`, `--region-order`, the `--drop-...` switches, `--keep-title`, the database
 options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD).
 
-1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `-Source`). A game
+1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `--source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, (PSP) a `.cso`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
    (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD and Sega CD
    have no default folder yet (see [More systems](#cartridge-systems-and-computers)):
-   add one with `-Source` or `Sort-Sources.ps1`. Sort-Sources (and Import-Links,
-   for an `.iso`) tell a Saturn disc by the `SEGA SEGASATURN` mark at its start,
+   add one with `--source` or `sort-sources`, which (like `import-links`,
+   for an `.iso`) tells a Saturn disc by the `SEGA SEGASATURN` mark at its start,
    even when it is not in Redump; a PSP `.iso` by its `PSP GAME` header; a
    TurboGrafx-CD by the `PC Engine CD-ROM SYSTEM` mark on its data track.
 2. Check the plan, then build:
@@ -217,12 +210,6 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
    py romtools.py clean-discs --only PS2 --drop-all --mode copy
    py romtools.py cover-art --only PS2
    py romtools.py find-missing --only PS2 --drop-all
-   ```
-   ```powershell
-   .\Clean-Discs.ps1 -Only PS2 -DropAll                 # dry run: reports\PS2.csv
-   .\Clean-Discs.ps1 -Only PS2 -DropAll -Mode Copy
-   .\Get-CoverArt.ps1 -Only PS2
-   .\Find-MissingGames.ps1 -Only PS2 -DropAll
    ```
 
 - Games are identified by the checksums of their tracks against the
@@ -252,7 +239,7 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   other disc of. Several in one archive (`CD1.cdi`, `CD2.cdi`...) become one game.
 - An English fan translation, told by its name (`(T)`, `[T+Eng]`, `(English v1.0)`),
   is kept as `Game (Translated)` when the game has no official English version;
-  `-DropTranslations` keeps the original instead. `-DropHomebrew` leaves out
+  `--drop-translations` keeps the original instead. `--drop-homebrew` leaves out
   `(Homebrew)`, `(Indie)`, `(Aftermarket)` and `(PD)` discs.
 - Not games, so skipped: a folder holding a program (`.exe`/`.dll`), such as
   an emulator shipped with a set along with its BIOS, saves and states;
@@ -266,18 +253,18 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   `.chd` stays `.chd`; when you have both, the zip-able copy is used.
 - One version per game by region, released over preproduction, latest
   revision. Demos, coverdiscs, applications, videos and add-ons are left out.
-  Preproduction discs are kept only when nothing else exists (`-DropPrototypes`
+  Preproduction discs are kept only when nothing else exists (`--drop-prototypes`
   leaves them out).
-- Redump has no genres. In Python they come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (shipped with
+- Redump has no genres. They come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (shipped with
   the tools): a game is left out when it is *only* of a kind you leave out. *Resident Evil* has puzzles and *Twisted Metal* has
   cars, but they are more than that, so they stay, and so do kart and combat racers and arcade sports games, as on the other
-  systems. For the few games LaunchBox doesn't know, and in PowerShell, title words decide (plus Redump's Educational category). Check `_missing games (skipped).csv`
-  and use `-KeepTitle` for anything wrongly left out.
+  systems. For the few games LaunchBox doesn't know, title words decide (plus Redump's Educational category). Check `_missing games (skipped).csv`
+  and use `--keep-title` for anything wrongly left out.
 
 ## Arcade (FinalBurn Neo and MAME 2003-Plus)
 
 Arcade games only run on the emulator version their files were made for. So
-`Clean-Arcade.ps1` (`clean-arcade`) rebuilds them by checksum from whatever MAME
+`clean-arcade` rebuilds them by checksum from whatever MAME
 sets you have, of any version, for the two arcade emulators that handhelds and
 RetroArch run well:
 
@@ -287,20 +274,16 @@ RetroArch run well:
 | `<target>\Arcade\MAME 2003-Plus` | MAME 2003-Plus (with its sound samples in `samples`) |
 
 ```sh
-py romtools.py clean-arcade --drop-all
-py romtools.py clean-arcade --drop-all --mode copy
-```
-```powershell
-.\Clean-Arcade.ps1 -DropAll                 # plan: reports\ARCADE.csv says what would be built and why
-.\Clean-Arcade.ps1 -DropAll -Mode Copy      # build the Arcade folder
-.\Clean-Arcade.ps1 -DropAll -Mode Add       # add games from sets you added since
+py romtools.py clean-arcade --drop-all                # plan: reports/ARCADE.csv says what would be built and why
+py romtools.py clean-arcade --drop-all --mode copy    # build the Arcade folder
+py romtools.py clean-arcade --drop-all --mode add     # add games from sets you added since
 ```
 
 - **One emulator per game, never both.** FinalBurn Neo when it runs the game
   and every file it needs was found; else MAME 2003-Plus. Vector games, and
   games FinalBurn Neo marks imperfect or without sound, prefer MAME 2003-Plus.
 - **One version per game**: the official release in your best region.
-  Bootlegs are skipped when the real game is there (`-DropUnlicensed` leaves
+  Bootlegs are skipped when the real game is there (`--drop-unlicensed` leaves
   them all out).
 - **Short names stay** (`sf2.zip`): the emulators and front ends need them.
   Export shows the full titles in RetroArch playlists and Onion's game list.
@@ -313,10 +296,10 @@ py romtools.py clean-arcade --drop-all --mode copy
   gun, whac-a-mole, dance and drum cabinets as Hardware.
 - **Sources**: lines starting `ARCADE` in `sources.txt` (folders of zips, or a
   `.rar`/`.7z`/`.iso` of them, unpacked to the workspace once), for example
-  `ARCADE E:\Mame.rar`; `-Source` for one run; and an `Arcade` folder in your
+  `ARCADE E:\Mame.rar`; `--source` for one run; and an `Arcade` folder in your
   acquired folders. There is no default set folder for arcade.
 - **The rest of the tools**: Update builds it (Arcade is in the window's
-  Systems list), Get-CoverArt fetches art (`-Only ARCADE`), and the wipe
+  Systems list), `cover-art` fetches art (`--only ARCADE`), and the wipe
   removes it. Arcade has no missing-games list, as there is no list of
   "released" arcade games to compare with.
 - **On a device**: Export copies FinalBurn Neo games to Onion's `Roms\FBNEO`,

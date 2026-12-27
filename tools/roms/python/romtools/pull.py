@@ -1,4 +1,4 @@
-"""Getting games from your own server (romtools remote games / remote pull; the twin of Pull-Games.ps1).
+"""Getting games from your own server (romtools remote games / remote pull).
 
   games   every game the server has, whether this collection has it, its genre and which rule here would leave it out
   pull    fetches the games this collection is missing, following this computer's rules; with --pick, exactly the ones

@@ -1,4 +1,4 @@
-"""remote: your own collection on your own server or handheld, over SFTP (the Python port of Sync-Remote.ps1).
+"""remote: your own collection on your own server or handheld, over SFTP.
 
   remote get-rclone   download rclone (rclone.org, checked against its published SHA-256 sums) into your own folder;
                       an rclone already installed (on the PATH) is used as well

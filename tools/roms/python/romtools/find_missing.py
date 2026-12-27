@@ -1,4 +1,4 @@
-"""find-missing: lists the games each curated folder doesn't have yet (the Python port of Find-MissingGames.ps1).
+"""find-missing: lists the games each curated folder doesn't have yet.
 
 For every built folder, writes '_missing games.csv': one row per game in the No-Intro (or Redump)
 database that the folder has no version of, best region first. Mark a game you get with an X in its

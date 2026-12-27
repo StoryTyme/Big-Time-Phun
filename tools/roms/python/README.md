@@ -1,9 +1,8 @@
-# The Python version
+# Python: what you need, and where things go
 
 [Guide](../README.md) › **Python**
 
-The version to use: Windows, Linux and macOS, much faster than PowerShell on big sets, and first with new features. This
-page has what is particular to Python; the [guide](../README.md) explains what everything does, and
+The tools are written in Python, for Windows, Linux and macOS. This page has what is particular to that; the [guide](../README.md) explains what everything does, and
 [Commands and options](../docs/commands.md) lists every command.
 
 ## What you need
@@ -66,9 +65,9 @@ is refused as a target. Every run starts by naming the target and its drive
 (removable or internal, label, free space). The game sets and acquired folders
 are only read, never created.
 
-Remembered settings use the same names as the PowerShell scripts (`ROM_TARGET`,
+Settings are remembered under these names (`ROM_TARGET`,
 `ROM_ACQUIRED`, `ROM_WORKSPACE`, `ROM_SETS`, `ROM_DAT_PATH`, `ROM_KEEP_TITLES`, `ROM_EXTRA_DATS`).
-On Windows they are user environment variables, shared with PowerShell. Elsewhere
+On Windows they are user environment variables. Elsewhere
 they are saved in `~/.config/romtools/settings.json`. An environment variable you
 set yourself always wins.
 

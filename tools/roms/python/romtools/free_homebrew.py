@@ -1,5 +1,4 @@
-"""free-homebrew: downloads the free homebrew games on your missing lists from Homebrew Hub
-(the Python port of Get-FreeHomebrew.ps1).
+"""free-homebrew: downloads the free homebrew games on your missing lists from Homebrew Hub.
 
 For GB, GBC, GBA and NES: each game of type Homebrew on '_missing games.csv' that Homebrew Hub
 (https://hh.gbdev.io) shares for free is downloaded to the homebrew downloads folder and added to the
@@ -43,7 +42,7 @@ def get_json(url):
 
 
 def hub_index():
-    """The hub's index, refreshed weekly (shared with the PowerShell version: <dat folder>/homebrewhub.json)."""
+    """The hub's index, refreshed weekly (<dat folder>/homebrewhub.json)."""
     path = os.path.join(C.O.dat_dir, 'homebrewhub.json')
     if C.stale(path, C.O.hub_max_age_days):
         say('Downloading the Homebrew Hub index...')

@@ -10,13 +10,6 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-- **A fresh look:** Chameleon, with purple, orange and green and 16-bit lettering. The blue look stays as a choice in the settings.
-- **Tidier resizing:** every button moves along the same way when you make a window bigger.
-- **2.0.0 without the PowerShell version.** It is retired: 1.31 is the last version with it. The Python version does everything
-  it did, and the Windows download needs nothing installed.
-
-## Later
-
 - **Add games from a device over Wi-Fi,** without taking the card out.
 - **More kinds of files:** Nintendo 3DS `.cia` files, and disc images with several sessions.
 
@@ -28,4 +21,4 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ---
 
-← [Help](help.md) · [Guide](../README.md)
+← [Help](help.md) · [Guide](../README.md) · [Legacy PowerShell guide](legacy-powershell.md) →

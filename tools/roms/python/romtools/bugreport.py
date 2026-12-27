@@ -1,4 +1,4 @@
-"""The window's "Report a bug" box: where to send a report, with the details that help (Start-RomGui.ps1 has the same)."""
+"""The window's "Report a bug" box: where to send a report, with the details that help."""
 import os
 import platform
 import shutil

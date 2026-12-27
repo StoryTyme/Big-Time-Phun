@@ -1,5 +1,5 @@
 """dat-seed: refreshes the copy of the game databases (and the LaunchBox ratings top-games uses) shipped with the tools (tools/roms/dat-seed), so a
-first run works without internet (the Python port of Update-DatSeed.ps1).
+first run works without internet.
 
   --check         exit 1 if dat-seed has changes git hasn't committed (for a pre-push hook)
   --install-hook  install that check as the repository's pre-push hook
@@ -17,9 +17,9 @@ from . import common as C
 from .common import say, warn
 from .clean_roms import sort_key
 
-MARK = '# installed by tools/roms/powershell/Update-DatSeed.ps1 -InstallHook'
+MARK = '# installed by tools/roms/python/romtools.py dat-seed --install-hook'
 # ours, also from before the scripts moved to tools/roms/powershell
-OURS = re.compile(r'# installed by tools/roms/(powershell/)?Update-DatSeed\.ps1 -InstallHook')
+OURS = re.compile(r'# installed by tools/roms/((powershell/)?Update-DatSeed\.ps1 -InstallHook|python/romtools\.py dat-seed --install-hook)')
 
 
 def git(*args):
@@ -41,17 +41,15 @@ def install_hook():
         warn(f"{hook} exists and isn't ours; left alone. Add this line to it yourself:")
         say('  python3 tools/roms/python/romtools.py dat-seed --check || exit 1')
         return 1
-    # the same check either way: Windows PowerShell where there is one, else Python
     text = f"""#!/bin/sh
 {MARK}
 # Before a push: make sure the databases shipped with the tools are current and committed.
-ps="$SYSTEMROOT/System32/WindowsPowerShell/v1.0/powershell.exe"
-if [ -x "$ps" ]; then
-  "$ps" -NoProfile -ExecutionPolicy Bypass -File "tools/roms/powershell/Update-DatSeed.ps1" -Check || exit 1
-else
-  py=$(command -v python3 || command -v python) || exit 0
-  "$py" tools/roms/python/romtools.py dat-seed --check || exit 1
-fi
+for py in py python3 python; do   # (the first that really runs: on Windows a python3 can be a link to the Store)
+  if "$py" -c "" >/dev/null 2>&1; then
+    "$py" tools/roms/python/romtools.py dat-seed --check || exit 1
+    break
+  fi
+done
 """
     C.mkdir(hooks)
     with open(hook, 'w', encoding='utf-8', newline='\n') as f:
@@ -149,7 +147,7 @@ def run(a):
 
     # the date of each shipped file (git does not keep file dates)
     old = {('\\'.join(k.split(os.sep))): v for k, v in C.seed_info().items()}
-    lines = ['# Databases shipped with the tools, for use without internet; refreshed by Update-DatSeed.ps1.',
+    lines = ['# Databases shipped with the tools, for use without internet; refreshed by dat-seed.',
              '# <date of the file, UTC><TAB><path>']
     for rel in sorted([r for r in shipped if os.path.exists(local(r))], key=lambda r: sort_key(os.path.join(seed, r))):
         if rel in src:

@@ -1,4 +1,4 @@
-"""Makes a window whose parts have fixed places resizable (the twin of Enable-Resize in Start-RomGui.ps1).
+"""Makes a window whose parts have fixed places resizable.
 
 Nothing gets smaller than it was made. When the window grows, its tallest list or text box takes the height and what is
 below it moves down; in each row the widest box or text takes the width and what is right of it moves along. Buttons that stand

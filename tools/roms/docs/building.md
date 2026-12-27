@@ -9,20 +9,20 @@ What is kept and what is left out, and every way to get games in.
 ## What counts as part of the collection
 
 Nothing is left out for its kind unless you ask. Build the collection your way,
-one kind at a time, with the `-Drop` switches below. They work in Clean-Roms,
-Find-MissingGames and Get-FreeHomebrew (`-DropMultiPacks`: not Get-FreeHomebrew).
+one kind at a time, with the `--drop-...` switches below. They work in `clean-roms`,
+`find-missing` and `free-homebrew` (`--drop-multipacks`: not `free-homebrew`).
 
 | Option | Leaves out |
 |---|---|
-| `-DropBoard` | Board, card and casino games: chess, mahjong, shogi, poker, pachinko, solitaire... |
-| `-DropPuzzle` | Puzzle games: Tetris-style, sudoku, picross, crosswords... |
-| `-DropQuiz` | Quiz and trivia games: Jeopardy!, Wheel of Fortune... |
-| `-DropRacing` | Racing games. Kart and combat racers (Mario Kart, F-Zero, Biker Mice from Mars, Rock n' Roll Racing, Road Rash...) stay even then. |
-| `-DropEducational` | Learning games. Art tools (Mario Paint, Art Alive...), Rex Ronan and Bronkie stay even then. |
-| `-DropSports` | Sports games, fishing and hunting included. Arcade, fantasy and character sports stay even then: Mario Tennis and Golf, NFL Blitz, NBA Jam, Mutant League, Speedball 2, Punch-Out!!, the Kunio-kun games, Captain Tsubasa, Backyard Sports... (`Sports.Keep` in `RomDats.ps1`). |
-| `-DropHardware` | Games that need an accessory to play: a light gun (Zapper, Super Scope, Menacer), Power Pad or Family Trainer mat, R.O.B., microphone (Hey You, Pikachu!, karaoke), camera (EyeToy), buzzers (Buzz!), the Miracle Piano or a DS guitar grip. Found by the Lightgun Shooter genre and a list of titles (`Hardware` in `RomDats.ps1`). Light-gun games that also play with a controller (Operation Wolf, T2 - The Arcade Game, and Super Mario Bros. + Duck Hunt for Mario) stay. Paddle, driving-controller, tilt and solar-sensor games stay too: emulators stand in for those with the controls you have. |
-| `-DropMultiPacks` | Multi-game carts ("2 Games in 1 - A + B") when you have A and B on their own, and unlicensed or pirate N-in-1 multicarts ("52-in-1", "Super 11-In-1", and games split out of them, such as "PowerJoy 84-in-1 Split Game 07"). A dump No-Intro doesn't know counts when its name marks it pirate or unlicensed, or gives no region official carts were sold in. Official compilations ("The Atari Collection", "6-Pak") and homebrew ones stay. |
-| `-DropAll` | All of the above. |
+| `--drop-board` | Board, card and casino games: chess, mahjong, shogi, poker, pachinko, solitaire... |
+| `--drop-puzzle` | Puzzle games: Tetris-style, sudoku, picross, crosswords... |
+| `--drop-quiz` | Quiz and trivia games: Jeopardy!, Wheel of Fortune... |
+| `--drop-racing` | Racing games. Kart and combat racers (Mario Kart, F-Zero, Biker Mice from Mars, Rock n' Roll Racing, Road Rash...) stay even then. |
+| `--drop-educational` | Learning games. Art tools (Mario Paint, Art Alive...), Rex Ronan and Bronkie stay even then. |
+| `--drop-sports` | Sports games, fishing and hunting included. Arcade, fantasy and character sports stay even then: Mario Tennis and Golf, NFL Blitz, NBA Jam, Mutant League, Speedball 2, Punch-Out!!, the Kunio-kun games, Captain Tsubasa, Backyard Sports and the like. |
+| `--drop-hardware` | Games that need an accessory to play: a light gun (Zapper, Super Scope, Menacer), Power Pad or Family Trainer mat, R.O.B., microphone (Hey You, Pikachu!, karaoke), camera (EyeToy), buzzers (Buzz!), the Miracle Piano or a DS guitar grip. Found by the Lightgun Shooter genre and a list of titles. Light-gun games that also play with a controller (Operation Wolf, T2 - The Arcade Game, and Super Mario Bros. + Duck Hunt for Mario) stay. Paddle, driving-controller, tilt and solar-sensor games stay too: emulators stand in for those with the controls you have. |
+| `--drop-multipacks` | Multi-game carts ("2 Games in 1 - A + B") when you have A and B on their own, and unlicensed or pirate N-in-1 multicarts ("52-in-1", "Super 11-In-1", and games split out of them, such as "PowerJoy 84-in-1 Split Game 07"). A dump No-Intro doesn't know counts when its name marks it pirate or unlicensed, or gives no region official carts were sold in. Official compilations ("The Atari Collection", "6-Pak") and homebrew ones stay. |
+| `--drop-all` | All of the above. |
 
 Always left out, whatever the switches: programs that are not games, such as
 cheat cartridges (Game Genie, Action Replay), utilities and test carts (No-Intro
@@ -33,28 +33,19 @@ And to keep particular games whatever the switches:
 
 | Option | What it does |
 |---|---|
-| `-KeepTitle "A","B"` | Your own exceptions: these games are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your exceptions file, so it applies to every later run of every script. |
-| `-KeepTitleFile <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `-KeepTitle`. Default: `keep-titles.txt` in [your own files](getting-started.md#your-own-files). A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). |
+| `--keep-title "A","B"` | Your own exceptions: these games are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your exceptions file, so it applies to every later run of every script. |
+| `--keep-title-file <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `--keep-title`. Default: `keep-titles.txt` in [your own files](getting-started.md#your-own-files). A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). |
 
 The genres come from the [libretro database](https://github.com/libretro/libretro-database), and those of disc games from the
 [LaunchBox Games Database](https://gamesdb.launchbox-app.com) ([how](systems.md)).
-The genre lists, title words and exceptions are in `RomDats.ps1` (`$Categories`
-and `$NotBoardWords`). Add a name to `$NotBoardWords` to keep a game the rules
-would drop, or better, use `-KeepTitle` (above), which keeps your list out of
-the scripts.
+To keep a game the rules would drop, use `--keep-title` (above).
 
 ## Sorting any folder of games
 
 ```sh
-py romtools.py sort-sources --path "E:\Old ROM dump" --plan
-py romtools.py sort-sources --path "E:\Old ROM dump"
-py romtools.py update --drop-all
-```
-
-```powershell
-.\Sort-Sources.ps1 -Path "E:\Old ROM dump" -Plan     # which system is each file?
-.\Sort-Sources.ps1 -Path "E:\Old ROM dump"           # build the workspace, record it as a source
-.\Update-Collection.ps1 -DropAll                     # build / update the collection from it
+py romtools.py sort-sources --path "E:\Old ROM dump" --plan   # which system is each file?
+py romtools.py sort-sources --path "E:\Old ROM dump"          # build the workspace, record it as a source
+py romtools.py update --drop-all                              # build / update the collection from it
 ```
 
 Files are identified by checksum (No-Intro and Redump), else by file type.
@@ -66,7 +57,7 @@ overdumps, trainers, sound rips and emulators in GoodTools sets are skipped.
 Files in a GoodTools *NonGood* set (`NonGoodNES` and the like: the files
 GoodTools could not identify, mostly unlabelled hacks, translations and pirate
 carts) are kept only when No-Intro knows them by checksum.
-The recorded folders are in `sources.txt` (personal); `-Forget` removes them.
+The recorded folders are in `sources.txt` (personal); `--forget` removes them.
 
 **Keep the workspace.** It holds your sorted games, including every game
 unpacked from a multi-game pack, so making it again means sorting (and
@@ -84,10 +75,6 @@ seconds, without sorting anything:
 py romtools.py sort-sources --path "F:\ROM dump" --reconnect
 ```
 
-```powershell
-.\Sort-Sources.ps1 -Path "F:\ROM dump" -Reconnect
-```
-
 or pick the folder in *Sources to scan* and press **Reconnect**. It records the
 workspace's system folders, and moves any other entries that pointed to the old
 place of that folder (`C:\Downloads\ROM dump\Nintendo DS` becomes
@@ -101,7 +88,7 @@ when its contents change.
 ## Adding games you acquire
 
 1. Put the game in your **acquired folder** (default `Acquired ROMs` in your game
-   sets folder, if you have one; choose another with `-AcquiredPath` or on the
+   sets folder, if you have one; choose another with `--acquired-path` or on the
    window's **Add games** tab, and it is remembered). The tools only read it, so
    make the folder yourself. Games can be anywhere in it, in any subfolders and
    under any names: the tools work out each game's system from the file itself.
@@ -117,23 +104,21 @@ when its contents change.
    - Choosing a system's own folder works as well.
    - Of a whole drive only the top is searched: choose a folder on it.
 
-   `find-missing --list-acquired` / `Find-MissingGames.ps1 -ListAcquired` shows what
+   `find-missing --list-acquired` shows what
    is there, by system, and adds nothing. **Add acquired games now** in the window
    shows the same and asks before it adds anything.
 
    **Several acquired folders** (another drive, a download folder) work too:
-   `-AcquiredPath "E:\Acquired ROMs","F:\Got these"`, or one string separated
-   by `;` (Python: repeat `--acquired-path`, or use `;`). On the Add games tab,
+   repeat `--acquired-path`, or give one string separated by `;`. On the Add games tab,
    **Add folder...** adds one to the list. All of them are read; the first is
    where imported links go. A folder on a drive that
    isn't plugged in is skipped with a warning.
-2. Run `Find-MissingGames.ps1`, `Update-Collection.ps1 -AddAcquired` (only
-   this, nothing else; Python: `py romtools.py find-missing --drop-all` or
-   `py romtools.py update --drop-all --add-acquired`), or press **Add acquired games now** in the window. Only
+2. Press **Add acquired games now** in the window, or run
+   `py romtools.py update --drop-all --add-acquired` (only this, nothing else). Only
    the acquired folder is read, not your full sets, so this takes seconds. Each
    game you have no version of is identified by checksum and named and copied
-   with the same rules (`Clean-Roms.ps1` / `Clean-Discs.ps1 -Mode Add
-   -QuickAdd`). Its cover art is fetched and it comes off the list. Your
+   with the same rules (`clean-roms` / `clean-discs --mode add
+   --quick-add`). Its cover art is fetched and it comes off the list. Your
    acquired files stay where they are.
 
    <a id="better-versions-of-games-you-have"></a>**Better versions of games you have**: when an
@@ -154,7 +139,7 @@ when its contents change.
 3. Optionally, put an `X` in a game's **Manually Acquired** column in
    `_missing games.csv` to say you're after it. **Marked on** records when. A
    marked game that isn't in the folder keeps its X and gets a warning;
-   `-SearchAllSources` (or the tick box on the Add games tab) also looks for it in
+   `--search-all-sources` (or the tick box on the Add games tab) also looks for it in
    your full sets, which is slow.
 
    That search also fills the list's **Where** column (cartridge systems), so
@@ -222,25 +207,20 @@ pick up where you left off.
 ## Importing from links
 
 ```sh
-py romtools.py import-links --url "https://example.com/game.zip" --plan
+py romtools.py import-links --url "https://example.com/game.zip" --plan   # see where it would go
 py romtools.py import-links --url-file my-links.txt --drop-all
-```
-
-```powershell
-.\Import-Links.ps1 -Url "https://example.com/game.zip" -Plan      # see where it would go
-.\Import-Links.ps1 -UrlFile .\my-links.txt -DropAll
 ```
 
 For files you have the right to download (your own backups, free homebrew). For
 each link it downloads the file, unpacks it, identifies each ROM by checksum
 (else by file type) and puts it in `<acquired folder>\<system>\Links <date>`. Your acquired folder must already exist (it is never created).
-Then it adds the new games to the curated folder with Clean-Roms (or
-Clean-Discs), fetches their art and updates the missing list. Disc games stay
+Then it adds the new games to the curated folder with `clean-roms` (or
+`clean-discs`), fetches their art and updates the missing list. Disc games stay
 whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
-can't be told needs `-Only PS2`, `-Only SAT`, `-Only DC`, `-Only PCECD` or (Python) `-Only SCD`. Files it can't place go to
+can't be told needs `--only PS2`, `--only SAT`, `--only DC`, `--only PCECD` or `--only SCD`. Files it can't place go to
 `<acquired folder>\_unsorted`. Links already imported are skipped (log:
-`reports\link-imports.csv`) unless you add `-Force`. It takes the same rule
-switches as Clean-Roms.
+`reports\link-imports.csv`) unless you add `--force`. It takes the same rule
+switches as `clean-roms`.
 
 ## A golden set: unpack the big packs once
 
@@ -276,8 +256,7 @@ everything else from.
    takes seconds, and works through your missing-games lists.
 5. Export to your devices from the golden set: in
    the window, with the golden set as your target, use **Export now** on the
-   **Devices** tab (`Export-Roms.ps1 -Source "F:\Golden set"`; Python:
-   `py romtools.py export --source "F:\Golden set"`). Choose what goes on each
+   **Devices** tab (`py romtools.py export --source "F:\Golden set"`). Choose what goes on each
    device with a [saved device](devices.md#saved-devices),
    **[Systems and rules...](devices.md#systems-and-rules-for-a-device)** and
    **[Pick games...](devices.md#picking-the-games-for-a-device)**, so the golden set
@@ -313,7 +292,7 @@ Why it pays off:
   but not PlayStation. Analogue Pocket cores need unzipped ROMs, which
   Export-Roms takes care of.
 - Names: plain, full titles, with an article No-Intro moves to the end put
-  back in front (`The Legend of Zelda - A Link to the Past.zip`). The region is added when it is not your first choice (`-Region`).
+  back in front (`The Legend of Zelda - A Link to the Past.zip`). The region is added when it is not your first choice (`--region`).
 - Every curated game is a `.zip`, PlayStation included: few emulators read
   `.7z`. Export-Roms unpacks what a device needs unpacked.
 

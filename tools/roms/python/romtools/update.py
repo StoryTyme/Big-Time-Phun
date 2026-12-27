@@ -1,4 +1,4 @@
-"""update: does everything in one go (the Python port of Update-Collection.ps1).
+"""update: does everything in one go.
 
 In order, each step only when it applies:
   0. sort-sources   folders given with --scan, sorted into a workspace and recorded as sources

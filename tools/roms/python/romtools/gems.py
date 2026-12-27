@@ -1,5 +1,5 @@
 """The small signs of the window: online/offline gems beside a list, a strip of them, and the spinner that turns while
-something works (the twins of RomGemList, RomGemStrip and RomSpinner in Start-RomGui.ps1)."""
+something works."""
 
 import socket
 import threading

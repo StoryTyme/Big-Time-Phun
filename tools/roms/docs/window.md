@@ -15,8 +15,6 @@ py romtools.py gui                     # Linux, macOS: python3 romtools.py gui
 py romtools.py gui --create-shortcut   # a desktop shortcut (Windows) or menu entry (Linux)
 ```
 
-The PowerShell version's window (`powershell\Start-RomGui.cmd`) looks the same.
-
 ![The window, on the Collection tab](img/window.png)
 
 | Rules | Devices | Servers |
@@ -26,7 +24,7 @@ The PowerShell version's window (`powershell\Start-RomGui.cmd`) looks the same.
 Background music (`assets\music.mp3`: "Famicom Connection" by Sabrepulse; swap
 in any mp3 of that name) plays on a loop while the window is open. Rest the
 mouse on the music button to see the track. **Mute** (top right) turns it off, and the
-window remembers that next time. The Python version uses Windows' own player;
+window remembers that next time. On Windows it uses Windows' own player;
 on macOS `afplay`, on Linux `ffplay`, `mpv`, `mpg123` or `cvlc` if one is
 installed, else it stays quiet.
 
@@ -38,9 +36,9 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   file...** opens it), *Target* (it tells you whether it found a collection
   there to add to, or will build a new one), *What a run does* (build, homebrew,
   cover art, missing lists) and the *Systems* to do. **⏪ Rewind...** [takes back a run](rewind.md) that went wrong.
-- **Rules**: every `-Drop` switch (rest the mouse on one for its command-line
-  name), **Also delete left-out games already in the target** (`-DeleteLeftOut`, in red
-  because it removes files; off by default; a red **?!** says when [Rewind couldn't bring them all back](rewind.md#the-red--box)) and your `-KeepTitle` exceptions.
+- **Rules**: every `--drop-...` switch (rest the mouse on one for its command-line
+  name), **Also delete left-out games already in the target** (`--delete-left-out`, in red
+  because it removes files; off by default; a red **?!** says when [Rewind couldn't bring them all back](rewind.md#the-red--box)) and your `--keep-title` exceptions.
   **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
   games left out for their kind, to pick exceptions.
 - **Regions**: tick the regions you want; the ticked ones move to the top, where
@@ -76,11 +74,11 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
 - **Servers**: push to, pull from and connect to SFTP servers, and host your
   collection for clients.
 - **Settings**: temporary folder, the folder holding your game sets, **Don't zip
-  cartridge ROMs** (`-NoZip`), when to download the game databases again, the
-  update question, and **Reset window settings...**, and in Python **Colours and lettering** (Chameleon, or the Original blue), **What's new...** and **Keep my settings with these tools
+  cartridge ROMs** (`--no-zip`), when to download the game databases again, the
+  update question, and **Reset window settings...**, **Colours and lettering** (Chameleon, or the Original blue), **What's new...** and **Keep my settings with these tools
   (portable)**, for [a copy on a USB drive](getting-started.md#carrying-it-with-you). The Python window also has
   **Work on at once**, **Keep unpacked sets** and **Faster disc zips** (see
-  [Faster builds](speed.md#faster-builds-python-only)).
+  [Faster builds](speed.md#faster-builds)).
 - **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
   lines in every log window; without it, scroll sideways with the bar at the bottom.
 
@@ -97,7 +95,7 @@ format and fits them exactly.
 
 While something runs, a bar and the line under the buttons show the elapsed
 time, the step and what it is doing (for example `GBA: identified 400 of 946
-files`). In Python, anything that takes longer than about 10 seconds shows how far it is as well: unpacking,
+files`). Anything that takes longer than about 10 seconds shows how far it is as well: unpacking,
 packing, checking, copying, converting or downloading. It says "still working" if a step has been quiet for a while. Short waits (the wipe preview, the update check)
 show a small Working window.
 
@@ -124,13 +122,13 @@ list to tick:
 | **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game becomes an exception of that device. See [What is on a device](devices.md#what-is-on-a-device). |
 | **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). |
 | **Missing games...** (on every tab that changes your collection; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
-| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
+| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
   region, type and reason (`mario japan`). Your ticks stay as they are while
   you search. The row you were on stays selected, and clearing the search
   (**x** or Esc) brings you back to it in the full list.
-- **Genre** shows the games of one genre, in every list (Python version). A game can have several.
+- **Genre** shows the games of one genre, in every list. A game can have several.
 - The filters show one type (licensed, unlicensed, homebrew; or in your sets /
   missing) and ticked or unticked games. **Tick shown** / **Untick shown** act
   on what the search and filters show. Click a column heading to sort by it.

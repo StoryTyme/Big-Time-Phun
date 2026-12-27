@@ -1,8 +1,7 @@
 # Changelog
 
-Kid-Boffo's ROM Utilities. The version is in the `VERSION` file, which both the Python and the
-PowerShell tools read; the window title, `--version` and bug reports show it. Each release has a git
-tag named `roms-v<version>`.
+Kid-Boffo's ROM Utilities. The version is in the `VERSION` file; the window title, `--version` and bug
+reports show it. Each release has a git tag named `roms-v<version>`.
 
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
@@ -15,6 +14,13 @@ changes that need you to redo something (renamed options, files in a new format)
   - The letters come with the tools, and nothing is installed on your computer. They are based on
     [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) (SIL Open Font License), with some of them drawn anew.
 - **Tidier resizing.** Make a window bigger, and buttons that stand in line stay in line. **Close** is always in the right-hand corner.
+- **One version of the tools, in Python.** The PowerShell scripts are gone, as announced in 1.31.0. The Python version does everything they
+  did and more, and on Windows the `-windows` download needs nothing installed.
+  - **You used them?** Your collection, settings, saved devices and servers carry over: open the window and go on. If a shortcut or a scheduled
+    task of yours starts a script, change it: the [legacy PowerShell guide](docs/legacy-powershell.md) has the new command for each one. It also
+    keeps their instructions, for version 1.31.0, the last one with them.
+  - A copy from a zip that updates itself takes the old scripts away. A script you changed, or a file of your own in that folder, stays.
+- **The guide is shorter**: every option is written the one way you type it, and the pictures show the new look.
 
 ## 1.31.0 (2026-12-27)
 

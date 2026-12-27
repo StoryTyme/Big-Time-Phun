@@ -1,4 +1,4 @@
-"""wipe: deletes the curated folders these tools made, to start again (the Python port of Remove-Collection.ps1).
+"""wipe: deletes the curated folders these tools made, to start again.
 
 Deletes only what the tools wrote: the games listed in each folder's '_cleanup report.csv' (and the
 ROM hacks add-hacks patched in, listed in its '_hacks.csv'), their cover art and .m3u files, and the

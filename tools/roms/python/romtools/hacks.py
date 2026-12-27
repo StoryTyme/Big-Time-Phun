@@ -1,5 +1,4 @@
-"""add-hacks: patches your own copies of games with ROM hacks and adds them to your collection
-(the Python port of Add-RomHacks.ps1).
+"""add-hacks: patches your own copies of games with ROM hacks and adds them to your collection.
 
 Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf, .rup, .bdf), an archive holding patches (.zip, .7z, .rar) or a folder of
 them. For each patch it finds the game the hack was made for (its base) in your collection, your

@@ -1,4 +1,4 @@
-# Databases shipped with the tools, for use without internet; refreshed by Update-DatSeed.ps1.
+# Databases shipped with the tools, for use without internet; refreshed by dat-seed.
 # <date of the file, UTC><TAB><path>
 2026-12-20T12:39:08Z	genre\Atari - 2600.dat
 2026-12-26T21:22:29Z	genre\Atari - 5200.dat

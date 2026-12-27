@@ -235,7 +235,31 @@ def recover(root=ROOT):
             put_back(root, work)
             clear(work)
     except (OSError, ValueError, KeyError):
-        pass   # (the next start tries again)
+        return   # (the next start tries again)
+    retire(root)
+
+
+def retire(root=ROOT):
+    """In a copy from a zip: the PowerShell scripts of the versions before 2.0.0 go, as an update only adds and replaces files. Only the
+    ones that are just as they were shipped (retired.txt): a script you changed, or a file of your own, stays."""
+    folder = os.path.join(root, 'powershell')
+    if not os.path.isdir(folder) or os.path.islink(folder) or from_git(root):
+        return
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'retired.txt'), encoding='ascii') as f:
+            known = {n: sums.split() for n, _, sums in (line.strip().partition(' ') for line in f if not line.startswith('#'))}
+        for n in os.listdir(folder):
+            path = os.path.join(folder, n)
+            if 'powershell/' + n in known and os.path.isfile(path) and not os.path.islink(path):
+                with open(path, 'rb') as f:
+                    same = hashlib.sha256(f.read().replace(b'\r\n', b'\n')).hexdigest()[:16] in known['powershell/' + n]
+                if same:
+                    os.chmod(path, 0o666)
+                    os.remove(path)
+        if not os.listdir(folder):
+            os.rmdir(folder)
+    except OSError:
+        pass   # (in use, or not allowed: they do no harm)
 
 
 def finished(root=ROOT):

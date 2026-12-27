@@ -1,5 +1,5 @@
 """sort-sources: sorts any folder of games into one folder per system, so the other commands can use it
-as a source. Your files are never moved or changed (the Python port of Sort-Sources.ps1).
+as a source. Your files are never moved or changed.
 
 For every file and archive it works out the system: by checksum against the No-Intro and Redump
 databases, else by file type, else (for .bin) by the Mega Drive "SEGA" header. It then builds a sorted
@@ -493,8 +493,7 @@ How the builds find it: through your sources file, {C.SOURCES_FILE}
 Moved it to another drive or folder, or installed a fresh copy of the tools? Record it again in seconds,
 without sorting anything:
     romtools sort-sources --path "<the folder above this one>" --reconnect
-    (PowerShell: .\\Sort-Sources.ps1 -Path "<the folder above this one>" -Reconnect;
-     in the window: Reconnect, next to Sources to scan)
+    (in the window: Reconnect, next to Sources to scan)
 
 Want the space back? romtools sort-sources --path "<the folder above this one>" --forget, then delete
 this folder. Your own files above it are never touched.

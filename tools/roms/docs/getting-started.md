@@ -8,8 +8,7 @@ Download it, choose where your collection goes, and do a first run.
 
 ## Install it
 
-Use the **Python version**: it runs on Windows, Linux and macOS, is much faster on big sets
-([how much](speed.md#faster-builds-python-only)), and gets new features first.
+The tools run on Windows, Linux and macOS.
 
 **Windows: nothing to install**
 
@@ -35,13 +34,8 @@ Commands work too: `runtime\python\python.exe python\romtools.py --help`.
 
 **Linux and macOS:** Python 3 is usually there already; [python/README.md](../python/README.md) says what else to install.
 
-**PowerShell:** on Windows, `powershell\Start-RomGui.cmd` opens the original version. It is retired: it gets no new features,
-and 2.0.0 removes it. Until then it still gets fixes for security and for anything that could lose or damage files. Both use the
-same collection, settings and saved devices, so you can switch at any time: open the Python window and carry on.
-
-The Python commands take the same options as the PowerShell scripts, in lower case
-with dashes: `Update-Collection.ps1 -DropAll -Plan` is
-`py romtools.py update --drop-all --plan`.
+**Coming from the PowerShell version?** It is gone since 2.0.0. Your collection, settings and saved devices carry over: open the
+window and go on. [Legacy PowerShell guide](legacy-powershell.md) has each script's new command.
 
 ## Your first run
 
@@ -51,7 +45,7 @@ window's **Plan** and **Run** stay greyed out.
 
 - In the window: **Collection** tab, **Target**, **Browse...**. It is remembered,
   and the command line uses it too.
-- On the command line: `-Target "E:\Curated ROMs"` (Python: `--target`), or set
+- On the command line: `--target "E:\Curated ROMs"`, or set
   the `ROM_TARGET` environment variable. A command that needs a target and has
   none stops and says so, without creating anything.
 - Choose a **folder**, not a whole drive: `E:\` is refused, `E:\Curated ROMs` is fine.
@@ -71,40 +65,31 @@ py romtools.py update --target "E:\Curated ROMs" --drop-all             # build 
 py romtools.py update --target "E:\Curated ROMs" --drop-all --export-to F:\ --device Onion
 ```
 
-```powershell
-cd tools\roms\powershell
-powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -Target "E:\Curated ROMs" -DropAll -Plan   # dry run: changes nothing
-powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -Target "E:\Curated ROMs" -DropAll         # build / update everything
-powershell -ExecutionPolicy Bypass -File .\Update-Collection.ps1 -Target "E:\Curated ROMs" -DropAll -ExportTo F:\ -Device Onion
-```
+Once the window has saved a target, `--target` can be left out.
 
-Once the window has saved a target, `-Target` can be left out.
-
-Options: `-Only` (any systems), `-Url`/`-UrlFile` (import links first),
-`-ExportTo` with `-Device Onion|Pocket|MustardOS|BananaOS|AmberELEC|Knulli|RetroArch|RetroPie|Batocera|Generic` (and `-RetroArchPath`; for Generic `-ProfileName`,
-`-SaveProfile`, `-NoPrompt`), `-NoBuild`, `-NoHomebrew`, `-NoArt` (no cover art at all: none fetched or copied),
-`-NoMissing`, `-NoHacks` (export), plus every rule and database switch below.
-In Python they are the same in lower case with dashes (`--only`, `--url-file`,
-`--export-to`, `--no-build`...), here and in every table below.
+Options: `--only` (any systems), `--url`/`--url-file` (import links first),
+`--export-to` with `--device Onion|Pocket|MustardOS|BananaOS|AmberELEC|Knulli|RetroArch|RetroPie|Batocera|Generic` (and `--retroarch-path`; for Generic `--profile-name`,
+`--save-profile`, `--no-prompt`), `--no-build`, `--no-homebrew`, `--no-art` (no cover art at all: none fetched or copied),
+`--no-missing`, `--no-hacks` (export), plus every rule and database switch below.
 A failed step is reported at the end and the others still run.
-`Get-Help .\Update-Collection.ps1 -Full` explains each step.
+`py romtools.py update --help` lists every option.
 
-Each run of `Update-Collection.ps1` first asks whether to check for updates
+Each run of `update` first asks whether to check for updates
 (`git pull` in the folder you opened the tools from). If that can't be done
 (git not installed, not signed in to GitHub, no network, local changes in the
-way) it says why and carries on. `-CheckUpdates` / `-NoUpdateCheck` answer
+way) it says why and carries on. `--check-updates` / `--no-update-check` answer
 the question in advance.
 
-`-Target <folder>` says where the collection is (a folder already holding one
+`--target <folder>` says where the collection is (a folder already holding one
 is added to; a whole drive is refused), and
-`-Scan <folders>` sorts folders of mixed games in first (Sort-Sources). The
-individual scripts use the target the window saved, or the `ROM_TARGET`
+`--scan <folders>` sorts folders of mixed games in first (`sort-sources`). The
+other commands use the target the window saved, or the `ROM_TARGET`
 environment variable, and stop if there is none. `ROM_WORKSPACE` (or the
 window's **Workspace** box) sets the temporary unpacking folder; by default it
 is `romtools\workspace` in your own app data folder (`%LOCALAPPDATA%`; Linux and
 macOS: `~/.cache/romtools`), never another drive.
 
-**Your game sets in another folder?** The scripts' built-in source folders
+**Your game sets in another folder?** The built-in source folders
 (`NES COMPLETE (U) [!] ROMSET`, `PCERen`, `Playstation` and so on), `Homebrew
 Downloads` and the default `Acquired ROMs` are all looked for in one folder,
 your **game sets folder**. There is none until you set one: set the **game sets
@@ -112,7 +97,7 @@ folder** on the window's **Settings** tab, or the `ROM_SETS` environment variabl
 `setx ROM_SETS "C:\Users\you\Downloads\ROM dump"`). Other folders go in
 `sources.txt` (in [your own files](#your-own-files)), one `<system> <folder>` per line.
 
-Or step by step, each script on its own:
+Or step by step, each command on its own:
 
 ```sh
 cd tools/roms/python
@@ -124,20 +109,10 @@ py romtools.py find-missing --drop-all
 py romtools.py export --destination F:\ --device Onion --plan
 ```
 
-```powershell
-cd tools\roms\powershell
-powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1              # dry run: writes the reports
-powershell -ExecutionPolicy Bypass -File .\Clean-Roms.ps1 -Mode Copy   # builds the target (ROM_TARGET, or the window's)
-powershell -ExecutionPolicy Bypass -File .\Get-FreeHomebrew.ps1
-powershell -ExecutionPolicy Bypass -File .\Get-CoverArt.ps1
-powershell -ExecutionPolicy Bypass -File .\Find-MissingGames.ps1
-powershell -ExecutionPolicy Bypass -File .\Export-Roms.ps1 -Destination F:\ -Device Onion -Plan
-```
-
-Use the same `-Drop`, `-KeepTitle` and `-RegionOrder` switches on every run and
-every script, or the scripts will disagree about what belongs in the collection.
-If your collection is built with `-DropAll`, add it to every run:
-`Find-MissingGames.ps1 -DropAll`, `Clean-Roms.ps1 -DropAll` and so on.
+Use the same `--drop-...`, `--keep-title` and `--region-order` switches on every run and
+every command, or they will disagree about what belongs in the collection.
+If your collection is built with `--drop-all`, add it to every run:
+`find-missing --drop-all`, `clean-roms --drop-all` and so on.
 
 ## Your own files
 
@@ -168,7 +143,7 @@ In it:
   [fingerprints](speed.md#fingerprints-faster-repeat-runs). On Linux they are beside the logs.
 - `logs` (see [Logs](help.md#logs)).
 
-Both versions use the same folder, on the same computer. It is per computer on
+The folder is per computer on
 purpose: most choices name drives and folders of that computer.
 
 - **Updating from 1.13 or older:** the first run moves these files from
@@ -234,19 +209,14 @@ The scripts download their game databases (No-Intro, Redump, genres) and
 refresh them every 30 days. A copy ships with the tools in `dat-seed`, so a
 first run works offline: a database that is missing and can't be downloaded is
 copied from there, with a note saying how old it is. When a refresh fails (no
-internet, a site down), the scripts warn once and carry on with the copy they
+internet, a site down), the tools warn once and carry on with the copy they
 have. Only cover art, homebrew and links need the internet.
 
 To keep the shipped copy current (whoever pushes updates):
 
 ```sh
-py romtools.py dat-seed
-py romtools.py dat-seed --install-hook
-```
-
-```powershell
-.\Update-DatSeed.ps1                # copy the newest downloaded databases into dat-seed
-.\Update-DatSeed.ps1 -InstallHook   # once: every git push checks dat-seed first
+py romtools.py dat-seed                  # copy the newest downloaded databases into dat-seed
+py romtools.py dat-seed --install-hook   # once: every git push checks dat-seed first
 ```
 
 With the hook, a push stops and says so when `dat-seed` is out of date or not
@@ -256,21 +226,16 @@ downloads anything, so a push never waits on a website.
 ## Starting fresh
 
 ```sh
-py romtools.py wipe --plan
-py romtools.py wipe --only N64,PCE
-```
-
-```powershell
-.\Remove-Collection.ps1 -Plan              # what a wipe of the target would delete
-.\Remove-Collection.ps1 -Only N64,PCE      # wipe two systems (asks first)
+py romtools.py wipe --plan            # what a wipe of the target would delete
+py romtools.py wipe --only N64,PCE    # wipe two systems (asks first)
 ```
 
 Only folders with a `_cleanup report.csv` are touched, and in them only the
 games listed there, the [ROM hacks you added](rom-hacks.md#adding-rom-hacks) (listed in
 `_hacks.csv`), their cover art, `.m3u` playlists and our CSV files.
-Anything else stays (and is listed). In Python the files are kept for [Rewind](rewind.md) unless you say `--no-rewind`,
-so a wipe can be taken back. `-Workspaces` also removes the
-Sort-Sources workspaces.
+Anything else stays (and is listed). The files are kept for [Rewind](rewind.md) unless you say `--no-rewind`,
+so a wipe can be taken back. `--workspaces` also removes the
+`sort-sources` workspaces.
 
 ## Versions and updates
 
@@ -291,7 +256,7 @@ version you have, and you choose: **Update now**, or not now. Read the notes aga
   over your copy yourself instead. Files of the tools that you edited are replaced either way.
 - **A copy made with git:** it gets the new version with git. Close and reopen the window afterwards.
 
-The PowerShell window opens the download page for a copy from a zip. So does version 1.29.0 and older.
+Version 1.29.0 and older open the download page for a copy from a zip instead.
 
 ---
 

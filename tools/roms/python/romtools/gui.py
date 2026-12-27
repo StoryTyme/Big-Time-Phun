@@ -1,9 +1,9 @@
-"""gui: the window for the ROM tools (the Python port of Start-RomGui.ps1).
+"""gui: the window for the ROM tools.
 
 Pick the folders to scan, the target for the finished collection, every rule and step with check
 boxes, then Plan (a dry run) or Run. It runs 'romtools update' (and 'romtools wipe') and shows their
-output; the Log tab shows the exact command. Your choices are saved in tools/roms/gui-settings.json,
-the same file the PowerShell window uses.
+output; the Log tab shows the exact command. Your choices are saved in gui-settings.json, among
+your own files.
 
   --create-shortcut   add a launcher (Linux: your applications menu; Windows: the desktop) and exit
 """
@@ -134,7 +134,7 @@ THEME = dict(look.COLORS[look.NAMES[0]])   # (App puts the chosen look's colours
 
 
 def flag(name):
-    """'DropMultiPacks' -> '--drop-multipacks' (the Python options of the PowerShell switch names)."""
+    """'DropMultiPacks' -> '--drop-multipacks' (the option of a switch as gui-settings.json names it)."""
     return '--' + re.sub(r'(?<=[a-z])(?=[A-Z])', '-', name).lower().replace('multi-packs', 'multipacks')
 
 

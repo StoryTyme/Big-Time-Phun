@@ -183,7 +183,7 @@ Ratings come from community and critic scores (LaunchBox, IGDB, RAWG, Progetto-S
 <summary><b>⚡ Speed</b>: a full build of 24 systems in 22 minutes</summary>
 <br>
 
-The Python version identifies and zips several games at once, always leaving one processor free so your PC stays usable, or one per processor if you choose **As many as possible**. Disc games are built biggest first, as many at a time as fit in the temporary space. On a 20-processor PC with an SSD, a full build of 24 systems took 22 minutes instead of 73 with the PowerShell version, or 9 with unpacked sets kept.
+The tools identify and zip several games at once, always leaving one processor free so your PC stays usable, or one per processor if you choose **As many as possible**. Disc games are built biggest first, as many at a time as fit in the temporary space. On a 20-processor PC with an SSD, a full build of 24 systems took 22 minutes instead of 61 one game at a time, or 9 with unpacked sets kept.
 
 [More about speed](tools/roms/docs/speed.md)
 
@@ -215,7 +215,7 @@ The Python version identifies and zips several games at once, always leaving one
 <br>
 
 - **Your own Python on Windows:** the plain zip works with [Python 3](https://www.python.org/downloads/) (tick *"Add python.exe to PATH"*) and [7-Zip](https://www.7-zip.org).
-- **PowerShell:** `powershell\Start-RomGui.cmd` is the original version. It is retired: it gets no new features, and 2.0.0 removes it.
+- **Used the PowerShell scripts?** They are gone since 2.0.0. [Here is each one's new command](tools/roms/docs/legacy-powershell.md).
 - **Command line:** every step is also a command:
 
   ```sh
