@@ -103,7 +103,7 @@ def show(app):
     x = app.panel.winfo_rootx() + (574 - 520) // 2
     y = app.panel.winfo_rooty() + 40
     w.geometry(f'520x430+{x}+{y}')
-    tk.Label(w, text='Report a bug', font=(app.font[0], 12, 'bold'), fg=theme['Gold'], bg=theme['Surface']).place(x=16, y=12)
+    tk.Label(w, text='Report a bug', font=app.look.big(12), fg=theme['Gold'], bg=theme['Surface']).place(x=16, y=12)
     intro = ('Something not working right? Thanks for telling us. Say what you did, what happened and what you '
              'expected. The details below help us find it; look them over first, as they can show your folder names.')
     tk.Label(w, text=intro, font=app.font, fg=theme['Text'], bg=theme['Surface'], justify='left', anchor='w', wraplength=488).place(x=16, y=42, width=488)

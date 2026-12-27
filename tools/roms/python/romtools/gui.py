@@ -33,6 +33,7 @@ import webbrowser
 from . import __version__, read_version
 from . import common as C
 from . import gems
+from . import look
 from . import news
 from . import winfit
 from . import picklists as P
@@ -129,8 +130,7 @@ class Tooltip:
 
 BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Plan and Run
 MINE_TIP = 'The games your own collection (this computer) is missing, by system. Tick the ones to add.'
-THEME = {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3',
-         'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Direct': '#cda0ff', 'Log': '#080a12', 'LogText': '#cdd6eb'}
+THEME = dict(look.COLORS[look.NAMES[0]])   # (App puts the chosen look's colours in it, before anything is drawn)
 
 
 def flag(name):
@@ -273,6 +273,10 @@ class App:
                 self.settings[k] = '; '.join(C.found_again(p.strip()) for p in v.split(';') if p.strip())
             elif isinstance(v, list):
                 self.settings[k] = [C.found_again(p) for p in v if isinstance(p, str)]
+        self.look_name = look.chosen(self.settings)
+        THEME.update(look.COLORS[self.look_name])
+        gems.TICK.update(edge=THEME['Muted'], box=THEME['Back'], mark=THEME['Text'])
+        look.lend_fonts()
         self.root = root = tk.Tk()
         root.title(f'{TITLE} {__version__}')
         root.resizable(False, False)
@@ -281,6 +285,9 @@ class App:
         self.watch = gems.Watch()   # which servers answer
         self.font = ('Segoe UI', 9) if C.IS_WINDOWS else ('TkDefaultFont', 9)
         self.bold = (self.font[0], 9, 'bold')
+        self.look = look.Look(self.look_name, root, self.font[0])
+        self.head = self.look.head
+        look.style_bars(ttk, root, THEME)
         self.mono = ('Consolas', 9) if C.IS_WINDOWS else ('TkFixedFont', 9)
         if os.path.exists(ICON):
             try:
@@ -304,7 +311,7 @@ class App:
         self.show_picture()
         self.panel = panel = tk.Frame(root, bg=THEME['Back'])
         panel.place(x=pic_w, y=0, width=574, height=600)
-        tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
+        tk.Label(panel, text=TITLE, font=self.look.big(14), fg=THEME['Blue'], bg=THEME['Back'], **self.look.title).place(x=12, y=11 if self.look.pixels else 8)
         self.runner = None
         self.connection, self.host_folder = None, ''   # the window of the server this computer is connected to; the folder being hosted
         self.links, self.ending, self.joining, self.boards_win = {}, {}, False, None   # Connect to all: the other connections; those saying goodbye; still starting; its own window
@@ -330,7 +337,7 @@ class App:
         return default if v is None else v
 
     def label(self, parent, text, x, y, w=520, bold=False, color=None):
-        l = self.tk.Label(parent, text=text, font=self.bold if bold else self.font, anchor='w', justify='left',
+        l = self.tk.Label(parent, text=text, font=self.head if bold else self.font, anchor='w', justify='left',
                           fg=color or (THEME['Gold'] if bold else THEME['Muted']), bg=THEME['Surface'] if parent is not self.panel else THEME['Back'])
         l.place(x=x, y=y, width=w)
         return l
@@ -339,9 +346,9 @@ class App:
         bg, fg = THEME['Input'], THEME['Text']
         if kind == 'primary':
             bg, fg = THEME['Gold'], THEME['Back']
-        b = self.tk.Button(parent, text=text, font=self.bold if kind == 'primary' else self.font, bg=bg, fg=THEME['Danger'] if kind == 'danger' else fg,
-                           activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', bd=0, highlightthickness=1,
-                           highlightbackground=THEME['Border'], cursor='hand2', command=command)
+        b = self.tk.Button(parent, text=text, font=self.head if kind == 'primary' else self.look.press, bg=bg, fg=THEME['Danger'] if kind == 'danger' else fg,
+                           activebackground=THEME['Border'], activeforeground=THEME['Text'], highlightbackground=THEME['Border'], cursor='hand2', command=command,
+                           **self.look.edge)
         b.place(x=x, y=y, width=w, height=h)
         b.primary = kind == 'primary'
         return b
@@ -375,13 +382,13 @@ class App:
     def text(self, parent, x, y, w, h, bg=None, fg=None):
         t = self.tk.Text(parent, font=self.mono, wrap='none', bg=bg or THEME['Input'], fg=fg or THEME['Text'], relief='flat',
                          highlightthickness=1, highlightbackground=THEME['Border'], state='disabled')
-        sb = self.tk.Scrollbar(parent, command=t.yview)
+        sb = self.ttk.Scrollbar(parent, command=t.yview)
         t.configure(yscrollcommand=sb.set)
         low = 14 if h >= 80 else 0   # (a box of a few lines has no room for the one along the bottom)
         t.place(x=x, y=y, width=w - 14, height=h - low)
         sb.place(x=x + w - 14, y=y, width=14, height=h - low)
         if low:
-            side = self.tk.Scrollbar(parent, orient='horizontal', command=t.xview)
+            side = self.ttk.Scrollbar(parent, orient='horizontal', command=t.xview)
             t.configure(xscrollcommand=side.set)
             side.place(x=x, y=y + h - low, width=w - 14, height=low)
         self.logs = [b for b in self.logs if b.winfo_exists()] + [t]
@@ -441,12 +448,12 @@ class App:
             b = tk.Button(panel, text=name, relief='flat', bd=0, cursor='hand2', command=lambda n=name: self.show(n))
             self.tab_buttons[name] = b
         from tkinter import font as tkfont
-        m = tkfont.Font(font=(self.font[0], 9, 'bold'))   # each tab as wide as its name needs
+        m = tkfont.Font(font=self.look.tab(True))   # each tab as wide as its name needs
         names = list(self.pages)
         room, x = (554 - sum(m.measure(n) for n in names) - 2 * (len(names) - 1)) / len(names), 10.0
         for n in names:
             wd = m.measure(n) + room
-            self.tab_buttons[n].place(x=round(x), y=44, width=int(wd), height=30)
+            self.tab_buttons[n].place(x=round(x), y=44, width=round(x + wd + 2) - round(x) - 2, height=30)
             x += wd + 2
         self.build_collection(self.pages['Collection'])
         self.build_rules(self.pages['Rules'])
@@ -458,18 +465,18 @@ class App:
         self.build_servers(self.pages['Servers'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
         self.wrap_check(self.pages['Log'], 4, 457)
-        self.btn_plan = self.button(panel, 'Plan', 10, 524, 84, 34, command=self.on_plan)
-        self.btn_run = self.button(panel, 'Run', 100, 524, 84, 34, 'primary', command=self.on_run)
-        self.btn_stop = self.button(panel, 'Stop', 190, 524, 70, 34, command=self.on_stop)
+        self.btn_plan = self.button(panel, 'Plan', 10, 524, 82, 34, command=self.on_plan)
+        self.btn_run = self.button(panel, 'Run', 98, 524, 82, 34, 'primary', command=self.on_run)
+        self.btn_stop = self.button(panel, 'Stop', 186, 524, 70, 34, command=self.on_stop)
         self.btn_stop.configure(state='disabled')
-        self.btn_mine = self.button(panel, 'Missing games...', 266, 524, 110, 34, command=lambda: self.open_list('missing'))
+        self.btn_mine = self.button(panel, 'Missing games...', 262, 524, 110, 34, command=lambda: self.open_list('missing'))
         Tooltip(self.btn_mine, MINE_TIP)
-        self.btn_wipe = self.button(panel, 'Wipe target...', 382, 524, 94, 34, 'danger', command=self.on_wipe)
-        self.btn_open = self.button(panel, 'Open target', 482, 524, 82, 34, command=self.on_open_target)
-        self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
-        self.btn_music = self.button(panel, '', 334, 10, 96, 28, command=self.on_music)
+        self.btn_wipe = self.button(panel, 'Wipe target...', 378, 524, 94, 34, 'danger', command=self.on_wipe)
+        self.btn_open = self.button(panel, 'Open target', 478, 524, 86, 34, command=self.on_open_target)
+        self.btn_update = self.button(panel, 'Check for updates', 438, 10, 126, 28, command=lambda: self.update_check())
+        self.btn_music = self.button(panel, '', 346, 10, 86, 28, command=self.on_music)
         Tooltip(self.btn_music, music_tip())
-        self.button(panel, 'Report a bug', 244, 10, 84, 28, command=self.on_bug)
+        self.button(panel, 'Report a bug', 252, 10, 88, 28, command=self.on_bug)
         self.show_music()
         # the picture's own button, in its corner (right-clicking the picture opens the same menu)
         self.btn_picture = self.button(self.root, '\u270e', self.pic_w - 34, 566, 26, 26, command=self.picture_menu)
@@ -642,11 +649,11 @@ class App:
         for n, b in self.tab_buttons.items():
             on = n == name
             b.configure(bg=THEME['Input'] if on else THEME['Back'], fg=THEME['Gold'] if on else THEME['Muted'],
-                        activebackground=THEME['Input'], activeforeground=THEME['Gold'], font=(self.font[0], 9, 'bold' if on else 'normal'))
+                        activebackground=THEME['Input'], activeforeground=THEME['Gold'], font=self.look.tab(on))
         # these build the collection: only on the tabs that say what a build does. The others get their row for themselves
         own = name not in BUILD_TABS
         self.page_host.place(height=480 if own else 438)
-        for b, x, wd in ((self.btn_plan, 10, 84), (self.btn_run, 100, 84), (self.btn_mine, 266, 110), (self.btn_wipe, 382, 94), (self.btn_open, 482, 82)):
+        for b, x, wd in ((self.btn_plan, 10, 82), (self.btn_run, 98, 82), (self.btn_mine, 262, 110), (self.btn_wipe, 378, 94), (self.btn_open, 478, 86)):
             if own:
                 b.place_forget()
             else:
@@ -665,7 +672,7 @@ class App:
         """Stop: beside Run; on the tabs without Run it shows at the bottom while something is running."""
         busy, own = getattr(self, 'busy', False), self.current not in BUILD_TABS
         if not own:
-            self.btn_stop.place(x=190, y=524, width=70, height=34)
+            self.btn_stop.place(x=186, y=524, width=70, height=34)
         elif busy:
             self.btn_stop.place(x=484, y=565, width=80, height=28)
         else:
@@ -698,7 +705,7 @@ class App:
         self.lbl_target.configure(wraplength=520)
         self.label(pg, 'What a run does', 8, 191, 200, bold=True)
         self.btn_rewind = self.button(pg, '\u23ea Rewind...', 436, 210, 106, 36, command=lambda: RWW.RewindWindow(self))
-        self.btn_rewind.configure(fg=THEME['Gold'], font=self.bold)
+        self.btn_rewind.configure(fg=THEME['Gold'], font=self.head)
         Tooltip(self.btn_rewind, 'A bad pull or a bad build? Take it back: the games it added go, the ones it deleted or\n'
                                  'replaced return, and so do the reports and lists. Every run is recorded by itself.')
         self.rewind_need, self.odd_boxes = None, []   # (what the last plan would delete, in bytes)
@@ -789,14 +796,7 @@ class App:
         self.lst_reg = self.listbox(pg, 8, 62, 285, 350)
         self.reg_checked = {}
         self.reg_ticks = gems.GemColumn(self, self.lst_reg, gems.tick, 13, lambda i: self.toggle_region(i))
-        from tkinter import ttk
-        style = ttk.Style(self.root)
-        if 'clam' in style.theme_names():
-            style.theme_use('clam')
-        style.configure('Regions.Vertical.TScrollbar', background=THEME['Border'], troughcolor=THEME['Back'], bordercolor=THEME['Border'],
-                        lightcolor=THEME['Border'], darkcolor=THEME['Border'], arrowcolor=THEME['Text'])
-        style.map('Regions.Vertical.TScrollbar', background=[('active', THEME['Muted'])])
-        self.reg_bar = ttk.Scrollbar(pg, orient='vertical', command=self.lst_reg.yview, style='Regions.Vertical.TScrollbar')
+        self.reg_bar = self.ttk.Scrollbar(pg, orient='vertical', command=self.lst_reg.yview)
         self.reg_bar.place(x=292, y=62, width=16, height=350)
         self.reg_ticks.scrolled = self.reg_bar.set
         self.fill_regions(self.get('RegionOrder', C.DEFAULT_REGION_ORDER))
@@ -882,13 +882,13 @@ class App:
         self.no_hacks = self.check(pg, 'Hacks', 122, 177, self.get('NoHacks', False), 90)
         self.no_device_art = self.check(pg, 'Cover art', 218, 177, self.get('NoDeviceArt', False), 120)
         self.dont_ask = self.check(pg, 'Generic: go ahead without showing the plan first', 122, 202, self.get('GenericNoPrompt', False), 400)
-        self.button(pg, 'Pick games...', 122, 236, 92, command=lambda: self.open_list('export'))
+        self.button(pg, 'Pick games...', 122, 236, 90, command=lambda: self.open_list('export'))
         Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
-        b = self.button(pg, 'Top games...', 220, 236, 88, command=self.on_device_choices)
+        b = self.button(pg, 'Top games...', 218, 236, 84, command=self.on_device_choices)
         Tooltip(b, 'Only the best-rated games, for the systems you choose: every cartridge game and the best 50 of each\ndisc system, for example. They are added to what is on the device already.')
-        b = self.button(pg, 'Systems and rules...', 314, 236, 124, command=self.on_device_choices)
+        b = self.button(pg, 'Systems and rules...', 308, 236, 128, command=self.on_device_choices)
         Tooltip(b, 'Which systems this device gets, kinds of games it does not, and how many of the best-rated ones.\nYour collection is not changed.')
-        b = self.button(pg, 'On this device...', 444, 236, 98, command=self.on_device_list)
+        b = self.button(pg, 'On this device...', 442, 236, 100, command=self.on_device_list)
         Tooltip(b, 'What is on it, what is not copied yet, and what was left out and why.\nTick a left-out game to make it an exception of this device. Nothing is copied yet.')
         self.dest_env = {}   # the password of the server exported to, for one run
         self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0),
@@ -968,6 +968,13 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, exceptions, saved devices, servers and lists go along in its folder,\n'
                                          'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
         self.portable.trace_add('write', lambda *_: self.on_portable())
+        self.label(pg, 'Colours and lettering:', 8, 436, 130)
+        self.look_choice = choice = self.tk.StringVar(value=self.look_name)
+        om = self.tk.OptionMenu(pg, choice, *look.NAMES, command=lambda _: self.on_look())
+        om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', highlightthickness=0, bd=0, anchor='w')
+        om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
+        om.place(x=142, y=434, width=130, height=24)
+        Tooltip(om, "Chameleon: Kid's own colours, with 16-bit lettering.\nOriginal: the plain blue look of the versions before 2.0.0. Boring, but it's all yours.")
         Tooltip(b, 'Every choice in this window back to its default (a copy of your current ones is kept).\n'
                    'Your sources file, exceptions, saved devices and Generic profiles stay as they are.')
 
@@ -2009,7 +2016,7 @@ class App:
         w.geometry(f'600x750+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
 
         def lab(text, x, y, wd, h=20, color=None, bold=False):
-            l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
+            l = tk.Label(w, text=text, font=self.head if bold and color else self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
         lab('This computer becomes the host. Clients can pull any game from your collection; games they push are added when it is missing '
@@ -2480,6 +2487,18 @@ class App:
         subprocess.Popen([exe if C.IS_WINDOWS and os.path.exists(exe) else sys.executable, '-m', 'romtools', 'gui'], env=tool_env())
         self.on_close()
 
+    def on_look(self):
+        """Another look: it is there when the window opens again, right away if you like."""
+        from tkinter import messagebox
+        new = self.look_choice.get()
+        self.save_settings()
+        if new == self.look_name:
+            return
+        if self.runner and self.runner.running or self.busy or self.host_on() or self.connection or self.links:
+            self.message(f'{new} is there the next time you open this window. (Not now: a run is going, or you host or are connected.)', 'Colours and lettering')
+        elif messagebox.askyesno('Colours and lettering', f'Close this window and open it again in {new} now?\n\nNo = the next time you open it.', parent=self.root):
+            self.reopen()
+
     def on_reset_settings(self):
         from tkinter import messagebox
         if self.busy:
@@ -2858,7 +2877,7 @@ class App:
                         bordercolor=THEME['Border'], lightcolor=THEME['Input'], darkcolor=THEME['Input'], rowheight=20, font=self.font)
         style.map('Progress.Treeview', background=[('selected', THEME['Border'])], foreground=[('selected', THEME['Text'])])
         style.configure('Progress.Treeview.Heading', background=THEME['Surface'], foreground=THEME['Gold'], bordercolor=THEME['Border'],
-                        lightcolor=THEME['Surface'], darkcolor=THEME['Surface'], relief='flat', font=self.bold)
+                        lightcolor=THEME['Surface'], darkcolor=THEME['Surface'], relief='flat', font=self.head)
         style.map('Progress.Treeview.Heading', background=[('active', THEME['Surface'])])
         cols = [c[0] for c in self.PROGRESS_COLUMNS]
         tv = ttk.Treeview(parent, columns=cols, show='headings', style='Progress.Treeview', selectmode='none')
@@ -2867,7 +2886,7 @@ class App:
             tv.column(name, width=width, minwidth=width, anchor=anchor, stretch=False)
         tv.tag_configure('odd', background=THEME['Surface'])
         tv.tag_configure('none', foreground=THEME['Muted'])
-        sb = self.tk.Scrollbar(parent, command=tv.yview)
+        sb = self.ttk.Scrollbar(parent, command=tv.yview)
         tv.configure(yscrollcommand=sb.set)
         tv.place(x=x, y=y, width=w - 14, height=h)
         sb.place(x=x + w - 14, y=y, width=14, height=h)
@@ -3065,7 +3084,7 @@ class App:
                  bg=THEME['Surface'], justify='left', anchor='w', wraplength=560).grid(row=0, column=0, columnspan=6, sticky='w', padx=16, pady=(10, 6))
         heads = ('System', 'Rated games', 'Ranked', 'Can be kept', 'Keep the top', '')
         for c, h in enumerate(heads):
-            tk.Label(w, text=h, font=self.bold, fg=THEME['Gold'], bg=THEME['Input'], anchor='w' if c == 0 else 'e',
+            tk.Label(w, text=h, font=self.head, fg=THEME['Gold'], bg=THEME['Input'], anchor='w' if c == 0 else 'e',
                      padx=8, pady=2).grid(row=1, column=c, sticky='we', padx=(16 if c == 0 else 0, 16 if c == len(heads) - 1 else 0))
         nums, says = {}, {}
 
@@ -3101,7 +3120,7 @@ class App:
                 if which(s):
                     v.set(num.get().strip())
         look = dict(font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
-        press = dict(look, activebackground=THEME['Border'], activeforeground=THEME['Text'], bd=0, cursor='hand2')
+        press = dict(look, font=self.look.press, activebackground=THEME['Border'], activeforeground=THEME['Text'], cursor='hand2', **self.look.edge)
         tk.Label(fill, text='Fill in the top', font=self.font, fg=THEME['Text'], bg=THEME['Surface']).pack(side='left')
         tk.Entry(fill, textvariable=num, width=6, justify='right', insertbackground=THEME['Text'], highlightcolor=THEME['Gold'], **look).pack(side='left', padx=6)
         tk.Label(fill, text='for:', font=self.font, fg=THEME['Text'], bg=THEME['Surface']).pack(side='left', padx=(0, 6))
@@ -3129,7 +3148,7 @@ class App:
             self.save_settings()
         foot = tk.Frame(w, bg=THEME['Surface'])
         foot.grid(row=last + 2, column=0, columnspan=6, sticky='e', padx=16, pady=(2, 10))
-        tk.Button(foot, text='OK', width=10, command=ok, **dict(press, font=self.bold, bg=THEME['Gold'], fg=THEME['Back'])).pack(side='left', padx=(0, 6), ipady=2)
+        tk.Button(foot, text='OK', width=10, command=ok, **dict(press, font=self.head, bg=THEME['Gold'], fg=THEME['Back'])).pack(side='left', padx=(0, 6), ipady=2)
         tk.Button(foot, text='Cancel', width=10, command=w.destroy, **press).pack(side='left', ipady=2)
         for c, mw in enumerate((200, 90, 70, 90, 96, 80)):
             w.grid_columnconfigure(c, minsize=mw)
@@ -3364,7 +3383,7 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
-             'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'Cold': self.cold,
+             'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
@@ -3408,7 +3427,7 @@ class App:
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'560x470+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 40}')
-        tk.Label(w, text='This is what the export will do', font=(self.font[0], 12, 'bold'), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
+        tk.Label(w, text='This is what the export will do', font=self.look.big(12), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
         tk.Label(w, text='It fits the folders it found on the destination. Go ahead, and these choices are saved under the name below: '
                  'later exports there use them without asking, and the name appears in the device list.',
                  font=self.font, fg=THEME['Text'], bg=THEME['Surface'], justify='left', anchor='w', wraplength=528).place(x=16, y=40, width=528)
@@ -3702,7 +3721,7 @@ class App:
         f.geometry(f'380x92+{x}+{y}')
         inner = tk.Frame(f, bg=THEME['Surface'])
         inner.pack(fill='both', expand=True)
-        tk.Label(inner, text='Working...', font=(self.font[0], 10, 'bold'), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
+        tk.Label(inner, text='Working...', font=self.look.big(10), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
         msg = tk.Label(inner, text=text, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w')
         msg.place(x=16, y=36, width=346)
         style = ttk.Style(f)
@@ -4272,7 +4291,7 @@ class App:
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=12, pady=8, highlightthickness=1,
                       highlightbackground=THEME['Border'], tabs=(230, 330, 430, 530))
         txt.place(x=12, y=12, width=616, height=496)
-        txt.tag_configure('head', font=self.bold, foreground=THEME['Gold'])
+        txt.tag_configure('head', font=self.head, foreground=THEME['Gold'])
         for i, line in enumerate(CS.NOTE.strip().split('\n')):
             txt.insert('end', line.lstrip('#').strip() + '\n', 'head' if line.startswith('#') else '')
         txt.configure(state='disabled')
@@ -4314,7 +4333,7 @@ class App:
         style.configure('Cold.Treeview', background=THEME['Input'], fieldbackground=THEME['Input'], foreground=THEME['Text'], rowheight=22, font=self.font,
                         bordercolor=THEME['Border'], borderwidth=0)
         style.map('Cold.Treeview', background=[('selected', THEME['Border'])], foreground=[('selected', THEME['Text'])])
-        style.configure('Cold.Treeview.Heading', background=THEME['Surface'], foreground=THEME['Gold'], font=self.bold, relief='flat', bordercolor=THEME['Border'])
+        style.configure('Cold.Treeview.Heading', background=THEME['Surface'], foreground=THEME['Gold'], font=self.head, relief='flat', bordercolor=THEME['Border'])
         style.map('Cold.Treeview.Heading', background=[('active', THEME['Border'])])
         tree = ttk.Treeview(mid, columns=('file', 'why', 'where'), show='headings', style='Cold.Treeview', selectmode='browse')
         for c, t, wide in (('file', 'File', 300), ('why', 'Why', 230), ('where', 'Folder', 190)):
@@ -4581,7 +4600,7 @@ class App:
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'560x424+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 60}')
-        tk.Label(w, text='This is what a wipe deletes', font=(self.font[0], 12, 'bold'), fg=THEME['Danger'], bg=THEME['Surface']).place(x=16, y=12)
+        tk.Label(w, text='This is what a wipe deletes', font=self.look.big(12), fg=THEME['Danger'], bg=THEME['Surface']).place(x=16, y=12)
         self.label(w, 'Only files these tools made; anything else stays.', 16, 40, 528)
         box = self.text(w, 16, 64, 528, 250)
         ws = self.check(w, 'Also remove the scan workspaces, and forget them as sources', 16, 322, False, 528)

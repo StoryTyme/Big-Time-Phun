@@ -7,6 +7,14 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **A new look: Chameleon.** Purple, orange and lizard green, straight from Kid's poster, with 16-bit lettering on the title, tabs, buttons and
+  headings. Lists and longer texts keep plain letters, so they stay easy to read. The scroll bars match now too.
+  - Liked it better before? **Settings > Colours and lettering > Original** brings the blue one back. Boring, but it's all yours.
+  - The letters come with the tools, and nothing is installed on your computer. They are based on
+    [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) (SIL Open Font License), with some of them drawn anew.
+
 ## 1.31.0 (2026-12-27)
 
 - **Pull only the genres you like.** **Pull new games...** and **Pull from all...** have a **Genres** choice: tick Puzzle and Role-playing,

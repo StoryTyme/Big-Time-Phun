@@ -76,14 +76,14 @@ class NewsWindow:
         w.transient(app.root)
         w.geometry(f'600x480+{max(0, app.panel.winfo_rootx() - 14)}+{app.panel.winfo_rooty() + 50}')
         tk.Label(w, text=head, font=app.bold, fg=T['Text'], bg=T['Surface'], anchor='w').place(x=12, y=10, width=576, height=22)
-        tk.Label(w, text="What's new", font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=12, y=36, width=300, height=20)
+        tk.Label(w, text="What's new", font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=12, y=36, width=300, height=20)
         self.txt = t = tk.Text(w, font=app.font, bg=T['Input'], fg=T['Text'], relief='flat', wrap='word', padx=12, pady=8, highlightthickness=1,
                                highlightbackground=T['Border'])
         t.place(x=12, y=60, width=560, height=330 if foot else 368)
-        bar = app.ttk.Scrollbar(w, orient='vertical', command=t.yview, style='Regions.Vertical.TScrollbar')
+        bar = app.ttk.Scrollbar(w, orient='vertical', command=t.yview)
         bar.place(x=572, y=60, width=16, height=330 if foot else 368)
         t.configure(yscrollcommand=bar.set)
-        t.tag_configure('head', font=app.bold, foreground=T['Gold'], spacing1=4, spacing3=4)
+        t.tag_configure('head', font=app.head, foreground=T['Gold'], spacing1=4, spacing3=4)
         t.tag_configure('title', font=app.bold, spacing1=6)
         t.tag_configure('bold', font=app.bold)
         for k, x in (('text', 0), ('item', 0), ('sub', 18)):

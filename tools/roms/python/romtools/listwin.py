@@ -141,7 +141,7 @@ class ListWindow:
         w.geometry('980x620' if mode in ('device', 'remove') else '900x620')
         w.minsize(700, 420)
         f = app.font
-        tk.Label(w, text=self.m['head'] + (f': {self.target}' if mode == 'missing' else f': {RM.title(server)}' if mode == 'server' else ''), font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
+        tk.Label(w, text=self.m['head'] + (f': {self.target}' if mode == 'missing' else f': {RM.title(server)}' if mode == 'server' else ''), font=app.look.big(11), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
         tk.Label(w, text=self.m['help'] + (f' {note}' if note else ''), font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
         self.later = tk.StringVar(value=LATER_CHOICES[0])
         self.later_orig = True
@@ -209,7 +209,7 @@ class ListWindow:
         style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
                         font=f, bordercolor=T['Border'], lightcolor=T['Border'], darkcolor=T['Border'], borderwidth=0)
         style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
-        style.configure('Pick.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.bold, relief='flat', bordercolor=T['Border'])
+        style.configure('Pick.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.head, relief='flat', bordercolor=T['Border'])
         style.map('Pick.Treeview.Heading', background=[('active', T['Border'])])
         style.configure('Pick.Vertical.TScrollbar', background=T['Surface'], troughcolor=T['Back'], bordercolor=T['Border'], arrowcolor=T['Muted'])
 

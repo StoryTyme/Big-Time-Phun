@@ -84,7 +84,7 @@ class AllBoards:
         left = tk.Frame(mid, bg=T['Surface'], width=220)
         left.pack(side='left', fill='y')
         left.pack_propagate(False)
-        tk.Label(left, text='Servers and devices', font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
+        tk.Label(left, text='Servers and devices', font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
         self.devices = tk.Listbox(left, font=app.font, bg=T['Input'], fg=T['Text'], selectbackground=T['Border'], relief='flat', highlightthickness=1,
                                   highlightbackground=T['Border'], activestyle='none')
         self.devices.pack(fill='both', expand=True)
@@ -92,8 +92,8 @@ class AllBoards:
         self.devices.bind('<Double-Button-1>', self.pick_device)
         right = tk.Frame(mid, bg=T['Surface'])
         right.pack(side='left', fill='both', expand=True, padx=(10, 0))
-        tk.Label(right, text='Messages of all boards', font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
-        sb = tk.Scrollbar(right)
+        tk.Label(right, text='Messages of all boards', font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
+        sb = app.ttk.Scrollbar(right)
         sb.pack(side='right', fill='y')
         self.list = l = tk.Text(right, font=app.font, wrap='word', bg=T['Input'], fg=T['Text'], relief='flat', highlightthickness=1, highlightbackground=T['Border'],
                                 state='disabled', padx=6, pady=4, cursor='arrow', yscrollcommand=sb.set)

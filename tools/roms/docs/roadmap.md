@@ -10,7 +10,7 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-- **A fresh look:** 8 and 16-bit style lettering that stays easy to read, and maybe new colours.
+- **A fresh look:** Chameleon, with purple, orange and green and 16-bit lettering. The blue look stays as a choice in the settings.
 - **Tidier resizing:** every button moves along the same way when you make a window bigger.
 - **2.0.0 without the PowerShell version.** It is retired: 1.31 is the last version with it. The Python version does everything
   it did, and the Windows download needs nothing installed.

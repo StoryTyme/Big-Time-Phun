@@ -11,7 +11,7 @@ class GenreLine:
         app.pull_genres = getattr(app, 'pull_genres', [])
         self.f = f = tk.Frame(parent, bg=T['Surface'])
         app.button(f, 'Choose...', 0, 0, 80, 24, command=lambda: GenrePicker(app, window, self.show)).pack(side='right', ipadx=10, ipady=2)
-        tk.Label(f, text='Genres', font=app.bold, fg=T['Gold'], bg=T['Surface']).pack(side='left', anchor='n', pady=3)
+        tk.Label(f, text='Genres', font=app.head, fg=T['Gold'], bg=T['Surface']).pack(side='left', anchor='n', pady=3)
         self.lbl = tk.Label(f, font=app.font, bg=T['Surface'], anchor='w', justify='left', wraplength=330)
         self.lbl.pack(side='left', fill='x', expand=True, padx=8, pady=3)
         self.show()

@@ -39,7 +39,7 @@ class RewindWindow:
         winfit.soon(w)
         w.transient(app.root)
         w.geometry(f'680x456+{max(0, app.panel.winfo_rootx() - 60)}+{app.panel.winfo_rooty() + 60}')
-        tk.Label(w, text='\u23ea Rewind', font=(app.font[0], 13, 'bold'), fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=16, y=10, width=200)
+        tk.Label(w, text='\u23ea Rewind', font=app.look.big(13), fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=16, y=10, width=200)
         app.label(w, HOW, 16, 38, 648)
         style = ttk.Style(w)
         if 'clam' in style.theme_names():
@@ -47,7 +47,7 @@ class RewindWindow:
         style.configure('Rewind.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22, font=app.font,
                         bordercolor=T['Border'], borderwidth=0)
         style.map('Rewind.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
-        style.configure('Rewind.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.bold, relief='flat', bordercolor=T['Border'])
+        style.configure('Rewind.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.head, relief='flat', bordercolor=T['Border'])
         style.map('Rewind.Treeview.Heading', background=[('active', T['Border'])])
         box = tk.Frame(w, bg=T['Input'], highlightthickness=1, highlightbackground=T['Border'])
         box.place(x=16, y=64, width=648, height=250)
@@ -194,7 +194,7 @@ class RewindWindow:
 def odd_box(app, parent, x, y, command):
     """The little red box with ?! in it."""
     b = app.button(parent, '?!', x, y, 24, 20, command=command)
-    b.configure(bg=app.theme['Danger'], fg=app.theme['Back'], font=app.bold, activebackground=app.theme['Text'], activeforeground=app.theme['Back'], highlightthickness=0)
+    b.configure(bg=app.theme['Danger'], fg=app.theme['Back'], font=app.head, activebackground=app.theme['Text'], activeforeground=app.theme['Back'], highlightthickness=0)
     return b
 
 

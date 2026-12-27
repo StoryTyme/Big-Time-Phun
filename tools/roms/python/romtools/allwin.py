@@ -37,7 +37,7 @@ class AllServers:
         mid.pack(fill='both', expand=True, padx=14)
         self.list = tk.Listbox(mid, font=app.font, bg=T['Input'], fg=T['Text'], selectbackground=T['Border'], relief='flat', highlightthickness=1,
                                highlightbackground=T['Border'], activestyle='none')
-        sb = tk.Scrollbar(mid)
+        sb = app.ttk.Scrollbar(mid)
         sb.pack(side='right', fill='y')
         self.list.pack(side='left', fill='both', expand=True)
         self.ticks = gems.GemColumn(app, self.list, mark=gems.tick, high=13, click=self.toggle)

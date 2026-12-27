@@ -60,8 +60,8 @@ def fit(w, width=0, height=0):
     kids = [c for c in w.winfo_children() if c.winfo_manager() == 'place']
     info = [{k: int(float(v)) for k, v in c.place_info().items() if k in ('x', 'y', 'width', 'height') and v not in ('', None)} for c in kids]
     size = [(p.get('x', 0), p.get('y', 0), p.get('width') or c.winfo_reqwidth(), p.get('height') or c.winfo_reqheight()) for c, p in zip(kids, info)]
-    kinds = {'Listbox': 'text', 'Text': 'text', 'Treeview': 'text', 'Frame': 'text', 'Entry': 'entry', 'Label': 'label', 'Scrollbar': 'bar'}
-    parts = [('under' if c.winfo_class() == 'Scrollbar' and str(c.cget('orient')) == 'horizontal' else kinds.get(c.winfo_class(), 'other'),) + s for c, s in zip(kids, size)]
+    kinds = {'Listbox': 'text', 'Text': 'text', 'Treeview': 'text', 'Frame': 'text', 'Entry': 'entry', 'Label': 'label', 'Scrollbar': 'bar', 'TScrollbar': 'bar'}
+    parts = [('under' if c.winfo_class() in ('Scrollbar', 'TScrollbar') and str(c.cget('orient')) == 'horizontal' else kinds.get(c.winfo_class(), 'other'),) + s for c, s in zip(kids, size)]
     for c, (_, x, y, wd, h), (across, down) in zip(kids, parts, plan(parts, width, height)):
         new = {}
         if across == 'far':

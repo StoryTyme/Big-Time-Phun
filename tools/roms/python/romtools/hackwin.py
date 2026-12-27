@@ -35,7 +35,7 @@ class HackWindow:
         w.geometry('1000x560')
         w.minsize(760, 380)
         f = app.font
-        tk.Label(w, text='Tick the hacks you want added to your collection', font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'],
+        tk.Label(w, text='Tick the hacks you want added to your collection', font=app.look.big(11), fg=T['Gold'], bg=T['Back'],
                  anchor='w').pack(fill='x', padx=12, pady=(10, 0))
         tk.Label(w, text=HELP, font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=970).pack(fill='x', padx=12)
 
@@ -45,7 +45,7 @@ class HackWindow:
         style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
                         font=f, bordercolor=T['Border'], borderwidth=0)
         style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
-        style.configure('Pick.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.bold, relief='flat', bordercolor=T['Border'])
+        style.configure('Pick.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.head, relief='flat', bordercolor=T['Border'])
         style.map('Pick.Treeview.Heading', background=[('active', T['Border'])])
         style.configure('Pick.Vertical.TScrollbar', background=T['Surface'], troughcolor=T['Back'], bordercolor=T['Border'], arrowcolor=T['Muted'])
 

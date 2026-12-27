@@ -23,11 +23,14 @@ def draw(canvas, x, y, state):
     shape((3, 0, 9, 0, 12, 4, 6, 10, 0, 4), '', edge)
 
 
+TICK = {'edge': '#a0a8c3', 'box': '#0e111e', 'mark': '#e8eaf2'}   # (App puts the look's colours in it)
+
+
 def tick(canvas, x, y, state):
     """A tick box, with or without its tick."""
-    canvas.create_rectangle(x, y, x + 12, y + 12, outline='#a0a8c3', fill='#0e111e')
+    canvas.create_rectangle(x, y, x + 12, y + 12, outline=TICK['edge'], fill=TICK['box'])
     if state:
-        canvas.create_line(x + 3, y + 6, x + 5, y + 9, x + 10, y + 3, fill='#e8eaf2', width=2)
+        canvas.create_line(x + 3, y + 6, x + 5, y + 9, x + 10, y + 3, fill=TICK['mark'], width=2)
 
 
 class GemColumn:
