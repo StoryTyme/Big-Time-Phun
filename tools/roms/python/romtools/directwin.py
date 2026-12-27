@@ -4,7 +4,7 @@ opened from, and closes with that one."""
 
 import os
 
-from . import board as B, gems, logshare
+from . import board as B, gems, logshare, threads
 
 
 def between(m, me, other):
@@ -45,7 +45,7 @@ def choose(hub, button, key):
             continue
         for n in partners(s['Board'], hub.me(s['Board'])) if s['Board'] else []:
             new = len(hub.app.direct_new.get((s['Key'], n)) or ())
-            menu.add_command(label=n + (f' ({new})' if new else '') + ('' if key is not None else f"  [{s['Name']}]"), foreground=T['Direct'] if new else T['Text'], command=lambda k=s['Key'], n=n: hub.open_direct(k, n))
+            menu.add_command(label=n + (f' ({new})' if new else '') + ('' if key is not None else f"  [{s['Name']}]"), foreground=threads.color(hub.app, s['Board'], n), command=lambda k=s['Key'], n=n: hub.open_direct(k, n))
             any_ = True
     if not any_:
         menu.add_command(label='No other devices on the board yet', state='disabled')
@@ -99,7 +99,6 @@ class DirectWindow:
                                 state='disabled', padx=6, pady=4, yscrollcommand=sb.set)
         l.pack(fill='both', expand=True)
         self.follow = Follow(l, sb)
-        l.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         l.tag_configure('when', foreground=T['Muted'])
         w.bind('<FocusIn>', lambda e: self.read())
         w.bind('<Destroy>', lambda e: e.widget is w and app.direct_new.pop((key, other), None))   # (it was in sight)
@@ -166,15 +165,16 @@ class DirectWindow:
             top = l.index('@0,0')
             l.configure(state='normal')
             l.delete('1.0', 'end')
+            who = threads.tags(self.app, l, b, self.other)[0]
             for m in mine:
-                gems.names(self.app, l, B.headline(m, me), 'direct who')
+                gems.names(self.app, l, B.headline(m, me), who)
                 l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
                 l.insert('end', m['Text'] + '\n')
                 if m.get('Log'):
                     logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: self.hub.log_of(self.key, i))
                 l.insert('end', '\n')
             for text in waiting:
-                gems.names(self.app, l, B.arrow(me, self.other) + B.DIRECT, 'direct who')
+                gems.names(self.app, l, B.arrow(me, self.other) + B.DIRECT, who)
                 l.insert('end', '   Sending...\n' if state == 'on' else '   Waiting for the connection...\n', 'when')
                 l.insert('end', text + '\n\n')
             if not mine and not waiting:

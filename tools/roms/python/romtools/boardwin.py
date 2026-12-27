@@ -3,7 +3,7 @@ all your servers together (allboards.py). A window of its own: it can go anywher
 
 import os
 
-from . import board as B, directwin, gems, logshare
+from . import board as B, directwin, gems, logshare, threads
 from .allboards import AllBoards, Follow, Writer, ask_log, wrap, connection_state, device_gem, device_line
 from .remote import shown_version, version_of
 
@@ -98,8 +98,6 @@ class BoardWindow:
             self.list.bind('<Double-Button-1>', self.pop_out)
             self.list.tag_configure('who', foreground=T['Gold'], font=app.bold)
             self.list.tag_configure('when', foreground=T['Muted'])
-            self.list.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
-            self.list.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         else:
             note = tk.Label(one, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
                              'push and pull from the Servers tab, or tick auto push here.', font=app.font, fg=T['Muted'], bg=T['Surface'],
@@ -202,6 +200,7 @@ class BoardWindow:
                 if view != self.shown:
                     self.show(b, ids, what)
                     self.shown = view
+                threads.show_to(self.app, self.pick, self.to.get(), b, EVERYONE)
         self.all.tick(self.on_all and self.w.focus_displayof() is not None)
         self.name_tabs()
         self.w.after(500, self.tick)
@@ -241,7 +240,7 @@ class BoardWindow:
         menu = self.pick['menu']
         menu.delete(0, 'end')
         for n in [EVERYONE] + self.can:
-            menu.add_command(label=n, command=lambda n=n: self.to.set(n))
+            menu.add_command(label=n, command=lambda n=n: self.to.set(n), foreground=self.app.theme['Text'] if n == EVERYONE else threads.color(self.app, b, n))
         self.devices.delete(0, 'end')
         host = b.get('Version') or (version_of(self.remote) if self.remote else '')
         self.devices.insert('end', f"{b.get('Host')}{shown_version(host)} (server)" + ('' if self.remote else ', this computer'))
@@ -261,16 +260,18 @@ class BoardWindow:
         self.lines = []
         for m in sorted(b.get('Messages') or [], key=B.exact):
             self.lines.append((int(l.index('end-1c').split('.')[0]), m))
-            gems.names(self.app, l, B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'direct who' if m.get('To') else 'who')
+            who, body = threads.tags(self.app, l, b, directwin.other_end(m, self.all.me(b))) if m.get('To') else ('who', '')
+            gems.names(self.app, l, B.headline(m, self.all.me(b)), who)
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
-            l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
+            l.insert('end', m['Text'] + '\n', body)
             if m.get('Log'):
                 logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: B.log_here(self.dir, i) if self.remote else os.path.join(B.LOGS, i + '.log'))
             l.insert('end', '\n')
         for text, to in self.pending.values():
-            gems.names(self.app, l, f"{B.arrow(b.get('You') or B.server_name(b.get('Host')), to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
+            who, body = threads.tags(self.app, l, b, to) if to else ('who', '')
+            gems.names(self.app, l, f'{B.arrow(self.all.me(b), to)}{B.DIRECT}' if to else 'You', who)
             l.insert('end', '   Sending...\n', 'when')
-            l.insert('end', text + '\n\n', 'direct' if to else '')
+            l.insert('end', text + '\n\n', body)
         if not b.get('Messages') and not self.pending:
             l.insert('end', 'No messages yet. What you leave here can be read from this server and all your devices, also later.', 'when')
         l.configure(state='disabled')

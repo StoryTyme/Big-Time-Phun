@@ -123,30 +123,30 @@ CUPID = ('.hh.hh......a...',
          '...h........a...')
 
 
-def cupid(app, back):
+def cupid(app, back, color):
     made = app.__dict__.setdefault('cupids', {})
-    if back not in made:
-        fill = {'h': '#ff3d6e', 'a': app.theme['Direct']}
-        made[back] = p = app.tk.PhotoImage(master=app.root, width=16, height=7)
+    if (back, color) not in made:
+        fill = {'h': '#ff3d6e', 'a': color}
+        made[back, color] = p = app.tk.PhotoImage(master=app.root, width=16, height=7)
         for j, row in enumerate(CUPID):
             for i, c in enumerate(row[::-1] if back else row):
                 if c in fill:
                     p.put(fill[c], (i, j))
-    return made[back]
+    return made[back, color]
 
 
 def names(app, box, text, tag):
     """The names above a message, with the arrow drawn. Its characters are there too, unseen, for when the text is copied."""
     from .board import BACK, OUT
     at = [(text.find(f' {s} '), s) for s in (OUT, BACK) if f' {s} ' in text]
-    if tag != 'direct who' or not at:
+    if not tag.startswith('direct_who') or not at:
         box.insert('end', text, tag)
         return
     i, sign = min(at)
     box.tag_configure('unseen', elide=True)
     box.insert('end', text[:i + 1], tag)
     box.insert('end', sign, (tag, 'unseen'))
-    box.image_create('end', image=cupid(app, sign == BACK), align='center')
+    box.image_create('end', image=cupid(app, sign == BACK, str(box.tag_cget(tag, 'foreground'))), align='center')
     box.tag_add(tag, 'end-2c')
     box.insert('end', text[i + 1 + len(sign):], tag)
 

@@ -4,7 +4,7 @@ message stays on its own board; they are only shown together here, so no device 
 import bisect
 import os
 
-from . import board as B, directwin, everywhere, gems, logshare
+from . import board as B, directwin, everywhere, gems, logshare, threads
 from .remote import shown_version
 
 TITLE, EVERYONE, PICK = 'All boards', 'Everyone', 'Pick a board'
@@ -204,8 +204,6 @@ class AllBoards:
         l.tag_configure('who', foreground=T['Gold'], font=app.bold)
         l.tag_configure('board', foreground=T['Info'], font=app.bold)
         l.tag_configure('when', foreground=T['Muted'])
-        l.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
-        l.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         l.bind('<ButtonRelease-1>', self.answer)
         l.bind('<Double-Button-1>', self.pop_out)
 
@@ -282,6 +280,7 @@ class AllBoards:
             self.show(first)
         at = self.source(self.at)
         self.app.enable(self.go, bool(at and at['State'] in ('on', 'connecting', 'lost')))
+        threads.show_to(self.app, self.pick, self.to.get(), at and at['Board'], EVERYONE)
         for k in dict.fromkeys(fresh) if self.app.direct_open.get() else ():
             if not (k in self.direct and self.direct[k].alive()):
                 self.open_direct(*k, asked=False)
@@ -370,18 +369,20 @@ class AllBoards:
         for _, _, _, m, s in every:
             self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
             l.insert('end', f"[{s['Name']}] ", 'board')
-            gems.names(self.app, l, B.headline(m, self.me(s['Board'])), 'direct who' if m.get('To') else 'who')
+            who, body = threads.tags(self.app, l, s['Board'], directwin.other_end(m, self.me(s['Board']))) if m.get('To') else ('who', '')
+            gems.names(self.app, l, B.headline(m, self.me(s['Board'])), who)
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
-            l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
+            l.insert('end', m['Text'] + '\n', body)
             if m.get('Log'):
                 logshare.link(self.app, l, m, m['From'], l.winfo_toplevel(), lambda s=s, i=m['Id']: self.log_of(s['Key'], i))
             l.insert('end', '\n')
         for key, text, to in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
-            gems.names(self.app, l, f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
+            who, body = threads.tags(self.app, l, s['Board'] if s else {}, to) if to else ('who', '')
+            gems.names(self.app, l, f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', who)
             l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
-            l.insert('end', text + '\n\n', 'direct' if to else '')
+            l.insert('end', text + '\n\n', body)
         if not every and not self.pending:
             l.insert('end', 'No messages yet. The boards of all servers you are connected to are shown together here.', 'when')
         l.configure(state='disabled')
@@ -402,7 +403,7 @@ class AllBoards:
         m = self.pick['menu']
         m.delete(0, 'end')
         for n in [EVERYONE] + self.can():
-            m.add_command(label=n, command=lambda n=n: self.to.set(n))
+            m.add_command(label=n, command=lambda n=n: self.to.set(n), foreground=self.app.theme['Text'] if n == EVERYONE else threads.color(self.app, at['Board'], n))
 
     def can(self):
         """The devices a direct message can go to, on the board that is picked."""

@@ -207,6 +207,8 @@ computer, and a box to answer in. A double click on a direct message opens it to
 opens it again. They stay on the board as well. Prefer no windows opening by themselves? Untick **Open a window for new direct messages** (Settings tab, or under
 *Direct...*): the button then shows how many are waiting.
 
+Each thread, two computers on one server's board, has a colour of its own, also in *All boards* and in the lists of devices. Messages for everyone have a gold name.
+
 **All boards.** The second tab of that window shows the message boards of all your servers in one
 list, by time, each message with its board's name in front; your own board is there too while this
 computer hosts. **Connect to all** (there, and on the Servers tab) connects to every ROM tools host

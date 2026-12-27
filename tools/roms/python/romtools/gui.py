@@ -285,6 +285,7 @@ class App:
         root.resizable(False, False)
         root.configure(bg=THEME['Back'])
         self.logs, self.wrap_log = [], tk.BooleanVar(root, bool(self.settings.get('WrapLog')))
+        self.thread_colors = None   # (threads.py)
         self.directs, self.direct_seen, self.direct_new = {}, None, {}   # direct messages (directwin.py): their windows; those looked through; those not read yet
         self.watch = gems.Watch()   # which servers answer
         plain, same = look.plain_fonts(root)

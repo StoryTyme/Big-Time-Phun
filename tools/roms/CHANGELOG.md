@@ -6,6 +6,11 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Every direct message thread has its own colour** on the message board, in *All boards*, in its own window and in the lists of devices, so threads that
+  run through each other are easy to follow. A thread keeps its colour. Messages for everyone stay gold.
+
 ## 2.5.0 (2026-12-27)
 
 - **Batteries included, on Windows and Linux.** Everything is in the download: Python, 7-Zip, rclone and the game databases. Nothing to install, nothing
