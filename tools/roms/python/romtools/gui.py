@@ -717,7 +717,7 @@ class App:
                 ('Homebrew', 'Download free homebrew', 'Games their authors share for free, from Homebrew Hub (GB, GBC, GBA, NES).'),
                 ('Art', 'Get cover art', 'Untick if your front end shows no box art, or to save space: none is downloaded, or copied to devices.'),
                 ('Missing', 'List missing games, add those marked X', 'Writes each system\'s missing-games list, and adds the games you marked (find-missing).'))):
-            ticks.append(self.check(pg, text, 8 + 189 * (i % 2), 210 + 19 * (i // 2), key in steps, 240 if i % 2 else 184))
+            ticks.append(self.check(pg, text, 8 + 189 * (i % 2), 210 + 19 * (i // 2), key in steps, 236 if i % 2 else 184))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
         self.label(pg, 'Systems', 8, 252, 200, bold=True)
@@ -797,7 +797,7 @@ class App:
         self.reg_checked = {}
         self.reg_ticks = gems.GemColumn(self, self.lst_reg, gems.tick, 13, lambda i: self.toggle_region(i))
         self.reg_bar = self.ttk.Scrollbar(pg, orient='vertical', command=self.lst_reg.yview)
-        self.reg_bar.place(x=292, y=62, width=16, height=350)
+        self.reg_bar.place(x=293, y=62, width=15, height=350)
         self.reg_ticks.scrolled = self.reg_bar.set
         self.fill_regions(self.get('RegionOrder', C.DEFAULT_REGION_ORDER))
         self.lst_reg.bind('<Double-Button-1>', lambda e: self.toggle_region(self.lst_reg.nearest(e.y)))
