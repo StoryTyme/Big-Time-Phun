@@ -147,7 +147,7 @@ ever changes.
 **A nickname.** Give a remote a **Nickname** ("Living room NAS") to see that in the
 window and the messages. Commands take the name or the nickname.
 
-**What a server doesn't have.** **Missing games...** asks the server what it has and
+**What a server doesn't have.** **Missing on server...** (your own list is **Missing here...**, beside it) asks the server what it has and
 shows what it lacks, with a search and filters for system, type and where the game
 can come from: **In your collection** (a push sends it), **Sent, waiting there** (a
 ROM tools host has yet to add it), **In your sets** or **Get a copy first**. A server

@@ -121,6 +121,7 @@ class Tooltip:
 
 
 BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Plan and Run
+MINE_TIP = 'The games your own collection (this computer) is missing, by system. Tick the ones to add.'
 THEME = {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3',
          'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Log': '#080a12', 'LogText': '#cdd6eb'}
 
@@ -441,12 +442,14 @@ class App:
         self.build_servers(self.pages['Servers'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
         self.wrap_check(self.pages['Log'], 4, 457)
-        self.btn_plan = self.button(panel, 'Plan', 10, 524, 100, 34, command=self.on_plan)
-        self.btn_run = self.button(panel, 'Run', 116, 524, 100, 34, 'primary', command=self.on_run)
-        self.btn_stop = self.button(panel, 'Stop', 222, 524, 80, 34, command=self.on_stop)
+        self.btn_plan = self.button(panel, 'Plan', 10, 524, 84, 34, command=self.on_plan)
+        self.btn_run = self.button(panel, 'Run', 100, 524, 84, 34, 'primary', command=self.on_run)
+        self.btn_stop = self.button(panel, 'Stop', 190, 524, 70, 34, command=self.on_stop)
         self.btn_stop.configure(state='disabled')
-        self.btn_wipe = self.button(panel, 'Wipe target...', 330, 524, 110, 34, 'danger', command=self.on_wipe)
-        self.btn_open = self.button(panel, 'Open target', 446, 524, 118, 34, command=self.on_open_target)
+        self.btn_mine = self.button(panel, 'Missing games...', 270, 524, 106, 34, command=lambda: self.open_list('missing'))
+        Tooltip(self.btn_mine, MINE_TIP)
+        self.btn_wipe = self.button(panel, 'Wipe target...', 382, 524, 94, 34, 'danger', command=self.on_wipe)
+        self.btn_open = self.button(panel, 'Open target', 482, 524, 82, 34, command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 436, 10, 128, 28, command=lambda: self.update_check())
         self.btn_music = self.button(panel, '', 334, 10, 96, 28, command=self.on_music)
         Tooltip(self.btn_music, music_tip())
@@ -623,7 +626,7 @@ class App:
         # these build the collection: only on the tabs that say what a build does. The others get their row for themselves
         own = name not in BUILD_TABS
         self.page_host.place(height=480 if own else 438)
-        for b, x, wd in ((self.btn_plan, 10, 100), (self.btn_run, 116, 100), (self.btn_wipe, 330, 110), (self.btn_open, 446, 118)):
+        for b, x, wd in ((self.btn_plan, 10, 84), (self.btn_run, 100, 84), (self.btn_mine, 270, 106), (self.btn_wipe, 382, 94), (self.btn_open, 482, 82)):
             if own:
                 b.place_forget()
             else:
@@ -642,7 +645,7 @@ class App:
         """Stop: beside Run; on the tabs without Run it shows at the bottom while something is running."""
         busy, own = getattr(self, 'busy', False), self.current not in BUILD_TABS
         if not own:
-            self.btn_stop.place(x=222, y=524, width=80, height=34)
+            self.btn_stop.place(x=190, y=524, width=70, height=34)
         elif busy:
             self.btn_stop.place(x=484, y=565, width=80, height=28)
         else:
@@ -868,6 +871,7 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'Shows the games on the device that you have since unticked or left out, before copying.\n'
                                          'You tick what to remove; your collection keeps them. Runs never remove anything.')
         self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 216, 30, command=self.on_from_device)
+        Tooltip(self.button(pg, 'Missing games...', 344, 422, 128, 30, command=lambda: self.open_list('missing')), MINE_TIP)
         Tooltip(self.btn_from_device, "The other way round: adds the games on the card that your collection doesn't have, by your rules.\n"
                                       'The card is only read. Shows what is there and asks first.')
         self.refresh_saved_devices()
@@ -1224,7 +1228,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not usable(r, 'Missing games'):
+            if not usable(r, 'Missing on the server'):
                 return
             self.server_missing(r, None)
 
@@ -1328,11 +1332,12 @@ class App:
             ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
         buttons(178, [
-            ('Pull new games...', 128, pull, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.'),
-            ('Choose games...', 128, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
-            ('Missing games...', 128, missing, "The games that server doesn't have: what your collection has and it lacks,\n"
+            ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.'),
+            ('Choose games...', 100, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
+            ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
+            ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
                                                'and, for a computer with these tools, what its own missing-games lists say.'),
-            ('Get rclone', 132, get_rclone, 'The free program that does the copying (rclone.org).')])
+            ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org).')])
         self.auto_push = self.check(pg, '', 8, 208, False, 534)
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
@@ -1387,7 +1392,7 @@ class App:
 
     def server_missing(self, r, parent):
         """Fetches the games a server doesn't have, and shows them."""
-        return self.server_list(r, parent, 'missing', 'server', 'Missing games')
+        return self.server_list(r, parent, 'missing', 'server', 'Missing on the server')
 
     def server_games(self, r, parent):
         """Fetches the list of every game on a server, to tick the ones to get."""
@@ -2516,7 +2521,7 @@ class App:
         self.tbl_progress = self.progress_table(pg, 8, 30, 538, 148)
         self.lbl_progress = self.label(pg, '', 8, 182, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
-        self.button(pg, 'Choose games to add...', 8, 220, 170, 28, kind='primary', command=lambda: self.open_list('missing'))
+        Tooltip(self.button(pg, 'Missing games...', 8, 220, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
         self.button(pg, 'Open a list as a file...', 186, 220, 160, 28, command=self.on_open_list)
         self.label(pg, 'Add games you got', 8, 258, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
@@ -3900,6 +3905,54 @@ class App:
         if parent.winfo_exists():
             parent.grab_set()
 
+    def cold_list(self, parent):
+        """The acquired files whose games aren't in the collection, and why, as this look found them."""
+        from . import cold_storage as CS
+        tk, ttk = self.tk, self.ttk
+        try:
+            rows = C.read_csv(CS.not_in_file())
+        except OSError as e:
+            return self.message(f'The list could not be read: {e}', 'Cold storage')
+        w = tk.Toplevel(parent, bg=THEME['Surface'])
+        w.title('Not in your collection')
+        winfit.soon(w)
+        w.transient(parent)
+        w.geometry(f'760x440+{max(0, parent.winfo_rootx() - 80)}+{parent.winfo_rooty() + 30}')
+        w.minsize(480, 240)
+        tk.Label(w, text=f"{len(rows):,} acquired {'file' if len(rows) == 1 else 'files'} whose games aren't in your collection. They stay in the folder unless you tick the box.",
+                 font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').pack(fill='x', padx=12, pady=(10, 6))
+        foot = tk.Frame(w, bg=THEME['Surface'])
+        foot.pack(side='bottom', fill='x', padx=12, pady=(6, 10))
+        b = self.button(foot, 'Close', 0, 0, 90, 30, 'primary', command=w.destroy)
+        b.place_forget()
+        b.pack(side='right', ipadx=20, ipady=2)
+        mid = tk.Frame(w, bg=THEME['Surface'])
+        mid.pack(fill='both', expand=True, padx=12)
+        style = ttk.Style(w)
+        if 'clam' in style.theme_names():
+            style.theme_use('clam')
+        style.configure('Cold.Treeview', background=THEME['Input'], fieldbackground=THEME['Input'], foreground=THEME['Text'], rowheight=22, font=self.font,
+                        bordercolor=THEME['Border'], borderwidth=0)
+        style.map('Cold.Treeview', background=[('selected', THEME['Border'])], foreground=[('selected', THEME['Text'])])
+        style.configure('Cold.Treeview.Heading', background=THEME['Surface'], foreground=THEME['Gold'], font=self.bold, relief='flat', bordercolor=THEME['Border'])
+        style.map('Cold.Treeview.Heading', background=[('active', THEME['Border'])])
+        tree = ttk.Treeview(mid, columns=('file', 'why', 'where'), show='headings', style='Cold.Treeview', selectmode='browse')
+        for c, t, wide in (('file', 'File', 300), ('why', 'Why', 230), ('where', 'Folder', 190)):
+            tree.heading(c, text=t, anchor='w')
+            tree.column(c, width=wide, minwidth=80, anchor='w')
+        bar = ttk.Scrollbar(mid, orient='vertical', command=tree.yview)
+        tree.configure(yscrollcommand=bar.set)
+        bar.pack(side='right', fill='y')
+        tree.pack(side='left', fill='both', expand=True)
+        for r in sorted(rows, key=lambda r: (r['Why'].lower(), os.path.basename(r['File']).lower())):
+            tree.insert('', 'end', values=(os.path.basename(r['File']), r['Why'], os.path.dirname(r['File'])))
+        w.bind('<Escape>', lambda e: w.destroy())
+        w.grab_set()
+        tree.focus_set()
+        parent.wait_window(w)
+        if parent.winfo_exists():
+            parent.grab_set()
+
     def cold_box(self, lines, ready, every, after=False):
         """The cold storage window: what goes in, zip or 7z, which file, and whether the originals go."""
         from tkinter import filedialog, messagebox
@@ -3969,7 +4022,13 @@ class App:
             r.configure(command=switch)
         path.trace_add('write', show)
         show()
-        others = self.check(w, f'Also the {every - ready:,} files whose game is not in your collection (otherwise they stay in the folder)', 12, 316, False, 576)
+        others = self.check(w, f"Also pack the {every - ready:,} {'file whose game isn' if every - ready == 1 else 'files whose games aren'}'t in your collection", 12, 316, False, 464)
+        Tooltip(w.winfo_children()[-1], 'Games your rules leave out, files that were not recognised, demos and tools. The box above says why.\n'
+                                        'Unticked, they stay in the folder. Ticked, with the originals deleted below, the archive holds your only copy.')
+        if every > ready:
+            self.button(w, 'Show them...' if every - ready > 1 else 'Show it...', 478, 313, 110, 26, command=lambda: self.cold_list(w))
+        else:
+            w.winfo_children()[-1].configure(state='disabled')
         once = self.check(w, 'Store identical files once (a list in the archive tells their other names)', 12, 342, self.cold.get('Once', True), 576)
         delete = self.check(w, 'Delete the originals, once every file has been read back from the archive and matches', 12, 368, self.cold.get('Delete', True), 576)
         ask = self.check(w, 'Ask this after every time I add acquired games', 12, 394, self.cold.get('Ask', True), 576)

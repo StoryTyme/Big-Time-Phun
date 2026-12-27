@@ -9,9 +9,9 @@ from . import picklists as P
 
 MODES = {
     'missing': {
-        'title': 'Missing games: choose what to add',
-        'head': 'Tick the games you want added to your collection',
-        'help': ("A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders "
+        'title': 'Missing here: your own collection',
+        'head': 'YOUR missing games, on this computer',   # (its folder follows)
+        'help': ("Tick the games you want added. A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders "
                  "(or, with the option on the Add games tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your "
                  "sets' when the last search of your full sets found a version of it; 'Get a copy first' when you need to find one."),
         'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew'],
@@ -40,9 +40,9 @@ MODES = {
     },
 }
 MODES['server'] = {   # a server's missing games (remote missing NAME): only to look at
-    'title': "Missing games of a server",
-    'head': "Games this server doesn't have",
-    'help': ("Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a "
+    'title': 'Missing on the server',
+    'head': "THE SERVER'S missing games, not yours",   # (its name follows)
+    'help': ("Your own list is behind Missing here... Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a "
              "copy first' (from the server's own missing-games lists)."),
     'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack'],
     'info': 'No-Intro name or file',
@@ -130,12 +130,12 @@ class ListWindow:
         self.pending = None
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
         w.title(self.m['title'] + (f': {self.device}' if self.device else '') if mode in ('device', 'remove') else
-                f"{'Games on' if mode == 'games' else 'Missing games of'} {RM.title(server)}" if self.remote else self.m['title'] + (f' ({self.device})' if self.device else ''))
+                f"{'Games on' if mode == 'games' else 'Missing on the server'} {RM.title(server)}" if self.remote else self.m['title'] + (f' ({self.device})' if self.device else ''))
         w.transient(app.root)
         w.geometry('980x620' if mode in ('device', 'remove') else '900x620')
         w.minsize(700, 420)
         f = app.font
-        tk.Label(w, text=self.m['head'], font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
+        tk.Label(w, text=self.m['head'] + (f': {self.target}' if mode == 'missing' else f': {RM.title(server)}' if mode == 'server' else ''), font=(f[0], 11, 'bold'), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
         tk.Label(w, text=self.m['help'] + (f' {note}' if note else ''), font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
         self.later = tk.StringVar(value=LATER_CHOICES[0])
         self.later_orig = True

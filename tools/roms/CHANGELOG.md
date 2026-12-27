@@ -7,6 +7,17 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Several systems at once on an SSD** (Python only). New cartridge systems are built up to four side by side when your sets, your
+  collection and the temporary folder are all on an SSD. On other drives it stays one at a time. `update --systems-at-once 1` turns it
+  off. See [speed](docs/speed.md).
+- **Archive to cold storage: Show them...** lists the acquired files whose games aren't in your collection, and why (Python only).
+- **Your missing games, from more tabs** (Python only). **Missing games...** is now on the Collection, Rules, Regions and Devices tabs too;
+  on Add games it was called **Choose games to add...** On the Servers tab, **Missing here...** is your own list and **Missing on
+  server...** the server's, and each list says at the top whose it is.
+- The front page and guide say that the internet password for hosting is optional.
+
 ## 1.24.0 (2026-12-26)
 
 - **Adding acquired games swaps in better versions** (Python only). An acquired file that is a newer revision, a region you prefer, or a

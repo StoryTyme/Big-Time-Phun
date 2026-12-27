@@ -46,7 +46,7 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
 - **Regions**: tick the regions you want; the ticked ones move to the top, where
   **Up** and **Down** order them. The first is preferred.
 - **Add games**: progress per system since your first missing list, and
-  **Choose games to add...**, the [list window](#ticking-games-in-a-list) on a
+  **Missing games...**, the [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
   Below, for games you got: your acquired-games folder, **Add acquired games
   now** (a quick run that only adds them; with **Swap in better versions of games
@@ -122,7 +122,7 @@ list to tick:
 | --- | --- | --- |
 | **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game becomes an exception of that device. See [What is on a device](devices.md#what-is-on-a-device). |
 | **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). |
-| **Choose games to add...** (Add games tab) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Missing games...** (on every tab that changes your collection; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
 | **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `-Drop` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `-KeepTitle`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,

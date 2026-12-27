@@ -444,6 +444,11 @@ def size(n):
     return f'{n / 1e9:,.1f} GB' if n >= 1e8 else f'{n / 1e6:,.1f} MB'
 
 
+def not_in_file():
+    """The list of acquired files whose games aren't in the collection, as the last look found them."""
+    return os.path.join(C.REPORT_DIR, 'cold storage - not in the collection.csv')
+
+
 def summary(files, everything=False):
     """Numbers for the plan: files and bytes that go in, and what stays, by reason."""
     go = [f for f in files if everything or not f['Why']]
@@ -471,10 +476,13 @@ def run(a):
     say(f"In {C.acquired_where()}: {len(files):,} files, {size(sum(f['Size'] for f in files))}")
     say(f"  {sum(1 for f in files if not f['Why']):,} are for games in your collection ({size(sum(f['Size'] for f in files if not f['Why']))})")
     for why, fs in sorted(stay.items(), key=lambda x: -len(x[1])):
-        say(f"  {len(fs):,} {'go in too' if a.everything else 'stay in the folder'}: {why}")
+        say(f"  {len(fs):,} {('goes in too' if a.everything else 'stays in the folder') if len(fs) == 1 else 'go in too' if a.everything else 'stay in the folder'}: {why}")
+        if len(fs) <= 3:
+            for f in fs:   # (a few: named here; the window has a list of them all)
+                say(f"    {os.path.basename(f['Path'])}")
     if stay:
         C.mkdir(C.REPORT_DIR)
-        p = os.path.join(C.REPORT_DIR, 'cold storage - not in the collection.csv')
+        p = not_in_file()
         C.write_csv(p, [{'File': f['Path'], 'Why': f['Why']} for f in files if f['Why']], ['File', 'Why'])
         say(f'  Listed in {p}')
     if a.plan:
