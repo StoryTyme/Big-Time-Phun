@@ -592,6 +592,8 @@ $chkSwapBetter = Add-Check $pgMiss 'Swap in better versions of games you have (t
 $btnAddAcq = Add-Button $pgMiss 'Add acquired games now' 8 416 170 30
 $tips.SetToolTip($btnAddAcq, 'Only this: add what is in the folder and what you marked X, then update the missing lists and their cover art. No build, homebrew or export.')
 $btnAddHacks = Add-Button $pgMiss 'Add ROM hacks...' 186 416 160 30
+$btnCold = Add-Button $pgMiss 'Archive to cold storage...' 354 416 188 30
+$tips.SetToolTip($btnCold, 'Pack the games you acquired into a zip or 7z once they are in your collection, check every file in it, then delete the unpacked originals.')
 $tips.SetToolTip($btnAddHacks, 'Patch your own copies of games with ROM hacks (IPS, UPS, BPS) and add them to their systems, named after the hack.')
 $hacksFrom = [string](Get-Setting 'HacksFrom' '')
 $tips.SetToolTip($btnOpenLists, 'Open a system''s "_missing games.csv" (put an X in "Manually Acquired" for games you got).')
@@ -2138,7 +2140,7 @@ function Update-TargetStatus {
     $t = $txtTarget.Text.Trim()
     $ok = [bool]$t
     if ($ok) { try { $ok = -not (Test-DriveRoot $t) } catch { $ok = $false } }
-    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnAddAcq, $btnAddHacks, $btnExportPlan, $btnExportNow)) { if ($b) { Set-ButtonOn $b $ok } } }
+    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnAddAcq, $btnAddHacks, $btnCold, $btnExportPlan, $btnExportNow)) { if ($b) { Set-ButtonOn $b $ok } } }
     if (-not $t) {
         $lblTarget.Text = 'Choose where your collection goes (Browse...): a folder on the drive or card you want. Plan and Run stay off until you do.'
         $lblTarget.ForeColor = $Theme.Danger; return
@@ -2168,11 +2170,11 @@ function Save-Settings {
         DeviceProfile = $(if (Get-DeviceProfileName) { Get-DeviceProfileName } else { '' }); GenericNoPrompt = $chkDontAsk.Checked
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; SwapBetter = $chkSwapBetter.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = $(if ((Get-TopSize) -eq 50 -and $savedTop -gt 0) { if ($topRadios.Contains("$savedTop")) { 50 } else { $savedTop } } else { Get-TopSize }); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
-        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom; KeyNoteRead = [bool]$script:keyNoteRead }
+        TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom; KeyNoteRead = [bool]$script:keyNoteRead; Cold = $script:cold }
     # where these folders are, to find them again when their drive has another letter
     $o.ToolsAt = $ToolsRoot
     try { $o.Drives = Get-DrivesUsed (@($PathSettings | ForEach-Object { $o[$_] } | Where-Object { $_ -is [string] } | ForEach-Object { $_.Split(';') }) + @($script:sources) + @(Get-SourceList | ForEach-Object { $_.Where })) (Get-Setting 'Drives' $null) } catch { }
-    foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads', 'TopSizeBy', 'SwapBetter', 'Cold') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
+    foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads', 'TopSizeBy') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
 
@@ -2306,7 +2308,7 @@ $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 function Add-Log ([string]$Line) { $txtLog.AppendText($Line + "`r`n") }
 function Set-Busy ([bool]$Busy) {
     $script:Busy = $Busy
-    foreach ($b in @($btnUpdate, $btnAddAcq, $btnAddHacks, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun, $btnExportPlan, $btnExportNow)) { Set-ButtonOn $b (-not $Busy) }
+    foreach ($b in @($btnUpdate, $btnAddAcq, $btnAddHacks, $btnCold, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun, $btnExportPlan, $btnExportNow)) { Set-ButtonOn $b (-not $Busy) }
     $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted }
     $spinner.On = $Busy; $status.Left = $(if ($Busy) { 32 } else { 12 }); $status.Width = $(if ($Busy) { 532 } else { 552 })
     if (-not $Busy) { Update-TargetStatus; Update-TopInfo }   # Plan, Run, Wipe and Add stay off without a target
@@ -2586,6 +2588,166 @@ $btnResetSettings.Add_Click({
 })
 $btnOpen.Add_Click({ $t = $txtTarget.Text.Trim(); if ($t -and (Test-Path -LiteralPath $t)) { Start-Process explorer.exe -ArgumentList "`"$t`"" } })
 
+# ------------------------------------------------------------------ cold storage
+. "$PSScriptRoot\ColdArchive.ps1"
+$cold = @{ Type = 'zip'; Archive = ''; Once = $true; Delete = $true; Ask = $true; NoteRead = $false }   # the cold storage window's choices
+$savedCold = Get-Setting 'Cold' $null
+if ($savedCold) { foreach ($p in $savedCold.PSObject.Properties) { $cold[$p.Name] = $p.Value } }
+function Get-ColdSize ([double]$N) { if ($N -ge 1e8) { '{0:N1} GB' -f ($N / 1e9) } else { '{0:N1} MB' -f ($N / 1e6) } }
+
+# After adding acquired games: Archive to cold storage?, unless that was turned off or there is nothing to archive
+function Invoke-ColdOffer ([int]$Code) { if ($Code -eq 0 -and $cold.Ask -and -not $script:Busy) { Show-ColdStorage -After } }
+
+# Saves a picture of a window for the tests, or shows it until it is closed
+function Show-Over ($F, $Owner, [string]$Snapshot) {
+    if (-not $Snapshot) { [void]$F.ShowDialog($Owner); $F.Dispose(); return }
+    $F.Show(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
+    $bmp = New-Object Drawing.Bitmap($F.Width, $F.Height); $F.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $F.Width, $F.Height))); $bmp.Save($Snapshot)
+    $F.Close(); $F.Dispose()
+}
+function New-Over ([string]$Title, [int]$W, [int]$H) {
+    $f = New-Object Windows.Forms.Form; $f.Text = $Title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false; $f.StartPosition = 'CenterParent'
+    $f.MinimizeBox = $false; $f.ClientSize = New-Object Drawing.Size($W, $H); $f.BackColor = $Theme.Surface; $f.KeyPreview = $true
+    $f.Add_Load({ Enable-Resize $this }); $f.Add_KeyDown({ if ($_.KeyCode -eq 'Escape') { $this.Close() } })
+    return $f
+}
+
+# Zip or 7z: what differs, with our own measurements
+function Show-ColdNote ($Owner, [string]$Snapshot) {
+    $f = New-Over 'Zip or 7z?' 640 560
+    $t = New-Object Windows.Forms.RichTextBox; $t.Location = New-Object Drawing.Point(12, 12); $t.Size = New-Object Drawing.Size(616, 496); $t.ReadOnly = $true; $t.BorderStyle = 'None'
+    $t.BackColor = $Theme.Input; $t.ForeColor = $Theme.Text; $t.Font = $font; $t.TabStop = $false; $f.Controls.Add($t)
+    $t.SelectionTabs = [int[]](250, 340, 430, 520)
+    foreach ($line in $ColdNote.Trim() -split "`r?`n") {
+        $t.SelectionStart = $t.TextLength; $t.SelectionTabs = [int[]](250, 340, 430, 520)
+        if ($line.StartsWith('#')) { $t.SelectionFont = $boldFont; $t.SelectionColor = $Theme.Gold } else { $t.SelectionFont = $font; $t.SelectionColor = $Theme.Text }
+        $t.AppendText($line.TrimStart('#').Trim() + "`n")
+    }
+    $t.SelectionStart = 0
+    $b = Add-Button $f 'Close' 538 518 90 30; $b.Tag = 'primary'; $b.Add_Click({ $this.FindForm().Close() })
+    Set-Dark $f; $f.ActiveControl = $b
+    $cold.NoteRead = $true; Save-Settings
+    Show-Over $f $Owner $Snapshot
+}
+
+# The acquired files whose games aren't in the collection, and why, as this look found them
+function Show-ColdList ($Owner, [string]$Snapshot) {
+    try { $rows = @(Import-Csv -LiteralPath (Join-Path $ReportsHome $ColdListName)) } catch { [void][Windows.Forms.MessageBox]::Show("The list could not be read: $($_.Exception.Message)", 'Cold storage'); return }
+    $f = New-Over 'Not in your collection' 760 440
+    [void](Add-Label $f "$('{0:N0}' -f $rows.Count) acquired $(if ($rows.Count -eq 1) { 'file' } else { 'files' }) whose games aren't in your collection. They stay in the folder unless you tick the box." 12 10 736)
+    $v = New-Object Windows.Forms.ListView; $v.View = 'Details'; $v.FullRowSelect = $true; $v.Location = New-Object Drawing.Point(12, 36); $v.Size = New-Object Drawing.Size(736, 356)
+    $v.BackColor = $Theme.Input; $v.ForeColor = $Theme.Text; $v.BorderStyle = 'FixedSingle'; $v.HeaderStyle = 'Nonclickable'
+    foreach ($c in @('File', 290), @('Why', 230), @('Folder', 194)) { [void]$v.Columns.Add($c[0], $c[1]) }
+    $items = @($rows | Sort-Object Why, { Split-Path $_.File -Leaf } | ForEach-Object { New-Object Windows.Forms.ListViewItem(, [string[]]@([IO.Path]::GetFileName($_.File), $_.Why, [IO.Path]::GetDirectoryName($_.File))) })
+    if ($items.Count) { $v.Items.AddRange([Windows.Forms.ListViewItem[]]$items) }
+    $f.Controls.Add($v)
+    $b = Add-Button $f 'Close' 658 402 90 30; $b.Tag = 'primary'; $b.Add_Click({ $this.FindForm().Close() })
+    Set-Dark $f; Show-Over $f $Owner $Snapshot
+}
+
+# Looks at what could go in, then shows what goes in, zip or 7z, which file, and whether the originals go
+function Show-ColdStorage ([switch]$After, [string]$Snapshot) {
+    try {
+        if (-not $txtAcq.Text.Trim()) { throw 'Choose your acquired-games folder first.' }
+        Save-Settings; Sync-SetsEnv
+        $was = $env:ROM_ACQUIRED, $env:ROM_TARGET
+        $env:ROM_ACQUIRED = $txtAcq.Text.Trim(); $env:ROM_TARGET = $txtTarget.Text.Trim()
+        Open-Busy 'Looking at your acquired games...'
+        try { $out = Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Cold-Storage.ps1'), '-Plan') }
+        finally { Close-Busy; $env:ROM_ACQUIRED = $was[0]; $env:ROM_TARGET = $was[1] }
+        $lines = @($out -split "`r?`n" | Where-Object { $_.Trim() }); $at = -1
+        for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match '^In .*: (\S+) files, ') { $at = $i; $every = [int]($Matches[1] -replace '\D', ''); break } }
+        if ($at -lt 0) { throw "Could not look at your acquired games:`n`n$(if ($out.Length -gt 1200) { $out.Substring($out.Length - 1200) } else { $out })" }
+        $ready = if ("$($lines[$at + 1])" -match '^\s*(\S+) are for games in your collection') { [int]($Matches[1] -replace '\D', '') } else { 0 }
+        if ($After -and -not $ready) { return }
+        if (-not $every) { throw 'There is nothing in your acquired-games folder.' }
+    } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Cold storage'); return }
+    $f = New-Over $(if ($After) { 'Archive to cold storage?' } else { 'Archive to cold storage' }) 600 520
+    [void](Add-Label $f 'Packs your acquired games into one archive, checks every file in it, then deletes the unpacked originals.' 12 10 576)
+    $t = New-Object Windows.Forms.TextBox; $t.Multiline = $true; $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.Location = New-Object Drawing.Point(12, 34); $t.Size = New-Object Drawing.Size(576, 122)
+    $t.Text = (@($lines | Select-Object -Skip $at | ForEach-Object { $_.Trim() }) -join "`r`n"); $t.TabStop = $false; $f.Controls.Add($t)
+    $have7 = Test-Path -LiteralPath (Get-SevenZip)
+    [void](Add-Label $f 'Archive type' 12 170 96 -Bold)
+    $zip = New-Object Windows.Forms.RadioButton; $zip.Text = 'Zip: quick to add to'; $zip.Location = New-Object Drawing.Point(112, 166); $zip.Size = New-Object Drawing.Size(150, 24)
+    $seven = New-Object Windows.Forms.RadioButton; $seven.Text = $(if ($have7) { '7z: smaller, slow to add to' } else { '7z: needs 7-Zip installed' }); $seven.Location = New-Object Drawing.Point(270, 166); $seven.Size = New-Object Drawing.Size(200, 24); $seven.Enabled = $have7
+    $f.Controls.Add($zip); $f.Controls.Add($seven)
+    if ($cold.Type -eq '7z' -and $have7) { $seven.Checked = $true } else { $zip.Checked = $true }
+    $which = Add-Button $f 'Which one?...' 478 164 110 26
+    [void](Add-Label $f 'Archive (a new one, or one to add to)' 12 202 400 -Bold)
+    $first = @(Split-Paths $txtAcq.Text)[0].TrimEnd('\'); $beside = [IO.Path]::GetDirectoryName("$first\".TrimEnd('\')); if (-not $beside) { $beside = "$first\" }
+    $path = New-Object Windows.Forms.TextBox; $path.Location = New-Object Drawing.Point(12, 224); $path.Size = New-Object Drawing.Size(470, 23)
+    $path.Text = $(if ($cold.Archive) { [string]$cold.Archive } else { Join-Path $beside "Cold storage $((Get-Date).ToString('yyyy-MM-dd')).$(if ($seven.Checked) { '7z' } else { 'zip' })" }); $f.Controls.Add($path)
+    $browse = Add-Button $f 'Browse...' 488 222 100 26
+    $told = Add-Label $f '' 12 254 576; $told.Height = 54
+    $n = $every - $ready
+    $others = Add-Check $f "Also pack the $('{0:N0}' -f $n) $(if ($n -eq 1) { "file whose game isn't" } else { "files whose games aren't" }) in your collection" 12 316 $false ("Games your rules leave out, files that were not recognised, demos and tools. The box above says why.`n" +
+        'Unticked, they stay in the folder. Ticked, with the originals deleted below, the archive holds your only copy.') 460
+    if ($n -gt 0) { $list = Add-Button $f $(if ($n -gt 1) { 'Show them...' } else { 'Show it...' }) 478 313 110 26; $list.Add_Click({ Show-ColdList $script:coldForm.Form }) } else { $others.Enabled = $false }
+    $once = Add-Check $f 'Store identical files once (a list in the archive tells their other names)' 12 342 ([bool]$cold.Once) '' 576
+    $delete = Add-Check $f 'Delete the originals, once every file has been read back from the archive and matches' 12 368 ([bool]$cold.Delete) '' 576
+    $ask = Add-Check $f 'Ask this after every time I add acquired games' 12 394 ([bool]$cold.Ask) '' 576
+    [void](Add-Label $f 'You can stop at any time: the originals are only deleted at the very end.' 12 430 576)
+    $go = Add-Button $f 'Archive' 382 476 110 32; $go.Tag = 'primary'
+    $no = Add-Button $f $(if ($After) { 'Not now' } else { 'Cancel' }) 498 476 90 32
+    Set-Dark $f
+    $script:coldForm = @{ Form = $f; Zip = $zip; Seven = $seven; Have7 = $have7; Path = $path; Told = $told; Others = $others; Once = $once; Delete = $delete; Ask = $ask; Ready = $ready; Go = $null; Setting = $false }
+    # the size of the 7z that would be written anew, or 0
+    $script:coldBig = { $p = $script:coldForm.Path.Text.Trim(); if ($p -like '*.7z' -and [IO.File]::Exists($p)) { (New-Object IO.FileInfo($p)).Length } else { 0 } }
+    $script:coldTell = {
+        $c = $script:coldForm; $p = $c.Path.Text.Trim(); $big = & $script:coldBig
+        $c.Setting = $true
+        if ($p -like '*.zip') { $c.Zip.Checked = $true } elseif ($p -like '*.7z' -and $c.Have7) { $c.Seven.Checked = $true }
+        $c.Setting = $false
+        $c.Told.ForeColor = $(if ($big) { $Theme.Gold } else { $Theme.Text })
+        $c.Told.Text = $(if ($big -gt 1e9) { "This 7z exists ($(Get-ColdSize $big)). Adding writes the whole archive anew: $(Get-ColdSize $big) is read and written again, and needs that much free space. A new archive beside it is much quicker." }
+            elseif ($big) { 'This 7z exists: the games are added to it.' }
+            elseif ([IO.File]::Exists($p)) { "This zip exists ($(Get-ColdSize (New-Object IO.FileInfo($p)).Length)): the games are added at its end. What is in it is not touched." }
+            else { 'A new archive is made.' })
+    }
+    $switch = {
+        $c = $script:coldForm; if (-not $this.Checked -or $c.Setting) { return }
+        $c.Path.Text = ($c.Path.Text.Trim() -replace '(?i)\.(zip|7z)$', '') + $(if ($c.Seven.Checked) { '.7z' } else { '.zip' })
+        if ($c.Seven.Checked -and -not $cold.NoteRead) { Show-ColdNote $c.Form }
+    }
+    $zip.Add_CheckedChanged($switch); $seven.Add_CheckedChanged($switch)
+    $path.Add_TextChanged({ & $script:coldTell }); & $script:coldTell
+    $which.Add_Click({ Show-ColdNote $script:coldForm.Form })
+    $browse.Add_Click({
+        $c = $script:coldForm; $p = $c.Path.Text.Trim()
+        $d = New-Object Windows.Forms.SaveFileDialog; $d.Title = 'A new archive, or one to add to'; $d.OverwritePrompt = $false; $d.Filter = 'Zip and 7z archives|*.zip;*.7z'; $d.DefaultExt = $(if ($c.Seven.Checked) { '7z' } else { 'zip' })
+        try { if ([IO.Directory]::Exists([IO.Path]::GetDirectoryName($p))) { $d.InitialDirectory = [IO.Path]::GetDirectoryName($p) }; $d.FileName = [IO.Path]::GetFileName($p) } catch { }
+        if ($d.ShowDialog($c.Form) -eq 'OK') { $c.Path.Text = $d.FileName }
+        $d.Dispose()
+    })
+    $no.Add_Click({ $script:coldForm.Form.Close() })
+    $go.Add_Click({
+        $c = $script:coldForm; $p = $c.Path.Text.Trim()
+        if ($p -notmatch '(?i)^([a-z]:\\|\\\\).+\.(zip|7z)$') { [void][Windows.Forms.MessageBox]::Show($c.Form, 'Choose the archive: a .zip or .7z file.', 'Cold storage'); return }
+        if (-not $c.Ready -and -not $c.Others.Checked) { [void][Windows.Forms.MessageBox]::Show($c.Form, 'None of these games are in your collection yet. Add them first, or tick the box to archive them anyway.', 'Cold storage'); return }
+        $big = & $script:coldBig
+        if ($big -gt 4e9 -and [Windows.Forms.MessageBox]::Show($c.Form, "$([IO.Path]::GetFileName($p)) is $(Get-ColdSize $big). Adding to it writes the whole archive anew, which can take hours.`n`nA new archive beside it is much quicker. Add to this one anyway?", 'A big 7z', 'YesNo', 'Warning', 'Button2') -ne 'Yes') { return }
+        $c.Go = $p; $c.Form.Close()
+    })
+    $f.Add_FormClosing({
+        $c = $script:coldForm
+        $cold.Type = $(if ($c.Seven.Checked) { '7z' } else { 'zip' }); $cold.Once = $c.Once.Checked; $cold.Delete = $c.Delete.Checked; $cold.Ask = $c.Ask.Checked
+        if ($c.Go) { $cold.Archive = $(if ([IO.File]::Exists($c.Go)) { $c.Go } else { '' }) }
+        Save-Settings
+    })
+    $f.ActiveControl = $go
+    Show-Over $f $form $Snapshot
+    $c = $script:coldForm; if (-not $c.Go) { return }
+    $a = @('-Archive', $c.Go) + @(if ($c.Others.Checked) { '-Everything' }) + @(if ($c.Once.Checked) { '-RepeatsOnce' }) + @(if ($c.Delete.Checked) { '-DeleteOriginals' })
+    Start-ScriptWith 'Cold-Storage.ps1' $a 'Cold storage' @{ ROM_ACQUIRED = $txtAcq.Text.Trim(); ROM_TARGET = $txtTarget.Text.Trim() }
+    # the run ended: the archive is remembered for next time; after a stop, a zip is put back as it was
+    $script:afterRun = { param($Code)
+        $p = $script:coldForm.Go
+        if ($Code -ne 0) { Add-Log (Invoke-Quiet $PS51 @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Cold-Storage.ps1'), '-Recover', '-Archive', $p)) }
+        elseif ([IO.File]::Exists($p)) { $cold.Archive = $p; Save-Settings }
+    }
+}
+$btnCold.Add_Click({ if (-not $script:Busy) { Show-ColdStorage } })
+
 # ---- updates: git pull in the folder these tools were opened from; never fatal
 function Invoke-Git ([string]$Arguments, [int]$TimeoutSec = 60) {
     $git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
@@ -2726,7 +2888,7 @@ $btnAddAcq.Add_Click({ try {
     $runArgs = @(Get-RunArgs -NoAsk)
     if (-not (Confirm-Acquired)) { return }
     Start-Script 'Update-Collection.ps1' ($runArgs + '-AddAcquired' + '-NoUpdateCheck' + '-NoPush') 'Add acquired games'
-    $script:ranSystems = @(Get-SelectedSystems); $script:afterRun = { param($Code) Invoke-PushOffer $Code $script:ranSystems } } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
+    $script:ranSystems = @(Get-SelectedSystems); $script:afterRun = { param($Code) Invoke-PushOffer $Code $script:ranSystems; Invoke-ColdOffer $Code } } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Add acquired games') } })
 $btnPickMissing.Add_Click({ Show-ListWindow 'missing' })
 $btnPickSkipped.Add_Click({ Show-ListWindow 'skipped' })
 $btnPickExport.Add_Click({ Show-ListWindow 'export' })
@@ -2990,8 +3152,8 @@ function Get-RemoteEnv ($Remotes) {
 }
 # Starts a script with some settings for it only (they are taken away again once it has started)
 function Start-ScriptWith ([string]$Script, [string[]]$Arguments, [string]$What, $Envs) {
-    foreach ($k in $Envs.Keys) { [Environment]::SetEnvironmentVariable($k, $Envs[$k], 'Process') }
-    try { Start-Script $Script $Arguments $What } finally { foreach ($k in $Envs.Keys) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') } }
+    $was = @{}; foreach ($k in $Envs.Keys) { $was[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Envs[$k], 'Process') }
+    try { Start-Script $Script $Arguments $What } finally { foreach ($k in $was.Keys) { [Environment]::SetEnvironmentVariable($k, $was[$k], 'Process') } }
 }
 
 $KeyGuideText = @'
@@ -3986,6 +4148,9 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 2 -and $parts[2] -match '^list:(\w+)(?::(.*))?$') { Show-ListWindow $Matches[1] $parts[0] $Matches[2]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -like 'hacks:*') { Show-HackWindow $parts[2].Substring(6) $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'bug') { Show-BugReport $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'cold') { Show-ColdStorage -Snapshot $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'coldnote') { Show-ColdNote $form $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'coldlist') { Show-ColdList $form $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'keyhelp') { [void](Show-KeyHelp $form $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'remotes') { $tabs.SelectedTab = $pgServers; [Windows.Forms.Application]::DoEvents(); & $shot; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -like 'servermissing*') { Show-ListWindow 'server' $parts[0] "$(@($parts[2] -split ':')[1])" @(Read-RemoteList)[0]; $form.Close(); return }   # the last list fetched for the first remote
