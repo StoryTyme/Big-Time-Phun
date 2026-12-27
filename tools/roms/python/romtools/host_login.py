@@ -11,6 +11,7 @@ and serves what it answers. It stands alone (no imports from the tools), so a lo
 
   gate         where a device from outside your network shows it knows the internet password (host.py checks it). It gets a
                secret for that connection only, which its other logins must carry: collection.<secret>, send.<secret>...
+  notice       only read: why a device that was let in before is turned away for the moment (host kick)
 
 A device's key (host add-key) works on your own network. From outside it the internet password is needed too, unless you turned
 that off; the home password works only on your own network. With the host set to your own network only, nothing from outside it gets in."""
@@ -55,6 +56,44 @@ def check_password(rec, pw):
 
 def tries_file(d, ip):
     return os.path.join(d, 'tries', re.sub(r'[^0-9a-zA-Z.]', '_', ip or 'unknown') + '.txt')
+
+
+def add_try(path):
+    """Notes a failed try. Only the last ones count, so the file stays small however often somebody tries."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path, encoding='ascii') as f:
+            last = f.read().split()[-(MAX_TRIES * 2):]
+    except (OSError, ValueError):
+        last = []
+    with open(path, 'w', encoding='ascii') as f:
+        f.write('\n'.join(last + [f'{time.time():.0f}']) + '\n')
+
+
+def stranger(d, q, ip, why):
+    """Refuses a login without a key that is known here. An address outside your network that keeps trying is blocked until it has been
+    quiet for a while: then nothing is looked at any more, and it is said once."""
+    tries = tries_file(d, 'out-' + ip)
+    was = recent_tries(tries)
+    add_try(tries)
+    if was >= MAX_TRIES:
+        q['quiet'] = True
+        return None, 'too many refused logins from this address'
+    return None, why + (f'. That was {MAX_TRIES} refused logins: this address is blocked until it stops trying for {TRY_MINUTES} minutes' if was == MAX_TRIES - 1 else '')
+
+
+def kicked_until(d, who):
+    """Until when a device the host disconnected (host kick) is turned away, or 0."""
+    for n in range(10):   # (it may be being saved right now)
+        try:
+            with open(os.path.join(d, 'kicked.json'), encoding='utf-8') as f:
+                until = float(json.load(f).get(who) or 0)
+            return until if until > time.time() else 0
+        except FileNotFoundError:
+            return 0
+        except (OSError, ValueError, AttributeError, TypeError):
+            time.sleep(.05)
+    return 0
 
 
 def recent_tries(path):
@@ -138,30 +177,32 @@ def decide(d, q):
         return None, 'the host is not running'
     user, ip, pull_only = q.get('user') or '', q.get('client_ip') or '', bool(s.get('NoPushes'))
     if local_only(s) and not is_home(ip, run.get('Gateways') or ()):   # (whatever it has to show)
-        return None, 'an address outside your network, and this host is for your own network only'
+        return stranger(d, q, ip, 'an address outside your network, and this host is for your own network only')
     if user == 'pair':
         return pair(d, q, ip)
-    if user not in ('collection', 'send', 'remove', 'board', 'gate'):
-        return None, f'no login named {user[:40]!r}'
+    home = is_home(ip, run.get('Gateways') or ())
+    refuse = (lambda why: (None, why)) if home else (lambda why: stranger(d, q, ip, why))
+    if user not in ('collection', 'send', 'remove', 'board', 'gate', 'notice'):
+        return refuse(f'no login named {user[:40]!r}')
     if q.get('public_key'):
         dev = next((x for x in s.get('Devices') or [] if x.get('Key') == q['public_key']), None)
         if not dev:
-            return None, 'an unknown key'
+            return refuse('an unknown key')
         who = dev['Name']
         pull_only = pull_only or bool(dev.get('PullOnly'))
-        free = is_home(ip, run.get('Gateways') or ()) or s.get('OutsideKeyOnly') is True
+        free = home or s.get('OutsideKeyOnly') is True
         if user == 'gate':
             box = os.path.join(d, 'gate', device_id(dev['Key']), 'open' if free else 'ask')
             os.makedirs(box, exist_ok=True)
             return {'type': 'local', '_root': box}, who
-        if not free and not has_session(d, dev['Key'], secret):
+        if not free and user != 'notice' and not has_session(d, dev['Key'], secret):
             return None, (f'{who} is outside your network and did not give the internet password (its ROM tools need to be 1.21.0 or newer)' if s.get('OutsidePassword')
                           else f'{who} is outside your network, and no internet password is set here')
     elif user == 'gate':
         return None, 'the gate needs a key'
     else:
-        if not is_home(ip, run.get('Gateways') or ()):
-            return None, 'a password from outside your network (a key is needed there)'
+        if not home:
+            return refuse('a password from outside your network (a key is needed there)')
         tries = tries_file(d, ip)
         if recent_tries(tries) >= MAX_TRIES:
             return None, 'too many wrong passwords; try again later'
@@ -171,6 +212,14 @@ def decide(d, q):
                 f.write(f'{time.time():.0f}\n')
             return None, 'a wrong password'
         who = 'Home ' + ip
+    if user == 'notice':
+        box = os.path.join(d, 'notice', safe_name(who))
+        os.makedirs(box, exist_ok=True)
+        q['quiet'] = True
+        return {'type': 'local', '_root': box}, who
+    until = kicked_until(d, who)
+    if until:
+        return None, f"{who} was kicked, and can connect again at {time.strftime('%H:%M', time.localtime(until))}"
     if user == 'collection':
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
         up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about-pull-only' if pull_only else 'about')))
@@ -199,9 +248,12 @@ def main():
     d = os.environ['ROM_HOST_STATE']
     q = json.loads(sys.stdin.buffer.read().decode('utf-8'))
     answer, who = decide(d, q)
-    if answer and q.get('user') in ('board', 'gate'):
+    if answer and q.get('user') in ('board', 'gate', 'notice'):
         print(json.dumps(answer))
         return 0
+    if q.get('quiet'):   # (blocked: said already)
+        print(who, file=sys.stderr)
+        return 1
     try:
         with open(os.path.join(d, 'logins.txt'), 'a', encoding='utf-8') as f:
             f.write(json.dumps({'Time': int(time.time()), 'Ip': q.get('client_ip') or '', 'User': (q.get('user') or '')[:40],

@@ -660,25 +660,25 @@ class App:
             self.prog.place(x=12, y=565, width=552 - room, height=6)
 
     def build_collection(self, pg):
-        self.label(pg, 'Sources to scan', 8, 5, 200, bold=True)
-        self.label(pg, 'Any systems, any layout; sorted without extra space. Grey: folders in your sources file.', 8, 23, 534)
-        self.lst_src = self.listbox(pg, 8, 43, 420, 68)
+        self.label(pg, 'Sources to scan', 8, 1, 110, bold=True)
+        self.label(pg, 'Any systems, any layout. Grey: folders in your sources file.', 122, 1, 420)
+        self.lst_src = self.listbox(pg, 8, 22, 420, 88)
         Tooltip(self.lst_src, 'White: folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.\n'
                               'Grey: folders in your sources file, used by every run (red: not there now).\n'
                               'Also read: the known sets in your game sets folder (Settings tab) and your acquired folders (Add games tab).')
         self.sources = [s for s in self.get('Sources', []) if s]
-        self.button(pg, 'Sources file...', 436, 4, 106, 22, command=self.on_sources_file)
-        self.button(pg, 'Add folder...', 436, 43, 106, 22, command=self.on_add_source)
-        self.button(pg, 'Remove', 436, 69, 106, 22, command=self.on_remove_source)
-        self.btn_reconnect = self.button(pg, 'Reconnect', 436, 95, 106, 22, command=self.on_reconnect)
+        self.button(pg, 'Add folder...', 436, 22, 106, 19, command=self.on_add_source)
+        self.button(pg, 'Remove', 436, 45, 106, 19, command=self.on_remove_source)
+        self.button(pg, 'Sources file...', 436, 68, 106, 19, command=self.on_sources_file)
+        self.btn_reconnect = self.button(pg, 'Reconnect', 436, 91, 106, 19, command=self.on_reconnect)
         Tooltip(self.btn_reconnect, 'A folder sorted before, now somewhere else (another drive) or with a fresh copy of these tools?\n'
                                     'Records its _rom-workspace again in seconds, without sorting it again (sort-sources --reconnect).\n'
                                     'Uses the folder picked in the list, else asks for one.')
         self.label(pg, 'Target (the finished collection)', 8, 115, 420, bold=True)
-        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 133, 420)   # no default drive: empty until chosen
+        self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 134, 420)   # no default drive: empty until chosen
         self.target.trace_add('write', lambda *_: self.update_target_status())
-        self.button(pg, 'Browse...', 436, 131, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
-        self.lbl_target = self.label(pg, '', 8, 158, 534)
+        self.button(pg, 'Browse...', 436, 132, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
+        self.lbl_target = self.label(pg, '', 8, 159, 534)
         self.lbl_target.configure(wraplength=520)
         self.label(pg, 'What a run does', 8, 193, 200, bold=True)
         steps = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
@@ -691,7 +691,7 @@ class App:
             ticks.append(self.check(pg, text, 8 + 262 * (i % 2), 210 + 19 * (i // 2), key in steps, 262))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
-        self.label(pg, 'Systems', 8, 254, 200, bold=True)
+        self.label(pg, 'Systems', 8, 252, 200, bold=True)
         saved = self.get('Systems', list(SYSTEM_LIST))
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
@@ -705,8 +705,8 @@ class App:
                                 highlightthickness=0).place(x=3 + 132 * (i // rows), y=1 + step * (i % rows), width=131, height=step - 1)
             self.sys_vars[k] = v
             v.trace_add('write', lambda *_: self.show_adds_to())
-        self.button(pg, 'All', 396, 254, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
-        self.button(pg, 'None', 472, 254, 70, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])
+        self.button(pg, 'All', 396, 252, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
+        self.button(pg, 'None', 472, 252, 70, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])
 
     def build_rules(self, pg):
         self.label(pg, 'Leave out these kinds of games (nothing is left out unless ticked)', 8, 8, bold=True)
@@ -1913,6 +1913,20 @@ class App:
         b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD))
         return [(d['Name'], gems.ON if d.get('Now') else gems.OFF) for d in b.get('Devices') or []]
 
+    def host_kick(self, name, parent):
+        """Kick: disconnects a device without taking its key away."""
+        from tkinter import messagebox
+        from . import host as H
+        if not name:
+            messagebox.showinfo('Kick', 'Pick a device in the list first.', parent=parent)
+        elif not self.host_on():
+            messagebox.showinfo('Kick', 'Hosting is off, so nobody is connected.', parent=parent)
+        elif messagebox.askyesno('Kick', f'Disconnect {name} now? What it is copying stops.\n\nIt can connect again after {H.KICK_MINUTES} minutes. To keep it out for good, use Revoke.', parent=parent):
+            try:
+                H.kick(name)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror('Kick', str(e), parent=parent)
+
     def host_start(self, port):
         self.save_settings()
         self.sync_env()
@@ -2150,7 +2164,10 @@ class App:
         self.button(w, 'Add device...', 470, 462, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
         b = self.button(w, 'Pull only', 470, 492, 114, 24, command=pull_only)
         Tooltip(b, 'For the device picked in the list: it can copy games from here, and send or delete nothing.\nPress again to let it push. The other devices are not affected.')
-        self.button(w, 'Revoke', 470, 522, 114, 24, 'danger', command=revoke)
+        b = self.button(w, 'Kick', 470, 522, 50, 24, command=lambda: (lambda sel, ds: self.host_kick(ds[sel[0]]['Name'] if sel and sel[0] < len(ds) else '', w))(lst.curselection(), settings()['Devices']))
+        Tooltip(b, 'Disconnects the device picked in the list, now. It keeps its key: after five minutes it can connect again.')
+        b = self.button(w, 'Revoke', 526, 522, 58, 24, 'danger', command=revoke)
+        Tooltip(b, 'Takes the key of the device picked in the list away, for good: it has to be paired again.')
         lab('What devices may send to my collection', 16, 300, 250, bold=True, color=THEME['Gold'])
         lab('What they copy from it follows their own rules.', 290, 300, 294)
         take, rules = settings()['Accept'], []

@@ -298,7 +298,8 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 
 - **A client with a key**, on the local network. **Pair a device...** lets one in (below), or
   **Add device...** takes its public key by hand (on the client: **Servers**
-  tab, **Key help...**, **Copy public key**). **Revoke** takes it away and cuts
+  tab, **Key help...**, **Copy public key**). **Kick** disconnects a client now and turns it away for five minutes; it keeps its key and can
+  then connect again (`host kick NAME`; Python only for now). **Revoke** takes the key away and cuts
   its open connection.
 - **The home password**: for any client, on the local network only. Only a
   salted hash of it is kept, and ten wrong tries from an address block it for ten
@@ -310,7 +311,9 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
   asking for it is Python only for now). Set it with **Set password...** (`host internet-password`); until then
   nobody gets in from outside. So a lost laptop, or a copied key, opens nothing from the internet. The client asks
   you for it once, and again only after you disconnect from that host, close the program, or the host refuses it. It is never saved or sent, only
-  proof of it, and ten wrong tries block that client for ten minutes.
+  proof of it, and ten wrong tries block that client for ten minutes. An address outside your network that keeps trying to log in
+  without a key you let in is blocked after ten tries, until it has been quiet for ten minutes (Python only for now). Clients you
+  let in are never blocked by that, also not from the same address, and nobody is ever disconnected for being connected long.
   - To let a key in on its own, untick **Devices outside my network need the internet password too**
     (`host internet-password --required off`). Pushes that run unattended from outside need that.
   - Both ends need version 1.21.0 or newer. A PowerShell host lets nobody in from outside while this is on

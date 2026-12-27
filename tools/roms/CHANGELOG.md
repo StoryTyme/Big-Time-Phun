@@ -7,6 +7,18 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.28.0 (2026-12-26)
+
+- **Kick** (Python only): disconnects a client from your hosted collection now, without taking its key away. It is turned away for five
+  minutes, is told so, and can then connect again. In **Host my collection...** and the host's **Message board...**, or `host kick NAME`.
+- **Strangers who keep trying are blocked** (Python only): an address on the internet with ten refused logins isn't looked at any more until
+  it has been quiet for ten minutes, and the log says so once. Clients with a key you let in are never blocked by it.
+- A direct message on the message board is marked **(Thinks you're cute)** instead of "only" (Python only).
+- Messages on the message board are always in the order they reached the host, to a fraction of a second, also when several devices write
+  at once and on the **All boards** tab. Times are shown as 9:07pm (Python only).
+- The Collection tab's list of folders is taller, with its four buttons evenly spaced beside it (Python window).
+- The front page and [Getting started](docs/getting-started.md#carrying-it-with-you) say how to carry the tools and your collection on one drive.
+
 ## 1.27.0 (2026-12-26)
 
 - Fixed: **Pull new games...** and **Pull from all...** fetched games for every system, also those not ticked on the Collection tab

@@ -782,6 +782,20 @@ def _gate(rclone, args, env, wait=40):
         return None
 
 
+def kicked(r, rclone, env):
+    """After a refused login: what to say when it was refused because the host disconnected this device (host kick), else ''."""
+    import time
+    if not r.get('ToolsHost'):
+        return ''
+    res = _gate(rclone, ['cat', ':sftp:why.json'], dict(env, RCLONE_SFTP_USER='notice'), 30)
+    try:
+        until = float(json.loads(res.stdout).get('Kicked') or 0) if res is not None and not res.returncode else 0
+    except (ValueError, AttributeError, TypeError):
+        until = 0
+    left = until - time.time()
+    return f"{title(r)} disconnected this computer. You can connect again in {max(1, round(left / 60))} minute(s)." if left > 0 else ''
+
+
 def _leave(rclone, env, rid, data, wait=40):
     """Puts a small request in the gate."""
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
@@ -1172,6 +1186,10 @@ def _listing(rclone, r, env, names):
         if 'directory not found' in text or 'file does not exist' in text:
             return {}
         hint = next((h for pat, h in HINTS if re.search(pat, text)), None)
+        why = kicked(r, rclone, env) if hint == HINTS[0][1] else ''
+        if why:
+            warn(why)
+            return None
         warn(f"Could not list the server's games: {_last_error(res.stderr)}" + (f' {hint}' if hint else ''))
         return None
     out = {}

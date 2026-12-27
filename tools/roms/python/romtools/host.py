@@ -15,6 +15,8 @@
                       Scheduler), ready to install with your paths filled in
   host list           the devices with a key, and whether a home password is set
   host revoke NAME    take a device's key away; a running host closes its connections at once
+  host kick NAME      disconnect a device now, without taking its key away: it is turned away for five minutes, and can then
+                      connect again by itself (to keep it out: host revoke)
   host delete-password   set the delete password: a device that gives it (push --mirror) can have this computer delete games;
                       with --remove, nobody can. This computer checks it and moves the games to a trash folder next to the
                       collection, where they stay until you empty it. Without one, deletes are off
@@ -71,6 +73,9 @@ REQUESTS = os.path.join(HOST_DIR, 'requests')   # what devices ask to delete, a 
 GATE = os.path.join(HOST_DIR, 'gate')           # where devices outside your network give the internet password, a folder each
 SESSIONS = os.path.join(HOST_DIR, 'sessions.json')
 SESSION_HOURS = 24
+KICKED = os.path.join(HOST_DIR, 'kicked.json')  # {device: until when it is turned away}
+NOTICE = os.path.join(HOST_DIR, 'notice')       # what a device that is turned away can read: why, a folder each
+KICK_MINUTES = 5
 
 
 def _write(path, data):
@@ -428,6 +433,25 @@ def revoke(name):
     _write(SETTINGS, dict(s, Devices=rest))
     say(f'{name} can no longer log in.')
     return 0
+
+
+def kick(name):
+    """Disconnects a device now. Its key stays: after a few minutes it can connect again. Returns its name."""
+    if not is_running():
+        raise SystemExit('Hosting is off, so nobody is connected.')
+    low = (name or '').strip().lower()
+    who = next((d['Name'] for d in read_settings()['Devices'] if d['Name'].lower() == low), None)
+    if not who:   # one with the home password: the board shows it as COMPUTER (address), or Home address
+        m = re.fullmatch(r'(?:home |.*\()([0-9a-f.:%]+)\)?', low)
+        ok = m and any(low == str(d.get('Name', '')).lower() for d in _read(os.path.join(HOST_DIR, 'board', '.host', 'board.json')).get('Devices') or [])
+        if not ok:
+            raise SystemExit(f"No device named '{name}' (romtools host list).")
+        who = 'Home ' + m.group(1)
+    until = time.time() + float(os.environ.get('ROM_HOST_KICK') or KICK_MINUTES) * 60
+    C.mkdir(os.path.join(NOTICE, L.safe_name(who)))
+    _write(os.path.join(NOTICE, L.safe_name(who), 'why.json'), {'Kicked': until, 'Minutes': KICK_MINUTES})
+    _write(KICKED, dict({k: x for k, x in _read(KICKED).items() if x > time.time()}, **{who: until}))   # (the running host does the rest)
+    return who
 
 
 def show():
@@ -1009,6 +1033,15 @@ def start(port=None, stdin_guard=False, switches=()):
     adder = Arrivals(os.path.abspath(root), arrivals, list(switches))
     adder.accept(s)
     pair_close()
+    kicks = {}
+    if os.path.exists(KICKED):
+        os.remove(KICKED)
+    for f in os.listdir(os.path.join(HOST_DIR, 'tries')) if os.path.isdir(os.path.join(HOST_DIR, 'tries')) else []:   # (addresses that tried long ago)
+        try:
+            if time.time() - os.path.getmtime(os.path.join(HOST_DIR, 'tries', f)) > 86400:
+                os.remove(os.path.join(HOST_DIR, 'tries', f))
+        except OSError:
+            pass
     logins = Logins()
     home_gateways = gateways()
     _write(RUN_FILE, {'Collection': os.path.abspath(root), 'Arrivals': arrivals, 'Gateways': home_gateways, 'Port': port})
@@ -1064,6 +1097,14 @@ def start(port=None, stdin_guard=False, switches=()):
             asks = pair_look(home_gateways)
             if asks:
                 say(f"  {time.strftime('%H:%M:%S')}  {asks}")
+            out = {k: x for k, x in _read(KICKED).items() if kicks.get(k) != x} if os.path.exists(KICKED) else {}
+            if out:
+                kicks.update(out)
+                for who in out:
+                    say(f"  {time.strftime('%H:%M:%S')}  Kicked {who}: disconnected, and turned away until {time.strftime('%H:%M', time.localtime(out[who]))}. The others connect again by themselves.")
+                    board.gone(L.safe_name(who))
+                _stop(p)   # (all connections go through one program: it starts again right away)
+                p = _serve(rclone, port)
             if time.time() - beat >= 10:
                 beat = time.time()
                 os.utime(RUN_FILE)
@@ -1188,7 +1229,7 @@ Stop it:                               sudo systemctl disable --now romtools-hos
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'pull-only', 'message', 'accept'])
+    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'kick', 'pull-only', 'message', 'accept'])
     for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
@@ -1196,7 +1237,7 @@ def add_parser(sub):
     p.add_argument('--pushes', choices=['on', 'off'], help='accept: off refuses every push; devices can then only copy from here (default: on).')
     p.add_argument('--text', help='message: what to say.')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
-    p.add_argument('name', nargs='?', help='The device (for add-key, revoke and pull-only; approve: another name than its own).')
+    p.add_argument('name', nargs='?', help='The device (for add-key, revoke, kick and pull-only; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
     p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it. pull-only: let the device push again.')
     p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
@@ -1241,7 +1282,7 @@ def run(a):
     if a.action in ('approve', 'deny'):
         pair_answer(a.action == 'approve', a.name)
         return 0
-    if a.action in ('add-key', 'revoke', 'pull-only') and not a.name:
+    if a.action in ('add-key', 'revoke', 'kick', 'pull-only') and not a.name:
         raise SystemExit(f"host {a.action} needs the device's name.")
     if a.action == 'add-key':
         return add_device(a.name, a.key)
@@ -1251,6 +1292,9 @@ def run(a):
         return 0
     if a.action == 'revoke':
         return revoke(a.name)
+    if a.action == 'kick':
+        say(f'{kick(a.name)} is disconnected, and can connect again in {KICK_MINUTES} minutes. To keep it out: romtools host revoke.')
+        return 0
     if a.action == 'service':
         say(service_text(C.require_target(a.target, announce=False)))
         return 0

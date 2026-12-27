@@ -3,7 +3,6 @@ message stays on its own board; they are only shown together here, so no device 
 
 import bisect
 import os
-import time
 
 from . import board as B, everywhere, gems
 
@@ -26,7 +25,7 @@ def device_line(d, me, on):
     """How a device is shown in a list: here, or since when it is gone."""
     if d['Now'] and on:
         return d['Name'] + (', this computer' if d['Name'] == me else '')
-    return f"{d['Name']}: left {time.strftime('%H:%M', time.localtime(d['Seen']))}" if d.get('Seen') else d['Name']
+    return f"{d['Name']}: left {B.clock(d['Seen'])}" if d.get('Seen') else d['Name']
 
 
 def device_gem(d, on):
@@ -209,25 +208,23 @@ class AllBoards:
 
     def show_messages(self, first):
         l = self.list
-        every = [(m['Time'], i, n, m, s) for i, s in enumerate(self.src) for n, m in enumerate(s['Board'].get('Messages') or [])]
+        every = [(B.exact(m), i, n, m, s) for i, s in enumerate(self.src) for n, m in enumerate(s['Board'].get('Messages') or [])]
         every = sorted(every, key=lambda x: x[:3])[-NEWEST:]
         end = first or l.yview()[1] >= 0.999   # reading back: stay there; at the newest message: follow
         top = l.index('@0,0')
         l.configure(state='normal')
         l.delete('1.0', 'end')
         self.lines = []   # (the line each message starts at, its board, the message)
-        today = time.localtime()[:3]
         for _, _, _, m, s in every:
-            t = time.localtime(m['Time'])
             self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
             l.insert('end', f"[{s['Name']}] ", 'board')
             l.insert('end', B.headline(m, self.me(s['Board'])), 'direct who' if m.get('To') else 'who')
-            l.insert('end', time.strftime('   %H:%M' if t[:3] == today else '   %d %b %H:%M', t) + '\n', 'when')
+            l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n\n', 'direct' if m.get('To') else '')
         for key, text, to in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
-            l.insert('end', f'You to {to}, only' if to else 'You', 'direct who' if to else 'who')
+            l.insert('end', f'You to {to}{B.DIRECT}' if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
             l.insert('end', text + '\n\n', 'direct' if to else '')
         if not every and not self.pending:

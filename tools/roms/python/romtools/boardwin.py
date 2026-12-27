@@ -2,7 +2,6 @@
 all your servers together (allboards.py). A window of its own: it can go anywhere, and closing it disconnects (on the host it only closes). Reads and writes the files board.py describes."""
 
 import os
-import time
 
 from . import board as B, gems
 from .allboards import AllBoards, connection_state, device_gem, device_line
@@ -44,6 +43,10 @@ class BoardWindow:
             self.push = tk.Checkbutton(foot, text='Auto push to it when a run ends (asks first)', variable=app.auto_push, command=app.save_auto_push, font=app.font, anchor='w',
                                        fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
             self.push.pack(side='left')
+        else:
+            self.push = app.button(foot, 'Kick...', 0, 0, 90, 28, command=self.kick)   # (shown on its own tab only, like the tick box)
+            self.push.pack(side='left')
+            Tooltip(self.push, 'Disconnects the device picked in the list, now. It keeps its key: after five minutes it can connect again.')
         b = app.button(foot, 'Disconnect' if remote else 'Close', 0, 0, 100, 28, command=self.close)
         b.pack(side='right', ipady=3, ipadx=8)
         self.leave = b
@@ -184,6 +187,10 @@ class BoardWindow:
         self.name_tabs()
         self.w.after(500, self.tick)
 
+    def kick(self):
+        i = self.devices.curselection()
+        self.app.host_kick(self.names[i[0]] if i and 0 < i[0] < len(self.names) else '', self.w)
+
     def pick_device(self, e):
         i = self.devices.nearest(e.y)
         if 0 <= i < len(self.names) and self.names[i] in self.can:
@@ -191,6 +198,8 @@ class BoardWindow:
             self.box.focus_set()
 
     def show(self, b, ids, what):
+        i = self.devices.curselection()
+        was = self.names[i[0]] if i and i[0] < len(self.names) else None
         self.names = [B.server_name(b.get('Host'))] + [d['Name'] for d in b.get('Devices') or []]
         self.can = B.others(b) if b.get('Direct') else []
         menu = self.pick['menu']
@@ -203,6 +212,8 @@ class BoardWindow:
             self.devices.insert('end', device_line(d, b.get('You') if self.remote else None, what == 'on'))
             if not (d['Now'] and what == 'on'):
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
+        if was in self.names:   # (what was picked stays picked)
+            self.devices.selection_set(self.names.index(was))
         self.gems.set([gems.ON if what == 'on' else gems.OFF] + [device_gem(d, what == 'on') for d in b.get('Devices') or []])
         new = ids - self.known if self.known is not None else set()
         first, self.known = self.known is None, ids
@@ -211,13 +222,12 @@ class BoardWindow:
         top = l.index('@0,0')
         l.configure(state='normal')
         l.delete('1.0', 'end')
-        for m in b.get('Messages') or []:
-            t = time.localtime(m['Time'])
+        for m in sorted(b.get('Messages') or [], key=B.exact):
             l.insert('end', B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'direct who' if m.get('To') else 'who')
-            l.insert('end', time.strftime('   %H:%M' if t[:3] == time.localtime()[:3] else '   %d %b %H:%M', t) + '\n', 'when')
+            l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n\n', 'direct' if m.get('To') else '')
         for text, to in self.pending.values():
-            l.insert('end', f'You to {to}, only' if to else 'You', 'direct who' if to else 'who')
+            l.insert('end', f'You to {to}{B.DIRECT}' if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n', 'when')
             l.insert('end', text + '\n\n', 'direct' if to else '')
         if not b.get('Messages') and not self.pending:

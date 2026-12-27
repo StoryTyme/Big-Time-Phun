@@ -11,7 +11,7 @@ The host keeps the board: it shows it to every device that logs in as 'board', i
 up what the device leaves there. A direct message is put only in the folders of the two devices it is between; the host's files
 hold it, as they hold all messages. Messages are plain text between your own devices; nothing else travels this way.
 The window (boardwin.py) reads and writes the same small files, on the host and on a device alike:
-  board.json   {Host, You, Direct, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, From, Text}]}
+  board.json   {Host, You, Direct, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, At, From, Text}]}
                Direct: this host knows direct messages (an older one would show them to everybody). Those have To as well, and
                Failed when there is no such device
   <id>.json    a message to leave: {Id, Text}, a direct one with To: a name of the board, or its server's
@@ -106,11 +106,32 @@ def find_other(board, to):
     raise SystemExit(f"There is no other device named '{to.strip()}' on the board, so nothing was sent. " + (f"There are: {', '.join(names)}" if names else 'There is no other device yet.'))
 
 
+def exact(m):
+    """When a message reached its host, to sort by: At has parts of a second (an older host only gives Time, in whole ones)."""
+    return m.get('At') or m['Time']
+
+
+def clock(t):
+    """A time as the board shows it: 9:07pm, with the day before it when that isn't today."""
+    t = time.localtime(t)
+    return ('' if t[:3] == time.localtime()[:3] else time.strftime('%d %b ', t)) + f"{t.tm_hour % 12 or 12}:{t.tm_min:02}{'am' if t.tm_hour < 12 else 'pm'}"
+
+
+def arrived(st):
+    """When a file was made here, by this computer's clock (its change time comes from the device that sent it)."""
+    now = time.time()
+    at = getattr(st, 'st_birthtime', st.st_ctime)
+    return at if now - 60 < at <= now else now
+
+
+DIRECT = " (Thinks you're cute)"   # after the names of a direct message
+
+
 def headline(m, me=''):
     """Who wrote a message, and to whom when it is a direct one."""
     if not m.get('To'):
         return m['From']
-    return f"{'You' if m['From'] == me else m['From']} to {'you' if m['To'] == me else m['To']}" + (' (not delivered: no such device)' if m.get('Failed') else ', only')
+    return f"{'You' if m['From'] == me else m['From']} to {'you' if m['To'] == me else m['To']}" + (' (not delivered: no such device)' if m.get('Failed') else DIRECT)
 
 
 # ------------------------------------------------------------------ on the host
@@ -128,6 +149,11 @@ class Board:
         d = self.devices.get(box) or {}
         who = d.get('Who') or box
         return f"{d['Computer']} ({who[5:]})" if who.startswith('Home ') and d.get('Computer') else who
+
+    def gone(self, box):
+        """A device the host disconnected."""
+        if box in self.devices:
+            self.devices[box]['Left'] = time.time()
 
     def work(self):
         if time.time() - self.looked < 1:
@@ -188,7 +214,7 @@ class Board:
         if f == ME or f == BYE or re.fullmatch(r'[0-9a-f]{32}\.json', f):
             try:
                 q = read(path) if os.path.getsize(path) <= 20000 else {}
-                at = os.path.getmtime(path)
+                at, came = os.path.getmtime(path), arrived(os.stat(path))
                 os.remove(path)
             except OSError:
                 return   # (still being written)
@@ -203,13 +229,13 @@ class Board:
                 if box in self.devices:
                     self.devices[box]['Left'] = max(time.time(), at)
             elif q.get('Id') == f[:32] and clean(q.get('Text')) and not any(m.get('Id') == f[:32] for m in self.messages):
-                m = {'Id': f[:32], 'Time': int(time.time()), 'From': server_name(platform.node() or 'The server') if box == HERE else self.name(box), 'Text': clean(q['Text'])}
+                m = {'Id': f[:32], 'Time': int(came), 'At': round(came, 6), 'From': server_name(platform.node() or 'The server') if box == HERE else self.name(box), 'Text': clean(q['Text'])}
                 if q.get('To'):
                     to = str(q['To'])[:100]
                     m.update(To=to, FromBox=box, ToBox=self.box_of(to))
                     if not m['ToBox']:
                         m['Failed'] = True
-                self.messages = (self.messages + [m])[-KEEP:]
+                self.messages = sorted(self.messages + [m], key=exact)[-KEEP:]
                 write(MESSAGES, {'Messages': self.messages})
                 if HERE in (m.get('ToBox'), m.get('FromBox')) or not m.get('To'):
                     say(f"  {time.strftime('%H:%M:%S')}  Message from {m['From']}{' to ' + m['To'] + ' only' if m.get('To') else ''}: {m['Text']}")
@@ -349,7 +375,7 @@ def connect(r, guard=False):
             if res and not re.search(NOT_YET, err or '', re.I):
                 hint = next((h for pat, h in RM.HINTS if re.search(pat, err.lower())), None) or RM._last_error(err)
                 if re.search(RM.HINTS[0][0] + '|' + RM.HINTS[1][0], err.lower()):   # (not again and again: the server counts wrong logins)
-                    tell('refused', hint)
+                    tell('refused', RM.kicked(r, rclone, env) or hint)
                     code = 1
                     break
                 tell('lost', f'{hint} Trying again...')
