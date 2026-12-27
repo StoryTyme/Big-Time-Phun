@@ -71,6 +71,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Board.ps1"
 . "$PSScriptRoot\KeyNote.ps1"
 . "$PSScriptRoot\Portable.ps1"
+. "$PSScriptRoot\Reach.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 # Opened from the shortcut or Start-RomGui.cmd there is no console: show a problem in a box
@@ -184,6 +185,7 @@ public class RomGemList : ListBox {
     int[] gems = new int[0];
     public Color Picked = Color.FromArgb(58, 66, 98), Faint = Color.FromArgb(160, 168, 195);
     public bool FaintOffline;   // names of what is not online in grey
+    public bool[] Heads = new bool[0]; public Color HeadColor;   // lines in a colour of their own
     public RomGemList() { DrawMode = DrawMode.OwnerDrawFixed; ItemHeight = 17; IntegralHeight = false; HorizontalScrollbar = true; }
     public int[] Gems { get { return gems; } set {
         int w = 0; foreach (object o in Items) w = Math.Max(w, TextRenderer.MeasureText(o.ToString(), Font).Width + 22);
@@ -195,7 +197,7 @@ public class RomGemList : ListBox {
         int s = e.Index < gems.Length ? gems[e.Index] : -1;
         using (SolidBrush b = new SolidBrush((e.State & DrawItemState.Selected) != 0 ? Picked : BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
         RomGem.Draw(e.Graphics, e.Bounds.X + 4, e.Bounds.Y + (e.Bounds.Height - 11) / 2, s);
-        TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, new Point(e.Bounds.X + 20, e.Bounds.Y + 1), FaintOffline && s != 1 ? Faint : ForeColor, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, new Point(e.Bounds.X + 20, e.Bounds.Y + 1), e.Index < Heads.Length && Heads[e.Index] ? HeadColor : FaintOffline && s != 1 ? Faint : ForeColor, TextFormatFlags.NoPrefix);
     }
 }
 // Names with their gems in a row (two rows at most), or a line of text when there are none
@@ -320,6 +322,7 @@ $Theme = @{
     Info    = [Drawing.Color]::FromArgb(120, 196, 255)
     Good    = [Drawing.Color]::FromArgb(140, 220, 150)
     Danger  = [Drawing.Color]::FromArgb(255, 120, 110)
+    Direct  = [Drawing.Color]::FromArgb(205, 160, 255)  # a direct message
 }
 
 # ------------------------------------------------------------------ window
@@ -1240,7 +1243,7 @@ $btnTopOpen.Add_Click({ $t = $txtTop.Text.Trim(); if ($t -and (Test-Path -Litera
 $script:txtHost = New-Object Windows.Forms.TextBox; $script:txtHost.Text = [string](Get-Setting 'HostTarget' '')   # a collection of its own to host
 $script:hostFolder = ''   # the folder being hosted
 $pgServers = New-Tab 'Servers'   # (filled in further down, once its functions are there)
-$chkAutoPush = Add-Check $pgServers '' 8 208 $false '' 534
+$chkAutoPush = Add-Check $pgServers '' 8 256 $false '' 534
 # ---- Settings tab
 $pgSet = New-Tab 'Settings'
 Add-Label $pgSet 'Folders' 8 8 -Bold | Out-Null
@@ -2494,16 +2497,21 @@ function Start-Script ([string]$Script, [string[]]$Arguments, [string]$What) {
     $tabs.SelectedTab = $pgLog
     $script:runner = New-Object RomGuiRunner
     $script:runner.Start($PS51, $line)
-    $script:runWhat = $What; $script:logPath = ''; Reset-Progress; $prog.Visible = $true
+    $script:runWhat = $What; $script:logPath = ''; $script:runServers = $script:envServers; $script:envServers = @(); $script:runAt = ''; Reset-Progress; $prog.Visible = $true
     Set-Busy $true; $status.Text = "$What..."
     $timer.Start()
 }
 
+# A run's log says a server refused the login: its password is asked for again the next time
+function Read-RefusedLine ([string]$Line) {
+    if ($Line -match '^##### (?:Push to|Pull from) (.+) \(\d+ of \d+\)$') { $script:runAt = $Matches[1] }   # (all servers, one after the other)
+    elseif ($script:runServers.Count -and $Line -match $RefusedText) { foreach ($r in $script:runServers) { if ($script:runAt -in '', (Get-RemoteTitle $r)) { Clear-RemotePasswords $r.Name } } }
+}
 $timer.Add_Tick({
     $l = $null; $n = 0; $sb = New-Object Text.StringBuilder
     while ($n -lt 500 -and $script:runner.Lines.TryDequeue([ref]$l)) {
         if (-not $script:logPath -and $l -like 'Log: *') { $script:logPath = $l.Substring(5).Trim() }
-        [void]$sb.AppendLine($l); Read-ProgressLine $l; $n++
+        [void]$sb.AppendLine($l); Read-ProgressLine $l; Read-RefusedLine $l; $n++
     }
     if ($sb.Length) { $txtLog.AppendText($sb.ToString()) }
     if (-not $script:runner.Running -and $script:runner.Lines.IsEmpty) {
@@ -2701,7 +2709,7 @@ $chkPortable.Add_CheckedChanged({
     $on = $chkPortable.Checked
     if ($on -eq (Test-PortableOn)) { return }
     $why = Get-PortableProblem
-    if (-not $why -and ($script:Busy -or (Test-HostOn) -or $script:conn)) { $why = 'Not while a run is going, or while you host or are connected. Try again after that.' }
+    if (-not $why -and ($script:Busy -or (Test-HostOn) -or $script:conn -or $script:links.Count)) { $why = 'Not while a run is going, or while you host or are connected. Try again after that.' }
     $ask = if ($on) {
         "Keep your settings in this copy of the tools?`n`n$ToolsRoot`n`nYour settings, exceptions, saved devices, servers and lists are copied there, and used from there on every computer. " +
         "This computer keeps its own copy, for other copies of the tools.`n`nLogin keys stay on each computer: pair or test a server once on a new one. Whoever has the drive can read these settings, " +
@@ -3131,7 +3139,7 @@ $form.Add_FormClosing({
         if ([Windows.Forms.MessageBox]::Show('Hosting is on. Stop it and close? Your devices are cut off.', 'Close', 'YesNo', 'Question') -ne 'Yes') { $_.Cancel = $true; return }
         $script:hostRun.End(8000)
     }
-    if ($script:conn) { $c = $script:conn; $script:conn = $null; $c.Runner.End(3000) }
+    Stop-AllConnections
     if (-not $script:NoSave) { Save-Settings }
     if ($script:music) { $script:music.Stop(); $script:music.Close() }
 })
@@ -3245,7 +3253,11 @@ function Show-BugReport ([string]$Snapshot) {
 
 # ---- your servers (SFTP; Sync-Remote.ps1). remotes.json, known_hosts and mirror-password.json in your own folder, shared with the Python version
 $RemotesFile = Join-Path $UserDir 'remotes.json'
-$script:remotePasswords = @{}   # password-login remotes: asked once while the window is open, never saved
+$script:remotePasswords = @{}   # of your servers: asked once, until you disconnect or close the program; never saved
+$script:internetPasswords = @{}
+$script:envServers = @(); $script:runServers = @(); $script:runAt = ''
+$RefusedText = 'refused the login|wants its internet password'
+function Clear-RemotePasswords ([string]$Name) { $script:remotePasswords.Remove($Name.ToLower()); $script:internetPasswords.Remove($Name.ToLower()) }   # asked for again the next time
 function Read-RemoteList {
     if (-not (Test-Path -LiteralPath $RemotesFile)) { return @() }
     try { @(([IO.File]::ReadAllText($RemotesFile) | ConvertFrom-Json).Remotes | Where-Object { $_ -and $_.Name }) } catch { @() }
@@ -3297,18 +3309,30 @@ function Test-MirrorPw ([string]$Pw) {
     if ($got.Length -ne $want.Length) { return $false }
     $d = 0; for ($i = 0; $i -lt $got.Length; $i++) { $d = $d -bor ($got[$i] -bxor $want[$i]) }; $d -eq 0
 }
-# The settings a run needs for these remotes (their passwords), or $null if one was not given
-function Get-RemoteEnv ($Remotes) {
+# The settings a run needs for these remotes (their passwords), or $null if one was not given. $Outside: the names of those
+# outside your network, when that was looked up already
+function Get-RemoteEnv ($Remotes, $Outside = $null) {
     $envs = @{ ROM_NO_PROMPT = '1' }
+    $script:envServers = @($Remotes | Where-Object { $_ })   # (the run started next: when it says one of these refused the login, its password is asked for again)
     foreach ($r in @($Remotes)) {
-        if (-not $r -or $r.Key -or $r.Agent) { continue }
-        $k = $r.Name.ToLower()
+        if (-not $r) { continue }
+        $k = $r.Name.ToLower(); $safe = $r.Name.ToUpper() -replace '[^A-Z0-9]', '_'
+        if ($r.Key -or $r.Agent) {
+            if (-not $r.ToolsHost -or -not $(if ($null -eq $Outside) { Test-Outside $r } else { $Outside -contains $r.Name })) { continue }
+            if (-not $script:internetPasswords.ContainsKey($k)) {
+                $pw = Read-TextBox 'Internet password' "$(Get-RemoteTitle $r) ($($r.Host)) is outside your network. Its internet password (leave it empty if the host has none turned on). Asked once, until you disconnect or close the program; never saved." '' -Secret -AllowEmpty
+                if ($null -eq $pw) { return $null }
+                $script:internetPasswords[$k] = $pw
+            }
+            if ($script:internetPasswords[$k]) { $envs["ROM_INTERNET_PASSWORD_$safe"] = $script:internetPasswords[$k] }
+            continue
+        }
         if (-not $script:remotePasswords.ContainsKey($k)) {
-            $pw = Read-TextBox 'Password' "$(if ($r.ToolsHost) { "Home password of $(Get-RemoteTitle $r) ($($r.Host))" } else { "Password for $($r.User)@$($r.Host) ($(Get-RemoteTitle $r))" }). Kept only while this window is open; never saved. An SSH key avoids this." '' -Secret
+            $pw = Read-TextBox 'Password' "$(if ($r.ToolsHost) { "Home password of $(Get-RemoteTitle $r) ($($r.Host))" } else { "Password for $($r.User)@$($r.Host) ($(Get-RemoteTitle $r))" }). Asked once, until you disconnect or close the program; never saved. An SSH key avoids this." '' -Secret
             if (-not $pw) { return $null }
             $script:remotePasswords[$k] = $pw
         }
-        $envs['ROM_SFTP_PASSWORD_' + ($r.Name.ToUpper() -replace '[^A-Z0-9]', '_')] = $script:remotePasswords[$k]
+        $envs["ROM_SFTP_PASSWORD_$safe"] = $script:remotePasswords[$k]
     }
     $envs
 }
@@ -3551,14 +3575,18 @@ function Update-RemoteDialog {
 # The gems of the servers, and in a few words who is there
 function Update-ServerGems {
     $u = $script:rmUi; if (-not $u -or -not $u.Said) { return }
-    $rs = @(Read-RemoteList); $on = if (Get-Command Get-ConnectedRemote -ErrorAction SilentlyContinue) { Get-ConnectedRemote }
+    $rs = @(Read-RemoteList); $on = Get-ConnectedRemote
     if ($on -and (Get-BoardStatus $script:conn)[0] -ne 'on') { $on = $null }
+    $linked = @(@($script:links.Values | Where-Object { (Get-BoardStatus $_)[0] -eq 'on' } | ForEach-Object { [string]$_.Remote.Name }) + @(if ($on) { [string]$on.Name }) | Select-Object -Unique)
+    $at = $u.List.SelectedIndex; $name = $(if ($at -ge 0 -and $at -lt $rs.Count) { Get-RemoteTitle $rs[$at] })
+    $picked = $(if ($name) { "Picked: $name. Test, Connect, Push, Mirror, Pull... below are for this one." } elseif (-not $rs.Count) { 'No servers yet: press Add...' } else { 'Pick a server in the list.' })
+    if ($u.Picked.Text -cne $picked) { $u.Picked.Text = $picked }
     $see = $tabs.SelectedTab -eq $pgServers -and $form.WindowState -ne 'Minimized'
     $gems = [int[]]@(foreach ($r in $rs) {
         $port = $(if ($r.Port) { [int]$r.Port } else { 22 })
         # (a server that is not one of these tools' hosts is asked less often: some count connections without a login)
         if ($see) { [RomWatch]::Look([string]$r.Host, $port, $(if ($r.ToolsHost) { 30 } else { 300 })) }
-        if ($on -and $on.Name -eq $r.Name) { 1 } else { [RomWatch]::State([string]$r.Host, $port) }
+        if ($linked -contains $r.Name) { 1 } else { [RomWatch]::State([string]$r.Host, $port) }
     })
     $u.List.Gems = $gems
     $text = $(if (-not $rs.Count) { '' } elseif ($gems -contains -1) { 'Looking for your servers...' } else { "$(@($gems | Where-Object { $_ -eq 1 }).Count) of $($rs.Count) online" })
@@ -3567,17 +3595,32 @@ function Update-ServerGems {
         $here = @($x.Devices | Where-Object { $_ -and $_.Now -and $_.Name -ne $x.You }).Count
         $text = "Connected to $(Get-RemoteTitle $on)$(if ($here) { ", with $here other device$(if ($here -ne 1) { 's' })" })"
     }
+    if ($linked.Count -gt 1 -or ($linked.Count -and -not $on)) { $text = "Connected to $($linked.Count) server$(if ($linked.Count -ne 1) { 's' })" }
     if ($u.Said.Text -cne $text) { $u.Said.Text = $text }
-    $u.Said.ForeColor = $(if ($on) { $Theme.Good } else { $Theme.Muted })
+    $u.Said.ForeColor = $(if ($linked.Count) { $Theme.Good } else { $Theme.Muted })
 }
 function Get-PickedRemote ([string]$Text = 'Pick a remote in the list first.') {
     $rs = @(Read-RemoteList)
     if ($script:rmUi.List.SelectedIndex -lt 0 -or $script:rmUi.List.SelectedIndex -ge $rs.Count) { [void][Windows.Forms.MessageBox]::Show($Text, 'Your servers'); return $null }
     $rs[$script:rmUi.List.SelectedIndex]
 }
+# A ROM tools host this computer has no key for: offers to pair now
+function Invoke-PairWith ($R) { & $script:rmUi.Pair $R }
+function Invoke-PairFirst ($R, [string]$What) {
+    $home_ = $(if (-not (Test-Outside $R)) { "`n`n(On your own network its home password works too, if it has one: press No, then Test.)" })
+    $ask = "This computer is not paired with $(Get-RemoteTitle $R) yet, so it can't log in there.`n`nOn that computer: Host my collection..., Start hosting, Pair a device... It shows a one-time code to type here.`n`nPair now?$home_"
+    if ([Windows.Forms.MessageBox]::Show($ask, $What, 'YesNo', 'Question') -eq 'Yes' -and (Test-RemoteReady $R $false)) { Invoke-PairWith $R }
+}
+# May this one be used yet? If not, says what comes first: pairing for a ROM tools host, a test for another server
+function Test-RemoteUsable ($R, [string]$What) {
+    $known = Test-RemoteKnown $R
+    if ((Test-NeedsPairing $R) -and (-not $known -or (Test-Outside $R))) { Invoke-PairFirst $R $What; return $false }
+    if (-not $known) { [void][Windows.Forms.MessageBox]::Show("Test it first, to check the login and trust the server's key.", $What); return $false }
+    $true
+}
 function Test-RemoteReady ($R, [bool]$NeedKey) {
     if (-not (Get-RcloneFound)) { [void][Windows.Forms.MessageBox]::Show('rclone is needed first: press Get rclone (or install it from rclone.org).', 'Your servers'); return $false }
-    if ($NeedKey -and -not (Test-RemoteKnown $R)) { [void][Windows.Forms.MessageBox]::Show("Test it first, to check the login and trust the server's key.", 'Your servers'); return $false }
+    if ($NeedKey -and -not (Test-RemoteUsable $R 'Your servers')) { return $false }
     if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Your servers'); return $false }
     $true
 }
@@ -3627,7 +3670,7 @@ function Show-ServerList ($R, $Owner, [string]$Action, [string]$Mode, [string]$T
         $lines = @($out -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
         if (-not @($lines | Where-Object { $_ -like 'List: *' }).Count) {
             $say = @($lines | Where-Object { $_ -notmatch '^(Log: |The full log|Target:|Missing games of|Games on )' } | Select-Object -Last 6) -join "`n"
-            if ($say -match 'refused the login') { $script:remotePasswords.Remove($R.Name.ToLower()) }   # asked again next time
+            if ($say -match $RefusedText) { Clear-RemotePasswords $R.Name }
             [void][Windows.Forms.MessageBox]::Show($(if ($say) { $say } else { 'The list could not be fetched.' }), $Title, 'OK', 'Error'); return
         }
         $note = "$(@($lines | Where-Object { $_ -like 'Note: *' })[0])" -replace '^Note: ', ''
@@ -3643,19 +3686,33 @@ function Show-ServerList ($R, $Owner, [string]$Action, [string]$Mode, [string]$T
 
 # The Servers tab: your servers at the top, this computer as one below
 function Initialize-ServersTab ($pg) {
-    $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(8, 26); $lst.Size = New-Object Drawing.Size(534, 86); $pg.Controls.Add($lst)
+    $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(8, 26); $lst.Size = New-Object Drawing.Size(534, 76); $pg.Controls.Add($lst)
     $tips.SetToolTip($lst, "Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.`nLooked at while this tab is open; nothing is logged in to.")
     Add-Label $pg 'Your servers' 8 6 200 -Bold | Out-Null
-    $script:rmUi = @{ List = $lst; Rclone = (Add-Label $pg '' 8 282 534); Form = $form; Said = (Add-Label $pg '' 212 6 330) }
+    $script:rmUi = @{ List = $lst; Rclone = (Add-Label $pg '' 8 316 534); Picked = (Add-Label $pg '' 8 106 534); Form = $form; Said = (Add-Label $pg '' 212 6 330) }
+    $lst.Add_SelectedIndexChanged({ Update-ServerGems })
     $script:rmUi.Said.TextAlign = 'TopRight'
     $b = @{}
-    foreach ($row in @(@(118, 'Add...', 84, 'Edit...', 84, 'Remove', 84, 'Test', 84, 'Pair...', 84, 'Key help...', 84),
-                       @(148, 'Connect', 84, 'Push now', 92, 'Plan push', 92, 'Mirror...', 84, 'Mirror password...', 158),
-                       @(178, 'Pull new games...', 128, 'Choose games...', 128, 'Missing games...', 128, 'Get rclone', 132))) {
-        $x = 8; for ($i = 1; $i -lt $row.Count; $i += 2) { $b[$row[$i]] = Add-Button $pg $row[$i] $x $row[0] $row[$i + 1] 26; $x += $row[$i + 1] + 6 }
+    Add-Label $pg 'All of your servers:' 8 231 118 | Out-Null
+    foreach ($row in @(@(128, 8, 'Add...', 84, 'Edit...', 84, 'Remove', 84, 'Test', 84, 'Pair...', 84, 'Key help...', 84),
+                       @(160, 8, 'Connect', 84, 'Push now', 92, 'Plan push', 92, 'Mirror...', 84, 'Mirror password...', 158),
+                       @(192, 8, 'Pull new games...', 114, 'Choose games...', 104, 'Missing here...', 94, 'Missing on server...', 122, 'Get rclone', 76),
+                       @(226, 130, 'Connect to all', 120, 'Push to all...', 120, 'Pull from all...', 120))) {
+        $x = $row[1]; for ($i = 2; $i -lt $row.Count; $i += 2) { $b[$row[$i]] = Add-Button $pg $row[$i] $x $row[0] $row[$i + 1] 26; $x += $row[$i + 1] + 6 }
     }
     $b['Connect'].Tag = 'primary'
-    $tips.SetToolTip($b['Add...'], 'Your own server, NAS or handheld, or a computer of yours with "Host my collection" on.')
+    $tips.SetToolTip($b['Add...'], 'An SFTP server, NAS or handheld, or a computer with "Host my collection" on.')
+    $tips.SetToolTip($b['Missing here...'], "$MineTip`nThe server picked above makes no difference to this list.")
+    $b['Missing here...'].Add_Click({ Show-ListWindow 'missing' })
+    $tips.SetToolTip($b['Connect to all'], "Stay connected to every ROM tools host this computer is paired with, and see their message boards together.`nNothing is pushed or pulled.")
+    $b['Connect to all'].Add_Click({
+        if (-not (Get-RcloneFound)) { [void][Windows.Forms.MessageBox]::Show('rclone is needed first: press Get rclone (or install it from rclone.org).', 'Your servers'); return }
+        Connect-AllRemotes
+    })
+    $tips.SetToolTip($b['Push to all...'], "Send every server you tick the games it doesn't have yet, one after the other.`nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.")
+    $b['Push to all...'].Add_Click({ Show-AllServers 'Push' })
+    $tips.SetToolTip($b['Pull from all...'], "Fetch the games your collection is missing from every server you tick, one after the other:`nfor the systems ticked on the Collection tab, as your own rules and regions want them.")
+    $b['Pull from all...'].Add_Click({ Show-AllServers 'Pull' })
     $tips.SetToolTip($b['Test'], "Checks the login, and shows the server's key fingerprint to trust.")
     $tips.SetToolTip($b['Push now'], "Sends the games it doesn't have yet. Nothing there is overwritten or deleted.")
     $tips.SetToolTip($b['Plan push'], 'Only shows what a push would send.')
@@ -3665,27 +3722,35 @@ function Initialize-ServersTab ($pg) {
     $b['Remove'].Add_Click({
         $r = Get-PickedRemote; if (-not $r) { return }
         if ([Windows.Forms.MessageBox]::Show("Forget $(Get-RemoteTitle $r)? Nothing on it is touched.", 'Remove', 'YesNo', 'Question') -ne 'Yes') { return }
-        Write-RemoteList @(Read-RemoteList | Where-Object { $_.Name -ine $r.Name }); Update-RemoteDialog
+        Write-RemoteList @(Read-RemoteList | Where-Object { $_.Name -ine $r.Name }); Clear-RemotePasswords $r.Name
+        $c = $script:links[$r.Name]; if ($c) { $script:links.Remove($r.Name); Stop-Connections @($c) }
+        Update-RemoteDialog
     })
     $b['Test'].Add_Click({
         $r = Get-PickedRemote; if (-not $r -or -not (Test-RemoteReady $r $false)) { return }
+        if ((Test-NeedsPairing $r) -and (Test-Outside $r)) { Invoke-PairFirst $r 'Test'; return }   # (only a key gets in from outside)
         $trust = Get-TrustAnswer $r 'Test'; if ($null -eq $trust) { return }
         $a = @('Test', $r.Name) + @(if ($trust) { $trust })
         Start-RemoteAction $r $a "Test $(Get-RemoteTitle $r)" $null
     })
     $b['Plan push'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r (@('Push', $r.Name, '-Plan') + @(Get-TargetArg)) "Plan push to $(Get-RemoteTitle $r)" $null } })
     $b['Push now'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Start-RemoteAction $r (@('Push', $r.Name) + @(Get-TargetArg)) "Push to $(Get-RemoteTitle $r)" $null } })
-    $tips.SetToolTip($b['Missing games...'], "The games that server doesn't have: what your collection has and it lacks,`nand, for a computer with these tools, what its own missing-games lists say.")
-    $b['Missing games...'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Show-ServerMissing $r $script:rmUi.Form } })
-    $tips.SetToolTip($b['Pair...'], "For a computer with `"Host my collection`" on: it lets this computer in with its key,`nso no password is needed any more. Type the one-time code it shows, and approve it there.")
+    $tips.SetToolTip($b['Missing on server...'], "The games that server doesn't have: what your collection has and it lacks,`nand, for a computer with these tools, what its own missing-games lists say.")
+    $b['Missing on server...'].Add_Click({ $r = Get-PickedRemote; if ($r -and (Test-RemoteReady $r $true)) { Show-ServerMissing $r $script:rmUi.Form } })
+    $tips.SetToolTip($b['Pair...'], "For a computer with `"Host my collection`" on: it lets this computer in with its key,`nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.")
     $b['Pair...'].Add_Click({
         $r = Get-PickedRemote "Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).`n`nTo let a device in here, press Host my collection..., Start hosting, then Pair a device..."; if (-not $r -or -not (Test-RemoteReady $r $false)) { return }
+        Invoke-PairWith $r
+    })
+    # (also offered when something else needs the pairing first)
+    $script:rmUi.Pair = {
+        param($r)
         if (-not $r.ToolsHost) { [void][Windows.Forms.MessageBox]::Show("$(Get-RemoteTitle $r) is not a ROM tools host. For another server, press Key help..., Send my key.`n`nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...", 'Pair'); return }
         $trust = Get-TrustAnswer $r 'Pair'; if ($null -eq $trust) { return }
         $code = Read-TextBox 'Pair' "On $(Get-RemoteTitle $r): Host my collection, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:" '' -OkText 'Pair'
         if (-not "$code".Trim()) { return }
         Start-ScriptWith 'Sync-Remote.ps1' (@('Pair', $r.Name) + @(if ($trust) { $trust })) "Pair with $(Get-RemoteTitle $r)" @{ ROM_NO_PROMPT = '1'; ROM_PAIR_CODE = $code.Trim() }
-    })
+    }
     $ready = {   # the picked server, when games can come from it
         param([string]$What)
         $r = Get-PickedRemote; if (-not $r -or -not (Test-RemoteReady $r $true)) { return }
@@ -3707,12 +3772,12 @@ function Initialize-ServersTab ($pg) {
     $b['Connect'].Add_Click({
         $r = Get-PickedRemote; if (-not $r) { return }
         if (-not (Get-RcloneFound)) { [void][Windows.Forms.MessageBox]::Show('rclone is needed first: press Get rclone (or install it from rclone.org).', 'Your servers'); return }
-        if (-not (Test-RemoteKnown $r)) { [void][Windows.Forms.MessageBox]::Show("Test it first, to check the login and trust the server's key.", 'Connect'); return }
+        if (-not (Test-RemoteUsable $r 'Connect')) { return }
         [void](Connect-Remote $r)
     })
     $help = Add-Label $pg ('A push never deletes or overwrites anything there; only Mirror... deletes, with a password. Log in with an SSH key ' +
-        '(recommended) or a password, which is asked once and never saved. For your own copies only.') 8 232 534
-    $help.Size = New-Object Drawing.Size(534, 49)
+        '(recommended) or a password, which is asked once and never saved.') 8 280 534
+    $help.Size = New-Object Drawing.Size(534, 34)
     $b['Get rclone'].Add_Click({
         if ([Windows.Forms.MessageBox]::Show("Download rclone (free, from rclone.org) for this computer into your own folder? It is checked against rclone's published checksums.", 'Get rclone', 'YesNo', 'Question') -ne 'Yes') { return }
         if ($script:runner -and $script:runner.Running) { [void][Windows.Forms.MessageBox]::Show('Something is running; wait for it to finish.', 'Your servers'); return }
@@ -3765,25 +3830,25 @@ function Initialize-ServersTab ($pg) {
     $b['Key help...'].Add_Click({ [void](Show-KeyHelp $script:rmUi.Form) })
 
     # this computer as the server
-    Add-Label $pg 'This computer as the server' 8 308 220 -Bold | Out-Null
-    $h = @{ State = (Add-Label $pg '' 232 308 310) }
-    Add-Label $pg 'Collection to host:' 8 334 112 | Out-Null
-    $script:txtHost.Location = New-Object Drawing.Point(122, 331); $script:txtHost.Size = New-Object Drawing.Size(238, 23); $pg.Controls.Add($script:txtHost)
+    Add-Label $pg 'This computer as the server' 8 342 220 -Bold | Out-Null
+    $h = @{ State = (Add-Label $pg '' 232 342 310) }
+    Add-Label $pg 'Collection to host:' 8 366 112 | Out-Null
+    $script:txtHost.Location = New-Object Drawing.Point(122, 363); $script:txtHost.Size = New-Object Drawing.Size(238, 23); $pg.Controls.Add($script:txtHost)
     $tips.SetToolTip($script:txtHost, "Blank: the target folder of the Collection tab. Another folder here is only for hosting: runs, pushes and pulls`non this computer keep using the Collection tab. Games your devices send go into the hosted collection.")
     [RomGuiRunner]::Hint($script:txtHost.Handle, 'Same as the Collection tab')   # (shown while it is empty)
-    $h.Browse = Add-Button $pg 'Browse...' 366 330 84
+    $h.Browse = Add-Button $pg 'Browse...' 366 362 84
     $h.Browse.Add_Click({ $d = Select-Folder 'The collection to host' (Get-HostedFolder); if ($d) { $script:txtHost.Text = $d } })
-    $h.Clear = Add-Button $pg 'Same' 456 330 86; $h.Clear.Add_Click({ $script:txtHost.Text = '' })
+    $h.Clear = Add-Button $pg 'Same' 456 362 86; $h.Clear.Add_Click({ $script:txtHost.Text = '' })
     $tips.SetToolTip($h.Clear, 'Back to the target folder of the Collection tab.')
-    $h.Go = Add-Button $pg 'Start hosting' 8 364 128 28; $h.Go.Tag = 'primary'; $h.Go.Add_Click({ Switch-Hosting "$((Read-HostSettings).Port)" })
-    $h.Settings = Add-Button $pg 'Host my collection...' 142 364 150 28; $h.Settings.Add_Click({ Show-Host })
-    $tips.SetToolTip($h.Settings, "Its settings: port, passwords, the devices that may log in, pairing a new one, what to take from them,`nand who connected.")
-    $h.Board = Add-Button $pg 'Message board...' 298 364 134 28; $h.Board.Add_Click({ Show-HostBoard })
+    $h.Go = Add-Button $pg 'Start hosting' 8 396 128 28; $h.Go.Tag = 'primary'; $h.Go.Add_Click({ Switch-Hosting "$((Read-HostSettings).Port)" })
+    $h.Settings = Add-Button $pg 'Host my collection...' 142 396 150 28; $h.Settings.Add_Click({ Show-Host })
+    $tips.SetToolTip($h.Settings, "Its settings: port, passwords, the devices that may log in, pairing a new one, what they may send you,`nand who connected.")
+    $h.Board = Add-Button $pg 'Message board...' 298 396 134 28; $h.Board.Add_Click({ Show-HostBoard })
     $tips.SetToolTip($h.Board, "Your devices that are connected now, and the messages they and this computer leave for each other.`nA window of its own; closing it keeps hosting on.")
-    $h.Gems = New-Object RomGemStrip; $h.Gems.Location = New-Object Drawing.Point(8, 400); $h.Gems.Size = New-Object Drawing.Size(534, 34); $h.Gems.ForeColor = $Theme.Text; $pg.Controls.Add($h.Gems)
+    $h.Gems = New-Object RomGemStrip; $h.Gems.Location = New-Object Drawing.Point(8, 434); $h.Gems.Size = New-Object Drawing.Size(534, 34); $h.Gems.ForeColor = $Theme.Text; $pg.Controls.Add($h.Gems)
     $h.Gems.Add_Click({ if ($this.Count) { Show-HostBoard } })
     $tips.SetToolTip($h.Gems, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
-    $h.Spin = New-Spinner $pg 212 310
+    $h.Spin = New-Spinner $pg 212 344
     $script:hostTab = $h
     Set-Dark $pg
     Update-RemoteDialog
@@ -3820,196 +3885,9 @@ function Switch-Hosting ([string]$PortText) {
     Start-HostRun $n
 }
 
-# ---- connected to one of your servers: a window of its own with your devices and the message board (Board.ps1). It can go
-# anywhere, and closing it disconnects (on the host it only closes). The Python window (boardwin.py) is its twin.
-$script:conn = $null         # the window of the server this computer is connected to
-$script:hostBoard = $null    # the window of this computer's own board, while it hosts
-$script:pushFor = ''
-# The server this computer is connected to now, or $null
-function Get-ConnectedRemote { if ($script:conn -and (Get-BoardStatus $script:conn)[0] -in 'on', 'lost') { $script:conn.Remote } else { $null } }
-# @('on', 'lost', 'connecting', 'refused' or 'off'; what to show)
-function Get-BoardStatus ($B) {
-    if (-not $B.Remote) { return $(if (Test-HostOn) { @('on', 'Hosting is on. Every device that connects sees these messages.') } else { @('off', 'Hosting is off: start it to leave messages.') }) }
-    $s = Read-JsonFile (Join-Path $B.Dir 'state.json')
-    if (-not $B.Runner.Running -and $s.State -ne 'refused') { return @('off', 'Not connected any more.') }
-    $what = if ($s.State) { [string]$s.State } else { 'connecting' }
-    @($what, $(if ($what -eq 'on') { "Connected to $($B.Name)" } elseif ($what -eq 'connecting') { "Connecting to $($B.Name)..." } elseif ($s.Why) { [string]$s.Why } else { 'Not connected.' }))
-}
-function New-BoardWindow ($R, $Runner) {
-    $f = New-Object Windows.Forms.Form; $f.Font = $font; $f.Icon = $form.Icon; $f.BackColor = $Theme.Surface   # (not tied to the main window: it can go behind it, or to another screen)
-    $f.StartPosition = 'Manual'; $f.Location = New-Object Drawing.Point(($form.Left + 60), [Math]::Max(0, $form.Top + 60)); $f.ClientSize = New-Object Drawing.Size(620, 400); $f.MinimumSize = New-Object Drawing.Size(500, 300)
-    $name = if ($R) { Get-RemoteTitle $R } else { '' }
-    $dir = if ($R) { Get-ConnectFolder $R } else { Join-Path $BoardBoxes $BoardHere }
-    $b = @{ Form = $f; Remote = $R; Runner = $Runner; Name = $name; Dir = $dir; Out = $(if ($R) { Join-Path $dir 'out' } else { $dir }); HasBoard = (-not $R -or [bool]$R.ToolsHost)
-        Title = $(if ($R) { "Connected to $name" } else { 'Message board (this computer is the server)' }); Pending = [ordered]@{}; Known = $null; To = ''; Others = @(); Names = @(); Unread = 0; Shown = ''; Said = ''; Push = $null }
-    $f.Text = $b.Title; $f.Tag = $b
-    $b.State = Add-Label $f '' 12 10 596 -Bold; $b.State.Size = New-Object Drawing.Size(596, 34); $b.State.Anchor = 'Top, Left, Right'
-    $b.Spin = New-Spinner $f 14 12
-    $close = Add-Button $f $(if ($R) { 'Disconnect' } else { 'Close' }) 508 362 100 28; $close.Anchor = 'Bottom, Right'; $close.Add_Click({ $this.FindForm().Close() })
-    if ($R) {
-        $b.Push = Add-Check $f 'Auto push to it when a run ends (asks first)' 12 366 $chkAutoPush.Checked '' 400; $b.Push.Anchor = 'Bottom, Left'
-        $b.Push.Add_Click({ $chkAutoPush.Checked = $this.Checked; Save-AutoPush })
-    }
-    if ($b.HasBoard) {
-        $h1 = Add-Label $f 'Your devices' 12 48 190 -Bold; $h2 = Add-Label $f 'Messages' 212 48 200 -Bold; $null = $h1, $h2
-        $b.Devices = New-Object RomGemList; $b.Devices.FaintOffline = $true; $b.Devices.Location = New-Object Drawing.Point(12, 68); $b.Devices.Size = New-Object Drawing.Size(190, 252)
-        $b.Devices.Anchor = 'Top, Bottom, Left'; $f.Controls.Add($b.Devices)
-        $b.List = New-Object Windows.Forms.RichTextBox; $b.List.Location = New-Object Drawing.Point(212, 68); $b.List.Size = New-Object Drawing.Size(396, 252); $b.List.Anchor = 'Top, Bottom, Left, Right'
-        $b.List.ReadOnly = $true; $b.List.DetectUrls = $false; $b.List.BorderStyle = 'FixedSingle'; $b.List.BackColor = $Theme.Input; $b.List.ForeColor = $Theme.Text; $f.Controls.Add($b.List)
-        $b.Text = New-Object Windows.Forms.TextBox; $b.Text.Location = New-Object Drawing.Point(212, 330); $b.Text.Size = New-Object Drawing.Size(278, 23); $b.Text.MaxLength = $BoardMaxText; $b.Text.Anchor = 'Bottom, Left, Right'; $f.Controls.Add($b.Text)
-        $toLbl = Add-Label $f 'To:' 12 333 28; $toLbl.Anchor = 'Bottom, Left'
-        $b.Pick = New-Object Windows.Forms.ComboBox; $b.Pick.DropDownStyle = 'DropDownList'; $b.Pick.Location = New-Object Drawing.Point(42, 329); $b.Pick.Width = 160; $b.Pick.Anchor = 'Bottom, Left'
-        [void]$b.Pick.Items.Add('Everyone'); $b.Pick.SelectedIndex = 0; $f.Controls.Add($b.Pick)
-        $b.Pick.Add_SelectionChangeCommitted({ $this.FindForm().Tag.To = $(if ($this.SelectedIndex -gt 0) { [string]$this.SelectedItem } else { '' }) })
-        $tips.SetToolTip($b.Pick, "Everyone, or one device: a direct message, shown only there and here.`nDouble-click a device in the list to pick it.")
-        $b.Devices.Add_MouseDoubleClick({
-            $w = $this.FindForm().Tag; $i = $this.IndexFromPoint($_.Location)
-            if ($i -ge 0 -and $i -lt $w.Names.Count -and $w.Others -contains $w.Names[$i]) { $w.To = $w.Names[$i]; Show-BoardTo $w; [void]$w.Text.Focus() }
-        })
-        $b.Go = Add-Button $f 'Leave message' 498 328 110 26; $b.Go.Tag = 'primary'; $b.Go.Anchor = 'Bottom, Right'
-        $b.Go.Add_Click({ Send-BoardText $this.FindForm().Tag })
-        $b.Text.Add_KeyDown({ if ($_.KeyCode -eq 'Return') { $_.SuppressKeyPress = $true; Send-BoardText $this.FindForm().Tag } })
-    } else {
-        $l = Add-Label $f ('This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: ' +
-            'push and pull from the Servers tab, or tick auto push here.') 12 54 596
-        $l.Size = New-Object Drawing.Size(596, 60); $l.Anchor = 'Top, Left, Right'
-    }
-    Set-Dark $f
-    $b.Timer = New-Object Windows.Forms.Timer; $b.Timer.Interval = 500; $b.Timer.Tag = $b
-    $b.Timer.Add_Tick({ Update-BoardWindow $this.Tag })
-    $f.Add_Activated({ $b = $this.Tag; if ($b.Unread) { $b.Unread = 0; $this.Text = $b.Title } })
-    $f.Add_FormClosed({
-        $b = $this.Tag; $b.Timer.Stop(); $b.Timer.Dispose()
-        if (-not $b.Remote) { $script:hostBoard = $null; return }
-        if ((Get-BoardStatus $b)[0] -eq 'refused') { $script:remotePasswords.Remove($b.Remote.Name.ToLower()) }   # asked again next time
-        $b.Runner.EndLater(8000)
-        if ($script:conn -eq $b) { $script:conn = $null; Show-Connection }
-    })
-    $f.Show(); $b.Timer.Start()
-    if ($b.HasBoard) { [void]$b.Text.Focus() }
-    $b
-}
-# The names a message can go to. One that is gone from the board stays picked: never everybody instead
-function Show-BoardTo ($B) {
-    $all = @('Everyone') + $B.Others; if ($B.To -and $all -notcontains $B.To) { $all += $B.To }
-    if (($all -join '|') -cne (@($B.Pick.Items) -join '|')) { $B.Pick.Items.Clear(); $B.Pick.Items.AddRange([object[]]$all) }
-    $i = if ($B.To) { $B.Pick.FindStringExact($B.To) } else { 0 }
-    if ($B.Pick.SelectedIndex -ne $i) { $B.Pick.SelectedIndex = $i }
-}
-function Send-BoardText ($B) {
-    if (-not $B.Go.Enabled) { return }
-    $t = Get-CleanMessage $B.Text.Text
-    if (-not $t) { return }
-    if ($B.To -and -not $B.Others.Count) {   # (it would show it to everybody)
-        [void][Windows.Forms.MessageBox]::Show('This server does not know direct messages. Update its ROM tools, or pick Everyone.', 'Message board'); return
-    }
-    $B.Pending[(Add-Message $B.Out $t $B.To)] = @($t, $B.To); $B.Text.Text = ''
-    Update-BoardWindow $B
-}
-# Plain text as it goes inside rich text
-function ConvertTo-Rtf ([string]$Text) {
-    if ($Text -notmatch '[^\x20-\x7e]|[\\{}]') { return $Text }
-    [regex]::Replace(($Text -replace '([\\{}])', '\$1' -replace "`r?`n", '\line '), '[^\x20-\x7e]', { param($c) $n = [int][char]$c.Value; '\u' + $(if ($n -gt 32767) { $n - 65536 } else { $n }) + '?' })
-}
-function Update-BoardWindow ($B) {
-    if ($B.Form.IsDisposed) { return }
-    if ($B.Runner) { $l = $null; while ($B.Runner.Lines.TryDequeue([ref]$l)) { $null = $l } }
-    $s = Get-BoardStatus $B
-    if ("$s" -cne $B.Said) {
-        $wait = $B.Remote -and $s[0] -eq 'connecting'; $B.Spin.On = $wait; $B.State.Left = $(if ($wait) { 32 } else { 12 })
-        $B.Said = "$s"; $B.State.Text = $s[1]; $B.State.ForeColor = $(if ($s[0] -eq 'on') { $Theme.Good } elseif ($s[0] -eq 'refused') { $Theme.Danger } else { $Theme.Muted })
-        if ($B.HasBoard) { Set-ButtonOn $B.Go ($s[0] -in 'on', 'connecting', 'lost') }
-        if ($B.Remote) { Show-Connection }
-    }
-    if (-not $B.HasBoard) { return }
-    $x = Read-JsonFile (Join-Path $B.Dir 'board.json')
-    if (-not $x) { return }
-    $msgs = @($x.Messages | Where-Object { $_ -and $_.Id }); $ids = @{}; foreach ($m in $msgs) { $ids[[string]$m.Id] = $true }
-    foreach ($i in @($B.Pending.Keys)) { if ($ids.ContainsKey($i)) { $B.Pending.Remove($i) } }
-    $view = (ConvertTo-Json -InputObject $x -Depth 5 -Compress) + ($B.Pending.Keys -join ',') + $s[0]
-    if ($view -ceq $B.Shown) { return }
-    $B.Shown = $view
-    $B.Names = @("$($x.Host) (server)") + @($x.Devices | Where-Object { $_ } | ForEach-Object { [string]$_.Name })
-    $B.Others = @(if ($x.Direct) { Get-BoardOthers $x })
-    if (-not $B.Pick.DroppedDown) { Show-BoardTo $B } else { $B.Shown = '' }   # (open: the next look)
-    $B.Devices.BeginUpdate(); $B.Devices.Items.Clear()
-    [void]$B.Devices.Items.Add("$($x.Host) (server)$(if (-not $B.Remote) { ', this computer' })")
-    foreach ($d in @($x.Devices | Where-Object { $_ })) {
-        [void]$B.Devices.Items.Add($(if ($d.Now -and $s[0] -eq 'on') { "$($d.Name)$(if ($B.Remote -and $d.Name -eq $x.You) { ', this computer' })" }
-            elseif ($d.Seen) { "$($d.Name): left $([DateTimeOffset]::FromUnixTimeSeconds([long]$d.Seen).ToLocalTime().ToString('HH:mm'))" } else { [string]$d.Name }))
-    }
-    $B.Devices.EndUpdate()
-    $B.Devices.Gems = [int[]](@($(if ($s[0] -eq 'on') { 1 } else { 0 })) + @($x.Devices | Where-Object { $_ } | ForEach-Object { if ($s[0] -ne 'on') { -1 } elseif ($_.Now) { 1 } else { 0 } }))
-    $new = 0; if ($null -ne $B.Known) { foreach ($i in $ids.Keys) { if (-not $B.Known.ContainsKey($i)) { $new++ } } }
-    $B.Known = $ids
-    $r = $B.List   # (reading back: stay there; at the newest message: follow)
-    $top = [RomGuiRunner]::TopLine($r.Handle); $atEnd = $r.GetPositionFromCharIndex($r.TextLength).Y -le $r.ClientSize.Height
-    # (written as one piece of rich text: adding hundreds of messages bit by bit takes seconds)
-    $sb = New-Object Text.StringBuilder; $colors = @($Theme.Gold, $Theme.Muted, $Theme.Text | ForEach-Object { "\red$($_.R)\green$($_.G)\blue$($_.B);" }) -join ''
-    [void]$sb.Append("{\rtf1\ansi\deff0{\fonttbl{\f0 $($font.Name);}}{\colortbl;$colors}\f0\fs$([int]($font.SizeInPoints * 2)) ")
-    $put = { param([string]$Who, [string]$When, [string]$Text) [void]$sb.Append('\cf1\b ').Append((ConvertTo-Rtf $Who)).Append('\b0\cf2    ').Append((ConvertTo-Rtf $When)).Append('\par\cf3 ').Append((ConvertTo-Rtf $Text)).Append('\par\par ') }
-    foreach ($m in $msgs) {
-        $t = [DateTimeOffset]::FromUnixTimeSeconds([long]$m.Time).ToLocalTime()
-        & $put (Get-Headline $m $(if ($x.You) { $x.You } else { "$($x.Host) (server)" })) $t.ToString($(if ($t.Date -eq (Get-Date).Date) { 'HH:mm' } else { 'dd MMM HH:mm' })) $m.Text
-    }
-    foreach ($t in $B.Pending.Values) { & $put $(if ($t[1]) { "You to $($t[1]), only" } else { 'You' }) 'Sending...' $t[0] }
-    if (-not $msgs.Count -and -not $B.Pending.Count) { [void]$sb.Append('\cf2 No messages yet. What you leave here can be read from this server and all your devices, also later.') }
-    [RomGuiRunner]::Redraw($r.Handle, $false); $r.Rtf = $sb.Append('}').ToString()
-    if ($atEnd -or $B.Pending.Count) { $r.SelectionStart = $r.TextLength; $r.ScrollToCaret() }
-    else { $r.SelectionStart = 0; [RomGuiRunner]::ScrollLines($r.Handle, $top - [RomGuiRunner]::TopLine($r.Handle)) }
-    [RomGuiRunner]::Redraw($r.Handle, $true); $r.Invalidate()
-    if ($new -and [Windows.Forms.Form]::ActiveForm -ne $B.Form) { $B.Unread += $new; $B.Form.Text = "($($B.Unread)) $($B.Title)" }
-}
-# Connects to a server, in its window
-function Connect-Remote ($R) {
-    if ($script:conn) {
-        if ($script:conn.Remote.Name -eq $R.Name -and $script:conn.Runner.Running) { $script:conn.Form.WindowState = 'Normal'; $script:conn.Form.Activate(); return $true }
-        $script:conn.Form.Close()
-    }
-    $envs = Get-RemoteEnv @($R); if ($null -eq $envs) { return $false }
-    $chkAutoPush.Checked = [bool]$R.AutoPush; $script:pushFor = ''
-    $state = Join-Path (Get-ConnectFolder $R) 'state.json'; if ([IO.File]::Exists($state)) { [IO.File]::Delete($state) }   # (an earlier connection's)
-    $run = New-Object RomGuiRunner; $run.Guard = $true
-    foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $envs[$k], 'Process') }
-    try { $run.Start($PS51, ((@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sync-Remote.ps1'), 'Connect', $R.Name, '-StdinGuard') | ForEach-Object { ConvertTo-Arg $_ }) -join ' ')) }
-    finally { foreach ($k in $envs.Keys) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') } }
-    $script:conn = New-BoardWindow $R $run
-    Show-Connection
-    $true
-}
-# The Servers tab's auto-push tick and the servers button, for being connected or not
-function Show-Connection {
-    $r = Get-ConnectedRemote
-    $chkAutoPush.AutoCheck = [bool]$r; $chkAutoPush.ForeColor = $(if ($r) { $Theme.Text } else { $Theme.Muted })   # (Windows draws a disabled tick's text smeared on a dark window)
-    $chkAutoPush.Text = $(if ($r) { "Auto push to $(Get-RemoteTitle $r) when a run ends (asks first)" } else { 'Auto push to a server when a run ends (connect to it first)' })
-    if (-not $r) { $chkAutoPush.Checked = $false }
-    elseif (-not $script:pushFor) { $chkAutoPush.Checked = [bool]@(Read-RemoteList | Where-Object { $_.Name -eq $r.Name })[0].AutoPush }
-    $script:pushFor = $(if ($r) { $r.Name } else { '' })
-    if ($script:conn -and $script:conn.Push) { $script:conn.Push.Checked = $chkAutoPush.Checked; $script:conn.Push.AutoCheck = [bool]$r; $script:conn.Push.ForeColor = $chkAutoPush.ForeColor }
-}
-# Remembered with the server, for the next time this computer is connected to it
-function Save-AutoPush {
-    $r = Get-ConnectedRemote; if (-not $r) { return }
-    if ($script:conn.Push) { $script:conn.Push.Checked = $chkAutoPush.Checked }
-    Write-RemoteList @(Read-RemoteList | ForEach-Object { if ($_.Name -eq $r.Name) { $_.AutoPush = $chkAutoPush.Checked }; $_ })
-}
+# ---- connected to your servers
+. "$PSScriptRoot\BoardWindows.ps1"
 $chkAutoPush.Add_Click({ Save-AutoPush })
-# A run has ended: with auto push ticked, and still connected, pushes what it worked on; never without a yes
-function Invoke-PushOffer ([int]$Code, [string[]]$Systems) {
-    $r = Get-ConnectedRemote
-    if (-not $r -or -not $chkAutoPush.Checked) { return }
-    $own = @($r.Systems | Where-Object { $_ })
-    $mine = @($Systems | Where-Object { -not $own.Count -or $own -contains $_ })
-    if (-not $mine.Count) { return }
-    $msg = "$(if ($Code -eq 0) { 'The run is finished.' } else { 'The run finished with problems (see the log).' }) Proceed with auto push to $(Get-RemoteTitle $r)?`n`n" +
-           "It sends the games that server doesn't have yet ($(if ($mine.Count -lt 12) { $mine -join ', ' } else { "$($mine.Count) systems" }))."
-    if ([Windows.Forms.MessageBox]::Show($msg, 'Auto push', 'YesNo', 'Question') -ne 'Yes') { Add-Log 'Auto push: not now.'; return }
-    $envs = Get-RemoteEnv @($r); if ($null -eq $envs) { return }
-    Start-ScriptWith 'Sync-Remote.ps1' (@('Push', $r.Name, '-Only', ($mine -join ',')) + @(Get-TargetArg)) "Auto push to $(Get-RemoteTitle $r)" $envs
-}
-function Show-HostBoard {
-    if ($script:hostBoard) { $script:hostBoard.Form.WindowState = 'Normal'; $script:hostBoard.Form.Activate() } else { $script:hostBoard = New-BoardWindow $null $null }
-}
 $tips.SetToolTip($chkAutoPush, "After a run, offers to push what it worked on to the server you are connected to.`nIt always asks first; untick it for a run that should stay on this computer.")
 Show-Connection
 
@@ -4021,7 +3899,8 @@ function Test-HostOn { [bool]($script:hostRun -and $script:hostRun.Running) }
 function Read-HostSettings {
     $s = $null; $f = Join-Path $UserDir 'host\settings.json'
     if (Test-Path -LiteralPath $f) { try { $s = [IO.File]::ReadAllText($f) | ConvertFrom-Json } catch { [void][Windows.Forms.MessageBox]::Show("$f could not be read; move it away to start over.", $HostTitle, 'OK', 'Error') } }
-    @{ Port = $(if ($s.Port) { [int]$s.Port } else { 2022 }); Password = [bool]$s.HomePassword; Delete = [bool]$s.DeletePassword; Devices = @($s.Devices | Where-Object { $_ })
+    @{ Port = $(if ($s.Port) { [int]$s.Port } else { 2022 }); Password = [bool]$s.HomePassword; Delete = [bool]$s.DeletePassword
+        LocalOnly = [bool](Test-LocalOnly $s); Outside = [bool]$s.OutsidePassword; KeyOnly = [bool]$s.OutsideKeyOnly; OpenPort = [bool]$s.OpenPort; NoPushes = [bool]$s.NoPushes; Devices = @($s.Devices | Where-Object { $_ })
         AnyRegion = [bool]$s.Accept.AnyRegion; OtherVersions = [bool]$s.Accept.OtherVersions; MyRules = [bool]$s.Accept.MyRules }
 }
 # Runs a Host-Collection.ps1 action and gives what it said (without the log and target lines)
@@ -4037,7 +3916,11 @@ function Update-HostWho {
     $s = Read-HostSettings; $u = $script:hostUi
     $u.Pw.Text = 'Home password: ' + $(if ($s.Password) { 'set (works on your own network only)' } else { 'not set' })
     $u.Del.Text = 'Delete password: ' + $(if ($s.Delete) { 'set (games go to the trash folder)' } else { 'not set (nobody can delete)' })
-    $u.List.Items.Clear(); foreach ($d in $s.Devices) { [void]$u.List.Items.Add("$($d.Name)   (added $($d.Added))") }
+    $u.Net.Text = 'Internet password: ' + $(if ($s.LocalOnly) { 'not used (own network only)' } elseif ($s.KeyOnly) { 'not needed (turned off below)' } elseif ($s.Outside) { 'set' } else { 'not set (nobody gets in from outside)' })
+    $u.Inet.Checked = -not $s.LocalOnly; $u.Need.Checked = -not $s.KeyOnly; $u.None.Checked = $s.NoPushes
+    foreach ($b in $u.NetOnly) { Set-ButtonOn $b (-not $s.LocalOnly) }
+    foreach ($c in @($u.Need) + $u.Take) { $can = $(if ($c -eq $u.Need) { -not $s.LocalOnly } else { -not $s.NoPushes }); $c.AutoCheck = $can; $c.ForeColor = $(if ($can) { $Theme.Text } else { $Theme.Muted }) }   # (Windows draws a disabled tick's text smeared on a dark window)
+    $u.List.Items.Clear(); foreach ($d in $s.Devices) { [void]$u.List.Items.Add("$($d.Name)   (added $($d.Added))$(if ($d.PullOnly) { '   pull only' })") }
     Update-HostGems
 }
 # The gems of the devices with a key, in the host's window
@@ -4190,25 +4073,48 @@ function Show-HostPair ($Owner, [string]$Snapshot) {
     $f.Dispose(); $script:hostPair = $null
 }
 
-# The two passwords ('Password': the home password; 'DeletePassword'), set and turned off
+# The three passwords ('Password': the home password; 'DeletePassword'; 'InternetPassword'), set and turned off
+$HostPw = @{
+    Password = @{ Name = 'Home password'; Has = 'Password'; Set = 'ROM_HOST_PASSWORD_NEW'; What = 'Devices on your own network can log in with it'; Off = 'Turn the home password off? Only devices with a key can log in then.' }
+    DeletePassword = @{ Name = 'Delete password'; Has = 'Delete'; Set = 'ROM_HOST_DELETE_PASSWORD_NEW'; What = 'A device that gives it (Mirror...) can have games here moved to the trash folder'; Off = 'Turn the delete password off? No device can have games deleted here then.' }
+    InternetPassword = @{ Name = 'Internet password'; Has = 'Outside'; Set = 'ROM_HOST_INTERNET_PASSWORD_NEW'; What = 'A device outside your network has to give it each time it connects, besides its key'
+        Off = 'Forget the internet password? No device gets in from outside your network then, unless you untick the box below it.' }
+}
 function Set-HostPw ([string]$Which) {
-    $home_ = $Which -eq 'Password'; $label = $(if ($home_) { 'Home password' } else { 'Delete password' })
-    $s = Read-HostSettings; $had = $(if ($home_) { $s.Password } else { $s.Delete })
-    $what = $(if ($home_) { 'Devices on your own network can log in with it' } else { 'A device that gives it (Mirror...) can have games here moved to the trash folder' })
-    $new = Read-TextBox $label "New $($label.ToLower()) (at least 8 characters). $what; only a salted hash is kept:" '' -Secret
+    $p = $HostPw[$Which]; $label = $p.Name; $had = (Read-HostSettings)[$p.Has]
+    $new = Read-TextBox $label "New $($label.ToLower()) (at least 8 characters). $($p.What); only a salted hash is kept:" '' -Secret
     if (-not $new) { return }
     if ((Read-TextBox $label 'Once more:' '' -Secret) -cne $new) { [void][Windows.Forms.MessageBox]::Show('The two did not match; nothing was changed.', $label, 'OK', 'Error'); return }
-    $out = Invoke-HostAction @($Which) @{ $(if ($home_) { 'ROM_HOST_PASSWORD_NEW' } else { 'ROM_HOST_DELETE_PASSWORD_NEW' }) = $new }
-    if ($out -notmatch "$label set") { [void][Windows.Forms.MessageBox]::Show($out, $label, 'OK', 'Error'); return }
+    $out = Invoke-HostAction @($Which) @{ $p.Set = $new }
+    if ($out -notmatch "$label (set|changed)") { [void][Windows.Forms.MessageBox]::Show($out, $label, 'OK', 'Error'); return }
     Update-HostWho
     [void][Windows.Forms.MessageBox]::Show("$label $(if ($had) { 'changed' } else { 'set' }).", $label)
 }
 function Clear-HostPw ([string]$Which) {
-    $home_ = $Which -eq 'Password'; $s = Read-HostSettings
-    if (-not $(if ($home_) { $s.Password } else { $s.Delete })) { return }
-    $ask = $(if ($home_) { 'Turn the home password off? Only devices with a key can log in then.' } else { 'Turn the delete password off? No device can have games deleted here then.' })
-    if ([Windows.Forms.MessageBox]::Show($ask, $(if ($home_) { 'Home password' } else { 'Delete password' }), 'YesNo', 'Question') -ne 'Yes') { return }
+    $p = $HostPw[$Which]
+    if (-not (Read-HostSettings)[$p.Has]) { return }
+    if ([Windows.Forms.MessageBox]::Show($p.Off, $p.Name, 'YesNo', 'Question') -ne 'Yes') { return }
     $null = Invoke-HostAction @($Which, '-Remove'); Update-HostWho
+}
+# Changes a setting of the host (a running host follows by itself). $true when it now is as asked; else says what went wrong
+function Set-HostOption ([string[]]$A, [string]$Field, $Want) {
+    $out = Invoke-HostAction $A
+    if ((Read-HostSettings)[$Field] -eq $Want) { return $true }
+    [void][Windows.Forms.MessageBox]::Show($out, $HostTitle, 'OK', 'Error'); $false
+}
+# The device picked in the host's list, or $null
+function Get-PickedDevice ([string]$What) {
+    $ds = (Read-HostSettings).Devices; $i = $script:hostUi.List.SelectedIndex
+    if ($i -ge 0 -and $i -lt $ds.Count) { return $ds[$i] }
+    [void][Windows.Forms.MessageBox]::Show('Pick a device in the list first.', $What)
+}
+# Kick: disconnects a device without taking its key away
+function Invoke-HostKick ([string]$Name) {
+    if (-not $Name) { [void][Windows.Forms.MessageBox]::Show('Pick a device in the list first.', 'Kick'); return }
+    if (-not (Test-HostOn)) { [void][Windows.Forms.MessageBox]::Show('Hosting is off, so nobody is connected.', 'Kick'); return }
+    if ([Windows.Forms.MessageBox]::Show("Disconnect $Name now? What it is copying stops.`n`nIt can connect again after five minutes. To keep it out for good, use Revoke.", 'Kick', 'YesNo', 'Question') -ne 'Yes') { return }
+    $out = Invoke-HostAction @('Kick', $Name)
+    if ($out -notmatch 'is disconnected') { [void][Windows.Forms.MessageBox]::Show($out, 'Kick', 'OK', 'Error') }
 }
 function Open-HostFolder ([string]$What) {
     $t = Get-HostedFolder; $d = ''
@@ -4217,63 +4123,173 @@ function Open-HostFolder ([string]$What) {
     else { [void][Windows.Forms.MessageBox]::Show("There is no $What folder yet.", $HostTitle) }
 }
 
+# Reaching this host from the internet: the port opened on the router by itself, and how to do it by hand (HostNet.ps1)
+function Show-HostInternet ($Owner, [string]$Snapshot) {
+    $title = 'Reach this computer from the internet'
+    $f = New-Object Windows.Forms.Form; $f.Text = $title; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
+    $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
+    $f.ClientSize = New-Object Drawing.Size(820, 620); $f.BackColor = $Theme.Surface
+    $null = Add-Label $f 'Your devices can reach your collection from anywhere once your router lets them through to this computer. Many routers can be asked to.' 16 10 788
+    $auto = Add-Check $f 'Open the port on my router while I host, and close it afterwards' 16 34 (Read-HostSettings).OpenPort 'Uses UPnP or NAT-PMP. Only the port of the host, only to this computer.' 440
+    $state = Add-Label $f '' 16 62 788 -Bold
+    $why = Add-Label $f '' 16 84 788; $why.Size = New-Object Drawing.Size(788, 52)
+    $null = Add-Label $f 'By hand, with the details of your network' 16 146 400 -Bold
+    $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ReadOnly = $true; $box.ScrollBars = 'Vertical'; $box.Font = New-Object Drawing.Font('Consolas', 8.25)
+    $box.Location = New-Object Drawing.Point(16, 170); $box.Size = New-Object Drawing.Size(788, 402); $box.Text = 'Looking at your network...'; $f.Controls.Add($box)
+    $look = Add-Button $f 'Look up my public address' 16 580 190 28; $copy = Add-Button $f 'Copy these steps' 212 580 130 28
+    $x = Add-Button $f 'Close' 714 580 90 28; $x.DialogResult = 'Cancel'; $f.CancelButton = $x
+    $script:hostNet = @{ Form = $f; State = $state; Why = $why; Box = $box; Run = $null; Text = $null; Shown = $null; Public = $false; Title = $title; Busy = $false }
+    $auto.Add_Click({
+        $u = $script:hostNet; $on = $this.Checked; $out = Invoke-HostAction @('Internet', '-Open', $(if ($on) { 'On' } else { 'Off' }))
+        if ((Read-HostSettings).OpenPort -ne $on) { $this.Checked = -not $on; [void][Windows.Forms.MessageBox]::Show($out, $u.Title) }
+        Update-HostInternet
+    })
+    $look.Add_Click({
+        $u = $script:hostNet; if ($u.Run) { return }
+        if ([Windows.Forms.MessageBox]::Show('This asks the website https://api.ipify.org which address you have on the internet. Nothing else is sent.', $u.Title, 'OKCancel', 'Question') -ne 'OK') { return }
+        $u.Public = $true; Start-HostGuide
+    })
+    $copy.Add_Click({ $t = $script:hostNet.Box.Text.Trim(); if ($t) { [Windows.Forms.Clipboard]::SetText($t) } })
+    Set-Dark $f
+    $t = New-Object Windows.Forms.Timer; $t.Interval = 300; $t.Add_Tick({ Update-HostInternet })
+    Start-HostGuide; Update-HostInternet; $t.Start()
+    if ($Snapshot) {
+        $f.Show(); $f.TopMost = $true; $until = (Get-Date).AddSeconds(15); while ($script:hostNet.Run -and (Get-Date) -lt $until) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 50 }
+        Save-FormPicture $f $Snapshot; $t.Stop(); $f.Close(); $f.Dispose(); return
+    }
+    [void]$f.ShowDialog($Owner); $t.Stop(); $t.Dispose(); $f.Dispose(); $script:hostNet = $null
+}
+# The steps are written by Host-Collection.ps1 Internet, in the background (looking at the network takes a moment)
+function Start-HostGuide {
+    $u = $script:hostNet; $u.Text = New-Object Text.StringBuilder; $u.Run = New-Object RomGuiRunner
+    $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Host-Collection.ps1'), 'Internet') + @(if ($u.Public) { '-LookUp' })
+    $u.Run.Start($PS51, (($a | ForEach-Object { ConvertTo-Arg $_ }) -join ' '))
+}
+function Update-HostInternet {
+    $u = $script:hostNet; if (-not $u -or $u.Form.IsDisposed) { return }
+    $st = Read-HostJson 'port.json'; $s = Read-HostSettings
+    if ($u.Run) {
+        $going = $u.Run.Running; $l = $null; while ($u.Run.Lines.TryDequeue([ref]$l)) { [void]$u.Text.AppendLine($l) }
+        if (-not $going) {
+            $u.Run = $null; $all = $u.Text.ToString(); $i = $all.IndexOf('YOUR NETWORK'); if ($i -ge 0) { $u.Box.Text = $all.Substring($i).TrimEnd() } else { $u.Box.Text = $all.Trim() }
+            if ($u.Public -and $all -match 'could not be looked up (\(.+\))') { $u.Public = $false; [void][Windows.Forms.MessageBox]::Show("The address could not be looked up $($Matches[1]).", $u.Title) }
+        }
+    }
+    $upper = { param([string]$T) if ($T) { $T.Substring(0, 1).ToUpper() + $T.Substring(1) + '.' } }
+    $said = $(if (-not $s.OpenPort) { @('Not opened by itself', '', 'Muted') }
+        elseif ($s.LocalOnly -or -not ($s.KeyOnly -or $s.Outside)) { @('Waiting for an internet password', 'Set one in Host my collection; the port is opened then.', 'Danger') }
+        elseif (-not (Test-HostOn)) { @('Opens when you start hosting', '', 'Muted') }
+        elseif (-not $st) { @('Asking your router...', '', 'Muted') }
+        elseif ($st.Open -and $st.Reachable) { @("Open ($($st.How))", "Your devices can now use $($st.Outside), port $($st.Port). Try it with a device that is not on your network; if it fails, see the firewall step below.", 'Gold') }
+        elseif ($st.Open) { @("Open on your router ($($st.How)), but not reachable yet", (& $upper $st.Why), 'Danger') }
+        else { @('Your router could not be set up by itself', "$(& $upper $st.Why) The steps below do it by hand.", 'Danger') })
+    if ($u.State.Text -cne $said[0]) { $u.State.Text = $said[0]; $u.State.ForeColor = $Theme[$said[2]] }
+    if ($u.Why.Text -cne $said[1]) { $u.Why.Text = $said[1] }
+    $now = "$($st.Open) $($st.Reachable) $($st.Outside) $($st.Why) $($st.How) $($st.Port)"
+    if ($null -ne $u.Shown -and $now -cne $u.Shown -and -not $u.Run) { Start-HostGuide }
+    if (-not $u.Run -or $null -eq $u.Shown) { $u.Shown = $now }
+}
+
 function Show-Host ([string]$Snapshot) {
     $hf = New-Object Windows.Forms.Form; $hf.Text = $HostTitle; $hf.Font = $font; $hf.Icon = $form.Icon; $hf.ShowInTaskbar = $false
     $hf.Add_Load({ Enable-Resize $this }); $hf.MinimizeBox = $false; $hf.StartPosition = 'CenterParent'
-    $hf.ClientSize = New-Object Drawing.Size(600, 640); $hf.BackColor = $Theme.Surface
-    $intro = Add-Label $hf ('This computer becomes the server for your own devices. They read your collection; games they send are added when it is missing them, ' +
-        'as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.') 16 8 568
+    $hf.ClientSize = New-Object Drawing.Size(600, 750); $hf.BackColor = $Theme.Surface
+    $intro = Add-Label $hf ('This computer becomes the host. Clients can pull any game from your collection; games they push are added when it is missing ' +
+        'them, as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.') 16 8 568
     $intro.Size = New-Object Drawing.Size(568, 52)
     $mk = { param($X, $Y, $W, $H, $Multi) $t = New-Object Windows.Forms.TextBox; $t.Location = New-Object Drawing.Point($X, $Y); $t.Multiline = $Multi; $t.Size = New-Object Drawing.Size($W, $H); if ($Multi) { $t.ReadOnly = $true; $t.ScrollBars = 'Vertical'; $t.Font = New-Object Drawing.Font('Consolas', 9) }; $hf.Controls.Add($t); $t }
+    $take = Read-HostSettings
     $state = Add-Label $hf '' 16 66 330 -Bold
     Add-Label $hf 'Port:' 356 68 34 | Out-Null
-    $port = & $mk 392 65 56 23 $false; $port.Text = "$((Read-HostSettings).Port)"
+    $port = & $mk 392 65 56 23 $false; $port.Text = "$($take.Port)"
     $go = Add-Button $hf 'Start hosting' 460 62 124 28; $go.Tag = 'primary'
     $info = & $mk 16 96 568 40 $true; $info.ScrollBars = 'None'
-    $pw = Add-Label $hf '' 16 148 330
-    $bSet = Add-Button $hf 'Set password...' 352 144 110 26
-    $bOff = Add-Button $hf 'Remove password' 470 144 114 26
-    $del = Add-Label $hf '' 16 178 334
-    $bSetDel = Add-Button $hf 'Set password...' 352 174 110 26
-    $bOffDel = Add-Button $hf 'Remove password' 470 174 114 26
-    Add-Label $hf 'Devices with a key (on your own network)' 16 298 440 -Bold | Out-Null
-    $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(16, 320); $lst.Size = New-Object Drawing.Size(446, 92); $hf.Controls.Add($lst)
-    $tips.SetToolTip($lst, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
-    $bPair = Add-Button $hf 'Pair a device...' 470 320 114 26
-    $tips.SetToolTip($bPair, "Let a new device in without copying its key by hand: a one-time code opens the request,`nand you approve it here.")
-    $bAdd = Add-Button $hf 'Add device...' 470 352 114 26
-    $bRev = Add-Button $hf 'Revoke' 470 384 114 26; $bRev.Tag = 'danger'
-    Add-Label $hf 'Who connected, and what arrived' 16 424 220 -Bold | Out-Null
-    Add-WrapCheck $hf 244 421
-    $bArr = Add-Button $hf 'Open arrivals' 352 419 110 24
-    $bTrash = Add-Button $hf 'Open trash' 470 419 114 24
-    $act = & $mk 16 448 568 144 $true; $act.ScrollBars = 'Both'; $act.WordWrap = $script:wrapLog; [void]$script:wrapBoxes.Add($act)
-    $note = Add-Label $hf 'Closing this box keeps hosting on. If Windows asks, let rclone use private networks.' 16 600 330; $note.Size = New-Object Drawing.Size(330, 34)
-    $bBoard = Add-Button $hf 'Message board...' 352 602 134 28; $bBoard.Add_Click({ Show-HostBoard })
-    $tips.SetToolTip($bBoard, "Your devices that are connected now, and the messages they and this computer leave for each other.`nA window of its own; closing it keeps hosting on.")
-    $bx = Add-Button $hf 'Close' 494 602 90 28; $bx.DialogResult = 'Cancel'; $hf.CancelButton = $bx
-    Add-Label $hf 'What to take from your devices' 16 208 440 -Bold | Out-Null
-    $take = Read-HostSettings   # (the first two are shown as what is turned away: ticked is the usual)
-    foreach ($x in @(@(228, 'AnyRegion', $true, 'Only games of regions I ticked (Regions tab)', "Games of other regions are rejected, and the device is told why.`nUntick to take games of any region."),
-                     @(248, 'OtherVersions', $true, 'Reject a game I already have in another version or region', "Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.`nUntick to keep both, side by side."),
-                     @(268, 'MyRules', $false, 'Apply my other rules too (Rules tab: hacks, prototypes, genres...)', "Unticked, your rules only shape this computer's own builds."))) {
-        $c = Add-Check $hf $x[3] 16 $x[0] ($take[$x[1]] -ne $x[2]) $x[4] 560; $c.Tag = @($x[1], $x[2])
-        $c.Add_Click({ $out = Invoke-HostAction @('Accept', "-$($this.Tag[0])", $(if ($this.Checked -ne $this.Tag[1]) { 'On' } else { 'Off' })); if ($out -notlike '*From devices:*') { [void][Windows.Forms.MessageBox]::Show($out, $HostTitle, 'OK', 'Error') } })   # (a running host follows by itself)
+    $pw = Add-Label $hf '' 16 148 334; $del = Add-Label $hf '' 16 178 334; $net = Add-Label $hf '' 16 238 334
+    $rows = @{}
+    foreach ($x in @(@(144, 'Password'), @(174, 'DeletePassword'), @(234, 'InternetPassword'))) {
+        $a = Add-Button $hf 'Set password...' 354 $x[0] 110 26; $a.Name = $x[1]; $a.Add_Click({ Set-HostPw $this.Name })
+        $b = Add-Button $hf 'Remove password' 470 $x[0] 114 26; $b.Name = $x[1]; $b.Add_Click({ Clear-HostPw $this.Name }); $rows[$x[1]] = @($a, $b)
     }
-    $script:hostUi = @{ Form = $hf; State = $state; Port = $port; Go = $go; Info = $info; Pw = $pw; Del = $del; List = $lst; Act = $act }
+    # from the internet too, or this network only
+    $inet = Add-Check $hf 'Let devices in from the internet too (unticked: my own network only)' 16 206 (-not $take.LocalOnly) ("Unticked: only devices on the network this computer is on. Everything else is refused, whatever password or key it has,`n" +
+        "and the port on your router is not opened. A VPN such as Tailscale counts as the internet here.") 446
+    $inet.Add_Click({
+        $on = $this.Checked
+        if (Set-HostOption @('Internet', '-Allow', $(if ($on) { 'On' } else { 'Off' })) 'LocalOnly' (-not $on)) {
+            $s = Read-HostSettings
+            if ($on -and -not $s.Outside -and -not $s.KeyOnly) {
+                Set-HostPw 'InternetPassword'
+                if (-not (Read-HostSettings).Outside) {
+                    $null = Set-HostOption @('Internet', '-Allow', 'Off') 'LocalOnly' $true
+                    [void][Windows.Forms.MessageBox]::Show('Without an internet password this host stays on your own network only.', $HostTitle)
+                }
+            }
+        }
+        Update-HostWho
+    })
+    $bNet = Add-Button $hf 'Internet...' 470 204 114 26; $bNet.Add_Click({ Show-HostInternet $script:hostUi.Form })
+    $tips.SetToolTip($bNet, "Reach this computer from outside your home: open the port on your router by itself,`nor see how to do it by hand.")
+    $need = Add-Check $hf 'Devices outside my network need the internet password too, besides their key' 16 266 (-not $take.KeyOnly) ("On (recommended): a key alone opens nothing from the internet, so a lost or stolen device can not get in.`n" +
+        "Off: a key is enough, from anywhere. On your own network a key is always enough.") 560
+    $need.Add_Click({
+        if (-not $this.Checked -and [Windows.Forms.MessageBox]::Show("Let devices in from the internet with their key alone?`n`nWhoever gets hold of a device or its key can then read your collection from anywhere, until you revoke it here.", 'Internet password', 'YesNo', 'Warning') -ne 'Yes') { $this.Checked = $true; return }
+        $null = Set-HostOption @('InternetPassword', '-Required', $(if ($this.Checked) { 'On' } else { 'Off' })) 'KeyOnly' (-not $this.Checked)
+        Update-HostWho
+    })
+    # what they may send
+    Add-Label $hf 'What devices may send to my collection' 16 302 262 -Bold | Out-Null
+    Add-Label $hf 'What they copy from it follows their own rules.' 290 302 294 | Out-Null
+    $none = Add-Check $hf 'Refuse all pushes, from every device (for one device: Pull only, below)' 16 320 $take.NoPushes ("For pull-only clients, such as a computer the kids use.`n" +
+        "This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.") 560
+    $none.Add_Click({ $null = Set-HostOption @('Accept', '-Pushes', $(if ($this.Checked) { 'Off' } else { 'On' })) 'NoPushes' $this.Checked; Update-HostWho })
+    $take_ = @(foreach ($x in @(@(340, 'AnyRegion', $true, 'Accept only games from the regions I ticked (Regions tab)', "A game sent from another region is rejected, and the device is told why.`nUntick to accept games from any region. This does not limit what devices copy from you."),   # (the first two are shown as what is turned away: ticked is the usual)
+                     @(360, 'OtherVersions', $true, 'Reject games I already have in another version or region', "Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.`nUntick to keep both, side by side."),
+                     @(380, 'MyRules', $false, 'Also check them against my Rules tab (hacks, prototypes, genres...)', "Unticked, your Rules tab only shapes this computer's own builds.`nEither way it does not limit what devices copy from you."))) {
+        $c = Add-Check $hf $x[3] 16 $x[0] ($take[$x[1]] -ne $x[2]) $x[4] 560; $c.Tag = @($x[1], $x[2])
+        $c.Add_Click({ $on = $this.Checked -ne $this.Tag[1]; $null = Set-HostOption @('Accept', "-$($this.Tag[0])", $(if ($on) { 'On' } else { 'Off' })) $this.Tag[0] $on })
+        $c
+    })
+    # the devices
+    Add-Label $hf 'Devices with a key' 16 414 400 -Bold | Out-Null
+    $lst = New-Object RomGemList; $lst.Location = New-Object Drawing.Point(16, 434); $lst.Size = New-Object Drawing.Size(448, 114); $hf.Controls.Add($lst)
+    $tips.SetToolTip($lst, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
+    $bPair = Add-Button $hf 'Pair a device...' 470 434 114 24
+    $tips.SetToolTip($bPair, "Let a new device in without copying its key by hand: a one-time code opens the request,`nand you approve it here.")
+    $bAdd = Add-Button $hf 'Add device...' 470 464 114 24
+    $bOnly = Add-Button $hf 'Pull only' 470 494 114 24
+    $tips.SetToolTip($bOnly, "For the device picked in the list: it can copy games from here, and send or delete nothing.`nPress again to let it push. The other devices are not affected.")
+    $bKick = Add-Button $hf 'Kick' 470 524 50 24
+    $tips.SetToolTip($bKick, 'Disconnects the device picked in the list, now. It keeps its key: after five minutes it can connect again.')
+    $bRev = Add-Button $hf 'Revoke' 526 524 58 24; $bRev.Tag = 'danger'
+    $tips.SetToolTip($bRev, 'Takes the key of the device picked in the list away, for good: it has to be paired again.')
+    Add-Label $hf 'Who connected, and what arrived' 16 563 220 -Bold | Out-Null
+    Add-WrapCheck $hf 244 560
+    $bArr = Add-Button $hf 'Open arrivals' 354 559 110 24
+    $bTrash = Add-Button $hf 'Open trash' 470 559 114 24
+    $act = & $mk 16 588 568 112 $true; $act.ScrollBars = 'Both'; $act.WordWrap = $script:wrapLog; [void]$script:wrapBoxes.Add($act)
+    $note = Add-Label $hf "Closing this box keeps hosting on. If Windows asks,`nlet rclone use private networks." 16 707 330; $note.Size = New-Object Drawing.Size(330, 34)
+    $bBoard = Add-Button $hf 'Message board...' 354 710 134 28; $bBoard.Add_Click({ Show-HostBoard })
+    $tips.SetToolTip($bBoard, "Your devices that are connected now, and the messages they and this computer leave for each other.`nA window of its own; closing it keeps hosting on.")
+    $bx = Add-Button $hf 'Close' 494 710 90 28; $bx.DialogResult = 'Cancel'; $hf.CancelButton = $bx
+    $script:hostUi = @{ Form = $hf; State = $state; Port = $port; Go = $go; Info = $info; Pw = $pw; Del = $del; Net = $net; Inet = $inet; Need = $need; NetOnly = @($bNet) + $rows['InternetPassword']; None = $none; Take = $take_; List = $lst; Act = $act }
     $go.Add_Click({
         Switch-Hosting $script:hostUi.Port.Text
     })
-    $bSet.Add_Click({ Set-HostPw 'Password' }); $bSetDel.Add_Click({ Set-HostPw 'DeletePassword' })
-    $bOff.Add_Click({ Clear-HostPw 'Password' }); $bOffDel.Add_Click({ Clear-HostPw 'DeletePassword' })
     $bArr.Add_Click({ Open-HostFolder 'arrivals' }); $bTrash.Add_Click({ Open-HostFolder 'trash' })
     $bPair.Add_Click({ Show-HostPair $script:hostUi.Form })
     $bAdd.Add_Click({ if (Show-HostDeviceForm $script:hostUi.Form) { Update-HostWho } })
+    $bOnly.Add_Click({
+        $d = Get-PickedDevice 'Pull only'; if (-not $d) { return }
+        $i = $script:hostUi.List.SelectedIndex; $on = -not $d.PullOnly
+        $out = Invoke-HostAction (@('PullOnly', $d.Name) + @(if (-not $on) { '-Remove' }))
+        if ([bool]@((Read-HostSettings).Devices | Where-Object { $_.Name -eq $d.Name })[0].PullOnly -ne $on) { [void][Windows.Forms.MessageBox]::Show($out, 'Pull only', 'OK', 'Error') }
+        Update-HostWho; $script:hostUi.List.SelectedIndex = $i
+    })
+    $bKick.Add_Click({ $d = Get-PickedDevice 'Kick'; if ($d) { Invoke-HostKick $d.Name } })
     $bRev.Add_Click({
-        $ds = (Read-HostSettings).Devices; $i = $script:hostUi.List.SelectedIndex
-        if ($i -lt 0 -or $i -ge $ds.Count) { [void][Windows.Forms.MessageBox]::Show('Pick a device in the list first.', 'Revoke'); return }
-        if ([Windows.Forms.MessageBox]::Show("Stop $($ds[$i].Name) from logging in with its key? Its open connection is closed at once.", 'Revoke', 'YesNo', 'Question') -ne 'Yes') { return }
-        $out = Invoke-HostAction @('Revoke', $ds[$i].Name)
+        $d = Get-PickedDevice 'Revoke'; if (-not $d) { return }
+        if ([Windows.Forms.MessageBox]::Show("Stop $($d.Name) from logging in with its key? Its open connection is closed at once.", 'Revoke', 'YesNo', 'Question') -ne 'Yes') { return }
+        $out = Invoke-HostAction @('Revoke', $d.Name)
         if ($out -notmatch 'can no longer log in') { [void][Windows.Forms.MessageBox]::Show($out, 'Revoke', 'OK', 'Error') }
         Update-HostWho
     })
@@ -4282,8 +4298,7 @@ function Show-Host ([string]$Snapshot) {
     Update-HostWho; Update-HostUi
     if ($Snapshot) {
         $hf.Show(); $hf.TopMost = $true; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
-        $bmp = New-Object Drawing.Bitmap($hf.Width, $hf.Height); $hf.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $hf.Width, $hf.Height))); $bmp.Save($Snapshot)
-        $hf.Close(); $hf.Dispose(); $script:hostUi = $null; return
+        Save-FormPicture $hf $Snapshot; $hf.Close(); $hf.Dispose(); $script:hostUi = $null; return
     }
     [void]$hf.ShowDialog($form); $hf.Dispose(); $script:hostUi = $null
 }
@@ -4318,6 +4333,7 @@ if ($env:ROMGUI_SNAPSHOT) {
         if ($parts.Count -gt 2 -and $parts[2] -like 'servermissing*') { Show-ListWindow 'server' $parts[0] "$(@($parts[2] -split ':')[1])" @(Read-RemoteList)[0]; $form.Close(); return }   # the last list fetched for the first remote
         if ($parts.Count -gt 2 -and $parts[2] -like 'servergames*') { Show-ListWindow 'games' $parts[0] "$(@($parts[2] -split ':')[1])" @(Read-RemoteList)[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'host') { Show-Host $parts[0]; $form.Close(); return }
+        if ($parts.Count -gt 2 -and $parts[2] -eq 'hostinternet') { Show-HostInternet $form $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'hostdevice') { [void](Show-HostDeviceForm $form $parts[0]); $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'hostpair') { Show-HostPair $form $parts[0]; $form.Close(); return }
         if ($parts.Count -gt 2 -and $parts[2] -eq 'remoteform') { [void](Show-RemoteForm $form @(Read-RemoteList)[0] $parts[0]); $form.Close(); return }

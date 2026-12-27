@@ -152,6 +152,11 @@
 .PARAMETER To
     Message: only for this device of the board (default: all of them).
 
+.PARAMETER All
+    Push, Pull: every saved server, one after the other, instead of a NAME. One
+    that is off or not set up yet is skipped; nothing is ever deleted.
+    -Except NAME,NAME leaves some out.
+
 .PARAMETER DropAll
     Games, Pull: this computer's rules, the same switches as
     Update-Collection.ps1.
@@ -174,6 +179,10 @@
 .EXAMPLE
     .\Sync-Remote.ps1 Push nas -Only NES,SNES -Plan
     What a push of NES and SNES would send.
+
+.EXAMPLE
+    .\Sync-Remote.ps1 Pull -All -Except nas
+    Fetch what your collection is missing from every server but one.
 #>
 param(
     [Parameter(Position = 0, Mandatory = $true)][ValidateSet('GetRclone', 'Add', 'List', 'Remove', 'Test', 'Push', 'MakeKey', 'SendKey', 'Pair', 'MirrorPassword', 'Missing', 'Games', 'Pull', 'Connect', 'Message')][string]$Action,
@@ -184,6 +193,7 @@ param(
     [string[]]$Only = @(),
     [switch]$Mirror, [switch]$Trust, [switch]$Plan, [switch]$ToolsHost,
     [string]$Pick, [switch]$NoArt, [string]$Text, [string]$To, [switch]$StdinGuard,
+    [switch]$All, [string[]]$Except = @(),
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -201,6 +211,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Received.ps1"
 . "$PSScriptRoot\Board.ps1"
 . "$PSScriptRoot\PullGames.ps1"
+. "$PSScriptRoot\Everywhere.ps1"
 
 $MirrorPwFile = Join-Path $UserDir 'mirror-password.json'
 $RcloneSite = 'https://downloads.rclone.org/'
@@ -720,7 +731,7 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
     }
     $use = if ($Systems.Count) { $Systems } else { @($R.Systems | Where-Object { $_ }) }
     $folders = @(Get-SystemFolders $use)
-    if (-not $folders.Count) { Write-Host "Nothing to push to $(Get-Title $R): none of those systems is built in $CuratedRoot."; return 0 }
+    if (-not $folders.Count) { Write-Host "Nothing to push to $(Get-Title $R): none of those systems is built in $CuratedRoot."; Set-Result 'nothing to push: none of its systems is in your collection.'; return 0 }
     Write-Host "Push to $(Get-RemoteText $R)"
     Write-Host "  From $($CuratedRoot): $((@($folders | ForEach-Object { $_[0] })) -join ', ')"
     if (-not @(Get-KnownKeys $R).Count) {
@@ -736,9 +747,13 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
     try {
         Set-RcloneEnv $R $rclone
         if ($R.ToolsHost) {
-            & $asSender $true; try { $note = Get-ArrivalsFate $rclone } finally { & $asSender $false }
             $res = Invoke-Capture $rclone @('cat', ':sftp:_romtools-host.json', $NoConfig)
             if (-not $res[0]) { try { $hostNote = ($res[1] -join "`n") | ConvertFrom-Json } catch { $null = $_ } }
+            if ($hostNote.NoPushes) {   # (the host refuses the login too; this says it plainly, before anything is compared)
+                Write-Host "$(Get-Title $R) is pull only for this computer: it refuses every push. Nothing was sent."
+                Set-Result 'pull only for this computer: nothing was sent.'; return 0
+            }
+            & $asSender $true; try { $note = Get-ArrivalsFate $rclone } finally { & $asSender $false }
         }
         foreach ($f in $folders) {
             $name = Split-Path $f[1] -Leaf
@@ -835,7 +850,8 @@ function Invoke-Push ($R, [string[]]$Systems, [bool]$PlanOnly, [bool]$DoMirror) 
             }
         } elseif ($DoMirror) { Write-Host '  Mirror: the server has nothing the collection lacks.' }
     } finally { Clear-RcloneEnv }
-    Write-Host "Push to $(Get-Title $R) done: $newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($waiting) { ", $waiting waiting there to be added" })$(if ($rejected) { ", $rejected rejected" })$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })" -ForegroundColor Green
+    $sum = "$newCount $(if ($PlanOnly) { 'would be sent' } else { 'sent' }), $gotCount already on the server$(if ($waiting) { ", $waiting waiting there to be added" })$(if ($rejected) { ", $rejected rejected" })$(if ($PlanOnly) { ' (plan only: nothing was sent).' } else { '.' })"
+    Write-Host "Push to $(Get-Title $R) done: $sum" -ForegroundColor Green; Set-Result $sum
     if ($refused) { 1 } else { 0 }
 }
 
@@ -886,6 +902,24 @@ switch ($Action) {
         Write-Host "rclone: $(if ($exe) { $exe } else { 'not found (.\Sync-Remote.ps1 GetRclone)' })"
         exit 0
     }
+}
+if ($All -or $Except.Count) {
+    if ($Action -notin 'Push', 'Pull' -or -not $All) { Write-Host '-All is for Push and Pull; -Except goes with it.' -ForegroundColor Red; exit 1 }
+    if ($Name -or $Mirror -or $Pick) {
+        Write-Host "-All is every server$(if ($Name) { ', so leave out the name' }).$(if ($Mirror) { ' Mirror one server at a time: it deletes.' } elseif ($Pick) { ' Picked games come from one server.' })" -ForegroundColor Red; exit 1
+    }
+    if ($Target) { $null = Assert-Target $Target }
+    $bad = @($OnlyList | Where-Object { -not $Folders.Contains($_) })
+    if ($bad.Count) { Write-Host "Unknown system(s): $($bad -join ', '). Use: $($Folders.Keys -join ' ')" -ForegroundColor Red; exit 1 }
+    $also = @(if ($Plan) { '-Plan' }) + @(if ($Target) { '-Target', $Target })
+    if ($Action -eq 'Pull') {
+        $null = Assert-Target
+        Set-KeepOptions $PSBoundParameters; Set-DatOptions $PSBoundParameters
+        $RegionOrder = Resolve-RegionOrder $PSBoundParameters
+        $also += @(Get-RuleSwitches $PSBoundParameters $RegionOrder) + @(if ($NoArt) { '-NoArt' })
+        if (-not $Plan) { Enter-Collection }
+    }
+    exit (Invoke-Everywhere $Action @($Except -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) $OnlyList $also)
 }
 if (-not $Name) { Write-Host "$Action needs the remote's name." -ForegroundColor Red; exit 1 }
 if ($Action -eq 'Remove') {

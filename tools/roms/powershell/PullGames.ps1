@@ -211,10 +211,10 @@ function Invoke-Pull ($R, [string[]]$Systems, [bool]$PlanOnly, [string]$PickFile
         }
         if ($PlanOnly) {
             foreach ($g in $todo) { Write-Host "    Would fetch: $($g.System)/$($g.Game) ($(Get-SizeText $g.Size))" }
-            Write-Host '  Plan only: nothing was fetched.'
+            Write-Host '  Plan only: nothing was fetched.'; Set-Result "$($todo.Count) would be fetched, $nHere already in your collection (plan only)."
             return 0
         }
-        if (-not $todo.Count) { return 0 }
+        if (-not $todo.Count) { Set-Result "nothing new, $nHere already in your collection."; return 0 }
         $parent = [IO.Path]::GetDirectoryName($root)
         $stage = if ($parent) { Join-Path $parent ((Split-Path $root -Leaf) + ' pulled') } else { Join-Path $root '_pulled' }
         $null = [IO.Directory]::CreateDirectory($stage)
@@ -275,7 +275,8 @@ function Invoke-Pull ($R, [string[]]$Systems, [bool]$PlanOnly, [string]$PickFile
         foreach ($f in $list, $arts) { [IO.File]::Delete($f) }
         Remove-EmptyFolders $stage
         if (-not [IO.Directory]::GetFileSystemEntries($stage).Count) { [IO.Directory]::Delete($stage) }
-        Write-Host "Pull from $(Get-Title $R) done: $added added, $nHere already in your collection$(if ($notKept) { ", $notKept not added" })$(if ($waiting.Count) { ", $(($waiting.Values | Measure-Object -Sum).Sum) waiting" })." -ForegroundColor Green
+        $sum = "$added added, $nHere already in your collection$(if ($notKept) { ", $notKept not added" })$(if ($waiting.Count) { ", $(($waiting.Values | Measure-Object -Sum).Sum) waiting" })."
+        Write-Host "Pull from $(Get-Title $R) done: $sum" -ForegroundColor Green; Set-Result $sum
         if ($waiting.Count) {   # (said last, where it is seen)
             Write-Warning "$(($waiting.Values | Measure-Object -Sum).Sum) file(s) you fetched are not in your collection yet. They wait in $($stage):"
             foreach ($w in $waiting.Keys) { Write-Host "  $($waiting[$w]): $w" }

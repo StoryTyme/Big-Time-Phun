@@ -1,7 +1,8 @@
 # Being connected to one of your own servers, and the message board your devices share there. Loaded after RomDats.ps1,
 # RemoteTools.ps1 and Received.ps1 by Host-Collection.ps1 (the host keeps the board), Sync-Remote.ps1 (Connect, Message)
 # and the window. The Python version (board.py) is its twin, and describes the files:
-#   board.json   {Host, You, Direct, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, From, Text}]}
+#   board.json   {Host, You, Direct, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, At, From, Text}]}
+#                At: when it reached the host, with parts of a second, to sort by (an older host only gives Time)
 #                Direct: this host knows direct messages (an older one would show them to everybody). Those have To as well,
 #                and Failed when there is no such device
 #   <id>.json    a message to leave: {Id, Text}, a direct one with To: a name of the board, or its server's
@@ -49,10 +50,28 @@ function Find-BoardOther ($Board, [string]$To) {
     foreach ($n in $names) { if ($n -eq $t -or ($t -eq 'server' -and $n -eq "$($Board.Host) (server)")) { return @($n, '') } }
     @('', "There is no other device named '$t' on the board, so nothing was sent. $(if ($names.Count) { "There are: $($names -join ', ')" } else { 'There is no other device yet.' })")
 }
+# The messages of a board in the order they reached it
+function Get-Exact ($M) { if ($M.At) { [double]$M.At } else { [double]$M.Time } }
+function Get-SortedMessages ($Messages) {
+    $i = 0; $all = @(foreach ($m in @($Messages | Where-Object { $_ -and $_.Id })) { [pscustomobject]@{ At = Get-Exact $m; N = $i++; M = $m } })
+    foreach ($x in @($all | Sort-Object At, N)) { $x.M }
+}
+# A time as the board shows it: 9:07pm, with the day before it when that isn't today
+function Get-BoardClock ($T) {
+    $t = [DateTimeOffset]::FromUnixTimeSeconds([long]$T).ToLocalTime()
+    "$(if ($t.Date -ne (Get-Date).Date) { $t.ToString('dd MMM ') })$(($t.Hour + 11) % 12 + 1):$($t.Minute.ToString('00'))$(if ($t.Hour -lt 12) { 'am' } else { 'pm' })"
+}
+# When a file was made here, by this computer's clock (its change time comes from the device that sent it)
+function Get-Arrived ([string]$Path) {
+    $now = [DateTime]::UtcNow; $at = [IO.File]::GetCreationTimeUtc($Path)
+    if ($at -gt $now -or $at -le $now.AddSeconds(-60)) { $at = $now }
+    [Math]::Round(($at - (New-Object DateTime 1970, 1, 1)).TotalSeconds, 6)
+}
+$BoardDirect = " (Thinks you're cute)"   # after the names of a direct message
 # Who wrote a message, and to whom when it is a direct one
 function Get-Headline ($M, [string]$Me) {
     if (-not $M.To) { return [string]$M.From }
-    "$(if ($M.From -eq $Me) { 'You' } else { $M.From }) to $(if ($M.To -eq $Me) { 'you' } else { $M.To })$(if ($M.Failed) { ' (not delivered: no such device)' } else { ', only' })"
+    "$(if ($M.From -eq $Me) { 'You' } else { $M.From }) to $(if ($M.To -eq $Me) { 'you' } else { $M.To })$(if ($M.Failed) { ' (not delivered: no such device)' } else { $BoardDirect })"
 }
 
 # ------------------------------------------------------------------ on the host
@@ -105,7 +124,7 @@ function Update-Board {
     foreach ($dir in [IO.Directory]::GetDirectories($BoardBoxes)) {
         $box = [IO.Path]::GetFileName($dir); $path = Join-Path $dir 'board.json'
         $msgs = @($b.Messages | Where-Object { -not $_.To -or $_.FromBox -eq $box -or $_.ToBox -eq $box } | ForEach-Object {   # (a direct one: only for its two)
-            if ($_.To) { $m = [ordered]@{ Id = $_.Id; Time = $_.Time; From = $_.From; Text = $_.Text; To = $_.To }; if ($_.Failed) { $m.Failed = $true }; $m } else { $_ } })
+            if ($_.To) { $m = [ordered]@{ Id = $_.Id; Time = $_.Time; At = Get-Exact $_; From = $_.From; Text = $_.Text; To = $_.To }; if ($_.Failed) { $m.Failed = $true }; $m } else { $_ } })
         $view = [ordered]@{ Host = $BoardMe; Direct = $true; Messages = [object[]]$msgs; Devices = [object[]]$list; You = $(if ($box -eq $BoardHere) { '' } else { Get-BoardName $box }) }
         $json = ConvertTo-Json -InputObject $view -Depth 5 -Compress
         if ($b.Shown[$box] -cne $json -or -not [IO.File]::Exists($path)) { try { Write-JsonFile $path $view; $b.Shown[$box] = $json } catch { $null = $_ } }   # (being read: next time)
@@ -117,7 +136,7 @@ function Read-BoardFile ([string]$Box, [string]$Path) {
     $n = [IO.Path]::GetFileName($Path); $b = $script:board
     if ($n -cnotmatch '^([0-9a-f]{32}|me|bye)\.json$') { return }
     try {
-        $q = if ((New-Object IO.FileInfo $Path).Length -le 20000) { Read-JsonFile $Path } else { $null }
+        $q = if ((New-Object IO.FileInfo $Path).Length -le 20000) { Read-JsonFile $Path } else { $null }; $came = Get-Arrived $Path
         [IO.File]::Delete($Path)
     } catch { return }   # (still being written)
     $d = $b.Devices[$Box]
@@ -126,13 +145,13 @@ function Read-BoardFile ([string]$Box, [string]$Path) {
     else {
         $id = $n.Substring(0, 32); $text = Get-CleanMessage ([string]$q.Text)
         if ([string]$q.Id -cne $id -or -not $text -or @($b.Messages | Where-Object { $_.Id -ceq $id }).Count) { return }
-        $m = [pscustomobject][ordered]@{ Id = $id; Time = Get-UnixNowBoard; From = $(if ($Box -eq $BoardHere) { "$BoardMe (server)" } else { Get-BoardName $Box }); Text = $text }
+        $m = [pscustomobject][ordered]@{ Id = $id; Time = [long][Math]::Floor($came); At = $came; From = $(if ($Box -eq $BoardHere) { "$BoardMe (server)" } else { Get-BoardName $Box }); Text = $text }
         if ($q.To) {
             $to = [string]$q.To; $to = $to.Substring(0, [Math]::Min(100, $to.Length)); $toBox = Get-BoardBox $to
             $m | Add-Member -NotePropertyMembers ([ordered]@{ To = $to; FromBox = $Box; ToBox = $toBox })
             if (-not $toBox) { $m | Add-Member Failed $true }
         }
-        $b.Messages = @(@($b.Messages) + $m | Select-Object -Last $BoardKeep)
+        $b.Messages = @(Get-SortedMessages (@($b.Messages) + $m) | Select-Object -Last $BoardKeep)
         Write-JsonFile $BoardMessages ([ordered]@{ Messages = [object[]]$b.Messages })
         $at = (Get-Date).ToString('HH:mm:ss')
         if (-not $m.To -or $BoardHere -in $m.ToBox, $m.FromBox) { Write-Host "  $at  Message from $($m.From)$(if ($m.To) { " to $($m.To) only" }): $($m.Text)" }
@@ -161,7 +180,8 @@ function Set-BoardLogin ($R, [string]$Rclone) {
 function Connect-Server ($R, [bool]$Guard) {
     $rclone = Assert-Rclone
     $title = Get-Title $R; $d = Get-ConnectFolder $R; $out = Join-Path $d 'out'
-    Remove-Folder $d; $null = [IO.Directory]::CreateDirectory($out)
+    if (-not $Guard) { Remove-Folder $d }   # (the window has cleared it already, and may have left a message there by now)
+    $null = [IO.Directory]::CreateDirectory($out)
     $state = @{ State = ''; Why = '' }
     $tell = {
         param($What, $Why = '')
@@ -201,7 +221,7 @@ function Connect-Server ($R, [bool]$Guard) {
                         if (-not $Guard) {
                             $now = @($board.Devices | Where-Object { $_.Now } | ForEach-Object { $_.Name }) -join ', '
                             if ($now -cne $devices) { $devices = $now; Write-Host "  Connected now: $now" }
-                            foreach ($m in @($board.Messages | Where-Object { $_ })) {
+                            foreach ($m in @(Get-SortedMessages $board.Messages)) {
                                 if ($seen[$m.Id]) { continue }
                                 $seen[$m.Id] = $true
                                 Write-Host "  $([DateTimeOffset]::FromUnixTimeSeconds([long]$m.Time).ToLocalTime().ToString('dd MMM HH:mm'))  $(Get-Headline $m $board.You): $($m.Text)"

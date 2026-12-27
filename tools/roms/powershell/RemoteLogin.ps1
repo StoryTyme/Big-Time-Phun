@@ -3,7 +3,7 @@
 # RemoteTools.ps1; the Python version has all of it in remote.py.
 $RemotesFile = Join-Path $UserDir 'remotes.json'
 $KnownHosts = Join-Path $UserDir 'known_hosts'
-. "$PSScriptRoot\HostLogin.ps1" -Define   # what counts as your own network
+. "$PSScriptRoot\Reach.ps1"
 
 function Read-Remotes {
     if (-not (Test-Path -LiteralPath $RemotesFile)) { return @() }
@@ -142,13 +142,6 @@ function Get-RemotePassword ($R) {
 # ---- a host outside your network: its key opens only the gate, until the internet password is given there
 $script:Secrets = @{}   # remote -> the secret of this run's connection
 
-# The host is not on this computer's own network (then it may want the internet password)
-function Test-Outside ($R) {
-    try { $all = @([Net.Dns]::GetHostAddresses([string]$R.Host)) } catch { return $false }   # (not found: the login itself will say so)
-    -not @($all | Where-Object { Test-HomeAddress $_.ToString() @() }).Count
-}
-# A ROM tools host this computer has no key for
-function Test-NeedsPairing ($R) { [bool]$R.ToolsHost -and -not $R.Key -and -not $R.Agent }
 # The same login to a ROM tools host under another of its names (with the secret of this connection, when it has one)
 function Set-LoginName ([string]$Name) { $env:RCLONE_SFTP_USER = @(@($Name) + @(([string]$env:RCLONE_SFTP_USER -split '\.') | Select-Object -Skip 1)) -join '.' }
 
