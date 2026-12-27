@@ -13,6 +13,9 @@ changes that need you to redo something (renamed options, files in a new format)
   message with its board's name. Click a message to answer on its board. **Connect to all** connects to every paired host at once.
 - **Push to all... and Pull from all...** (Python only): the servers you tick, one after the other. Those that are off, or refuse pushes
   from this computer, are skipped. In a terminal: `remote push --all` and `remote pull --all`, with `--except NAME` to leave one out.
+- **Tidier windows** (Python window): every tab and box was measured again, so rows are evenly spaced, texts line up with their buttons, and
+  gaps are the same everywhere. The Servers tab names the server you picked, which its buttons work on.
+- Fixed: **Systems and rules...** for a device didn't show Arcade: it was past the edge of the box (Python window).
 - The Add games tab says which systems it adds games for: those ticked on the Collection tab (Python window).
 - Fixed: a host setting changed in the first seconds of a host's very first start, such as **Pull only**, could be lost.
 

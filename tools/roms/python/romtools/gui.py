@@ -447,7 +447,7 @@ class App:
         self.btn_run = self.button(panel, 'Run', 100, 524, 84, 34, 'primary', command=self.on_run)
         self.btn_stop = self.button(panel, 'Stop', 190, 524, 70, 34, command=self.on_stop)
         self.btn_stop.configure(state='disabled')
-        self.btn_mine = self.button(panel, 'Missing games...', 270, 524, 106, 34, command=lambda: self.open_list('missing'))
+        self.btn_mine = self.button(panel, 'Missing games...', 266, 524, 110, 34, command=lambda: self.open_list('missing'))
         Tooltip(self.btn_mine, MINE_TIP)
         self.btn_wipe = self.button(panel, 'Wipe target...', 382, 524, 94, 34, 'danger', command=self.on_wipe)
         self.btn_open = self.button(panel, 'Open target', 482, 524, 82, 34, command=self.on_open_target)
@@ -627,7 +627,7 @@ class App:
         # these build the collection: only on the tabs that say what a build does. The others get their row for themselves
         own = name not in BUILD_TABS
         self.page_host.place(height=480 if own else 438)
-        for b, x, wd in ((self.btn_plan, 10, 84), (self.btn_run, 100, 84), (self.btn_mine, 270, 106), (self.btn_wipe, 382, 94), (self.btn_open, 482, 82)):
+        for b, x, wd in ((self.btn_plan, 10, 84), (self.btn_run, 100, 84), (self.btn_mine, 266, 110), (self.btn_wipe, 382, 94), (self.btn_open, 482, 82)):
             if own:
                 b.place_forget()
             else:
@@ -688,7 +688,7 @@ class App:
             ticks.append(self.check(pg, text, 8 + 262 * (i % 2), 210 + 19 * (i // 2), key in steps, 262))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
-        self.label(pg, 'Systems', 8, 256, 200, bold=True)
+        self.label(pg, 'Systems', 8, 254, 200, bold=True)
         saved = self.get('Systems', list(SYSTEM_LIST))
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
@@ -733,7 +733,7 @@ class App:
         self.label(pg, 'Always keep these games (comma-separated; added to your exceptions file):', 8, y)
         self.keep = self.entry(pg, '', 8, y + 20, 300)
         self.button(pg, 'Skipped games...', 314, y + 18, 116, command=lambda: self.open_list('skipped'))
-        self.button(pg, 'Open file', 436, y + 18, command=self.on_keep_file)
+        self.button(pg, 'Open file', 436, y + 18, 106, command=self.on_keep_file)
         self.all_var.set(all(v.get() for v in self.cat_vars.values()))
         self.all_var.trace_add('write', lambda *_: self._sync_all(True))
 
@@ -822,7 +822,7 @@ class App:
         self.label(pg, "Puts the games of your target on a handheld's card, or where an emulator looks for them, in the folders it expects. "
                        'Nothing on the device is deleted unless you choose to.', 8, 28, 534).configure(wraplength=530)
         # a saved device fills in the rows below, and has its own game picks
-        self.label(pg, 'Saved device:', 8, 76, 110)
+        self.label(pg, 'Saved device:', 8, 74, 110)
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
         om = self.option_menu(pg, self.saved_device, 122, 74, 216)
         self.saved_menu = om['menu']
@@ -830,7 +830,7 @@ class App:
         b = self.button(pg, 'Save as...', 344, 72, 94, command=self.on_save_device)
         Tooltip(b, 'Saves the rows below as a device, under a name.')
         self.button(pg, 'Delete', 444, 72, 98, command=self.on_delete_device)
-        self.label(pg, 'Kind of device:', 8, 110, 110)
+        self.label(pg, 'Kind of device:', 8, 108, 110)
         self.device = self.tk.StringVar(value=self.get('Device', 'Onion') or 'Onion')
         om = self.option_menu(pg, self.device, 122, 108, 216)
         self.device_menu = om['menu']
@@ -840,7 +840,7 @@ class App:
                     'Knulli: the SHARE drive (or the second card), not its roms folder.\n'
                     'Generic: any other card or front end; it fits the folders already there and shows you the plan first.')
         self.refresh_devices()
-        self.label(pg, 'Card or folder:', 8, 144, 110)
+        self.label(pg, 'Card or folder:', 8, 142, 110)
         self.export_to = self.entry(pg, self.get('ExportTo', ''), 122, 142, 216)
         self.button(pg, 'Browse...', 344, 140, 94, command=self.on_export_browse)
         b = self.button(pg, 'Over Wi-Fi...', 444, 140, 98, command=self.on_export_server)
@@ -863,9 +863,9 @@ class App:
         self.dev_says = self.label(pg, '', 122, 268, 420)
         self.dev_says.configure(wraplength=416, height=2, anchor='nw', justify='left')
         self.show_device_choices()
-        self.btn_export_plan = self.button(pg, 'Plan export', 122, 312, 128, 34, command=lambda: self.on_export(True))
-        self.btn_export = self.button(pg, 'Export now', 256, 312, 128, 34, 'primary', command=lambda: self.on_export(False))
-        self.button(pg, 'Open folder', 390, 312, 128, 34, command=self.on_open_export)
+        self.btn_export_plan = self.button(pg, 'Plan export', 122, 312, 136, 34, command=lambda: self.on_export(True))
+        self.btn_export = self.button(pg, 'Export now', 264, 312, 136, 34, 'primary', command=lambda: self.on_export(False))
+        self.button(pg, 'Open folder', 406, 312, 136, 34, command=self.on_open_export)
         Tooltip(self.btn_export_plan, 'Only shows what would be copied.')
         Tooltip(self.btn_export, 'Copies what the device does not have yet: its own systems (Systems and rules...), else those ticked on the Collection tab.')
         self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
@@ -873,7 +873,7 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'Shows the games on the device that you have since unticked or left out, before copying.\n'
                                          'You tick what to remove; your collection keeps them. Runs never remove anything.')
         self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 216, 30, command=self.on_from_device)
-        Tooltip(self.button(pg, 'Missing games...', 344, 422, 128, 30, command=lambda: self.open_list('missing')), MINE_TIP)
+        Tooltip(self.button(pg, 'Missing games...', 344, 422, 198, 30, command=lambda: self.open_list('missing')), MINE_TIP)
         Tooltip(self.btn_from_device, "The other way round: adds the games on the card that your collection doesn't have, by your rules.\n"
                                       'The card is only read. Shows what is there and asks first.')
         self.refresh_saved_devices()
@@ -1166,7 +1166,8 @@ class App:
         Tooltip(column.canvas, 'Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.\nLooked at while this tab is open; nothing is logged in to.')
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
-        rclone_lbl = self.label(pg, '', 8, 286, 534)
+        rclone_lbl = self.label(pg, '', 8, 314, 534)
+        picked_lbl = self.label(pg, '', 8, 104, 534)
 
         def refresh():
             sel, rs = lst.curselection(), RM.read_remotes()
@@ -1185,6 +1186,9 @@ class App:
             if self.current == 'Servers' and str(self.root.state()) != 'iconic':
                 self.watch.look(rs)
             linked = {n for n, c in list(self.links.items()) if c.status()[0] == 'on'} | ({on['Name']} if on else set())
+            at = lst.curselection()
+            name = RM.title(rs[at[0]]) if at and at[0] < len(rs) else ''
+            picked_lbl.configure(text=f'Picked: {name}. Test, Connect, Push, Mirror, Pull... below are for this one.' if name else 'No servers yet: press Add...' if not rs else 'Pick a server in the list.')
             states = [gems.ON if r['Name'] in linked else self.watch.state(r) for r in rs]
             column.set(states)
             text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
@@ -1439,14 +1443,14 @@ class App:
                 if tip:
                     Tooltip(b, tip)
                 x += wd + 6
-        buttons(107, [
+        buttons(128, [
             ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer with "Host my collection" on.'),
             ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
             ('Remove', 84, remove, ''),
             ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
             ('Pair...', 84, pair, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.'),
             ('Key help...', 84, lambda: self.on_key_help(w), 'How to make an SSH key and add it to your server as an authorized key.')])
-        buttons(136, [
+        buttons(160, [
             ('Connect', 84, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
                                      'connected now, and a message board they all share. Close it to disconnect.'),
             ('Push now', 92, lambda: push(False), "Sends the games it doesn't have yet. Nothing there is overwritten or deleted."),
@@ -1455,51 +1459,51 @@ class App:
                                       'Never saved and never automatic: only when you press it, with a password.'),
             ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
-        buttons(165, [
+        buttons(192, [
             ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.'),
             ('Choose games...', 100, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
             ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
             ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
                                                'and, for a computer with these tools, what its own missing-games lists say.'),
             ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org).')])
-        self.label(pg, 'All of your servers:', 8, 198, 118)
-        buttons(194, [
+        self.label(pg, 'All of your servers:', 8, 228, 118)
+        buttons(226, [
             ('Connect to all', 120, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
             ('Push to all...', 120, lambda: all_servers('push'), 'Send every server you tick the games it doesn\'t have yet, one after the other.\nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.'),
             ('Pull from all...', 120, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other,\nas your own rules and regions want them.')], 130)
-        self.auto_push = self.check(pg, '', 8, 224, False, 534)
+        self.auto_push = self.check(pg, '', 8, 256, False, 534)
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
         Tooltip(self.auto_push_box, 'After a run, offers to push what it worked on to the server you are connected to.\nIt always asks first; untick it for a run that should stay on this computer.')
         self.label(pg, 'A push never deletes or overwrites anything there; only Mirror... deletes, with a password. Log in with an SSH key '
-                       '(recommended) or a password, which is asked once and never saved.', 8, 248, 534).configure(wraplength=530)
+                       '(recommended) or a password, which is asked once and never saved.', 8, 280, 534).configure(wraplength=530)
 
         # this computer as the server
-        self.label(pg, 'This computer as the server', 8, 308, 220, bold=True)
-        self.host_state = self.label(pg, '', 232, 308, 310)
-        self.label(pg, 'Collection to host:', 8, 334, 110)
-        self.host_target = self.entry(pg, self.get('HostTarget', ''), 122, 332, 238)
+        self.label(pg, 'This computer as the server', 8, 340, 220, bold=True)
+        self.host_state = self.label(pg, '', 232, 340, 310)
+        self.label(pg, 'Collection to host:', 8, 364, 110)
+        self.host_target = self.entry(pg, self.get('HostTarget', ''), 122, 363, 238)
         self.host_target_box = pg.winfo_children()[-1]
         self.host_target_box.configure(disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
         Tooltip(self.host_target_box, 'Blank: the target folder of the Collection tab. Another folder here is only for hosting: runs, pushes and pulls\n'
                                       'on this computer keep using the Collection tab. Games your devices send go into the hosted collection.')
-        self.host_same = self.label(pg, '', 126, 335, 230)
+        self.host_same = self.label(pg, '', 126, 364, 230)
         self.host_same.configure(bg=THEME['Input'])
         self.host_same.bind('<Button-1>', lambda e: self.host_target_box.focus_set())
         self.host_target_box.bind('<FocusIn>', lambda e: self.show_host_target())
         self.host_target_box.bind('<FocusOut>', lambda e: self.show_host_target())
         self.host_target.trace_add('write', lambda *_: self.show_host_target())
-        self.host_browse = self.button(pg, 'Browse...', 366, 330, 84, command=lambda: self._browse(self.host_target, 'The collection to host'))
-        self.host_clear = self.button(pg, 'Same', 456, 330, 86, command=lambda: self.host_target.set(''))
+        self.host_browse = self.button(pg, 'Browse...', 366, 362, 84, command=lambda: self._browse(self.host_target, 'The collection to host'))
+        self.host_clear = self.button(pg, 'Same', 456, 362, 86, command=lambda: self.host_target.set(''))
         Tooltip(self.host_clear, 'Back to the target folder of the Collection tab.')
-        self.btn_go = self.button(pg, 'Start hosting', 8, 364, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
-        self.btn_host = self.button(pg, 'Host my collection...', 142, 364, 150, 28, command=self.on_host)
+        self.btn_go = self.button(pg, 'Start hosting', 8, 396, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
+        self.btn_host = self.button(pg, 'Host my collection...', 142, 396, 150, 28, command=self.on_host)
         Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
-        b = self.button(pg, 'Message board...', 298, 364, 134, 28, command=self.host_board)
+        b = self.button(pg, 'Message board...', 298, 396, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
-        self.host_gems = gems.GemStrip(self, pg, 8, 400, 534, 34, self.host_board)
+        self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
         self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
-        self.host_spinner = gems.Spinner(self, pg, 212, 311, THEME['Surface'])
+        self.host_spinner = gems.Spinner(self, pg, 212, 343, THEME['Surface'])
         self.refresh_servers = refresh
         self.current = ''
         refresh()
@@ -1513,7 +1517,7 @@ class App:
             self.host_same.place_forget()
         else:
             self.host_same.configure(text='Same as the Collection tab')
-            self.host_same.place(x=126, y=335, width=230)
+            self.host_same.place(x=126, y=364, width=230)
 
     def hosted(self):
         """The collection that is hosted, or would be: a folder of its own, else the target folder."""
@@ -1655,13 +1659,13 @@ class App:
                 top = nxt
             self.start(['remote', 'send-key', r['Name']] + (['--allow-push'] if push else []), f"Send my key to {RM.title(r)}", env)
 
-        self.button(w, 'Make a key for me', 12, 516, 150, 30, 'primary', command=make)
-        self.button(w, 'Copy public key', 170, 516, 130, 30, command=copy)
-        sb = self.button(w, 'Send my key to a server...', 308, 516, 190, 30)
+        self.button(w, 'Make a key for me', 12, 516, 154, 30, 'primary', command=make)
+        self.button(w, 'Copy public key', 172, 516, 130, 30, command=copy)
+        sb = self.button(w, 'Send my key to a server...', 308, 516, 194, 30)
         sb.configure(command=lambda: send(sb), fg=THEME['Gold'], highlightbackground=THEME['Gold'])
         Tooltip(sb, 'Advanced, use with care. For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,\n'
                     'limited to file transfer, then switches the remote to the key. Send it again to change what it may do.')
-        Tooltip(self.button(w, 'Safety notes...', 506, 516, 104, 30, command=lambda: self.key_note(w)), 'What sending your key means, and how to do it safely.')
+        Tooltip(self.button(w, 'Safety notes...', 508, 516, 104, 30, command=lambda: self.key_note(w)), 'What sending your key means, and how to do it safely.')
         self.button(w, 'Close', 618, 516, 90, 30, command=w.destroy)
         fill()
         return w
@@ -1769,7 +1773,7 @@ class App:
                 boxes[k].configure(state='disabled', disabledbackground=THEME['Surface'])
         th.trace_add('write', kind)
         y = 224
-        tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y, width=130)
+        tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 2, width=130)
         for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'SSH agent'), ('password', 'Password (asked, never saved)'))):
             tk.Radiobutton(w, text=t, variable=login, value=v, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], selectcolor=THEME['Input'],
                            activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 110 if i < 2 else 370, y=y, width=182 if i == 2 else 108)
@@ -1916,7 +1920,7 @@ class App:
         w.title(title)
         winfit.soon(w)
         w.transient(self.root)
-        w.geometry(f'600x736+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
+        w.geometry(f'600x750+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 20)}')
 
         def lab(text, x, y, wd, h=20, color=None, bold=False):
             l = tk.Label(w, text=text, font=self.bold if bold else self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
@@ -1925,29 +1929,29 @@ class App:
         lab('This computer becomes the host. Clients can pull any game from your collection; games they push are added when it is missing '
             'them, as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
         state = lab('', 16, 66, 330, 20, bold=True)
-        lab('Port:', 356, 68, 34)
-        port = self.entry(w, str(H.read_settings()['Port']), 392, 65, 56)
+        lab('Port:', 356, 66, 34)
+        port = self.entry(w, str(H.read_settings()['Port']), 392, 64, 56)
         port_box = w.winfo_children()[-1]
         go = self.button(w, 'Start hosting', 460, 62, 124, 28, 'primary')
         info = self.text(w, 16, 96, 568, 40)
-        pw_lbl = lab('', 16, 148, 330)
-        del_lbl = lab('', 16, 178, 334)
-        net_lbl = lab('', 16, 232, 334)
-        inet = self.check(w, 'Let devices in from the internet too (unticked: my own network only)', 16, 205, not H.L.local_only(H.read_settings()), 560)
+        pw_lbl = lab('', 16, 146, 330)
+        del_lbl = lab('', 16, 176, 334)
+        net_lbl = lab('', 16, 236, 334)
+        inet = self.check(w, 'Let devices in from the internet too (unticked: my own network only)', 16, 206, not H.L.local_only(H.read_settings()), 446)
         inet_box = w.winfo_children()[-1]
         Tooltip(inet_box, 'Unticked: only devices on the network this computer is on. Everything else is refused, whatever password or key it has,\n'
                           'and the port on your router is not opened. A VPN such as Tailscale counts as the internet here.')
-        need = self.check(w, 'Devices outside my network need the internet password too, besides their key', 16, 256, not H.read_settings()['OutsideKeyOnly'], 446)
+        need = self.check(w, 'Devices outside my network need the internet password too, besides their key', 16, 266, not H.read_settings()['OutsideKeyOnly'], 560)
         need_box = w.winfo_children()[-1]
         Tooltip(need_box, 'On (recommended): a key alone opens nothing from the internet, so a lost or stolen device can not get in.\n'
                                         'Off: a key is enough, from anywhere. On your own network a key is always enough.')
-        lab('Devices with a key', 16, 394, 400, bold=True, color=THEME['Gold'])
-        lst = self.listbox(w, 16, 416, 446, 92)
+        lab('Devices with a key', 16, 412, 400, bold=True, color=THEME['Gold'])
+        lst = self.listbox(w, 16, 432, 448, 114)
         column = gems.GemColumn(self, lst)
         Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
-        lab('Who connected, and what arrived', 16, 520, 220, bold=True, color=THEME['Gold'])
-        self.wrap_check(w, 244, 519)
-        act = self.text(w, 16, 544, 568, 144)
+        lab('Who connected, and what arrived', 16, 559, 220, bold=True, color=THEME['Gold'])
+        self.wrap_check(w, 244, 559)
+        act = self.text(w, 16, 588, 568, 112)
         shown = {}
         net_only = []   # what only matters with the internet let in
 
@@ -2045,7 +2049,7 @@ class App:
             refresh_who()
         inet_box.configure(command=internet)
 
-        b = self.button(w, 'Internet...', 470, 258, 114, 26, command=lambda: self.host_internet(w))
+        b = self.button(w, 'Internet...', 470, 204, 114, 26, command=lambda: self.host_internet(w))
         net_only.append(b)
         Tooltip(b, 'Reach this computer from outside your home: open the port on your router by itself,\nor see how to do it by hand.')
 
@@ -2099,23 +2103,23 @@ class App:
         def closed(e):
             if e.widget is w:
                 self.host_win = None
-        for y, which in ((144, 'HomePassword'), (174, 'DeletePassword'), (228, 'OutsidePassword')):
-            b = self.button(w, 'Set password...', 352, y, 110, 26, command=lambda x=which: password(x))
+        for y, which in ((144, 'HomePassword'), (174, 'DeletePassword'), (234, 'OutsidePassword')):
+            b = self.button(w, 'Set password...', 354, y, 110, 26, command=lambda x=which: password(x))
             c = self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
             if which == 'OutsidePassword':
                 net_only += [b, c]
-        self.button(w, 'Open arrivals', 352, 515, 110, 24, command=lambda: show_folder('arrivals'))
-        self.button(w, 'Open trash', 470, 515, 114, 24, command=lambda: show_folder('trash'))
-        b = self.button(w, 'Pair a device...', 470, 410, 114, 24, command=pair)
+        self.button(w, 'Open arrivals', 354, 558, 110, 24, command=lambda: show_folder('arrivals'))
+        self.button(w, 'Open trash', 470, 558, 114, 24, command=lambda: show_folder('trash'))
+        b = self.button(w, 'Pair a device...', 470, 432, 114, 24, command=pair)
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
-        self.button(w, 'Add device...', 470, 436, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
-        b = self.button(w, 'Pull only', 470, 462, 114, 24, command=pull_only)
+        self.button(w, 'Add device...', 470, 462, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
+        b = self.button(w, 'Pull only', 470, 492, 114, 24, command=pull_only)
         Tooltip(b, 'For the device picked in the list: it can copy games from here, and send or delete nothing.\nPress again to let it push. The other devices are not affected.')
-        self.button(w, 'Revoke', 470, 488, 114, 24, 'danger', command=revoke)
-        lab('What devices may send to my collection', 16, 284, 250, bold=True, color=THEME['Gold'])
-        lab('What they copy from it follows their own rules.', 290, 284, 294)
+        self.button(w, 'Revoke', 470, 522, 114, 24, 'danger', command=revoke)
+        lab('What devices may send to my collection', 16, 300, 250, bold=True, color=THEME['Gold'])
+        lab('What they copy from it follows their own rules.', 290, 300, 294)
         take, rules = settings()['Accept'], []
-        none = self.check(w, 'Refuse all pushes, from every device (for one device: Pull only, below)', 16, 304, settings()['NoPushes'], 560)
+        none = self.check(w, 'Refuse all pushes, from every device (for one device: Pull only, below)', 16, 320, settings()['NoPushes'], 560)
         Tooltip(w.winfo_children()[-1], 'For pull-only clients, such as a computer the kids use.\n'
                                         'This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.')
 
@@ -2132,19 +2136,19 @@ class App:
         w.winfo_children()[-1].configure(command=refused)
         # (the first two are shown as what is turned away: ticked is the usual)
         for y, key, turned, text, tip in (
-                (324, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
-                (344, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
-                (364, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
+                (340, 'AnyRegion', True, 'Accept only games from the regions I ticked (Regions tab)', 'A game sent from another region is rejected, and the device is told why.\nUntick to accept games from any region. This does not limit what devices copy from you.'),
+                (360, 'OtherVersions', True, 'Reject games I already have in another version or region', 'Example: you have Super Mario Bros. 3 from the USA, and a device sends the Japanese one.\nUntick to keep both, side by side.'),
+                (380, 'MyRules', False, 'Also check them against my Rules tab (hacks, prototypes, genres...)', 'Unticked, your Rules tab only shapes this computer\'s own builds.\nEither way it does not limit what devices copy from you.')):
             v = self.check(w, text, 16, y, take.get(key, False) != turned, 560)
             v.trace_add('write', lambda *_, v=v, key=key, turned=turned: accept(key, bool(v.get()) != turned))
             rules.append(w.winfo_children()[-1])
             Tooltip(rules[-1], tip)
         refuse()
         go.configure(command=toggle)
-        b = self.button(w, 'Message board...', 352, 698, 134, 28, command=self.host_board)
+        b = self.button(w, 'Message board...', 354, 710, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
-        self.button(w, 'Close', 494, 698, 90, 28, command=w.destroy)
-        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 696, 330, 34)
+        self.button(w, 'Close', 494, 710, 90, 28, command=w.destroy)
+        lab('Closing this box keeps hosting on. If Windows asks,\nlet rclone use private networks.', 16, 707, 330, 34)
         w.bind('<Destroy>', closed)
         refresh_who()
         refresh()
@@ -2238,7 +2242,7 @@ class App:
             self.root.clipboard_append(box.get('1.0', 'end').strip())
         auto_box.configure(command=turn)
         self.button(w, 'Look up my public address', 16, 580, 190, 28, command=public)
-        self.button(w, 'Copy these steps', 214, 580, 130, 28, command=copy)
+        self.button(w, 'Copy these steps', 212, 580, 130, 28, command=copy)
         self.button(w, 'Close', 714, 580, 90, 28, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         fill()
@@ -2265,7 +2269,7 @@ class App:
         left = lab('', 280, 62, 244, 20)
         state = lab('Waiting for the device...', 16, 100, 508, 20, THEME['Text'], self.bold)
         info = lab('', 16, 124, 508, 76)
-        nl = lab('Name for it', 16, 212, 80, 20, THEME['Text'])
+        nl = lab('Name for it', 16, 209, 80, 20, THEME['Text'])
         name = self.entry(w, '', 100, 208, 424)
         name_box = w.winfo_children()[-1]
         yes = self.button(w, 'Let it in', 242, 256, 90, 28, 'primary')
@@ -2337,7 +2341,7 @@ class App:
                          'Never a private key.', font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw',
                  wraplength=508).place(x=16, y=10, width=508, height=36)
         for i, t in enumerate(('Name', 'Public key')):
-            tk.Label(w, text=t, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=58 + i * 34, width=80)
+            tk.Label(w, text=t, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=57 + i * 34, width=80)
         name = self.entry(w, '', 100, 56, 424)
         key = self.entry(w, '', 100, 90, 330)
         self.button(w, 'Browse...', 436, 88, 88, 26, command=lambda: key.set(filedialog.askopenfilename(
@@ -2430,36 +2434,38 @@ class App:
         w.title('Top games, systems and rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
         winfit.soon(w)
         w.transient(self.root)
-        w.geometry(f'708x560+{self.panel.winfo_rootx() + 7}+{self.panel.winfo_rooty() + 10}')
+        rows = -(-len(SYSTEM_LIST) // 3)   # (three columns fit)
+        y = 60 + 22 * rows + 8   # below them
+        w.geometry(f'708x{y + 250}+{self.panel.winfo_rootx() + 7}+{max(0, self.panel.winfo_rooty() - 14)}')
         self.label(w, 'What this device gets. Your collection is not changed, and games already on the device stay there.', 16, 12, 640)
-        self.label(w, 'Systems, and how many of their top games each gives (empty: every game)', 16, 38, 480, bold=True)
+        self.label(w, 'Systems, and how many of their top games each gives (empty: every game)', 16, 34, 480, bold=True)
         ticks, best, had = {}, {}, R.Top(c['Top'], c['TopBy'])
         for i, (s, name) in enumerate(SYSTEM_LIST.items()):
             on = not c['Systems'] or any(x in c['Systems'] for x in EXPORT_NAMES.get(s, [s]))
-            ticks[s] = self.check(w, name, 16 + 226 * (i // 11), 60 + 22 * (i % 11), on, 172)
-            best[s] = self.entry(w, str(had.of(s) or ''), 190 + 226 * (i // 11), 60 + 22 * (i % 11), 44)
-        self.button(w, 'All', 504, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
+            ticks[s] = self.check(w, name, 16 + 226 * (i // rows), 60 + 22 * (i % rows), on, 172)
+            best[s] = self.entry(w, str(had.of(s) or ''), 190 + 226 * (i // rows), 60 + 22 * (i % rows), 44)
+        self.button(w, 'All', 506, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
         self.button(w, 'None', 600, 34, 88, 22, command=lambda: [v.set(False) for v in ticks.values()])
-        self.label(w, 'Only the top', 16, 312, 82)
-        num = self.entry(w, str(next((n for n in map(had.of, R.DISCS + list(SYSTEM_LIST)) if n), 50)), 100, 311, 44)
-        self.label(w, 'of:', 150, 312, 20)
+        self.label(w, 'Only the top', 16, y + 2, 82)
+        num = self.entry(w, str(next((n for n in map(had.of, R.DISCS + list(SYSTEM_LIST)) if n), 50)), 100, y + 1, 44)
+        self.label(w, 'of:', 150, y + 2, 20)
 
         def fill(which):
             for s, v in best.items():
                 if which(s):
                     v.set(num.get().strip())
-        self.button(w, 'Disc systems', 176, 310, 100, 24, command=lambda: fill(lambda s: s in R.DISCS))
-        self.button(w, 'Cartridge systems', 284, 310, 130, 24, command=lambda: fill(lambda s: s not in R.DISCS and s != 'ARCADE'))
-        self.button(w, 'Every system', 422, 310, 100, 24, command=lambda: fill(lambda s: True))
-        self.button(w, 'Every game', 588, 310, 100, 24, command=lambda: [v.set('') for v in best.values()])
-        self.label(w, 'Uses the ratings of the Top games tab (internet). Hacks and unrated games stay off systems with a number.', 16, 340, 672)
-        self.label(w, 'Leave out these kinds of games', 16, 368, 400, bold=True)
+        self.button(w, 'Disc systems', 176, y, 100, 24, command=lambda: fill(lambda s: s in R.DISCS))
+        self.button(w, 'Cartridge systems', 282, y, 130, 24, command=lambda: fill(lambda s: s not in R.DISCS and s != 'ARCADE'))
+        self.button(w, 'Every system', 418, y, 100, 24, command=lambda: fill(lambda s: True))
+        self.button(w, 'Every game', 588, y, 100, 24, command=lambda: [v.set('') for v in best.values()])
+        self.label(w, 'Uses the ratings of the Top games tab (internet). Hacks and unrated games stay off systems with a number.', 16, y + 30, 672)
+        self.label(w, 'Leave out these kinds of games', 16, y + 58, 400, bold=True)
         kinds = {}
         for i, (k, (name, tip)) in enumerate(DEVICE_KINDS.items()):
-            kinds[k] = self.check(w, name, 16 + 226 * (i // 5), 390 + 20 * (i % 5), k in c['LeaveOut'], 188)
+            kinds[k] = self.check(w, name, 16 + 226 * (i // 5), y + 80 + 20 * (i % 5), k in c['LeaveOut'], 188)
             if tip:
                 Tooltip(w.winfo_children()[-1], tip)
-        self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, 494, 568)
+        self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, y + 184, 568)
         def ok():
             some = [s for s, v in ticks.items() if v.get()]
             if not some:
@@ -2478,8 +2484,8 @@ class App:
             self.show_device_choices()
             self.save_device_changes()
             self.save_settings()
-        self.button(w, 'OK', 504, 516, 88, 30, 'primary', command=ok)
-        self.button(w, 'Cancel', 600, 516, 88, 30, command=w.destroy)
+        self.button(w, 'OK', 506, y + 206, 88, 30, 'primary', command=ok)
+        self.button(w, 'Cancel', 600, y + 206, 88, 30, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         return w
@@ -2505,7 +2511,7 @@ class App:
         w.transient(self.root)
         w.geometry(f'520x330+{self.panel.winfo_rootx() + 27}+{self.panel.winfo_rooty() + 80}')
         self.label(w, 'Copies the games over SFTP to a device on your network, in the folders it expects. Nothing there is deleted unless you choose to.', 16, 12, 488).configure(wraplength=484)
-        self.label(w, 'Your servers', 16, 52, bold=True)
+        self.label(w, 'Your servers', 16, 52, 400, bold=True)
         lst = tk.Listbox(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], selectbackground=THEME['Border'], selectforeground=THEME['Text'], relief='flat',
                          highlightthickness=1, highlightbackground=THEME['Border'], activestyle='none', exportselection=False)
         lst.place(x=16, y=72, width=488, height=90)
@@ -2531,7 +2537,7 @@ class App:
             self.export_to.set('server:' + found[sel[0]]['Name'] + ('/' + s if s else ''))
             w.destroy()
         self.button(w, 'Servers tab', 16, 284, 110, 30, command=lambda: (w.destroy(), self.show('Servers')))
-        self.button(w, 'OK', 320, 284, 88, 30, 'primary', command=ok)
+        self.button(w, 'OK', 322, 284, 88, 30, 'primary', command=ok)
         self.button(w, 'Cancel', 416, 284, 88, 30, command=w.destroy)
         lst.bind('<Double-Button-1>', lambda e: ok())
         w.bind('<Escape>', lambda e: w.destroy())
@@ -2651,7 +2657,7 @@ class App:
         self.lbl_progress = self.label(pg, '', 8, 182, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
         Tooltip(self.button(pg, 'Missing games...', 8, 220, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
-        self.button(pg, 'Open a list as a file...', 186, 220, 160, 28, command=self.on_open_list)
+        self.button(pg, 'Open a list as a file...', 184, 220, 160, 28, command=self.on_open_list)
         self.label(pg, 'Add games you got', 8, 258, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
@@ -2663,10 +2669,10 @@ class App:
         self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 354, self.get('SearchAll', False), 534)
         self.swap_better = self.check(pg, 'Swap in better versions of games you have (the old files move to a "replaced" folder)', 8, 378, self.get('SwapBetter', True), 534)
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 408, 170, 30, command=self.on_add_acquired)
-        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 186, 408, 160, 30, command=self.on_add_hacks)
+        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 184, 408, 160, 30, command=self.on_add_hacks)
         saved = self.get('Cold', {})
         self.cold = saved if isinstance(saved, dict) else {}   # (the cold storage window's choices)
-        self.btn_cold = self.button(pg, 'Archive to cold storage...', 354, 408, 188, 30, command=self.on_cold)
+        self.btn_cold = self.button(pg, 'Archive to cold storage...', 350, 408, 192, 30, command=self.on_cold)
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -2793,12 +2799,12 @@ class App:
     # ------------------------------------------------------------------ top games (experimental)
     def build_top(self, pg):
         from . import top_games as T
-        self.label(pg, 'Top games  (EXPERIMENTAL, needs internet)', 8, 8, bold=True).configure(fg=THEME['Danger'])
+        self.label(pg, 'Top games  (EXPERIMENTAL, needs internet)', 8, 6, 370, bold=True).configure(fg=THEME['Danger'])
 
         def on_device():
             self.show('Devices')
             self.on_device_choices()
-        b = self.button(pg, 'Top games for a device...', 372, 4, 156, 24, command=on_device)
+        b = self.button(pg, 'Top games for a device...', 386, 4, 156, 24, command=on_device)
         Tooltip(b, 'Puts the best-rated games of your collection on a handheld or card, next to what is there already.\nNo separate folder is built, and nothing is cleared.')
         self.label(pg, "Builds a separate collection of only the best-rated games of each system ticked on the Collection tab, "
                        "from your sets. Use it ONLY on a folder you don't mind having cleared completely and built again: "
@@ -2807,7 +2813,7 @@ class App:
         self.label(pg, 'Folder for the top games', 8, 104, bold=True)
         self.top_target = self.entry(pg, self.get('TopTarget', ''), 8, 124, 420)
         self.top_target.trace_add('write', lambda *_: self.update_top_info())
-        self.button(pg, 'Browse...', 436, 122, command=lambda: self._browse(self.top_target, 'A new or empty folder for the top games'))
+        self.button(pg, 'Browse...', 436, 122, 106, command=lambda: self._browse(self.top_target, 'A new or empty folder for the top games'))
         self.lbl_top_target = self.label(pg, '', 8, 150)
         self.lbl_top_target.configure(wraplength=512, justify='left')
         self.label(pg, 'How many games of each system', 8, 186, bold=True)
@@ -2818,8 +2824,8 @@ class App:
         self.top_size.trace_add('write', lambda *_: self.update_top_info())
         self.lbl_top_by = self.label(pg, '', 122, 208, 414, color=THEME['Text'])
         # how many rated games each system has: a short hint here, the table in the "Per system..." window
-        Tooltip(self.button(pg, 'Per system...', 8, 234, 120, command=self.on_top_known), 'A number of games for each system, next to how many rated games it has.')
-        self.lbl_top_known = self.label(pg, '', 136, 232, 400)
+        Tooltip(self.button(pg, 'Per system...', 8, 236, 120, command=self.on_top_known), 'A number of games for each system, next to how many rated games it has.')
+        self.lbl_top_known = self.label(pg, '', 136, 238, 400)
         self.lbl_top_known.configure(wraplength=396, justify='left', fg=THEME['Muted'])
         self.top_rules = self.check(pg, 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide',
                                     8, 290, self.get('TopRules', True), 536)
@@ -2829,15 +2835,15 @@ class App:
         self.top_left = {'Kinds': set(T.DEFAULT_LEAVE_OUT if kinds is None else [x for x in str(kinds).split(',') if x in T.KINDS]),
                          'Homebrew': bool(self.get('TopHomebrew', False)), 'Unlicensed': bool(self.get('TopUnlicensed', False)),
                          'Fill': bool(self.get('TopFill', False)), 'MinVotes': str(self.get('TopMinVotes', '') or '')}
-        self.button(pg, 'Leave out...', 436, 310, 100, command=self.on_top_left)
+        self.button(pg, 'Leave out...', 436, 310, 106, command=self.on_top_left)
         self.lbl_top_left = self.label(pg, '', 8, 336, 420)
         self.lbl_top_left.configure(wraplength=416, justify='left', fg=THEME['Muted'])
-        self.lbl_top_keys = self.label(pg, '', 8, 376, 420)
+        self.lbl_top_keys = self.label(pg, '', 8, 374, 420)
         self.lbl_top_keys.configure(wraplength=416, justify='left')
-        self.button(pg, 'Rating keys...', 436, 372, 100, command=self.on_top_keys)
+        self.button(pg, 'Rating keys...', 436, 372, 106, command=self.on_top_keys)
         self.btn_top_plan = self.button(pg, 'Plan top games', 8, 404, 130, 30, command=lambda: self.on_top(True))
-        self.btn_top_run = self.button(pg, 'Build top games', 146, 404, 140, 30, 'primary', command=lambda: self.on_top(False))
-        self.button(pg, 'Open folder', 294, 404, 110, 30, command=self.on_top_open)
+        self.btn_top_run = self.button(pg, 'Build top games', 144, 404, 140, 30, 'primary', command=lambda: self.on_top(False))
+        self.button(pg, 'Open folder', 290, 404, 110, 30, command=self.on_top_open)
 
     def top_problem(self, t):
         """Why the folder can't hold the top games, or ''."""
@@ -3286,7 +3292,7 @@ class App:
                  font=self.font, fg=THEME['Text'], bg=THEME['Surface'], justify='left', anchor='w', wraplength=528).place(x=16, y=40, width=528)
         box = self.text(w, 16, 84, 528, 290)
         self.set_text(box, '\n'.join(prof['Lines']))
-        self.label(w, 'Save as:', 16, 388, 60)
+        self.label(w, 'Save as:', 16, 386, 60)
         name = self.entry(w, prof['Name'], 80, 385, 464)
         res = {}
 
@@ -4106,12 +4112,12 @@ class App:
         txt.configure(state='disabled')
         have7 = bool(C.seven_zip())
         kind = tk.StringVar(value='7z' if self.cold.get('Type') == '7z' and have7 else 'zip')
-        self.label(w, 'Archive type', 12, 168, 100, bold=True)
+        self.label(w, 'Archive type', 12, 166, 100, bold=True)
         radios = []
         for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (270, '7z', ' 7z: smaller, slow to add to'.strip() if have7 else '7z: needs 7-Zip installed')):
             r = tk.Radiobutton(w, text=t, value=v, variable=kind, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'], activebackground=THEME['Surface'],
                                activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0, state='normal' if v == 'zip' or have7 else 'disabled')
-            r.place(x=x, y=166)
+            r.place(x=x, y=166, height=22)
             radios.append(r)
         self.button(w, 'Which one?...', 478, 164, 110, 26, command=lambda: self.cold_note(w))
         self.label(w, 'Archive (a new one, or one to add to)', 12, 202, 400, bold=True)
@@ -4199,7 +4205,7 @@ class App:
             self.start(args, 'Cold storage', {'ROM_ACQUIRED': self.acq.get().strip(), 'ROM_TARGET': self.target.get().strip()})
             self.after_run = lambda code: self.cold_done(p, code)
         self.button(w, 'Not now' if after else 'Cancel', 498, 476, 90, 32, command=close)
-        self.button(w, 'Archive', 380, 476, 110, 32, 'primary', command=go)
+        self.button(w, 'Archive', 382, 476, 110, 32, 'primary', command=go)
         w.protocol('WM_DELETE_WINDOW', close)
         w.bind('<Escape>', lambda e: close())
         w.grab_set()
