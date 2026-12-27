@@ -205,8 +205,8 @@ The tools identify and zip several games at once, always leaving one processor f
 
 | | Systems |
 |---|---|
-| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 5200 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Vectrex · Channel F · Pokémon Mini · Commodore 64 · MSX / MSX2 |
-| **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD · Sega CD / Mega-CD · 3DO |
+| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 5200 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Vectrex · Channel F · Pokémon Mini · Commodore 64 · MSX / MSX2 · Atari Jaguar · Amiga (WHDLoad) |
+| **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD · Sega CD / Mega-CD · 3DO · Neo Geo CD |
 | **Arcade** | FinalBurn Neo · MAME 2003-Plus (built from your MAME sets, BIOS and samples included) |
 
 [More about each system](tools/roms/docs/systems.md)
@@ -217,7 +217,7 @@ The tools identify and zip several games at once, always leaving one processor f
 
 1. **[Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)** and unzip it anywhere. **On Windows, take the zip ending in `-windows`: nothing to install.** Python and 7-Zip are in it.
 2. **On macOS and Linux**, take the plain zip, with Python 3 and 7-Zip installed ([how](tools/roms/python/README.md)). (The `-lite` one is smaller, and fetches the game databases, about 100 MB, on its first run.)
-3. **Open the window**: double-click `Start ROM Utilities.cmd` on Windows, or run `python3 romtools.py gui` in the `python` folder on macOS and Linux.
+3. **Open the window**: double-click `Start ROM Utilities.cmd` on Windows (a small file that starts the Python app), or run `python3 romtools.py gui` in the `python` folder on macOS and Linux.
 4. **Choose your game folders and a target folder**, press **Plan** for a dry run, then **Run**. ✨
 
 <details>

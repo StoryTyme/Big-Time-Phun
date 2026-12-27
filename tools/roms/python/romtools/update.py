@@ -29,8 +29,8 @@ from .export_roms import device_name
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
         'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200',
-        'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
-DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD', '3DO': '3DO'}
+        'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
+DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD'}
 ARC = {'ARCADE': 'Arcade'}   # built by clean-arcade: Arcade/FBNeo and Arcade/MAME 2003-Plus
 ALL = list(CART) + list(DISC) + list(ARC)
 

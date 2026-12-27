@@ -6,8 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.3.0 (2026-12-27)
 
+- **Three new systems: Neo Geo CD, Atari Jaguar and Amiga.** Build them, add to them, see what is missing, get box art, use Top games and genres, and
+  copy them to your devices (not every device runs all three; the export says which BIOS files are missing). Tick them on the **Collection** tab to include them.
+  Jaguar means cartridges, not Jaguar CD. Amiga means WHDLoad games (`.lha`), which need no disk swapping; floppy images are left out. More in
+  [the guide](docs/systems.md#cartridge-systems-and-computers).
+- The list of systems on the Collection tab has five columns, so all 39 fit in the same window.
+- The small "e" in the pixel letters of the window has a full bar now, so it no longer looks like a Greek letter.
 - **Versions of hosts and clients.** Every host shows its version after its name, in the list of servers, Push to all, Pull from all and the
   message boards. A host shows the version of each client, on its message board and in Host my collection, and marks the ones that are older
   or newer than its own. Clients with 2.2.1 or older show as "old version".

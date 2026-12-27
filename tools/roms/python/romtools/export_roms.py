@@ -10,6 +10,7 @@ folder, in the layout it expects.
          cfbios.bin in Assets/channel_f/common, the ColecoVision core coleco.bin in Assets/coleco/Spiritualized.Coleco
          (optional ones: 7800 7800bios.bin, NGP boot0.rom/boot1.rom, 32X 32X_G/M/S_BIOS.BIN).
          The Atari 5200 core needs 5200.rom in Assets/5200/common, the Vectrex core vectrex.bin in Assets/vectrex/common.
+         The Atari Jaguar core needs jagboot.rom in Assets/jaguar/common, and takes .j64 games only.
          MSX to Assets/msx/common and MSX2 to Assets/msx2/common (all to msx2 when the card has only that core); no BIOS needed.
          Nintendo 64 as .z64 to Assets/n64/common, Nintendo DS to Assets/nds/common (bios9.bin, bios7.bin and firmware.bin there),
          TurboGrafx-CD to Assets/pcecd/common (bios_3_0_usa.pce or bios_3_0_jap.pce there), Sega CD to Assets/megacd/common
@@ -19,10 +20,10 @@ folder, in the layout it expects.
          its game files, which the core's plugin for Pocket Sync or pupdate makes. The export says which BIOS files are missing.
 Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Atari 5200 to Roms/FIFTYTWOHUNDRED, Game Gear to Roms/GG,
 Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYEIGHTHUNDRED, ColecoVision to Roms/COLECO,
-Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, MSX to Roms/MSX, 3DO to Roms/PANASONIC, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
+Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, MSX to Roms/MSX, 3DO to Roms/PANASONIC, Neo Geo CD to Roms/NEOCD, Atari Jaguar to Roms/JAGUAR (its emulator is one of Onion's Expert apps), Amiga to Roms/AMIGA, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
 the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600, 5200 and 7800, ColecoVision, Intellivision, Vectrex, Channel F, Pokemon Mini,
-Commodore 64 cartridges, Virtual Boy and Neo Geo Pocket in
-Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
+Commodore 64 cartridges, Atari Jaguar, Virtual Boy and Neo Geo Pocket in
+Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Neo Geo CD or Amiga (its core takes no .lha).
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
@@ -162,6 +163,12 @@ LAYOUT = [
     {'Name': 'MSX2', 'Source': 'MSX', 'Onion': 'Roms/MSX', 'Pocket': 'Assets/msx2/common',
      'Playlist': 'Microsoft - MSX2', 'RetroPie': 'msx', 'Batocera': 'msx2',
      'Filter': lambda n: bool(re.search(r'\(MSX2\)', n, re.I))},
+    # (the Pocket's core takes only images with their header, .j64)
+    {'Name': 'JAGUAR', 'Source': 'Atari Jaguar', 'Onion': 'Roms/JAGUAR', 'Pocket': 'Assets/jaguar/common',
+     'Takes': {'Pocket': {'.j64'}}, 'Playlist': 'Atari - Jaguar', 'RetroPie': 'atarijaguar', 'Batocera': 'jaguar'},
+    # (WHDLoad's .lha archives, always as they are; amiga1200, as it runs the AGA games too)
+    {'Name': 'AMIGA', 'Source': 'Amiga', 'Onion': 'Roms/AMIGA', 'Pocket': None,
+     'Playlist': 'Commodore - Amiga', 'RetroPie': 'amiga', 'Batocera': 'amiga1200'},
     {'Name': 'VB', 'Source': 'Virtual Boy', 'Onion': 'Roms/VB', 'Pocket': 'Assets/virtualboy/common',
      'Playlist': 'Nintendo - Virtual Boy', 'RetroPie': 'virtualboy', 'Batocera': 'virtualboy'},
     {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': 'Assets/ngpc/common',
@@ -182,6 +189,8 @@ LAYOUT = [
      'Playlist': 'Sega - Mega-CD - Sega CD', 'RetroPie': 'segacd', 'Batocera': 'segacd'},
     {'Name': '3DO', 'Source': '3DO', 'Onion': 'Roms/PANASONIC', 'Pocket': 'Assets/3do/common', 'Disc': True,
      'Playlist': 'The 3DO Company - 3DO', 'RetroPie': '3do', 'Batocera': '3do'},
+    {'Name': 'NGCD', 'Source': 'Neo Geo CD', 'Onion': 'Roms/NEOCD', 'Pocket': None, 'Disc': True,
+     'Playlist': 'SNK - Neo Geo CD', 'RetroPie': 'neogeo', 'Batocera': 'neogeocd'},
     # arcade (built by clean-arcade): one folder per emulator. Zips keep MAME's short names; never unzipped.
     {'Name': 'FBNEO', 'Source': 'Arcade/FBNeo', 'Onion': 'Roms/FBNEO', 'Pocket': None, 'Arcade': True,
      'Playlist': 'FBNeo - Arcade Games', 'RetroPie': 'fba', 'Batocera': 'fbneo'},
@@ -230,6 +239,9 @@ MUOS = {
     'PCECD': ('PCECD', 'NEC PC Engine CD', 'pcenginecd turbografxcd tgcd necpcenginecd necturbografxcd'),
     'SCD': ('SEGACD', 'Sega Mega CD - Sega CD', 'megacd segamegacd segasegacd segamcd segascd scd megadrivecd mdsegacd mdcd genesiscd gencd'),
     '3DO': ('3DO', 'The 3DO Company - 3DO', '3d0'),
+    'NGCD': ('NEOCD', 'SNK Neo Geo CD', 'snkngcd snkneogeocd ngcd neogeocd neocdz arcneogeocd arcadeneogeocd'),
+    'JAGUAR': ('JAGUAR', 'Atari Jaguar', 'atarijaguar'),
+    'AMIGA': ('AMIGA', 'Commodore Amiga', 'commodoreamiga amiga500'),
     'FBNEO': ('FBNEO', 'Arcade', 'fba'),
     'MAME': ('MAME', 'Arcade', ''),
 }
@@ -238,7 +250,17 @@ for _s in LAYOUT:
 # BIOS files its default emulators can't do without (in MUOS/bios): (name to show, pattern)
 SCD_BIOS = [('bios_CD_U.bin (for European and Japanese games bios_CD_E.bin and bios_CD_J.bin)', r'bios_CD_[UEJ]\.bin')]
 OPERA_BIOS = [('panafz1.bin (or another 3DO BIOS, such as panafz10.bin or goldstar.bin)', r'(panafz1.*|goldstar|sanyotry)\.bin')]
-MUOS_BIOS = {'SCD': SCD_BIOS, '3DO': OPERA_BIOS, 'COLECO': [('colecovision.rom', r'colecovision\.rom')], 'INTV': [('exec.bin', r'exec\.bin'), ('grom.bin', r'grom\.bin')],
+# (in a folder of its own; any one of the console's, and any one with the zoom table)
+NEOCD_BIOS = [("neocd/neocd_z.rom (or another Neo Geo CD BIOS, such as neocd/neocd_f.rom or neocd/uni-bioscd.rom)", r'neocd/(neocd_s?[ftz]\.rom|(front|top)-sp1\.bin|neocd\.bin|uni-bioscd\.rom)'),
+              ('neocd/ng-lo.rom (or neocd/000-lo.lo)', r'neocd/(ng-lo\.rom|000-lo\.lo)')]
+
+
+def kickstarts(folder=''):
+    """The Kickstart files WHDLoad games need: the Amiga 1200's to start, and the Amiga 500's, which many games ask for."""
+    return [(folder + 'kick40068.A1200', folder + r'(kick40068\.A1200|amiga-os-310-a1200\.rom)'), (folder + 'kick34005.A500 (for many games)', folder + r'(kick34005\.A500|amiga-os-130\.rom)')]
+
+
+MUOS_BIOS = {'SCD': SCD_BIOS, '3DO': OPERA_BIOS, 'NGCD': NEOCD_BIOS, 'AMIGA': kickstarts(), 'COLECO': [('colecovision.rom', r'colecovision\.rom')], 'INTV': [('exec.bin', r'exec\.bin'), ('grom.bin', r'grom\.bin')],
              'PCECD': [('syscard3.pce', r'syscard3\.pce')], 'CHANF': [('sl31253.bin (or sl90025.bin)', r'sl(31253|90025)\.bin'), ('sl31254.bin', r'sl31254\.bin')]}
 # BananaOS and AmberELEC, from their own system lists (systems.conf, es_systems.cfg): the folder of each system they run
 BANANA = {
@@ -247,7 +269,7 @@ BANANA = {
     'A7800': 'atari7800', 'COLECO': 'coleco', 'INTV': 'intellivision', 'VECTREX': 'vectrex', 'POKEMINI': 'pokemini', 'C64': 'c64', 'VB': 'virtualboy', 'NGP': 'ngpc',
     'PS1': 'psx', 'PSP': 'psp', 'DC': 'dreamcast', 'PCECD': 'pcenginecd', 'SCD': 'megacd', 'FBNEO': 'arcade',
 }
-AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', MSX='msx', MSX2='msx2', SAT='saturn', FBNEO='fbneo', MAME='mame', **{'3DO': '3do'})
+AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', MSX='msx', MSX2='msx2', SAT='saturn', FBNEO='fbneo', MAME='mame', NGCD='neocd', JAGUAR='atarijaguar', AMIGA='amiga', **{'3DO': '3do'})
 for _s in LAYOUT:
     _s['BananaOS'] = 'roms/' + BANANA[_s['Name']] if _s['Name'] in BANANA else None
     _s['AmberELEC'] = AMBER.get(_s['Name'])
@@ -263,10 +285,10 @@ SPLIT_NAMES = {'.fds': 'Famicom Disk System', '.ws': 'WonderSwan', '.ngp': 'Neo 
 LYNX_BIOS = [('lynxboot.img', r'lynxboot\.img')]
 CARD_BIOS = {
     'BananaOS': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('COLECO', 'INTV', 'PCECD', 'SCD')}, 'LYNX': LYNX_BIOS},
-    'AmberELEC': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD', '3DO')}, 'LYNX': LYNX_BIOS,
+    'AmberELEC': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD', '3DO', 'NGCD', 'AMIGA')}, 'LYNX': LYNX_BIOS,
                   **{k: [('Machines and Databases (the folders of blueMSX)', 'machines')] for k in ('COLECO', 'MSX', 'MSX2')}},
     # (Knulli brings blueMSX's folders itself)
-    'Knulli': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD', '3DO')}, 'LYNX': LYNX_BIOS},
+    'Knulli': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD', '3DO', 'NGCD')}, 'LYNX': LYNX_BIOS, 'AMIGA': kickstarts('amiga/')},
 }
 # The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
 MSX_CORE, MSX2_CORE = 'Cores/boogermann.msx/core.json', 'Cores/plasticbugs.msx2/core.json'
@@ -276,6 +298,7 @@ POCKET_CONVERTS = ('MD', 'N64', 'PCE', 'SGX', 'MSX', 'MSX2')
 # BIOS files the Pocket's cores need, by the system's folder: (the folders they may be in, [(name to show, pattern)...], all needed)
 POCKET_BIOS = {
     'Assets/nds/common': (['Assets/nds/common'], [(n, re.escape(n)) for n in ('bios9.bin', 'bios7.bin', 'firmware.bin')]),
+    'Assets/jaguar/common': (['Assets/jaguar/common'], [('jagboot.rom', r'jagboot\.rom')]),
     'Assets/5200/common': (['Assets/5200/common'], [('5200.rom', r'5200\.rom')]),
     'Assets/vectrex/common': (['Assets/vectrex/common'], [('vectrex.bin', r'vectrex\.bin')]),
     'Assets/pcecd/common': (['Assets/pcecd/common', 'Assets/pcecd/frazilpop.PCEngineCD'],
@@ -483,6 +506,8 @@ ALIASES = {
     'PCECD': ['pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'],
     'SCD': ['segacd', 'sega cd', 'megacd', 'mega cd', 'sega mega cd', 'scd', 'mcd'],
     '3DO': ['3do', 'panasonic', 'panasonic 3do', '3do interactive multiplayer', 'opera'],
+    'NGCD': ['neocd', 'neogeocd', 'neo geo cd', 'ngcd', 'neocdz', 'snk neo geo cd'], 'JAGUAR': ['jaguar', 'atari jaguar'],
+    'AMIGA': ['amiga', 'commodore amiga', 'amiga1200', 'amiga500', 'amiga whdload'],
     'FBNEO': ['fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo'],
     'MAME': ['mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro'],
 }
@@ -597,7 +622,7 @@ def detect(dest, chdman):
                 zips += 1
             elif low.endswith('.chd'):
                 chd += 1
-            elif ROM_EXT.search(low) or low.endswith(('.a26', '.nds', '.lnx')):
+            elif ROM_EXT.search(low) or low.endswith(('.a26', '.nds', '.lnx', '.lha')):
                 raw += 1
             elif low.endswith(('.cue', '.gdi', '.cdi')):
                 cue += 1
@@ -722,7 +747,7 @@ def describe(prof, layout):
     out.append('  Disc games: ' + ('.chd per disc' if prof['Discs'] == 'chd' else 'a folder per game (.cue/.bin)'))
     out.append('  Box art: ' + (f"<system folder>/{prof['Art']}/<game>.png" if prof.get('Art') else 'none (no picture folders found; most front ends fetch their own)'))
     return out
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2|j64|jag|cof|abs)$', re.I)
 
 
 def sega_at(b, at):
@@ -910,6 +935,17 @@ def pocket_notes(layout, jobs, names_in):
     return out
 
 
+def bios_files(d):
+    """What a BIOS folder holds, also in its folders for one system (neocd/neocd_z.rom); None when there is no such folder."""
+    if not os.path.isdir(d):
+        return None
+    out = os.listdir(d)
+    for sub in ('neocd', 'amiga'):
+        for name in [n for n in out if n.lower() == sub and os.path.isdir(os.path.join(d, n))]:
+            out += [sub + '/' + n for n in os.listdir(os.path.join(d, name))]
+    return out
+
+
 def muos_card(dest, srv, layout):
     """How a MustardOS card is laid out: (the layout, with the system folders already in ROMS; its MUOS/bios files, None when it has no
     such folder; whether it has a place for box art)."""
@@ -918,14 +954,14 @@ def muos_card(dest, srv, layout):
         if not paths and leaf(srv.path.rstrip('/')).lower() == 'roms':
             raise SystemExit('MustardOS: give the card itself as the destination, not its ROMS folder.')
         folders = {p[1] for p in paths if p[0].lower() == 'roms' and len(p) > 2}
-        bios = [p[2] for p in paths if len(p) > 2 and [x.lower() for x in p[:2]] == ['muos', 'bios']] or None
+        bios = [x for p in paths if len(p) > 2 and [x.lower() for x in p[:2]] == ['muos', 'bios'] for x in (p[2], '/'.join(p[2:]))] or None
         art = bios is not None or any(p[0].lower() == 'muos' and p[1].lower() == 'info' for p in paths if len(p) > 1)
     else:
         roms, bdir = os.path.join(dest, 'ROMS'), os.path.join(dest, 'MUOS', 'bios')
         if leaf(dest.rstrip('\\/')).lower() == 'roms' and not os.path.isdir(roms):
             raise SystemExit('MustardOS: give the card itself as the destination, not its ROMS folder.')
         folders = {d for d in os.listdir(roms) if os.path.isdir(os.path.join(roms, d))} if os.path.isdir(roms) else set()
-        bios = os.listdir(bdir) if os.path.isdir(bdir) else None
+        bios = bios_files(bdir)
         art = os.path.isdir(os.path.join(dest, 'MUOS', 'info', 'catalogue'))
     known = {}
     for d in sorted(folders, reverse=True):   # (as muOS compares names: lower case, without spaces, - _ and +)
@@ -1004,7 +1040,7 @@ def add_gamelist_art(path, pics):
 GAMES_LIST = C.user_file('device games.csv')
 LIST_COLUMNS = ['System', 'Game', 'Region', 'Type', 'Size', 'Status', 'Why', 'Reason', 'Rule', 'Ticked', 'Locked', 'Folder', 'File', 'There', 'Same', 'Base']
 ON, NOT_YET, LEFT_OUT, ONLY_THERE = 'On the device', 'Not copied yet', 'Left out', 'Only on the device'
-GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|cso|pbp|m3u|3ds|cci|cia|dsi)$', re.I)
+GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|cso|pbp|m3u|3ds|cci|cia|dsi|lha)$', re.I)
 
 
 def no_disc(name):
@@ -1058,7 +1094,7 @@ def device_files(j, size_at, names_at):
 
 
 # Files in a system's folder that are not games: BIOS files kept beside them (the Pocket's cores, arcade sets), never offered for removal
-BIOS_FILE = re.compile(r'bios|^(boot\d*|bw|color|exec|grom|ecs|ivoice|coleco|lynxboot|disksys|firmware|syscard\d*|sl\d+|scph\d+|32x_[gms]_.*|neogeo|pgm|cps\d?|kernal|basic|chargen)\.', re.I)
+BIOS_FILE = re.compile(r'bios|^(boot\d*|bw|color|exec|grom|ecs|ivoice|coleco|lynxboot|disksys|firmware|syscard\d*|sl\d+|scph\d+|32x_[gms]_.*|neogeo|pgm|cps\d?|kernal|basic|chargen|jagboot.*|kick\d+)\.', re.I)
 
 
 def find_removable(a, export_again):
@@ -1294,12 +1330,11 @@ def games_card(device, dest, srv):
     if not bad and srv:
         paths = [p.lower().split('/') for p in srv.look({'bios'} | inside)]
         bad = any('/'.join(p[:2]) in inside for p in paths)
-        bios = [p[1] for p in paths if len(p) > 1 and p[0] == 'bios'] or None
+        bios = [x for p in paths if len(p) > 1 and p[0] == 'bios' for x in (p[1], '/'.join(p[1:]))] or None
     if bad:
         raise SystemExit(wrong)
     if not srv:
-        d = os.path.join(dest, 'bios')
-        bios = os.listdir(d) if os.path.isdir(d) else None
+        bios = bios_files(os.path.join(dest, 'bios'))
     return bios
 
 

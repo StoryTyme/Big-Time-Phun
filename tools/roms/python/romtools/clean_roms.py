@@ -24,6 +24,7 @@ from . import common as C
 from . import slow as SL
 from . import rewind as RW
 from . import swap as SW
+from . import whdload as W
 from .common import I, say, warn
 
 
@@ -114,6 +115,12 @@ SYSTEMS = [
     # MSX: No-Intro's cartridge sets, MSX2 included (tagged "(MSX2)"). Disks and tapes (.dsk, .cas) are other sets
     {'Name': 'MSX', 'Kind': 'plain', 'Ext': '.rom', 'Dats': ['Microsoft - MSX (Parent', 'Microsoft - MSX2 (Parent'], 'Folder': 'MSX',
      'Genres': ['Microsoft - MSX', 'Microsoft - MSX2'], 'Sources': []},
+    # Atari Jaguar: No-Intro's .j64 set (every game), then the same without the 8 KB header (.rom), and homebrew in the formats of its own tools
+    {'Name': 'JAGUAR', 'Kind': 'jaguar', 'Ext': '.j64', 'Dats': [f'Atari - Atari Jaguar ({x}) (Parent' for x in ('J64', 'ROM', 'JAG', 'COF', 'ABS')],
+     'Folder': 'Atari Jaguar', 'Genres': ['Atari - Jaguar'], 'Sources': []},
+    # Amiga: the WHDLoad archives (whdload.py), one .lha per game. Kept as they are (NoZip): an .lha is packed already, and emulators
+    # open it, not a zip around it. Floppies (.adf, .ipf) and hard disks (.hdf) are not read yet
+    {'Name': 'AMIGA', 'Kind': 'whdload', 'Ext': '.lha', 'Dats': ['Commodore - Amiga (WHDLoad)'], 'Folder': 'Amiga', 'Genres': [], 'Sources': [], 'NoZip': True},
     # Virtual Boy: No-Intro's set (.vb)
     {'Name': 'VB', 'Kind': 'plain', 'Ext': '.vb', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Folder': 'Virtual Boy', 'Genres': ['Nintendo - Virtual Boy'],
      'Sources': []},
@@ -122,9 +129,9 @@ SYSTEMS = [
      'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2|3ds|cci)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2|j64|jag|cof|abs|3ds|cci|lha)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
-DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds'}
+DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds', 'jaguar': '.j64', 'whdload': '.lha'}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
                            r'tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|'
                            r'clear water|rotating|remix|clock|display|kernel)\b', I)
@@ -415,7 +422,7 @@ _RERELEASE = re.compile(r'\((Virtual Console|Switch Online|Classic Mini|GameCube
 
 def read_dats(patterns, extra=()):
     """No-Intro first; then your extra databases, which only add games No-Intro lacks."""
-    by_crc, by_key, sizes, by_name = {}, CIDict(), CIDict(), CIDict()
+    by_crc, by_key, sizes, by_name, files = {}, CIDict(), CIDict(), CIDict(), []
     srcs = []
     for pat in patterns:
         f = C.find_dat(pat)
@@ -453,9 +460,11 @@ def read_dats(patterns, extra=()):
                 if is_extra and ck in by_crc:
                     continue
                 by_crc[ck] = entry
+                if W.DAT in pat:
+                    files.append((rom.get('name') or '', entry))
                 sizes.setdefault(entry['Parent'], set()).add(int(rom.get('size') or 0))
             by_key.setdefault(C.to_key(entry['Title']), {})[entry['Parent']] = True
-    return {'ByCrc': by_crc, 'ByKey': by_key, 'Sizes': sizes, 'ByName': by_name}
+    return {'ByCrc': by_crc, 'ByKey': by_key, 'Sizes': sizes, 'ByName': by_name, 'Files': files}
 
 
 def find_match(db, crc, size):
@@ -641,6 +650,14 @@ def installable_3ds(open_data, size, name):
         return f'X:{e}'
 
 
+def rom_ext(system, ext, data):
+    """The extension a ROM is stored with. Atari Jaguar: a whole cartridge image is .j64, also when it came as .jag or .rom, as some
+    emulators list nothing else (one without its 8 KB header, or in a homebrew format, keeps its own)."""
+    if system['Kind'] == 'jaguar' and ext in ('.jag', '.rom', '.bin') and data and (data[0x400:0x404] == b'\x04' * 4 or len(data) % (1 << 20) == 0):
+        return '.j64'
+    return ext
+
+
 def header_text(b):
     return re.sub(r'\s+', ' ', ''.join(chr(x) if 32 <= x < 127 else ' ' for x in b)).strip()
 
@@ -765,6 +782,14 @@ def get_candidate(system, db, path):
             rom_size = int(rsize)
     if learned and FP:
         FP.put(rec)
+    kin = None
+    if kind == 'whdload' and not c['Match'] and re.search(r'\.lha$', c.get('Inner', name), I):   # (another version of the installer than the list has)
+        with (_ZipEntry(path, index) if index >= 0 else open(path, 'rb')) as f:
+            whole = W.is_lha(f.read(32))
+        c['NotLha'] = not whole
+        if whole:
+            c['Match'], kin = W.by_file(db, c.get('Inner', name))
+            c['Match'] = c['Match'] or db['ByName'].get(stem(c.get('Inner', name)))
     c['RawSize'] = entry_size if raw_crc else int(rec[5] or size)
     c['Probe'] = (rec[6], int(rec[7])) if rec[6] else None
     c['Encrypted'] = kind == '3ds' and rec[11].endswith('(encrypted)')
@@ -788,6 +813,10 @@ def get_candidate(system, db, path):
     label = stem(name)
     if sibling:
         label = sibling['Title']
+    elif kin and not c['Match']:   # (an edition the list doesn't have, of a game it has)
+        label = kin['Title'] + ''.join(f' ({t})' for t in stem(c.get('Inner', name)).split('_')[2:] if not t.isdigit())
+    elif kind == 'whdload' and not c['Match']:
+        label = split_camel(re.sub(r'_v\d.*$', '', stem(c.get('Inner', name)))) if '_v' in stem(c.get('Inner', name)) else label
     elif chip and sum(ch.isalpha() for ch in htitle) >= 3 and not re.search(r'\s', label):
         ps = list(db['ByKey'].get(C.to_key(htitle), {}))
         label = re.sub(r'\s*\(.*$', '', ps[0].split('|', 1)[1]) if len(ps) == 1 else title_case(htitle.lower())
@@ -870,6 +899,8 @@ def score(c):
     # Atari 7800: a headered .a78 beats a headerless copy of the same game; every 7800 emulator reads .a78, while
     # some (Onion's, an older Pocket core) list nothing else. It outweighs a revision, not an (Alt) or unknown dump.
     if c.get('Kind') == 'a7800' and ext_of(c.get('Inner') or c['Source']).lower() != '.a78': s += 10
+    if c.get('Kind') == 'jaguar' and ext_of(c.get('Inner') or c['Source']).lower() != '.j64': s += 10   # (some emulators list only .j64)
+    if c.get('Kind') == 'whdload' and c['Match']: s += W.edition(c['Match']['Name'])
     return s
 
 
@@ -1020,10 +1051,12 @@ class Run:
             ext = ext_of(inner).lower()
             if not ZIP_EXT.search(ext):
                 ext = system.get('Ext') or DEFAULT_EXT[system['Kind']]
-            write_zip(r['Output'], out_stem + ext, read_entry(r['Source'], int(r['Entry'])))
+            data = read_entry(r['Source'], int(r['Entry']))
+            write_zip(r['Output'], out_stem + rom_ext(system, ext, data), data)
         elif r['Output'].endswith('.zip') and ZIP_EXT.search(r['Source']):
             with open(r['Source'], 'rb') as f:
-                write_zip(r['Output'], out_stem + ext_of(r['Source']).lower(), f.read())
+                data = f.read()
+            write_zip(r['Output'], out_stem + rom_ext(system, ext_of(r['Source']).lower(), data), data)
         elif r['Output'].endswith('.zip') and not re.search(r'\.(zip|7z|rar)$', r['Source'], I):
             # a whole game under a chip name: zipped as <name>.sfc etc.
             with open(r['Source'], 'rb') as f:
@@ -1147,6 +1180,9 @@ class Run:
                 if c.get('Unusable'):
                     drop(c, c['Unusable'])
                     continue
+            if c.get('NotLha'):
+                drop(c, 'not an .lha archive (damaged, or another kind of file)')
+                continue
             # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
             if not c['Match'] and not ZIP_EXT.search(inner) and not c.get('RomHeader') and not c.get('Installable') and not C.keep_title(stem(c['Source'])):
                 drop(c, 'not a ROM file')
@@ -1261,7 +1297,7 @@ class Run:
             plan += [{'C': h, 'Hack': True} for h in hacks]
 
         # Games left out by genre (the --drop switches), then multi-packs whose games are all kept on their own or left out
-        genres = C.read_genres(system['Genres'])
+        genres = C.disc_genres(system['Name']) if system['Name'] in C.DISC_PLATFORMS else C.read_genres(system['Genres'])
         if C.O.drop_categories:
             left = []
             for item in plan:
@@ -1321,6 +1357,8 @@ class Run:
                 r = region_tag(c)
                 if r:
                     tags.append(r)
+                if system['Kind'] == 'whdload':   # (emulators read it: which Amiga to be)
+                    tags += re.findall(r'\((AGA|CD32|CDTV)\)', c['Match']['Name'] if c['Match'] else title)[:1]
                 if c['Proto']:
                     m = re.search(r'\((Beta|Demo|Sample)', c['Match']['Name'], I) if c['Match'] else None
                     tags.append(m.group(1) if m else 'Prototype')
@@ -1354,16 +1392,17 @@ class Run:
             # Plain ROM files are stored zipped (every emulator these sets are for reads .zip)
             out_ext = '.zip' if not a.no_zip and ZIP_EXT.search(c['Ext']) else c['Ext']
             # a whole game in a loose file under a chip name (shvc-pt-0.u1): stored as <name>.sfc etc., zipped like the rest
-            rom_ext = system.get('Ext') or DEFAULT_EXT[system['Kind']]
-            if (rom_ext and 'Entry' not in c and 'Join' not in c and not ZIP_EXT.search(c['Ext'])
+            sys_ext = system.get('Ext') or DEFAULT_EXT[system['Kind']]
+            if (sys_ext and 'Entry' not in c and 'Join' not in c and not ZIP_EXT.search(c['Ext'])
                     and not re.match(r'^\.(zip|7z|rar)$', c['Ext'], I) and (c['Match'] or c.get('RomHeader'))):
-                out_ext = rom_ext if a.no_zip else '.zip'
+                out_ext = sys_ext if a.no_zip else '.zip'
             entry = ''
-            if 'Entry' in c and 'Join' not in c and (c['EntryCount'] > 1 or not ZIP_EXT.search(ext_of(c['Inner']).lower())):
+            if 'Entry' in c and 'Join' not in c and (c['EntryCount'] > 1 or not ZIP_EXT.search(ext_of(c['Inner']).lower())
+                                                         or system['Kind'] == 'jaguar' and ext_of(c['Inner']).lower() != '.j64'):
                 entry = str(c['Entry'])
             if system.get('NoZip'):
-                # kept unzipped (out of its zip when it came in one), always as .3ds (a .cci is the same thing)
-                out_ext = rom_ext
+                # kept unzipped (out of its zip when it came in one): .lha, or always .3ds (a .cci is the same thing)
+                out_ext = sys_ext
                 entry = str(c['Entry']) if 'Entry' in c else ''
             action = 'kept (hack)' if item['Hack'] else 'kept (translation)' if c.get('Translated') else 'kept'
             report.append(row(c, action, output=os.path.join(d, nm + out_ext), entry=entry, join=c.get('Join', '')))

@@ -47,6 +47,8 @@ SYSTEMS = [
     {'Name': 'VECTREX', 'Folder': 'Vectrex', 'Repos': ['GCE_-_Vectrex'], 'Dats': ['GCE - Vectrex (Parent']},
     {'Name': 'CHANF', 'Folder': 'Channel F', 'Repos': ['Fairchild_-_Channel_F'], 'Dats': ['Fairchild - Channel F (Parent']},
     {'Name': 'POKEMINI', 'Folder': 'Pokemon Mini', 'Repos': ['Nintendo_-_Pokemon_Mini'], 'Dats': ['Nintendo - Pokemon Mini (Parent']},
+    {'Name': 'JAGUAR', 'Folder': 'Atari Jaguar', 'Repos': ['Atari_-_Jaguar'], 'Dats': [f'Atari - Atari Jaguar ({x}) (Parent' for x in ('J64', 'ROM', 'JAG', 'COF', 'ABS')]},
+    {'Name': 'AMIGA', 'Folder': 'Amiga', 'Repos': ['Commodore_-_Amiga'], 'Dats': ['Commodore - Amiga (WHDLoad)']},
     {'Name': 'VB', 'Folder': 'Virtual Boy', 'Repos': ['Nintendo_-_Virtual_Boy'], 'Dats': ['Nintendo - Virtual Boy (Parent']},
     {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Repos': ['SNK_-_Neo_Geo_Pocket_Color', 'SNK_-_Neo_Geo_Pocket'], 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Repos': ['Commodore_-_64'], 'Dats': ['Commodore - Commodore 64 (Parent']},
@@ -58,6 +60,7 @@ SYSTEMS = [
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Repos': ['NEC_-_PC_Engine_CD_-_TurboGrafx-CD'], 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Discs': True},
     {'Name': 'SCD', 'Folder': 'Sega CD', 'Repos': ['Sega_-_Mega-CD_-_Sega_CD'], 'Dats': ['Mega CD & Sega CD (Redump)'], 'Discs': True},
     {'Name': '3DO', 'Folder': '3DO', 'Repos': ['The_3DO_Company_-_3DO'], 'Dats': ['3DO Interactive Multiplayer (Redump)'], 'Discs': True},
+    {'Name': 'NGCD', 'Folder': 'Neo Geo CD', 'Repos': ['SNK_-_Neo_Geo_CD'], 'Dats': ['SNK - Neo Geo CD (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
     # arcade: built by clean-arcade, one folder per emulator; art found by each game's full title
     {'Name': 'FBNEO', 'Folder': 'Arcade/FBNeo', 'Repos': ['FBNeo_-_Arcade_Games', 'MAME'], 'Dats': [], 'Arcade': 'FBNeo'},

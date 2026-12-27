@@ -10,7 +10,7 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-Nothing is waiting right now: everything that was on this list is done. The next plans will be here, and your ideas are welcome.
+- **Android handhelds**: exports for Retroid's and Konkr's handhelds, and for Android devices in general.
 
 ## Not planned
 

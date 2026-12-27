@@ -59,8 +59,8 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200', 'GG': 'Game Gear',
                'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
-               'C64': 'Commodore 64', 'MSX': 'MSX / MSX2', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
-               'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', '3DO': '3DO', 'ARCADE': 'Arcade (FBNeo / MAME)'}
+               'C64': 'Commodore 64', 'MSX': 'MSX / MSX2', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
+               'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
 EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': ['FBNEO', 'MAME']}
 # the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
@@ -69,8 +69,8 @@ DEVICE_KINDS = {'board': ('Board, card, casino', ''), 'puzzle': ('Puzzle games',
                 'hardware': ('Needs extra hardware', 'Light gun, Power Pad, R.O.B., microphone...'), 'multipacks': ('Multi-game carts', 'When you have each game, and bootleg N-in-1s.'),
                 'translations': ('Fan translations', ''), 'prototypes': ('Prototypes and betas', ''), 'unlicensed': ('Unlicensed games', ''), 'homebrew': ('Homebrew', ''),
                 'regions': ('Other regions', 'Games released in none of the regions ticked on the Regions tab.')}
-# shorter names for the Collection tab's four columns of systems
-SYSTEM_SHORT = {'MD': 'Genesis / MD / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
+# shorter names for the Collection tab's columns of systems
+SYSTEM_SHORT = {'MD': 'Genesis / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
                 'GBA': 'GB Advance', 'GBC': 'Game Boy Color', 'PS2': 'PlayStation 2', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD'}
 CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 'Puzzle games', 'DropQuiz': 'Quiz and trivia games',
                      'DropRacing': 'Racing games (kart and combat racers stay)', 'DropEducational': 'Learning games',
@@ -725,13 +725,22 @@ class App:
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
         box.place(x=8, y=275, width=534, height=160)
-        rows = -(-len(SYSTEM_LIST) // 4)   # four columns
-        step = min(19, 157 // rows)
+        from tkinter import font
+        wide = font.Font(root=self.root, font=self.font).measure
+        for cols in (5, 4):   # five columns where the letters are narrow enough
+            rows = -(-len(SYSTEM_LIST) // cols)
+            names = [SYSTEM_SHORT.get(k, n) for k, n in SYSTEM_LIST.items()]
+            need = [max(map(wide, names[i:i + rows])) + 22 for i in range(0, len(names), rows)]
+            spare = (528 - sum(need)) // len(need)
+            if spare >= 0:
+                break
+        across = [3 + sum(need[:i]) + spare * i for i in range(len(need))]
+        step = min(19, 158 // rows)
         for i, (k, name) in enumerate(SYSTEM_LIST.items()):
             v = self.tk.BooleanVar(value=k in saved)
             self.tk.Checkbutton(box, text=SYSTEM_SHORT.get(k, name), variable=v, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Input'],
                                 activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
-                                highlightthickness=0).place(x=3 + 132 * (i // rows), y=1 + step * (i % rows), width=131, height=step - 1)
+                                highlightthickness=0).place(x=across[i // rows], y=(158 - step * rows) // 2 + step * (i % rows), width=need[i // rows] + min(spare, 8), height=step - 1)
             self.sys_vars[k] = v
             v.trace_add('write', lambda *_: self.show_adds_to())
         self.button(pg, 'All', 396, 252, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])

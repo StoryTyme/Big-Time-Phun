@@ -4,8 +4,8 @@
 		<id>49</id>
 		<name>Nintendo - Super Nintendo Entertainment System (Parent-Clone)</name>
 		<description>Nintendo - Super Nintendo Entertainment System (Parent-Clone)</description>
-		<version>20261219-194819</version>
-		<date>20261219-194819</date>
+		<version>20261225-232519</version>
+		<date>20261225-232519</date>
 		<author>1988reload, aci68, alcoatjez, Arctic Circle System, BigFred, bikerspade, Blank, BlueMoon, buckwheat, C. V. Reynolds, chillerecke, coraz, DarkMatterCore, DeadSkullzJr, DeriLoko3, einstein95, Flashfire42, Gefflon, Goratrix, HeroponRIkiBestest, Hiccup, Jack, jimmsu, kazumi213, Madeline, MeguCocoa, MisterSheeple, Money_114, NESBrew12, nnssxx, norkmetnoil577, NovaAurora, number, omonim2007, Powerpuff, PPLToast, Psychofox11, psykopat, rarenight, relax, Rifu, sCZther, ShiroeNL, SonGoku, Special T, Tauwasser, TeamEurope, togemet2, Vigi, xuom2</author>
 		<url>https://www.no-intro.org</url>
 		<tos>https://datomatic.no-intro.org/terms.html</tos>
@@ -10664,10 +10664,18 @@
 		<release name="Ninja Gaiden Trilogy (USA)" region="USA"/>
 		<rom name="Ninja Gaiden Trilogy (USA).sfc" size="1572864" crc="066fe797" md5="a641a33a829154f656ca00ab1ef35500" sha1="d65b3b940fce0bfd493f783170c364dac2ea198d" status="verified"/>
 	</game>
+	<game name="Ninja Gaiden Trilogy (USA) (Xbox)" cloneof="Ninja Gaiden Trilogy (USA)">
+		<description>Ninja Gaiden Trilogy (USA) (Xbox)</description>
+		<rom name="Ninja Gaiden Trilogy (USA) (Xbox).sfc" size="1572864" crc="7b4cfd69" md5="04730423aebbcd2f249a1ab1386a2051" sha1="43d74d58f3b66c69742dd1e65a546a8fa9c3ed58"/>
+	</game>
 	<game name="Ninja Ryuuken Den Tomoe (Japan)" cloneof="Ninja Gaiden Trilogy (USA)">
 		<description>Ninja Ryuuken Den Tomoe (Japan)</description>
 		<release name="Ninja Ryuuken Den Tomoe (Japan)" region="JPN"/>
 		<rom name="Ninja Ryuuken Den Tomoe (Japan).sfc" size="1572864" crc="5995cf46" md5="bd4759afcffd0bd51354f4b620b87457" sha1="9a58b5d4fe833c17972cf0ba6061ce75ec9d8627"/>
+	</game>
+	<game name="Ninja Ryuuken Den Tomoe (USA) (Ja) (Xbox)" cloneof="Ninja Gaiden Trilogy (USA)">
+		<description>Ninja Ryuuken Den Tomoe (USA) (Ja) (Xbox)</description>
+		<rom name="Ninja Ryuuken Den Tomoe (USA) (Ja) (Xbox).sfc" size="1572864" crc="61043643" md5="153d042c149706434b6e9b677981a5c9" sha1="66416ab528cefea57a877e96b9e73b868a392c33"/>
 	</game>
 	<game name="Ninja Gaiden Trilogy (World) (REV-C) (NES Conversion) (Aftermarket) (Unl)">
 		<description>Ninja Gaiden Trilogy (World) (REV-C) (NES Conversion) (Aftermarket) (Unl)</description>
@@ -14307,9 +14315,9 @@
 		<release name="Soul &amp; Sword (Japan)" region="JPN"/>
 		<rom name="Soul &amp; Sword (Japan).sfc" size="1572864" crc="f9792194" md5="32f1bca9ae10bed26c7fd4915bb5abfe" sha1="52902bc4ab3f3f1fe3aa123b79dab624a46e8dd2" status="verified"/>
 	</game>
-	<game name="Soul Blade (USA) (Pirate)">
-		<description>Soul Blade (USA) (Pirate)</description>
-		<rom name="Soul Blade (USA) (Pirate).sfc" size="3145728" crc="c97d1d7b" md5="3dfe9582fc493ef793cfa7cf3ed2acec" sha1="f7501045b5326255f3bde0543eb0a541b62588a9"/>
+	<game name="Soul Blade (USA) (Pirate) [b]">
+		<description>Soul Blade (USA) (Pirate) [b]</description>
+		<rom name="Soul Blade (USA) (Pirate) [b].sfc" size="3145728" crc="1e090f4f" md5="f66e6b71d0b0ee304a2cc72b46e43691" sha1="aea2f9f21d7183bc48a2845a225f39d7addd3e4b" status="baddump"/>
 	</game>
 	<game name="Soul Blazer (Europe)">
 		<description>Soul Blazer (Europe)</description>

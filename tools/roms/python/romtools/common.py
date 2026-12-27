@@ -768,6 +768,11 @@ DAT_NAMES = [
     'Commodore - Commodore 64 (Parent',
     'Microsoft - MSX (Parent',
     'Microsoft - MSX2 (Parent',
+    'Atari - Atari Jaguar (J64) (Parent',
+    'Atari - Atari Jaguar (ROM) (Parent',
+    'Atari - Atari Jaguar (JAG) (Parent',
+    'Atari - Atari Jaguar (COF) (Parent',
+    'Atari - Atari Jaguar (ABS) (Parent',
     'Nintendo - Virtual Boy (Parent',
     'SNK - NeoGeo Pocket Color (Parent',
     'SNK - NeoGeo Pocket (Parent',
@@ -781,6 +786,7 @@ REDUMP_DATS = {
     'NEC - PC Engine CD & TurboGrafx CD': 'http://redump.org/datfile/pce/',
     'Sega - Mega CD & Sega CD': 'http://redump.org/datfile/mcd/',
     'Panasonic - 3DO Interactive Multiplayer': 'http://redump.org/datfile/3do/',
+    'SNK - Neo Geo CD': 'http://redump.org/datfile/ngcd/',
 }
 GENRE_URL = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/genre/'
 
@@ -790,10 +796,11 @@ def update_dats():
     mkdir(O.dat_dir)
     restore_seed_dats()
     update_redump_dats()
+    update_whdload_dat()
     if 'nointro' in _refreshed:
         return
     have = [os.path.join(O.dat_dir, n) for n in os.listdir(O.dat_dir)
-            if n.lower().startswith('pc - ') and n.lower().endswith('.dat') and not re.search(r'\(Redump\)\.dat$', n, I)]
+            if n.lower().startswith('pc - ') and n.lower().endswith('.dat') and not re.search(r'\((Redump|WHDLoad)\)\.dat$', n, I)]
     limit = _dt.datetime.now() - _dt.timedelta(days=O.max_age_days)
     fresh = (not O.refresh_dats and len(have) >= len(DAT_NAMES)
              and not [h for h in have if _dt.datetime.fromtimestamp(os.path.getmtime(h)) < limit])
@@ -854,6 +861,32 @@ def update_redump_dats():
                 os.remove(tmp)
 
 
+def update_whdload_dat():
+    """The Amiga's games as WHDLoad archives (whdload.py)."""
+    from . import whdload as W
+    path = os.path.join(O.dat_dir, f'pc - {W.DAT}.dat')
+    if not stale(path, O.max_age_days) or host_down(W.URL) and os.path.exists(path):
+        return
+    say('Downloading the WHDLoad database for the Amiga...')
+    tmp = os.path.join(O.dat_dir, 'whdload-download.dat')
+    try:
+        download(W.URL, tmp)
+        with open(tmp, encoding='utf-8', errors='replace') as f:
+            n, text = W.convert(f.read())
+        if n < 1000:
+            raise ValueError('it is not the list it was')
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+        _refreshed.add(path)
+    except Exception as e:
+        set_host_down(W.URL)
+        kept = f' Carrying on with the copy from {file_date(path)}.' if os.path.exists(path) else ''
+        warn(f'Could not download the WHDLoad database: {e}.{kept}')
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def find_dat(name_start):
     restore_seed_dats()   # (a new copy of the tools has none unpacked yet)
     if os.path.isdir(O.dat_dir):
@@ -903,16 +936,31 @@ def read_dat_games(name_start):
     return out
 
 
+def _has_ipl(f):
+    """Whether an open disc image (its first track) has IPL.TXT in its top folder, which a Neo Geo CD starts from."""
+    for size, skip in ((2048, 0), (2352, 16)):
+        def sector(n, size=size, skip=skip):
+            f.seek(n * size + skip)
+            return f.read(2048)
+        top = sector(16)
+        if top[1:6] != b'CD001':
+            continue
+        at, left = int.from_bytes(top[158:162], 'little'), int.from_bytes(top[166:170], 'little')
+        return any(re.search(rb'IPL\.TXT(;1)?', sector(at + i), I) for i in range(min(8, -(-left // 2048))))
+    return False
+
+
 def iso_system(path):
     """A disc image's (or a disc track's) system from its header, when it says: 'PSP' for a PSP UMD image,
     'SAT' for a Saturn disc (SEGA SEGASATURN at the start, in a 2048- or 2352-byte sector), 'PCECD' for a
     TurboGrafx-CD / PC Engine CD data track (PC Engine CD-ROM SYSTEM in its second sector), 'SCD' for a
-    Sega CD / Mega-CD disc (SEGADISCSYSTEM at the start), '3DO' for a 3DO disc (its volume header at the start), else None.
+    Sega CD / Mega-CD disc (SEGADISCSYSTEM at the start), '3DO' for a 3DO disc (its volume header at the start), 'NGCD' for a Neo Geo CD (its list of files to load, IPL.TXT), else None.
     A .chd is read too (chd_files.py)."""
     from .chd_files import open_disc
     try:
         with open_disc(path) as f:
             start = f.read(0x8040)
+            ngcd = _has_ipl(f)
     except OSError:
         return None
     first, head = start[:0x20], start[0x8000:0x8040]
@@ -926,13 +974,15 @@ def iso_system(path):
         return 'PCECD'
     if head[1:6] == b'CD001' and head[8:16] == b'PSP GAME':
         return 'PSP'
+    if ngcd:
+        return 'NGCD'
     return None
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'MSX', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD', '3DO']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'MSX', 'JAGUAR', 'AMIGA', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD', '3DO', 'NGCD']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -1431,7 +1481,8 @@ def read_genres(files):
 
 # Disc games: Redump has no genres, so they come from the LaunchBox ratings (top_games.py), also shipped with the tools
 DISC_PLATFORMS = {'PS1': ['Sony Playstation'], 'PS2': ['Sony Playstation 2'], 'PSP': ['Sony PSP'], 'SAT': ['Sega Saturn'], 'DC': ['Sega Dreamcast'],
-                  'PCECD': ['NEC TurboGrafx-CD'], 'SCD': ['Sega CD', 'Sega CD 32X'], '3DO': ['3DO Interactive Multiplayer']}
+                  'PCECD': ['NEC TurboGrafx-CD'], 'SCD': ['Sega CD', 'Sega CD 32X'], '3DO': ['3DO Interactive Multiplayer'], 'NGCD': ['SNK Neo Geo CD'],
+                  'AMIGA': ['Commodore Amiga', 'Commodore Amiga CD32', 'Commodore CDTV']}   # (the Amiga has no genre list either)
 DISC_GENRES = {'Board Game': 'Board', 'Casino': 'Board', 'Puzzle': 'Puzzle', 'Quiz': 'Quiz', 'Racing': 'Racing', 'Education': 'Educational', 'Sports': 'Sports'}
 # LaunchBox gives a game several genres. It is of a kind when it has nothing else, or only these: Resident Evil (Action, Horror,
 # Puzzle) and Twisted Metal (Racing, Shooter) are neither puzzle nor racing games, but wrestling (Fighting, Sports) is a sport
@@ -1572,7 +1623,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO. sort-sources adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD. sort-sources adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1640,6 +1691,8 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('POKEMINI', 'Pokemon Mini', 'pokemini pokemonmini pokmonmini'),
     ('C64', 'Commodore 64', 'c64 commodore64'),
     ('MSX', 'MSX', 'msx msx1 msx2 msxmsx2 msxandmsx2'),
+    ('JAGUAR', 'Atari Jaguar', 'jaguar atarijaguar jag'),
+    ('AMIGA', 'Amiga', 'amiga commodoreamiga amigawhdload whdload amiga500 amiga1200'),
     ('VB', 'Virtual Boy', 'vb virtualboy'),
     ('NGP', 'Neo Geo Pocket', 'ngp ngpc neogeopocket neogeopocketcolor neogeopocketcolour'),
     ('PS1', 'PlayStation', 'ps1 psx psone playstation playstation1'),
@@ -1650,13 +1703,14 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('PCECD', 'TurboGrafx-CD', 'pcecd tgcd tg16cd turbografxcd turbografx16cd pcenginecd pcenginecdturbografxcd pcenginecdandturbografxcd'),
     ('SCD', 'Sega CD', 'scd segacd megacd mcd megacdsegacd megacdandsegacd segamegacd segacdmegacd'),
     ('3DO', '3DO', '3do 3dointeractivemultiplayer the3docompany3do panasonic panasonic3do'),
+    ('NGCD', 'Neo Geo CD', 'ngcd neogeocd neocd snkneogeocd'),
     ('ARCADE', 'Arcade', 'arcade'),
 ]
 
 _MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild|microsoft|panasonic)[\s_-]+', I)
 _EXTRA_WORD = re.compile(r'[\s_-]+(roms?|games?|isos?|romset|set|collection)$', I)
 _NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
-_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|cia|cxi|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|rom|mx1|mx2|bin|zip|7z|rar|cue|pbp|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
+_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|cia|cxi|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|rom|mx1|mx2|j64|jag|cof|abs|lha|bin|zip|7z|rar|cue|pbp|gdi|iso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
 _NOT_SEARCHED = re.compile(r'^([.$].*|_rom-workspace|System Volume Information)$', I)
 
 

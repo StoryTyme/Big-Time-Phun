@@ -4,13 +4,13 @@
 
 Cartridge, disc and arcade systems, one by one: folders, formats and quirks.
 
-**On this page:** [Cartridge systems and computers](#cartridge-systems-and-computers) · [Nintendo 64 and TurboGrafx-16](#nintendo-64-and-turbografx-16) · [Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO)](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd-sega-cd-3do) · [Arcade (FinalBurn Neo and MAME 2003-Plus)](#arcade-finalburn-neo-and-mame-2003-plus)
+**On this page:** [Cartridge systems and computers](#cartridge-systems-and-computers) · [Nintendo 64 and TurboGrafx-16](#nintendo-64-and-turbografx-16) · [Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD)](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd-sega-cd-3do-neo-geo-cd) · [Arcade (FinalBurn Neo and MAME 2003-Plus)](#arcade-finalburn-neo-and-mame-2003-plus)
 
 ## Cartridge systems and computers
 
 WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Atari 5200, Game Gear,
 Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channel F,
-Pokemon Mini, Commodore 64, MSX, TurboGrafx-CD, Sega CD and 3DO. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3DO and Neo Geo CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `Bandai - WonderSwan Color [95 ROMs]` in your game sets folder. Original (black and white)
@@ -182,6 +182,23 @@ Pokemon Mini, Commodore 64, MSX, TurboGrafx-CD, Sega CD and 3DO. For arcade game
   No set is listed yet: add a line such as `3DO E:\3DO` to `sources.txt`, or use `--source` with `--only 3DO`. Exports
   to Onion's `Roms\PANASONIC` (install **3DO (Opera)** from Onion's Package Manager), the Pocket's `Assets\3do\common`, and `3do` elsewhere. BananaOS has no 3DO.
   The emulator Opera needs a 3DO BIOS, such as `panafz1.bin`. It asks a lot of a small handheld, so try one game before you copy them all.
+- **Neo Geo CD** (`NGCD`, folder `Neo Geo CD`): a disc system, built by `clean-discs` against Redump's Neo Geo CD database. A
+  game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc Redump doesn't list is told by its
+  start-up list, `IPL.TXT`. Most of these games also came out as arcade games, so you may have them under [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)
+  already, with shorter loading. Exports to Onion's `Roms\NEOCD` (install **Neo Geo CD (NeoCD)** from Onion's Package Manager), `ROMS\NEOCD`
+  on MustardOS, `neocd` on AmberELEC, `neogeo` on RetroPie and `neogeocd` on Knulli and Batocera. The Pocket and BananaOS have
+  no emulator for it. NeoCD needs two files in a folder `neocd` in the device's BIOS folder: a Neo Geo CD BIOS, such as `neocd_z.rom`, and `ng-lo.rom` (or `000-lo.lo`).
+- **Atari Jaguar** (`JAGUAR`, folder `Atari Jaguar`): cartridges, built against No-Intro's databases: `.j64`, `.rom`, `.jag`, `.cof` and
+  `.abs`. A whole cartridge is stored as `.j64`, whatever it was called, because some emulators list nothing else; of a game you have
+  both ways, the `.j64` is kept rather than the `.rom` without its header. Jaguar CD is not supported. Exports to Onion's `Roms\JAGUAR` (its
+  emulator is one of the Expert apps), the Pocket's `Assets\jaguar\common` (`.j64` only; the core needs `jagboot.rom` there),
+  `atarijaguar` on AmberELEC and RetroPie, and `jaguar` elsewhere. BananaOS has no Jaguar. It is hard to emulate: expect small handhelds to struggle.
+- **Amiga** (`AMIGA`, folder `Amiga`): games installed with WHDLoad, as `.lha` archives (or zips holding one), which need no disk swapping.
+  They are told by checksum, or by WHDLoad's usual file name (`AlienBreed3D_v1.9_AGA_0624.lha`), against the list RetroArch uses. Of
+  each game you get one edition: the plain one before AGA, CD32, CDTV and low-memory ones, and the newest installer. Floppy
+  images (`.adf`, `.ipf`), hard disk images and CD32 discs are left out. The games stay `.lha`, not zipped. Exports to Onion's `Roms\AMIGA` (install
+  **Amiga (PUAE 2021)** from the Package Manager), `amiga` on MustardOS, AmberELEC and RetroPie, and `amiga1200` on Knulli and Batocera. The Pocket's core
+  takes no `.lha`, and BananaOS has no Amiga. The emulator needs the Kickstart files `kick40068.A1200` and, for many games, `kick34005.A500` in the device's BIOS folder (Knulli and Batocera: in `amiga` in it).
 
 ## Nintendo 64 and TurboGrafx-16
 
@@ -206,12 +223,12 @@ folders. Their curated folders are `<target>\Nintendo 64` and
 ROMs are copied as they are (byte order included); every emulator here reads
 all three N64 formats.
 
-## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO)
+## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD)
 
 `clean-discs` does for disc games what `clean-roms` does for cartridges,
 with the same switches (`--mode plan|copy|add`, `--only PS2,DC`, `--source`,
 `--region`, `--region-order`, the `--drop-...` switches, `--keep-title`, the database
-options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD), `3DO`.
+options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD), `3DO`, `NGCD` (Neo Geo CD).
 
 1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `--source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a

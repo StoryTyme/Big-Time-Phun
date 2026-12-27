@@ -48,6 +48,8 @@ SYSTEMS = [
     {'Name': 'VECTREX', 'Folder': 'Vectrex', 'Dats': ['GCE - Vectrex (Parent'], 'Genres': ['GCE - Vectrex']},
     {'Name': 'CHANF', 'Folder': 'Channel F', 'Dats': ['Fairchild - Channel F (Parent'], 'Genres': ['Fairchild - Channel F']},
     {'Name': 'POKEMINI', 'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Genres': []},
+    {'Name': 'JAGUAR', 'Folder': 'Atari Jaguar', 'Dats': ['Atari - Atari Jaguar (J64) (Parent'], 'Genres': ['Atari - Jaguar']},
+    {'Name': 'AMIGA', 'Folder': 'Amiga', 'Dats': ['Commodore - Amiga (WHDLoad)'], 'Genres': []},
     {'Name': 'VB', 'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Genres': ['Nintendo - Virtual Boy']},
     {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Genres': []},
@@ -59,6 +61,7 @@ SYSTEMS = [
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'SCD', 'Folder': 'Sega CD', 'Dats': ['Mega CD & Sega CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': '3DO', 'Folder': '3DO', 'Dats': ['3DO Interactive Multiplayer (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'NGCD', 'Folder': 'Neo Geo CD', 'Dats': ['SNK - Neo Geo CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 

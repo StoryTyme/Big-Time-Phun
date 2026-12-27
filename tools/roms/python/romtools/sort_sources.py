@@ -53,6 +53,8 @@ SYS = {
     'VECTREX': {'Folder': 'Vectrex', 'Dats': ['GCE - Vectrex (Parent'], 'Ext': r'^\.(vec|gam)$'},
     'CHANF': {'Folder': 'Channel F', 'Dats': ['Fairchild - Channel F (Parent'], 'Ext': r'^\.chf$'},
     'POKEMINI': {'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Ext': r'^\.min$'},
+    'JAGUAR': {'Folder': 'Atari Jaguar', 'Dats': [f'Atari - Atari Jaguar ({x}) (Parent' for x in ('J64', 'ROM', 'JAG', 'COF', 'ABS')], 'Ext': r'^\.(j64|jag|cof|abs)$'},
+    'AMIGA': {'Folder': 'Amiga', 'Dats': ['Commodore - Amiga (WHDLoad)'], 'Ext': r'^\.lha$'},
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
     'NGP': {'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Ext': r'^\.(ngp|ngc|npc)$'},
     'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},
@@ -64,6 +66,7 @@ SYS = {
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Redump': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
     'SCD': {'Folder': 'Sega CD', 'Redump': 'Sega - Mega CD & Sega CD (Redump)'},
     '3DO': {'Folder': '3DO', 'Redump': 'Panasonic - 3DO Interactive Multiplayer (Redump)'},
+    'NGCD': {'Folder': 'Neo Geo CD', 'Redump': 'SNK - Neo Geo CD (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.(gdi|cdi)$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
