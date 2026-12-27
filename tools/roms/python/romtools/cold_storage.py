@@ -62,8 +62,9 @@ def _rows():
     from .clean_roms import leaf
     if not os.path.isdir(C.REPORT_DIR):
         return rows, names, when
+    from .clean_arcade import ACQUIRED_REPORT
     for system, folder, _ in C.ACQUIRED_NAMES:
-        p = os.path.join(C.REPORT_DIR, system + '.csv')
+        p = os.path.join(C.REPORT_DIR, ACQUIRED_REPORT if system == 'ARCADE' else system + '.csv')
         if not os.path.isfile(p):
             continue
         t = os.path.getmtime(p)

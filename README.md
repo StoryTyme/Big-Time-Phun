@@ -178,7 +178,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 <summary><b>📡 Hosting and servers</b>: push, pull, choose games, message board</summary>
 <br>
 
-- **Host my collection**: one button turns a PC into the host. Off until you start it; stops when the window closes.
+- **Act Boffo (host your collection)**: one button turns a PC into the host. Off until you start it; stops when the window closes.
 - **Pull**: get every missing game that fits your rules, only the genres you like, or games you pick from the full list. **Split between servers** (experimental) gets them from several servers at once.
 - **Push**: send the games the host is missing. It checks, renames and files them, and rejects regions it doesn't take and games it already has, with the reason.
 - **Connect**: see which clients are online, and use the shared message board. **Send log...** passes a log to the other side.

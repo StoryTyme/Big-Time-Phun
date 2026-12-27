@@ -1726,7 +1726,9 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('3DO', '3DO', '3do 3dointeractivemultiplayer the3docompany3do panasonic panasonic3do'),
     ('NGCD', 'Neo Geo CD', 'ngcd neogeocd neocd snkneogeocd'),
     ('GC', 'GameCube', 'gc gamecube ngc gcn nintendogc'),
-    ('ARCADE', 'Arcade', 'arcade'),
+    ('ARCADE', 'Arcade', 'arcade cps cps1 cps2 cps3 capcomcps1 capcomcps2 capcomcps3 capcomplaysystem capcomplaysystem1 capcomplaysystem2 capcomplaysystem3 cpsi cpsii cpsiii '
+     'capcomplaysystemi capcomplaysystemii capcomplaysystemiii neogeo neogeomvs neogeoaes mvs aes fbneo finalburnneo fba fbalpha finalburnalpha mame mame2003 mame2003plus '
+     'arcadefbneo arcademame pgm igspgm polygamemaster'),
 ]
 
 _MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild|microsoft|panasonic)[\s_-]+', I)
@@ -1746,6 +1748,23 @@ def acquired_system(name):
             if x and x in names.split():
                 return folder
     return ''
+
+
+def system_of(path):
+    """acquired_system of a folder that is there: a "Neo Geo" folder with disc images holds Neo Geo CD games."""
+    name = os.path.basename(path)
+    system = acquired_system(name)
+    return 'Neo Geo CD' if system == 'Arcade' and 'neo' in name.lower() and _has_discs(path) else system
+
+
+def _has_discs(path):
+    """Disc images in a folder or one below it."""
+    for d, dirs, files in os.walk(path):
+        if any(re.search(r'\.(cue|chd|iso|ccd|mds|nrg)$', f, I) for f in files):
+            return True
+        if d != path:
+            dirs[:] = []
+    return False
 
 
 _acquired_scan = {}
@@ -1777,7 +1796,7 @@ def scan_acquired():
             continue
         root = root + os.sep if root.endswith(':') else root
         whole_drive = is_drive_root(root)
-        own = '' if whole_drive else acquired_system(os.path.basename(root))
+        own = '' if whole_drive else system_of(root)
         if own:
             add(own, root)
         todo = [root]
@@ -1796,7 +1815,7 @@ def scan_acquired():
                     if e.is_dir():
                         if _NOT_SEARCHED.match(e.name) or norm in not_here:
                             continue
-                        system = acquired_system(e.name)
+                        system = system_of(p)
                         link = e.is_symlink() or getattr(e.stat(follow_symlinks=False), 'st_reparse_tag', 0) == 0xA0000003
                         if system and (top or not link):
                             add(system, p)
@@ -1871,7 +1890,7 @@ def can_start(system, folder):
     """Whether adding acquired games may start a system the collection doesn't have yet: there are games for it, and no sets are listed for it
     (with sets, a normal run builds it from them)."""
     from . import clean_discs, clean_roms
-    if system == 'ARCADE' or os.environ.get('ROM_ACQUIRED_FOLDERS') or os.path.exists(os.path.join(CURATED_ROOT, folder)):
+    if os.environ.get('ROM_ACQUIRED_FOLDERS') or os.path.exists(os.path.join(CURATED_ROOT, folder)):
         return False
     listed = [x for s in clean_roms.SYSTEMS + clean_discs.SYSTEMS if s['Name'] == system for x in s['Sources']] + list(extra_sources(system))
     return not any(os.path.exists(x) for x in listed) and has_acquired_files(folder)
@@ -1911,8 +1930,8 @@ def acquired_lines(only=()):
         if not n:
             continue
         why = ''
-        if system == 'ARCADE':
-            why = ' - skipped: arcade games are added by a normal run'
+        if system == 'ARCADE' and os.environ.get('ROM_ACQUIRED_FOLDERS'):
+            why = ' - skipped: arcade games are not added from a device'
         elif only and system not in only:
             why = ' - skipped: this system is not ticked'
         elif not os.path.exists(os.path.join(CURATED_ROOT, folder, '_cleanup report.csv')):

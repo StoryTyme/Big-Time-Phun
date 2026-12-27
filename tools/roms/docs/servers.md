@@ -191,7 +191,7 @@ one.)
 **Versions.** A host shows its version of these tools after its name, such as `Attic v2.3.0`, wherever you pick one: the list of servers,
 **Push to all...**, **Pull from all...** and **All boards**. It is the version it had when this computer last tested, connected, pushed or pulled, so
 a new server has none until then. The clients on a board show theirs too, with **(older)** or **(newer)** when it differs from the host's, and
-the host keeps the last known one of each in **Host my collection...** (`remote list`, `host list`). A client with 2.2.1 or older shows as
+the host keeps the last known one of each under **Act Boffo** (`remote list`, `host list`). A client with 2.2.1 or older shows as
 **(old version)**: it doesn't tell. Only devices that may log in can see any of this.
 
 **Longer messages and logs.** A message can have 4,000 letters and several lines: **Enter** sends it, **Shift+Enter** starts a new
@@ -296,7 +296,7 @@ One computer is the **host**: it serves its collection over SFTP, with no NAS or
 up. **Clients** are the computers that connect to it. They pull games from the host and push
 new ones to it.
 
-In the window: **Servers** tab, **Start hosting**. Then press **Host my collection...** to
+In the window: **Servers** tab, **Start hosting**. Then press **Act Boffo (host collection)...** to
 pair clients, or set a home password. That box shows the address, the key fingerprint, who connected and what arrived. Hosting is off
 until you start it, goes on when you close the box, and stops when the main
 window closes. It needs rclone, which the `-windows` and `-linux` downloads bring (else **Get rclone** on the same tab).
@@ -419,7 +419,7 @@ py romtools.py remote pair pc
 Clients can reach your collection from anywhere, once your router lets
 them through to the host.
 
-1. In **Host my collection...**, tick **Let devices in from the internet too**, and choose an internet password when
+1. Press **Act Boffo (host collection)...**, tick **Let devices in from the internet too**, and choose an internet password when
    it asks. From outside, a client needs that password besides its key. The password is optional: once the box is ticked, untick
    **Devices outside my network need the internet password too** and a key is enough. Pair clients at home first if you can. From outside it works too (**Pair...**),
    as long as somebody at the host gives you the code and approves the client.

@@ -105,6 +105,8 @@ when its contents change.
      when its name is exactly the one in the database, such as `Gex (USA).chd`.
    - **A system you don't have yet** starts with the games found for it, if it is ticked and you have no sets listed for it. With sets
      listed, build it with a normal run first.
+   - **Arcade games** (`Arcade`, `CPS1`, `CPS2`, `NeoGeo`, `FBNeo`, `MAME`... or loose zips) are told by the files in them, and the ones an
+     emulator can use are added. See [Adding arcade sets](systems.md#adding-arcade-sets).
    - Floppy disk and tape images of computers (`.dsk`, `.d64`...) are not supported. They are counted and left where they are.
    - Choosing a system's own folder works as well.
    - Of a whole drive only the top is searched: choose a folder on it.

@@ -18,11 +18,14 @@ leave out (bootlegs with --drop-unlicensed, --drop-hacks, --drop-prototypes, and
 casino and mahjong are Board, light gun, whac-a-mole and dance or drum cabinets are Hardware).
 
 Sources: lines starting ARCADE in your sources file (folders of zips, or .rar/.7z archives of
-them, unpacked to the workspace once), and the Arcade folder in your acquired folders.
+them, unpacked to the workspace once), and the arcade folders in your acquired folders (Arcade,
+CPS1, NeoGeo, MAME...). The zips already in <target>/Arcade count too, so nothing is forgotten when
+a set you added from is gone.
 
   plan  (default) writes romtools/reports/ARCADE.csv only: what would be built and why
   copy  builds <target>/Arcade from that plan (the folder must not exist yet)
-  add   writes the games not in <target>/Arcade yet (new sets you added); nothing is removed
+  add   writes the games not in <target>/Arcade yet (new sets you added); nothing is removed.
+        With --quick-add only your acquired folders are read (find-missing and the window use it)
 """
 
 import json
@@ -39,6 +42,7 @@ import zlib
 from . import common as C
 from . import slow as SL
 from . import rewind as RW
+from . import swap as SW
 from .clean_roms import zip_entries
 from .common import I, say, warn
 
@@ -205,6 +209,7 @@ class Index:
         self.by_crc = {}
         self.samples = {}   # sample set name -> zip
         self.files = 0
+        self.boxes = {}     # zip or 7z -> [(crc, size)]
 
     def add(self, crc, size, where):
         self.by_crc.setdefault((crc, size), where)
@@ -212,6 +217,13 @@ class Index:
 
     def find(self, crc, size):
         return self.by_crc.get((crc, size))
+
+    def plus(self, other):
+        """This one, with what only the other one has."""
+        out = Index()
+        out.by_crc, out.samples = {**other.by_crc, **self.by_crc}, {**other.samples, **self.samples}
+        out.files, out.boxes = self.files + other.files, self.boxes
+        return out
 
 
 def _seven_list(seven, path):
@@ -250,7 +262,7 @@ def _unpack(seven, src):
     return dest
 
 
-def read_sources(roots, needed_sizes):
+def read_sources(roots, needed_sizes, mine=False):
     """Indexes the sources: zip contents by their own listing, 7z by 7-Zip's, loose files by reading those of a size we need."""
     seven = C.seven_zip()
     idx = Index()
@@ -301,7 +313,7 @@ def read_sources(roots, needed_sizes):
             warn(f'  {path}: {got}')
         else:
             idx.add(got, os.path.getsize(path), (path, None))
-    say(f'  {zips} zips read, {idx.files} files indexed')
+    say(f'  In your collection: {zips} zips' if mine else f'  {zips} zips read, {idx.files} files indexed')
     return idx
 
 
@@ -317,6 +329,7 @@ def _add_container(idx, path, entries):
         if name.lower().endswith('.wav'):
             wavs += 1
         idx.add(crc, size, (path, name))
+    idx.boxes[path] = [(crc, size) for name, size, crc in entries if not name.endswith('/')]
     if wavs and path.lower().endswith('.zip'):
         idx.samples.setdefault(os.path.splitext(os.path.basename(path))[0].lower(), path)
     return 1
@@ -453,7 +466,8 @@ class Plan:
         title = _title(main.desc)
         cat = catver.get(main.name.lower(), '')
         row = {'Game': title, 'Set': '', 'Emulator': '', 'Action': 'left out', 'Reason': '', 'Genre': cat,
-               'Year': main.year, 'Maker': main.maker, 'Output': '', 'Sources': ''}
+               'Year': main.year, 'Maker': main.maker, 'Output': '', 'Sources': '',
+               '_members': members, '_main': (title, main.year, main.maker)}
         self.rows.append(row)
         if _NOT_GAMES.search(cat):
             row['Reason'] = f'not a game ({cat})'
@@ -482,7 +496,7 @@ class Plan:
             missing = [r for r in own if not idx.find(r[2], r[1])]
             if missing:
                 names = ', '.join(r[0] for r in missing[:3]) + (', ...' if len(missing) > 3 else '')
-                near.append((len(missing), g.order, f'{g.name} ({EMULATORS[g.emu]}) is missing {len(missing)} of {len(own)} files: {names}'))
+                near.append((len(missing), g.order, f'{g.name} ({EMULATORS[g.emu]}) is missing {len(missing)} of {len(own)} files: {names}', [r[0] for r in missing]))
                 continue
             if not own:
                 continue
@@ -497,7 +511,7 @@ class Plan:
             if near:
                 # the closest version, and what it lacks (a CPS2 game short only of its .key file says so)
                 near.sort()
-                row['Reason'] = 'files missing: ' + near[0][2]
+                row['Reason'], row['_lack'] = 'files missing: ' + near[0][2], near[0][3]
             else:
                 row['Reason'] = '; '.join(reasons[:3]) + ('...' if len(reasons) > 3 else '') if reasons else 'no version found'
             return
@@ -577,7 +591,209 @@ def left_out_now(target, rows):
     return gone
 
 
+def zips_here(target):
+    """The arcade zips in the collection: {set name: [(emulator, path)]}, and those of the samples."""
+    out, samples = {}, []
+    for emu in EMULATORS.values():
+        d = os.path.join(target, emu)
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.lower().endswith('.zip'):
+                out.setdefault(f[:-4].lower(), []).append((emu, os.path.join(d, f)))
+    d = os.path.join(target, EMULATORS['MAME'], 'samples')
+    if os.path.isdir(d):
+        samples = [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.zip')]
+    return out, samples
+
+
+def only_keys(rows):
+    """The games that lack nothing but the key file newer emulators need (CPS-2)."""
+    return [r for r in rows if r.get('_lack') and all(n.lower().endswith('.key') for n in r['_lack'])]
+
+
+def say_keys(rows, where):
+    if rows:
+        names = ', '.join(r['Game'] for r in rows[:4]) + (', ...' if len(rows) > 4 else '')
+        say(f"  {len(rows)} CPS-2 game{'' if len(rows) == 1 else 's'} {where} only lack{'s' if len(rows) == 1 else ''} the small .key file: {names}")
+        say('    The set is too old for the emulators of today. A CPS-2 set made for a current FinalBurn Neo has these files.')
+
+
+def known_files(folder=None):
+    """(crc, size) of every file the two emulators' lists name, and the set names; for telling an arcade set by its files."""
+    folder = folder or os.path.join(C.O.dat_dir, 'arcade')
+    C.mkdir(folder)
+    fb_path = os.path.join(folder, 'fbneo-arcade.dat')
+    lists = [read_games(mame_xml(folder), 'MAME')]
+    if _fetch(FBNEO_URL, fb_path, 'the FinalBurn Neo game list'):
+        lists.append(read_games(fb_path, 'FBNeo'))
+    return {(r[2], r[1]) for games in lists for g in games.values() for r in g.roms}, {n.lower() for games in lists for n in games}
+
+
+def is_arcade_set(path, known, names):
+    """An arcade set: a quarter of its files or more are in the lists (sets for other emulators have some of the same), or one of them and
+    its name is a set's."""
+    entries = [(c, s) for n, s, c in _list_container(C.seven_zip(), path) if not n.endswith('/') and s]
+    hits = sum(1 for e in entries if e in known)
+    return bool(hits) and (hits * 4 >= len(entries) or os.path.splitext(os.path.basename(path))[0].lower() in names)
+
+
+def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
+    """--quick-add: adds the games of the acquired sets the collection doesn't have, and swaps in better versions. Returns how many."""
+    have, _ = zips_here(target)
+    pack_dirs = pack.boxes
+    group_of, by_file = {}, {}
+    games = [r for r in plan.rows if r.get('_members')]
+    for i, r in enumerate(games):
+        for g in r['_members']:
+            group_of.setdefault(g.name.lower(), i)
+            for f in g.roms:
+                by_file.setdefault((f[2], f[1]), set()).add(i)
+    # which game each acquired zip is: by its set name, else by most of its files
+    box_of = {}
+    for path, files in pack_dirs.items():
+        name = os.path.splitext(os.path.basename(path))[0].lower()
+        i = group_of.get(name)
+        if i is None and name not in bios_sets:
+            n = {}
+            for f in files:
+                for x in by_file.get(f, ()):
+                    n[x] = n.get(x, 0) + 1
+            i = max(n, key=n.get) if n else None
+        box_of[path] = i
+    offered = {i for i in box_of.values() if i is not None}
+
+    new, better, had, not_swapped, cannot = [], [], [], [], []
+    for i, r in enumerate(games):
+        got = [(emu, p) for g in {g.name.lower() for g in r['_members']} for emu, p in have.get(g, [])]
+        kept = r['Action'] == 'kept' and r.get('_game') is not None
+        from_pack = kept and any(pack.find(f[2], f[1]) for f in r['_own'])
+        if got:
+            newer = from_pack and len(got) == 1 and not any(os.path.normcase(p) == os.path.normcase(r['Output']) for _, p in got) \
+                and not os.path.exists(r['Output']) and not all(mine.find(f[2], f[1]) for f in r['_own'])
+            if newer:
+                (better if a.swap_better else not_swapped).append((r, got[0]))
+            elif i in offered:
+                had.append(r)
+        elif from_pack:
+            new.append(r)
+        elif i in offered:
+            cannot.append(r)
+
+    done, failed = [], 0
+    made_in = None
+
+    def files_of(r):
+        return [(n, s, c) for n, s, c, _ in r['_own']]
+
+    def make(r):
+        try:
+            C.mkdir(os.path.dirname(r['Output']))
+            build_zip(r['Output'], files_of(r), idx, seven)
+            return r, None
+        except (OSError, zipfile.BadZipFile) as e:
+            return r, e
+
+    for r, e in SL.each(C.pmap(make, new), len(new), 'Adding', 'games'):
+        if e:
+            failed += 1
+            warn(f"  {r['Set']}: {e}")
+        else:
+            done.append(r)
+            say(f"  Added {r['Title']} ({r['Emulator']}, {r['Set']}.zip)")
+    try:
+        for r, (emu, old) in better:
+            try:
+                made_in = made_in or SW.new_folder(target)
+                made = os.path.join(made_in, f"{r['Emulator']} {r['Set']}.zip")
+                build_zip(made, files_of(r), idx, seven)
+                C.mkdir(os.path.dirname(r['Output']))
+                to = SW.exchange(target, [os.path.relpath(old, target)], [(made, r['Output'])])
+            except (OSError, zipfile.BadZipFile) as e:
+                failed += 1
+                warn(f"  {r['Set']}: {e}")
+                continue
+            was = os.path.splitext(os.path.basename(old))[0]
+            if emu == r['Emulator']:
+                SW.move_art(os.path.join(target, emu), was, r['Set'])
+            done.append(r)
+            r['_was'] = old
+            say(f"  Better version: {r['Title']} ({r['Set']}.zip) in place of {was}.zip, which is in {to}")
+    finally:
+        if made_in:
+            SW.tidy()
+
+    # what the new games need beside them: their BIOS set, and sound samples
+    extra = []
+    for r in done:
+        g, bios = r['_game'], r.get('_bios')
+        if bios:
+            out = os.path.join(target, EMULATORS[g.emu], bios.name + '.zip')
+            own = list({f[0].lower(): f for f in reversed(bios.roms)}.values())
+            files = [f for f in own if idx.find(f[2], f[1])]
+            if not os.path.exists(out) and files:
+                build_zip(out, [(n, s, c) for n, s, c, _ in files], idx, seven)
+                extra.append({'Game': bios.desc, 'Set': bios.name, 'Emulator': EMULATORS[g.emu], 'Action': 'kept', 'Genre': 'BIOS', 'Output': out,
+                              'Reason': f'BIOS: {len(files)} of {len(own)} files found'})
+                say(f'  Added {bios.name}.zip, which it needs ({len(files)} of {len(own)} files)')
+            elif not os.path.exists(out):
+                warn(f"  {r['Set']} needs {bios.name}.zip, which is not in your sets")
+        s = g.sampleof.lower() if g.emu == 'MAME' and g.sampleof else ''
+        out = os.path.join(target, EMULATORS['MAME'], 'samples', s + '.zip')
+        if s and s in idx.samples and not os.path.exists(out):
+            C.mkdir(os.path.dirname(out))
+            shutil.copy2(idx.samples[s], out)
+            extra.append({'Game': f'sound samples: {s}', 'Set': s, 'Emulator': EMULATORS['MAME'], 'Action': 'kept', 'Reason': 'samples', 'Genre': 'Samples',
+                          'Output': out, 'Sources': idx.samples[s]})
+
+    # the collection's report: only the rows of these games change
+    report = os.path.join(target, '_cleanup report.csv')
+    if done:
+        mains = {r['_main'] for r in done}
+        gone = {os.path.normcase(r['_was']) for r in done if r.get('_was')}
+
+        def stays(o):
+            if o.get('Action') == 'kept':
+                return not (o.get('Output') and os.path.normcase(os.path.join(target, *re.split(r'[\\/]', o['Output'])[-2:])) in gone)
+            return (o.get('Game'), str(o.get('Year') or ''), o.get('Maker') or '') not in mains
+        rows = [o for o in (C.read_csv(report) if os.path.exists(report) else []) if stays(o)]
+        C.write_csv(report, [{k: r.get(k, '') for k in COLUMNS} for r in rows + done + extra], COLUMNS)
+
+    # what became of every acquired zip, for you and for cold storage
+    have, _ = zips_here(target)
+    found = []
+    for path, i in sorted(box_of.items()):
+        name = os.path.splitext(os.path.basename(path))[0].lower()
+        row = {'Source': path, 'Action': 'left out', 'Reason': 'not in the arcade lists', 'Output': ''}
+        if i is not None:
+            r = games[i]
+            here = [p for g in r['_members'] for _, p in have.get(g.name.lower(), [])]
+            same = [p for p in here if os.path.basename(p).lower() == name + '.zip']
+            row.update({'Action': 'kept', 'Reason': '' if same or not here else 'other version of ' + os.path.basename(here[0]), 'Output': (same or here)[0]} if here
+                       else {'Reason': r['Reason'] if r['Action'] != 'kept' else 'could not be added'})
+        elif name in bios_sets:
+            row.update({'Action': 'kept', 'Reason': 'BIOS', 'Output': have[name][0][1]} if name in have else {'Reason': 'BIOS set no added game needs'})
+        found.append(row)
+    C.mkdir(a.report_dir or C.REPORT_DIR)
+    list_path = os.path.join(a.report_dir or C.REPORT_DIR, ACQUIRED_REPORT)
+    C.write_csv(list_path, found, ['Source', 'Action', 'Reason', 'Output'])
+
+    swapped = sum(1 for r in done if r.get('_was'))
+    say(f"  {len(done) + failed + len(had) + len(not_swapped) + len(cannot)} games in your acquired sets: {len(done) - swapped} added, {swapped} better version{'' if swapped == 1 else 's'} swapped in, "
+        f"{len(had) + len(not_swapped)} you have already, {len(cannot)} can't be used")
+    for r, (emu, old) in not_swapped:
+        say(f"  {r['Title']} ({r['Set']}.zip) is better than {os.path.basename(old)}, but not swapped in")
+    keys = only_keys(cannot)
+    say_keys(keys, 'in them')
+    rest = [r for r in cannot if r not in keys]
+    for r in rest[:8]:
+        say(f"  Not used: {r['Game']} ({r['Reason']})")
+    if len(rest) > 8:
+        say(f'  ... and {len(rest) - 8} more')
+    say(f'  What became of each file: {list_path}')
+    return len(done), failed
+
+
 # ------------------------------------------------------------------ the command
+ACQUIRED_REPORT = 'ARCADE acquired.csv'
 COLUMNS = ['Game', 'Set', 'Emulator', 'Action', 'Reason', 'Title', 'Genre', 'Year', 'Maker', 'Output', 'Sources']
 
 
@@ -597,6 +813,8 @@ def add_parser(sub):
     p.add_argument('--report-dir', help='Where to write the plan report (default romtools/reports).')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the folder that the rules now leave out, '
                    'or that moved to the other emulator. With --mode plan: list them.')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read your acquired folders only, not your full sets. Seconds instead of minutes.')
+    p.add_argument('--swap-better', action='store_true', help='With --quick-add: a better version of a game you have takes its place; the old file is moved to "<collection> replaced".')
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p
@@ -610,6 +828,7 @@ def run(a):
     C.apply_region_options(a)
     seven = C.seven_zip()
     start = time.time()
+    quick = a.quick_add and a.mode == 'add'
     say('=== ARCADE')
     folder = os.path.join(C.O.dat_dir, 'arcade')
     C.mkdir(folder)
@@ -624,15 +843,25 @@ def run(a):
     catver = read_catver(cat_path)
     say(f'  MAME 2003-Plus lists {len(mame)} sets, FinalBurn Neo {len(fbneo)}')
 
-    roots = C.extra_sources('ARCADE') + [p for p in C.acquired_folders(FOLDER) if os.path.isdir(p)] + list(a.source)
+    roots = ([] if quick else C.extra_sources('ARCADE')) + [p for p in C.acquired_folders(FOLDER) if os.path.isdir(p)] + (C.loose_acquired(FOLDER) if quick else []) + list(a.source)
     for s in a.source:
         if not os.path.exists(s):
             raise SystemExit(f'--source not found: {s}')
     if not roots:
         raise SystemExit('No arcade sources: add a line such as "ARCADE E:\\MAME" to your sources file, or use --source.')
     sizes = {r[1] for games in (mame, fbneo) for g in games.values() for r in g.roms}
-    idx = read_sources(roots, sizes)
+    idx = pack = read_sources(roots, sizes)
+    target = os.path.join(C.CURATED_ROOT, FOLDER)
+    here, here_samples = zips_here(target)
+    mine = Index()
+    if a.mode != 'copy' and here:   # (what is in the collection counts too, whether or not its set is still there)
+        mine = read_sources([p for ps in here.values() for _, p in ps] + here_samples, sizes, mine=True)
+        idx = pack.plus(mine)
     plan = Plan(a).run(mame, fbneo, catver, idx)
+    if quick:
+        failed = add_new(a, plan, pack, mine, idx, target, seven, {n.lower() for games in (mame, fbneo) for n, g in games.items() if g.bios})[1]
+        say(f'  Took {time.time() - start:.0f} s')
+        return 1 if failed else 0
 
     kept = [r for r in plan.rows if r['Action'] == 'kept']
     by_emu = {e: sum(1 for r in kept if r['Emulator'] == EMULATORS[e]) for e in EMULATORS}
@@ -660,8 +889,8 @@ def run(a):
     C.write_csv(report, [{k: r.get(k, '') for k in COLUMNS} for r in plan.rows], COLUMNS)
     left = sum(1 for r in plan.rows if r['Action'] == 'left out')
     say(f'  Kept {len(kept)} games ({by_emu["FBNeo"]} FBNeo, {by_emu["MAME"]} MAME 2003-Plus), left out {left}; report: {report}')
+    say_keys(only_keys(plan.rows), 'in your sets')
 
-    target = os.path.join(C.CURATED_ROOT, FOLDER)
     if a.delete_left_out and a.mode in ('plan', 'add') and os.path.exists(os.path.join(target, '_cleanup report.csv')):
         gone = left_out_now(target, plan.rows)
         for path, why in gone:
@@ -698,6 +927,12 @@ def run(a):
             if r['Genre'] == 'Samples' and r['Action'] == 'kept' and not os.path.exists(r['Output']):
                 C.mkdir(os.path.dirname(r['Output']))
                 shutil.copy2(r['Sources'], r['Output'])
+        was = {}   # (a game that was there already keeps the sources it was made from)
+        if os.path.exists(os.path.join(target, '_cleanup report.csv')):
+            was = {os.path.normcase(r['Output']): r.get('Sources') or '' for r in C.read_csv(os.path.join(target, '_cleanup report.csv')) if r.get('Output')}
+        for r in plan.rows:
+            if r.get('Output') and C.under((r.get('Sources') or '').split('; ')[0] or C.WORK_ROOT, target):
+                r['Sources'] = was.get(os.path.normcase(r['Output'])) or r['Sources']
         C.write_csv(os.path.join(target, '_cleanup report.csv'), [{k: r.get(k, '') for k in COLUMNS} for r in plan.rows], COLUMNS)
         say(f"  Wrote {done['copied'] + done['rebuilt']} zips ({done['copied']} copied as they were, {done['rebuilt']} rebuilt) to {target}")
     say(f'  Took {time.time() - start:.0f} s')

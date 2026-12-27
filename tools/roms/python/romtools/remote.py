@@ -899,7 +899,7 @@ def through_gate(r, rclone, env):
         if not q.get('Need'):
             return ''
         if not q.get('Salt'):
-            raise SystemExit(f'{title(r)} lets nobody in from outside its network yet: set an internet password there first (Host my collection, or romtools host internet-password).')
+            raise SystemExit(f'{title(r)} lets nobody in from outside its network yet: set an internet password there first (Act Boffo, or romtools host internet-password).')
         pw = pw or _internet_password(r)
         rid = os.urandom(16).hex()
         key = _derive(pw, base64.b64decode(q['Salt']), int(q['Iterations']))
@@ -1205,7 +1205,7 @@ def delete_on_host(rclone, r, env, files):
     this computer can't delete anything there. True when they are gone."""
     note = host_note(rclone, r, env)
     if not note or not note.get('Delete') or not note.get('Nonce'):
-        warn('Nothing was deleted: ' + ('deletes are off on that host. To allow them, set a delete password there (Host my collection, or romtools host delete-password).'
+        warn('Nothing was deleted: ' + ('deletes are off on that host. To allow them, set a delete password there (Act Boffo, or romtools host delete-password).'
                                         if note else 'the host could not be asked.'))
         return False
     pw = os.environ.get('ROM_DELETE_PASSWORD')
@@ -1552,7 +1552,7 @@ def test(r, accept=None):
             hint = ('The host refused the login: check its home password, or pair with it (Pair...).' if needs_pairing(r) else
                     'The host refused the login: its window says why. If this computer was removed there, pair again (Pair...).')
             if is_outside(r):
-                hint += ' You are outside its network: it may be for its own network only (on the host: Host my collection, Let devices in from the internet too).'
+                hint += ' You are outside its network: it may be for its own network only (on the host: Act Boffo, Let devices in from the internet too).'
         warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
         return 1
     dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]

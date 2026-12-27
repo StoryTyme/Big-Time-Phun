@@ -1320,7 +1320,7 @@ class App:
                     return None
                 fps = '\n'.join(f'{t}  {RM.fingerprint(b)}' for t, b in keys)
                 if not messagebox.askyesno('Trust this server?', f"{r['Host']} has not been seen before. Its key fingerprints:\n\n{fps}\n\n"
-                                           + ('Compare them with the one the host shows in its window (Host my collection). ' if r.get('ToolsHost') else
+                                           + ('Compare them with the one the host shows in its window (Act Boffo). ' if r.get('ToolsHost') else
                                               'Compare them with the server\'s own (on the server: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub). ') +
                                            'Trust it? Later connections stop if its key ever changes.', parent=w):
                     return None
@@ -1330,7 +1330,7 @@ class App:
         def pair_first(r, what):
             """A ROM tools host this computer has no key for: offers to pair now."""
             home = '' if RM.is_outside(r) else '\n\n(On your own network its home password works too, if it has one: press No, then Test.)'
-            if messagebox.askyesno(what, f"This computer is not paired with {RM.title(r)} yet, so it can't log in there.\n\nOn that computer: Host my collection..., "
+            if messagebox.askyesno(what, f"This computer is not paired with {RM.title(r)} yet, so it can't log in there.\n\nOn that computer: Act Boffo, "
                                    f"Start hosting, Pair a device... It shows a one-time code to type here.\n\nPair now?{home}", parent=w):
                 pair(r)
 
@@ -1355,11 +1355,11 @@ class App:
 
         def pair(r=None):
             from tkinter import simpledialog
-            r = r or picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...')
+            r = r or picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Act Boffo, Start hosting, then Pair a device...')
             if not r or not need_rclone():
                 return
             if not r.get('ToolsHost'):
-                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.\n\nTo let a device in here, press Host my collection..., Start hosting, then Pair a device...', parent=w)
+                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.\n\nTo let a device in here, press Act Boffo, Start hosting, then Pair a device...', parent=w)
                 return
             if self.busy:
                 messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
@@ -1367,7 +1367,7 @@ class App:
             trusted = ask_trust(r, 'Pair')
             if not trusted:
                 return
-            code = simpledialog.askstring('Pair', f'On {RM.title(r)}: Host my collection, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
+            code = simpledialog.askstring('Pair', f'On {RM.title(r)}: Act Boffo, Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
             if not (code or '').strip():
                 return
             self.start(['remote', 'pair', r['Name']] + (['--trust'] if trusted == '--trust' else []), f'Pair with {RM.title(r)}', {'ROM_NO_PROMPT': '1', 'ROM_PAIR_CODE': code.strip()})
@@ -1395,7 +1395,7 @@ class App:
             extra = {}
             if ans and r.get('ToolsHost'):   # the host checks it, and moves the games to its own trash
                 from tkinter import simpledialog
-                pw = simpledialog.askstring('Delete password of the host', f"Delete password of {RM.title(r)}. It is set on that computer (Host my collection), "
+                pw = simpledialog.askstring('Delete password of the host', f"Delete password of {RM.title(r)}. It is set on that computer (Act Boffo), "
                                             'which checks it and moves the games to its trash folder:', show='\u2022', parent=w)
                 if not pw:
                     return
@@ -1464,7 +1464,7 @@ class App:
             sel, rs = lst.curselection(), RM.read_remotes()
             if sel and sel[0] < len(rs) and rs[sel[0]].get('ToolsHost'):   # (it has a password of its own)
                 messagebox.showinfo('Mirror password', f"{RM.title(rs[sel[0]])} is a ROM tools host: its delete password is set on that computer. There: "
-                                    'Host my collection..., then Set password... next to "Delete password".\n\nMirror asks you for that one. '
+                                    'Act Boffo, then Set password... next to "Delete password".\n\nMirror asks you for that one. '
                                     'The mirror password here is only for other servers (a NAS...).', parent=w)
                 return
             old = None
@@ -1534,11 +1534,11 @@ class App:
                     Tooltip(b, tip)
                 x += wd + 6
         buttons(128, [
-            ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer with "Host my collection" on.'),
+            ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer that acts Boffo (it hosts its collection with these tools).'),
             ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
             ('Remove', 84, remove, ''),
             ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
-            ('Pair...', 84, pair, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.'),
+            ('Pair...', 84, pair, 'For a computer that acts Boffo (hosts its collection): it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.'),
             ('Key help...', 84, lambda: self.on_key_help(w), 'How to make an SSH key and add it to your server as an authorized key.')])
         buttons(160, [
             ('Connect', 84, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
@@ -1591,9 +1591,9 @@ class App:
         self.host_clear = self.button(pg, 'Same', 456, 362, 86, command=lambda: self.host_target.set(''))
         Tooltip(self.host_clear, 'Back to the target folder of the Collection tab.')
         self.btn_go = self.button(pg, 'Start hosting', 8, 396, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
-        self.btn_host = self.button(pg, 'Host my collection...', 142, 396, 150, 28, command=self.on_host)
+        self.btn_host = self.button(pg, 'Act Boffo (host collection)...', 142, 396, 214, 28, command=self.on_host)
         Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
-        b = self.btn_board = self.button(pg, 'Message board...', 298, 396, 134, 28, command=self.host_board)
+        b = self.btn_board = self.button(pg, 'Message board...', 362, 396, 180, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
         self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
@@ -1876,7 +1876,7 @@ class App:
         login = tk.StringVar(value='key' if r.get('Key') else 'agent' if r.get('Agent') else 'password')
         th = self.check(w, 'Is it Boffo? (it runs these tools and hosts its collection)', 146, 194, r.get('ToolsHost'), 400)
 
-        Tooltip(w.winfo_children()[-1], 'Tick it for a computer with these ROM tools that has "Host my collection" on: you can then pair with it.\n'
+        Tooltip(w.winfo_children()[-1], 'Tick it for a computer with these ROM tools that acts Boffo (hosts its collection): you can then pair with it.\n'
                                         'Leave it off for a NAS, a handheld or any other SFTP server, also when a finished collection is on it.')
 
         def kind(*_):   # a ROM tools host needs no user and no folder
@@ -1950,7 +1950,7 @@ class App:
         from tkinter import messagebox
         from . import host as H
         from . import remote as RM
-        title = 'Host my collection'
+        title = 'Act Boffo (host collection)'
         if self.host_on():
             self.host.end()
             self.host_tick()
@@ -1984,7 +1984,7 @@ class App:
         self.btn_go.configure(text='Stop hosting' if on else 'Start hosting')
         self.host_spinner.show(on and not up)
         devices = self.host_devices() if up else []
-        self.host_gems.set(devices, 'No devices yet. Let one in with "Host my collection...", "Pair a device...".' if up else
+        self.host_gems.set(devices, 'No devices yet. Let one in with "Act Boffo", "Pair a device...".' if up else
                            'Clients can pull games from the collection and push new ones to it. Off until you start it; it stops when this program closes.')
         for b in (self.host_target_box, self.host_browse, self.host_clear):
             b.configure(state='disabled' if on else 'normal')
@@ -2113,7 +2113,7 @@ class App:
         from . import board as B
         from . import host as H
         from . import remote as RM
-        tk, title = self.tk, 'Host my collection'
+        tk, title = self.tk, 'Act Boffo (host collection)'
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
         w.title(title)
         winfit.soon(w)
@@ -2417,7 +2417,7 @@ class App:
             if not s['OpenPort']:
                 head, text, color = 'Not opened by itself', '', 'Muted'
             elif not H.open_port_ok(s):
-                head, text, color = 'Waiting for an internet password', 'Set one in Host my collection; the port is opened then.', 'Danger'
+                head, text, color = 'Waiting for an internet password', 'Set one in Act Boffo; the port is opened then.', 'Danger'
             elif not on:
                 head, text, color = 'Opens when you start hosting', '', 'Muted'
             elif not st:
@@ -2984,13 +2984,14 @@ class App:
             return
         ours = sorted(n for n in os.listdir(t) if os.path.exists(os.path.join(t, n, '_cleanup report.csv')))
         if ours:
-            shown = []
-            for name in ours:   # as many names as fit on the two lines
-                if shown and len(', '.join(shown + [name])) > 32:
-                    break
-                shown.append(name)
-            more = f' and {len(ours) - len(shown)} more' if len(shown) < len(ours) else ''
-            self.lbl_target.configure(text=f"It's Boffo! (collection detected) {len(ours)} system{'' if len(ours) == 1 else 's'}: {', '.join(shown)}{more}. New games are added; missing systems are built.{where}", fg=THEME['Info'])
+            from tkinter import font
+            wide = font.Font(root=self.root, font=self.font).measure
+
+            def text(n):
+                names = ', '.join(ours[:n]) + (f' and {len(ours) - n} more' if n < len(ours) else '')
+                return f"It's Boffo! (collection detected) {len(ours)} system{'' if len(ours) == 1 else 's'}{': ' + names if n else ''}. New games are added; missing systems are built.{where}"
+            # as many names as fit on the two lines (a line that breaks early leaves some room unused)
+            self.lbl_target.configure(text=next((text(n) for n in range(len(ours), 0, -1) if wide(text(n)) < 2 * 520 - 90), text(0)), fg=THEME['Info'])
         else:
             self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).' + where, fg=THEME['Good'])
 

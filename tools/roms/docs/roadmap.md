@@ -10,7 +10,6 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-- **Arcade games through Add acquired games**: put your arcade sets in, and the ones the emulators can use are added, without a full run.
 - **One big game from several servers at once**: a pull can already get different games from each of your servers at the same time. Next, a single
   big disc game in pieces. We are looking into how to do it with plain SFTP, so that a NAS keeps working.
 - **A progress bar for the whole run**, with the time left. Today it shows how far the step at hand is.

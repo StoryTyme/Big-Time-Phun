@@ -66,6 +66,7 @@ def identify(files):
     from .sort_sources import SYS, Sorter
     s = Sorter(None, '', None)
     s.load()
+    arcade = []   # what the emulators' lists know, read once, and only when there is an archive nobody else knows
     used = set()   # the tracks and companions of a disc image: part of it
 
     def put(system, path):
@@ -107,7 +108,19 @@ def identify(files):
                 if m and int(m.group(1)) != 1:
                     continue
                 found = s.archive_systems(f, by_name=False)
-                put(next(iter(found)) if len(found) == 1 and '?' not in found and 'archive' not in found else None, f)
+                system = next(iter(found)) if len(found) == 1 and '?' not in found and 'archive' not in found else None
+                if not system and ext != '.rar' and found and 'archive' not in found:
+                    from . import clean_arcade as CA
+                    if not arcade:
+                        try:
+                            arcade.append(CA.known_files())
+                        except (OSError, RuntimeError) as e:
+                            say(f'  Arcade sets outside a folder named after one are not recognised now: {e}')
+                            arcade.append((set(), set()))
+                    if CA.is_arcade_set(f, *arcade[0]):
+                        own.setdefault(CA.FOLDER, []).append(f)
+                        continue
+                put(system, f)
             elif ext == '.cdi':
                 put('DC', f)
             elif ext == '.cso':

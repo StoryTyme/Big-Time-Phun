@@ -6,6 +6,16 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.8.0 (2026-12-27)
+
+- **Arcade games through Add acquired games now.** Folders called CPS1, CPS2, NeoGeo, FBNeo, MAME and so on are recognised, and loose arcade sets by
+  their files. What an emulator can use is added in seconds to a minute, better versions are swapped in, and what can't be used is named. Until
+  now they were "Not recognized", and only a full run added arcade games. [More](docs/systems.md#adding-arcade-sets)
+- **Says why CPS-2 games don't work**: many older sets only lack a small .key file that the emulators of today need.
+- An arcade run counts the zips already in your collection, so games stay on its list when the set they came from is gone.
+- **Host my collection is now called Act Boffo (host collection)**. It works the same; the `romtools host` commands keep their names.
+- The text under Target no longer runs out of its two lines when the collection has many systems.
+
 ## 2.7.0 (2026-12-27)
 
 - **A pull says how far the cover art is**, in the log and in the progress bar: how many pictures it fetches, how many are there, and about how long it

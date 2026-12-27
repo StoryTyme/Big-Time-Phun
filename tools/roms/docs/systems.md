@@ -341,8 +341,21 @@ py romtools.py clean-arcade --drop-all --mode add     # add games from sets you 
   gun, whac-a-mole, dance and drum cabinets as Hardware.
 - **Sources**: lines starting `ARCADE` in `sources.txt` (folders of zips, or a
   `.rar`/`.7z`/`.iso` of them, unpacked to the workspace once), for example
-  `ARCADE E:\Mame.rar`; `--source` for one run; and an `Arcade` folder in your
-  acquired folders. There is no default set folder for arcade.
+  `ARCADE E:\Mame.rar`; `--source` for one run; and the arcade folders in your
+  acquired folders. There is no default set folder for arcade. The zips already in your collection count too, so a game stays when the
+  set it came from is gone.
+
+### Adding arcade sets
+
+Put the sets in your [acquired folder](building.md#adding-games-you-acquire) and press **Add acquired games now** (or run
+`find-missing --only ARCADE`). Only those sets are read, not your full ones, so it takes seconds to a minute.
+
+- **Folders** called `Arcade`, `CPS1`, `CPS2`, `CPS3`, `NeoGeo`, `FBNeo`, `MAME`, `PGM` and the like are arcade. Loose `.zip` and `.7z` sets are
+  recognised by their files. A Neo Geo folder with disc images in it is Neo Geo CD.
+- **Better versions** take the place of what you have, as with other systems; the old zip moves to `<collection> replaced`.
+- **What can't be used is named**, with what it lacks. `reports/ARCADE acquired.csv` says what became of each file.
+- **CPS-2 games that only lack a `.key` file** come from a set that is too old: the emulators of today need that small file in the zip. A CPS-2
+  set made for a current FinalBurn Neo has it.
 - **The rest of the tools**: Update builds it (Arcade is in the window's
   Systems list), `cover-art` fetches art (`--only ARCADE`), and the wipe
   removes it. Arcade has no missing-games list, as there is no list of

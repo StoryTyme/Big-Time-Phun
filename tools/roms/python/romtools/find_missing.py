@@ -323,6 +323,25 @@ def system(sys_, a, add_args, today):
             say(f'  Still to find: {len(still)} marked X, the oldest since {dates[0]}')
 
 
+def arcade(a, add_args):
+    """The arcade games in the acquired folders; their sets go by files, so clean-arcade works out what is new."""
+    from .clean_arcade import EMULATORS, FOLDER, zips_here
+    from .update import accepted_options
+    if os.environ.get('ROM_ACQUIRED_FOLDERS') or not C.has_acquired_files(FOLDER):
+        return
+    folder = os.path.join(C.CURATED_ROOT, FOLDER)
+    if not os.path.exists(os.path.join(folder, '_cleanup report.csv')) and not C.can_start('ARCADE', FOLDER):
+        say('\n=== ARCADE')
+        say('  Not built yet: run romtools clean-arcade --mode copy first')
+        return
+    takes = accepted_options('clean-arcade')
+    say('')
+    before = zips_here(folder)[0]
+    C.run_tool(['clean-arcade', '--mode', 'add', '--quick-add'] + [x for x in add_args if x != '--quick-add' and (not x.startswith('--') or x in takes)])
+    if not a.no_art and zips_here(folder)[0] != before:
+        C.run_tool(['cover-art', '--only', 'FBNEO,MAME'] + dat_args())
+
+
 def add_parser(sub):
     import argparse
     p = sub.add_parser('find-missing', help="List the games each curated folder doesn't have; add the ones you mark.",
@@ -398,4 +417,6 @@ def run(a):
     C.update_dats()
     for s in systems:
         system(s, a, add_args, today)
+    if not a.no_add and C.ACQUIRED_ROOTS and (not only or 'ARCADE' in only):
+        arcade(a, add_args)
     return 0
