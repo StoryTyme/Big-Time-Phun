@@ -1,7 +1,7 @@
 """remote: your own collection on your own server or handheld, over SFTP.
 
   remote get-rclone   download rclone (rclone.org, checked against its published SHA-256 sums) into your own folder;
-                      an rclone already installed (on the PATH) is used as well, and the Windows package brings one
+                      an rclone already installed (on the PATH) is used as well, and the Windows and Linux packages bring one
   remote add NAME     save a remote: --host, --user, --path (the folder there), and how to log in: --key FILE (an SSH
                       key, recommended), --agent (keys held by ssh-agent) or neither (a password, asked for each run or
                       read from ROM_SFTP_PASSWORD; never saved). --auto-push: offer to push to it after every update run.
@@ -81,14 +81,20 @@ REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush
 
 # ------------------------------------------------------------------ rclone
 def rclone_exe():
-    """rclone: the copy in your own folder (remote get-rclone), one in tools/roms/bin, the one the Windows package brings, else one on
+    """rclone: the copy in your own folder (remote get-rclone), one in tools/roms/bin, the one the Windows and Linux packages bring, else one on
     the PATH. (Your own first: Windows' firewall allows a program by its place, so a host that works keeps the one it has.)"""
     name = 'rclone.exe' if C.IS_WINDOWS else 'rclone'
-    for d in (BIN_DIR, os.path.join(C.TOOLS_DIR, 'bin')) + ((BUNDLED,) if C.IS_WINDOWS else ()):
+    for d in (BIN_DIR, os.path.join(C.TOOLS_DIR, 'bin')) + (BUNDLED,):
         p = os.path.join(d, name)
-        if os.path.isfile(p):
+        if os.path.isfile(p) and (d != BUNDLED or os.access(p, os.X_OK)):
             return p
     return shutil.which('rclone')
+
+
+def brings_rclone():
+    """This copy of the tools came with an rclone."""
+    p = os.path.join(BUNDLED, 'rclone.exe' if C.IS_WINDOWS else 'rclone')
+    return os.path.isfile(p) and os.access(p, os.X_OK)
 
 
 def need_rclone():

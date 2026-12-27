@@ -2102,6 +2102,9 @@ def acquired_names(path):
 
 # ------------------------------------------------------------------ 7-Zip
 def seven_zip():
+    own = os.path.join(TOOLS_DIR, 'runtime', '7-Zip', '7zz')   # (the Linux package brings one; an old p7zip there can't read every .rar)
+    if sys.platform == 'linux' and os.access(own, os.X_OK):
+        return own
     for c in ('7z', '7zz', '7za'):
         p = shutil.which(c)
         if p:

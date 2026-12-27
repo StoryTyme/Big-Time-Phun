@@ -10,7 +10,6 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-- **Batteries included, on Linux too**: one download with Python, 7-Zip and rclone in it, as Windows has.
 - **One big game from several servers at once**: a pull can already get different games from each of your servers at the same time. Next, a single
   big disc game in pieces. We are looking into how to do it with plain SFTP, so that a NAS keeps working.
 - **Android handhelds**: exports for Retroid's and Konkr's handhelds, and for Android devices in general.
@@ -19,6 +18,7 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 - **Downloading games.** These tools organise the ROMs you already have.
 - **Disconnecting clients after a set time** when you host. **Kick** and **Revoke** are there for that.
+- **A batteries included download for macOS.** Apple wants a paid developer account for that. [The steps](../python/README.md#macos) are few.
 - **A version in another programming language.** Python runs everywhere these tools do.
 
 ---

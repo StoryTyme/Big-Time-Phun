@@ -1,0 +1,5 @@
+# these are started by Linux and macOS, which want their own line endings
+*.sh text eol=lf
+python/romtools.py text eol=lf
+python/romtools-gui.pyw text eol=lf
+.gitattributes export-ignore

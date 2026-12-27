@@ -29,7 +29,9 @@ class Cancelled(Exception):
 
 
 def kind(root=ROOT):
-    """Which of the three zips this copy came from: '-windows', '' (with the databases) or '-lite'."""
+    """Which of the zips this copy came from: '-windows', '-linux', '' (with the databases) or '-lite'."""
+    if os.path.isdir(os.path.join(root, 'runtime', 'python', 'bin')):
+        return '-linux'
     if os.path.isdir(os.path.join(root, 'runtime', 'python')):
         return '-windows'
     return '' if os.path.isdir(os.path.join(root, 'dat-seed')) else '-lite'

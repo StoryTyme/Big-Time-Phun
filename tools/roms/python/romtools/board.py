@@ -43,6 +43,7 @@ OLD = 'old version'                         # of a device that doesn't tell: 2.2
 MESSAGES = os.path.join(HOST_DIR, 'messages.json')
 BOARD, ME, BYE = 'board.json', 'me.json', 'bye.json'
 KEEP, MAX_TEXT, SHOWN = 500, 4000, 300_000  # messages kept; letters in one, and in all a board shows (it is fetched every few seconds)
+BURST, EVERY, WAITING = 10, float(os.environ.get('ROM_BOARD_EVERY') or 3), 100   # each computer: messages at once; seconds for each after that; how many can wait for their turn
 LOGS = os.path.join(HOST_DIR, 'logs')       # the logs that came with messages
 AWAY = 25                                   # seconds without a look before a device counts as gone
 LOOK = 4                                    # seconds between a device's looks
@@ -154,17 +155,24 @@ def arrived(st):
 DIRECT = " (Thinks you're cute)"   # after the names of a direct message
 
 
-def arrow(a, b):
-    """The names of a direct message, from one device to the other."""
-    x, y = (n[:-9] if n.endswith(' (server)') else n for n in (a, b))
-    return f'{x} \u2665\u2500\u2500\u25ba {y}' if x != y else f'{a} \u2665\u2500\u2500\u25ba {b}'   # (a device can be called the same as its server)
+OUT, BACK = '\u2665\u2500\u25ba', '\u25c4\u2500\u2665'   # the arrow with a heart: from you, and to you
 
 
-def headline(m):
+def arrow(a, b, me=None):
+    """The names of a direct message from a to b. me: who reads it. Their own name comes first, and the arrow points to who gets it."""
+    if me is not None and b == me and a != me:
+        first, sign, last = b, BACK, a
+    else:
+        first, sign, last = a, OUT, b
+    x, y = (n[:-9] if n.endswith(' (server)') else n for n in (first, last))
+    return f'{x} {sign} {y}' if x != y else f'{first} {sign} {last}'   # (a device can be called the same as its server)
+
+
+def headline(m, me=None):
     """Who wrote a message, and to whom when it is a direct one."""
     if not m.get('To'):
         return m['From']
-    return arrow(m['From'], m['To']) + (' (not delivered: no such device)' if m.get('Failed') else DIRECT)
+    return arrow(m['From'], m['To'], me) + (' (not delivered: no such device)' if m.get('Failed') else DIRECT)
 
 
 # ------------------------------------------------------------------ on the host
@@ -176,6 +184,7 @@ class Board:
         C.mkdir(SEEN)
         self.messages = [m for m in read(MESSAGES).get('Messages') or [] if isinstance(m, dict)]
         self.versions = known_versions()
+        self.room = {}   # by folder: [the messages it can leave at once, when that was counted]
         self.devices, self.shown, self.looked = {}, {}, 0   # {folder: {Name, Computer, Seen, Now}}
 
     def name(self, box):
@@ -208,8 +217,8 @@ class Board:
             d['Seen'] = max(at, d['Seen'])   # (rclone remembers a login for minutes, so this doesn't tell who is still here)
         for box in sorted(os.listdir(BOXES)):
             d = os.path.join(BOXES, box)
-            for f in sorted(os.listdir(d), key=lambda f: (f != ME, os.path.getmtime(os.path.join(d, f)) if os.path.exists(os.path.join(d, f)) else 0))[:50] if os.path.isdir(d) else []:
-                self.one(box, os.path.join(d, f), f)
+            if os.path.isdir(d):
+                self.pick_up(box, d)
         for box, d in self.devices.items():
             on = now - d['Here'] < AWAY and d['Here'] > d['Left']
             if on != d['Now']:
@@ -235,6 +244,46 @@ class Board:
                     self.shown[box] = json.loads(json.dumps(mine))
                 except OSError:
                     pass   # (being read: next time)
+
+    def pick_up(self, box, d):
+        """What a device left: its messages, oldest first, BURST at once and then one every EVERY seconds. The others wait in its
+        folder, up to WAITING. So a script that uses the board as its log can't push out what others left."""
+        def age(f):
+            try:
+                return os.path.getmtime(os.path.join(d, f))
+            except OSError:
+                return 0
+        for f in (ME, BYE):
+            if os.path.exists(os.path.join(d, f)):
+                self.one(box, os.path.join(d, f), f)
+        left = sorted((f for f in os.listdir(d) if re.fullmatch(r'[0-9a-f]{32}\.json', f)), key=age)
+        now = time.time()
+        room, at = self.room.get(box, (BURST, now))
+        room = min(BURST, room + max(0, now - at) / EVERY)
+        while left and room >= 1:
+            room -= 1
+            f = left.pop(0)
+            self.one(box, os.path.join(d, f), f)
+        self.room[box] = room, now
+        for f in left[WAITING:]:
+            try:
+                os.remove(os.path.join(d, f))
+            except OSError:
+                pass   # (still being written)
+        if left[WAITING:]:
+            say(f"  {time.strftime('%H:%M:%S')}  Too many messages at once from {self.name(box) if box != HERE else 'this computer'}: {len(left) - WAITING} left out")
+
+    def add(self, m):
+        """Puts a message on the board. When it is full, the oldest of the device with the most goes, so that a busy one doesn't push out the others'."""
+        self.messages = sorted(self.messages + [m], key=exact)
+        while len(self.messages) > KEEP:
+            n = {}
+            for x in self.messages:
+                n[x['From']] = n.get(x['From'], 0) + 1
+            most = max(n, key=n.get)
+            self.messages.remove(next(x for x in self.messages if x['From'] == most))
+        prune(self.messages, LOGS)
+        write(MESSAGES, {'Messages': self.messages})
 
     @staticmethod
     def newest(messages):
@@ -310,9 +359,7 @@ class Board:
                     m.update(To=to, FromBox=box, ToBox=self.box_of(to))
                     if not m['ToBox']:
                         m['Failed'] = True
-                self.messages = sorted(self.messages + [m], key=exact)[-KEEP:]
-                prune(self.messages, LOGS)
-                write(MESSAGES, {'Messages': self.messages})
+                self.add(m)
                 if HERE in (m.get('ToBox'), m.get('FromBox')) or not m.get('To'):
                     say(f"  {time.strftime('%H:%M:%S')}  Message from {m['From']}{' to ' + m['To'] + ' only' if m.get('To') else ''}: {m['Text']}" + (f" (its log: {os.path.join(LOGS, m['Id'] + '.log')})" if log else ''))
                 else:   # (between two devices: not for this log)
@@ -475,7 +522,7 @@ def connect(r, guard=False):
                             for m in board['Messages']:
                                 if m['Id'] not in seen:
                                     seen.add(m['Id'])
-                                    say(f"  {_when(m['Time'])}  {headline(m)}: {m['Text']}" + (
+                                    say(f"  {_when(m['Time'])}  {headline(m, board.get('You'))}: {m['Text']}" + (
                                         f" (a log, {m['Log']['Name']}: get it with remote message {r['Name']} --save-log {m['Id'][:8]})" if m.get('Log') and not m['Log'].get('Gone') else ''))
                 elif not res or re.search(NOT_YET, err or '', re.I):
                     wait, missed = 1, missed + 1   # the host makes the board as soon as it sees the login

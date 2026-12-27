@@ -4,7 +4,7 @@ message stays on its own board; they are only shown together here, so no device 
 import bisect
 import os
 
-from . import board as B, everywhere, gems, logshare
+from . import board as B, directwin, everywhere, gems, logshare
 from .remote import shown_version
 
 TITLE, EVERYONE, PICK = 'All boards', 'Everyone', 'Pick a board'
@@ -148,6 +148,7 @@ class AllBoards:
         from .gui import Tooltip
         self.app, self.own = app, own
         self.shown, self.pending, self.known, self.unread = None, {}, {}, 0
+        self.direct = app.directs   # the windows with the direct messages of one device
         self.at, self.cache, self.src, self.rows, self.lines = None, {}, [], [], []   # at: the board to write on
         tk, T = app.tk, app.theme
         self.frame = f = tk.Frame(parent, bg=T['Surface'])
@@ -206,6 +207,7 @@ class AllBoards:
         l.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
         l.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         l.bind('<ButtonRelease-1>', self.answer)
+        l.bind('<Double-Button-1>', self.pop_out)
 
     # -------------------------------------------------------------- what there is
     def read(self, folder):
@@ -255,14 +257,22 @@ class AllBoards:
     # -------------------------------------------------------------- showing it
     def tick(self, seen):
         """Looks for news. seen: this tab is what the user is looking at."""
-        self.src = src = self.sources()
+        self.src, fresh = self.sources(), []
+        src = self.src
         for s in src:
             ids = {m['Id'] for m in s['Board'].get('Messages') or []}
             for i in [i for i in self.pending if i in ids]:
                 del self.pending[i]
             if s['Board']:
                 if s['Key'] in self.known and s['Key'] != self.own:
-                    self.unread += sum(1 for m in s['Board']['Messages'] if m['Id'] not in self.known[s['Key']] and m['From'] != self.me(s['Board']))
+                    self.unread += sum(1 for m in s['Board']['Messages'] if m['Id'] not in self.known[s['Key']] and m['From'] != self.me(s['Board']) and not self.reading(s['Key'], m))
+                if s['Key'] in self.known:
+                    me = self.me(s['Board'])
+                    for m in s['Board'].get('Messages') or []:
+                        if m['Id'] not in self.known[s['Key']] and m.get('To') and me in (m['From'], m['To']):
+                            fresh.append((s['Key'], directwin.other_end(m, me)))
+                            if m['From'] != me:
+                                self.app.direct_new.setdefault(fresh[-1], set()).add(m['Id'])
                 self.known[s['Key']] = ids
         if seen:
             self.unread = 0
@@ -272,6 +282,48 @@ class AllBoards:
             self.show(first)
         at = self.source(self.at)
         self.app.enable(self.go, bool(at and at['State'] in ('on', 'connecting', 'lost')))
+        for k in dict.fromkeys(fresh) if self.app.direct_open.get() else ():
+            if not (k in self.direct and self.direct[k].alive()):
+                self.open_direct(*k, asked=False)
+        for k, d in list(self.direct.items()):
+            if d.alive():
+                if d.hub is self:
+                    d.tick()
+            else:
+                del self.direct[k]
+        self.app.show_direct()
+
+    # -------------------------------------------------------------- the direct messages of one device apart
+    def open_direct(self, key, other, asked=True):
+        if asked:
+            self.app.direct_new.pop((key, other), None)
+        d = self.direct.get((key, other))
+        if d and d.alive():
+            d.w.deiconify()
+            d.w.lift()
+            d.box.focus_set()
+        else:
+            d = self.direct[key, other] = directwin.DirectWindow(self, key, other, asked)
+        return d
+
+    def reading(self, key, m):
+        """Is it a direct message in a window of its own that is being looked at?"""
+        d = self.direct.get((key, m['From'])) if m.get('To') else None
+        return bool(d and d.reading())
+
+    def choose_direct(self, button):
+        return directwin.choose(self, button, None)
+
+    def pop_out(self, e):
+        """A double click on a direct message."""
+        i = bisect.bisect_right([x[0] for x in self.lines], int(self.list.index(f'@{e.x},{e.y}').split('.')[0])) - 1
+        if i >= 0 and self.lines[i][2].get('To'):
+            _, key, m = self.lines[i]
+            s = self.source(key)
+            if s:
+                self.open_direct(key, directwin.other_end(m, self.me(s['Board'])))
+                return 'break'
+        return None
 
     def show(self, first=False):
         src, T = self.src, self.app.theme
@@ -318,7 +370,7 @@ class AllBoards:
         for _, _, _, m, s in every:
             self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
             l.insert('end', f"[{s['Name']}] ", 'board')
-            l.insert('end', B.headline(m), 'direct who' if m.get('To') else 'who')
+            gems.names(self.app, l, B.headline(m, self.me(s['Board'])), 'direct who' if m.get('To') else 'who')
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
             if m.get('Log'):
@@ -327,7 +379,7 @@ class AllBoards:
         for key, text, to in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
-            l.insert('end', f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
+            gems.names(self.app, l, f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
             l.insert('end', text + '\n\n', 'direct' if to else '')
         if not every and not self.pending:
@@ -441,6 +493,7 @@ def ask_log(app, parent, board, to, leave):
 class BoardsWindow:
     """All boards in a window of its own: when this computer is not connected through a window already, and doesn't host."""
     def __init__(self, app):
+        from .gui import Tooltip
         self.app, T = app, app.theme
         self.w = w = app.tk.Toplevel(app.root, bg=T['Surface'])
         w.title(TITLE)
@@ -451,6 +504,9 @@ class BoardsWindow:
         app.button(foot, 'Disconnect all', 0, 0, 100, 28, command=self.close).pack(side='right', ipady=3, ipadx=8)
         self.all = AllBoards(app, w)
         app.button(foot, 'Send log...', 0, 0, 100, 28, command=lambda: self.all.send_log()).pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
+        self.direct_b = app.button(foot, 'Direct...', 0, 0, 90, 28, command=lambda: self.all.choose_direct(self.direct_b))
+        self.direct_b.pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
+        Tooltip(self.direct_b, 'The direct messages between this computer and one other, in a window of their own. They stay on the board too.\nOr double-click a direct message.')
         self.all.frame.pack(fill='both', expand=True)
         w.protocol('WM_DELETE_WINDOW', self.close)
         self.tick()
@@ -468,6 +524,7 @@ class BoardsWindow:
     def tick(self):
         if self.alive():
             self.all.tick(self.w.focus_displayof() is not None)
+            self.app.name_direct(self.direct_b)
             self.w.title(f'({self.all.unread}) {TITLE}' if self.all.unread else TITLE)
             self.w.after(500, self.tick)
 

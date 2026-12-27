@@ -15,18 +15,21 @@ ROMs you already have.
 
 1. Unzip this whole folder somewhere (not inside the zip).
 
-2. The Windows package (its name ends in -windows) has everything in it:
-   nothing to install, go to 3. With the other zips, install Python:
+2. The Windows and Linux packages (their names end in -windows and
+   -linux) come with batteries included: nothing to install, go to 3.
+   With the other zips, install Python:
    - Windows: install Python 3 from https://www.python.org/downloads/
      and tick "Add python.exe to PATH" on the installer's first screen.
      (Or in a terminal: winget install Python.Python.3.14)
      Also install 7-Zip (https://www.7-zip.org) for .7z/.rar sets.
-   - Mac / Linux: Python 3 is usually there already; install 7-Zip (p7zip).
+   - Mac: brew install python-tk sevenzip
+   - Linux: Python 3 is usually there already; install python3-tk and
+     7-Zip (7zip or p7zip).
 
 3. Open the window:
    - Windows: double-click  Start ROM Utilities.cmd
      (Windows may ask, as with every download: More info, Run anyway.)
-   - Mac / Linux: in a terminal, in the python folder:  python3 romtools.py gui
+   - Mac / Linux: in a terminal, in this folder:  "./Start ROM Utilities.sh"
 
    Pick the folders holding your games, then choose where your collection
    goes: Collection tab, Target, Browse. Nothing is assumed: Plan and Run

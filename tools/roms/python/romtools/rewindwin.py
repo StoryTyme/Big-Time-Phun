@@ -39,7 +39,7 @@ class RewindWindow:
         winfit.soon(w)
         w.transient(app.root)
         w.geometry(f'680x456+{max(0, app.panel.winfo_rootx() - 60)}+{app.panel.winfo_rooty() + 60}')
-        tk.Label(w, text='\u23ea Rewind', font=app.look.big(13), fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=16, y=10, width=200)
+        tk.Label(w, text='\u23ea Rewind' if C.IS_WINDOWS else 'Rewind', font=app.look.big(13), fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=16, y=10, width=200)
         app.label(w, HOW, 16, 38, 648)
         style = ttk.Style(w)
         if 'clam' in style.theme_names():

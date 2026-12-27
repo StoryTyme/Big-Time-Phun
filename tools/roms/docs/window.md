@@ -11,7 +11,7 @@ What each tab does, and how to tick games in a list.
 Double-click `python\romtools-gui.pyw`, or:
 
 ```sh
-py romtools.py gui                     # Linux, macOS: python3 romtools.py gui
+py romtools.py gui                     # Linux, macOS: "./Start ROM Utilities.sh", one folder up
 py romtools.py gui --create-shortcut   # a desktop shortcut (Windows) or menu entry (Linux)
 ```
 

@@ -19,6 +19,20 @@ Python, 7-Zip and rclone (for hosting and syncing) are in its `runtime` folder, 
 [7-zip.org](https://www.7-zip.org) and [rclone.org](https://rclone.org), and used by these tools only. The game databases are in it too. For a shortcut, right-click the file: *Show more options*, *Send to*, *Desktop*.
 Commands work too: `runtime\python\python.exe python\romtools.py --help`.
 
+**Linux: batteries included, nothing to install**
+
+1. [Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest) the zip whose name ends in `-linux` and unzip it. It is for 64-bit PCs (x86-64).
+2. Run `Start ROM Utilities.sh`: in a terminal in that folder, `"./Start ROM Utilities.sh"`. Many file managers can also start it (right-click, *Run as a program*).
+3. For an entry in your applications menu: `"./Start ROM Utilities.sh" --menu`.
+
+It brings Python, 7-Zip and rclone in its `runtime` folder, used by these tools only. If it won't start, the unzip program dropped the permission to run it:
+`chmod +x "Start ROM Utilities.sh"`. On an ARM board (a Raspberry Pi), take the plain zip and see [python/README.md](../python/README.md).
+
+**macOS: a few steps**
+
+Apple only lets an app open without warnings when it comes from a paid developer account, and we have no Mac to test one on, so there is no such download.
+It is still easy: [python/README.md](../python/README.md#macos).
+
 **Windows: with your own Python** (the other zips, or a git copy)
 
 1. Install Python 3 (3.8 or newer), either way:
@@ -32,7 +46,7 @@ Commands work too: `runtime\python\python.exe python\romtools.py --help`.
    in `tools\roms\python`: `py romtools.py gui`, or `py romtools.py --help` for
    every command.
 
-**Linux and macOS:** Python 3 is usually there already; [python/README.md](../python/README.md) says what else to install.
+**Linux with your own Python** (the other zips, or a git copy): [python/README.md](../python/README.md) says what to install.
 
 **Coming from the PowerShell version?** It is gone since 2.0.0. Your collection, settings and saved devices carry over: open the
 window and go on. [Legacy PowerShell guide](legacy-powershell.md) has each script's new command.
@@ -172,7 +186,7 @@ plug it into:
 
 On another computer:
 
-- With the `-windows` zip, a Windows computer needs nothing else. macOS and Linux can use the same folder, with Python and 7-Zip
+- With the `-windows` zip, a Windows computer needs nothing else. Others can use the same folder, with Python and 7-Zip
   ([Install it](#install-it)). The game databases are on the drive too, so it works [without internet](#without-internet).
 - The drive may get another letter or path there. The collection, sources and other folders on it are found again by themselves.
   (Also in a normal copy on Windows: when a USB drive with your collection gets another letter, it is found by the drive itself.)
@@ -244,7 +258,7 @@ The version is in the `VERSION` file in `tools/roms`; the window title and `--ve
 `roms-v<version>` (for example `roms-v1.0.0`).
 
 Each release is also on the [releases page](https://github.com/StoryTyme/Big-Time-Phun/releases),
-with three zips: one for Windows with everything in it (`-windows`), the full one, and a lite one without the bundled
+with four zips: one for Windows and one for Linux with everything in it (`-windows`, `-linux`), the plain one, and a lite one without the bundled
 databases in `dat-seed` (it needs internet on the first run to download them).
 
 **Check for updates** in the window, or the update question before a run, gets the newest version. A window shows **what's new** since the

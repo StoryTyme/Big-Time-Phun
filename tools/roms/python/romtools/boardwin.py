@@ -3,7 +3,7 @@ all your servers together (allboards.py). A window of its own: it can go anywher
 
 import os
 
-from . import board as B, gems, logshare
+from . import board as B, directwin, gems, logshare
 from .allboards import AllBoards, Follow, Writer, ask_log, wrap, connection_state, device_gem, device_line
 from .remote import shown_version, version_of
 
@@ -11,8 +11,9 @@ TITLE, EVERYONE = 'Message board', 'Everyone'
 
 
 class BoardWindow:
-    def __init__(self, app, remote=None, runner=None):
-        """remote: the server this computer is connected to, through runner (remote connect); without: the host's own board."""
+    def __init__(self, app, remote=None, runner=None, hidden=False):
+        """hidden: only for the windows with direct messages, until it is opened.
+        remote: the server this computer is connected to, through runner (remote connect); without: the host's own board."""
         from . import remote as RM
         from .gui import Tooltip
         self.app, self.remote, self.runner = app, remote, runner
@@ -55,6 +56,8 @@ class BoardWindow:
         self.log = app.button(foot, 'Send log...', 0, 0, 100, 28, command=lambda: self.all.send_log() if self.on_all else self.send_log())
         self.log.pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
         Tooltip(self.log, 'Sends the log of a run to one of your devices, such as when something went wrong here.')
+        self.direct_b = app.button(foot, 'Direct...', 0, 0, 90, 28, command=self.choose_direct)
+        Tooltip(self.direct_b, 'The direct messages between this computer and one other, in a window of their own. They stay on the board too.\nOr double-click a direct message.')
         if self.has_board:
             line = tk.Frame(one, bg=T['Surface'])
             line.pack(side='bottom', fill='x', padx=12, pady=4)
@@ -91,7 +94,8 @@ class BoardWindow:
             self.list = tk.Text(right, font=app.font, wrap='word', bg=T['Input'], fg=T['Text'], relief='flat', highlightthickness=1, highlightbackground=T['Border'],
                                 state='disabled', padx=6, pady=4, yscrollcommand=sb.set)
             self.list.pack(fill='both', expand=True)
-            self.follow = Follow(self.list, sb)
+            self.follow, self.lines = Follow(self.list, sb), []   # (the line each message starts at, the message)
+            self.list.bind('<Double-Button-1>', self.pop_out)
             self.list.tag_configure('who', foreground=T['Gold'], font=app.bold)
             self.list.tag_configure('when', foreground=T['Muted'])
             self.list.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
@@ -105,6 +109,8 @@ class BoardWindow:
         self.all = AllBoards(app, w, remote['Name'] if remote else '')
         self.on_all = False
         self.show_one()
+        if hidden:
+            w.withdraw()
         w.protocol('WM_DELETE_WINDOW', self.close)
         w.bind('<FocusIn>', lambda e: self.read_all())
         self.tick()
@@ -131,9 +137,11 @@ class BoardWindow:
             else:
                 self.push.pack(side='left')
         if self.has_board or on_all:
-            self.log.pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
+            for x in (self.log, self.direct_b):
+                x.pack(side='right', ipady=3, ipadx=8, padx=(0, 8))
         else:
             self.log.pack_forget()
+            self.direct_b.pack_forget()
         self.w.deiconify()
         self.w.lift()
         self.name_tabs()
@@ -143,6 +151,7 @@ class BoardWindow:
         text = f'All boards ({n})' if n else 'All boards'
         if self.tabs[1].cget('text') != text:
             self.tabs[1].configure(text=text)
+        self.app.name_direct(self.direct_b)
         leave = 'Disconnect all' if self.on_all and (self.remote or self.app.links) else 'Disconnect' if self.remote else 'Close'
         if self.leave.cget('text') != leave:
             self.leave.configure(text=leave)
@@ -201,6 +210,23 @@ class BoardWindow:
         i = self.devices.curselection()
         self.app.host_kick(self.names[i[0]] if i and 0 < i[0] < len(self.names) else '', self.w)
 
+    def key(self):
+        return self.remote['Name'] if self.remote else ''   # (as All boards names this board)
+
+    def choose_direct(self):
+        if self.on_all:
+            return self.all.choose_direct(self.direct_b)
+        return directwin.choose(self.all, self.direct_b, self.key())
+
+    def pop_out(self, e):
+        """A double click on a direct message: those with that device in a window of their own."""
+        at = int(self.list.index(f'@{e.x},{e.y}').split('.')[0])
+        m = next((m for n, m in reversed(self.lines) if n <= at), None)
+        if m and m.get('To'):
+            self.all.open_direct(self.key(), directwin.other_end(m, self.all.me(B.read(os.path.join(self.dir, B.BOARD)))))
+            return 'break'
+        return None
+
     def pick_device(self, e):
         i = self.devices.nearest(e.y)
         if 0 <= i < len(self.names) and self.names[i] in self.can:
@@ -232,15 +258,17 @@ class BoardWindow:
         top = l.index('@0,0')
         l.configure(state='normal')
         l.delete('1.0', 'end')
+        self.lines = []
         for m in sorted(b.get('Messages') or [], key=B.exact):
-            l.insert('end', B.headline(m), 'direct who' if m.get('To') else 'who')
+            self.lines.append((int(l.index('end-1c').split('.')[0]), m))
+            gems.names(self.app, l, B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'direct who' if m.get('To') else 'who')
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
             if m.get('Log'):
                 logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: B.log_here(self.dir, i) if self.remote else os.path.join(B.LOGS, i + '.log'))
             l.insert('end', '\n')
         for text, to in self.pending.values():
-            l.insert('end', f"{B.arrow(b.get('You') or B.server_name(b.get('Host')), to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
+            gems.names(self.app, l, f"{B.arrow(b.get('You') or B.server_name(b.get('Host')), to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n', 'when')
             l.insert('end', text + '\n\n', 'direct' if to else '')
         if not b.get('Messages') and not self.pending:

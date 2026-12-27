@@ -7,6 +7,8 @@ The tools are written in Python, for Windows, Linux and macOS. This page has wha
 
 ## What you need
 
+Nothing, with the `-windows` or `-linux` download: batteries included. This list is for the other zips, a git copy, macOS and ARM boards.
+
 - **Python 3.8 or newer.** It uses only the standard library.
   - Windows: install it from [python.org/downloads](https://www.python.org/downloads/)
     and tick **"Add python.exe to PATH"** on the installer's first screen (the default
@@ -25,6 +27,16 @@ The tools are written in Python, for Windows, Linux and macOS. This page has wha
 - **git**, only for *Check for updates* in a copy made with git. A copy from a zip doesn't need it.
 - **chdman**, only to export disc games as `.chd` (else they are unpacked as folders) (MAME tools: `sudo apt install mame-tools`).
 
+## macOS
+
+1. In a terminal, with [Homebrew](https://brew.sh): `brew install python-tk sevenzip`
+2. [Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest) the plain zip (no `-windows` or `-linux` in its name) and unzip it.
+3. In a terminal in that folder: `"./Start ROM Utilities.sh"`
+4. To host, push or pull: press **Get rclone** on the **Servers** tab, once.
+
+There is no download with everything in it for macOS: Apple only lets an app open without warnings when it comes from a paid developer account, and we
+have no Mac to test one on. If you try it, [tell us how it went](https://github.com/StoryTyme/Big-Time-Phun/issues/new).
+
 ## Starting
 
 From `tools/roms/python`:
@@ -35,6 +47,8 @@ From `tools/roms/python`:
 ./romtools.py update --plan --drop-all  # a dry run of everything, changing nothing
 ./romtools.py update --drop-all         # the real run
 ```
+
+`Start ROM Utilities.sh` (Linux, macOS) and `Start ROM Utilities.cmd` (Windows), one folder up, open the window too.
 
 To open the window without a terminal, double-click `romtools-gui.pyw`. On Windows
 it opens without a console window.

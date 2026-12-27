@@ -8,9 +8,20 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
-- **Batteries included, on Windows.** The `-windows` download now brings rclone as well, the program that hosting, pushing and pulling need. So everything
-  is in it: Python, 7-Zip, rclone and the game databases. Nothing to install, and no **Get rclone** first. The download is bigger for it.
-  If you got rclone before, the tools keep using that one, and **Get rclone** still gets the newest.
+- **Batteries included, on Windows and Linux.** Everything is in the download: Python, 7-Zip, rclone and the game databases. Nothing to install, nothing
+  to fetch first.
+  - **Linux has a download of its own**, `-linux`, for 64-bit PCs (x86-64). Unzip it and run `Start ROM Utilities.sh`; with `--menu` it goes into your applications menu.
+    Not for ARM boards such as a Raspberry Pi: take the plain zip there.
+  - **Windows** (`-windows`) now brings rclone too, the program that hosting, pushing and pulling need.
+  - If you got rclone before, the tools keep using that one. The **Get rclone** button is only there when it isn't included.
+  - **macOS** can't have this: Apple wants a paid developer account for apps that open without warnings, and we have no Mac to test on. It still
+    takes only [a few steps](python/README.md#macos).
+- **The window looks the same on Linux and macOS as on Windows**: it brings plain letters of the same width (Selawik), so nothing is cut off.
+- Fixed on Linux: the entry in the applications menu did not work when the folder's name had a space in it.
+- **A script can't flood the message board**: what one device leaves in a rush is taken in bit by bit, and never pushes out the messages of the others. To share a script's output, send it as a log (`--log`).
+- **Direct messages in their own window**: *Direct...* on the message board (a list of your devices), or a double click on a direct message, opens the messages between this computer and that one apart, with a box to answer in. Move it, resize it, close it: a new message between the two, sent or received, opens it again. Rather not? Untick *Open a window for new direct messages* (Settings): *Direct...* then shows how many are waiting, and lists them by device. They stay on the board and in *All boards* too.
+- **Direct messages show which way they go.** Your own name comes first: `You ♥─► Attic` is one you sent, `You ◄─♥ Attic` one you got. The arrow is shorter,
+  and its heart sits on the shaft.
 
 ## 2.4.0 (2026-12-27)
 

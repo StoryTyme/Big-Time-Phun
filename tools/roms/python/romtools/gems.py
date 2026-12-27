@@ -96,9 +96,59 @@ def burning(app, b, var=None):
         if b.winfo_exists():
             b.configure(image=fire(app, var is None or bool(var.get())), compound='left')
     show()
-    if var is not None:
+    if var is None:
+        b.configure(padx=3)   # (Linux keeps this much between the two)
+    else:
         var.trace_add('write', show)
     return b
+
+
+def back(app, b):
+    """Puts the sign for going back (two arrows to the left) before the text of a button."""
+    app.back_sign = p = app.tk.PhotoImage(master=app.root, width=15, height=9)
+    for i in range(12):
+        for j in range(9):
+            if abs(j - 4) <= i % 6 and i % 6 < 5:
+                p.put(app.theme['Gold'], (i, j))
+    b.configure(image=p, compound='left', padx=3)
+
+
+# the arrow of a direct message. h: its heart, a: the arrow, both on the same line
+CUPID = ('.hh.hh......a...',
+         'hhhhhhh.....aa..',
+         'hhhhhhh.....aaa.',
+         'hhhhhhhaaaaaaaaa',
+         '.hhhhh......aaa.',
+         '..hhh.......aa..',
+         '...h........a...')
+
+
+def cupid(app, back):
+    made = app.__dict__.setdefault('cupids', {})
+    if back not in made:
+        fill = {'h': '#ff3d6e', 'a': app.theme['Direct']}
+        made[back] = p = app.tk.PhotoImage(master=app.root, width=16, height=7)
+        for j, row in enumerate(CUPID):
+            for i, c in enumerate(row[::-1] if back else row):
+                if c in fill:
+                    p.put(fill[c], (i, j))
+    return made[back]
+
+
+def names(app, box, text, tag):
+    """The names above a message, with the arrow drawn. Its characters are there too, unseen, for when the text is copied."""
+    from .board import BACK, OUT
+    at = [(text.find(f' {s} '), s) for s in (OUT, BACK) if f' {s} ' in text]
+    if tag != 'direct who' or not at:
+        box.insert('end', text, tag)
+        return
+    i, sign = min(at)
+    box.tag_configure('unseen', elide=True)
+    box.insert('end', text[:i + 1], tag)
+    box.insert('end', sign, (tag, 'unseen'))
+    box.image_create('end', image=cupid(app, sign == BACK), align='center')
+    box.tag_add(tag, 'end-2c')
+    box.insert('end', text[i + 1 + len(sign):], tag)
 
 
 class BoltBox:

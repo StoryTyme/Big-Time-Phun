@@ -117,7 +117,7 @@ class Tooltip:
         self.win.wm_overrideredirect(True)
         self.win.wm_geometry(f'+{x}+{y}')
         tk.Label(self.win, text=self.text, justify='left', bg='#ffffe1', fg='#000000', relief='solid', bd=1,
-                 padx=6, pady=3).pack()
+                 padx=6, pady=3, **({} if C.IS_WINDOWS else {'font': ('Selawik', -12)})).pack()
 
     def hide(self, _=None):
         if self.job:
@@ -188,9 +188,12 @@ def create_shortcut():
     apps = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'applications')
     os.makedirs(apps, exist_ok=True)
     path = os.path.join(apps, 'kid-boffo-rom-utilities.desktop')
+
+    def quoted(p):   # (these files have rules of their own: double quotes, and two backslashes for one)
+        return '"' + re.sub(r'(["`$\\])', r'\\\1', p).replace('\\', '\\\\').replace('%', '%%') + '"'
     with open(path, 'w', encoding='utf-8') as f:
         f.write(f'[Desktop Entry]\nType=Application\nName={TITLE}\nComment=Build and update your ROM collection\n'
-                f'Exec={shlex.quote(sys.executable)} {shlex.quote(script)} gui\nIcon={ICON}\nTerminal=false\nCategories=Game;Utility;\n')
+                f'Exec={quoted(sys.executable)} {quoted(script)} gui\nIcon={ICON}\nTerminal=false\nCategories=Game;\n')
     os.chmod(path, 0o755)
     print(f'Added to your applications menu: {path}')
     return 0
@@ -282,13 +285,15 @@ class App:
         root.resizable(False, False)
         root.configure(bg=THEME['Back'])
         self.logs, self.wrap_log = [], tk.BooleanVar(root, bool(self.settings.get('WrapLog')))
+        self.directs, self.direct_seen, self.direct_new = {}, None, {}   # direct messages (directwin.py): their windows; those looked through; those not read yet
         self.watch = gems.Watch()   # which servers answer
-        self.font = ('Segoe UI', 9) if C.IS_WINDOWS else ('TkDefaultFont', 9)
-        self.bold = (self.font[0], 9, 'bold')
+        plain, same = look.plain_fonts(root)
+        self.font = (plain, look.size(9))
+        self.bold = (plain, look.size(9), 'bold')
         self.look = look.Look(self.look_name, root, self.font[0])
         self.head = self.look.head
         look.style_bars(ttk, root, THEME)
-        self.mono = ('Consolas', 9) if C.IS_WINDOWS else ('TkFixedFont', 9)
+        self.mono = (same, 9) if C.IS_WINDOWS else (same, -11)   # (theirs are wider)
         if os.path.exists(ICON):
             try:
                 self._icon = tk.PhotoImage(file=ICON)
@@ -314,7 +319,7 @@ class App:
         tk.Label(panel, text=TITLE, font=self.look.big(14), fg=THEME['Blue'], bg=THEME['Back'], **self.look.title).place(x=12, y=11 if self.look.pixels else 8)
         self.runner = None
         self.connection, self.host_folder = None, ''   # the window of the server this computer is connected to; the folder being hosted
-        self.links, self.ending, self.joining, self.boards_win = {}, {}, False, None   # Connect to all: the other connections; those saying goodbye; still starting; its own window
+        self.links, self.ending, self.joining, self.boards_win, self.board_win = {}, {}, False, None, None   # Connect to all: the other connections; those saying goodbye; still starting; its own window; this computer's board
         self.host, self.host_log, self.host_win = None, [], None   # hosting: its process, what it said, its window's refresh
         self.busy = None
         self.no_save = False   # Reset window settings: closing doesn't save the old choices again
@@ -446,7 +451,7 @@ class App:
             f = tk.Frame(host, bg=THEME['Surface'])
             f.place(x=0, y=0, width=554, relheight=1)
             self.pages[name] = f
-            b = tk.Button(panel, text=name, relief='flat', bd=0, cursor='hand2', command=lambda n=name: self.show(n))
+            b = tk.Button(panel, text=name, relief='flat', bd=0, highlightthickness=0, cursor='hand2', command=lambda n=name: self.show(n))
             self.tab_buttons[name] = b
         from tkinter import font as tkfont
         m = tkfont.Font(font=self.look.tab(True))   # each tab as wide as its name needs
@@ -481,7 +486,7 @@ class App:
         self.show_music()
         # the picture's own button, in its corner (right-clicking the picture opens the same menu)
         self.btn_picture = self.button(self.root, '\u270e', self.pic_w - 34, 566, 26, 26, command=self.picture_menu)
-        self.btn_picture.configure(font=('Segoe UI Symbol', 10) if C.IS_WINDOWS else (self.font[0], 11))
+        self.btn_picture.configure(font=('Segoe UI Symbol', 10) if C.IS_WINDOWS else (self.font[0], look.size(11)))
         self.hover_tip(self.btn_picture, "Change the picture: your own, or Kid-Boffo's poster")
         self.pic_label.bind('<Button-3>', lambda e: self.picture_menu(e.x_root, e.y_root))
         self.prog = tk.Frame(panel, bg=THEME['Border'])
@@ -705,7 +710,9 @@ class App:
         self.lbl_target = self.label(pg, '', 8, 157, 534)
         self.lbl_target.configure(wraplength=520)
         self.label(pg, 'What a run does', 8, 191, 200, bold=True)
-        self.btn_rewind = self.button(pg, '\u23ea Rewind...', 436, 210, 106, 36, command=lambda: RWW.RewindWindow(self))
+        self.btn_rewind = self.button(pg, '\u23ea Rewind...' if C.IS_WINDOWS else 'Rewind...', 436, 210, 106, 36, command=lambda: RWW.RewindWindow(self))
+        if not C.IS_WINDOWS:
+            gems.back(self, self.btn_rewind)   # (few fonts there have the sign)
         self.btn_rewind.configure(fg=THEME['Gold'], font=self.head)
         Tooltip(self.btn_rewind, 'A bad pull or a bad build? Take it back: the games it added go, the ones it deleted or\n'
                                  'replaced return, and so do the reports and lists. Every run is recorded by itself.')
@@ -981,6 +988,8 @@ class App:
                                          'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
         self.portable.trace_add('write', lambda *_: self.on_portable())
         self.label(pg, 'Colours and lettering:', 8, 436, 130)
+        self.direct_open = self.check(pg, 'Open a window for new direct messages', 282, 434, self.get('DirectOpen', True), 264)
+        Tooltip(pg.winfo_children()[-1], 'Between this computer and one other on a message board. Unticked: Direct... on the message board\nshows how many are waiting, and opens them.')
         self.look_choice = choice = self.tk.StringVar(value=self.look_name)
         om = self.tk.OptionMenu(pg, choice, *look.NAMES, command=lambda _: self.on_look())
         om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', highlightthickness=0, bd=0, anchor='w')
@@ -1111,7 +1120,7 @@ class App:
             self.forget_passwords(c.remote['Name'])
 
     def board_windows(self):
-        return [x for x in (self.connection, getattr(self, 'board_win', None), self.boards_win) if x and x.alive()]
+        return [x for x in (self.connection, self.board_win, self.boards_win) if x and x.alive() and x.w.state() != 'withdrawn']
 
     def boards_closed(self, end_all):
         """A window with the boards was closed. The connections without a window end with the last one, or when it showed all of them."""
@@ -1488,9 +1497,7 @@ class App:
                 refresh()
 
         def get_rclone():
-            exe = RM.rclone_exe()
-            have = 'These tools bring rclone with them, so you only need this for a newer version.\n\n' if exe and os.path.dirname(exe) == RM.BUNDLED else ''
-            if messagebox.askyesno('Get rclone', have + 'Download rclone (free, from rclone.org) for this computer into your own folder? '
+            if messagebox.askyesno('Get rclone', 'Download rclone (free, from rclone.org) for this computer into your own folder? '
                                    'It is checked against rclone\'s published checksums.', parent=w):
                 run(['remote', 'get-rclone'], 'Get rclone')
 
@@ -1540,13 +1547,17 @@ class App:
                                       'Never saved and never automatic: only when you press it, with a password.'),
             ('Mirror password...', 144, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
+        # (a package that brings rclone needs no button for it: the others share its place)
+        brought = RM.brings_rclone()
+        more = (21, 22, 21, 22) if brought else (0, 0, 0, 0)
         buttons(192, [
-            ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them. You can pull only the genres you like.'),
-            ('Choose games...', 100, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
-            ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
-            ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
-                                               'and, for a computer with these tools, what its own missing-games lists say.'),
-            ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org). The Windows package brings one; this gets the newest.')])
+            ('Pull new games...', 110 + more[0], pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them. You can pull only the genres you like.'),
+            ('Choose games...', 100 + more[1], choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
+            ('Missing here...', 94 + more[2], lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
+            ('Missing on server...', 126 + more[3], missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
+                                               'and, for a computer with these tools, what its own missing-games lists say.')] + ([] if brought else [
+            ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org). For a Mac, or when these tools run on a Python of your own:\n'
+                                           'the Windows and Linux packages bring it, and have no such button.')]))
         self.label(pg, 'All of your servers:', 8, 228, 118)
         buttons(226, [
             ('Connect to all', 120, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
@@ -1580,7 +1591,7 @@ class App:
         self.btn_go = self.button(pg, 'Start hosting', 8, 396, 128, 28, 'primary', command=lambda: self.host_toggle(self.root))
         self.btn_host = self.button(pg, 'Host my collection...', 142, 396, 150, 28, command=self.on_host)
         Tooltip(self.btn_host, 'Its settings: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
-        b = self.button(pg, 'Message board...', 298, 396, 134, 28, command=self.host_board)
+        b = self.btn_board = self.button(pg, 'Message board...', 298, 396, 134, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
         self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
@@ -2010,16 +2021,79 @@ class App:
             self.host_log.append(h.lines.get_nowait())
             new = True
         del self.host_log[:-500]
+        self.watch_direct()
         self.show_host()
         if self.host_win:
             self.host_win()
         if going:
             self.root.after(300, self.host_tick)
 
+    def focus(self):
+        """The box that is typed in now, in any of these windows, or None."""
+        try:
+            return self.root.focus_get()
+        except (KeyError, self.tk.TclError):   # (a menu)
+            return None
+
+    def focus_back(self, box, over):
+        """A window opened by itself: what was typed in goes on, and the new window stays in sight."""
+        try:
+            if self.focus() is not None and box.winfo_exists():
+                box.focus_force()
+                over.lift()
+        except self.tk.TclError:
+            pass
+
+    def name_direct(self, b):
+        from . import directwin
+        n = directwin.waiting(self)
+        text = f'Direct ({n})...' if n else 'Direct...'
+        if b.cget('text') != text:
+            b.configure(text=text, fg=THEME['Direct'] if n else THEME['Text'])
+
+    def show_direct(self):
+        """How many direct messages wait, on the button of the message board."""
+        from . import directwin
+        n = directwin.waiting(self)
+        text = f'Messages ({n})...' if n else 'Message board...'
+        if self.btn_board.cget('text') != text:
+            self.btn_board.configure(text=text, fg=THEME['Direct'] if n else THEME['Text'])
+
+    def watch_direct(self):
+        """While hosting without the message board open: a new direct message is counted, or opens its own window all the same."""
+        from . import board as B, directwin
+        from .boardwin import BoardWindow
+        path = os.path.join(B.BOXES, B.HERE, B.BOARD)
+        try:
+            at = os.stat(path).st_mtime_ns
+        except OSError:
+            return
+        if self.direct_seen and self.direct_seen[0] == at:
+            return
+        b = B.read(path)
+        if not b:
+            return
+        me, had = B.server_name(b.get('Host')), self.direct_seen
+        ids = {m['Id'] for m in b.get('Messages') or []}
+        self.direct_seen = (at, ids)
+        if not had or not self.host_on() or any(w and w.alive() for w in (self.board_win, self.connection, self.boards_win)):
+            return
+        new = {}
+        for m in b.get('Messages') or []:
+            if m['Id'] not in had[1] and m.get('To') and me in (m['From'], m['To']):
+                new[directwin.other_end(m, me)] = 1
+                if m['From'] != me:
+                    self.direct_new.setdefault(('', m['From']), set()).add(m['Id'])
+        self.show_direct()
+        if new and self.direct_open.get():
+            self.board_win = BoardWindow(self, hidden=True)
+            for other in new:
+                self.board_win.all.open_direct('', other, asked=False)
+
     def host_board(self):
         """The message board, seen from the computer that hosts it."""
         from .boardwin import BoardWindow
-        b = getattr(self, 'board_win', None)
+        b = self.board_win
         if b and b.alive():
             b.w.deiconify()
             b.w.lift()
@@ -2394,7 +2468,7 @@ class App:
             l.place(x=x, y=y, width=wd, height=h)
             return l
         lab('On the new device: Servers tab, Add... this computer (tick "It is a ROM tools host"), then press Pair... and type this code:', 16, 10, 508, 36)
-        lab(H.pair_open(), 16, 44, 250, 48, THEME['Gold'], (self.font[0], 22, 'bold'))
+        lab(H.pair_open(), 16, 44, 250, 48, THEME['Gold'], (self.font[0], self.look.size(22), 'bold'))
         left = lab('', 280, 62, 244, 20)
         state = lab('Waiting for the device...', 16, 100, 508, 20, THEME['Text'], self.bold)
         info = lab('', 16, 124, 508, 76)
@@ -3417,7 +3491,7 @@ class App:
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
-             'WrapLog': self.wrap_log.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
+             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),

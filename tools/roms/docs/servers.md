@@ -14,7 +14,7 @@ Push new games to any SFTP server, and pull the ones this computer is missing: a
 a Linux box, a handheld running an SSH server, or Windows' own OpenSSH Server.
 
 The copying is done by [rclone](https://rclone.org) (free, for Windows, macOS
-and Linux). The `-windows` download brings it. With any other, press **Get rclone** in the window, or run `remote get-rclone`: it
+and Linux). The `-windows` and `-linux` downloads bring it. With any other, press **Get rclone** in the window, or run `remote get-rclone`: it
 downloads the current rclone from rclone.org into your own folder and checks it
 against rclone's published checksums. An rclone you installed yourself is used
 too. Your own rclone setup is never read or changed.
@@ -202,6 +202,11 @@ message. Click the log in the message to read, copy or save it. Of a big log onl
 logs. In a terminal: `remote message NAME --log last` (or a file), and `--save-log ID` to save one. Both sides need version 2.1.0 or newer;
 an older host takes 1,000 letters and no logs.
 
+**Direct messages in their own window.** *Direct...* lists the other computers on the board; pick one for a window with only the messages between it and this
+computer, and a box to answer in. A double click on a direct message opens it too. You can move, resize and close it: a new message between the two, sent or received,
+opens it again. They stay on the board as well. Prefer no windows opening by themselves? Untick **Open a window for new direct messages** (Settings tab, or under
+*Direct...*): the button then shows how many are waiting.
+
 **All boards.** The second tab of that window shows the message boards of all your servers in one
 list, by time, each message with its board's name in front; your own board is there too while this
 computer hosts. **Connect to all** (there, and on the Servers tab) connects to every ROM tools host
@@ -288,7 +293,7 @@ new ones to it.
 In the window: **Servers** tab, **Start hosting**. Then press **Host my collection...** to
 pair clients, or set a home password. That box shows the address, the key fingerprint, who connected and what arrived. Hosting is off
 until you start it, goes on when you close the box, and stops when the main
-window closes. It needs rclone, which the `-windows` download brings (else **Get rclone** on the same tab).
+window closes. It needs rclone, which the `-windows` and `-linux` downloads bring (else **Get rclone** on the same tab).
 If Windows asks whether rclone may use the network, allow private networks.
 
 **Which collection.** The target folder of the Collection tab, unless you pick another
