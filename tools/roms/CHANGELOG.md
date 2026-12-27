@@ -6,6 +6,25 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.7.0 (2026-12-27)
+
+- **A pull says how far the cover art is**, in the log and in the progress bar: how many pictures it fetches, how many are there, and about how long it
+  still takes. It first looks at which pictures the host has and only asks for those. Before, it was silent, and tried one for every game.
+- **When the internet password is changed on the host during a pull**, the pull now stops fetching right away and says why. The games that came are still
+  added. Before, it kept trying with the old password. The host's log says more clearly why it refuses such a computer.
+- **A computer can have a name of its own** for message boards and pairing: *Host my collection*, Name (or `romtools host name NAME`). Until now a host always
+  showed its Windows or Linux name, while the other end had saved it under another one, so the same computer had two names.
+- **Computers that host for each other are one**, whoever connected to whom: listed once, shown as connected when either connection is there, and with one
+  thread of direct messages in every window. Both ends need this version. [More](docs/servers.md)
+- **Clearer and fairer missing games numbers.** Every system now says how complete it is: the licensed games from your regions, such as *1,366 of 1,395 (97%)*,
+  in the log and on the Add games tab. Unlicensed games, homebrew and other regions are on a line of their own. Until now "have" also counted demos,
+  prototypes and pirate carts, and "missing" counted every version of a homebrew game, and carts that are no games. [More](docs/building.md#progress)
+- Adding a server asks **Is it Boffo?** instead of "It is a ROM tools host": tick it for a computer that runs these tools and hosts its collection.
+- A target folder with a collection in it says so: **It's Boffo! (collection detected)**.
+- Adding many hacks or arcade games shows a count too.
+- Pulls no longer fetch unlicensed N-in-1 multicarts that the No-Intro database does not know, only to turn them down when they arrive.
+- All boards: the names in the list of servers and devices line up.
+
 ## 2.6.0 (2026-12-27)
 
 - **Android handhelds.** A new kind of device, **Android**, for the handhelds of Retroid, Konkr, AYN and Anbernic, and for phones. Games and box art go where the front

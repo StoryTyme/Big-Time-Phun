@@ -209,6 +209,10 @@ opens it again. They stay on the board as well. Prefer no windows opening by the
 
 Each thread, two computers on one server's board, has a colour of its own, also in *All boards* and in the lists of devices. Messages for everyone have a gold name.
 
+**Computers that host for each other.** When you are a client of a computer that is also a client of yours, the windows treat the two connections as one: it is
+listed once, it shows as connected whichever of you connected, and your direct messages are one thread, sent over the connection there is. The computers know
+each other by their keys, not by their names. Both need version 2.7.0 or newer.
+
 **All boards.** The second tab of that window shows the message boards of all your servers in one
 list, by time, each message with its board's name in front; your own board is there too while this
 computer hosts. **Connect to all** (there, and on the Servers tab) connects to every ROM tools host
@@ -333,6 +337,9 @@ for each client: green while its **Connect** window is open, red and hollow when
 isn't. A client that only pushes or pulls stays red. Click the row for the message board,
 which lists them all; the settings box has the same gems beside the clients that have a key.
 
+**Name** is what this computer is called on the message boards and when it asks to be paired. Without one, it goes by its Windows or Linux name. You can change
+it at any time, also while hosting; the messages it left go along. (`romtools host name NAME`)
+
 **Message board...** shows the clients that are connected now and the messages they and the
 host leave for each other. The last 500 are kept, so a client also sees what was
 written while it was away. Beside **To:** you can pick one client instead of Everyone
@@ -383,7 +390,7 @@ move them back. A later run on the host can add a deleted game again if it is st
 in its sets.
 
 **On the client.** On the **Servers** tab, add a remote with the
-host's address and tick **It is a ROM tools host** (the port becomes 2022; no user
+host's address and tick **Is it Boffo?**, which means that it runs these tools and hosts its collection (the port becomes 2022; no user
 or folder is needed). Then press **Pair...**; no test is needed first. (On the local network
 **Test** works too, with the home password.) Either way, compare the fingerprint with
 the one the host shows. Then **Push now** sends what the host doesn't have.

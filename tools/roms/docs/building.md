@@ -200,8 +200,17 @@ py romtools.py cold-storage --archive "D:\Cold storage\N64.zip" --repeats-once -
 
 ### Progress
 
-Every missing-games run adds a line to `_missing games history.csv` in each
-system folder: games you have, missing (licensed, unlicensed, homebrew),
+A missing-games run tells how complete each system is: the licensed games from the
+regions you ticked, for example *1,366 of 1,395 (97%), 29 missing*. Below it, on a line of
+their own: unlicensed games, homebrew, and games that only came out in other regions.
+Demos, prototypes, pirate carts and things that are no game (menu carts, competition
+carts, consoles' built-in games) are not counted, whether you have them or not, and a homebrew
+game with several versions counts once. What your rules leave out isn't counted as missing.
+For discs, a game that was sold under another title in another country counts as
+another game: the Redump database doesn't say that they are the same.
+
+Every run adds a line to `_missing games history.csv` in each
+system folder: these counts,
 skipped, marked, and acquired since the last run. Games that leave the list
 because you now have them go into `_acquired games.csv` with the date. The run
 then says how far you've come, e.g. *+13 games since your first list on

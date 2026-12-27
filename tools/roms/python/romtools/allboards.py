@@ -4,7 +4,7 @@ message stays on its own board; they are only shown together here, so no device 
 import bisect
 import os
 
-from . import board as B, directwin, everywhere, gems, logshare, threads
+from . import board as B, directwin, everywhere, gems, logshare, threads, twoway
 from .remote import shown_version
 
 TITLE, EVERYONE, PICK = 'All boards', 'Everyone', 'Pick a board'
@@ -149,6 +149,7 @@ class AllBoards:
         self.app, self.own = app, own
         self.shown, self.pending, self.known, self.unread = None, {}, {}, 0
         self.direct = app.directs   # the windows with the direct messages of one device
+        self.linked = set()   # the servers whose threads were joined with this computer's own board already (twoway.py)
         self.at, self.cache, self.src, self.rows, self.lines = None, {}, [], [], []   # at: the board to write on
         tk, T = app.tk, app.theme
         self.frame = f = tk.Frame(parent, bg=T['Surface'])
@@ -243,7 +244,46 @@ class AllBoards:
         for s in out:   # (two that are called the same)
             if names.count(s['Name']) > 1:
                 s['Name'] += f" ({s['Key'] or 'this computer'})"
+        for s in out:
+            s.update(Raw=s['Board'], Up=s['State'] == 'on', Twin='', Links={})
+        if out and not out[0]['Key'] and out[0]['Board']:   # (computers that host for each other are shown once)
+            own, pairs = out[0], twoway.links()
+            for r in RM.read_remotes() if pairs else []:
+                s, device = next((s for s in out[1:] if s['Key'] == r['Name']), None), pairs.get(r['Name'])
+                if not s or not device:
+                    continue
+                d = next((d for d in own['Raw'].get('Devices') or [] if d['Name'] == device), {})
+                theirs = s['Raw'] or self.read(B.folder(r))   # (what was there last, when it is not connected)
+                own['Board'] = twoway.joined(own['Board'], s['Key'], theirs, device, s['State'] == 'on')
+                own['Links'].setdefault(device, []).append(s)
+                s.update(Twin=device, Up=s['Up'] or bool(d.get('Now')), Board=twoway.beside(s['Raw'], own['Raw'], device) if s['Raw'] else {})
         return out
+
+    def same(self, key, other):
+        """(board, device) of a thread: with a computer that hosts for this one and the other way round, it is that of this computer's own board."""
+        s = self.source(key)
+        return ('', s['Twin']) if s and s['Twin'] and other == B.server_name(s['Raw'].get('Host')) else (key, other)
+
+    def route(self, key, to):
+        """Where a message is left: (folder, to whom, the board it is on). A computer that hosts for this one too gets it over the connection there is."""
+        key, to = self.same(key, to)
+        s = self.source(key)
+        for x in s['Links'].get(to) or []:
+            here = next((d for d in s['Raw'].get('Devices') or [] if d['Name'] == to), {}).get('Now')
+            if not here and x['State'] == 'on' and x['Raw'].get('Direct'):
+                return x['Out'], B.server_name(x['Raw'].get('Host')), x['Raw']
+        return s['Out'], to, s['Raw']
+
+    def leave(self, key, text, to='', log=None):
+        out, name, board = self.route(key, to)
+        self.pending[B.leave(out, text, name, B.limit(board), log)] = (*self.same(key, to), text)
+
+    def view(self, key, raw):
+        """A board as its own window shows it."""
+        s, own = self.source(key), self.source('')
+        if not raw or not s or not own or not own['Raw']:
+            return raw
+        return own['Board'] if not key else twoway.alone(raw, own['Raw'], s['Twin']) if s['Twin'] else raw
 
     def source(self, key):
         return next((s for s in self.src if s['Key'] == key), None) if key is not None else None
@@ -258,10 +298,13 @@ class AllBoards:
         self.src, fresh = self.sources(), []
         src = self.src
         for s in src:
-            ids = {m['Id'] for m in s['Board'].get('Messages') or []}
+            ids = {m['Id'] for b in (s['Board'], s['Raw']) for m in b.get('Messages') or []}
             for i in [i for i in self.pending if i in ids]:
                 del self.pending[i]
             if s['Board']:
+                if s['Key'] in self.known:   # (what was on a board before it was joined is not new)
+                    self.known[s['Key']] |= {m['Id'] for m in s['Board'].get('Messages') or [] if m.get('Src') and m['Src'] not in self.linked}
+                self.linked |= {m['Src'] for m in s['Board'].get('Messages') or [] if m.get('Src')} | {x['Key'] for v in s['Links'].values() for x in v if x['Raw']}
                 if s['Key'] in self.known and s['Key'] != self.own:
                     self.unread += sum(1 for m in s['Board']['Messages'] if m['Id'] not in self.known[s['Key']] and m['From'] != self.me(s['Board']) and not self.reading(s['Key'], m))
                 if s['Key'] in self.known:
@@ -274,7 +317,7 @@ class AllBoards:
                 self.known[s['Key']] = ids
         if seen:
             self.unread = 0
-        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board'], s['Version']) for s in src], dict(self.pending), self.app.joining)
+        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board'], s['Version'], s['Up'], s['Twin']) for s in src], dict(self.pending), self.app.joining)
         if view != self.shown:
             first, self.shown = self.shown is None, view
             self.show(first)
@@ -294,6 +337,7 @@ class AllBoards:
 
     # -------------------------------------------------------------- the direct messages of one device apart
     def open_direct(self, key, other, asked=True):
+        key, other = self.same(key, other)
         if asked:
             self.app.direct_new.pop((key, other), None)
         d = self.direct.get((key, other))
@@ -327,7 +371,7 @@ class AllBoards:
     def show(self, first=False):
         src, T = self.src, self.app.theme
         away = [s for s in src if s['Key']]
-        on = [s for s in away if s['State'] == 'on']
+        on = [s for s in away if s['Up']]
         text = 'Connecting to your servers...' if self.app.joining else f"Connected to {len(on)} of {len(away)} server{'' if len(away) == 1 else 's'}" if away else \
             'No ROM tools hosts saved yet (Servers tab, Add...)'
         for s in away:
@@ -343,13 +387,15 @@ class AllBoards:
         lb.delete(0, 'end')
         self.rows = []
         for s in src:
-            up, b = s['State'] == 'on', s['Board']
+            up, b, twin = s['Up'], s['Board'], s['Twin']
             lb.insert('end', s['Name'] + shown_version(s['Version']) + (' (this computer)' if not s['Key'] else '' if up else f" ({s['Why'] if s['Why'].startswith('not ') else STATE[s['State']]})"))
             lb.itemconfigure('end', foreground=T['Gold'] if up else T['Muted'])
             states.append(gems.ON if up else gems.UNKNOWN if s['State'] == 'connecting' or s['State'] == 'off' else gems.OFF)
-            self.rows.append((s['Key'], B.server_name(b.get('Host'))))
+            self.rows.append(('', twin) if twin and s['State'] != 'on' else (s['Key'], B.server_name(b.get('Host'))))
             for d in (b.get('Devices') or []) if up else []:
-                lb.insert('end', '    ' + device_line(d, b.get('You'), up, s['Version']))
+                if d['Name'] in s['Links']:   # (it has a line of its own, as a server)
+                    continue
+                lb.insert('end', device_line(d, b.get('You'), up, s['Version']))
                 if not d['Now']:
                     lb.itemconfigure('end', foreground=T['Muted'])
                 states.append(device_gem(d, up))
@@ -376,7 +422,7 @@ class AllBoards:
             if m.get('Log'):
                 logshare.link(self.app, l, m, m['From'], l.winfo_toplevel(), lambda s=s, i=m['Id']: self.log_of(s['Key'], i))
             l.insert('end', '\n')
-        for key, text, to in self.pending.values():
+        for key, to, text in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
             who, body = threads.tags(self.app, l, s['Board'] if s else {}, to) if to else ('who', '')
@@ -453,24 +499,23 @@ class AllBoards:
         if to and not at['Board'].get('Direct'):   # (it would show it to everybody)
             self.app.message('That server does not know direct messages. Update its ROM tools, or pick Everyone.', TITLE)
             return
-        self.pending[B.leave(at['Out'], text, to, B.limit(at['Board']))] = (self.at, text, to)
+        self.leave(self.at, text, to)
         self.text.set('')
 
-    @staticmethod
-    def log_of(key, rid):
+    def log_of(self, key, rid):
         """The file of a log that came with a message, once it is here."""
-        if not key:
-            return os.path.join(B.LOGS, rid + '.log')
         from . import remote as RM
-        return B.log_here(B.folder(RM.get_remote(key)), rid)
+        here = os.path.join(B.LOGS, rid + '.log')
+        if not key:   # (a thread with a computer that hosts for this one: the log is where its message is)
+            key = next((m.get('Src') for m in (self.source('') or {'Board': {}})['Board'].get('Messages') or [] if m['Id'] == rid), '')
+        return here if not key or os.path.exists(here) else B.log_here(B.folder(RM.get_remote(key)), rid)
 
     def send_log(self):
         at = self.source(self.at)
         if not at or not at['Board'] or at['State'] != 'on':
             self.app.message('Pick a board you are connected to first, beside To:.', TITLE)
             return
-        ask_log(self.app, self.list.winfo_toplevel(), at['Board'], self.to.get(), lambda text, to, log: self.pending.__setitem__(
-            B.leave(at['Out'], text, to, B.limit(at['Board']), log), (at['Key'], text, to)))
+        ask_log(self.app, self.list.winfo_toplevel(), at['Board'], self.to.get(), lambda text, to, log: self.leave(at['Key'], text, to, log))
 
 
 def ask_log(app, parent, board, to, leave):

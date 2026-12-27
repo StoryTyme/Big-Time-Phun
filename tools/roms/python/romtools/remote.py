@@ -544,7 +544,7 @@ def pair(r, accept=None):
         raise SystemExit('No pairing code was given: press Pair a device on the host, and type its code here (or set ROM_PAIR_CODE).')
     asker = rclone_env(dict(r, Key='', Agent=False, User='pair'), rclone, code)
     rid = os.urandom(16).hex()
-    me = platform.node() or 'Device'
+    me = C.own_name()
     with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
         json.dump({'Id': rid, 'Name': me, 'Computer': me, 'Key': f'{parts[0]} {parts[1]}'}, f)
     try:
@@ -972,16 +972,28 @@ HINTS = [(r'unable to authenticate|permission denied \(publickey|ssh: handshake 
 NO_CONFIG = ['--config', '']   # in memory only: never the user's own rclone setup
 
 
-def run_rclone(rclone, args, env):
-    """Runs rclone, its messages shown as they come; returns (exit code, a hint for a known failure)."""
-    tail = []
+def refused_hint(r, hint):
+    """The hint, made more exact when a login that worked before is refused by a ROM tools host outside your network."""
+    if hint == HINTS[0][1] and r.get('ToolsHost') and is_outside(r):
+        return 'The host refused the login: its internet password was changed, or this computer is no longer let in there. Connect again with the password it has now.'
+    return hint
+
+
+def run_rclone(rclone, args, env, show=None):
+    """Runs rclone, its messages shown as they come (or given to show); returns (exit code, a hint for a known failure). It is
+    stopped when the server keeps refusing the login (the password was changed there, say): trying every file won't help."""
+    tail, refused = [], 0
     p = subprocess.Popen([rclone] + args + NO_CONFIG, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
     for line in p.stdout:
         line = re.sub(r'^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d (NOTICE|INFO) *: +', '', line.rstrip())
         if 'directory modification time' in line:
             continue
-        say('  ' + line)
+        (show or (lambda x: say('  ' + x)))(line)
         tail = (tail + [line])[-60:]
+        if re.search(HINTS[0][0], line.lower()):
+            refused += 1
+            if refused == 3:
+                p.kill()
     code = p.wait()
     hint = None
     if code:
@@ -1062,7 +1074,7 @@ def greet(r, rclone, env, note=None):
             with tempfile.TemporaryDirectory() as tmp:
                 f = os.path.join(tmp, 'me.json')
                 with open(f, 'w', encoding='utf-8') as out:
-                    json.dump({'Computer': platform.node() or 'Device', 'Version': __version__, 'Once': 1}, out)
+                    json.dump({'Computer': C.own_name(), 'Version': __version__, 'Once': 1}, out)
                 _gate(rclone, ['copyto', f, ':sftp:me.json'], as_login(env, 'board'), 30)
     import threading
     t = threading.Thread(target=talk)
@@ -1252,6 +1264,22 @@ def missing_file(r):
 
 def _kind(name):
     return 'Homebrew' if re.search(r'\((Aftermarket|WonderWitch)\)', name, re.I) else 'Unlicensed' if re.search(r'\(Unl\)', name, re.I) else 'Licensed'
+
+
+def art_there(rclone, r, env, names):
+    """{path in lower case: path} of the cover art in these folders on the server; None when it can't be listed."""
+    args = ['lsf', remote_path(r), '-R', '--files-only']
+    for n in names:
+        args += ['--filter', f'+ /{n}/Cover Art/**', '--filter', f'+ /{n}/**/Cover Art/**']
+    res = subprocess.run([rclone] + args + ['--filter', '- **', '--low-level-retries', '3'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if res.returncode:
+        text = (res.stderr or '').lower()
+        if 'directory not found' in text or 'file does not exist' in text:
+            return {}
+        hint = refused_hint(r, next((h for pat, h in HINTS if re.search(pat, text)), None))
+        warn(f'The cover art of {title(r)} could not be listed: {hint or _last_error(res.stderr)}')
+        return None
+    return {x.lower(): x for x in res.stdout.splitlines() if x}
 
 
 def _listing(rclone, r, env, names):

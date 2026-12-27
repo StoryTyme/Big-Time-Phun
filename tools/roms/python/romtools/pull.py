@@ -20,6 +20,7 @@ import time
 from . import common as C
 from . import genres as G
 from . import remote as RM
+from . import slow as SL
 from . import takein as TI
 from .common import I, say, warn
 
@@ -131,6 +132,7 @@ class Here:
 
     def rule(self, g):
         """Which of this computer's rules leaves the game out, or ''. Exceptions come first, as everywhere."""
+        from .clean_roms import read_good_name
         a, title = self.a, _title(g['Name']) if g['Name'] and '/' not in g['Name'] else _title(g['Game'])
         if g['Type'] == 'Hack':
             return 'hack (--drop-hacks)' if a.drop_hacks else ''
@@ -156,7 +158,8 @@ class Here:
         if why:
             return why
         if C.O.drop_multipacks:
-            if C.is_multicart(title, g['Name']):
+            file = os.path.splitext(g['Paths'][0].split('/')[-1])[0]
+            if C.is_multicart(title, g['Name'] if g['Name'] != g['Paths'][0] else '', read_good_name(file, '')):   # (a game the database doesn't know has its file's name)
                 return 'unlicensed multicart (N-in-1), or a game split out of one'
             parts = C.pack_contents(title)
             if len(parts) >= 2 and not [p for p in parts if self.by_key.get(C.to_key(p)) not in self.parents and not C.board_reason(self.genres, [], p)]:
@@ -428,6 +431,7 @@ def _usual(r, tools, games, stage):
             f.write(''.join(some))
         code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', '8' if small else '4', '--stats', '30s',
                                             '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
+    hint = RM.refused_hint(r, hint)
     if code:
         warn(f"Fetching from {RM.title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else '') + ' Run it again: what came through is kept.')
     return code
@@ -435,14 +439,36 @@ def _usual(r, tools, games, stage):
 
 def _art(r, tools, rows, stage):
     """The cover art a server has for these games of it."""
+    say(f'  Cover art: looking at what {RM.title(r)} has for {len(rows)} game(s)...')
+    there = RM.art_there(tools[0], r, tools[1], list(dict.fromkeys(g['System'] for g in rows)))
+    if there is None:
+        return
+    want = {}
+    for g in rows:
+        d, _, _ = g['Paths'][0].rpartition('/')
+        name = os.path.splitext(g['Paths'][0].split('/')[-1])[0]
+        for n in (name, re.sub(r'\s*\(Disc \d+[^)]*\)', '', name, flags=I)):
+            p = f"{g['System']}/{d + '/' if d else ''}Cover Art/{n}.png".lower()
+            if p in there:
+                want[p] = there[p]
+    if not want:
+        say('  Cover art: none there for these games.')
+        return
+    say(f'  Cover art: fetching {len(want)} picture(s)')
     arts = os.path.join(stage, '_romtools-art.txt')
     with open(arts, 'w', encoding='utf-8', newline='\n') as f:
-        for g in rows:
-            d, _, _ = g['Paths'][0].rpartition('/')
-            name = os.path.splitext(g['Paths'][0].split('/')[-1])[0]
-            for n in dict.fromkeys([name, re.sub(r'\s*\(Disc \d+[^)]*\)', '', name, flags=I)]):
-                f.write(f"{g['System']}/{d + '/' if d else ''}Cover Art/{n}.png\n")
-    subprocess.run([tools[0], 'copy', RM.remote_path(r), stage, '--files-from-raw', arts, '--no-traverse', '--retries', '1'] + RM.NO_CONFIG, env=tools[1], capture_output=True)
+        f.write(''.join(p + '\n' for p in want.values()))
+    count = SL.Slow('Fetching', len(want), 'pictures', eta=True)
+
+    def seen(line):
+        if re.search(r': Copied \(', line):
+            count.add()
+    code, hint = RM.run_rclone(tools[0], ['copy', RM.remote_path(r), stage, '--files-from-raw', arts, '--no-traverse', '--transfers', '8', '--retries', '1', '--low-level-retries', '3',
+                                          '--stats', '0', '--log-level', 'INFO'], tools[1], seen)
+    if code:
+        warn(f'Only {count.done} of the {len(want)} pictures came from {RM.title(r)}.' + (f' {RM.refused_hint(r, hint)}' if hint else '') + ' The games are added all the same.')
+    else:
+        say(f'  Cover art: {count.done} picture(s) fetched')
 
 
 def _bring(servers, todo, here, a, picks, members):

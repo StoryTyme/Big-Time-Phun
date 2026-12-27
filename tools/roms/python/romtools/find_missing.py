@@ -68,8 +68,31 @@ SYSTEMS = [
 
 NOT_A_GAME = re.compile(r'\((Proto|Beta|Demo|Sample|Possible Proto|Program|Test|Kiosk|Debug|Promo|Virtual Console|Switch Online|Classic Mini|GameCube|'
                         r'Wii|3DS|Evercade|Retro-Bit|Collection|Genesis Mini|Mega Drive Mini|Steam|LodgeNet|e-Reader|Enhancement Chip|Tech Demo|Auto Demo)'
-                        r'[^)]*\)|^\[BIOS\]|\(Pirate\)|Controller Test|Control Deck Tester|Test Cartridge|Action Replay|Game Genie', I)
+                        r'[^)]*\)|\((Competition Cart|Menu Cart|Add-on|Mega Drive 4|Sega Gopher|Sega Reactor|Radica)[^)]*\)|^Wide-Boy64|^\[BIOS\]|\(Pirate\)|Controller Test|Control Deck Tester|Test Cartridge|Action Replay|Game Genie', I)
 X = re.compile(r'^\s*x\s*$', I)
+
+
+KINDS = ('Licensed', 'Other regions', 'Unlicensed', 'Homebrew')   # how games are counted; Licensed: from the regions chosen
+
+
+def tally(rows):
+    """What the counts say, as two lines: the licensed games of your regions, and the rest. rows: {kind: (have, of)}."""
+    have, of = rows.get('Licensed') or (0, 0)
+    first = f'{have:,} of {of:,}' + (': complete' if have == of else f' ({100 * have // of}%), {of - have:,} missing') if of else ''
+    rest = ', '.join(f'{k.lower()} {rows[k][0]:,} of {rows[k][1]:,}' for k in ('Unlicensed', 'Homebrew', 'Other regions') if (rows.get(k) or (0, 0))[1])
+    return first, rest
+
+
+def progress(history):
+    """(licensed games of your regions: have, of, gained since the first list) from a history file's rows, or None before the first run that counts
+    them. Older lines only say how many were missing then, so what was there follows from that."""
+    last = history[-1] if history else {}
+    if not (last.get('Licensed of') or '').isdigit():
+        return None
+    have, of = int(last['Licensed have']), int(last['Licensed of'])
+    first = next((h for h in history if (h.get('Licensed have') or '').isdigit() or (h.get('Licensed') or '').isdigit()), last)
+    then = int(first['Licensed have']) if (first.get('Licensed have') or '').isdigit() else min(have, max(0, of - int(first['Licensed'])))
+    return have, of, have - then
 
 
 def preference(name):
@@ -164,17 +187,26 @@ def system(sys_, a, add_args, today):
     def have_title(t):
         return bool(by_key.get(C.to_key(t), set()) & have)
 
-    missing, skipped = [], []
+    missing, skipped, homebrew = [], [], {}
+    count = {k: [0, 0] for k in KINDS}   # have, of
     for ident, games in groups.items():
-        if ident in have:
-            continue
         real = [g for g in games if not NOT_A_GAME.search(g['Name']) and (not g['Category'] or g['Category'].lower() in ('games', 'educational'))]
         if not real:
             continue
-        best = sorted(real, key=lambda g: (preference(g['Name']), bool(re.search(r'\(Unl\)|\(Aftermarket\)', g['Name'], I)),
+        licensed = [g for g in real if not re.search(r'\((Unl|Aftermarket|WonderWitch)\)', g['Name'], I)]   # (a later homebrew release of it doesn't make it homebrew)
+        older = [g for g in real if not re.search(r'\((Aftermarket|WonderWitch)\)', g['Name'], I)]
+        best = sorted(licensed or older or real, key=lambda g: (preference(g['Name']), bool(re.search(r'\(Unl\)|\(Aftermarket\)', g['Name'], I)),
                                            -len(g['Regions']), sort_key(g['Name'])))[0]
         kind = 'Homebrew' if re.search(r'\((Aftermarket|WonderWitch)\)', best['Name'], I) else 'Unlicensed' if re.search(r'\(Unl\)', best['Name'], I) else 'Licensed'
-        row = {'Game': C.format_title(best['Title']), 'Region': ', '.join(best['Regions']), 'Type': kind, 'No-Intro name': best['Name']}
+        group = 'Other regions' if kind == 'Licensed' and C.region_left_out(best['Regions']) else kind
+        if kind == 'Homebrew':   # (each version is on its own in the database: one game, whichever of them you have)
+            homebrew.setdefault(C.to_key(best['Title']), []).append(ident)
+        elif ident in have:
+            count[group][0] += 1
+            count[group][1] += 1
+        if ident in have:
+            continue
+        row = {'Ident': ident, 'Group': group, 'Game': C.format_title(best['Title']), 'Region': ', '.join(best['Regions']), 'Type': kind, 'No-Intro name': best['Name']}
         why = None
         spare = C.keep_title(best['Title'])
         if a.drop_unlicensed and kind == 'Unlicensed' and not spare:
@@ -195,6 +227,18 @@ def system(sys_, a, add_args, today):
             skipped.append(row)
         else:
             missing.append(row)
+    for k, idents in homebrew.items():
+        got = any(i in have for i in idents)
+        rows = sorted((r for r in missing if r['Ident'] in idents), key=lambda r: (preference(r['No-Intro name']), sort_key(r['No-Intro name'])))
+        # (the version listed stays the same one when it was marked)
+        keep = next((r for r in rows if X.match((user_values.get(r['No-Intro name'].lower()) or {}).get(C.ACQUIRED_COLUMN) or '')), rows[0] if rows else None)
+        drop = {r['Ident'] for r in rows if got or r is not keep}
+        missing = [r for r in missing if r['Ident'] not in drop]
+        count['Homebrew'][0] += got
+        count['Homebrew'][1] += got or bool(rows)
+    for r in missing:
+        if r['Type'] != 'Homebrew':
+            count[r['Group']][1] += 1
     missing.sort(key=lambda r: (sort_key(r['Type']), sort_key(r['Game']), sort_key(r['No-Intro name'])))
     # Where: found in your sets by the last search of them (any version of the game), else you need a copy
     found = {parent_of[n] for n in C.read_found(folder) if n in parent_of}
@@ -231,11 +275,11 @@ def system(sys_, a, add_args, today):
         C.write_csv(skip_path, sorted(skipped, key=lambda r: (sort_key(r['Reason']), sort_key(r['Game']), sort_key(r['No-Intro name']))), STANDARD + ['Reason'])
     elif os.path.exists(skip_path):
         os.remove(skip_path)
-    counts = {}
-    for r in missing:
-        counts[r['Type']] = counts.get(r['Type'], 0) + 1
-    for t, n in counts.items():
-        say(f'  Missing {t:<11} {n}')
+    first, rest = tally({k: v for k, v in count.items() if not (a.drop_unlicensed and k == 'Unlicensed' or a.drop_homebrew and k == 'Homebrew')})
+    if first:
+        say(f'  Licensed games from your regions: {first}')
+    if rest:
+        say(f"  {'Also' if first else 'Games'}: {rest}")
     in_sets = sum(1 for r in missing if r[WHERE] == C.WHERE_SETS)
     if in_sets:
         say(f"  {in_sets} of them are in your sets: tick them (or mark X) to add them")
@@ -245,22 +289,27 @@ def system(sys_, a, add_args, today):
             label = 'multi-packs you have' if r['Reason'].startswith('multi-pack') else 'bootleg multicarts' if r['Reason'].startswith('unlicensed multicart') else 'by --drop switches' if '(--drop' in r['Reason'] or '(-Drop' in r['Reason'] else 'by your rules'
             by[label] = by.get(label, 0) + 1
         say('  Skipped ' + ', '.join(f'{n} {k}' for k, n in by.items()))
-    say(f'  Have {len(have)} games; list saved to {list_path}')
+    say(f'  List saved to {list_path}')
 
     # one line per run, to see how far you've come and pick up where you left off
     hist_path = os.path.join(folder, '_missing games history.csv')
-    count = lambda t: sum(1 for r in missing if r['Type'] == t)
+    number = lambda t: sum(1 for r in missing if r['Type'] == t)
+    columns = ['Date', 'Have', 'Missing', 'Licensed', 'Unlicensed', 'Homebrew', 'Skipped', 'Marked', 'Acquired since last run'] + [f'{k} {x}' for k in KINDS for x in ('have', 'of')]
+    old = C.read_csv(hist_path) if os.path.exists(hist_path) else []
+    if old and 'Licensed of' not in old[0]:   # (a history from before 2.7.0 gets the new columns)
+        C.write_csv(hist_path + '.part', old, columns)
+        os.replace(hist_path + '.part', hist_path)
     C.write_csv(hist_path, [{'Date': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), 'Have': len(have), 'Missing': len(missing),
-                             'Licensed': count('Licensed'), 'Unlicensed': count('Unlicensed'), 'Homebrew': count('Homebrew'), 'Skipped': len(skipped),
-                             'Marked': len(still), 'Acquired since last run': len(got_now)}],
-                ['Date', 'Have', 'Missing', 'Licensed', 'Unlicensed', 'Homebrew', 'Skipped', 'Marked', 'Acquired since last run'], append=True)
+                             'Licensed': number('Licensed'), 'Unlicensed': number('Unlicensed'), 'Homebrew': number('Homebrew'), 'Skipped': len(skipped),
+                             'Marked': len(still), 'Acquired since last run': len(got_now),
+                             **{f'{k} {x}': count[k][i] for k in KINDS for i, x in enumerate(('have', 'of'))}}], columns, append=True)
     hist = C.read_csv(hist_path)
     if len(hist) > 1:
         first = hist[0]
-        gained = len(have) - int(first['Have'])
+        now, _, gained = progress(hist)
         total = len(C.read_csv(acq_log)) if os.path.exists(acq_log) else 0
         sign = f'+{gained}' if gained > 0 else str(gained)
-        say(f"  Progress: {sign} games since your first list on {first['Date'][:10]} ({first['Have']} then, {len(have)} now); "
+        say(f"  Progress: {sign} games since your first list on {first['Date'][:10]} ({now - gained:,} then, {now:,} now); "
             f'{total} acquired in all, {len(got_now)} this run')
         for g in got_now[:5]:
             say(f"    Got {g['Game']}")

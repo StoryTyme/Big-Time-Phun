@@ -1106,6 +1106,23 @@ TITLE_FIXES = [
 ]
 
 
+def own_name():
+    """What this computer is called on message boards, when it pairs, and on the servers' lists: the name chosen for it, else its own."""
+    import json
+    import platform
+    try:
+        with open(os.path.join(USER_DIR, 'host', 'settings.json'), encoding='utf-8-sig') as f:
+            n = json.load(f).get('Name')
+    except (OSError, ValueError, AttributeError):
+        n = ''
+    return clean_name(n) or platform.node() or 'This computer'
+
+
+def clean_name(n):
+    """A name as it can be shown and used for a folder."""
+    return ' '.join(re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*()]', ' ', str(n or '')).split())[:40].strip(' .')
+
+
 def format_title(title):
     """Our names: the full title, with an article No-Intro moves to the end put back in front:
     'Legend of Zelda, The - A Link to the Past' -> 'The Legend of Zelda - A Link to the Past'."""
@@ -1960,6 +1977,7 @@ def _who_holds(path):
 def _hold_folder(root, wait):
     """The same for other computers: a file in the collection's folder, gone when this program ends. A run on another computer has it:
     stops (wait: waits). A folder that takes no such file (read-only...) is used without."""
+    import json
     import platform
     path, me, said, odd = os.path.join(root, IN_USE), platform.node() or 'this computer', False, 0
     note = f"{me}\t{time.strftime('%Y-%m-%d %H:%M')}\t{os.getpid()}\n".encode('utf-8')

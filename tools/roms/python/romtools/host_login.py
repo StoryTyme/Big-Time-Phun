@@ -196,7 +196,7 @@ def decide(d, q):
             os.makedirs(box, exist_ok=True)
             return {'type': 'local', '_root': box}, who
         if not free and user != 'notice' and not has_session(d, dev['Key'], secret):
-            return None, (f'{who} is outside your network and did not give the internet password (its ROM tools need to be 1.21.0 or newer)' if s.get('OutsidePassword')
+            return None, (f'{who} is outside your network and did not give the internet password this host has now (it was changed since, or its ROM tools are older than 1.21.0)' if s.get('OutsidePassword')
                           else f'{who} is outside your network, and no internet password is set here')
     elif user == 'gate':
         return None, 'the gate needs a key'

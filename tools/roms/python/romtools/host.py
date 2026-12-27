@@ -123,6 +123,18 @@ def set_pull_only(name, on):
     return dev['Name']
 
 
+def set_name(name):
+    """How this computer is called on message boards and when it pairs ('': its Windows or Linux name). A running host follows by itself."""
+    new = C.clean_name(name)
+    if (name or '').strip() and not new:
+        raise SystemExit('That name has no letters or digits that can be used.')
+    if new == platform.node():
+        new = ''
+    if new != read_settings()['Name']:
+        _write(SETTINGS, dict(read_settings(), Name=new))
+    return C.own_name()
+
+
 def set_no_pushes(on):
     """Whether every push is refused: devices can copy from this collection, and send nothing to it."""
     s = dict(read_settings(), NoPushes=bool(on))
@@ -138,7 +150,7 @@ def read_settings():
         s = {}
     except ValueError:
         raise SystemExit(f'{SETTINGS} could not be read; move it away to start over.')
-    return {'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
+    return {'Name': C.clean_name(s.get('Name')), 'Port': int(s.get('Port') or PORT), 'HomePassword': s.get('HomePassword') or None, 'DeletePassword': s.get('DeletePassword') or None, 'Devices': s.get('Devices') or [],
             'OutsidePassword': s.get('OutsidePassword') or None, 'OutsideKeyOnly': s.get('OutsideKeyOnly') is True,   # (anything unclear: the password is needed)
             'LocalOnly': s.get('LocalOnly') if isinstance(s.get('LocalOnly'), bool) else None,   # (None: not chosen yet, see host_login.local_only)
             'OpenPort': s.get('OpenPort') is True, 'NoPushes': bool(s.get('NoPushes')),
@@ -531,7 +543,7 @@ def write_about(s, nonce):
     itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
     for folder, none in (('about', s['NoPushes']), ('about-pull-only', True)):   # (the login check picks the one a device gets to see)
         p = None if none else s['DeletePassword']
-        _write(os.path.join(HOST_DIR, folder, ABOUT), {'Host': platform.node(), 'Version': __version__, 'Versions': True, 'Nonce': nonce,
+        _write(os.path.join(HOST_DIR, folder, ABOUT), {'Host': C.own_name(), 'Version': __version__, 'Versions': True, 'Nonce': nonce,
                                                     'Regions': [] if s['Accept']['AnyRegion'] else C.O.region_order,
                                                     'OtherVersions': s['Accept']['OtherVersions'], 'NoPushes': none,
                                                     'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})
@@ -1122,7 +1134,10 @@ def start(port=None, stdin_guard=False, switches=()):
                     adder.accept(s)
                     write_about(s, deletes.nonce)
                 opened = router(s, opened)
-                if dict(s, Accept=0, OpenPort=0) != dict(was, Accept=0, OpenPort=0):
+                if s['Name'] != was['Name']:
+                    say(f'  This computer is called {C.own_name()} from now on.')
+                    write_about(s, deletes.nonce)
+                if dict(s, Accept=0, OpenPort=0, Name='') != dict(was, Accept=0, OpenPort=0, Name=''):
                     if s['NoPushes'] != was['NoPushes']:
                         say('  All pushes are refused from now on.' if s['NoPushes'] else f'  Devices may push again: {accept_text(s, C.O.region_order)}.')
                     say('  Who may log in has changed: closing the open connections.')
@@ -1232,7 +1247,7 @@ Stop it:                               sudo systemctl disable --now romtools-hos
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'kick', 'pull-only', 'message', 'accept'])
+    p.add_argument('action', choices=['start', 'name', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'kick', 'pull-only', 'message', 'accept'])
     for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
@@ -1241,9 +1256,9 @@ def add_parser(sub):
     p.add_argument('--text', help='message: what to say.')
     p.add_argument('--log', default='', metavar='FILE', help='message: sends the log of a run too: "last" for the newest, or a .log file.')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
-    p.add_argument('name', nargs='?', help='The device (for add-key, revoke, kick and pull-only; approve: another name than its own).')
+    p.add_argument('name', nargs='?', help='name: how this computer is called on message boards and when it pairs. Else the device (for add-key, revoke, kick and pull-only; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
-    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password: forget it. pull-only: let the device push again.')
+    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password, name: forget it. pull-only: let the device push again.')
     p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
     p.add_argument('--allow', choices=['on', 'off'], help='internet: whether devices outside your network are let in at all; off: your own network only.')
     p.add_argument('--open', choices=['on', 'off'], help='internet: open the port on your router by itself while hosting (UPnP or NAT-PMP), and close it afterwards.')
@@ -1270,6 +1285,9 @@ def run(a):
         return remove_password('OutsidePassword') if a.remove else password_cmd('OutsidePassword')
     if a.action == 'internet':
         return internet_cmd(a.open, a.look_up, a.allow)
+    if a.action == 'name':
+        say(f'This computer is called: {set_name("" if a.remove else a.name) if a.name or a.remove else C.own_name()}')
+        return 0
     if a.action == 'list':
         return show()
     if a.action == 'accept':

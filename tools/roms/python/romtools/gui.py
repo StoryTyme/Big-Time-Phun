@@ -1874,7 +1874,10 @@ class App:
             fields[k] = self.entry(w, str(r.get(k) or ''), 150, 14 + i * 30, 394)
             boxes[k] = w.winfo_children()[-1]
         login = tk.StringVar(value='key' if r.get('Key') else 'agent' if r.get('Agent') else 'password')
-        th = self.check(w, 'It is a ROM tools host (a computer with "Host my collection" on)', 146, 194, r.get('ToolsHost'), 400)
+        th = self.check(w, 'Is it Boffo? (it runs these tools and hosts its collection)', 146, 194, r.get('ToolsHost'), 400)
+
+        Tooltip(w.winfo_children()[-1], 'Tick it for a computer with these ROM tools that has "Host my collection" on: you can then pair with it.\n'
+                                        'Leave it off for a NAS, a handheld or any other SFTP server, also when a finished collection is on it.')
 
         def kind(*_):   # a ROM tools host needs no user and no folder
             on = th.get()
@@ -1991,7 +1994,9 @@ class App:
         """[(name, gem)] of the devices this computer hosts for, as the message board shows them; the connected ones first."""
         from . import board as B
         b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD))
-        return [(d['Name'], gems.ON if d.get('Now') else gems.OFF) for d in b.get('Devices') or []]
+        from . import twoway
+        out = twoway.reached(self)   # (connected is connected, whoever started it)
+        return [(d['Name'], gems.ON if d.get('Now') or d['Name'] in out else gems.OFF) for d in b.get('Devices') or []]
 
     def host_kick(self, name, parent):
         """Kick: disconnects a device without taking its key away."""
@@ -2121,7 +2126,23 @@ class App:
             return l
         lab('This computer becomes the host. Clients can pull any game from your collection; games they push are added when it is missing '
             'them, as ticked below. Nobody can change a game, or delete one without the delete password. It stops when the main window closes.', 16, 8, 568, 52)
-        state = lab('', 16, 66, 330, 20, bold=True)
+        state = lab('', 16, 66, 190, 20, bold=True)
+        lab('Name:', 212, 66, 40)
+        called = self.entry(w, C.own_name(), 252, 64, 96)
+        name_box = w.winfo_children()[-1]
+        Tooltip(name_box, 'What this computer is called on message boards, and when it asks to be paired. Enter saves it.\n'
+                          'Leave it empty for the name it has in its own settings.')
+
+        def rename(*_):
+            try:
+                now = H.set_name(called.get())   # (a running host follows by itself)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror(title, str(e), parent=w)
+                now = C.own_name()
+            if called.get() != now:
+                called.set(now)
+        name_box.bind('<Return>', rename)
+        name_box.bind('<FocusOut>', rename)
         lab('Port:', 356, 66, 34)
         port = self.entry(w, str(H.read_settings()['Port']), 392, 64, 56)
         port_box = w.winfo_children()[-1]
@@ -2153,7 +2174,7 @@ class App:
                 return H.read_settings()
             except SystemExit as e:
                 messagebox.showerror(title, str(e), parent=w)
-                return {'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'LocalOnly': True, 'OpenPort': False, 'NoPushes': False, 'Devices': [], 'Accept': {}}
+                return {'Name': '', 'Port': H.PORT, 'HomePassword': None, 'DeletePassword': None, 'OutsidePassword': None, 'OutsideKeyOnly': False, 'LocalOnly': True, 'OpenPort': False, 'NoPushes': False, 'Devices': [], 'Accept': {}}
 
         def refresh_who():
             s = settings()
@@ -2469,7 +2490,7 @@ class App:
             l = tk.Label(w, text=text, font=font or self.font, fg=color or THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=wd)
             l.place(x=x, y=y, width=wd, height=h)
             return l
-        lab('On the new device: Servers tab, Add... this computer (tick "It is a ROM tools host"), then press Pair... and type this code:', 16, 10, 508, 36)
+        lab('On the new device: Servers tab, Add... this computer (tick "Is it Boffo?"), then press Pair... and type this code:', 16, 10, 508, 36)
         lab(H.pair_open(), 16, 44, 250, 48, THEME['Gold'], (self.font[0], self.look.size(22), 'bold'))
         left = lab('', 280, 62, 244, 20)
         state = lab('Waiting for the device...', 16, 100, 508, 20, THEME['Text'], self.bold)
@@ -2965,15 +2986,15 @@ class App:
         if ours:
             shown = []
             for name in ours:   # as many names as fit on the two lines
-                if shown and len(', '.join(shown + [name])) > 40:
+                if shown and len(', '.join(shown + [name])) > 32:
                     break
                 shown.append(name)
             more = f' and {len(ours) - len(shown)} more' if len(shown) < len(ours) else ''
-            self.lbl_target.configure(text=f"Collection found ({len(ours)} systems: {', '.join(shown)}{more}). New games are added; missing systems are built.{where}", fg=THEME['Info'])
+            self.lbl_target.configure(text=f"It's Boffo! (collection detected) {len(ours)} system{'' if len(ours) == 1 else 's'}: {', '.join(shown)}{more}. New games are added; missing systems are built.{where}", fg=THEME['Info'])
         else:
             self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).' + where, fg=THEME['Good'])
 
-    PROGRESS_COLUMNS = (('System', 132, 'w'), ('Have', 54, 'e'), ('Missing', 60, 'e'), ('Gained', 58, 'e'), ('First list', 84, 'center'),
+    PROGRESS_COLUMNS = (('System', 118, 'w'), ('Have', 92, 'e'), ('%', 36, 'e'), ('Gained', 58, 'e'), ('First list', 84, 'center'),
                         ('Got', 44, 'e'), ('Marked X', 90, 'e'))
 
     def progress_table(self, parent, x, y, w, h):
@@ -3002,6 +3023,7 @@ class App:
         return tv
 
     def update_missing_progress(self):
+        from .find_missing import progress
         t = self.target.get().strip()
         rows, notes = [], set()
         found = False
@@ -3020,11 +3042,12 @@ class App:
                 try:
                     h = C.read_csv(hp)
                     first, last = h[0], h[-1]
-                    gain = int(last['Have']) - int(first['Have'])
+                    p = progress(h)   # (none before the first run that counts this way)
+                    have, part, gain = (f'{p[0]:,} of {p[1]:,}', '' if not p[1] else f'{100 * p[0] // p[1]}%', p[2]) if p else (f"{int(last['Have']):,}", '', int(last['Have']) - int(first['Have']))
                     ap = os.path.join(d, '_acquired games.csv')
                     got = len(C.read_csv(ap)) if os.path.exists(ap) else 0
                     mk = str(last.get('Marked', ''))
-                    rows.append((name, f"{int(last['Have']):,}", f"{int(last['Missing']):,}", f"{'+' if gain > 0 else ''}{gain:,}",
+                    rows.append((name, have, part, f"{'+' if gain > 0 else ''}{gain:,}",
                                  first['Date'][:10], f'{got:,}', mk or '0'))
                 except Exception as e:
                     rows.append((name, '-', '-', '-', 'unreadable', '-', '-'))
@@ -3037,7 +3060,7 @@ class App:
         if not found:
             text = 'No collection in the target yet.'
         else:
-            text = 'Gained: since the first list. Got: added from your acquired folders. Marked X: ticked, still to add.'
+            text = 'Have: licensed games from your regions. Gained: since the first list. Got: added from your acquired folders. Marked X: ticked, still to add.'
             if 'no list' in notes:
                 text += ' No list yet: run with List missing games ticked.'
             if 'next run' in notes:

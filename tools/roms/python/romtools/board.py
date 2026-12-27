@@ -182,10 +182,26 @@ class Board:
         shutil.rmtree(SEEN, ignore_errors=True)
         C.mkdir(os.path.join(BOXES, HERE))
         C.mkdir(SEEN)
-        self.messages = [m for m in read(MESSAGES).get('Messages') or [] if isinstance(m, dict)]
+        was = read(MESSAGES)
+        self.messages = [m for m in was.get('Messages') or [] if isinstance(m, dict)]
+        self.host = was.get('Host') or platform.node() or 'The server'
+        self.rename()
         self.versions = known_versions()
         self.room = {}   # by folder: [the messages it can leave at once, when that was counted]
+        self.ids = 0, []   # of this computer's own keys (twoway.py)
         self.devices, self.shown, self.looked = {}, {}, 0   # {folder: {Name, Computer, Seen, Now}}
+
+    def rename(self):
+        """This computer goes by its chosen name; the messages it left under another one go along."""
+        new, old = C.own_name(), self.host
+        if new == old:
+            return
+        self.host = new
+        for m in self.messages:
+            for k in ('From', 'To'):
+                if m.get(k) == server_name(old):
+                    m[k] = server_name(new)
+        write(MESSAGES, {'Host': new, 'Messages': self.messages})
 
     def name(self, box):
         """How a device is shown: its own name; one that used the home password by its computer's name and address."""
@@ -206,6 +222,7 @@ class Board:
         if time.time() - self.looked < 1:
             return
         self.looked = now = time.time()
+        self.rename()
         for f in os.listdir(SEEN):   # who looked, and when
             path = os.path.join(SEEN, f)
             try:
@@ -226,13 +243,16 @@ class Board:
                 say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}{f' ({self.told(box)})' if on else ''}")
         from . import __version__
         from .host_login import safe_name
-        view = {'Host': platform.node() or 'The server', 'Version': __version__, 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
+        view = {'Host': self.host, 'Version': __version__, 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
                 'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen']), 'Version': self.versions.get(b, '')}
                             for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
         names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
         view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0, 'Version': self.versions.get(safe_name(n), '')} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
+        from .twoway import client_ids
+        if now - self.ids[0] > 10:
+            self.ids = now, client_ids()
         for box in os.listdir(BOXES):
-            mine = dict(view, You='' if box == HERE else self.name(box), Messages=[
+            mine = dict(view, You='' if box == HERE else self.name(box), Ids=[] if box == HERE else self.ids[1], Messages=[
                 {k: v for k, v in m.items() if k not in ('FromBox', 'ToBox')} for m in self.messages if not m.get('To') or box in (m.get('FromBox'), m.get('ToBox'))])
             mine['Messages'] = self.newest(mine['Messages'])
             if box != HERE:
@@ -283,7 +303,7 @@ class Board:
             most = max(n, key=n.get)
             self.messages.remove(next(x for x in self.messages if x['From'] == most))
         prune(self.messages, LOGS)
-        write(MESSAGES, {'Messages': self.messages})
+        write(MESSAGES, {'Host': self.host, 'Messages': self.messages})
 
     @staticmethod
     def newest(messages):
@@ -311,7 +331,7 @@ class Board:
 
     def box_of(self, to):
         """The folder of the device with that name, or None."""
-        if to == server_name(platform.node() or 'The server'):
+        if to in (server_name(self.host), server_name(platform.node() or 'The server')):   # (a message on its way when the name changed)
             return HERE
         from .host_login import safe_name
         return next((b for b, d in self.devices.items() if to in (self.name(b), d['Who'])), None) or next((safe_name(n) for n in self.keyed() if n == to), None)
@@ -344,13 +364,17 @@ class Board:
                     if self.versions.get(box) != v:
                         self.versions[box] = v
                         write(VERSIONS, self.versions)
+                    from . import twoway
+                    ids, v = read(twoway.HOST_IDS), q.get('HostId') if twoway.is_id(q.get('HostId')) else None
+                    if 'HostId' in q and ids.get(box) != v:
+                        write(twoway.HOST_IDS, dict({k: i for k, i in ids.items() if k != box}, **({box: v} if v else {})))
                     if not q.get('Once'):
                         x['Here'] = x['Seen'] = time.time()
             elif f == BYE:
                 if box in self.devices:
                     self.devices[box]['Left'] = max(time.time(), at)
             elif q.get('Id') == f[:32] and clean(q.get('Text')) and not any(m.get('Id') == f[:32] for m in self.messages):
-                m = {'Id': f[:32], 'Time': int(came), 'At': round(came, 6), 'From': server_name(platform.node() or 'The server') if box == HERE else self.name(box), 'Text': clean(q['Text'])[:MAX_TEXT]}
+                m = {'Id': f[:32], 'Time': int(came), 'At': round(came, 6), 'From': server_name(self.host) if box == HERE else self.name(box), 'Text': clean(q['Text'])[:MAX_TEXT]}
                 log = take(m['Id'], q['Log'], LOGS) if isinstance(q.get('Log'), dict) else None
                 if log:
                     m['Log'] = log
@@ -444,6 +468,7 @@ def connect(r, guard=False):
     """Stays connected until stopped. With guard (the window), everything goes through the files; else through the terminal."""
     from . import __version__
     from . import remote as RM
+    from .twoway import host_id
     d, out = folder(r), os.path.join(folder(r), 'out')
     if not guard:   # (the window has cleared it already, and may have left a message there by now)
         shutil.rmtree(d, ignore_errors=True)
@@ -490,7 +515,7 @@ def connect(r, guard=False):
             if r.get('ToolsHost'):
                 err = ''
                 if time.time() - here > HERE_EVERY:
-                    write(os.path.join(out, ME), {'Computer': platform.node() or 'Device', 'Version': __version__})
+                    write(os.path.join(out, ME), {'Computer': C.own_name(), 'Version': __version__, 'HostId': host_id()})
                     here = time.time()
                 if [f for f in os.listdir(out) if f.endswith('.json')]:
                     res, _, err = _rclone(rclone, ['move', out, ':sftp:', '--include', '*.json', '--no-traverse'], env)
@@ -603,7 +628,7 @@ def message(r, text, to='', log='', save=''):
         most = limit(board)
         to = find_other(board, to) if to else ''
     leave(d, text, to, most, log)
-    write(os.path.join(d, ME), {'Computer': platform.node() or 'Device', 'Version': __version__, 'Once': 1})
+    write(os.path.join(d, ME), {'Computer': C.own_name(), 'Version': __version__, 'Once': 1})
     res, _, err = _rclone(rclone, ['move', d, ':sftp:', '--include', '*.json', '--no-traverse'], env)
     shutil.rmtree(d, ignore_errors=True)
     if res:

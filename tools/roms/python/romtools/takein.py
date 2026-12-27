@@ -151,7 +151,7 @@ class TakeIn:
         from .clean_arcade import COLUMNS as ARCADE_COLUMNS
         from .clean_roms import COLUMNS
         rows = []
-        for rel in rels:
+        for rel in SL.each(rels, len(rels), 'Adding', 'files'):   # (thousands of hacks take minutes)
             inside = rel.split('/')[1:]
             dst = os.path.join(sys_dir, *inside)
             if os.path.exists(dst):

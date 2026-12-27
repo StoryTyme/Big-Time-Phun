@@ -27,7 +27,8 @@ def pick(k, had):
 
 def color(app, board, other):
     """The colour of the thread between this computer and other, on that board."""
-    k = key(board.get('Host'), board.get('You') or B.server_name(board.get('Host')), other)
+    same = (board.get('Same') or {}).get(other)   # (computers that host for each other have one thread: twoway.py)
+    k = key(*same) if same else key(board.get('Host'), board.get('You') or B.server_name(board.get('Host')), other)
     if app.thread_colors is None:
         app.thread_colors = {a: i for a, i in B.read(KEPT).items() if isinstance(i, int) and 0 <= i < len(COLORS)}
     if k not in app.thread_colors:

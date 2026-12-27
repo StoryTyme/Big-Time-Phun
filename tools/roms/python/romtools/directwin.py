@@ -44,7 +44,9 @@ def choose(hub, button, key):
         if key is not None and s['Key'] != key:
             continue
         for n in partners(s['Board'], hub.me(s['Board'])) if s['Board'] else []:
-            new = len(hub.app.direct_new.get((s['Key'], n)) or ())
+            if key is None and hub.same(s['Key'], n) != (s['Key'], n):
+                continue   # (this computer's own board lists it)
+            new = len(hub.app.direct_new.get(hub.same(s['Key'], n)) or ())
             menu.add_command(label=n + (f' ({new})' if new else '') + ('' if key is not None else f"  [{s['Name']}]"), foreground=threads.color(hub.app, s['Board'], n), command=lambda k=s['Key'], n=n: hub.open_direct(k, n))
             any_ = True
     if not any_:
@@ -156,7 +158,7 @@ class DirectWindow:
         b, l = self.board(), self.list
         me = self.hub.me(b) if b else ''
         mine = sorted((m for m in b.get('Messages') or [] if between(m, me, self.other)), key=B.exact)
-        waiting = [text for key, text, to in self.hub.pending.values() if key == self.key and to == self.other]
+        waiting = [text for key, to, text in self.hub.pending.values() if key == self.key and to == self.other]
         said = self.said(state == 'on')
         self.app.enable(self.go, state in ('on', 'connecting', 'lost') and bool(b.get('Direct')) and self.other in B.others(b))
         if (mine, waiting, said) != self.shown:
@@ -190,7 +192,7 @@ class DirectWindow:
         self.name()
 
     def leave(self, text, to, log=None):
-        self.hub.pending[B.leave(self.src['Out'], text, to, B.limit(self.board()), log)] = (self.key, text, to)
+        self.hub.leave(self.key, text, to, log)
 
     def send(self):
         if not self.text.get().strip() or str(self.go.cget('state')) == 'disabled':

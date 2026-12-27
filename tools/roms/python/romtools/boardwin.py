@@ -23,6 +23,7 @@ class BoardWindow:
         self.title = f'Connected to {RM.title(remote)}' if remote else f'{TITLE} (this computer is the server)'
         self.name = RM.title(remote) if remote else ''
         self.shown, self.pending, self.known, self.unread, self.said_state = None, {}, None, 0, None
+        self.joined = set()
         tk, T = app.tk, app.theme
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])   # (not tied to the main window: it can go behind it, or to another screen)
         w.title(self.title)
@@ -190,8 +191,9 @@ class BoardWindow:
                 self.app.enable(self.go, what in ('on', 'connecting', 'lost'))
             if self.remote:
                 self.app.show_connection()
+        self.all.tick(self.on_all and self.w.focus_displayof() is not None)
         if self.has_board:
-            b = B.read(os.path.join(self.dir, B.BOARD))
+            b = self.all.view(self.key(), B.read(os.path.join(self.dir, B.BOARD)))
             if b:
                 ids = {m['Id'] for m in b.get('Messages') or []}
                 for i in [i for i in self.pending if i in ids]:
@@ -201,7 +203,6 @@ class BoardWindow:
                     self.show(b, ids, what)
                     self.shown = view
                 threads.show_to(self.app, self.pick, self.to.get(), b, EVERYONE)
-        self.all.tick(self.on_all and self.w.focus_displayof() is not None)
         self.name_tabs()
         self.w.after(500, self.tick)
 
@@ -251,7 +252,9 @@ class BoardWindow:
         if was in self.names:   # (what was picked stays picked)
             self.devices.selection_set(self.names.index(was))
         self.gems.set([gems.ON if what == 'on' else gems.OFF] + [device_gem(d, what == 'on') for d in b.get('Devices') or []])
-        new = ids - self.known if self.known is not None else set()
+        joined = {m['Src'] for m in b.get('Messages') or [] if 'Src' in m}   # (twoway.py; what was there before is not new)
+        new = ids - self.known - {m['Id'] for m in b['Messages'] if 'Src' in m and m['Src'] not in self.joined} if self.known is not None else set()
+        self.joined |= joined
         first, self.known = self.known is None, ids
         l = self.list
         top = l.index('@0,0')
@@ -265,7 +268,7 @@ class BoardWindow:
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', body)
             if m.get('Log'):
-                logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: B.log_here(self.dir, i) if self.remote else os.path.join(B.LOGS, i + '.log'))
+                logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: self.all.log_of(self.key(), i))
             l.insert('end', '\n')
         for text, to in self.pending.values():
             who, body = threads.tags(self.app, l, b, to) if to else ('who', '')
@@ -295,7 +298,7 @@ class BoardWindow:
         if to and not self.can:   # (it would show it to everybody)
             self.app.message('This server does not know direct messages. Update its ROM tools, or pick Everyone.', TITLE)
             return
-        self.pending[B.leave(self.out, text, to, self.text.most())] = (text, to)
+        self.put(text, to)
         self.text.set('')
 
     def send_log(self):
@@ -303,7 +306,11 @@ class BoardWindow:
         if not b or self.status()[0] != 'on':
             self.app.message('Not connected to a message board now.' if self.remote else 'Hosting is off: start it to send a log.', TITLE)
             return
-        ask_log(self.app, self.w, b, self.to.get(), lambda text, to, log: self.pending.__setitem__(B.leave(self.out, text, to, B.limit(b), log), (text, to)))
+        ask_log(self.app, self.w, b, self.to.get(), self.put)
+
+    def put(self, text, to, log=None):
+        out, name, board = self.all.route(self.key(), to) if to and self.all.source(self.key()) else (self.out, to, B.read(os.path.join(self.dir, B.BOARD)))
+        self.pending[B.leave(out, text, name, B.limit(board), log)] = (text, to)
 
     def close(self):
         """The X: only this window. A device is disconnected; the host goes on hosting. On the All boards tab, or when it was the last
