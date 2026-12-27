@@ -6,7 +6,7 @@ from . import everywhere, gems, remote as RM
 
 TEXT = {'push': ('Push to all', 'Sends each ticked server the games it doesn\'t have yet, one server after the other. Nothing there is overwritten or deleted, '
                  'and each host decides what it takes: one that is pull only for this computer is skipped.', 'Push now', 'Only show what would be sent'),
-        'pull': ('Pull from all', 'Fetches the games your collection is missing, as your own rules and regions want them, from each ticked server in turn. '
+        'pull': ('Pull from all', 'Fetches the games your collection is missing, for the systems ticked on the Collection tab and as your own rules and regions want them, from each ticked server in turn. '
                  'A game that came from the first one is not fetched again from the next.', 'Pull now', 'Only show what would be fetched')}
 
 
@@ -90,6 +90,9 @@ class AllServers:
         on = self.ticked()
         if not on:
             return
+        some = self.app.pull_systems() if self.action == 'pull' else []
+        if some is None:
+            return
         env = self.app.remote_env(on, {n for n, x in self.found.items() if x[1]})
         if env is None or self.app.busy:
             return
@@ -99,6 +102,6 @@ class AllServers:
                 args += ['--except', r['Name']]
         args += self.app.target_arg()
         if self.action == 'pull':
-            args += self.app.rule_args(True) + ([] if self.app.step_art.get() else ['--no-art'])
+            args += ['--only', ','.join(some)] + self.app.rule_args(True) + ([] if self.app.step_art.get() else ['--no-art'])
         self.w.destroy()
         self.app.start(args + (['--plan'] if plan else []), ('Plan: ' if plan else '') + self.title, env)

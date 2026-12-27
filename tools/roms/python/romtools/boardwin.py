@@ -87,6 +87,8 @@ class BoardWindow:
             sb.configure(command=self.list.yview)
             self.list.tag_configure('who', foreground=T['Gold'], font=app.bold)
             self.list.tag_configure('when', foreground=T['Muted'])
+            self.list.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
+            self.list.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         else:
             tk.Label(one, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
                              'push and pull from the Servers tab, or tick auto push here.', font=app.font, fg=T['Muted'], bg=T['Surface'],
@@ -211,13 +213,13 @@ class BoardWindow:
         l.delete('1.0', 'end')
         for m in b.get('Messages') or []:
             t = time.localtime(m['Time'])
-            l.insert('end', B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'who')
+            l.insert('end', B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'direct who' if m.get('To') else 'who')
             l.insert('end', time.strftime('   %H:%M' if t[:3] == time.localtime()[:3] else '   %d %b %H:%M', t) + '\n', 'when')
-            l.insert('end', m['Text'] + '\n\n')
+            l.insert('end', m['Text'] + '\n\n', 'direct' if m.get('To') else '')
         for text, to in self.pending.values():
-            l.insert('end', f'You to {to}, only' if to else 'You', 'who')
+            l.insert('end', f'You to {to}, only' if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n', 'when')
-            l.insert('end', text + '\n\n')
+            l.insert('end', text + '\n\n', 'direct' if to else '')
         if not b.get('Messages') and not self.pending:
             l.insert('end', 'No messages yet. What you leave here can be read from this server and all your devices, also later.', 'when')
         l.configure(state='disabled')

@@ -7,6 +7,18 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 1.27.0 (2026-12-26)
+
+- Fixed: **Pull new games...** and **Pull from all...** fetched games for every system, also those not ticked on the Collection tab
+  (Python window). They now fetch only for the ticked ones, and the question names the systems, regions and rules a pull goes by.
+- **Passwords of your servers are asked once** (Python window), also the internet password: again only after you disconnect from that
+  server, close the program, or the server refuses the password.
+- **Region in every list of games** (Python window: Choose games..., missing, skipped, export and device lists): a region filter, and sorting
+  by Region puts your own regions first, in your order. An arrow shows which column a list is sorted by.
+- **Direct messages have their own colour** on the message boards (Python window).
+- **Quicker pulls of small games** from a ROM tools host far away (Python only): 8 at once instead of 4. Big disc games stay at 4.
+- `remote push --all` and `remote pull --all` with `--only` keep to each server's own systems.
+
 ## 1.26.0 (2026-12-26)
 
 - **All boards** (Python only): a second tab in the connection window shows the message boards of all your servers in one list, each

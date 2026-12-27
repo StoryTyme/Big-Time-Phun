@@ -35,8 +35,8 @@ def device_gem(d, on):
 
 class Link:
     """A connection to a server without a window of its own (Connect to all)."""
-    def __init__(self, remote, runner, internet=None):
-        self.remote, self.runner, self.internet = remote, runner, internet
+    def __init__(self, remote, runner):
+        self.remote, self.runner = remote, runner
 
     def status(self):
         return connection_state(self.remote, self.runner)
@@ -103,6 +103,8 @@ class AllBoards:
         l.tag_configure('who', foreground=T['Gold'], font=app.bold)
         l.tag_configure('board', foreground=T['Info'], font=app.bold)
         l.tag_configure('when', foreground=T['Muted'])
+        l.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
+        l.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         l.bind('<ButtonRelease-1>', self.answer)
 
     # -------------------------------------------------------------- what there is
@@ -219,15 +221,15 @@ class AllBoards:
             t = time.localtime(m['Time'])
             self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
             l.insert('end', f"[{s['Name']}] ", 'board')
-            l.insert('end', B.headline(m, self.me(s['Board'])), 'who')
+            l.insert('end', B.headline(m, self.me(s['Board'])), 'direct who' if m.get('To') else 'who')
             l.insert('end', time.strftime('   %H:%M' if t[:3] == today else '   %d %b %H:%M', t) + '\n', 'when')
-            l.insert('end', m['Text'] + '\n\n')
+            l.insert('end', m['Text'] + '\n\n', 'direct' if m.get('To') else '')
         for key, text, to in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
-            l.insert('end', f'You to {to}, only' if to else 'You', 'who')
+            l.insert('end', f'You to {to}, only' if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
-            l.insert('end', text + '\n\n')
+            l.insert('end', text + '\n\n', 'direct' if to else '')
         if not every and not self.pending:
             l.insert('end', 'No messages yet. The boards of all servers you are connected to are shown together here.', 'when')
         l.configure(state='disabled')

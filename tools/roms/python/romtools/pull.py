@@ -25,6 +25,7 @@ GAMES_DIR = os.path.join(C.USER_DIR, 'server-games')
 GAMES_COLS = ['System', 'Game', 'Region', 'Type', 'Genre', 'Here', 'Rule', 'Size', 'Name', 'Files']
 HERE, NOT_HERE = 'In your collection', 'Not in your collection'
 NO_GENRE = 'Unknown'
+SMALL = 16 * 1024 ** 2   # files up to this size: mostly waiting for the line, so a ROM tools host sends more of them at once
 BATCH = 20 * 1024 ** 3   # fetched and added at a time, so a big pull needs little spare room and can be picked up where it stopped
 
 
@@ -242,6 +243,11 @@ def pull(r, systems, a):
     root = C.CURATED_ROOT
     say(f"Pull from {RM.describe(r)}")
     say(f'  To {root}')
+    if not a.pick:
+        out = [c.lower() for c in C.O.drop_categories] + (['multi-packs'] if C.O.drop_multipacks else []) + [k for k in ('hacks', 'translations', 'prototypes', 'unlicensed', 'homebrew') if getattr(a, 'drop_' + k)]
+        from .update import ALL
+        some = systems or r.get('Systems') or ALL
+        say(f"  Systems: {'all' if len(some) == len(ALL) else ', '.join(some)}. Regions: {', '.join(C.O.region_order)}. Left out by your rules: {', '.join(out) or 'nothing'}.")
     picks = None
     if a.pick:
         with open(a.pick, encoding='utf-8-sig') as f:
@@ -306,10 +312,16 @@ def pull(r, systems, a):
             say(f"  Part {i} of {len(batches)}: {len(b)} game(s), {_size(sum(g['Size'] for g in b))}")
         listfile = os.path.join(stage, '_romtools-list.txt')
         arts = os.path.join(stage, '_romtools-art.txt')
-        with open(listfile, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(''.join(f"{g['System']}/{p}\n" for g in b for p in g['Paths']))
-        code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', '4', '--stats', '30s', '--stats-one-line',
-                                            '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
+        files = [(f"{g['System']}/{p}\n", s <= SMALL and bool(r.get('ToolsHost'))) for g in b for p, s in zip(g['Paths'], g['Sizes'])]
+        code, hint = 0, ''
+        for small in (True, False):
+            some = [p for p, x in files if x == small]
+            if not some or code:
+                continue
+            with open(listfile, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(''.join(some))
+            code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', '8' if small else '4', '--stats', '30s',
+                                                '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
         if code:
             warn(f"Fetching from {RM.title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else '') + ' Run it again: what came through is kept.')
             failed += 1

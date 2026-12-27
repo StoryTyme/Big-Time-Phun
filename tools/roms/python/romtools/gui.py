@@ -47,6 +47,8 @@ POSTER = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_gui.png')
 ICON = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1_icon.png')
 CUSTOM_PICTURE = C.user_file('custom-picture.png')   # the picture you picked for the window (not in git)
 PICTURE_MAX = (2000, 1200)   # a picked picture is stored no bigger than this
+# what a run says when a server didn't take the password
+REFUSED = re.compile('refused the login|wants its internet password')
 SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200', 'GG': 'Game Gear',
@@ -123,7 +125,7 @@ class Tooltip:
 BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Plan and Run
 MINE_TIP = 'The games your own collection (this computer) is missing, by system. Tick the ones to add.'
 THEME = {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3',
-         'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Log': '#080a12', 'LogText': '#cdd6eb'}
+         'Gold': '#d6b26a', 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Direct': '#cda0ff', 'Log': '#080a12', 'LogText': '#cdd6eb'}
 
 
 def flag(name):
@@ -300,6 +302,7 @@ class App:
         self.progress = {}
         self.run_what = ''
         self.log_path = ''
+        self.passwords, self.internet, self.run_servers, self.env_servers = {}, {}, [], []   # of your servers: only in memory, until you disconnect
         self.after_run = None   # called with the exit code when a run ends (the ROM hacks scan opens its window)
         self.syncing = False
         self.music = Music()
@@ -934,29 +937,36 @@ class App:
 
     # ------------------------------------------------------------------ your servers (remote)
     def remote_password(self, r):
-        """A password remote's password: asked once per window session, kept in memory only (never saved)."""
+        """A password remote's password: asked once, until you disconnect from it or close the program; kept in memory only (never saved)."""
         from tkinter import simpledialog
         from . import remote as RM
-        self.passwords = getattr(self, 'passwords', {})
         key = r['Name'].lower()
         if key not in self.passwords:
             pw = simpledialog.askstring('Password', (f"Home password of {RM.title(r)} ({r['Host']}).\n" if r.get('ToolsHost') else f"Password for {r['User']}@{r['Host']} ({RM.title(r)}).\n") +
-                                        'Kept only while this window is open; never saved. An SSH key avoids this.', show='\u2022', parent=self.root)
+                                        'Asked once, until you disconnect or close the program; never saved. An SSH key avoids this.', show='\u2022', parent=self.root)
             if not pw:
                 return None
             self.passwords[key] = pw
         return self.passwords[key]
 
     def internet_password(self, r):
-        """The internet password of a host outside your network: asked for each time, but once while connected; never saved.
-        '' when the host doesn't want one, None when it was cancelled."""
+        """The internet password of a host outside your network: asked once, until you disconnect from it or close the program; never
+        saved. '' when the host doesn't want one, None when it was cancelled."""
         from tkinter import simpledialog
         from . import remote as RM
-        c = self.connection_to(r['Name'])
-        if c and c.runner.running and c.status()[0] != 'refused' and getattr(c, 'internet', None) is not None:
-            return c.internet
-        return simpledialog.askstring('Internet password', f"{RM.title(r)} ({r['Host']}) is outside your network.\nIts internet password (set on the host; leave it empty if it has none "
-                                      'turned on).\nIt is never saved. To be asked just once, press Connect first.', show='\u2022', parent=self.root)
+        key = r['Name'].lower()
+        if key not in self.internet:
+            pw = simpledialog.askstring('Internet password', f"{RM.title(r)} ({r['Host']}) is outside your network.\nIts internet password (set on the host; leave it empty if it has none "
+                                        'turned on).\nAsked once, until you disconnect or close the program; never saved.', show='\u2022', parent=self.root)
+            if pw is None:
+                return None
+            self.internet[key] = pw
+        return self.internet[key]
+
+    def forget_passwords(self, name):
+        """The next time, that server's passwords are asked for again."""
+        self.passwords.pop(name.lower(), None)
+        self.internet.pop(name.lower(), None)
 
     def remote_env(self, remotes, outside=None):
         """Settings a run needs for these remotes (their passwords), or None if one was not given. outside: the names of those outside
@@ -964,6 +974,7 @@ class App:
         import re as _re
         from . import remote as RM
         env = {'ROM_NO_PROMPT': '1'}
+        self.env_servers = list(remotes)   # (the run started next: when it says one of these refused the login, see password_refused)
         for r in remotes:
             if not r.get('Key') and not r.get('Agent'):
                 pw = self.remote_password(r)
@@ -1002,9 +1013,9 @@ class App:
             env = self.remote_env([r])
             if env is None:
                 return None
-            link = Link(r, self.start_connection(r, env), next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None))
+            link = Link(r, self.start_connection(r, env))
         if old and self.links and old.runner.running and old.remote['Name'] != r['Name']:   # (connected to all: it stays connected, without its window)
-            self.links[old.remote['Name']] = Link(old.remote, old.runner, old.internet)
+            self.links[old.remote['Name']] = Link(old.remote, old.runner)
             old.w.destroy()
         elif old:
             old.w.destroy()
@@ -1012,7 +1023,6 @@ class App:
         self.links.pop(r['Name'], None)
         self.auto_push.set(bool(r.get('AutoPush')))
         self.connection = BoardWindow(self, r, link.runner)
-        self.connection.internet = link.internet
         self.show_connection()
         return self.connection
 
@@ -1042,8 +1052,8 @@ class App:
 
     def forget_refused(self, c):
         """The password a server refused is asked for again the next time."""
-        if c and c.status()[0] == 'refused' and hasattr(self, 'passwords'):
-            self.passwords.pop(c.remote['Name'].lower(), None)
+        if c and c.status()[0] == 'refused':
+            self.forget_passwords(c.remote['Name'])
 
     def board_windows(self):
         return [x for x in (self.connection, getattr(self, 'board_win', None), self.boards_win) if x and x.alive()]
@@ -1053,6 +1063,8 @@ class App:
         if self.links and (end_all or not self.board_windows()):
             gone, self.links = list(self.links.values()), {}
             self.end_connections(gone)
+            for c in gone:
+                self.forget_passwords(c.remote['Name'])
 
     def connect_all(self):
         """Connects to every paired ROM tools host, and shows their boards together."""
@@ -1070,7 +1082,7 @@ class App:
             else:
                 self.boards_win = BoardsWindow(self)
         self.board_windows()[0].show_all()
-        have = getattr(self, 'passwords', {})
+        have = self.passwords
         todo = [r for r in hosts if not everywhere.not_ready(r, False) and (not RM.needs_pairing(r) or r['Name'].lower() in have)
                 and not (self.connection_to(r['Name']) and self.connection_to(r['Name']).runner.running)]
         if not todo:
@@ -1102,9 +1114,8 @@ class App:
                         continue
                     if c and c is self.connection:   # (the server of the open window, which had stopped)
                         c.runner = self.start_connection(r, env)
-                        c.internet = next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None)
                         continue
-                    self.links[r['Name']] = Link(r, self.start_connection(r, env), next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None))
+                    self.links[r['Name']] = Link(r, self.start_connection(r, env))
             finally:
                 self.joining = False
             self.boards_closed(False)
@@ -1114,6 +1125,7 @@ class App:
     def disconnected(self, win):
         """The connection window was closed: only the connection ends."""
         self.end_connections([win])
+        self.forget_passwords(win.remote['Name'])
         if self.connection is win:
             self.connection = None
             self.show_connection()
@@ -1349,11 +1361,13 @@ class App:
             r = ready('Pull new games')
             if not r:
                 return
-            ans = messagebox.askyesnocancel('Pull new games', f"Fetch from {RM.title(r)} the games your collection is missing and your rules and regions want "
-                                            f"({', '.join(r.get('Systems') or []) or 'all systems'}), and add them?\n\n"
+            some = self.pull_systems(r)
+            if some is None:
+                return
+            ans = messagebox.askyesnocancel('Pull new games', f"Fetch from {RM.title(r)} the games your collection is missing, and add them?\n\n{self.pull_rules(some)}\n\n"
                                             'Yes: fetch and add them now.\nNo: only list what would be fetched.\nCancel: nothing.', parent=w)
             if ans is not None:
-                run(['remote', 'pull', r['Name']] + self.target_arg() + self.rule_args(True) + ([] if self.step_art.get() else ['--no-art']) + ([] if ans else ['--plan']),
+                run(['remote', 'pull', r['Name'], '--only', ','.join(some)] + self.target_arg() + self.rule_args(True) + ([] if self.step_art.get() else ['--no-art']) + ([] if ans else ['--plan']),
                     f"{'Pull' if ans else 'Plan pull'} from {RM.title(r)}", r)
 
         def ready(what):
@@ -1406,6 +1420,7 @@ class App:
             r = picked()
             if r and messagebox.askyesno('Remove', f"Forget {RM.title(r)}? Nothing on it is touched.", parent=w):
                 RM.delete_remote(r['Name'])
+                self.forget_passwords(r['Name'])
                 if r['Name'] in self.links:
                     self.end_connections([self.links.pop(r['Name'])])
                 refresh()
@@ -1460,7 +1475,7 @@ class App:
             ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
         buttons(192, [
-            ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.'),
+            ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them.'),
             ('Choose games...', 100, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
             ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
             ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
@@ -1470,7 +1485,7 @@ class App:
         buttons(226, [
             ('Connect to all', 120, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
             ('Push to all...', 120, lambda: all_servers('push'), 'Send every server you tick the games it doesn\'t have yet, one after the other.\nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.'),
-            ('Pull from all...', 120, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other,\nas your own rules and regions want them.')], 130)
+            ('Pull from all...', 120, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other:\nfor the systems ticked on the Collection tab, as your own rules and regions want them.')], 130)
         self.auto_push = self.check(pg, '', 8, 256, False, 534)
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
@@ -1523,6 +1538,25 @@ class App:
         """The collection that is hosted, or would be: a folder of its own, else the target folder."""
         return (self.host_on() and self.host_folder) or self.host_target.get().strip() or self.target.get().strip()
 
+    def pull_systems(self, r=None):
+        """The systems a pull fetches: those ticked on the Collection tab (of them, the ones this server was saved for). None, and a
+        message, when there are none, or no region is ticked."""
+        ticked = self.selected_systems()
+        some = [s for s in ticked if not r or not r.get('Systems') or s in r['Systems']]
+        if some and self.region_order():
+            return some
+        self.message('Tick at least one system first (Collection tab): a pull fetches games for those.' if not ticked else
+                     f"None of the systems ticked on the Collection tab are among this server's own ({', '.join(r['Systems'])}). Tick one of those, or change the server's (Edit...)." if not some else
+                     'Tick at least one region first (Regions tab).', 'Pull')
+        return None
+
+    def pull_rules(self, some):
+        """What a pull will and won't fetch, for its question."""
+        cats = [CATEGORY_SWITCHES[k] for k, v in self.cat_vars.items() if v.get()] + [OTHER_SWITCHES[k] for k, v in self.other_vars.items() if v.get()]
+        cats = [re.sub(r' \(.*|:.*', '', x) for x in cats]
+        return (f"Systems (Collection tab): {'all' if len(some) == len(SYSTEM_LIST) else ', '.join(some)}\nRegions (Regions tab): {', '.join(self.region_order())}\n"
+                f"Left out (Rules tab): {', '.join(cats) or 'nothing'}")
+
     def server_missing(self, r, parent):
         """Fetches the games a server doesn't have, and shows them."""
         return self.server_list(r, parent, 'missing', 'server', 'Missing on the server')
@@ -1562,7 +1596,8 @@ class App:
             self.close_busy()
         if code:
             lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Missing games of', 'Games on '))]
-            self.passwords.pop(r['Name'].lower(), None) if hasattr(self, 'passwords') and 'refused the login' in text else None
+            if REFUSED.search(text):
+                self.forget_passwords(r['Name'])
             messagebox.showerror(title, '\n'.join(lines[-6:]) or 'The list could not be fetched.', parent=parent)
             return None
         note = next((l.strip()[6:] for l in text.splitlines() if l.strip().startswith('Note: ')), '')
@@ -3434,7 +3469,8 @@ class App:
         self.set_text(self.log, '> romtools ' + ' '.join(shlex.quote(x) for x in args) + '\n\n')
         self.show('Log')
         self.runner = Runner(args, extra_env)
-        self.run_what = what
+        self.run_what, self.run_at = what, ''
+        self.run_servers, self.env_servers = self.env_servers, []
         self.log_path = ''
         self.progress = {'Start': time.time(), 'Last': time.time(), 'Step': 0, 'StepName': '', 'Sys': '', 'Detail': '', 'Total': 0, 'Done': -1, 'Phase': 0}
         self.set_busy(True)   # (shows the progress bar too)
@@ -3515,6 +3551,7 @@ class App:
             pass
         for l in lines:
             self.read_progress(l)
+            self.password_refused(l)
         if lines:
             self.set_text(self.log, '\n'.join(lines) + '\n', append=True)
         if not self.runner.running and self.runner.lines.empty():
@@ -3536,6 +3573,17 @@ class App:
             return
         self.update_progress()
         self.root.after(200, self.tick)
+
+    def password_refused(self, line):
+        """A run's log says a server refused the login: its password is asked for again the next time."""
+        from . import remote as RM
+        m = re.match(r'##### (?:Push to|Pull from) (.+) \(\d+ of \d+\)$', line)   # (all servers, one after the other)
+        if m:
+            self.run_at = m.group(1)
+        elif REFUSED.search(line):
+            for r in self.run_servers:
+                if self.run_at in ('', RM.title(r)):
+                    self.forget_passwords(r['Name'])
 
     # a small "working" window for the few things the window itself waits on
     def open_busy(self, text, cancel=False):

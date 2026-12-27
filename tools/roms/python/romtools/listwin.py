@@ -3,6 +3,7 @@ or in its skipped games (to make them exceptions), with a search that narrows th
 """
 
 import os
+import re
 
 from . import common as C
 from . import picklists as P
@@ -76,7 +77,8 @@ MODES['remove'] = {   # games on a device that no longer go there (export --exac
     'none': 'Nothing to remove: every game on this device goes there.',
 }
 ALL_REASONS = 'Any reason'
-ALL_SYSTEMS, ALL_GENRES = 'All systems', 'All genres'
+ALL_SYSTEMS, ALL_GENRES, ALL_REGIONS = 'All systems', 'All genres', 'All regions'
+ARCADE_FOLDERS = ('FBNeo', 'MAME 2003-Plus')   # (what an arcade set shows as its region)
 LATER_CHOICES = ['Go to the device too', 'Stay off the device']
 RULE_FILTERS = ['Whatever your rules say', 'Your rules take it', 'Your rules leave it out']
 WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
@@ -172,16 +174,21 @@ class ListWindow:
         style = ttk.Style(w)
         if 'clam' in style.theme_names():
             style.theme_use('clam')
+        row = tk.Frame(w, bg=T['Back'])
+        row.pack(fill='x', padx=12, pady=(0, 4))
+        style.configure('Pick.TCombobox', fieldbackground=T['Input'], background=T['Surface'], foreground=T['Text'], arrowcolor=T['Muted'], bordercolor=T['Border'],
+                        selectbackground=T['Input'], selectforeground=T['Text'], lightcolor=T['Border'], darkcolor=T['Border'])
+        style.map('Pick.TCombobox', bordercolor=[('focus', T['Gold'])], lightcolor=[('focus', T['Border'])], fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
+        for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
+            w.option_add('*TCombobox*Listbox.' + k, v)
+        self.region = tk.StringVar(value=ALL_REGIONS)
+        tk.Label(row, text='Region', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+        self.region_box = ttk.Combobox(row, textvariable=self.region, state='readonly', style='Pick.TCombobox', font=f, width=16, height=20)
+        self.region_box.pack(side='left', padx=(6, 16))
+        self.region_box.bind('<<ComboboxSelected>>', lambda e: (self.region_box.selection_clear(), self.refilter()))
         if mode in ('games', 'device', 'remove'):
-            row = tk.Frame(w, bg=T['Back'])
-            row.pack(fill='x', padx=12, pady=(0, 4))
             tk.Label(row, text='Genre' if mode == 'games' else 'Why', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
-            style.configure('Pick.TCombobox', fieldbackground=T['Input'], background=T['Surface'], foreground=T['Text'], arrowcolor=T['Muted'], bordercolor=T['Border'],
-                            selectbackground=T['Input'], selectforeground=T['Text'])
-            style.map('Pick.TCombobox', fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
-            for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
-                w.option_add('*TCombobox*Listbox.' + k, v)
-            self.genre_box = ttk.Combobox(row, textvariable=self.genre, state='readonly', style='Pick.TCombobox', font=f, width=30, height=20,
+            self.genre_box = ttk.Combobox(row, textvariable=self.genre, state='readonly', style='Pick.TCombobox', font=f, width=20 if mode == 'games' else 30, height=20,
                                           values=[ALL_GENRES] + sorted({r['Genre'] for r in self.all_rows if r['Genre']}, key=str.upper) if mode == 'games' else
                                           [ALL_REASONS] + sorted({r['Reason'] for r in self.all_rows if r['Reason']}, key=str.upper))
             if mode != 'games':
@@ -194,7 +201,7 @@ class ListWindow:
             self.menu(row, self.rules, RULE_FILTERS, lambda *_: self.refilter()).pack(side='left', padx=6)
             self.rules.set(RULE_FILTERS[0])
         style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
-                        font=f, bordercolor=T['Border'], borderwidth=0)
+                        font=f, bordercolor=T['Border'], lightcolor=T['Border'], darkcolor=T['Border'], borderwidth=0)
         style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
         style.configure('Pick.Treeview.Heading', background=T['Surface'], foreground=T['Gold'], font=app.bold, relief='flat', bordercolor=T['Border'])
         style.map('Pick.Treeview.Heading', background=[('active', T['Border'])])
@@ -221,6 +228,7 @@ class ListWindow:
         self.tree = tv = ttk.Treeview(mid, columns=cols, show='headings' if self.view_only else 'tree headings', style='Pick.Treeview', selectmode='extended')
         tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
         tv.column('#0', width=36, minwidth=36, stretch=False)
+        self.heads = {s[0]: s[1] for s in spec}
         for c, text, width, stretch in spec:
             tv.heading(c, text=text, anchor='w', command=lambda c=c: self.sort_by(c))
             tv.column(c, width=width, stretch=stretch, anchor='w')
@@ -308,6 +316,12 @@ class ListWindow:
         self.state = {r['Key']: r['Checked'] for r in self.rows}
         self.orig = dict(self.state)
         self.by_iid = {}
+        there = {x for r in self.rows for x in self.regions_of(r)}
+        order = self.region_order()
+        self.region_box.configure(values=[ALL_REGIONS] + sorted(there, key=lambda x: (order.index(x) if x in order else len(order), x.upper())))
+        if self.region.get() not in there:
+            self.region.set(ALL_REGIONS)
+        self.show_sort()
         tv = self.tree
         tv.delete(*getattr(self, 'order', ()))
         for i, r in enumerate(self.rows):
@@ -316,6 +330,14 @@ class ListWindow:
             tv.insert('', 'end', iid=iid, text='', image=self.img_on if self.state[r['Key']] else self.img_off, values=self.values(r), tags=self.tags(r))
         self.order = [str(i) for i in range(len(self.rows))]
         self.refilter()
+
+    @staticmethod
+    def regions_of(r):
+        return [x for x in re.split(r',\s*', r['Region'] or '') if x and x not in ARCADE_FOLDERS]
+
+    def region_order(self):
+        """Your regions, best first (Regions tab)."""
+        return self.app.region_order() if hasattr(self.app, 'region_order') else []
 
     def values(self, r):
         if self.view_only:
@@ -368,6 +390,7 @@ class ListWindow:
         kind = self.kind.get()
         where = self.where.get()
         show = self.show.get()
+        region = self.region.get()
         first = self.m['filters'][0]
         visible = []
         for iid in self.order:
@@ -377,6 +400,8 @@ class ListWindow:
             if self.mode == 'games' and (self.genre.get() not in (ALL_GENRES, r['Genre']) or self.rules.get() != RULE_FILTERS[0] and bool(r['Rule']) != (self.rules.get() == RULE_FILTERS[2])):
                 continue
             if self.mode in ('device', 'remove') and self.genre.get() not in (ALL_REASONS, r['Reason']):
+                continue
+            if region != ALL_REGIONS and region not in self.regions_of(r):
                 continue
             if self.mode in ('missing', 'server', 'games') and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
@@ -409,7 +434,14 @@ class ListWindow:
         return 'break'
 
     def sort_by(self, col):
-        if col == 'tick':
+        if col == 'region':   # (your own regions first, in your order; the games of no known region last)
+            order = [x.lower() for x in self.region_order()]
+
+            def key(iid):
+                r = self.by_iid[iid]
+                mine = [order.index(x.lower()) for x in self.regions_of(r) if x.lower() in order]
+                return (min(mine) if mine else len(order) if r['Region'] else len(order) + 1, r['Region'].upper(), r['Game'].upper())
+        elif col == 'tick':
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
             field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'genre': 'Genre', 'size': 'Size', 'kind': 'Kind',
@@ -418,7 +450,13 @@ class ListWindow:
         rev = self.sort == (col, False)
         self.sort = (col, rev)
         self.order.sort(key=key, reverse=rev)
+        self.show_sort()
         self.refilter()
+
+    def show_sort(self):
+        """An arrow on the heading the list is sorted by."""
+        for c, text in self.heads.items():
+            self.tree.heading(c, text=text + ((' \u25bc' if self.sort[1] else ' \u25b2') if c == self.sort[0] else ''))
 
     # ------------------------------------------------------------------ ticking
     def on_click(self, e):

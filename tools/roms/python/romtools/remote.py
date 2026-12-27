@@ -1481,8 +1481,17 @@ def _run_all(a):
     if a.target:
         C.require_target(a.target)
     only = _systems(a.only)
+    system_folders(only)   # stops on an unknown system
+
+    def one(r, what):
+        """--only narrows each server's own systems here: it never adds one."""
+        some = [s for s in only if not r.get('Systems') or s in r['Systems']]
+        if only and not some:
+            RESULTS[r['Name']] = f"nothing to do: it is only for {', '.join(r['Systems'])}."
+            return 0
+        return what(some)
     if a.action == 'push':
-        return everywhere.run('push', a.leave_out, lambda r: push(r, only, a.plan))
+        return everywhere.run('push', a.leave_out, lambda r: one(r, lambda some: push(r, some, a.plan)))
     from . import pull as PL
     C.require_target()
     C.apply_keep_options(a)
@@ -1490,7 +1499,7 @@ def _run_all(a):
     C.apply_region_options(a)
     if not a.plan:
         C.hold_collection()
-    return everywhere.run('pull', a.leave_out, lambda r: PL.pull(r, only, a))
+    return everywhere.run('pull', a.leave_out, lambda r: one(r, lambda some: PL.pull(r, some, a)))
 
 
 def run(a):

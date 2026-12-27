@@ -50,7 +50,7 @@ program. To prevent that, limit what the account may do on the server itself.
 
 - **An SSH key (recommended)**: there is then no password to type. How to make one is below.
 - **ssh-agent**: the keys your agent holds.
-- **A password**: asked once while the window is open, or at each command-line
+- **A password**: asked once, until you disconnect from that server or close the program, or at each command-line
   run (`ROM_SFTP_PASSWORD_<NAME>` or `ROM_SFTP_PASSWORD` for scripts). It is
   never saved, and it is masked in the logs. Use a password only on your home
   network; over the internet, use a key (a ROM tools host also asks for its [internet password](#hosting-your-collection), unless that is turned off there).
@@ -159,13 +159,16 @@ those are included; for any other, you see what your collection has and it lacks
 **Pulling.** **Pull new games...** (`remote pull NAME` / `Sync-Remote.ps1 Pull NAME`)
 fetches the games on the server that your collection is missing, as **this computer's own**
 rules, regions and exceptions want them, and adds them like a build does: named, cleaned
-up and in the right system folder. It asks first; **No** only lists what it would fetch
-(`--plan` / `-Plan`).
+up and in the right system folder. The window fetches for the systems ticked on its Collection tab (of
+those, the server's own, if you saved it for some systems only), and asks first, naming the systems,
+regions and rules it goes by; **No** only lists what it would fetch (`--plan` / `-Plan`). On the command
+line: `--only NES,SNES` / `-Only`. From a ROM tools host, small games come 8 at a time and big ones 4 (Python only).
 
 **Choosing games yourself.** **Choose games...** (`remote games NAME`, then `remote pull NAME
 --pick FILE` / `Sync-Remote.ps1 Games NAME` and `Pull NAME -Pick FILE`) shows everything the
-server has, whatever your rules say, with a search and filters for system, genre, type and
-what your rules think of each game. **Get ticked games** fetches those no matter what your
+server has, whatever your rules say, with a search and filters for system, region, genre, type and
+what your rules think of each game. Click a heading to sort by it: **Region** puts your own regions
+first, in your order. **Get ticked games** fetches those no matter what your
 rules say, and puts them on your exceptions (`keep-titles.txt`, as `=Title`: only the game with
 exactly that name), so later runs keep them.
 
@@ -191,7 +194,7 @@ its board (a direct message is answered to that device only). Messages are only 
 so no device sees one from a server it isn't connected to. **Disconnect all**, or closing the last
 window with the boards, ends these connections. (Python version only for now.)
 
-**A direct message** goes to one client: pick it beside **To:** (or double-click it in the list)
+**A direct message** (shown in violet) goes to one client: pick it beside **To:** (or double-click it in the list)
 instead of Everyone. Only that client and yours show it. The server passes it on and keeps it in its
 files with the others, but doesn't show it in its window or log unless it is one of the two. A client
 that is away reads it when it comes back. (`remote message NAME --to DEVICE --text "..."` / `Message
@@ -306,7 +309,7 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
   with an older version. A client then needs its key **and the internet password** (on by default;
   asking for it is Python only for now). Set it with **Set password...** (`host internet-password`); until then
   nobody gets in from outside. So a lost laptop, or a copied key, opens nothing from the internet. The client asks
-  you for it each time it connects, or once while its **Connect** window is open. It is never saved or sent, only
+  you for it once, and again only after you disconnect from that host, close the program, or the host refuses it. It is never saved or sent, only
   proof of it, and ten wrong tries block that client for ten minutes.
   - To let a key in on its own, untick **Devices outside my network need the internet password too**
     (`host internet-password --required off`). Pushes that run unattended from outside need that.
