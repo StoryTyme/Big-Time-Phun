@@ -47,7 +47,7 @@ One clean, well-named copy of each game you own, copied to every device you play
 ```
 START HERE.txt  the quick start, for the zip
 python/         the tools, in Python (Windows, Linux, macOS): use this one
-powershell/     the original Windows version
+powershell/     the original Windows version (retired, goes in 2.0.0)
 docs/           this guide
 assets/ dat/ dat-seed/   pictures and music, and the game databases both versions share
 ```

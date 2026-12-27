@@ -12,13 +12,13 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 - **A fresh look:** 8 and 16-bit style lettering that stays easy to read, and maybe new colours.
 - **Tidier resizing:** every button moves along the same way when you make a window bigger.
+- **2.0.0 without the PowerShell version.** It is retired: 1.31 is the last version with it. The Python version does everything
+  it did, and the Windows download needs nothing installed.
 
 ## Later
 
 - **Add games from a device over Wi-Fi,** without taking the card out.
 - **More kinds of files:** Nintendo 3DS `.cia` files, and disc images with several sessions.
-- **The PowerShell version** catches up now and then, in one go. New features come to the Python version first. Waiting for it now:
-  updating with one button and its What's new window, the genre choices, progress for big files, and the bigger Rewind button.
 
 ## Not planned
 

@@ -215,7 +215,7 @@ The Python version identifies and zips several games at once, always leaving one
 <br>
 
 - **Your own Python on Windows:** the plain zip works with [Python 3](https://www.python.org/downloads/) (tick *"Add python.exe to PATH"*) and [7-Zip](https://www.7-zip.org).
-- **PowerShell:** `powershell\Start-RomGui.cmd` is the original version: slower, and it gets new features later than the Python version.
+- **PowerShell:** `powershell\Start-RomGui.cmd` is the original version. It is retired: it gets no new features, and 2.0.0 removes it.
 - **Command line:** every step is also a command:
 
   ```sh

@@ -35,10 +35,9 @@ Commands work too: `runtime\python\python.exe python\romtools.py --help`.
 
 **Linux and macOS:** Python 3 is usually there already; [python/README.md](../python/README.md) says what else to install.
 
-**PowerShell:** on Windows, `powershell\Start-RomGui.cmd` opens the original version. It catches up with new
-features at major milestones only; fixes for anything that could lose or damage files, security fixes and changes to the
-files both share come to both right away. Both use the same collection, settings and saved devices, so you can switch at
-any time. The [changelog](../CHANGELOG.md) says which features a release has in Python only.
+**PowerShell:** on Windows, `powershell\Start-RomGui.cmd` opens the original version. It is retired: it gets no new features,
+and 2.0.0 removes it. Until then it still gets fixes for security and for anything that could lose or damage files. Both use the
+same collection, settings and saved devices, so you can switch at any time: open the Python window and carry on.
 
 The Python commands take the same options as the PowerShell scripts, in lower case
 with dashes: `Update-Collection.ps1 -DropAll -Plan` is

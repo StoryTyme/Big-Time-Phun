@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.31.0 (2026-12-27)
 
 - **Pull only the genres you like.** **Pull new games...** and **Pull from all...** have a **Genres** choice: tick Puzzle and Role-playing,
   say, and only those are fetched. Your rules, regions and systems count as well, and the choice is kept until you close the program.
@@ -22,6 +22,9 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Big jobs say how far they are.** Unpacking a PlayStation 2 disc could look stuck for many minutes. Now anything that takes longer than
   about 10 seconds shows its progress, in the log and on the bar: unpacking, packing, checking, reading, copying, converting and
   downloading. An export and other copies also say about how long is left. Quick jobs stay quiet.
+- **The PowerShell version is retired.** 1.31 is the last version with its scripts: 2.0.0 removes them. The Windows download
+  runs without installing anything, so it is no longer needed. Open the Python window instead: it reads the same settings, reports and
+  collection. If you run the `.ps1` scripts yourself or on a schedule, switch to the [Python commands](docs/commands.md) before 2.0.0.
 
 ## 1.30.0 (2026-12-27)
 
