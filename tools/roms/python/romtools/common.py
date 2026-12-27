@@ -1876,8 +1876,16 @@ def seven_zip():
 def run_tool(args):
     """Another romtools command, in a process of its own (as the PowerShell scripts run each other)."""
     import subprocess
+    return subprocess.run(tool_command(args), env=tool_environment()).returncode
+
+
+def tool_command(args):
+    return [sys.executable, '-m', 'romtools'] + [str(x) for x in args]
+
+
+def tool_environment():
     pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ)
     env['PYTHONPATH'] = pkg_parent + (os.pathsep + env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
     env['PYTHONUNBUFFERED'] = '1'
-    return subprocess.run([sys.executable, '-m', 'romtools'] + [str(x) for x in args], env=env).returncode
+    return env

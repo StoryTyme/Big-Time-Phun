@@ -72,6 +72,19 @@ def path():
     return _path
 
 
+def take_in(part):
+    """Puts the log of a step that ran beside others into this one, and removes it."""
+    if not part or _file is None:
+        return
+    try:
+        with open(part, encoding='utf-8', errors='replace', newline='') as f:
+            for text in iter(lambda: f.read(1 << 20), ''):
+                _write(text)
+        os.remove(part)
+    except OSError:
+        pass
+
+
 def _prune():
     """Keeps the newest KEEP runs: a run is the files named with its start time (PowerShell steps log beside it)."""
     runs = {}

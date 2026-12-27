@@ -77,6 +77,12 @@ one by one (a fifth). Now:
     within the space budget). `1` does one thing at a time, as before.
   - **As many as possible** (`max`): one per processor, disc games within the
     space budget.
+- **Several systems at once** (Python only). When a build makes two or more new cartridge systems, up to 4 are built side by
+  side, sharing the number of games above. In our test with made-up games on an SSD, four at once took 10.5 seconds instead of 26 to
+  31. It happens by itself, but only when your sets, your collection and the temporary folder are all on an SSD: on a hard drive it
+  would be slower, so there it stays one at a time, and also on USB sticks, memory cards and network drives. Nintendo DS, 3DS, disc and
+  arcade games, and sets that are one big `.7z`, `.rar` or `.zip`, are still done one at a time. The log shows one system after
+  another. `update --systems-at-once 1` turns it off; a higher number does it on any drive (some external SSDs don't say what they are).
 - **Keep unpacked sets.** A build or add normally removes the sets it unpacked,
   so the next build unpacks them again. Tick **Keep unpacked sets** on the
   window's Settings tab (or `--keep-unpacked` with `clean-roms` and `update`;

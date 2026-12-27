@@ -23,6 +23,7 @@ import subprocess
 import sys
 
 from . import common as C, read_version
+from . import together as TG
 from .common import say, warn
 from .export_roms import device_name
 
@@ -126,10 +127,24 @@ class Steps:
         self.refresh_pending = refresh
         self.failures = []
         self.cache = {}
+        self.begun = set()   # the systems built side by side
 
     def run(self, title, command, args=()):
         """Runs one command with its own arguments plus the shared options it accepts."""
         say(f'\n##### {title}')
+        self.ended(title, C.run_tool(self.arguments(command, args)))
+
+    def ended(self, title, code):
+        if code:
+            self.failures.append(f'{title} (exit code {code})')
+            warn(f'{title} failed; carrying on with the next step')
+
+    def together(self, jobs, n, threads):
+        """Several commands side by side: (system, title, command, arguments)."""
+        for title, code in TG.run_together([(s, title, self.arguments(command, args)) for s, title, command, args in jobs], n, threads):
+            self.ended(title, code)
+
+    def arguments(self, command, args):
         if command not in self.cache:
             self.cache[command] = accepted_options(command)
         accepts = self.cache[command]
@@ -150,10 +165,32 @@ class Steps:
                 lst.append(value)
             if name == '--refresh-dats':
                 self.refresh_pending = False
-        code = C.run_tool([command] + lst)
-        if code:
-            self.failures.append(f'{title} (exit code {code})')
-            warn(f'{title} failed; carrying on with the next step')
+        return [command] + lst
+
+
+def build_together(steps, systems, wanted=None):
+    """Builds side by side those of these systems that can be; the rest are left for one at a time."""
+    n, threads = TG.limits(wanted)
+    if n < 2 or len(systems) < 2:
+        return
+    group = TG.candidates(systems, wanted)
+    if len(group) < 2:
+        return
+    try:
+        C.update_dats()   # once, here: the runs then find them up to date
+    except (RuntimeError, OSError):
+        return   # (one at a time then; the first one says what is wrong)
+    steps.refresh_pending = False
+    steps.begun.update(group)
+    steps.together([(s, f'Build {s}', 'clean-roms', ['--mode', 'copy', '--only', s]) for s in group], min(n, len(group)), threads)
+
+
+def systems_arg(v):
+    if str(v).strip().lower() == 'auto':
+        return None
+    if str(v).isdigit() and int(v) > 0:
+        return int(v)
+    raise argparse.ArgumentTypeError('use a number (1 or more) or auto')
 
 
 def add_parser(sub):
@@ -202,6 +239,8 @@ def add_parser(sub):
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
     p.add_argument('--fast-zip', action='store_true', help='Zip disc games faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger.')
     p.add_argument('--keep-unpacked', action='store_true', help='Keep unpacked sets in the workspace after building, so the next build skips unpacking them (uses disk space).')
+    p.add_argument('--systems-at-once', type=systems_arg, default=None, metavar='N|auto', help='How many cartridge systems to build side by side: a number, or auto '
+                   '(the default: up to 4 when your games, the collection and the temporary folder are on an SSD, otherwise 1).')
     p.add_argument('--delete-left-out', action='store_true', help='Also delete games in the collection that the rules now leave out (exclusions, '
                    'categories, a better version found); a game replaced by a better version gets it. With --plan: list them.')
     C.add_dat_args(p)
@@ -306,7 +345,11 @@ def run(a):
             if a.plan:
                 steps.run(f"Plan: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems)] + prune)
                 continue
+            if kind is CART:
+                build_together(steps, [s for s in systems if not built(s) and not os.path.exists(folder(s))], a.systems_at_once)
             for s in systems:
+                if s in steps.begun:
+                    continue
                 if built(s):
                     if kind is DISC:
                         steps.run(f'Add new discs: {s}', tool, ['--mode', 'add', '--only', s] + prune)
