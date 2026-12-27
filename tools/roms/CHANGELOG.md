@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.26.0 (2026-12-26)
 
 - **All boards** (Python only): a second tab in the connection window shows the message boards of all your servers in one list, each
   message with its board's name. Click a message to answer on its board. **Connect to all** connects to every paired host at once.
