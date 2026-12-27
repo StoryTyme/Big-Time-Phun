@@ -169,6 +169,7 @@ def games_there(r, systems, a):
         return None, None
     names = {os.path.basename(folder(s)): s for s in picked}
     env = RM.rclone_env(r, rclone)
+    RM.greet(r, rclone, env)
     there = RM._listing(rclone, r, env, names)
     if there is None:
         return None, None

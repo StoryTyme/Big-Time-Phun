@@ -5,6 +5,7 @@ import bisect
 import os
 
 from . import board as B, everywhere, gems, logshare
+from .remote import shown_version
 
 TITLE, EVERYONE, PICK = 'All boards', 'Everyone', 'Pick a board'
 NEWEST = 1000   # messages shown
@@ -21,11 +22,16 @@ def connection_state(remote, runner):
     return what, {'on': f'Connected to {name}', 'connecting': f'Connecting to {name}...'}.get(what) or s.get('Why') or 'Not connected.'
 
 
-def device_line(d, me, on):
-    """How a device is shown in a list: here, or since when it is gone."""
+def device_line(d, me, on, host=''):
+    """How a device is shown in a list, with its version: here, or since when it is gone. host: the version of the server."""
+    from .news import number
+    v = d.get('Version') or ''
+    name = d['Name'] + shown_version(v)
     if d['Now'] and on:
-        return d['Name'] + (', this computer' if d['Name'] == me else '')
-    return f"{d['Name']}: left {B.clock(d['Seen'])}" if d.get('Seen') else d['Name']
+        if host and v[:1].isdigit() and number(v) != number(host):
+            name += ' (older)' if number(v) < number(host) else ' (newer)'
+        return name + (', this computer' if d['Name'] == me else '')
+    return f"{name}: left {B.clock(d['Seen'])}" if d.get('Seen') else name
 
 
 def device_gem(d, on):
@@ -176,7 +182,7 @@ class AllBoards:
         Tooltip(self.box, 'Enter sends it, Shift+Enter starts a new line.')
         mid = tk.Frame(f, bg=T['Surface'])
         mid.pack(fill='both', expand=True, padx=12)
-        left = tk.Frame(mid, bg=T['Surface'], width=220)
+        left = tk.Frame(mid, bg=T['Surface'], width=250)
         left.pack(side='left', fill='y')
         left.pack_propagate(False)
         tk.Label(left, text='Servers and devices', font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
@@ -221,7 +227,7 @@ class AllBoards:
         if self.app.host_on():
             d = os.path.join(B.BOXES, B.HERE)
             b = self.read(d)
-            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d})
+            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d, 'Version': b.get('Version') or ''})
         for r in RM.read_remotes():
             if not r.get('ToolsHost'):
                 continue
@@ -229,10 +235,10 @@ class AllBoards:
             if c:
                 d = B.folder(r)
                 state, why = c.status()
-                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': state, 'Why': why, 'Board': self.read(d), 'Out': os.path.join(d, 'out')})
+                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': state, 'Why': why, 'Board': self.read(d), 'Out': os.path.join(d, 'out'), 'Version': RM.version_of(r)})
             else:
                 why = everywhere.not_ready(r, False) or ('not paired yet' if RM.needs_pairing(r) else '')
-                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': 'off', 'Why': why, 'Board': {}, 'Out': ''})
+                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': 'off', 'Why': why, 'Board': {}, 'Out': '', 'Version': RM.version_of(r)})
         names = [s['Name'] for s in out]
         for s in out:   # (two that are called the same)
             if names.count(s['Name']) > 1:
@@ -260,7 +266,7 @@ class AllBoards:
                 self.known[s['Key']] = ids
         if seen:
             self.unread = 0
-        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board']) for s in src], dict(self.pending), self.app.joining)
+        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board'], s['Version']) for s in src], dict(self.pending), self.app.joining)
         if view != self.shown:
             first, self.shown = self.shown is None, view
             self.show(first)
@@ -287,12 +293,12 @@ class AllBoards:
         self.rows = []
         for s in src:
             up, b = s['State'] == 'on', s['Board']
-            lb.insert('end', s['Name'] + (' (this computer)' if not s['Key'] else '' if up else f" ({s['Why'] if s['Why'].startswith('not ') else STATE[s['State']]})"))
+            lb.insert('end', s['Name'] + shown_version(s['Version']) + (' (this computer)' if not s['Key'] else '' if up else f" ({s['Why'] if s['Why'].startswith('not ') else STATE[s['State']]})"))
             lb.itemconfigure('end', foreground=T['Gold'] if up else T['Muted'])
             states.append(gems.ON if up else gems.UNKNOWN if s['State'] == 'connecting' or s['State'] == 'off' else gems.OFF)
             self.rows.append((s['Key'], B.server_name(b.get('Host'))))
             for d in (b.get('Devices') or []) if up else []:
-                lb.insert('end', '    ' + device_line(d, b.get('You'), up))
+                lb.insert('end', '    ' + device_line(d, b.get('You'), up, s['Version']))
                 if not d['Now']:
                     lb.itemconfigure('end', foreground=T['Muted'])
                 states.append(device_gem(d, up))
@@ -312,7 +318,7 @@ class AllBoards:
         for _, _, _, m, s in every:
             self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
             l.insert('end', f"[{s['Name']}] ", 'board')
-            l.insert('end', B.headline(m, self.me(s['Board'])), 'direct who' if m.get('To') else 'who')
+            l.insert('end', B.headline(m), 'direct who' if m.get('To') else 'who')
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
             if m.get('Log'):
@@ -321,7 +327,7 @@ class AllBoards:
         for key, text, to in self.pending.values():
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
-            l.insert('end', f'You to {to}{B.DIRECT}' if to else 'You', 'direct who' if to else 'who')
+            l.insert('end', f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
             l.insert('end', text + '\n\n', 'direct' if to else '')
         if not every and not self.pending:

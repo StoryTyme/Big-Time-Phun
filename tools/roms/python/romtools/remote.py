@@ -186,6 +186,50 @@ def delete_remote(name):
     return True
 
 
+VERSIONS_FILE = os.path.join(os.path.dirname(REMOTES_FILE), 'server-versions.json')   # the version each host had when this computer last talked to it
+
+
+def clean_version(v):
+    """A version another computer gave, or ''."""
+    return v if isinstance(v, str) and re.fullmatch(r'\d{1,4}(\.\d{1,4}){1,3}', v) else ''
+
+
+def _versions():
+    try:
+        with open(VERSIONS_FILE, encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _address(r):
+    return f"{r.get('Host')}:{r.get('Port') or 22}"
+
+
+def version_of(r):
+    """The version of the ROM tools on a host when this computer last talked to it, or ''."""
+    x = _versions().get(r['Name']) if r.get('ToolsHost') else None
+    return clean_version(x.get('Version')) if isinstance(x, dict) and x.get('At') == _address(r) else ''
+
+
+def remember_version(r, v):
+    v = clean_version(v)
+    if v and r.get('ToolsHost') and version_of(r) != v:
+        part = f'{VERSIONS_FILE}.{os.getpid()}.part'
+        try:
+            with open(part, 'w', encoding='utf-8') as f:
+                json.dump(dict(_versions(), **{r['Name']: {'Version': v, 'At': _address(r)}}), f, indent=2)
+            os.replace(part, VERSIONS_FILE)
+        except OSError:
+            pass   # (only something to show)
+
+
+def shown_version(v):
+    """A version as it stands after a name: ' v2.2.1', or '' when it isn't known."""
+    return '' if not v else f' v{v}' if v[0].isdigit() else f' ({v})'
+
+
 def title(r):
     """What a remote is called on screen: its nickname, or its name."""
     return r.get('Nickname') or r['Name']
@@ -221,7 +265,7 @@ def describe(r):
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
     called = f"{r['Nickname']} ({r['Name']})" if r.get('Nickname') else r['Name']
     if r.get('ToolsHost'):
-        return (f"{called}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
+        return (f"{called}{shown_version(version_of(r))}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
     return (f"{called}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
 
@@ -986,9 +1030,33 @@ def host_note(rclone, r, env):
     """What a ROM tools host says about itself: {Host, Version, Nonce, Delete}; None when it could not be read."""
     res = subprocess.run([rclone, 'cat', ':sftp:_romtools-host.json'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     try:
-        return json.loads(res.stdout) if not res.returncode else None
+        note = json.loads(res.stdout) if not res.returncode else None
     except ValueError:
         return None
+    if isinstance(note, dict):
+        remember_version(r, note.get('Version'))
+    return note
+
+
+def greet(r, rclone, env, note=None):
+    """Beside a push or pull: remembers the version of the host, and tells it the one of this computer (an older host isn't told: it
+    has no use for it). Nothing waits for this, and nothing fails by it."""
+    if not r.get('ToolsHost'):
+        return None
+
+    def talk():
+        from . import __version__
+        n = note if note is not None else host_note(rclone, r, env)
+        if isinstance(n, dict) and n.get('Versions'):
+            with tempfile.TemporaryDirectory() as tmp:
+                f = os.path.join(tmp, 'me.json')
+                with open(f, 'w', encoding='utf-8') as out:
+                    json.dump({'Computer': platform.node() or 'Device', 'Version': __version__, 'Once': 1}, out)
+                _gate(rclone, ['copyto', f, ':sftp:me.json'], as_login(env, 'board'), 30)
+    import threading
+    t = threading.Thread(target=talk)
+    t.start()
+    return t
 
 
 def arrivals_note(rclone, sender):
@@ -1305,6 +1373,7 @@ def push(r, systems=None, plan=False, mirror=False):
     env = rclone_env(r, rclone)
     sender = as_sender(env) if r.get('ToolsHost') else env
     host = (host_note(rclone, r, env) or {}) if r.get('ToolsHost') else {}
+    greet(r, rclone, env, host)
     if host.get('NoPushes'):   # (the host refuses the login too; this says it plainly, before anything is compared)
         say(f'{title(r)} is pull only for this computer: it refuses every push. Nothing was sent.')
         RESULTS[r['Name']] = 'pull only for this computer: nothing was sent.'
@@ -1448,6 +1517,11 @@ def test(r, accept=None):
         warn(f"Could not log in or list {r.get('Path') or '.'}: {(res.stderr or '').strip().splitlines()[-1:]}" + (f' {hint}' if hint else ''))
         return 1
     dirs = [d.rstrip('/') for d in res.stdout.splitlines() if d.strip()]
+    talk = greet(r, rclone, env)
+    if talk:
+        talk.join()
+        if version_of(r):
+            say(f'  Its ROM tools: version {version_of(r)}.')
     say(f"  Logged in; {r.get('Path') or '.'} holds {len(dirs)} folder(s)" + (f": {', '.join(dirs[:12])}" + (' ...' if len(dirs) > 12 else '') if dirs else '') + '.')
     return 0
 

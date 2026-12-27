@@ -1255,7 +1255,10 @@ class App:
             said.configure(text=text, fg=THEME['Good'] if linked else THEME['Muted'])
 
         def gem_tick():
-            show_gems()
+            if list(lst.get(0, 'end')) != [RM.describe(r) for r in RM.read_remotes()]:   # (such as a version that was just learned)
+                refresh()
+            else:
+                show_gems()
             self.root.after(1000, gem_tick)
 
         def picked(text='Pick a remote in the list first.'):
@@ -2006,6 +2009,7 @@ class App:
 
     def on_host(self):
         from tkinter import messagebox, simpledialog
+        from . import board as B
         from . import host as H
         from . import remote as RM
         tk, title = self.tk, 'Host my collection'
@@ -2045,7 +2049,7 @@ class App:
         lab('Who connected, and what arrived', 16, 559, 220, bold=True, color=THEME['Gold'])
         self.wrap_check(w, 244, 559)
         act = self.text(w, 16, 588, 568, 112)
-        shown = {}
+        shown, names, versions = {}, [], {}
         net_only = []   # what only matters with the internet let in
 
         def settings():
@@ -2063,20 +2067,29 @@ class App:
             inet.set(not H.L.local_only(s))
             for c in net_only:
                 c.configure(state='disabled' if H.L.local_only(s) else 'normal')
+            at, top = lst.curselection(), lst.yview()[0]
             lst.delete(0, 'end')
+            names[:] = [d['Name'] for d in s['Devices']]
+            versions.clear()
+            versions.update(B.known_versions())
             for d in s['Devices']:
-                lst.insert('end', f"{d['Name']}   (added {d.get('Added', '')}){'   pull only' if d.get('PullOnly') else ''}")
+                lst.insert('end', f"{d['Name']}{RM.shown_version(versions.get(H.L.safe_name(d['Name'])))}   (added {d.get('Added', '')}){'   pull only' if d.get('PullOnly') else ''}")
+            if at and at[0] < len(names):   # (what was picked stays picked)
+                lst.selection_set(at[0])
+            lst.yview_moveto(top)
 
         def refresh():
             on = self.host_on()
             up = on and any(l.startswith('Hosting ') for l in self.host_log)
-            state.configure(text='Hosting is on' if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Gold'] if on else THEME['Muted'])
+            state.configure(text=f'Hosting is on, version {__version__}' if up else 'Starting...' if on else 'Hosting is off', fg=THEME['Gold'] if on else THEME['Muted'])
             go.configure(text='Stop hosting' if on else 'Start hosting')
             port_box.configure(state='disabled' if on else 'normal', disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
             top = [l.strip() for l in self.host_log if l.startswith(('  Address: ', '  Fingerprint: '))] if on else []
             rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
             now = dict(self.host_devices()) if up else {}
-            column.set([now.get(l.split('   (added ')[0], gems.OFF) if up else gems.UNKNOWN for l in lst.get(0, 'end')])
+            column.set([now.get(n, gems.OFF) if up else gems.UNKNOWN for n in names])
+            if up and versions != B.known_versions():
+                refresh_who()
             for box, lines in ((info, top or ['The address and key fingerprint for your devices show here once it is on.']), (act, rest)):
                 if shown.get(box) != lines:
                     shown[box] = lines

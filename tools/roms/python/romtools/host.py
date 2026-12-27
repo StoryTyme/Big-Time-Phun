@@ -461,8 +461,10 @@ def show():
     say(f"Internet password: {'set' if s['OutsidePassword'] else 'not set'}: {outside_text(s)} (romtools host internet-password)")
     say(f'Devices may send: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
+    from .board import known_versions
+    had = known_versions()
     for d in s['Devices']:
-        say(f"  {d['Name']}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
+        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
     return 0
 
 
@@ -529,7 +531,7 @@ def write_about(s, nonce):
     itself is never sent: a request carries proof of it (an HMAC with its salted hash) over this start's nonce and the list."""
     for folder, none in (('about', s['NoPushes']), ('about-pull-only', True)):   # (the login check picks the one a device gets to see)
         p = None if none else s['DeletePassword']
-        _write(os.path.join(HOST_DIR, folder, ABOUT), {'Host': platform.node(), 'Version': __version__, 'Nonce': nonce,
+        _write(os.path.join(HOST_DIR, folder, ABOUT), {'Host': platform.node(), 'Version': __version__, 'Versions': True, 'Nonce': nonce,
                                                     'Regions': [] if s['Accept']['AnyRegion'] else C.O.region_order,
                                                     'OtherVersions': s['Accept']['OtherVersions'], 'NoPushes': none,
                                                     'Delete': {'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else None})

@@ -79,7 +79,7 @@ class AllServers:
         top = self.list.yview()[0]
         self.list.delete(0, 'end')
         for r in self.remotes:
-            self.list.insert('end', f"{RM.title(r)}   " + ('looking...' if self.found is None else self.why[r['Name']] or
+            self.list.insert('end', f"{RM.title(r)}{RM.shown_version(RM.version_of(r))}   " + ('looking...' if self.found is None else self.why[r['Name']] or
                                                            ('ready' + (f", only {', '.join(r['Systems'])}" if r.get('Systems') else ''))))
             if not self.ready(r):
                 self.list.itemconfigure('end', foreground=self.app.theme['Muted'])

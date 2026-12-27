@@ -6,6 +6,13 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Versions of hosts and clients.** Every host shows its version after its name, in the list of servers, Push to all, Pull from all and the
+  message boards. A host shows the version of each client, on its message board and in Host my collection, and marks the ones that are older
+  or newer than its own. Clients with 2.2.1 or older show as "old version".
+- **Direct messages** now read `Attic ♥──► Handheld (Thinks you're cute)`, with the names of both devices.
+
 ## 2.2.1 (2026-12-27)
 
 - **Your first game for a system.** **Add acquired games now** can start a system your collection doesn't have yet, when it is ticked and you have no sets

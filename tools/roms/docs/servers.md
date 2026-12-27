@@ -188,6 +188,12 @@ for the host and the other clients. Put it wherever you like; closing it only
 disconnects. (`remote connect NAME`, and `remote message NAME --text "..."` to leave just
 one.)
 
+**Versions.** A host shows its version of these tools after its name, such as `Attic v2.3.0`, wherever you pick one: the list of servers,
+**Push to all...**, **Pull from all...** and **All boards**. It is the version it had when this computer last tested, connected, pushed or pulled, so
+a new server has none until then. The clients on a board show theirs too, with **(older)** or **(newer)** when it differs from the host's, and
+the host keeps the last known one of each in **Host my collection...** (`remote list`, `host list`). A client with 2.2.1 or older shows as
+**(old version)**: it doesn't tell. Only devices that may log in can see any of this.
+
 **Longer messages and logs.** A message can have 4,000 letters and several lines: **Enter** sends it, **Shift+Enter** starts a new
 line. Near the limit a counter shows how much room is left, and a message that is too long isn't sent, so nothing is ever cut off
 without you knowing. For more, use **Send log...**: it sends the log of your last run, or another file you choose, along with a

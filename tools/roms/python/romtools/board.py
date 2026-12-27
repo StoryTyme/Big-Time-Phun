@@ -12,13 +12,13 @@ The host keeps the board: it shows it to every device that logs in as 'board', i
 up what the device leaves there. A direct message is put only in the folders of the two devices it is between; the host's files
 hold it, as they hold all messages. Messages are plain text between your own devices; nothing else travels this way.
 The window (boardwin.py) reads and writes the same small files, on the host and on a device alike:
-  board.json   {Host, You, Direct, Devices: [{Name, Now, Seen}], Messages: [{Id, Time, At, From, Text}]}
+  board.json   {Host, Version, You, Direct, Devices: [{Name, Now, Seen, Version}], Messages: [{Id, Time, At, From, Text}]}
                Direct: this host knows direct messages (an older one would show them to everybody). Those have To as well, and
                Failed when there is no such device
   <id>.json    a message to leave: {Id, Text}, a direct one with To: a name of the board, or its server's
                Max: the letters a message can have (an older host: 1000); Logs: this host takes logs. A message with one has
                Log: {Name, Size}, and it lies beside the board as <id>.log
-  me.json      a connected device is still here, every few seconds: {Computer} (with Once: only for the name)"""
+  me.json      a connected device is still here, every few seconds: {Computer, Version} (with Once: only for these two)"""
 
 import json
 import os
@@ -38,6 +38,8 @@ HOST_DIR = os.path.join(C.USER_DIR, 'host')
 BOXES = os.path.join(HOST_DIR, 'board')     # a folder per device, and HERE for this computer's own window
 HERE = '.host'                              # (no device's folder can start with a dot)
 SEEN = os.path.join(HOST_DIR, 'seen')       # written by the login check: which device each folder belongs to
+VERSIONS = os.path.join(HOST_DIR, 'versions.json')   # the version each device had when it was last here
+OLD = 'old version'                         # of a device that doesn't tell: 2.2.1 or older
 MESSAGES = os.path.join(HOST_DIR, 'messages.json')
 BOARD, ME, BYE = 'board.json', 'me.json', 'bye.json'
 KEEP, MAX_TEXT, SHOWN = 500, 4000, 300_000  # messages kept; letters in one, and in all a board shows (it is fetched every few seconds)
@@ -76,6 +78,12 @@ def clean(text):
     """A message as plain text: no control characters."""
     t = re.sub(r'[\x00-\x09\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]', ' ', str(text or '').replace('\r\n', '\n'))
     return re.sub(r'\n{3,}', '\n\n', t).strip()
+
+
+def known_versions():
+    """{a device's folder: the version of its ROM tools when it was last here}."""
+    from .remote import clean_version
+    return {k: v if v == OLD else clean_version(v) for k, v in read(VERSIONS).items()}
 
 
 def limit(board):
@@ -146,11 +154,17 @@ def arrived(st):
 DIRECT = " (Thinks you're cute)"   # after the names of a direct message
 
 
-def headline(m, me=''):
+def arrow(a, b):
+    """The names of a direct message, from one device to the other."""
+    x, y = (n[:-9] if n.endswith(' (server)') else n for n in (a, b))
+    return f'{x} \u2665\u2500\u2500\u25ba {y}' if x != y else f'{a} \u2665\u2500\u2500\u25ba {b}'   # (a device can be called the same as its server)
+
+
+def headline(m):
     """Who wrote a message, and to whom when it is a direct one."""
     if not m.get('To'):
         return m['From']
-    return f"{'You' if m['From'] == me else m['From']} to {'you' if m['To'] == me else m['To']}" + (' (not delivered: no such device)' if m.get('Failed') else DIRECT)
+    return arrow(m['From'], m['To']) + (' (not delivered: no such device)' if m.get('Failed') else DIRECT)
 
 
 # ------------------------------------------------------------------ on the host
@@ -161,6 +175,7 @@ class Board:
         C.mkdir(os.path.join(BOXES, HERE))
         C.mkdir(SEEN)
         self.messages = [m for m in read(MESSAGES).get('Messages') or [] if isinstance(m, dict)]
+        self.versions = known_versions()
         self.devices, self.shown, self.looked = {}, {}, 0   # {folder: {Name, Computer, Seen, Now}}
 
     def name(self, box):
@@ -168,6 +183,10 @@ class Board:
         d = self.devices.get(box) or {}
         who = d.get('Who') or box
         return f"{d['Computer']} ({who[5:]})" if who.startswith('Home ') and d.get('Computer') else who
+
+    def told(self, box):
+        v = self.versions.get(box) or OLD
+        return v if v == OLD else 'version ' + v
 
     def gone(self, box):
         """A device the host disconnected."""
@@ -195,12 +214,14 @@ class Board:
             on = now - d['Here'] < AWAY and d['Here'] > d['Left']
             if on != d['Now']:
                 d['Now'] = on
-                say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}")
-        view = {'Host': platform.node() or 'The server', 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
-                'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen'])}
+                say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}{f' ({self.told(box)})' if on else ''}")
+        from . import __version__
+        from .host_login import safe_name
+        view = {'Host': platform.node() or 'The server', 'Version': __version__, 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
+                'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen']), 'Version': self.versions.get(b, '')}
                             for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
         names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
-        view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
+        view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0, 'Version': self.versions.get(safe_name(n), '')} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
         for box in os.listdir(BOXES):
             mine = dict(view, You='' if box == HERE else self.name(box), Messages=[
                 {k: v for k, v in m.items() if k not in ('FromBox', 'ToBox')} for m in self.messages if not m.get('To') or box in (m.get('FromBox'), m.get('ToBox'))])
@@ -266,9 +287,14 @@ class Board:
                 return   # (still being written)
             if f == ME:
                 from .host import device_name
+                from .remote import clean_version
                 if box in self.devices:
                     x = self.devices[box]
                     x['Computer'] = device_name(q.get('Computer'))
+                    v = clean_version(q.get('Version')) or OLD
+                    if self.versions.get(box) != v:
+                        self.versions[box] = v
+                        write(VERSIONS, self.versions)
                     if not q.get('Once'):
                         x['Here'] = x['Seen'] = time.time()
             elif f == BYE:
@@ -369,6 +395,7 @@ def log_here(d, rid):
 
 def connect(r, guard=False):
     """Stays connected until stopped. With guard (the window), everything goes through the files; else through the terminal."""
+    from . import __version__
     from . import remote as RM
     d, out = folder(r), os.path.join(folder(r), 'out')
     if not guard:   # (the window has cleared it already, and may have left a message there by now)
@@ -416,7 +443,7 @@ def connect(r, guard=False):
             if r.get('ToolsHost'):
                 err = ''
                 if time.time() - here > HERE_EVERY:
-                    write(os.path.join(out, ME), {'Computer': platform.node() or 'Device'})
+                    write(os.path.join(out, ME), {'Computer': platform.node() or 'Device', 'Version': __version__})
                     here = time.time()
                 if [f for f in os.listdir(out) if f.endswith('.json')]:
                     res, _, err = _rclone(rclone, ['move', out, ':sftp:', '--include', '*.json', '--no-traverse'], env)
@@ -432,19 +459,23 @@ def connect(r, guard=False):
                     board = None
                 if board:
                     tell('on')
+                    if board.get('Version'):
+                        RM.remember_version(r, board['Version'])
+                    elif old is None:   # (an older host tells it elsewhere)
+                        threading.Thread(target=RM.host_note, args=(rclone, r, RM.as_login(env, 'collection')), daemon=True).start()
                     missed = 0
                     if text != old:
                         old = text
                         write(os.path.join(d, BOARD), board)
                         if not guard:
-                            now = [x['Name'] for x in board['Devices'] if x['Now']]
+                            now = [x['Name'] + RM.shown_version(x.get('Version')) for x in board['Devices'] if x['Now']]
                             if now != devices:
                                 devices = now
                                 say(f"  Connected now: {', '.join(now)}")
                             for m in board['Messages']:
                                 if m['Id'] not in seen:
                                     seen.add(m['Id'])
-                                    say(f"  {_when(m['Time'])}  {headline(m, board.get('You'))}: {m['Text']}" + (
+                                    say(f"  {_when(m['Time'])}  {headline(m)}: {m['Text']}" + (
                                         f" (a log, {m['Log']['Name']}: get it with remote message {r['Name']} --save-log {m['Id'][:8]})" if m.get('Log') and not m['Log'].get('Gone') else ''))
                 elif not res or re.search(NOT_YET, err or '', re.I):
                     wait, missed = 1, missed + 1   # the host makes the board as soon as it sees the login
@@ -482,6 +513,7 @@ def connect(r, guard=False):
 def message(r, text, to='', log='', save=''):
     """remote message NAME --text: one message, for everybody or --to one device, without staying connected. log: with this log; save:
     fetches the log of that message instead."""
+    from . import __version__
     from . import remote as RM
     if not r.get('ToolsHost'):
         raise SystemExit(f'{RM.title(r)} is not a ROM tools host, so it has no message board.')
@@ -524,7 +556,7 @@ def message(r, text, to='', log='', save=''):
         most = limit(board)
         to = find_other(board, to) if to else ''
     leave(d, text, to, most, log)
-    write(os.path.join(d, ME), {'Computer': platform.node() or 'Device', 'Once': 1})
+    write(os.path.join(d, ME), {'Computer': platform.node() or 'Device', 'Version': __version__, 'Once': 1})
     res, _, err = _rclone(rclone, ['move', d, ':sftp:', '--include', '*.json', '--no-traverse'], env)
     shutil.rmtree(d, ignore_errors=True)
     if res:

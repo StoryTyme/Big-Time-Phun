@@ -5,6 +5,7 @@ import os
 
 from . import board as B, gems, logshare
 from .allboards import AllBoards, Follow, Writer, ask_log, wrap, connection_state, device_gem, device_line
+from .remote import shown_version, version_of
 
 TITLE, EVERYONE = 'Message board', 'Everyone'
 
@@ -24,7 +25,7 @@ class BoardWindow:
         tk, T = app.tk, app.theme
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])   # (not tied to the main window: it can go behind it, or to another screen)
         w.title(self.title)
-        w.geometry(f'720x440+{app.root.winfo_rootx() + 60}+{max(0, app.root.winfo_rooty() + 60)}')
+        w.geometry(f'770x440+{app.root.winfo_rootx() + 60}+{max(0, app.root.winfo_rooty() + 60)}')
         w.minsize(600, 280)
         tabs = tk.Frame(w, bg=T['Surface'])
         tabs.pack(fill='x', padx=12, pady=(10, 0))
@@ -72,7 +73,7 @@ class BoardWindow:
             self.box.pack(side='left', fill='x', expand=True)
             mid = tk.Frame(one, bg=T['Surface'])
             mid.pack(fill='both', expand=True, padx=12)
-            left = tk.Frame(mid, bg=T['Surface'], width=200)
+            left = tk.Frame(mid, bg=T['Surface'], width=250)
             left.pack(side='left', fill='y')
             left.pack_propagate(False)
             tk.Label(left, text='Your devices', font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
@@ -216,9 +217,10 @@ class BoardWindow:
         for n in [EVERYONE] + self.can:
             menu.add_command(label=n, command=lambda n=n: self.to.set(n))
         self.devices.delete(0, 'end')
-        self.devices.insert('end', f"{b.get('Host')} (server)" + ('' if self.remote else ', this computer'))
+        host = b.get('Version') or (version_of(self.remote) if self.remote else '')
+        self.devices.insert('end', f"{b.get('Host')}{shown_version(host)} (server)" + ('' if self.remote else ', this computer'))
         for d in b.get('Devices') or []:
-            self.devices.insert('end', device_line(d, b.get('You') if self.remote else None, what == 'on'))
+            self.devices.insert('end', device_line(d, b.get('You') if self.remote else None, what == 'on', host))
             if not (d['Now'] and what == 'on'):
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
         if was in self.names:   # (what was picked stays picked)
@@ -231,14 +233,14 @@ class BoardWindow:
         l.configure(state='normal')
         l.delete('1.0', 'end')
         for m in sorted(b.get('Messages') or [], key=B.exact):
-            l.insert('end', B.headline(m, b.get('You') or B.server_name(b.get('Host'))), 'direct who' if m.get('To') else 'who')
+            l.insert('end', B.headline(m), 'direct who' if m.get('To') else 'who')
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', 'direct' if m.get('To') else '')
             if m.get('Log'):
                 logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: B.log_here(self.dir, i) if self.remote else os.path.join(B.LOGS, i + '.log'))
             l.insert('end', '\n')
         for text, to in self.pending.values():
-            l.insert('end', f'You to {to}{B.DIRECT}' if to else 'You', 'direct who' if to else 'who')
+            l.insert('end', f"{B.arrow(b.get('You') or B.server_name(b.get('Host')), to)}{B.DIRECT}" if to else 'You', 'direct who' if to else 'who')
             l.insert('end', '   Sending...\n', 'when')
             l.insert('end', text + '\n\n', 'direct' if to else '')
         if not b.get('Messages') and not self.pending:
