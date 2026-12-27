@@ -17,6 +17,21 @@ devices.json
 logs/
 # a copy kept portable (your own files in tools/roms), and copies set aside when moving them
 portable.txt
+# Python and 7-Zip, in the Windows package only
+runtime/
+settings.json
+host/
+connect/
+bin/
+server-games/
+server-missing/
+remotes.json
+known_hosts
+mirror-password.json
+rewind.json
+device games.csv
+collection.lock
+pull-result.json
 *.old
 __pycache__/
 *.pyc

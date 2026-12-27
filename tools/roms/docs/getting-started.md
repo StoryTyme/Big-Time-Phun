@@ -2,7 +2,7 @@
 
 # Getting started
 
-Install Python, choose where your collection goes, and do a first run.
+Download it, choose where your collection goes, and do a first run.
 
 **On this page:** [Install it](#install-it) · [Your first run](#your-first-run) · [Your own files](#your-own-files) · [Carrying it with you](#carrying-it-with-you) · [Opening the tools from another computer](#opening-the-tools-from-another-computer) · [Without internet](#without-internet) · [Starting fresh](#starting-fresh) · [Versions and updates](#versions-and-updates)
 
@@ -11,7 +11,16 @@ Install Python, choose where your collection goes, and do a first run.
 Use the **Python version**: it runs on Windows, Linux and macOS, is much faster on big sets
 ([how much](speed.md#faster-builds-python-only)), and gets new features first.
 
-**Windows: getting Python**
+**Windows: nothing to install**
+
+1. [Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest) the zip whose name ends in `-windows` and unzip it (not inside the zip).
+2. Double-click `Start ROM Utilities.cmd`. Windows may ask first, as with every download: *More info*, *Run anyway*.
+
+Python and 7-Zip are in its `runtime` folder, unchanged from [python.org](https://www.python.org) and [7-zip.org](https://www.7-zip.org), and used
+by these tools only. For a shortcut, right-click the file: *Show more options*, *Send to*, *Desktop*.
+Commands work too: `runtime\python\python.exe python\romtools.py --help`.
+
+**Windows: with your own Python** (the other zips, or a git copy)
 
 1. Install Python 3 (3.8 or newer), either way:
    - From [python.org/downloads](https://www.python.org/downloads/): run the
@@ -20,13 +29,13 @@ Use the **Python version**: it runs on Windows, Linux and macOS, is much faster 
    - Or in a terminal: `winget install Python.Python.3.14`
 2. Install [7-Zip](https://www.7-zip.org) (or `winget install 7zip.7zip`) for
    `.7z` and `.rar` sets.
-3. Open the window: double-click `python\romtools-gui.pyw`. Or from a terminal
+3. Open the window: double-click `Start ROM Utilities.cmd` or `python\romtools-gui.pyw`. Or from a terminal
    in `tools\roms\python`: `py romtools.py gui`, or `py romtools.py --help` for
    every command.
 
 **Linux and macOS:** Python 3 is usually there already; [python/README.md](../python/README.md) says what else to install.
 
-**No Python?** On Windows, `powershell\Start-RomGui.cmd` opens the original PowerShell version. It catches up with new
+**PowerShell:** on Windows, `powershell\Start-RomGui.cmd` opens the original version. It catches up with new
 features at major milestones only; fixes for anything that could lose or damage files, security fixes and changes to the
 files both share come to both right away. Both use the same collection, settings and saved devices, so you can switch at
 any time. The [changelog](../CHANGELOG.md) says which features are Python only for now.
@@ -181,20 +190,22 @@ The tools, your settings and your collection can live on one USB drive, and work
 plug it into:
 
 1. Unzip the tools onto the drive, for example into `ROM tools`.
-2. Put an empty file named `portable.txt` in that folder, next to `START HERE.txt` (in a git copy: in `tools/roms`).
-   Your settings, exceptions, saved devices, servers, reports and logs are then kept in that folder, not on the computer.
-   To bring the ones you have, copy the files from [your own files](#your-own-files) into it.
+2. Open the window from there, and on the **Settings** tab tick **Keep my settings with these tools (portable)**. It copies your settings,
+   exceptions, saved devices, servers and lists into that folder and opens again; from then on everything is kept there, reports
+   and logs too, and nothing on the computers you use it on. This computer keeps its own copy, for other copies of the tools.
+   Untick it to go back. (It is a file named `portable.txt` next to `START HERE.txt`.)
 3. Keep the collection on the same drive, and pick it as the target on the Collection tab.
 
 On another computer:
 
-- It needs Python and 7-Zip ([Install it](#install-it)). The rest is on the drive, also the game databases,
-  so it works [without internet](#without-internet).
-- The drive may get another letter or path there. Pick the target again if the window doesn't find it, and look
-  over your other folders.
+- With the `-windows` zip, a Windows computer needs nothing else. macOS and Linux can use the same folder, with Python and 7-Zip
+  ([Install it](#install-it)). The game databases are on the drive too, so it works [without internet](#without-internet).
+- The drive may get another letter or path there. The collection, sources and other folders on it are found again by themselves.
+  (Also in a normal copy on Windows: when a USB drive with your collection gets another letter, it is found by the drive itself.)
 - The temporary folder for unpacking is on that computer, unless you choose another one (Workspace).
 - Your servers' keys are files on the computer that made them. Pair each computer on its own, and don't carry a key around: a lost
-  drive would then open your collection.
+  drive would then open your collection. For the same reason, keep the drive safe: your settings on it can be read, with your
+  rating keys and the identity of your hosting (not your servers' passwords).
 
 Use a drive that Windows, macOS and Linux can all write to (exFAT), and eject it before you unplug it.
 

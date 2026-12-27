@@ -92,7 +92,7 @@ Nothing to set up: every build, pull, hack and wipe is recorded by itself, and e
 <td colspan="2" valign="top">
 
 ### 🎒 Take it all with you
-Nothing to install but Python and 7-Zip, on Windows, macOS or Linux. Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
+Nothing to install on Windows; just Python and 7-Zip on macOS and Linux. Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
 
 </td>
 </tr>
@@ -205,16 +205,17 @@ The Python version identifies and zips several games at once, always leaving one
 
 ## 🚀 Quick start
 
-1. **[Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)** the zip and unzip it anywhere. (The `-lite` one is smaller, and fetches the game databases, about 100 MB, on its first run.)
-2. **Install [Python 3](https://www.python.org/downloads/)** (on Windows, tick *"Add python.exe to PATH"*) and **[7-Zip](https://www.7-zip.org)** for `.7z` and `.rar` sets.
-3. **Open the window**: double-click `python\romtools-gui.pyw` on Windows, or run `python3 romtools.py gui` in the `python` folder on macOS and Linux.
+1. **[Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)** and unzip it anywhere. **On Windows, take the zip ending in `-windows`: nothing to install.** Python and 7-Zip are in it.
+2. **On macOS and Linux**, take the plain zip, with Python 3 and 7-Zip installed ([how](tools/roms/python/README.md)). (The `-lite` one is smaller, and fetches the game databases, about 100 MB, on its first run.)
+3. **Open the window**: double-click `Start ROM Utilities.cmd` on Windows, or run `python3 romtools.py gui` in the `python` folder on macOS and Linux.
 4. **Choose your game folders and a target folder**, press **Plan** for a dry run, then **Run**. ✨
 
 <details>
-<summary>No Python, or prefer the command line?</summary>
+<summary>Prefer the command line, or your own Python?</summary>
 <br>
 
-- **Windows without Python:** double-click `powershell\Start-RomGui.cmd`. It's the original PowerShell version: slower, and it gets new features later than the Python version.
+- **Your own Python on Windows:** the plain zip works with [Python 3](https://www.python.org/downloads/) (tick *"Add python.exe to PATH"*) and [7-Zip](https://www.7-zip.org).
+- **PowerShell:** `powershell\Start-RomGui.cmd` is the original version: slower, and it gets new features later than the Python version.
 - **Command line:** every step is also a command:
 
   ```sh

@@ -35,6 +35,7 @@ from . import common as C
 from . import gems
 from . import winfit
 from . import picklists as P
+from . import portable as PT
 from . import rewindwin as RWW
 from .music import Music
 
@@ -171,9 +172,10 @@ def create_shortcut():
         pyw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
         exe = pyw if os.path.exists(pyw) else sys.executable
         ico = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1.ico')
+        exe, script, ico, here = (x.replace("'", "''") for x in (exe, script, ico, C.TOOLS_DIR))
         ps = (f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'), "
               f"\"Kid-Boffo's ROM Utilities (Python).lnk\")); $s.TargetPath = '{exe}'; $s.Arguments = '\"{script}\" gui'; "
-              f"$s.WorkingDirectory = '{C.TOOLS_DIR}'; " + (f"$s.IconLocation = '{ico},0'; " if os.path.exists(ico) else '') + "$s.Save()")
+              f"$s.WorkingDirectory = '{here}'; " + (f"$s.IconLocation = '{ico},0'; " if os.path.exists(ico.replace("''", "'")) else '') + "$s.Save()")
         subprocess.run(['powershell', '-NoProfile', '-Command', ps], check=True)
         print("Shortcut added to your desktop: Kid-Boffo's ROM Utilities (Python)")
         return 0
@@ -262,6 +264,12 @@ class App:
                 self.settings = json.load(f)
         except (OSError, ValueError):
             pass
+        for k in C.PATH_SETTINGS:   # (on a drive that has another letter here)
+            v = self.settings.get(k)
+            if isinstance(v, str) and v:
+                self.settings[k] = '; '.join(C.found_again(p.strip()) for p in v.split(';') if p.strip())
+            elif isinstance(v, list):
+                self.settings[k] = [C.found_again(p) for p in v if isinstance(p, str)]
         self.root = root = tk.Tk()
         root.title(f'{TITLE} {__version__}')
         root.resizable(False, False)
@@ -948,6 +956,10 @@ class App:
         self.update_asked = str(self.get('UpdateAsked', '') or '')   # the day a run last asked
         self.label(pg, 'This window', 8, 378, bold=True)
         b = self.button(pg, 'Reset window settings...', 8, 398, 170, 26, command=self.on_reset_settings)
+        self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 192, 400, PT.is_on(), 350)
+        Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, exceptions, saved devices, servers and lists go along in its folder,\n'
+                                         'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
+        self.portable.trace_add('write', lambda *_: self.on_portable())
         Tooltip(b, 'Every choice in this window back to its default (a copy of your current ones is kept).\n'
                    'Your sources file, exceptions, saved devices and Generic profiles stay as they are.')
 
@@ -2427,6 +2439,38 @@ class App:
         self.button(w, 'Cancel', 434, 146, 90, 28, command=w.destroy)
         return w
 
+    def on_portable(self):
+        """The tick box: asks, moves the settings, and opens the window again (they are read when it starts)."""
+        from tkinter import messagebox
+        on = self.portable.get()
+        if on == PT.is_on():
+            return
+        why = PT.can()
+        busy = self.runner and self.runner.running or self.host_on() or self.connection or self.links
+        if why or busy:
+            self.message(why or 'Not while a run is going, or while you host or are connected. Try again after that.', 'Portable')
+        elif messagebox.askokcancel('Portable', (
+                f'Keep your settings in this copy of the tools?\n\n{C.TOOLS_DIR}\n\nYour settings, exceptions, saved devices, servers and lists are copied there, and used from there on every '
+                'computer. This computer keeps its own copy, for other copies of the tools.\n\nLogin keys stay on each computer: pair or test a server once on a new one. '
+                'Whoever has the drive can read these settings, with your rating keys and the identity of your hosting. Passwords of servers are not in them.') if on else (
+                f'Use the settings of each computer again?\n\nWhat this copy holds stays in {C.TOOLS_DIR} (.portable.old). A computer that has no settings yet gets them.'), parent=self.root):
+            self.save_settings()
+            try:
+                PT.turn_on() if on else PT.turn_off()
+            except OSError as e:
+                self.message(f'That did not work: {e}', 'Portable')
+            else:
+                self.no_save = True
+                self.reopen()
+                return
+        self.portable.set(PT.is_on())
+
+    def reopen(self):
+        """The window closes and opens again."""
+        exe = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')   # (no console window)
+        subprocess.Popen([exe if C.IS_WINDOWS and os.path.exists(exe) else sys.executable, '-m', 'romtools', 'gui'], env=tool_env())
+        self.on_close()
+
     def on_reset_settings(self):
         from tkinter import messagebox
         if self.busy:
@@ -3317,6 +3361,7 @@ class App:
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
              'TopFill': self.top_left['Fill'], 'TopMinVotes': self.top_left['MinVotes']}
+        o.update(ToolsAt=C.TOOLS_DIR, Drives=C.drives_used([p for k in C.PATH_SETTINGS if isinstance(o.get(k), str) for p in o[k].split(';')] + self.sources + [w for _, w in C.source_list()], self.settings.get('Drives')))
         try:
             with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)

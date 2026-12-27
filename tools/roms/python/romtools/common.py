@@ -95,6 +95,11 @@ def _user_dir():
         return os.path.abspath(os.path.expanduser(v))
     if os.path.exists(os.path.join(TOOLS_DIR, 'portable.txt')):
         return TOOLS_DIR
+    return computer_dir()
+
+
+def computer_dir():
+    """Where a copy that isn't portable keeps them."""
     if IS_WINDOWS:
         return os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'romtools')
     if IS_MAC:
@@ -244,13 +249,18 @@ def pmap(fn, items, n=None):
 # The PowerShell scripts remember choices (-DatPath, -KeepTitleFile...) as user environment
 # variables. On Windows the Python version reads and writes the same ones; elsewhere they
 # live in ~/.config/romtools/settings.json. A variable set in the environment wins.
+PORTABLE = not os.environ.get('ROM_USER_DIR', '').strip() and os.path.exists(os.path.join(TOOLS_DIR, 'portable.txt'))
+
+
 def _config_file():
+    if PORTABLE:   # (what a copy on a drive remembers goes with it, not into the computer it is used on)
+        return os.path.join(USER_DIR, 'settings.json')
     base = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
     return os.path.join(base, 'romtools', 'settings.json')
 
 
 def get_saved(name):
-    if IS_WINDOWS:
+    if IS_WINDOWS and not PORTABLE:
         try:
             import winreg
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as k:
@@ -266,7 +276,7 @@ def get_saved(name):
 
 
 def set_saved(name, value):
-    if IS_WINDOWS:
+    if IS_WINDOWS and not PORTABLE:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as k:
             if value is None:
@@ -300,6 +310,88 @@ def setting(name, default):
     return v.rstrip('\\/') if v else default
 
 
+# ------------------------------------------------------------------ folders on a drive that has another letter now
+PATH_SETTINGS = ('Target', 'HostTarget', 'Sources', 'Acquired', 'Workspace', 'SetsFolder', 'TopTarget')
+_places = None
+
+
+def drive_ids():
+    """{'E:': the serial number of the volume there now} (Windows; elsewhere a drive keeps its name)."""
+    out = {}
+    if IS_WINDOWS:
+        import ctypes
+        k = ctypes.windll.kernel32
+        old = k.SetErrorMode(1)   # (no "insert a disk" box for an empty card reader)
+        try:
+            bits = k.GetLogicalDrives()
+            for i in range(26):
+                d = f'{chr(65 + i)}:'
+                n = ctypes.c_ulong()
+                if bits >> i & 1 and k.GetDriveTypeW(ctypes.c_wchar_p(d + '\\')) in (2, 3) \
+                        and k.GetVolumeInformationW(ctypes.c_wchar_p(d + '\\'), None, 0, ctypes.byref(n), None, None, None, 0) and n.value:
+                    out[d] = n.value
+        finally:
+            k.SetErrorMode(old)
+    return out
+
+
+def drives_used(paths, before):
+    """{letter: volume} of these folders, to find them again. A drive that isn't there now keeps what was known of it, also when
+    another drive has its letter."""
+    before, now, out = before if isinstance(before, dict) else {}, drive_ids(), {}
+    for p in paths:
+        p = str(p or '').strip()
+        d = p[:2].upper()
+        if now.get(d) and os.path.exists(p):
+            out[d] = now[d]
+        elif d in before:
+            out.setdefault(d, before[d])
+    return out
+
+
+def same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)).rstrip('\\/') == os.path.normcase(os.path.abspath(b)).rstrip('\\/')
+
+
+def found_again(path):
+    """A saved folder that isn't there: where it is now, when its drive has another letter (told by the volume's serial number) or these
+    tools moved along with it (a drive plugged into another computer). The path as it is when it can't be found."""
+    global _places
+    path = str(path or '')
+    if _places is None:
+        import json
+        try:
+            with open(user_file('gui-settings.json'), encoding='utf-8-sig') as f:
+                s = json.load(f)
+            _places = {'ToolsAt': str(s.get('ToolsAt') or ''), 'Drives': dict(s.get('Drives') or {}), 'Now': drive_ids()}
+        except (OSError, ValueError, AttributeError, TypeError):
+            _places = {'ToolsAt': '', 'Drives': {}, 'Now': {}}
+    letter = path[:2].upper()
+    serial = _places['Drives'].get(letter)
+    other = serial and _places['Now'].get(letter) != serial
+    moved = PORTABLE and _places['ToolsAt'] and not same_path(_places['ToolsAt'], TOOLS_DIR)
+    if not path or not (other or moved) or os.path.exists(path):   # (only then looked at: a server that is off takes long to say so)
+        return path
+    if other:
+        for d, n in _places['Now'].items():
+            if n == serial and os.path.exists(d + path[2:]):
+                return d + path[2:]
+    if moved:
+        was = _places['ToolsAt']
+        import ntpath
+        import posixpath
+        m = ntpath if re.match(r'^[A-Za-z]:|^\\\\', was) else posixpath
+        try:
+            together = m.commonpath([m.normcase(was), m.normcase(path)])
+            if m is ntpath or together.strip('/').count('/') >= 1:   # (/Volumes/STICK, /media/me/STICK: not the whole disk)
+                new = os.path.normpath(os.path.join(TOOLS_DIR, *re.split(r'[\\/]', m.relpath(path, was))))
+                if os.path.exists(new):
+                    return new
+        except ValueError:
+            pass   # (on another drive)
+    return path
+
+
 def gui_saved(name):
     """A choice saved by the window (tools/roms/gui-settings.json), so the command line uses it too; else None."""
     import json
@@ -308,7 +400,9 @@ def gui_saved(name):
             v = json.load(f).get(name)
     except (OSError, ValueError, AttributeError):
         return None
-    return v.strip().rstrip('\\/') if isinstance(v, str) and v.strip() else None
+    if not isinstance(v, str) or not v.strip():
+        return None
+    return ';'.join(found_again(p.strip()).rstrip('\\/') for p in v.split(';') if p.strip()) if name in PATH_SETTINGS else v.strip().rstrip('\\/')
 
 
 def gui_regions():
@@ -481,10 +575,6 @@ def genre_dir():
 def mkdir(path):
     if path:
         os.makedirs(path, exist_ok=True)
-
-
-def same_path(a, b):
-    return os.path.normcase(os.path.abspath(a)).rstrip('\\/') == os.path.normcase(os.path.abspath(b)).rstrip('\\/')
 
 
 def under(path, root):
@@ -1461,7 +1551,7 @@ def source_list():
                 t = line.strip()
                 m = re.match(r'^(\S+)\s+(.+)$', t)
                 if t and not t.startswith('#') and m:
-                    out.append((m.group(1).upper(), m.group(2).strip()))
+                    out.append((m.group(1).upper(), found_again(m.group(2).strip())))
     return out
 
 
@@ -1917,9 +2007,10 @@ def seven_zip():
         if p:
             return p
     if IS_WINDOWS:
-        p = os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), '7-Zip', '7z.exe')
-        if os.path.exists(p):
-            return p
+        for p in (os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), '7-Zip', '7z.exe'),
+                  os.path.join(TOOLS_DIR, 'runtime', '7-Zip', '7z.exe')):   # (the Windows package brings one)
+            if os.path.exists(p):
+                return p
     return None
 
 

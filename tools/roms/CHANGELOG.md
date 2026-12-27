@@ -24,6 +24,13 @@ changes that need you to redo something (renamed options, files in a new format)
   **If you leave out racing or sports games, your next build leaves out more disc games than before**, and with *Also delete left-out games*
   ticked it deletes them from the collection. Press **Plan** first to see which; **Rewind** takes it back.
 
+- **Windows: nothing to install any more.** A new download, ending in `-windows`, brings its own Python and 7-Zip: unzip it and double-click
+  `Start ROM Utilities.cmd`. The other zips stay as they were, for macOS, Linux and your own Python.
+- **Portable, with one tick** (Python only): **Keep my settings with these tools** on the Settings tab moves your settings, exceptions, saved devices
+  and servers into the tools' folder, for a USB drive you use on several computers. No more `portable.txt` to make by hand.
+- **A drive with another letter is found again** (Python only): when the drive with your collection or your games gets another letter, or is plugged into
+  another computer along with the tools, the saved folders follow it.
+
 ## 1.28.0 (2026-12-26)
 
 - **Kick** (Python only): disconnects a client from your hosted collection now, without taking its key away. It is turned away for five

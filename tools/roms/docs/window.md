@@ -78,7 +78,8 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   collection for clients.
 - **Settings**: temporary folder, the folder holding your game sets, **Don't zip
   cartridge ROMs** (`-NoZip`), when to download the game databases again, the
-  update question, and **Reset window settings...**. The Python window also has
+  update question, and **Reset window settings...**, and in Python **Keep my settings with these tools
+  (portable)**, for [a copy on a USB drive](getting-started.md#carrying-it-with-you). The Python window also has
   **Work on at once**, **Keep unpacked sets** and **Faster disc zips** (see
   [Faster builds](speed.md#faster-builds-python-only)).
 - **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
