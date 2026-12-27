@@ -3726,6 +3726,11 @@ class App:
         if m:
             p.update(Detail=f'unpacking {os.path.basename(m.group(1))} (big archives take minutes)', Total=0, Done=-1)
             return
+        m = re.match(r'^\[(\d+)/(\d+)\] (.+)$', t)
+        if m:   # (disc games being built: this one has just started)
+            n, total, name = int(m.group(1)), int(m.group(2)), m.group(3)
+            p.update(Total=total, Done=n - 1, Detail=f'game {n} of {total}: {name if len(name) <= 40 else name[:37] + "..."}')
+            return
         m = re.match(r'^(\d+) files$', t)
         if m:
             p.update(Total=int(m.group(1)), Done=0, Began=time.time(), Detail=f'identifying {m.group(1)} files')
