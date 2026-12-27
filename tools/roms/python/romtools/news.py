@@ -96,7 +96,7 @@ class NewsWindow:
         self.buttons = {}
         for i, (text, answer) in enumerate(buttons):
             wide = 110 if len(text) < 15 else 170
-            self.buttons[answer] = app.button(w, text, x, 440, wide, 28, *(['primary'] if not i else []), command=lambda a=answer: self.close(a))
+            self.buttons[answer] = app.button(w, text, x if answer else 588 - wide, 440, wide, 28, *(['primary'] if not i else []), command=lambda a=answer: self.close(a))
             x += wide + 6
         winfit.soon(w)
         w.bind('<Escape>', lambda e: self.close(None))

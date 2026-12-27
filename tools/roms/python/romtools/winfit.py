@@ -1,14 +1,16 @@
 """Makes a window whose parts have fixed places resizable (the twin of Enable-Resize in Start-RomGui.ps1).
 
 Nothing gets smaller than it was made. When the window grows, its tallest list or text box takes the height and what is
-below it moves down; in each row the widest box or text takes the width and what is right of it moves along."""
+below it moves down; in each row the widest box or text takes the width and what is right of it moves along. Buttons that stand
+in line stay in line, and Close and Cancel keep to the right."""
 
 EDGE = 40   # this close to the right edge counts as reaching it
 
 
 def plan(parts, width, height):
     """parts: [(kind, x, y, w, h)] with kind 'text' (a list or text box of several lines), 'entry', 'label',
-    'bar' (a scrollbar), 'under' (one along the bottom of a text box) or 'other'.
+    'bar' (a scrollbar, or the strip of signs beside a list), 'under' (one along the bottom of a text box), 'button', 'close'
+    (a button that closes the window) or 'other'.
     Returns for each (across, down): 'near' (stays), 'far' (moves with the edge) or 'both' (grows)."""
     tall = [i for i, p in enumerate(parts) if p[0] == 'text' and p[4] >= 80]
     grow = max(tall, key=lambda i: parts[i][4]) if tall else None
@@ -20,7 +22,7 @@ def plan(parts, width, height):
             g = parts[grow]
             down = 'both' if i == grow or (kind == 'bar' and y >= g[2] and y + h <= g[2] + g[4]) else 'far' if y >= g[2] + g[4] - 3 else 'near'
         else:
-            down = 'far' if kind == 'other' and y + h >= low - 4 and low > height - EDGE and y > 0 else 'near'
+            down = 'far' if kind in ('other', 'button', 'close') and y + h >= low - 4 and low > height - EDGE and y > 0 else 'near'
         row = sorted((j for j, p in enumerate(parts) if min(y + h, p[2] + p[4]) - max(y, p[2]) > min(h, p[4]) / 2), key=lambda j: parts[j][1])
         reaches = parts[row[-1]][1] + parts[row[-1]][3] >= width - EDGE
         across = 'near'
@@ -30,13 +32,24 @@ def plan(parts, width, height):
             if can:
                 o = max(can, key=lambda j: parts[j][3])
                 across = 'both' if i == o else 'far' if x >= parts[o][1] + parts[o][3] - 2 else 'near'
-            elif parts[row[0]][1] > width / 3:
+            elif parts[row[0]][1] > width / 3 or i == row[-1] and kind == 'close':
                 across = 'far'
             else:   # buttons at both ends: they part at the widest gap
                 gaps = [(parts[b][1] - parts[a][1] - parts[a][3], parts[b][1]) for a, b in zip(row, row[1:])]
                 if gaps and max(gaps)[0] > 20 and x >= max(gaps)[1]:
                     across = 'far'
         out.append((across, down))
+    again = True
+    while again:   # a button in line with ones that move, moves along, with what is right of it
+        again = False
+        for i, (kind, x, y, w, h) in enumerate(parts):
+            if kind not in ('button', 'close') or out[i][0] != 'near' or x <= width / 3:
+                continue
+            if any(q[0] in ('button', 'close') and out[j][0] == 'far' and (q[1] == x or q[1] + q[3] == x + w) for j, q in enumerate(parts)):
+                again = True
+                for j, q in enumerate(parts):
+                    if q[1] >= x and min(y + h, q[2] + q[4]) - max(y, q[2]) > min(h, q[4]) / 2 and out[j][0] == 'near':
+                        out[j] = ('far', out[j][1])
     for i, p in enumerate(parts):   # a scrollbar under a text box goes where the box goes
         if p[0] == 'under':
             box = next((j for j, q in enumerate(parts) if q[0] == 'text' and q[1] == p[1] and abs(q[2] + q[4] - p[2]) < 2), None)
@@ -60,8 +73,9 @@ def fit(w, width=0, height=0):
     kids = [c for c in w.winfo_children() if c.winfo_manager() == 'place']
     info = [{k: int(float(v)) for k, v in c.place_info().items() if k in ('x', 'y', 'width', 'height') and v not in ('', None)} for c in kids]
     size = [(p.get('x', 0), p.get('y', 0), p.get('width') or c.winfo_reqwidth(), p.get('height') or c.winfo_reqheight()) for c, p in zip(kids, info)]
-    kinds = {'Listbox': 'text', 'Text': 'text', 'Treeview': 'text', 'Frame': 'text', 'Entry': 'entry', 'Label': 'label', 'Scrollbar': 'bar', 'TScrollbar': 'bar'}
-    parts = [('under' if c.winfo_class() in ('Scrollbar', 'TScrollbar') and str(c.cget('orient')) == 'horizontal' else kinds.get(c.winfo_class(), 'other'),) + s for c, s in zip(kids, size)]
+    kinds = {'Listbox': 'text', 'Text': 'text', 'Treeview': 'text', 'Frame': 'text', 'Entry': 'entry', 'Label': 'label', 'Scrollbar': 'bar', 'TScrollbar': 'bar', 'Canvas': 'bar', 'Button': 'button'}
+    kind = lambda c: 'close' if c.winfo_class() == 'Button' and c.cget('text') in ('Close', 'Cancel', 'Not now') else kinds.get(c.winfo_class(), 'other')
+    parts = [('under' if c.winfo_class() in ('Scrollbar', 'TScrollbar') and str(c.cget('orient')) == 'horizontal' else kind(c),) + s for c, s in zip(kids, size)]
     for c, (_, x, y, wd, h), (across, down) in zip(kids, parts, plan(parts, width, height)):
         new = {}
         if across == 'far':
