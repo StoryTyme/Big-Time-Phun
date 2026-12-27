@@ -31,6 +31,7 @@ import urllib.request
 import webbrowser
 
 from . import __version__, read_version
+from . import badges as BD
 from . import common as C
 from . import gems
 from . import look
@@ -42,6 +43,7 @@ from . import portable as PT
 from . import rewindwin as RWW
 from . import selfupdate as SU
 from . import slow
+from . import trophies
 from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
@@ -482,7 +484,7 @@ class App:
         Tooltip(self.btn_mine, MINE_TIP)
         self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe target...', 354, 524, 118, 34, 'danger', command=self.on_wipe))
         self.btn_open = self.button(panel, 'Open target', 478, 524, 86, 34, command=self.on_open_target)
-        self.btn_update = self.button(panel, 'Check for updates', 438, 10, 126, 28, command=lambda: self.update_check())
+        self.btn_update = self.button(panel, 'Check for updates', 438, 10, 126, 28, command=self.on_check_updates)
         self.btn_music = self.button(panel, '', 346, 10, 86, 28, command=self.on_music)
         Tooltip(self.btn_music, music_tip())
         self.button(panel, 'Report a bug', 252, 10, 88, 28, command=self.on_bug)
@@ -492,6 +494,7 @@ class App:
         self.btn_picture.configure(font=('Segoe UI Symbol', 10) if C.IS_WINDOWS else (self.font[0], look.size(11)))
         self.hover_tip(self.btn_picture, "Change the picture: your own, or Kid-Boffo's poster")
         self.pic_label.bind('<Button-3>', lambda e: self.picture_menu(e.x_root, e.y_root))
+        self.badge_sound = tk.BooleanVar(self.root, bool(self.get('BadgeSound', True)))
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
@@ -500,11 +503,13 @@ class App:
         self.status_font = tkfont.Font(root=self.root, font=self.font)
         self.spinner = gems.Spinner(self, panel, 13, 577)
         done = SU.finished()
+        BD.today()
         if done:
             self.status.configure(text=f'Updated from {done[0]} to {done[1]}. See What\'s new on the Settings tab.')
         self.show('Collection')
         self.update_target_status()
         self.show_odd()
+        self.case_button = trophies.CaseButton(self)
 
     def hover_tip(self, widget, text):
         """A small note that shows while the mouse is over the widget."""
@@ -557,6 +562,8 @@ class App:
         img = self.load_custom_picture() if self.custom_picture and os.path.exists(CUSTOM_PICTURE) else None
         self.pic_img = img or self.poster
         self.pic_label.configure(image=self.pic_img if self.pic_img else '')
+        if getattr(self, 'case_button', None):
+            self.case_button.draw()   # (its frame is part of the poster's)
 
     def picture_menu(self, x=None, y=None):
         m = self.tk.Menu(self.root, tearoff=0, bg=THEME['Surface'], fg=THEME['Text'], activebackground=THEME['Input'],
@@ -600,6 +607,7 @@ class App:
                     if r.returncode or not os.path.exists(tmp):
                         raise OSError('not a picture')
             os.replace(tmp, CUSTOM_PICTURE)
+            BD.earn('poster')
             return True
         except Exception:
             try:
@@ -1272,7 +1280,7 @@ class App:
             name = RM.title(rs[at[0]]) if at and at[0] < len(rs) else ''
             picked_lbl.configure(text=f'Picked: {name}. Test, Connect, Push, Mirror, Pull... below are for this one.' if name else 'No servers yet: press Add...' if not rs else 'Pick a server in the list.')
             states = [gems.ON if r['Name'] in linked else self.watch.state(r) for r in rs]
-            column.set(states)
+            column.set([gems.crowned(s, RM.crown_of(r)) for s, r in zip(states, rs)])
             text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
             if on:
                 here = self.connection.here()
@@ -1601,7 +1609,8 @@ class App:
         b = self.btn_board = self.button(pg, 'Message board...', 382, 396, 160, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
-        self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.')
+        self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.\n'
+                                               'A crown: a full trophy case.')
         self.host_spinner = gems.Spinner(self, pg, 212, 343, THEME['Surface'])
         self.refresh_servers = refresh
         self.current = ''
@@ -2001,7 +2010,7 @@ class App:
         b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD))
         from . import twoway
         out = twoway.reached(self)   # (connected is connected, whoever started it)
-        return [(d['Name'], gems.ON if d.get('Now') or d['Name'] in out else gems.OFF) for d in b.get('Devices') or []]
+        return [(d['Name'], gems.crowned(gems.ON if d.get('Now') or d['Name'] in out else gems.OFF, d.get('Boffo') is True)) for d in b.get('Devices') or []]
 
     def host_kick(self, name, parent):
         """Kick: disconnects a device without taking its key away."""
@@ -2167,7 +2176,7 @@ class App:
         lab('Devices with a key', 16, 412, 400, bold=True, color=THEME['Gold'])
         lst = self.listbox(w, 16, 432, 448, 114)
         column = gems.GemColumn(self, lst)
-        Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.')
+        Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.\nA crown: a full trophy case.')
         lab('Who connected, and what arrived', 16, 559, 220, bold=True, color=THEME['Gold'])
         self.wrap_check(w, 244, 559)
         act = self.text(w, 16, 588, 568, 112)
@@ -2209,7 +2218,8 @@ class App:
             top = [l.strip() for l in self.host_log if l.startswith(('  Address: ', '  Fingerprint: '))] if on else []
             rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
             now = dict(self.host_devices()) if up else {}
-            column.set([now.get(n, gems.OFF) if up else gems.UNKNOWN for n in names])
+            crowns = {} if up else B.read(B.CROWNS)
+            column.set([now.get(n, gems.OFF) if up else gems.crowned(gems.UNKNOWN, crowns.get(H.L.safe_name(n)) is True) for n in names])
             if up and versions != B.known_versions():
                 refresh_who()
             for box, lines in ((info, top or ['The address and key fingerprint for your devices show here once it is on.']), (act, rest)):
@@ -3522,7 +3532,7 @@ class App:
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
-             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'MusicMuted': self.muted, 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
+             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -3848,6 +3858,7 @@ class App:
             self.set_text(self.log, f'\n[{msg}]{saved}\n', append=True)
             self.update_target_status()
             self.update_missing_progress()
+            self.case_button.look()
             self.rewind_need = self.planned if self.run_what == 'Plan' and code == 0 and self.delete_left_out.get() else None
             self.show_odd()
             if self.stopped:   # (what it did until then is written down now, before anything else changes there)
@@ -4070,6 +4081,10 @@ class App:
                          'over this folder, and your settings stay.', 'Check for updates')
             webbrowser.open(page)
         return False
+
+    def on_check_updates(self):
+        BD.earn('update')   # (for asking yourself; the question before a run doesn't count)
+        self.update_check()
 
     def update_check(self, for_run=False):
         """True to carry on, False if cancelled."""

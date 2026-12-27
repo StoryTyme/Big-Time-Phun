@@ -10,8 +10,8 @@ MARK = os.path.join(C.TOOLS_DIR, 'portable.txt')
 NOTE = "Kid-Boffo's ROM Utilities keep your settings in this folder while this file is here. Delete it to go back to the settings of each computer.\r\n"
 # what is yours, of all that is in the user folder; the rest is made again (logs, reports, the workspace, connections)
 FILES = list(C.PERSONAL_FILES) + ['device games.csv', 'extra-dats.txt', 'remotes.json', 'known_hosts', 'mirror-password.json', 'rewind.json']
-HOST = ['settings.json', 'server_ed25519', 'server_ed25519.pub', 'messages.json', 'logins.txt', 'arrivals-rules.json']
-FOLDERS = ['bin', 'server-games', 'server-missing', os.path.join('host', 'arrivals-notes')]
+HOST = ['settings.json', 'server_ed25519', 'server_ed25519.pub', 'messages.json', 'crowns.json', 'logins.txt', 'arrivals-rules.json']
+FOLDERS = ['bin', 'badges', 'server-games', 'server-missing', os.path.join('host', 'arrivals-notes')]
 
 
 def is_on():

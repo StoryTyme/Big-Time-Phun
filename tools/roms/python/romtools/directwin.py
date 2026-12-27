@@ -169,14 +169,14 @@ class DirectWindow:
             l.delete('1.0', 'end')
             who = threads.tags(self.app, l, b, self.other)[0]
             for m in mine:
-                gems.names(self.app, l, B.headline(m, me), who)
+                gems.names(self.app, l, B.headline(m, me), who, b)
                 l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
                 l.insert('end', m['Text'] + '\n')
                 if m.get('Log'):
                     logshare.link(self.app, l, m, m['From'], self.w, lambda i=m['Id']: self.hub.log_of(self.key, i))
                 l.insert('end', '\n')
             for text in waiting:
-                gems.names(self.app, l, B.arrow(me, self.other) + B.DIRECT, who)
+                gems.names(self.app, l, B.arrow(me, self.other) + B.DIRECT, who, b)
                 l.insert('end', '   Sending...\n' if state == 'on' else '   Waiting for the connection...\n', 'when')
                 l.insert('end', text + '\n\n')
             if not mine and not waiting:

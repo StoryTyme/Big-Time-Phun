@@ -120,6 +120,23 @@ steps. Your choices are saved in `gui-settings.json` in
 [your own files](getting-started.md#your-own-files); **Reset window settings...** on the Settings tab
 puts them all back to the defaults (keeping a copy).
 
+## How Boffo are you?
+
+**How Boffo are you?**, on the poster, opens your trophy case: 35 badges for what you did with the tools. Point at one to see what it is for, and
+press **How to be Boffo** for the ones you don't have yet. Two of them are secret.
+
+![The trophy case](img/trophies.png)
+
+- The button **sparkles** when there is something in the case you haven't seen. A new badge is also named at the bottom of the window or at the end of
+  the log, with a short tune. Untick **Play a tune** in the case for silence. No window opens by itself.
+- Badges for your collection are read from what is there, so one you built long ago counts. The others start counting from this version.
+- The first four shelves (28 badges) fill the case. **A computer with a full case wears the crown** instead of a gem on every
+  [message board](servers.md#hosting-your-collection), and wherever else servers and clients are listed. The last shelf is a bonus.
+- Each computer has a case of its own, in the `badges` folder in [your own files](getting-started.md#your-own-files). Nothing about it leaves
+  that computer, except whether it wears the crown: your servers and clients are told that.
+
+In a terminal: `romtools badges`.
+
 ## Ticking games in a list
 
 Instead of editing the CSV files, the window can show a system's games as a

@@ -2078,4 +2078,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                 'then Core, Arcade, MAME 2003-Plus, Directory.')
         elif a.device == 'RetroArch':
             say('  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.')
+    if jobs and not failed:
+        from .badges import earn
+        earn('export', *(['wifi'] if srv else []))
     return 1 if failed else 0

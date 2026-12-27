@@ -6,12 +6,12 @@ import sys
 import traceback
 
 from . import common as C
-from . import (__version__, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, find_missing, free_homebrew, gui,
+from . import (__version__, badges, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, find_missing, free_homebrew, gui,
                hacks, host, import_links, remote, remove_collection, rewind, runlog, sort_sources, takein, top_games, update)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            cold_storage, export_roms, remote, host, takein, top_games, rewind, remove_collection, fastzip, dat_seed, gui]
+            cold_storage, export_roms, remote, host, takein, top_games, rewind, remove_collection, fastzip, dat_seed, badges, gui]
 # those that write to the collection's folders and reports
 CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
            'remove-collection', 'wipe', 'take-in', 'cold-storage', 'cover-art'}
@@ -58,6 +58,10 @@ def main(argv=None):
             os.environ['ROM_THREADS'] = a.threads   # the steps a command starts use it too
     runlog.start(sys.argv[1:] if argv is None else list(argv), a.command)
     code, point = 1, None
+    badges.today()
+    had = None if os.environ.get(badges.TOLD) else badges.earned()
+    if a.command != 'gui':
+        os.environ[badges.TOLD] = '1'   # (the steps a run starts leave the telling to it)
     try:
         if a.command in CHANGES and not getattr(a, 'plan', False) and getattr(a, 'mode', 'add') != 'plan':
             # (one at a time: a host adds what devices send while the window works, so that waits its turn)
@@ -84,6 +88,9 @@ def main(argv=None):
         runlog.end(1)
         raise SystemExit(1) from e
     ended(point)
+    badges.after(a, code)
+    if had is not None and a.command not in ('gui', 'host', 'badges') and getattr(a, 'action', '') != 'connect':
+        badges.tell(had)
     runlog.end(code)
     return code
 

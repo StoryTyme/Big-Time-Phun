@@ -1378,4 +1378,6 @@ def run(a):
     if steps.failures:
         warn('Some steps failed: ' + '; '.join(steps.failures))
         return 1
+    from .badges import earn
+    earn('top')
     return 0

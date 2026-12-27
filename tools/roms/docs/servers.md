@@ -336,6 +336,7 @@ client copies *from* you follows that client's own rules, not yours. The ticks i
 for each client: green while its **Connect** window is open, red and hollow when it
 isn't. A client that only pushes or pulls stays red. Click the row for the message board,
 which lists them all; the settings box has the same gems beside the clients that have a key.
+A crown instead of a gem is a computer with a [full trophy case](window.md#how-boffo-are-you).
 
 **Name** is what this computer is called on the message boards and when it asks to be paired. Without one, it goes by its Windows or Linux name. You can change
 it at any time, also while hosting; the messages it left go along. (`romtools host name NAME`)

@@ -650,6 +650,8 @@ def run(a):
                 pass
         say(f"  Deleted {gone:,} originals from your acquired folder" + (f'; {changed} stay' if changed else ''))
     say(f'Done: {archive}')
+    from .badges import earn
+    earn('cold')
     return 0
 
 

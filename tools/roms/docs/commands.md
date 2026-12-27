@@ -32,6 +32,7 @@ versions before 2.0.0, see the [legacy PowerShell guide](legacy-powershell.md).
 | `fast-zip` | Fetches (`get`) or takes away (`remove`) the optional add-on that zips disc games about 8 times faster. See [Speed](speed.md#tips-for-speed). |
 | `host` | Makes this computer an SFTP host: clients read the collection and can't change it, and the games they send are added when it is missing them. Off until you start it. See [Hosting your collection](servers.md#hosting-your-collection). |
 | `top-games` | **Experimental; needs internet.** Builds a *separate* collection of only the best-rated games of each system (top 25 to 500, or any number), from your sets, using community and critic ratings. Only for a folder you don't mind having cleared and rebuilt. See [Top games (experimental)](top-games.md#top-games-experimental). |
+| `badges` | How Boffo are you? The badges this computer has, and how to earn the others. See [the trophy case](window.md#how-boffo-are-you). |
 | `dat-seed` | Refreshes the copy of the game databases (and top-games' LaunchBox ratings) shipped with the tools (`dat-seed`), used when there is no internet. `--install-hook` makes every `git push` check it first. For whoever publishes updates. |
 
 The options of the other commands are on their own pages: [export](devices.md#every-export-option),

@@ -35,7 +35,7 @@ def device_line(d, me, on, host=''):
 
 
 def device_gem(d, on):
-    return gems.UNKNOWN if not on else gems.ON if d['Now'] else gems.OFF
+    return gems.crowned(gems.UNKNOWN if not on else gems.ON if d['Now'] else gems.OFF, d.get('Boffo') is True)
 
 
 class Link:
@@ -228,7 +228,7 @@ class AllBoards:
         if self.app.host_on():
             d = os.path.join(B.BOXES, B.HERE)
             b = self.read(d)
-            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d, 'Version': b.get('Version') or ''})
+            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d, 'Version': b.get('Version') or '', 'Boffo': b.get('Boffo') is True})
         for r in RM.read_remotes():
             if not r.get('ToolsHost'):
                 continue
@@ -236,10 +236,10 @@ class AllBoards:
             if c:
                 d = B.folder(r)
                 state, why = c.status()
-                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': state, 'Why': why, 'Board': self.read(d), 'Out': os.path.join(d, 'out'), 'Version': RM.version_of(r)})
+                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': state, 'Why': why, 'Board': self.read(d), 'Out': os.path.join(d, 'out'), 'Version': RM.version_of(r), 'Boffo': RM.crown_of(r)})
             else:
                 why = everywhere.not_ready(r, False) or ('not paired yet' if RM.needs_pairing(r) else '')
-                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': 'off', 'Why': why, 'Board': {}, 'Out': '', 'Version': RM.version_of(r)})
+                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': 'off', 'Why': why, 'Board': {}, 'Out': '', 'Version': RM.version_of(r), 'Boffo': RM.crown_of(r)})
         names = [s['Name'] for s in out]
         for s in out:   # (two that are called the same)
             if names.count(s['Name']) > 1:
@@ -317,7 +317,7 @@ class AllBoards:
                 self.known[s['Key']] = ids
         if seen:
             self.unread = 0
-        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board'], s['Version'], s['Up'], s['Twin']) for s in src], dict(self.pending), self.app.joining)
+        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board'], s['Version'], s['Up'], s['Twin'], s['Boffo']) for s in src], dict(self.pending), self.app.joining)
         if view != self.shown:
             first, self.shown = self.shown is None, view
             self.show(first)
@@ -390,7 +390,7 @@ class AllBoards:
             up, b, twin = s['Up'], s['Board'], s['Twin']
             lb.insert('end', s['Name'] + shown_version(s['Version']) + (' (this computer)' if not s['Key'] else '' if up else f" ({s['Why'] if s['Why'].startswith('not ') else STATE[s['State']]})"))
             lb.itemconfigure('end', foreground=T['Gold'] if up else T['Muted'])
-            states.append(gems.ON if up else gems.UNKNOWN if s['State'] == 'connecting' or s['State'] == 'off' else gems.OFF)
+            states.append(gems.crowned(gems.ON if up else gems.UNKNOWN if s['State'] == 'connecting' or s['State'] == 'off' else gems.OFF, s['Boffo']))
             self.rows.append(('', twin) if twin and s['State'] != 'on' else (s['Key'], B.server_name(b.get('Host'))))
             for d in (b.get('Devices') or []) if up else []:
                 if d['Name'] in s['Links']:   # (it has a line of its own, as a server)
@@ -416,7 +416,7 @@ class AllBoards:
             self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
             l.insert('end', f"[{s['Name']}] ", 'board')
             who, body = threads.tags(self.app, l, s['Board'], directwin.other_end(m, self.me(s['Board']))) if m.get('To') else ('who', '')
-            gems.names(self.app, l, B.headline(m, self.me(s['Board'])), who)
+            gems.names(self.app, l, B.headline(m, self.me(s['Board'])), who, s['Board'])
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', body)
             if m.get('Log'):
@@ -426,7 +426,7 @@ class AllBoards:
             s = self.source(key)
             l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
             who, body = threads.tags(self.app, l, s['Board'] if s else {}, to) if to else ('who', '')
-            gems.names(self.app, l, f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', who)
+            gems.names(self.app, l, f"{B.arrow(self.me(s['Board']) if s and s['Board'] else 'You', to)}{B.DIRECT}" if to else 'You', who, s and s['Board'])
             l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
             l.insert('end', text + '\n\n', body)
         if not every and not self.pending:

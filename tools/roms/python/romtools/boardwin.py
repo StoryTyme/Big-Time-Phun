@@ -5,7 +5,7 @@ import os
 
 from . import board as B, directwin, gems, logshare, threads
 from .allboards import AllBoards, Follow, Writer, ask_log, wrap, connection_state, device_gem, device_line
-from .remote import shown_version, version_of
+from .remote import crown_of, shown_version, version_of
 
 TITLE, EVERYONE = 'Message board', 'Everyone'
 
@@ -251,7 +251,8 @@ class BoardWindow:
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
         if was in self.names:   # (what was picked stays picked)
             self.devices.selection_set(self.names.index(was))
-        self.gems.set([gems.ON if what == 'on' else gems.OFF] + [device_gem(d, what == 'on') for d in b.get('Devices') or []])
+        crown = b.get('Boffo') is True or bool(self.remote) and crown_of(self.remote)
+        self.gems.set([gems.crowned(gems.ON if what == 'on' else gems.OFF, crown)] + [device_gem(d, what == 'on') for d in b.get('Devices') or []])
         joined = {m['Src'] for m in b.get('Messages') or [] if 'Src' in m}   # (twoway.py; what was there before is not new)
         new = ids - self.known - {m['Id'] for m in b['Messages'] if 'Src' in m and m['Src'] not in self.joined} if self.known is not None else set()
         self.joined |= joined
@@ -264,7 +265,7 @@ class BoardWindow:
         for m in sorted(b.get('Messages') or [], key=B.exact):
             self.lines.append((int(l.index('end-1c').split('.')[0]), m))
             who, body = threads.tags(self.app, l, b, directwin.other_end(m, self.all.me(b))) if m.get('To') else ('who', '')
-            gems.names(self.app, l, B.headline(m, self.all.me(b)), who)
+            gems.names(self.app, l, B.headline(m, self.all.me(b)), who, b)
             l.insert('end', '   ' + B.clock(m['Time']) + '\n', 'when')
             l.insert('end', m['Text'] + '\n', body)
             if m.get('Log'):
@@ -272,7 +273,7 @@ class BoardWindow:
             l.insert('end', '\n')
         for text, to in self.pending.values():
             who, body = threads.tags(self.app, l, b, to) if to else ('who', '')
-            gems.names(self.app, l, f'{B.arrow(self.all.me(b), to)}{B.DIRECT}' if to else 'You', who)
+            gems.names(self.app, l, f'{B.arrow(self.all.me(b), to)}{B.DIRECT}' if to else 'You', who, b)
             l.insert('end', '   Sending...\n', 'when')
             l.insert('end', text + '\n\n', body)
         if not b.get('Messages') and not self.pending:

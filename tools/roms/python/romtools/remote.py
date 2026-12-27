@@ -224,13 +224,21 @@ def version_of(r):
     return clean_version(x.get('Version')) if isinstance(x, dict) and x.get('At') == _address(r) else ''
 
 
-def remember_version(r, v):
-    v = clean_version(v)
-    if v and r.get('ToolsHost') and version_of(r) != v:
+def crown_of(r):
+    """The trophy case of that host was full when this computer last talked to it: it wears the crown."""
+    x = _versions().get(r['Name']) if r.get('ToolsHost') else None
+    return isinstance(x, dict) and x.get('At') == _address(r) and x.get('Boffo') is True
+
+
+def remember_version(r, v, crown=None):
+    """crown: whether it wears the crown (None: it didn't tell)."""
+    v, had = clean_version(v), crown_of(r)
+    crown = had if crown is None else crown
+    if v and r.get('ToolsHost') and (version_of(r) != v or had != crown):
         part = f'{VERSIONS_FILE}.{os.getpid()}.part'
         try:
             with open(part, 'w', encoding='utf-8') as f:
-                json.dump(dict(_versions(), **{r['Name']: {'Version': v, 'At': _address(r)}}), f, indent=2)
+                json.dump(dict(_versions(), **{r['Name']: dict({'Version': v, 'At': _address(r)}, **({'Boffo': True} if crown else {}))}), f, indent=2)
             os.replace(part, VERSIONS_FILE)
         except OSError:
             pass   # (only something to show)
@@ -585,6 +593,8 @@ def pair(r, accept=None):
         warn(f'It was approved, but logging in with the key failed ({_last_error(res.stderr)}). Edit the remote to use {key}, and test it.')
         return 1
     save_remote(keyed)
+    from .badges import earn
+    earn('pair', *(['globe'] if is_outside(keyed) else []))
     say(f"  Paired: the host knows this computer as {a.get('Name')}, and {title(r)} now logs in with your key (no home password needed any more).")
     if is_outside(keyed):
         say('  From outside its network, it also asks for its internet password, unless that is turned off there.')
@@ -1485,6 +1495,9 @@ def push(r, systems=None, plan=False, mirror=False):
         if code:
             warn(f"Push to {title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
             return 1
+        if not plan:
+            from .badges import earn
+            earn('push', *(['globe'] if is_outside(r) else []))
     if failed:
         warn(f"Push to {title(r)}: could not check {', '.join(failed)}; nothing was sent for them.")
         return 1

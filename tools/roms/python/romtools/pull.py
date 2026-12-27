@@ -607,4 +607,8 @@ def _bring(servers, todo, here, a, picks, members):
     if sum(added.values()) and not failed:
         from . import handheld
         handheld.show(sum(added.values()), sum(here[n] for n in servers), len(not_kept))
+    if sum(added.values()):
+        from .badges import earn
+        earn('pull', *(['picky'] if a.pick else []), *(['split'] if team and sum(m.games > 0 for m in team.members) > 1 else []),
+             *(['globe'] if any(RM.is_outside(s[0]) for s in servers.values()) else []))
     return 1 if failed else 0

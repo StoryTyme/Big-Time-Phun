@@ -6,8 +6,13 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.10.0 (2026-12-27)
 
+- **How Boffo are you?** A trophy case with 35 badges, for what you do with the tools: your first system, a pull, a push, hosting, taking a run back
+  with Rewind and more. The button is on the poster and sparkles when there is something new behind it. A new badge plays a short tune (it can be
+  turned off in the case) and never opens a window by itself. **How to be Boffo** lists what is still to earn. ([more](docs/window.md#how-boffo-are-you))
+- **A computer with a full case wears the crown** on every message board, in the lists of servers and clients, and before its name above a message.
+  Both computers need this version to show it.
 - **Act Boffo now is the button that starts hosting**, and the host's settings are under **How to act Boffo...**
 - **Cold storage puts everything in the one `Acquired ROMs` folder** of the archive. With two acquired folders of that name, it made an `Acquired ROMs (2)`.
 - **Split between servers** is now called **Download from several servers**, and easy to find: a framed box with a bigger lightning bolt and larger coloured letters. Press anywhere on it.

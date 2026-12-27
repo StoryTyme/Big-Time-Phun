@@ -403,6 +403,9 @@ def pair_answer(yes, name=None):
     # the code is used up: it only lets the device read its answer, for a minute
     _write(PAIRING, dict(_read(PAIRING), Done=True, Until=int(time.time()) + 60))
     os.remove(PAIR_ASK)
+    if yes:
+        from .badges import earn
+        earn('pair')
     if not yes:
         say(f"{ask['Name']} was not let in.")
     return known if yes else None
@@ -473,10 +476,10 @@ def show():
     say(f"Internet password: {'set' if s['OutsidePassword'] else 'not set'}: {outside_text(s)} (romtools host internet-password)")
     say(f'Devices may send: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
-    from .board import known_versions
-    had = known_versions()
+    from .board import CROWNS, known_versions, read
+    had, crowns = known_versions(), read(CROWNS)
     for d in s['Devices']:
-        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
+        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}{' (totally Boffo)' if crowns.get(L.safe_name(d['Name'])) is True else ''}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
     return 0
 
 
@@ -1089,6 +1092,8 @@ def start(port=None, stdin_guard=False, switches=()):
         if p.poll() is not None:
             raise SystemExit(f"The host could not start: {(p.errors or ['rclone stopped'])[-1]}")
         say(f'Hosting {root}')
+        from .badges import earn
+        earn('host')
         say(f"  Address: {' or '.join(addresses()) or socket.gethostname()}, port {port}")
         say(f'  Fingerprint: {RM.fingerprint(key)}')
         say(f"  Home password: {'on, for your own network only' if s['HomePassword'] else 'not set'}. Devices with a key: {len(s['Devices'])}.")

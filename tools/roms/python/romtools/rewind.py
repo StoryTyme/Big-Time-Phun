@@ -671,6 +671,8 @@ def run(a):
         left += _told(turn(root, p))
     say('Done. ' + ('Rewound: ' if word == 'Take back' else 'Put back: ') + ', '.join(p['Title'] for p in todo) + '.')
     if word == 'Take back':
+        from .badges import earn
+        earn('rewind')
         say(f"  What was taken away ({size_text(sum(held(p) for p in todo))}) is kept for a redo until the next run, or until you clear it (rewind --clear).")
     return 0
 

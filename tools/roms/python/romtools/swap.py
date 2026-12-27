@@ -63,6 +63,8 @@ def exchange(out_dir, old_files, new_files):
         for a, b in reversed(done):
             os.rename(b, a)
         raise
+    from .badges import earn
+    earn('upgrade')
     return to
 
 

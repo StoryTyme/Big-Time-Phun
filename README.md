@@ -116,6 +116,14 @@ On **Windows and Linux**, everything is in the download: Python, 7-Zip for your 
 <tr>
 <td colspan="2" valign="top">
 
+### 🏆 How Boffo are you?
+Your first pull, a system with nothing missing, a run taken back: what you do earns badges for your trophy case, 35 in all, and two are secret. Fill it and your computer wears the crown on every message board. **[See the case →](tools/roms/docs/window.md#how-boffo-are-you)**
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
 ### 🎒 Take it all with you
 Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
 
