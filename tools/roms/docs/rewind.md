@@ -29,6 +29,9 @@ After a rewind:
 
 **Redo** puts all of it back again, until the next run changes the collection. You can go back and forth as often as you like.
 
+**Archived the originals after adding games?** Rewind still takes the added games back out of your collection. The archive and your
+acquired folder stay as they are: the originals are in the archive, and do not return to the acquired folder.
+
 **Files you changed yourself are left alone.** If a game was changed, moved or deleted since the run, Rewind doesn't touch
 it, and the log names it.
 

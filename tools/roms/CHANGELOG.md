@@ -17,6 +17,11 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Many more games have a genre**, on Nintendo DS, 3DS, Commodore 64 and Pokemon Mini above all, where hardly any did. This is for
   the lists and for pulling: what your rules leave out of a build doesn't change.
 - **Pull new games...** asks in a window of its own, with **Pull now** and **Only show what would be fetched**.
+- **Check for updates shows what's new first**: the notes of every version since yours, with **Update now** and **Not now**. Copies made
+  with git ask as well now, instead of updating right away. **What's new...** on the Settings tab shows the notes again.
+- **Big jobs say how far they are.** Unpacking a PlayStation 2 disc could look stuck for many minutes. Now anything that takes longer than
+  about 10 seconds shows its progress, in the log and on the bar: unpacking, packing, checking, reading, copying, converting and
+  downloading. An export and other copies also say about how long is left. Quick jobs stay quiet.
 
 ## 1.30.0 (2026-12-27)
 

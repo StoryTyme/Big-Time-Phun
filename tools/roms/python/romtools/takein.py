@@ -27,6 +27,7 @@ import tempfile
 import zipfile
 
 from . import common as C
+from . import slow as SL
 from .common import I, say, warn
 
 ART = 'cover art'
@@ -136,7 +137,7 @@ class TakeIn:
             self.beside[k] = safe_name(next(t for t in tries if safe_name(t).lower() not in taken)), []
         new, files = self.beside[k]
         dst = os.path.join(sys_dir, new + disc + ext.lower())
-        shutil.copyfile(self.path(rel), dst + '.part')
+        SL.copy(self.path(rel), dst + '.part')
         os.replace(dst + '.part', dst)
         files.append(os.path.basename(dst))
         r = {'Action': 'kept (version)', 'Reason': 'another version, from another device', 'Source': self.path(rel), 'Output': dst,
@@ -163,14 +164,14 @@ class TakeIn:
             if rel.lower().endswith('.zip'):
                 try:
                     with zipfile.ZipFile(self.path(rel)) as z:
-                        bad = z.testzip()
+                        bad = SL.bad_in(z, os.path.basename(rel))
                 except (OSError, zipfile.BadZipFile):
                     bad = 'it'
                 if bad is not None:
                     self.result(rel, 'Left out', why='a damaged zip')
                     continue
             C.mkdir(os.path.dirname(dst))
-            shutil.copyfile(self.path(rel), dst + '.part')
+            SL.copy(self.path(rel), dst + '.part')
             os.replace(dst + '.part', dst)
             if arcade:
                 rows.append({'Game': os.path.splitext(inside[-1])[0], 'Set': os.path.splitext(inside[-1])[0], 'Emulator': inside[0], 'Action': 'kept',
@@ -316,7 +317,7 @@ class TakeIn:
                 continue
             if f.lower().endswith('.png') and not os.path.exists(dst):
                 C.mkdir(os.path.dirname(dst))
-                shutil.copyfile(self.path(f), dst)
+                SL.copy(self.path(f), dst)
             self.result(f, 'Have', '/'.join([name] + inside + ['Cover Art', game + '.png']))
             os.remove(self.path(f))
 

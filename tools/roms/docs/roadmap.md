@@ -18,7 +18,7 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 - **Add games from a device over Wi-Fi,** without taking the card out.
 - **More kinds of files:** Nintendo 3DS `.cia` files, and disc images with several sessions.
 - **The PowerShell version** catches up now and then, in one go. New features come to the Python version first. Waiting for it now:
-  updating with one button, the genre choices, and the bigger Rewind button.
+  updating with one button and its What's new window, the genre choices, progress for big files, and the bigger Rewind button.
 
 ## Not planned
 

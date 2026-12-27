@@ -20,8 +20,10 @@ import uuid
 import zlib
 
 from . import common as C
+from . import slow as SL
 from .common import say, warn
 from .clean_roms import ext_of, leaf, zip_entries
+from .slow import file_crc  # noqa: F401
 
 SYSTEMS = {
     'NES': {'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Ext': r'^\.(nes|fds|unf|unif)$'},
@@ -68,14 +70,6 @@ LOG_COLUMNS = ['Url', 'Time', 'File', 'System', 'Result']
 
 def crc(data):
     return format(zlib.crc32(data) & 0xFFFFFFFF, '08x')
-
-
-def file_crc(path):
-    r = 0
-    with open(path, 'rb') as f:
-        for b in iter(lambda: f.read(1 << 20), b''):
-            r = zlib.crc32(b, r)
-    return format(r & 0xFFFFFFFF, '08x')
 
 
 def archive_list(path):
@@ -232,7 +226,7 @@ class Importer:
         seven = C.seven_zip()
         if not seven:
             raise RuntimeError(f'7-Zip (7z) is needed to unpack {path}')
-        if subprocess.run([seven, 'x', path, f'-o{out}', '-y', '-bso0', '-bsp0']).returncode:
+        if not SL.unpack(seven, path, out):
             raise RuntimeError(f'7-Zip could not unpack {leaf(path)}')
         found = []
         for r, _, fs in os.walk(out):
@@ -304,7 +298,7 @@ def run(a):
             tmp = os.path.join(work, 'download.part')
             req = urllib.request.Request(link, headers={'User-Agent': 'rom-tools/1.0'})
             with urllib.request.urlopen(req, timeout=300) as resp, open(tmp, 'wb') as f:
-                shutil.copyfileobj(resp, f)
+                SL.pour(resp, f, int(resp.headers.get('Content-Length') or 0), 'Downloading', eta=True)
                 name = safe_file_name(download_name(resp, link))
                 ctype = resp.headers.get('Content-Type') or ''
             with open(tmp, 'rb') as f:
@@ -338,7 +332,7 @@ def run(a):
                 while os.path.exists(target):
                     target = os.path.join(dest, f'{os.path.splitext(lf)[0]} ({k}){os.path.splitext(lf)[1]}')
                     k += 1
-                shutil.move(rom, target)
+                SL.move(rom, target)
                 if sys_:
                     placed[sys_] = dest
             entry['System'] = ' '.join(sorted(set(here)))

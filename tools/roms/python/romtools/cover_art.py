@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 from . import common as C
+from . import slow as SL
 from .common import say, warn
 from .clean_roms import sort_key, stem
 
@@ -247,7 +248,7 @@ def system(sys_, parallel):
     say(f"  {sum(1 for r in rows if r['Picture'])} of {len(rows)} games have art; downloading {len(jobs)}")
     if jobs:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, parallel)) as pool:
-            results = list(pool.map(lambda j: fetch_one(j[0], j[1]), jobs))
+            results = list(SL.each(pool.map(lambda j: fetch_one(j[0], j[1]), jobs), len(jobs), 'Downloading', 'pictures'))
         for (_, _, row), err in zip(jobs, results):
             if err:
                 row['How'], row['Picture'] = f'download failed: {err}', ''

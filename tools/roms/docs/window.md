@@ -77,7 +77,7 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   collection for clients.
 - **Settings**: temporary folder, the folder holding your game sets, **Don't zip
   cartridge ROMs** (`-NoZip`), when to download the game databases again, the
-  update question, and **Reset window settings...**, and in Python **Keep my settings with these tools
+  update question, and **Reset window settings...**, and in Python **What's new...** and **Keep my settings with these tools
   (portable)**, for [a copy on a USB drive](getting-started.md#carrying-it-with-you). The Python window also has
   **Work on at once**, **Keep unpacked sets** and **Faster disc zips** (see
   [Faster builds](speed.md#faster-builds-python-only)).
@@ -97,17 +97,17 @@ format and fits them exactly.
 
 While something runs, a bar and the line under the buttons show the elapsed
 time, the step and what it is doing (for example `GBA: identified 400 of 946
-files`); it says "still working" if a step has been quiet for a while, as
-unpacking a big archive can be. Short waits (the wipe preview, the update check)
+files`). In Python, anything that takes longer than about 10 seconds shows how far it is as well: unpacking,
+packing, checking, copying, converting or downloading. It says "still working" if a step has been quiet for a while. Short waits (the wipe preview, the update check)
 show a small Working window.
 
 On the Collection, Rules and Regions tabs, **Plan** is a dry run, **Run** does it (asking about updates first, once a day at most), **Stop**
 stops it, **Wipe target...** removes only what these scripts made in the target
 after showing you what would go; a tick box there also removes the scan workspaces.
 The other tabs have their own buttons, and show **Stop** while something is running.
-The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) gets the
-newest version of the tools and opens the window again ([how that works](getting-started.md#versions-and-updates)). In a copy
-made with git it uses `git pull`: if you aren't signed in to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
+The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) shows
+what's new, gets the newest version of the tools and opens the window again ([how that works](getting-started.md#versions-and-updates)). In a copy
+made with git it uses git: if you aren't signed in to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
 or skip; other problems (no network, local changes) are explained and nothing
 stops. Saying yes to the update question before **Run** goes through the same
 steps. Your choices are saved in `gui-settings.json` in

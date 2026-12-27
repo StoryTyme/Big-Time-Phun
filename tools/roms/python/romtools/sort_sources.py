@@ -23,9 +23,11 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import slow as SL
 from .common import say
 from .clean_roms import ext_of, leaf, zip_entries
 from .clean_discs import descriptor_files
+from .slow import file_crc  # noqa: F401
 
 SYS = {
     'NES': {'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Ext': r'^\.(nes|fds|unf|unif)$'},
@@ -70,14 +72,6 @@ SKIP_NAMES = re.compile(r'^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulat
 
 def crc(data):
     return format(zlib.crc32(data) & 0xFFFFFFFF, '08x')
-
-
-def file_crc(path):
-    r = 0
-    with open(path, 'rb') as f:
-        for b in iter(lambda: f.read(1 << 20), b''):
-            r = zlib.crc32(b, r)
-    return format(r & 0xFFFFFFFF, '08x')
 
 
 def to_z64(d):
@@ -355,7 +349,7 @@ class Sorter:
         dest = os.path.join(self.unpack_root, uuid.uuid4().hex[:8])
         say(f'  Unpacking {leaf(f)} (it holds several games or systems)')
         seven = C.seven_zip()
-        if not seven or subprocess.run([seven, 'x', f, f'-o{dest}', '-y', '-bso0', '-bsp0']).returncode:
+        if not seven or not SL.unpack(seven, f, dest):
             self.unknown.append(f'{f} (could not unpack)')
             return
         self.folder(dest, os.path.join(rel_base, os.path.splitext(leaf(f))[0]))
@@ -439,14 +433,14 @@ def run(a):
             continue
         C.mkdir(os.path.dirname(dest))
         if C.under(p['File'], s.unpack_root):
-            shutil.move(p['File'], dest)
+            SL.move(p['File'], dest)
             copied += 1
             continue
         try:
             os.link(p['File'], dest)
             linked += 1
         except OSError:
-            shutil.copy2(p['File'], dest)
+            SL.copy(p['File'], dest, True)
             copied += 1
     # links to files that are gone, in the system folders this run looked at
     removed = 0

@@ -9,6 +9,7 @@ import threading
 
 from . import common as C
 from . import runlog
+from . import slow
 from .common import say, warn
 
 ALONE = ('NDS', '3DS')   # games read whole, up to 512 MB each, or too big to gain anything
@@ -179,7 +180,8 @@ def run_together(jobs, n, threads):
                 line = _wait(j.lines)
                 if line is None:
                     break
-                _show(line)
+                if not (slow.LINE.match(line.rstrip()) and not j.lines.empty()):   # (how far something was before its turn came: old news)
+                    _show(line)
             codes.append((title, j.p.wait()))
             runlog.take_in(j.log)
             try:

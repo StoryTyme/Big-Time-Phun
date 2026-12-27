@@ -20,6 +20,8 @@ import re
 import struct
 import zlib
 
+from . import slow as SL
+
 IMAGE_EXT = re.compile(r'\.(nrg|mds|ccd|pbp)$', re.I)
 COMPANIONS = {'.mds': ['.mdf'], '.ccd': ['.img', '.sub']}   # files a descriptor reads (same name)
 CHUNK = 1 << 22
@@ -434,8 +436,9 @@ def disc_size(path, disc=1):
 
 def checksums(path, disc=1):
     """[(crc, size)] of each track as convert() writes it, to find the disc in Redump."""
-    out = []
-    for t in tracks_of(path, disc):
+    out, tracks = [], tracks_of(path, disc)
+    s = SL.Slow('Reading', sum(t['Sectors'] * t['Size'] for t in tracks), name=os.path.basename(path))
+    for t in tracks:
         c, left = 0, t['Sectors'] * t['Size']
         with _open(t) as f:
             f.seek(t['Start'])
@@ -445,6 +448,7 @@ def checksums(path, disc=1):
                     raise ImageError(f"{os.path.basename(path)} ends early (track {t['Number']})")
                 c = zlib.crc32(b, c)
                 left -= len(b)
+                s.add(len(b))
         out.append((format(c, '08x'), t['Sectors'] * t['Size']))
     return out
 
@@ -572,6 +576,7 @@ def convert(path, dest, base, log=None, disc=1):
         raise ImageError('no tracks found')
     swap = None
     lines = []
+    s_ = SL.Slow('Converting', sum(t['Sectors'] * t['Size'] for t in tracks), name=base)
     for t in tracks:
         name = f'{base}.bin' if len(tracks) == 1 else f"{base} (Track {t['Number']:02d}).bin"
         with _open(t) as f:
@@ -592,6 +597,7 @@ def convert(path, dest, base, log=None, disc=1):
                 if not b:
                     raise ImageError(f"{os.path.basename(t['File'])} ends early (track {t['Number']})")
                 left -= len(b)
+                s_.add(len(b))
                 if t['Size'] != keep:
                     s = t['Size']
                     b = b''.join(b[i:i + keep] for i in range(0, len(b), s))

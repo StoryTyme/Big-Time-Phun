@@ -727,8 +727,9 @@ def stale(path, days):
 
 def download(url, to, user_agent='rom-tools/1.0', timeout=120):
     req = urllib.request.Request(url, headers={'User-Agent': user_agent})
+    from . import slow
     with urllib.request.urlopen(req, timeout=timeout) as r, open(to, 'wb') as f:
-        shutil.copyfileobj(r, f)
+        slow.pour(r, f, int(r.headers.get('Content-Length') or 0), 'Downloading', urllib.parse.unquote(url.split('?')[0].rstrip('/').rsplit('/', 1)[-1]), eta=True)
 
 
 # ------------------------------------------------------------------ databases

@@ -20,6 +20,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import slow as SL
 from . import rewind as RW
 from . import swap as SW
 from .common import I, say, warn
@@ -941,8 +942,7 @@ class Run:
                 say(f'  Unpacking {src} (this can take a while)')
             if os.path.isdir(dest):
                 shutil.rmtree(dest, ignore_errors=True)
-            r = subprocess.run([self.seven, 'x', src, f'-o{dest}', '-y', '-bso0', '-bsp0'])
-            if r.returncode != 0:
+            if not SL.unpack(self.seven, src, dest):
                 raise RuntimeError(f'7-Zip could not unpack {src}')
             with open(marker, 'w', encoding='utf-8') as f:
                 f.write(f'{stamp} {self.count_files(dest)}')
@@ -976,10 +976,10 @@ class Run:
             if str(r['Entry']) != '':
                 tmp = r['Output'] + '.part'
                 with zipfile.ZipFile(r['Source']) as z, z.open(z.infolist()[int(r['Entry'])]) as fi, open(tmp, 'wb') as fo:
-                    shutil.copyfileobj(fi, fo, 1 << 22)
+                    SL.pour(fi, fo, z.infolist()[int(r['Entry'])].file_size, name=out_stem)
                 os.replace(tmp, r['Output'])
             else:
-                shutil.copy2(r['Source'], r['Output'])
+                SL.copy(r['Source'], r['Output'], True)
             return
         if r['Join']:
             data = join_entries(r['Source'], [int(x) for x in r['Join'].split(' ')])
@@ -1001,7 +1001,7 @@ class Run:
         else:
             if os.path.exists(r['Output']):
                 raise FileExistsError(r['Output'])
-            shutil.copy2(r['Source'], r['Output'])
+            SL.copy(r['Source'], r['Output'], True)
 
     def system(self, system):
         a = self.a
@@ -1351,7 +1351,7 @@ class Run:
             return
         if self.mode == 'copy':
             # zipped a few at a time (each zip is made on its own, so the files are the same as one at a time)
-            for _ in C.pmap(lambda r: self.copy_kept(r, system), kept, C.workers(system['Kind'] == 'nds')):
+            for _ in SL.each(C.pmap(lambda r: self.copy_kept(r, system), kept, C.workers(system['Kind'] == 'nds')), len(kept), 'Adding', 'games'):
                 pass
             shutil.copyfile(csv_path, os.path.join(out_dir, '_cleanup report.csv'))
             say(f'  Copied to {out_dir}')
@@ -1406,13 +1406,13 @@ class Run:
                 self.copy_kept(made, system)
                 if made['Output'].lower().endswith('.zip'):
                     with zipfile.ZipFile(made['Output']) as z:
-                        if z.testzip() is not None:
+                        if SL.bad_in(z, stem(made['Output'])) is not None:
                             raise RuntimeError('the new zip failed its test')
                 return job, made['Output'], None
             except Exception as ex:
                 return job, '', ex
         try:
-            for (r, old, why), made, ex in C.pmap(make, todo, C.workers(system['Kind'] == 'nds')):
+            for (r, old, why), made, ex in SL.each(C.pmap(make, todo, C.workers(system['Kind'] == 'nds')), len(todo), 'Swapping', 'games'):
                 rel = rel_out(old['Output'], out_dir)
                 if not ex:
                     try:
@@ -1535,7 +1535,7 @@ class Run:
         def add_one(r):
             self.copy_kept(r, system)
             return r
-        for r in C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')):
+        for r in SL.each(C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')), len(new), 'Adding', 'games'):
             say(f"  Added {r['Output']}")
         swapped = []
         todo = []

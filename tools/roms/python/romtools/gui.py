@@ -33,11 +33,13 @@ import webbrowser
 from . import __version__, read_version
 from . import common as C
 from . import gems
+from . import news
 from . import winfit
 from . import picklists as P
 from . import portable as PT
 from . import rewindwin as RWW
 from . import selfupdate as SU
+from . import slow
 from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
@@ -481,7 +483,7 @@ class App:
         self.spinner = gems.Spinner(self, panel, 13, 577)
         done = SU.finished()
         if done:
-            self.status.configure(text=f'Updated from {done[0]} to {done[1]}. CHANGELOG.md says what is new.')
+            self.status.configure(text=f'Updated from {done[0]} to {done[1]}. See What\'s new on the Settings tab.')
         self.show('Collection')
         self.update_target_status()
         self.show_odd()
@@ -958,6 +960,8 @@ class App:
         self.label(pg, 'Updates to these tools', 8, 322, bold=True)
         self.ask_updates = self.check(pg, 'Ask before a run (once a day at most)', 8, 342, self.get('AskUpdates', True), 400)
         self.update_asked = str(self.get('UpdateAsked', '') or '')   # the day a run last asked
+        self.btn_news = self.button(pg, "What's new...", 422, 340, 120, 26, command=self.on_news)
+        Tooltip(self.btn_news, 'What the last versions of these tools changed.')
         self.label(pg, 'This window', 8, 378, bold=True)
         b = self.button(pg, 'Reset window settings...', 8, 398, 170, 26, command=self.on_reset_settings)
         self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 192, 400, PT.is_on(), 350)
@@ -3573,6 +3577,16 @@ class App:
         m = re.search(r'would be deleted \(([\d.]+) MB for Rewind to keep\)$', t)
         if m:
             self.planned += float(m.group(1)) * 1024 ** 2
+        m = slow.LINE.match(t)
+        if m:   # (slow.py, cold_storage.py: something that takes a while; the count it interrupts goes on after it)
+            what, done, total, unit, left, name = m.groups()
+            if 'Held' not in p:
+                p['Held'] = p['Total'], p['Done'], p['Detail']
+            name = (name or '')[2:]
+            p.update(Total=int(total), Done=int(done), Detail=f'{what.lower()}{" " + (name if len(name) <= 40 else name[:37] + "...") if name else ""}: {done} of {total} {unit}{left or ""}')
+            return
+        if 'Held' in p:
+            p['Total'], p['Done'], p['Detail'] = p.pop('Held')
         m = re.match(r'^#####\s+(.+)$', t)
         if m:
             p.update(Step=p['Step'] + 1, StepName=m.group(1), Sys='', Detail='', Total=0, Done=-1)
@@ -3588,10 +3602,6 @@ class App:
         m = re.match(r'^(\d+) files$', t)
         if m:
             p.update(Total=int(m.group(1)), Done=0, Began=time.time(), Detail=f'identifying {m.group(1)} files')
-            return
-        m = re.match(r'^(Reading|Packing|Checking) (\d+) of (\d+) (MB|%)$', t)
-        if m:
-            p.update(Total=int(m.group(3)), Done=int(m.group(2)), Detail=f'{m.group(1).lower()}: {m.group(2)} of {m.group(3)} {m.group(4)}')
             return
         m = re.match(r'^identified (\d+)(?: of (\d+))?$', t, re.I) or re.match(r'^identifying (\d+) of (\d+)\.\.\.$', t, re.I)
         if m and (m.group(2) or p['Total']):
@@ -3775,13 +3785,19 @@ class App:
         from tkinter import messagebox
         self.open_busy('Looking for a newer version on GitHub...')
         got = {}
-        th = threading.Thread(target=lambda: got.update(new=newest_release()), daemon=True)
+        have = read_version()
+
+        def ask():
+            got['new'] = newest_release()
+            if got['new'] and version_number(got['new']) > version_number(have):
+                got['text'] = news.fetch(got['new'])
+        th = threading.Thread(target=ask, daemon=True)
         th.start()
         while th.is_alive():
             self.root.update()
             time.sleep(0.04)
         self.close_busy()
-        have, new = read_version(), got.get('new')
+        new = got.get('new')
         if not new:
             return warn(f'GitHub did not answer. You have {have}; every version is on {RELEASES_URL}')
         if version_number(new) <= version_number(have):
@@ -3789,25 +3805,33 @@ class App:
             messagebox.showinfo('Check for updates', f'You already have the newest version ({have}).', parent=self.root)
             return True
         page = f'{RELEASES_URL}/tag/roms-v{new}'
-        if SU.from_git():   # (git isn't installed here, or won't work in this folder)
-            if messagebox.askyesno('Check for updates', f'Version {new} is out; you have {have}.\n\nOpen its download page?{after}', parent=self.root):
-                webbrowser.open(page)
-            return True
-        ans = messagebox.askyesnocancel('Check for updates', (
-            f'Version {new} is out; you have {have}.\n\nDownload and install it now? The window closes and opens again'
-            f'{", and then you can press Run" if for_run else ""}. Your settings, paired devices and collection stay as they are.\n\n'
-            f'Yes = update now\nNo = open the download page, to update by hand{" (the run carries on)" if for_run else ""}\n'
-            f'Cancel = {"no update and no run" if for_run else "not now"}'), parent=self.root)
-        if ans is None:
-            self.status.configure(text='Cancelled.')
-            return False
-        if not ans:
+        # (from git: it isn't installed here, or won't work in this folder)
+        ans = self.offer_update(f'Version {new} is out; you have {have}.', news.sections(got.get('text', ''), have, new), for_run, page=True, install=not SU.from_git())
+        if ans == 'page':
             webbrowser.open(page)
             return True
+        if ans != 'yes':
+            return ans == 'no'
         if self.runner and self.runner.running or self.host_on() or self.connection or self.links:
             self.message('Not while a run is going, or while you host or are connected. Stop that first, then check for updates again.', 'Check for updates')
             return False
         return self.self_update(have, new, page)
+
+    def offer_update(self, head, notes, for_run, page=False, install=True):
+        """What's new, and whether to install it: 'yes', 'page' (the download page), 'no' (the run carries on without it), or None: neither."""
+        self.close_busy()
+        buttons = [('Update now', 'yes')] * install + [('Download page', 'page')] * page + [('Run without updating', 'no') if for_run else ('Not now', None)]
+        stay = 'Your settings, paired devices and collection stay as they are.'
+        foot = (f'The window closes and opens again{", and then you can press Run" if for_run else ""}. {stay}' if install and page else
+                f'{stay} Close and reopen this window afterwards.' if install else f'Unzip the new version over this folder. {stay}')
+        ans = news.NewsWindow(self, 'Check for updates', head, notes, buttons, foot).ask()
+        if ans in ('no', None):
+            self.status.configure(text='Update skipped.' if ans else 'Cancelled.' if for_run else 'Not updated.')
+        return ans
+
+    def on_news(self):
+        have = read_version()
+        news.NewsWindow(self, "What's new", f'You have version {have}.', news.sections(news.own(), upto=have)[:10], [('Close', None)])
 
     def self_update(self, have, new, page):
         """Installs the new version. False: the window opens again, or it was cancelled or failed."""
@@ -3905,18 +3929,34 @@ class App:
                     return True
                 self.open_busy('Checking the GitHub sign-in...')
             self.status.configure(text='Getting updates...')
-            self.open_busy('Getting the newest version (git pull)...')
+            self.open_busy('Looking at the newest version (git fetch)...')
             old = read_version()
-            code, text = self.quiet([git, '-C', root, 'pull', '--ff-only'], 120, env)
+            code, text = self.quiet([git, '-C', root, 'fetch'], 120, env)
+            if code == 0:
+                code, text = self.quiet([git, '-C', root, 'rev-list', '--count', 'HEAD..@{u}'], 15, env)
+            if code == 0 and text.strip() == '0':
+                self.close_busy()
+                messagebox.showinfo('Check for updates', f'You already have the newest version ({old}).', parent=self.root)
+                self.status.configure(text='Up to date.')
+                return True
+            if code == 0:
+                there = lambda name: self.quiet([git, '-C', C.TOOLS_DIR, 'show', '@{u}:./' + name], 15, env, 'utf-8')
+                (bad, new), (none, log) = there('VERSION'), there('CHANGELOG.md')
+                new = old if bad else new.strip()
+                notes = [] if none else news.sections(log, old)
+                if not notes:   # (changes made since that version)
+                    subjects = self.quiet([git, '-C', root, 'log', '-30', '--no-merges', '--format=- %s', 'HEAD..@{u}'], 15, env, 'utf-8')[1]
+                    notes = [('Changes', subjects.split('\n'))]
+                ans = self.offer_update(f'Version {new} is out; you have {old}.' if new != old else f'There are changes since {old}, not in a release yet.', notes, for_run)
+                if ans != 'yes':
+                    return ans == 'no'
+                self.open_busy('Updating...')
+                code, text = self.quiet([git, '-C', root, 'merge', '--ff-only', '@{u}'], 120, env)
             self.close_busy()
             if code == 0:
-                new = read_version()
-                head = (f'Updated from {old} to {new}. CHANGELOG.md says what is new.' if new != old else
-                        f'Updated (still {new}: changes made since that version, not released yet).')
-                msg = (f'You already have the newest version ({old}).' if 'Already up to date' in text else
-                       head + '\n\n' + '\n'.join(text.split('\n')[-12:]) + '\n\nClose and reopen this window to use the new version of the window itself.')
-                messagebox.showinfo('Check for updates', msg, parent=self.root)
-                self.status.configure(text='Up to date.')
+                messagebox.showinfo('Check for updates', (f'Updated from {old} to {new}.' if new != old else f'Updated (still {new}).') +
+                                    '\n\nClose and reopen this window to use the new version of the window itself.', parent=self.root)
+                self.status.configure(text='Updated: close and reopen this window.')
             else:
                 first = '\n'.join([l for l in text.split('\n') if l.strip()][:2])
                 warn(f'{self.git_problem(text)}\n\ngit said: {first}')

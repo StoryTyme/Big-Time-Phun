@@ -27,12 +27,12 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import time
 import zipfile
 import zlib
 
 from . import common as C
+from . import slow as SL
 from . import clean_discs as D
 from . import clean_roms as R
 from . import rewind as RW
@@ -866,10 +866,8 @@ def _unpack(archive, dest):
         return False
     pats = ['-ir!*.' + e for e in ('ips', 'ips32', 'ebp', 'ups', 'bps', 'xdelta', 'vcdiff', 'xd', 'delta', 'ppf', 'aps', 'rup', 'bdf', 'bsdiff',
                                    'txt', 'nfo', 'md', 'diz', 'msu', 'pcm')] + ['-ir!readme*']
-    r = subprocess.run([tool, 'x', '-y', '-bso0', '-bsp0', f'-o{dest}', archive] + pats, capture_output=True,
-                       creationflags=0x08000000 if C.IS_WINDOWS else 0)
-    if r.returncode not in (0, 1):
-        warn(f'{archive}: could not unpack it (7-Zip exit code {r.returncode})')
+    if not SL.unpack(tool, archive, dest, *pats, ok=(0, 1)):
+        warn(f'{archive}: 7-Zip could not unpack it')
         return False
     return True
 
@@ -1239,7 +1237,7 @@ class Finder:
     def extract(c, to):
         """Unpacks one track of a disc zip to a file (a disc can be bigger than memory)."""
         with zipfile.ZipFile(c['Path']) as z, z.open(z.infolist()[c['Entry']]) as fi, open(to, 'wb') as fo:
-            shutil.copyfileobj(fi, fo, 1 << 20)
+            SL.pour(fi, fo, z.infolist()[c['Entry']].file_size, name=os.path.basename(c['Path']))
 
     @staticmethod
     def read(c):
@@ -1952,7 +1950,7 @@ def place_disc(group, replace):
                     zo = zipfile.ZipInfo(new, zi.date_time)
                     zo.compress_type = zipfile.ZIP_DEFLATED
                     with zin.open(zi) as fi, zout.open(zo, 'w', force_zip64=zi.file_size > 0x7FFFFFFF) as fo:
-                        shutil.copyfileobj(fi, fo, 1 << 20)
+                        SL.pour(fi, fo, zi.file_size, 'Packing', new)
         if os.path.exists(path):
             RW.remove(path)
         os.replace(tmp, path)

@@ -24,14 +24,15 @@ import subprocess
 import time
 import uuid
 import zipfile
-import zlib
 
 from . import common as C
+from . import slow as SL
 from . import disc_images as DI
 from . import rewind as RW
 from . import swap as SW
 from .common import I, say, warn
 from .clean_roms import COLUMNS, ext_of, leaf, left_out_now, rel_out, sort_key, stem, zip_entries
+from .slow import file_crc  # noqa: F401
 
 
 def _win(*paths):
@@ -53,17 +54,6 @@ SYSTEMS = [
 def safe_name(name):
     n = re.sub(r'\s+', ' ', re.sub(r'[/\\]', '-', re.sub(r'[?*"<>|]', '', name.replace(':', ' -'))))
     return n.strip().rstrip('.')
-
-
-def file_crc(path):
-    r = 0
-    with open(path, 'rb') as f:
-        while True:
-            b = f.read(1 << 20)
-            if not b:
-                break
-            r = zlib.crc32(b, r)
-    return format(r & 0xFFFFFFFF, '08x')
 
 
 def descriptor_files(path):
@@ -761,7 +751,7 @@ class Run:
                     for c in discs:
                         f = place(name, c['Output'])
                         if not os.path.exists(f):
-                            shutil.copyfile(c['Unit']['Path'], f + '.part')
+                            SL.copy(c['Unit']['Path'], f + '.part')
                             os.replace(f + '.part', f)
                     if len(discs) > 1:
                         with open(place(name, os.path.join(out, f'{name}.m3u')), 'w', encoding='utf-8', newline='') as f:
@@ -870,9 +860,8 @@ class Run:
         if unit['Kind'] == 'archive':
             x = os.path.join(work, 'x' + uuid.uuid4().hex[:6])
             if unit['Path'].lower().endswith('.zip') and not C.seven_zip():
-                with zipfile.ZipFile(unit['Path']) as z:
-                    z.extractall(x)
-            elif subprocess.run([self.seven(), 'x', unit['Path'], f'-o{x}', '-y', '-bso0', '-bsp0']).returncode:
+                SL.unzip(unit['Path'], x, c['Base'])
+            elif not SL.unpack(self.seven(), unit['Path'], x, name=c['Base']):
                 raise RuntimeError(f"7-Zip could not unpack {leaf(unit['Path'])}")
             inner = [u for u in get_units([x], quiet=True) if u['Kind'] != 'archive']
             bad = next((u['Problem'] for u in inner if u.get('Problem')), '')
@@ -892,7 +881,7 @@ class Run:
         With links, the tracks and plain images stay where they are (see disc_files)."""
         def put(src, name):
             if links is None:
-                shutil.copyfile(src, os.path.join(dest, name))
+                SL.copy(src, os.path.join(dest, name))
             else:
                 links[name] = src
         if unit['Kind'] == 'image':
@@ -970,10 +959,9 @@ class Run:
             if os.path.exists(part):
                 os.remove(part)
             with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, compresslevel=C.disc_zip_level()) as z:
-                for n in sorted(files):
-                    z.write(files[n], n)
+                SL.zip_files(z, files, stem(zip_path))
             with zipfile.ZipFile(part) as z:
-                if z.testzip() is not None:
+                if SL.bad_in(z, stem(zip_path)) is not None:
                     raise RuntimeError('the new zip failed its test')
             os.replace(part, zip_path)
         except Exception:

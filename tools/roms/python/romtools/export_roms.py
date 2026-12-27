@@ -85,6 +85,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import common as C
+from . import slow as SL
 from . import export_rules as R
 from . import export_server as S
 from . import picklists as P
@@ -319,7 +320,7 @@ class RomTypes:
         if len(ask) > 200:
             say(f"  {system + ': ' if system else ''}looking inside {len(ask)} files (once: what is in them is remembered)...")
         with ThreadPoolExecutor(8) as pool:   # (most of it is waiting for the disk)
-            for f, kind in zip(ask, pool.map(zip_type, ask)):
+            for f, kind in SL.each(zip(ask, pool.map(zip_type, ask)), len(ask), 'Reading', 'files'):
                 out[f] = kind or '.zip'
                 stamp = self.sizes.stamp(f)
                 if kind and stamp:
@@ -781,8 +782,7 @@ def unpack_disc(j, chdman):
     out_dir = j['Out']
     tmp = os.path.join(tempfile.gettempdir(), 'export-disc-' + uuid.uuid4().hex)
     try:
-        with zipfile.ZipFile(j['From']) as z:
-            z.extractall(tmp)
+        SL.unzip(j['From'], tmp)
         files = sorted((os.path.join(r, f) for r, _, fs in os.walk(tmp) for f in fs), key=lambda p: leaf(p).upper())
         C.mkdir(out_dir)
         if j['Mode'] == 'chd':
@@ -790,7 +790,7 @@ def unpack_disc(j, chdman):
             made = []
             for d in desc:
                 chd = os.path.join(out_dir, os.path.splitext(leaf(d))[0] + '.chd')
-                if subprocess.run([chdman, 'createcd', '-i', d, '-o', chd, '-f'], capture_output=True).returncode:
+                if SL.run([chdman, 'createcd', '-i', d, '-o', chd, '-f'], 'Converting', leaf(chd))[0]:
                     raise RuntimeError(f'chdman could not convert {leaf(d)}')
                 made.append(leaf(chd))
             if len(made) > 1:
@@ -798,13 +798,13 @@ def unpack_disc(j, chdman):
                     f.write('\n'.join(made) + '\n')
         elif j['Mode'] == 'iso':
             iso = next(p for p in files if p.lower().endswith(('.iso', '.cdi')))
-            shutil.copyfile(iso, j['To'] + '.part')
+            SL.copy(iso, j['To'] + '.part')
             os.replace(j['To'] + '.part', j['To'])
         else:
             game_dir = os.path.dirname(j['To'])
             C.mkdir(game_dir)
             for p in files:
-                shutil.copyfile(p, os.path.join(game_dir, leaf(p)))
+                SL.copy(p, os.path.join(game_dir, leaf(p)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -821,7 +821,7 @@ def unpack_pocket_discs(j):
     """Unpacks a curated disc game for the Pocket: each .cue, with its tracks (and .sbi), in a folder of its own."""
     def put(z, entry, path):
         with z.open(entry) as i, open(path + '.part', 'wb') as o:
-            shutil.copyfileobj(i, o, 1 << 20)
+            SL.pour(i, o, entry.file_size, name=os.path.basename(path))
         os.replace(path + '.part', path)
 
     with zipfile.ZipFile(j['From']) as z:
@@ -1860,13 +1860,13 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         raise SystemExit(f'Not enough space on {shown}: needs about {need / 2**30:,.1f} GB, {free / 2**30:,.1f} GB free. Use --only to copy fewer systems.')
 
     ok = failed = 0
-    for i, j in enumerate(todo, 1):
-        if i % 200 == 0:
-            say(f'  {i} of {len(todo)}...')
+    whole = SL.Slow('Copying', sum(j['Size'] for j in todo), eta=True)
+    for j in todo:
+        upto = whole.done + j['Size']
         try:
             C.mkdir(os.path.dirname(j['To']))
             if j['Kind'] in ('copy', 'art', 'extra'):
-                shutil.copyfile(j['From'], j['To'])
+                SL.copy(j['From'], j['To'], into=whole, size=j['Size'])
             elif j['Kind'] == 'unzip':
                 part = j['To'] + '.part'   # a temporary name first, so an interrupted run leaves no half file
                 if not j['From'].lower().endswith('.zip'):
@@ -1875,7 +1875,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                     with open(part, 'wb') as f:
                         f.write(data)
                 else:
-                    with zipfile.ZipFile(j['From']) as z, open(part, 'wb') as f:
+                    with zipfile.ZipFile(j['From']) as z, open(part, 'wb') as f, SL.watch(part, j['Size'], into=whole):
                         roms = sorted([e for e in z.infolist() if ROM_EXT.search(leaf(e.filename))], key=lambda e: -e.file_size)
                         if not roms:
                             raise RuntimeError('no ROM inside')
@@ -1900,6 +1900,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             if j['Kind'] == 'unzip' and os.path.exists(j['To'] + '.part'):
                 os.remove(j['To'] + '.part')
             warn(f"{j['From']}: {e}")
+        whole.at(upto)
     if srv:
         srv.send(last=True)
     say(f'  Copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')

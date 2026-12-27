@@ -37,6 +37,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import slow as SL
 from . import rewind as RW
 from .clean_roms import zip_entries
 from .common import I, say, warn
@@ -242,9 +243,7 @@ def _unpack(seven, src):
         pass
     say(f'  Unpacking {src} (this can take a while)')
     shutil.rmtree(dest, ignore_errors=True)
-    r = subprocess.run([seven, 'x', src, f'-o{dest}', '-y', '-bso0', '-bsp0', '-r', '-i!*.zip', '-i!*.7z']
-                       + [f'-xr!{p}' for p in PROGRAMS])
-    if r.returncode not in (0, 1):
+    if not SL.unpack(seven, src, dest, '-r', '-i!*.zip', '-i!*.7z', *[f'-xr!{p}' for p in PROGRAMS], ok=(0, 1)):
         raise RuntimeError(f'7-Zip could not unpack {src}')
     with open(marker, 'w', encoding='utf-8') as f:
         f.write(stamp)
@@ -295,7 +294,7 @@ def read_sources(roots, needed_sizes):
             return path, None, format(zlib.crc32(f.read()) & 0xFFFFFFFF, '08x')
 
     zips = 0
-    for path, entries, got in C.pmap(look, items):
+    for path, entries, got in SL.each(C.pmap(look, items), len(items), 'Reading', 'files'):
         if entries is not None:
             zips += _add_container(idx, path, entries)
         elif isinstance(got, OSError):
@@ -690,9 +689,7 @@ def run(a):
                 return r, None, e
 
         # a few zips at a time (each made on its own, so they are the same as one at a time)
-        for i, (r, how, e) in enumerate(C.pmap(make, todo), 1):
-            if i % 200 == 0:
-                say(f'  {i} of {len(todo)}...')
+        for r, how, e in SL.each(C.pmap(make, todo), len(todo), 'Adding', 'games'):
             if e:
                 warn(f"  {r['Set']}: {e}")
             else:

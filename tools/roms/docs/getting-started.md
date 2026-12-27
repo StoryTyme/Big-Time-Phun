@@ -283,13 +283,14 @@ Each release is also on the [releases page](https://github.com/StoryTyme/Big-Tim
 with three zips: one for Windows with everything in it (`-windows`), the full one, and a lite one without the bundled
 databases in `dat-seed` (it needs internet on the first run to download them).
 
-**Check for updates** in the window, or the update question before a run, gets the newest version:
+**Check for updates** in the window, or the update question before a run, gets the newest version. A window shows **what's new** since the
+version you have, and you choose: **Update now**, or not now. Read the notes again any time with **What's new...** on the Settings tab.
 
-- **A copy from a zip:** it asks first, then downloads the same kind of zip from the releases page, checks that it arrived intact, puts
+- **A copy from a zip:** it downloads the same kind of zip from the releases page, checks that it arrived intact, puts
   the new files in place and opens the window again. Your settings, paired devices and collection stay as they are. If a file can't be
-  replaced, or the power fails halfway, the old version comes back. Say no to open the download page instead, and unzip the new version
-  over your copy yourself. Files of the tools that you edited are replaced either way.
-- **A copy made with git:** `git pull`.
+  replaced, or the power fails halfway, the old version comes back. Press **Download page** to unzip the new version
+  over your copy yourself instead. Files of the tools that you edited are replaced either way.
+- **A copy made with git:** it gets the new version with git. Close and reopen the window afterwards.
 
 The PowerShell window opens the download page for a copy from a zip. So does version 1.29.0 and older.
 

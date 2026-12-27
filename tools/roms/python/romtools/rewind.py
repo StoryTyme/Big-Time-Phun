@@ -31,6 +31,7 @@ import threading
 import time
 
 from . import common as C
+from . import slow as SL
 from .common import I, say, warn
 
 SPACE_FILE = os.path.join(C.USER_DIR, 'rewind.json')
@@ -511,7 +512,7 @@ def turn(root, p):
                 continue
             C.mkdir(os.path.dirname(path))
             if shared:
-                shutil.copy2(src, path + '.part')
+                SL.copy(src, path + '.part', True)
                 os.replace(path + '.part', path)
             else:
                 os.rename(src, path)
