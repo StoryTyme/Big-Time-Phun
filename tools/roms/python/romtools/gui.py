@@ -3829,7 +3829,19 @@ class App:
         f.geometry(f'380x92+{x}+{y}')
         inner = tk.Frame(f, bg=THEME['Surface'])
         inner.pack(fill='both', expand=True)
-        tk.Label(inner, text='Working...', font=self.look.big(10), fg=THEME['Gold'], bg=THEME['Surface']).place(x=16, y=12)
+        head = tk.Label(inner, text='Working', font=self.look.big(10), fg=THEME['Gold'], bg=THEME['Surface'], anchor='w')
+        head.place(x=38, y=12, width=230)
+        spin = gems.Spinner(self, inner, 16, 13, THEME['Surface'])
+        spin.show(True)
+        since = time.time()
+
+        def alive(n=1):
+            """Moving dots, and after a while how long it has been: it is busy, not frozen."""
+            if head.winfo_exists():
+                s = int(time.time() - since)
+                head.configure(text='Working' + '.' * n + ' ' * (3 - n) + ('' if s < 5 else f'   {s} s' if s < 60 else f'   {s // 60}:{s % 60:02}'))
+                head.after(400, alive, n % 3 + 1)
+        alive()
         msg = tk.Label(inner, text=text, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w')
         msg.place(x=16, y=36, width=346)
         style = ttk.Style(f)

@@ -10,6 +10,7 @@ changes that need you to redo something (renamed options, files in a new format)
 
 - **Every direct message thread has its own colour** on the message board, in *All boards*, in its own window and in the lists of devices, so threads that
   run through each other are easy to follow. A thread keeps its colour. Messages for everyone stay gold.
+- **The "Working..." box shows that it is alive**: moving dots, a turning circle, and after five seconds how long it has been.
 
 ## 2.5.0 (2026-12-27)
 
