@@ -106,8 +106,8 @@ stops it, **Wipe target...** removes only what these scripts made in the target
 after showing you what would go; a tick box there also removes the scan workspaces.
 The other tabs have their own buttons, and show **Stop** while something is running.
 The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) gets the
-newest version of the tools from GitHub with `git pull`. If you aren't signed in
-to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
+newest version of the tools and opens the window again ([how that works](getting-started.md#versions-and-updates)). In a copy
+made with git it uses `git pull`: if you aren't signed in to GitHub it asks whether to sign in (Git Credential Manager opens the sign-in)
 or skip; other problems (no network, local changes) are explained and nothing
 stops. Saying yes to the update question before **Run** goes through the same
 steps. Your choices are saved in `gui-settings.json` in

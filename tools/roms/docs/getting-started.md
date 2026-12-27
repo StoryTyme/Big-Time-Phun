@@ -280,10 +280,18 @@ The version is in the `VERSION` file in `tools/roms`; the window title and `--ve
 `roms-v<version>` (for example `roms-v1.0.0`).
 
 Each release is also on the [releases page](https://github.com/StoryTyme/Big-Time-Phun/releases),
-with two zips: the full one, and a lite one without the bundled
-databases in `dat-seed` (it needs internet on the first run to download them). Check for updates in the window, or the update
-question before a run, tells you which version you had and which you have now. A copy from a zip
-cannot update itself: the window tells you when there is a newer version and opens its page.
+with three zips: one for Windows with everything in it (`-windows`), the full one, and a lite one without the bundled
+databases in `dat-seed` (it needs internet on the first run to download them).
+
+**Check for updates** in the window, or the update question before a run, gets the newest version:
+
+- **A copy from a zip:** it asks first, then downloads the same kind of zip from the releases page, checks that it arrived intact, puts
+  the new files in place and opens the window again. Your settings, paired devices and collection stay as they are. If a file can't be
+  replaced, or the power fails halfway, the old version comes back. Say no to open the download page instead, and unzip the new version
+  over your copy yourself. Files of the tools that you edited are replaced either way.
+- **A copy made with git:** `git pull`.
+
+The PowerShell window opens the download page for a copy from a zip. So does version 1.29.0 and older.
 
 ---
 

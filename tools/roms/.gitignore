@@ -34,4 +34,6 @@ collection.lock
 pull-result.json
 *.old
 __pycache__/
+# an update of a copy from a zip, while it is going on
+.update/
 *.pyc

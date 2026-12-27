@@ -6,6 +6,8 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
+    from romtools import selfupdate
+    selfupdate.recover()   # (an update that was cut off)
     from romtools import gui
     gui.run(gui.argparse.Namespace(create_shortcut=False))
 except BaseException as e:

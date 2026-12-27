@@ -23,7 +23,7 @@ page has what is particular to Python; the [guide](../README.md) explains what e
   - Debian/Ubuntu: `sudo apt install python3-tk`
   - Fedora: `sudo dnf install python3-tkinter`
   - macOS: `brew install python-tk`
-- **git**, only for *Check for updates*.
+- **git**, only for *Check for updates* in a copy made with git. A copy from a zip doesn't need it.
 - **chdman**, only to export disc games as `.chd` (else they are unpacked as folders) (MAME tools: `sudo apt install mame-tools`).
 
 ## Starting

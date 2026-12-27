@@ -37,6 +37,7 @@ from . import winfit
 from . import picklists as P
 from . import portable as PT
 from . import rewindwin as RWW
+from . import selfupdate as SU
 from .music import Music
 
 TITLE = "Kid-Boffo's ROM Utilities"
@@ -478,6 +479,9 @@ class App:
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
         self.status.place(x=12, y=574, width=552)
         self.spinner = gems.Spinner(self, panel, 13, 577)
+        done = SU.finished()
+        if done:
+            self.status.configure(text=f'Updated from {done[0]} to {done[1]}. CHANGELOG.md says what is new.')
         self.show('Collection')
         self.update_target_status()
         self.show_odd()
@@ -691,12 +695,12 @@ class App:
         self.lbl_target = self.label(pg, '', 8, 157, 534)
         self.lbl_target.configure(wraplength=520)
         self.label(pg, 'What a run does', 8, 191, 200, bold=True)
-        self.btn_rewind = self.button(pg, '\u23ea Rewind...', 436, 192, 106, 19, command=lambda: RWW.RewindWindow(self))
+        self.btn_rewind = self.button(pg, '\u23ea Rewind...', 436, 210, 106, 36, command=lambda: RWW.RewindWindow(self))
         self.btn_rewind.configure(fg=THEME['Gold'], font=self.bold)
         Tooltip(self.btn_rewind, 'A bad pull or a bad build? Take it back: the games it added go, the ones it deleted or\n'
                                  'replaced return, and so do the reports and lists. Every run is recorded by itself.')
         self.rewind_need, self.odd_boxes = None, []   # (what the last plan would delete, in bytes)
-        self.odd_boxes.append((RWW.odd_box(self, pg, 406, 192, lambda: RWW.explain(self)), 406, 192))
+        self.odd_boxes.append((RWW.odd_box(self, pg, 520, 189, lambda: RWW.explain(self)), 520, 189))
         steps = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
         ticks = []
         for i, (key, text, tip) in enumerate((
@@ -704,7 +708,7 @@ class App:
                 ('Homebrew', 'Download free homebrew', 'Games their authors share for free, from Homebrew Hub (GB, GBC, GBA, NES).'),
                 ('Art', 'Get cover art', 'Untick if your front end shows no box art, or to save space: none is downloaded, or copied to devices.'),
                 ('Missing', 'List missing games, add those marked X', 'Writes each system\'s missing-games list, and adds the games you marked (find-missing).'))):
-            ticks.append(self.check(pg, text, 8 + 262 * (i % 2), 210 + 19 * (i // 2), key in steps, 262))
+            ticks.append(self.check(pg, text, 8 + 189 * (i % 2), 210 + 19 * (i // 2), key in steps, 240 if i % 2 else 184))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
         self.label(pg, 'Systems', 8, 252, 200, bold=True)
@@ -3765,8 +3769,8 @@ class App:
                   'you have local changes that conflict with the update (commit or stash them, then try again)')]
         return next((w for p, w in rules if re.search(p, text, re.I)), 'git could not update')
 
-    def release_check(self, warn, after):
-        """A copy from a zip can't update itself: says whether there is a newer version, and opens its page."""
+    def release_check(self, warn, after, for_run=False):
+        """A copy from a zip: says whether there is a newer version, and installs it, or opens its page."""
         from tkinter import messagebox
         self.open_busy('Looking for a newer version on GitHub...')
         got = {}
@@ -3782,10 +3786,69 @@ class App:
         if version_number(new) <= version_number(have):
             self.status.configure(text='Up to date.')
             messagebox.showinfo('Check for updates', f'You already have the newest version ({have}).', parent=self.root)
-        elif messagebox.askyesno('Check for updates', f'Version {new} is out; you have {have}.\n\nOpen its download page? This copy came from a zip: '
-                                 f'unzip the new version over it, and your settings stay.{after}', parent=self.root):
-            webbrowser.open(f'{RELEASES_URL}/tag/roms-v{new}')
-        return True
+            return True
+        page = f'{RELEASES_URL}/tag/roms-v{new}'
+        if SU.from_git():   # (git isn't installed here, or won't work in this folder)
+            if messagebox.askyesno('Check for updates', f'Version {new} is out; you have {have}.\n\nOpen its download page?{after}', parent=self.root):
+                webbrowser.open(page)
+            return True
+        ans = messagebox.askyesnocancel('Check for updates', (
+            f'Version {new} is out; you have {have}.\n\nDownload and install it now? The window closes and opens again'
+            f'{", and then you can press Run" if for_run else ""}. Your settings, paired devices and collection stay as they are.\n\n'
+            f'Yes = update now\nNo = open the download page, to update by hand{" (the run carries on)" if for_run else ""}\n'
+            f'Cancel = {"no update and no run" if for_run else "not now"}'), parent=self.root)
+        if ans is None:
+            self.status.configure(text='Cancelled.')
+            return False
+        if not ans:
+            webbrowser.open(page)
+            return True
+        if self.runner and self.runner.running or self.host_on() or self.connection or self.links:
+            self.message('Not while a run is going, or while you host or are connected. Stop that first, then check for updates again.', 'Check for updates')
+            return False
+        return self.self_update(have, new, page)
+
+    def self_update(self, have, new, page):
+        """Installs the new version. False: the window opens again, or it was cancelled or failed."""
+        now = {'text': 'Looking up the download...'}
+
+        def step(text):
+            if self.cancelled:
+                raise SU.Cancelled
+            now['text'] = text
+
+        def work():
+            try:
+                SU.update(have, new, step)
+                now['ok'] = True
+            except SU.Cancelled:
+                now['cancelled'] = True
+            except Exception as e:
+                now['why'] = str(e) or type(e).__name__
+        self.open_busy(now['text'], cancel=True)
+        self.busy[0].grab_set()   # (nothing else can be started meanwhile)
+        th = threading.Thread(target=work)
+        th.start()
+        try:
+            while th.is_alive():
+                self.busy[1].configure(text=now['text'])
+                self.root.update()
+                time.sleep(0.04)
+        except self.tk.TclError:   # the window was closed
+            self.cancelled = True
+            th.join()
+            raise
+        self.close_busy()
+        if now.get('ok'):
+            self.root.after(50, self.reopen)
+        elif now.get('cancelled'):
+            self.status.configure(text=f'Cancelled. You still have {have}.')
+        else:
+            self.status.configure(text=f'Update failed. You still have {have}.')
+            self.message(f'The update did not work: {now["why"]}.\n\nYou still have {have}. The download page opens now: unzip the new version '
+                         'over this folder, and your settings stay.', 'Check for updates')
+            webbrowser.open(page)
+        return False
 
     def update_check(self, for_run=False):
         """True to carry on, False if cancelled."""
@@ -3798,14 +3861,14 @@ class App:
             return True
         git = shutil.which('git')
         if not git:
-            return self.release_check(warn, after)
+            return self.release_check(warn, after, for_run)
         env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never')
         self.open_busy('Checking for updates on GitHub...')
         self.status.configure(text='Checking for updates...')
         try:
             code, top = self.quiet([git, '-C', HERE, 'rev-parse', '--show-toplevel'], 15, env)
             if code:
-                return self.release_check(warn, after)
+                return self.release_check(warn, after, for_run)
             root = top.split('\n')[0].strip()
             remote = self.quiet([git, '-C', root, 'config', '--get', 'remote.origin.url'], 15, env)[1].strip()
             if not remote:

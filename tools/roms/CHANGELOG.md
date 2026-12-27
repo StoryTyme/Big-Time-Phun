@@ -7,6 +7,15 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Check for updates now installs the update** in a copy that came from a zip. Say yes, and it downloads the new version of the same kind
+  of zip, checks that it arrived intact, puts the new files in place and opens the window again. Nothing else to install, no git.
+  - Your settings, paired devices and collection stay as they are. If anything goes wrong, or it is cut off, the old version comes back.
+  - Say no, and the download page opens, to update by hand as before. The PowerShell window still opens that page.
+  - Coming from 1.29.0 or older? Unzip this version over your copy once more; from then on the button does it.
+- **⏪ Rewind...** is bigger, and stands beside what a run does.
+
 ## 1.29.0 (2026-12-27)
 
 - **Rewind: undo for your whole collection**. A bad pull, a bad build, a rule that threw out too much, even a wipe: take it back.

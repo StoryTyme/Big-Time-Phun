@@ -86,8 +86,8 @@ def update_tools():
     r = subprocess.run([git, '-C', here, 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
     top = r.stdout.strip()
     if r.returncode or not top:
-        warn(f'Could not check for updates: this copy ({read_version()}) came from a zip, so it cannot update itself. '
-             'Newer versions: https://github.com/StoryTyme/Big-Time-Phun/releases (needs access to the project). Carrying on with the version you have.')
+        warn(f'Could not check for updates: this copy ({read_version()}) came from a zip. Check for updates in the window '
+             'updates it; every version is on https://github.com/StoryTyme/Big-Time-Phun/releases. Carrying on with the version you have.')
         return
     # no password prompts: a run must not hang waiting for a sign-in
     env = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='Never')
