@@ -73,7 +73,7 @@ def read(dest, device, only=None, plan=False):
             say(f'It looks like {like}, so it is read as that' + (f' (not {device})' if device else ''))
             device = like
         if not device:
-            raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or Generic')
+            raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or Generic')
         folders = {k: [os.path.relpath(p, looked).replace(os.sep, '/') for p in v] for k, v in device_folders(looked, device).items()}
         if not folders:
             raise SystemExit(f'No {device} game folders found at {s.label}. The folder of the server must be the card itself, not a folder on it: '

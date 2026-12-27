@@ -4,7 +4,7 @@
 
 Copy your collection to a handheld, an SD card or an emulator, with the games each one should get.
 
-**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Systems and rules for a device](#systems-and-rules-for-a-device) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
+**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Systems and rules for a device](#systems-and-rules-for-a-device) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
 
 | Device | Give it | Box art | Good to know |
 |---|---|---|---|
@@ -14,6 +14,7 @@ Copy your collection to a handheld, an SD card or an emulator, with the games ea
 | **BananaOS** | the `BANANA` drive | yes | [details](#bananaos) |
 | **AmberELEC** | the `STORAGE` drive | yes | [details](#amberelec) |
 | **Knulli** | the `SHARE` drive | yes | [details](#knulli) |
+| **Android** (Retroid, Konkr, AYN, Anbernic, phones) | the SD card | yes | [details](#android) |
 | **RetroArch** | RetroArch's own folder | yes | playlists are made for you |
 | **RetroPie** | the folder holding `roms` | use its scraper | |
 | **Batocera** | the `userdata` share | use its scraper | |
@@ -180,7 +181,7 @@ py romtools.py update --drop-all --device-profile "Handheld"
 ## Disc games on a device
 
 Emulators don't read zipped discs, so for Onion (PlayStation, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD), RetroArch,
-RetroPie, Batocera, MustardOS, BananaOS, AmberELEC and Knulli each disc game is unpacked:
+RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli and Android each disc game is unpacked:
 
 - With `chdman` (on PATH or in `tools\roms\bin`; it comes with MAME, or
   `mame-tools` on Linux): one `.chd` per disc, smaller than the original and read
@@ -303,6 +304,26 @@ is formatted as exFAT; with ext4, copy over Wi-Fi.
   **Servers** tab with port `22`, user `root`, password `linux` (or your own: **System settings >
   Security**), and as its folder `/userdata`.
 
+## Android
+
+For handhelds with Android, such as those of Retroid, Konkr, AYN and Anbernic, and for phones. Games go to `ROMs/<system>`, in the folder names
+of the front end [ES-DE](https://es-de.org). Another launcher, such as Daijisho or the one your handheld came with, can be pointed at the same folders.
+
+- **On a card**: put the SD card in your computer and pick the card itself, not its `ROMs` folder. Android must use it as *portable* storage: a card
+  set up as internal storage can't be read by a computer.
+- **Over Wi-Fi**: install an SFTP server app on the handheld, such as [Primitive FTPd](https://f-droid.org/packages/org.primftpd/), start it, and add the
+  handheld on the **Servers** tab with the address, port, user and password the app shows (Primitive FTPd's SFTP port is `1234`). Its folder is the one that holds `ROMs`, usually
+  `/storage/emulated/0`.
+- **By USB cable** doesn't work: Android doesn't show up as a drive then. Use the card or Wi-Fi.
+- **Box art** goes to `ES-DE/downloaded_media/<system>/covers`. ES-DE looks there on the handheld's own storage. When it is on the card, choose
+  that folder in ES-DE: **Other settings > Game media directory**. Other launchers fetch their own art, or let you pick a folder of pictures.
+- **Famicom Disk System**, **WonderSwan** and **Neo Geo Pocket** games that aren't Color go to `fds`, `wonderswan` and `ngp`. **Nintendo DS** games
+  are unzipped, because DraStic can't open zips.
+- **MAME** games are for MAME 2003-Plus: choose it in ES-DE under **Other settings > Alternative emulators**.
+- **BIOS files** are up to you: each emulator app has a place of its own for them, which a computer often can't reach. Add them in the app.
+- **Strong or not**: GameCube, PlayStation 2, Nintendo 3DS and Saturn need a strong handheld. Untick what yours can't run under
+  **Systems and rules...** to save space.
+
 ## Any other card or front end (Generic)
 
 For a card or front end that isn't one of the devices above. `--device Generic`
@@ -326,7 +347,7 @@ under a name you can change, in `export-profiles.json` in
 asking, and in the window each profile is in the device list as
 **Generic: <name>**. `--no-prompt` (the window's **Generic: don't ask**) skips
 the question and goes with the best guess. If the plan says the card looks
-like Onion, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or a Pocket, that device's own
+like Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or a Pocket, that device's own
 option fits it exactly and is the better choice.
 
 To save space, or when your front end doesn't show box art, untick **Cover
@@ -347,6 +368,7 @@ add, and none is copied to the device.
 | `--device MustardOS` | [MustardOS](https://muos.dev) (muOS): `--destination` is the card itself, the drive with `ROMS` on it. Games go to `ROMS\NES`, `SFC`, `GB`, `GBA`, `MD`, `PS` and so on, names muOS knows, so it picks the emulator by itself; if the card already has a folder it knows for a system (`ROMS\Super Nintendo`), that one is used. ROMs stay zipped; disc games are unpacked. Box art goes to `MUOS\info\catalogue\<system>\box`, where muOS shows it. See [MustardOS](#mustardos-muos). |
 | `--device BananaOS` | [BananaOS](https://github.com/Bananalinux/BananaLinux): `--destination` is the card itself, the `BANANA` drive with `roms` on it. Games go to `roms\nes`, `snes`, `gba`, `megadrive`, `psx` and so on, arcade (FinalBurn Neo) games to `roms\arcade`. ROMs stay zipped; disc games are unpacked. Box art goes to `roms\<system>\media\box`, where BananaOS shows it. See [BananaOS](#bananaos). |
 | `--device AmberELEC` | [AmberELEC](https://amberelec.org): `--destination` is the games card, the `STORAGE` drive that holds the system folders (`nes`, `snes`, `psx`...) itself. ROMs stay zipped; disc games are unpacked. Box art goes to `<system>\images`, and into each folder's `gamelist.xml` so AmberELEC shows it. See [AmberELEC](#amberelec). |
+| `--device Android` | [An Android handheld](#android): `--destination` is the SD card, or what holds `ROMs` over Wi-Fi. Games go to `ROMs\<system>` in ES-DE's folder names, box art to `ES-DE\downloaded_media`. |
 | `--device Knulli` | [Knulli](https://knulli.org): `--destination` is the drive that holds `roms` and `bios`: `SHARE`, or the second card if the handheld keeps its games there. Games go to `roms\nes`, `snes`, `gba`, `megadrive`, `psx`, `fbneo`, `mame` and so on. ROMs stay zipped; disc games are unpacked. Box art goes to `roms\<system>\images`, and into each folder's `gamelist.xml` so Knulli shows it. See [Knulli](#knulli). |
 | `--device Generic` | Any other card, handheld or front end. See [Generic export](#any-other-card-or-front-end-generic). |
 | `--device-profile <name>` | Export to a [saved device](#saved-devices): its kind, destination, hacks and cover art settings, and its own game picks. `--destination` and `--device` are then not needed. |
@@ -361,7 +383,7 @@ add, and none is copied to the device.
 | `--top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Numbers per system work too: `--top "PS1=50,SAT=25"`, or `--top discs=50` for every disc system. |
 | `--device-only <systems>` | The systems this device gets, as `--only` names them; kept with `--save-device`. `all`: every one. |
 | `--no-hacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](rom-hacks.md#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
-| `--no-art` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, Generic). |
+| `--no-art` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, Generic). |
 | `--all-games` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `--games-list` | Copies nothing: lists what is [on the device](#what-is-on-a-device), not copied yet, left out and why, and only there. |
 | `--exact` | Before copying, lists the games that no longer go to the device and asks to remove them there. See [An exact copy](#an-exact-copy). `--yes`: don't ask. `--no-exact`: not this time. |

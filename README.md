@@ -53,7 +53,7 @@ Skip sports, quiz games, bootleg multicarts, prototypes, or nothing at all. Your
 <td valign="top">
 
 ### 🕹️ Ready for your device
-Right folders, box art and disc formats for OnionOS, muOS, Knulli, Analogue Pocket, RetroArch and more.
+Right folders, box art and disc formats for OnionOS, muOS, Knulli, Android, Analogue Pocket, RetroArch and more.
 
 </td>
 <td valign="top">
@@ -161,7 +161,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 </details>
 
 <details>
-<summary><b>🕹️ Devices</b>: OnionOS, MustardOS, BananaOS, AmberELEC, Knulli, Analogue Pocket, RetroArch, RetroPie, Batocera</summary>
+<summary><b>🕹️ Devices</b>: OnionOS, MustardOS, BananaOS, AmberELEC, Knulli, Android (Retroid, Konkr, AYN, Anbernic), Analogue Pocket, RetroArch, RetroPie, Batocera</summary>
 <br>
 
 - **One-click export** into the folders each one expects, with box art where it shows it and playlists for RetroArch. Any other card or front end works too: the tools fit whatever folders are already there.

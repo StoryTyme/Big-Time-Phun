@@ -192,7 +192,7 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3D
   `.iso` or `.gcm`, which goes in a zip like other discs, or an `.rvz`, `.gcz`, `.ciso` or `.wia`, which stays as it is: emulators read
   those, and they are much smaller. They have no checksum to compare, so they are told by the ID, disc number and revision at
   the start of every GameCube disc, whatever the file is called (`identified by disc ID` in the report). A shrunken `.nkit.iso` is told by the
-  original's checksum inside it. A game on two discs gets an `.m3u`. Wii discs are left out. Exports to `gamecube` on Batocera and Knulli and `gc` on RetroPie, and
+  original's checksum inside it. A game on two discs gets an `.m3u`. Wii discs are left out. Exports to `gamecube` on Batocera and Knulli, `gc` on RetroPie and Android, and
   to RetroArch. It takes a strong device: Onion, the Pocket, MustardOS, BananaOS and AmberELEC have no emulator for it, and on Knulli
   only the strongest handhelds do. Batocera and Knulli don't list `.wia`; on RetroPie, `.rvz` needs the standalone Dolphin. No BIOS is needed.
 - **Atari Jaguar** (`JAGUAR`, folder `Atari Jaguar`): cartridges, built against No-Intro's databases: `.j64`, `.rom`, `.jag`, `.cof` and

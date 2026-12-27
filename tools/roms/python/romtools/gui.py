@@ -890,6 +890,7 @@ class App:
                     'MustardOS: a handheld with muOS; pick the card itself, not its ROMS folder.\n'
                     'BananaOS: the card itself (BANANA), not its roms folder. AmberELEC: the STORAGE card, which holds the system folders.\n'
                     'Knulli: the SHARE drive (or the second card), not its roms folder.\n'
+                    'Android: Retroid, Konkr, AYN, Anbernic... or a phone; pick the SD card itself, not its ROMs folder.\n'
                     'Generic: any other card or front end; it fits the folders already there and shows you the plan first.')
         self.refresh_devices()
         self.label(pg, 'Card or folder:', 8, 142, 110)

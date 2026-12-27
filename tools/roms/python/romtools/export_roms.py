@@ -42,6 +42,10 @@ Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, cha
   Knulli: zipped ROMs to roms/<system> in its own folder names (Batocera's, with Famicom Disk System, WonderSwan and Neo Geo Pocket
          games that aren't Color in fds, wswan and ngp). --destination is the drive that holds roms and bios (SHARE, or the second
          card; over Wi-Fi /userdata). Box art to roms/<system>/images, and into roms/<system>/gamelist.xml. BIOS files go in bios.
+  Android: a handheld with Android (Retroid, Konkr, AYN, Anbernic...), or a phone. Zipped ROMs to ROMs/<system>, in the folder names of the
+         front end ES-DE; other launchers can be pointed at the same folders. Nintendo DS games are unzipped, as DraStic wants. --destination
+         holds the ROMs folder: the SD card itself, or over Wi-Fi the storage (/storage/emulated/0). Box art to
+         ES-DE/downloaded_media/<system>/covers.
   Generic: any other front end or card. Looks on the destination for folders named after systems (nes, FC,
          Game Boy, psx, Nintendo - Game Boy...), and copies each system into the folder it found, or a new
          one named the same way; zipped or not, .chd or not, and box art into a picture folder (Imgs,
@@ -52,7 +56,7 @@ Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, cha
          RetroPie's fba, Batocera's, AmberELEC's and Knulli's fbneo, MustardOS's FBNEO and BananaOS's arcade; MAME 2003-Plus games to Onion's Roms/ARCADE (with a miyoogamelist.xml
          of full names), "MAME 2003-Plus", mame-libretro and mame (not on BananaOS). Its sound samples go to the device's BIOS or
          system folder (mame2003-plus/samples). Zips are copied as they are, with their short names.
-  Disc games for RetroArch, RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli and Generic (and PlayStation and TurboGrafx-CD for Onion) are unpacked: .chd per disc
+  Disc games for RetroArch, RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli, Android and Generic (and PlayStation and TurboGrafx-CD for Onion) are unpacked: .chd per disc
   when chdman is installed, else a folder per game; PS2/PSP .iso files as they are. Multi-disc games get
   an .m3u.
 Files already on the card are skipped, so running it again only copies what is new. --plan shows the counts.
@@ -141,7 +145,8 @@ LAYOUT = [
     # emulators' own lists: Onion's Gearsystem core, the Pocket's SG-1000 cores). Others are left out there, and listed.
     {'Name': 'SG1000', 'Source': 'SG-1000', 'Onion': 'Roms/SEGASGONE', 'Pocket': 'Assets/sg1000/common',
      'Takes': {'Onion': {'.sms', '.gg', '.sg', '.mv', '.bin', '.rom'}, 'Pocket': {'.sg'}, 'MustardOS': {'.sg', '.sms', '.gg', '.bin'},
-               'BananaOS': {'.sg', '.sms', '.gg', '.bin'}, 'AmberELEC': {'.sms', '.gg', '.sg', '.mv', '.bin', '.rom'}, 'Knulli': {'.sg', '.sms', '.gg', '.bin'}},
+               'BananaOS': {'.sg', '.sms', '.gg', '.bin'}, 'AmberELEC': {'.sms', '.gg', '.sg', '.mv', '.bin', '.rom'}, 'Knulli': {'.sg', '.sms', '.gg', '.bin'},
+               'Android': {'.sg', '.sms', '.gg', '.bin', '.rom'}},
      'Playlist': 'Sega - SG-1000', 'RetroPie': 'sg-1000', 'Batocera': 'sg1000'},
     {'Name': 'A7800', 'Source': 'Atari 7800', 'Onion': 'Roms/SEVENTYEIGHTHUNDRED', 'Pocket': 'Assets/7800/common',
      'Playlist': 'Atari - 7800', 'RetroPie': 'atari7800', 'Batocera': 'atari7800'},
@@ -200,7 +205,7 @@ LAYOUT = [
      'Samples': 'mame2003-plus', 'Playlist': 'MAME 2003-Plus', 'RetroPie': 'mame-libretro', 'Batocera': 'mame'},
 
 ]
-DEVICES = ['Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
+DEVICES = ['Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'Android', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
 # MustardOS (muOS), from its own system list (share/info/manifest/core.json): its folder in ROMS, muOS's name for the system (its folder
 # in MUOS/info/catalogue, for box art), and other folder names muOS knows it by, used when the card has one. PS2: no emulator there.
 MUOS = {
@@ -272,7 +277,10 @@ BANANA = {
     'PS1': 'psx', 'PSP': 'psp', 'DC': 'dreamcast', 'PCECD': 'pcenginecd', 'SCD': 'megacd', 'FBNEO': 'arcade',
 }
 AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', MSX='msx', MSX2='msx2', SAT='saturn', FBNEO='fbneo', MAME='mame', NGCD='neocd', JAGUAR='atarijaguar', AMIGA='amiga', **{'3DO': '3do'})
+# ES-DE for Android (its es_systems.xml), where its names are not Batocera's
+ESDE = {'SGX': 'supergrafx', 'WSC': 'wonderswancolor', '3DS': 'n3ds', 'LYNX': 'atarilynx', 'SG1000': 'sg-1000', 'MSX': 'msx', 'JAGUAR': 'atarijaguar', 'AMIGA': 'amiga', 'GC': 'gc'}
 for _s in LAYOUT:
+    _s['Android'] = 'ROMs/' + ESDE.get(_s['Name'], _s['Batocera'])
     _s['BananaOS'] = 'roms/' + BANANA[_s['Name']] if _s['Name'] in BANANA else None
     _s['AmberELEC'] = AMBER.get(_s['Name'])
     _s['Knulli'] = 'roms/' + _s['Batocera']   # (its own system list, es_systems.yml, has Batocera's names)
@@ -281,7 +289,9 @@ BY_TYPE = {
     'BananaOS': {'NES': {'.fds': 'roms/fds'}},
     'AmberELEC': {'NES': {'.fds': 'fds'}, 'WSC': {'.ws': 'wonderswan'}, 'NGP': {'.ngp': 'ngp'}},
     'Knulli': {'NES': {'.fds': 'roms/fds'}, 'WSC': {'.ws': 'roms/wswan'}, 'NGP': {'.ngp': 'roms/ngp'}},
+    'Android': {'NES': {'.fds': 'ROMs/fds'}, 'WSC': {'.ws': 'ROMs/wonderswan'}, 'NGP': {'.ngp': 'ROMs/ngp'}},
 }
+UNZIPS = {'Android': ('NDS',)}   # systems with an emulator much used there that opens no zips
 SPLIT_NAMES = {'.fds': 'Famicom Disk System', '.ws': 'WonderSwan', '.ngp': 'Neo Geo Pocket'}
 # BIOS files their default emulators can't do without (in bios); FDS: when such games go along
 LYNX_BIOS = [('lynxboot.img', r'lynxboot\.img')]
@@ -474,7 +484,7 @@ def read_from(card, device, only=None, plan=False):
         say(f'The card looks like {like}, so it is read as that' + (f' (not {device})' if device else ''))
         device = like
     if not device:
-        raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or Generic')
+        raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or Generic')
     folders = device_folders(card, device)
     if not folders:
         raise SystemExit(f"No {device} game folders found on {card}. Choose the card itself, not a folder on it, and check the kind of device.")
@@ -562,6 +572,8 @@ def looks_like(dest):
         return 'AmberELEC'
     if 'roms' in top and os.path.exists(os.path.join(dest, 'system', 'knulli.conf')):
         return 'Knulli'
+    if 'es-de' in top or {'android', 'roms'} <= top:
+        return 'Android'
     if 'batocera-boot.conf' in top or 'batocera' in top:
         return 'Batocera'
     if 'retropie' in top or 'retropiemenu' in top:
@@ -1340,6 +1352,27 @@ def games_card(device, dest, srv):
     return bios
 
 
+def android_card(dest, srv):
+    """Checks that the destination is what holds the ROMs folder, not that folder."""
+    if leaf((srv.path if srv else dest).rstrip('\\/')).lower() == 'roms' and (srv or not any(n.lower() == 'roms' for n in os.listdir(dest))):
+        raise SystemExit('Android: give the place that holds the ROMs folder as the destination, not that folder: '
+                         + ('the storage itself, such as /storage/emulated/0.' if srv else 'the SD card itself.'))
+
+
+def android_notes(jobs):
+    """What there is to do on an Android handheld after the export."""
+    out, names = [], {j['System'] for j in jobs}
+    if any(j['Kind'] == 'art' for j in jobs):
+        out.append('  Box art: ES-DE looks for it in ES-DE/downloaded_media on the handheld\'s own storage. For a card: in ES-DE, Other settings > Game media directory, pick that folder on the card.')
+    if 'MAME' in names:
+        out.append('  MAME: these games are for MAME 2003-Plus. In ES-DE, choose it for this system under Other settings > Alternative emulators.')
+    if any(j['Kind'] != 'art' and j['To'].lower().endswith('.m3u') for j in jobs):
+        out.append('  Games on several discs are listed once for the whole game (the .m3u) and once per disc. Start the first to be able to swap discs.')
+    if names & {'GC', 'PS2', '3DS', 'SAT'}:
+        out.append('  GameCube, PlayStation 2, Nintendo 3DS and Saturn need a strong handheld. Try one game before you copy them all.')
+    return out
+
+
 def games_card_notes(device, layout, jobs, bios, split, dest, srv):
     """What a BananaOS, AmberELEC or Knulli card still needs for the systems exported, and what to know there."""
     out, names = [], {j['System'] for j in jobs}
@@ -1491,7 +1524,7 @@ def add_parser(sub):
     p = sub.add_parser('export', help="Copy the collection to a handheld's SD card, or for RetroArch, RetroPie or Batocera.",
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--destination', help="The SD card (drive or folder); for RetroArch, its folder (where playlists/ is).")
-    p.add_argument('--device', type=device_name, help='Onion, Pocket, MustardOS (muOS), BananaOS, AmberELEC, Knulli, RetroArch, RetroPie, Batocera or Generic (any other layout).')
+    p.add_argument('--device', type=device_name, help='Onion, Pocket, MustardOS (muOS), BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or Generic (any other layout).')
     p.add_argument('--device-profile', metavar='NAME', help='A saved device: its kind, destination, hacks and art settings, and its own game '
                    'picks. Options given as well win.')
     p.add_argument('--save-device', metavar='NAME', help='Save this export (device, destination, --retroarch-path, --no-hacks, --no-art) as a '
@@ -1512,7 +1545,7 @@ def add_parser(sub):
                    'kept with --save-device, and used within --only.')
     p.add_argument('--top', metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all). For some systems only: PS1=50,SAT=25, or '
                    'discs=50 (every disc system); the others go whole, or give them a number too: 200,discs=50.')
-    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, RetroArch, Generic).')
+    p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, Generic).')
     p.add_argument('--profile', '--profile-name', dest='profile', help='Generic: use this saved export profile.')
     p.add_argument('--save-profile', metavar='NAME', help="Generic: don't ask; save what it finds as a profile with this name.")
     p.add_argument('--no-prompt', action='store_true', help="Generic: don't ask; go with the best guess (saved as a profile for next time).")
@@ -1582,7 +1615,7 @@ def run(a):
             srv.close()
     if not os.path.isdir(a.destination):
         raise SystemExit(f'Destination not found: {a.destination} (is the card attached?)')
-    own = {'MustardOS': 'MUOS', 'BananaOS': 'banana', 'Knulli': 'bios'}.get(a.device)
+    own = {'MustardOS': 'MUOS', 'BananaOS': 'banana', 'Knulli': 'bios', 'Android': 'Android'}.get(a.device)
     if own:   # its ROMS folder picked instead of the card itself: the card is meant
         picked = os.path.abspath(a.destination).rstrip('\\/')
         card = os.path.dirname(picked)
@@ -1654,6 +1687,8 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     muos_bios, muos_art, art_seen = None, True, set()
     if a.device == 'MustardOS':
         layout, muos_bios, muos_art = muos_card(dest, srv, layout)
+    if a.device == 'Android':
+        android_card(dest, srv)
     card_bios, split = games_card(a.device, dest, srv) if a.device in CARD_BIOS else None, set()
     lists = {}   # AmberELEC, Knulli: a system's folder -> its games with a picture, for its gamelist.xml
     titles = arcade_titles(source)
@@ -1747,13 +1782,17 @@ def export(a, source, layout, srv, kinds, top, ready=None):
 
     # Onion shows Roms/<system>/Imgs/<game>.png; RetroArch thumbnails/<playlist>/Named_Boxarts/<label>.png
     art_dir = 'Imgs' if a.device == 'Onion' else (prof or {}).get('Art')
-    has_art = bool(art_dir) or a.device in ('RetroArch', 'MustardOS') or a.device in CARD_BIOS
+    has_art = bool(art_dir) or a.device in ('RetroArch', 'MustardOS', 'Android') or a.device in CARD_BIOS
 
     def art_to(s, j):
         """Where a game's picture goes."""
         if a.device == 'MustardOS':   # by the name muOS lists: the file's, or the game's own folder's
             shows = leaf(j['To'] if j['Kind'] == 'copy' or j['Mode'] != 'folder' else os.path.dirname(j['To']) + '.x')
             return os.path.join(dest, 'MUOS', 'info', 'catalogue', MUOS[s['Name']][1], 'box', os.path.splitext(shows)[0] + '.png')
+        if a.device == 'Android':   # by the file listed, in a folder of its own that has the systems' names
+            folder, below = os.path.relpath(j['Dir'], os.path.join(dest, 'ROMs')), os.path.relpath(os.path.dirname(j['To']), j['Dir'])
+            name = leaf(j['To']) if j['Kind'] == 'unzip' else os.path.splitext(leaf(j['To']))[0]
+            return os.path.normpath(os.path.join(dest, 'ES-DE', 'downloaded_media', folder, 'covers', below, name + '.png'))
         if a.device in CARD_BIOS:   # by the name of the file listed, in the system's folder (also for games deeper in it)
             return os.path.join(j['Dir'], *(('media', 'box') if a.device == 'BananaOS' else ('images',)), os.path.splitext(leaf(j['To']))[0] + '.png')
         return (os.path.join(j['Dir'], art_dir, leaf(j['Pic'])) if art_dir else
@@ -1785,7 +1824,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
                              'Mode': mode, 'Size': size * 3})
-            elif not s.get('Arcade') and f.lower().endswith('.zip') and (a.device == 'Pocket' or (prof and prof['Unzip'])):
+            elif not s.get('Arcade') and f.lower().endswith('.zip') and (a.device == 'Pocket' or s['Name'] in UNZIPS.get(a.device, ()) or (prof and prof['Unzip'])):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
             elif a.device == 'Pocket' and s['Name'] in POCKET_CONVERTS and ROM_EXT.search(f):   # kept unpacked: may still need converting
@@ -1925,7 +1964,8 @@ def export(a, source, layout, srv, kinds, top, ready=None):
 
     notes = (pocket_notes(layout, jobs, names_in) if a.device == 'Pocket' else
              muos_notes(layout, jobs, muos_bios, muos_art) if a.device == 'MustardOS' else
-             games_card_notes(a.device, layout, jobs, card_bios, split, dest, srv) if a.device in CARD_BIOS else [])
+             games_card_notes(a.device, layout, jobs, card_bios, split, dest, srv) if a.device in CARD_BIOS else
+             android_notes(jobs) if a.device == 'Android' else [])
     if a.plan:
         for n in notes:
             say(n)

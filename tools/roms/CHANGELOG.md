@@ -8,9 +8,11 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **Android handhelds.** A new kind of device, **Android**, for the handhelds of Retroid, Konkr, AYN and Anbernic, and for phones. Games and box art go where the front
+  end ES-DE looks for them, and other launchers can use the same folders. By SD card, or over Wi-Fi with an SFTP app. [More](docs/devices.md#android)
 - **GameCube.** Built, added to, exported, rated and given cover art like the other systems. It takes `.iso` and `.gcm`, and keeps `.rvz`, `.gcz`, `.ciso`
-  and `.wia` as they are. Even those are recognised whatever they are called, by the ID on the disc itself. Exports to RetroArch, RetroPie, Batocera and
-  Knulli. [More](docs/systems.md#cartridge-systems-and-computers)
+  and `.wia` as they are. Even those are recognised whatever they are called, by the ID on the disc itself. Exports to RetroArch, RetroPie, Batocera,
+  Knulli and Android. [More](docs/systems.md#cartridge-systems-and-computers)
 - **Every direct message thread has its own colour** on the message board, in *All boards*, in its own window and in the lists of devices, so threads that
   run through each other are easy to follow. A thread keeps its colour. Messages for everyone stay gold.
   The little heart on the arrow has the colour of its thread now too.
