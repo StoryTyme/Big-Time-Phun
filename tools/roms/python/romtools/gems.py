@@ -126,7 +126,7 @@ CUPID = ('.hh.hh......a...',
 def cupid(app, back, color):
     made = app.__dict__.setdefault('cupids', {})
     if (back, color) not in made:
-        fill = {'h': '#ff3d6e', 'a': color}
+        fill = {'h': color, 'a': color}
         made[back, color] = p = app.tk.PhotoImage(master=app.root, width=16, height=7)
         for j, row in enumerate(CUPID):
             for i, c in enumerate(row[::-1] if back else row):
