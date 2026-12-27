@@ -7,6 +7,15 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **All boards** (Python only): a second tab in the connection window shows the message boards of all your servers in one list, each
+  message with its board's name. Click a message to answer on its board. **Connect to all** connects to every paired host at once.
+- **Push to all... and Pull from all...** (Python only): the servers you tick, one after the other. Those that are off, or refuse pushes
+  from this computer, are skipped. In a terminal: `remote push --all` and `remote pull --all`, with `--except NAME` to leave one out.
+- The Add games tab says which systems it adds games for: those ticked on the Collection tab (Python window).
+- Fixed: a host setting changed in the first seconds of a host's very first start, such as **Pull only**, could be lost.
+
 ## 1.25.0 (2026-12-26)
 
 - **Several systems at once on an SSD** (Python only). New cartridge systems are built up to four side by side when your sets, your

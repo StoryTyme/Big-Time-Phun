@@ -293,6 +293,7 @@ class App:
         tk.Label(panel, text=TITLE, font=(self.font[0], 14, 'bold'), fg=THEME['Blue'], bg=THEME['Back']).place(x=12, y=8)
         self.runner = None
         self.connection, self.host_folder = None, ''   # the window of the server this computer is connected to; the folder being hosted
+        self.links, self.ending, self.joining, self.boards_win = {}, {}, False, None   # Connect to all: the other connections; those saying goodbye; still starting; its own window
         self.host, self.host_log, self.host_win = None, [], None   # hosting: its process, what it said, its window's refresh
         self.busy = None
         self.no_save = False   # Reset window settings: closing doesn't save the old choices again
@@ -700,6 +701,7 @@ class App:
                                 activebackground=THEME['Input'], activeforeground=THEME['Text'], selectcolor=THEME['Back'], bd=0,
                                 highlightthickness=0).place(x=3 + 132 * (i // rows), y=1 + step * (i % rows), width=131, height=step - 1)
             self.sys_vars[k] = v
+            v.trace_add('write', lambda *_: self.show_adds_to())
         self.button(pg, 'All', 396, 254, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
         self.button(pg, 'None', 472, 254, 70, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])
 
@@ -950,14 +952,15 @@ class App:
         '' when the host doesn't want one, None when it was cancelled."""
         from tkinter import simpledialog
         from . import remote as RM
-        c = self.connection
-        if c and c.remote['Name'] == r['Name'] and c.runner.running and c.status()[0] != 'refused' and getattr(c, 'internet', None) is not None:
+        c = self.connection_to(r['Name'])
+        if c and c.runner.running and c.status()[0] != 'refused' and getattr(c, 'internet', None) is not None:
             return c.internet
         return simpledialog.askstring('Internet password', f"{RM.title(r)} ({r['Host']}) is outside your network.\nIts internet password (set on the host; leave it empty if it has none "
                                       'turned on).\nIt is never saved. To be asked just once, press Connect first.', show='\u2022', parent=self.root)
 
-    def remote_env(self, remotes):
-        """Settings a run needs for these remotes (their passwords), or None if one was not given."""
+    def remote_env(self, remotes, outside=None):
+        """Settings a run needs for these remotes (their passwords), or None if one was not given. outside: the names of those outside
+        your network, when that was looked up already."""
         import re as _re
         from . import remote as RM
         env = {'ROM_NO_PROMPT': '1'}
@@ -967,7 +970,7 @@ class App:
                 if pw is None:
                     return None
                 env['ROM_SFTP_PASSWORD_' + _re.sub(r'[^A-Z0-9]', '_', r['Name'].upper())] = pw
-            elif r.get('ToolsHost') and RM.is_outside(r):
+            elif r.get('ToolsHost') and (RM.is_outside(r) if outside is None else r['Name'] in outside):
                 pw = self.internet_password(r)
                 if pw is None:
                     return None
@@ -987,27 +990,130 @@ class App:
         return c.remote if c and c.status()[0] == 'on' else None
 
     def connect(self, r):
+        from .allboards import Link
         from .boardwin import BoardWindow
-        if self.connection:
-            if self.connection.remote['Name'] == r['Name'] and self.connection.runner.running:
-                self.connection.w.deiconify()
-                self.connection.w.lift()
-                return self.connection
-            self.connection.close()
-        env = self.remote_env([r])
-        if env is None:
-            return None
+        old = self.connection
+        if old and old.remote['Name'] == r['Name'] and old.runner.running:
+            old.show_one()
+            return old
+        link = self.links.get(r['Name'])   # (connected already, without a window)
+        if not link or not link.runner.running:
+            self.forget_refused(link or (old if old and old.remote['Name'] == r['Name'] else None))
+            env = self.remote_env([r])
+            if env is None:
+                return None
+            link = Link(r, self.start_connection(r, env), next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None))
+        if old and self.links and old.runner.running and old.remote['Name'] != r['Name']:   # (connected to all: it stays connected, without its window)
+            self.links[old.remote['Name']] = Link(old.remote, old.runner, old.internet)
+            old.w.destroy()
+        elif old:
+            old.w.destroy()
+            self.end_connections([old])
+        self.links.pop(r['Name'], None)
         self.auto_push.set(bool(r.get('AutoPush')))
-        self.connection = BoardWindow(self, r, Runner(['remote', 'connect', r['Name'], '--stdin-guard'], env, guard=True))
-        self.connection.internet = next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None)
+        self.connection = BoardWindow(self, r, link.runner)
+        self.connection.internet = link.internet
         self.show_connection()
         return self.connection
 
+    def connection_to(self, name):
+        """The connection to that server, with a window or without, or None."""
+        c = self.connection
+        return c if c and c.remote['Name'] == name else self.links.get(name)
+
+    def start_connection(self, r, env):
+        """Starts staying connected to a server. An earlier connection to it that is still saying goodbye ends first: they use the same files."""
+        from . import board as B
+        old = self.ending.pop(r['Name'], None)
+        if old and old.running:
+            old.kill()
+            try:
+                old.p.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+        shutil.rmtree(B.folder(r), ignore_errors=True)
+        return Runner(['remote', 'connect', r['Name'], '--stdin-guard'], env, guard=True)
+
+    def end_connections(self, gone):
+        for c in gone:
+            self.ending[c.remote['Name']] = c.runner
+            threading.Thread(target=c.runner.end, daemon=True).start()
+            self.forget_refused(c)
+
+    def forget_refused(self, c):
+        """The password a server refused is asked for again the next time."""
+        if c and c.status()[0] == 'refused' and hasattr(self, 'passwords'):
+            self.passwords.pop(c.remote['Name'].lower(), None)
+
+    def board_windows(self):
+        return [x for x in (self.connection, getattr(self, 'board_win', None), self.boards_win) if x and x.alive()]
+
+    def boards_closed(self, end_all):
+        """A window with the boards was closed. The connections without a window end with the last one, or when it showed all of them."""
+        if self.links and (end_all or not self.board_windows()):
+            gone, self.links = list(self.links.values()), {}
+            self.end_connections(gone)
+
+    def connect_all(self):
+        """Connects to every paired ROM tools host, and shows their boards together."""
+        from . import everywhere, remote as RM
+        from .allboards import BoardsWindow, Link
+        if self.joining:
+            return
+        hosts = [r for r in RM.read_remotes() if r.get('ToolsHost')]
+        if not hosts:
+            self.message('There is no computer to connect to yet: add one that hosts with these tools first (Add...).', 'Connect to all')
+            return
+        if not self.board_windows():
+            if self.host_on():
+                self.host_board()
+            else:
+                self.boards_win = BoardsWindow(self)
+        self.board_windows()[0].show_all()
+        have = getattr(self, 'passwords', {})
+        todo = [r for r in hosts if not everywhere.not_ready(r, False) and (not RM.needs_pairing(r) or r['Name'].lower() in have)
+                and not (self.connection_to(r['Name']) and self.connection_to(r['Name']).runner.running)]
+        if not todo:
+            return
+        self.joining, found = True, []
+
+        def look():   # (a name that can't be found takes seconds)
+            try:
+                found.append(everywhere.outside_ones(todo))
+            except Exception:
+                found.append(set())
+
+        def go():
+            if not found:
+                self.root.after(100, go)
+                return
+            try:
+                for r in todo:
+                    if not self.board_windows():   # (closed meanwhile)
+                        break
+                    if RM.needs_pairing(r) and r['Name'] in found[0]:
+                        continue
+                    c = self.connection_to(r['Name'])
+                    if c and c.runner.running:
+                        continue
+                    self.forget_refused(c)
+                    env = self.remote_env([r], found[0])
+                    if env is None:   # (no password given: not this one)
+                        continue
+                    if c and c is self.connection:   # (the server of the open window, which had stopped)
+                        c.runner = self.start_connection(r, env)
+                        c.internet = next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None)
+                        continue
+                    self.links[r['Name']] = Link(r, self.start_connection(r, env), next((v for k, v in env.items() if k.startswith('ROM_INTERNET_PASSWORD_')), None))
+            finally:
+                self.joining = False
+            self.boards_closed(False)
+        threading.Thread(target=look, daemon=True).start()
+        self.root.after(100, go)
+
     def disconnected(self, win):
         """The connection window was closed: only the connection ends."""
-        threading.Thread(target=win.runner.end, daemon=True).start()
-        if win.status()[0] == 'refused' and hasattr(self, 'passwords'):
-            self.passwords.pop(win.remote['Name'].lower(), None)
+        self.end_connections([win])
         if self.connection is win:
             self.connection = None
             self.show_connection()
@@ -1055,12 +1161,12 @@ class App:
         tk = self.tk
         w = self.panel   # (what the boxes it opens belong to)
         self.label(pg, 'Your servers', 8, 4, 200, bold=True)
-        lst = self.listbox(pg, 8, 26, 534, 86)
+        lst = self.listbox(pg, 8, 26, 534, 76)
         column = gems.GemColumn(self, lst)
         Tooltip(column.canvas, 'Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.\nLooked at while this tab is open; nothing is logged in to.')
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
-        rclone_lbl = self.label(pg, '', 8, 282, 534)
+        rclone_lbl = self.label(pg, '', 8, 286, 534)
 
         def refresh():
             sel, rs = lst.curselection(), RM.read_remotes()
@@ -1078,13 +1184,16 @@ class App:
             rs, on = RM.read_remotes(), self.connected()
             if self.current == 'Servers' and str(self.root.state()) != 'iconic':
                 self.watch.look(rs)
-            states = [gems.ON if on and on['Name'] == r['Name'] else self.watch.state(r) for r in rs]
+            linked = {n for n, c in list(self.links.items()) if c.status()[0] == 'on'} | ({on['Name']} if on else set())
+            states = [gems.ON if r['Name'] in linked else self.watch.state(r) for r in rs]
             column.set(states)
             text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
             if on:
                 here = self.connection.here()
                 text = f"Connected to {RM.title(on)}" + (f", with {len(here)} other device{'' if len(here) == 1 else 's'}" if here else '')
-            said.configure(text=text, fg=THEME['Good'] if on else THEME['Muted'])
+            if len(linked) > 1 or linked and not on:
+                text = f"Connected to {len(linked)} server{'' if len(linked) == 1 else 's'}"
+            said.configure(text=text, fg=THEME['Good'] if linked else THEME['Muted'])
 
         def gem_tick():
             show_gems()
@@ -1293,6 +1402,8 @@ class App:
             r = picked()
             if r and messagebox.askyesno('Remove', f"Forget {RM.title(r)}? Nothing on it is touched.", parent=w):
                 RM.delete_remote(r['Name'])
+                if r['Name'] in self.links:
+                    self.end_connections([self.links.pop(r['Name'])])
                 refresh()
 
         def get_rclone():
@@ -1308,21 +1419,34 @@ class App:
                 return
             self.connect(r)
 
-        def buttons(y, row):
-            x = 8
+        def all_servers(action):
+            if not need_rclone():
+                return
+            title = 'Push to all' if action == 'push' else 'Pull from all'
+            if not RM.read_remotes():
+                messagebox.showinfo(title, 'There are no servers yet: press Add... first.', parent=w)
+            elif self.busy:
+                messagebox.showinfo(title, 'Something is running; wait for it to finish.', parent=w)
+            elif not self.target.get().strip():
+                messagebox.showinfo(title, 'Choose your target folder first (Collection tab).', parent=w)
+            else:
+                from .allwin import AllServers
+                self.all_win = AllServers(self, action)
+
+        def buttons(y, row, x=8):
             for text, wd, cmd, tip in row:
                 b = self.button(pg, text, x, y, wd, 26, 'primary' if text == 'Connect' else '', command=cmd)
                 if tip:
                     Tooltip(b, tip)
                 x += wd + 6
-        buttons(118, [
+        buttons(107, [
             ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer with "Host my collection" on.'),
             ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
             ('Remove', 84, remove, ''),
             ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
             ('Pair...', 84, pair, 'For a computer with "Host my collection" on: it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.'),
             ('Key help...', 84, lambda: self.on_key_help(w), 'How to make an SSH key and add it to your server as an authorized key.')])
-        buttons(148, [
+        buttons(136, [
             ('Connect', 84, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
                                      'connected now, and a message board they all share. Close it to disconnect.'),
             ('Push now', 92, lambda: push(False), "Sends the games it doesn't have yet. Nothing there is overwritten or deleted."),
@@ -1331,19 +1455,24 @@ class App:
                                       'Never saved and never automatic: only when you press it, with a password.'),
             ('Mirror password...', 158, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
                                                    'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
-        buttons(178, [
+        buttons(165, [
             ('Pull new games...', 110, pull, 'Fetch the games your collection is missing, as your own rules and regions want them, and add them.'),
             ('Choose games...', 100, choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
             ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
             ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
                                                'and, for a computer with these tools, what its own missing-games lists say.'),
             ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org).')])
-        self.auto_push = self.check(pg, '', 8, 208, False, 534)
+        self.label(pg, 'All of your servers:', 8, 198, 118)
+        buttons(194, [
+            ('Connect to all', 120, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
+            ('Push to all...', 120, lambda: all_servers('push'), 'Send every server you tick the games it doesn\'t have yet, one after the other.\nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.'),
+            ('Pull from all...', 120, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other,\nas your own rules and regions want them.')], 130)
+        self.auto_push = self.check(pg, '', 8, 224, False, 534)
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
         Tooltip(self.auto_push_box, 'After a run, offers to push what it worked on to the server you are connected to.\nIt always asks first; untick it for a run that should stay on this computer.')
         self.label(pg, 'A push never deletes or overwrites anything there; only Mirror... deletes, with a password. Log in with an SSH key '
-                       '(recommended) or a password, which is asked once and never saved.', 8, 234, 534).configure(wraplength=530)
+                       '(recommended) or a password, which is asked once and never saved.', 8, 248, 534).configure(wraplength=530)
 
         # this computer as the server
         self.label(pg, 'This computer as the server', 8, 308, 220, bold=True)
@@ -2543,13 +2672,20 @@ class App:
     def selected_systems(self):
         return [k for k, v in self.sys_vars.items() if v.get()]
 
+    def show_adds_to(self):
+        """The Add games tab says where its games go, and for which systems: both are chosen on the Collection tab."""
+        if hasattr(self, 'lbl_adds_to'):
+            t, n = self.target.get().strip(), len(self.selected_systems())
+            which = 'all systems' if n == len(SYSTEM_LIST) else f"only the {n} system{'' if n == 1 else 's'} ticked"
+            text = 'Choose the collection to add to first (Collection tab: Target).' if not self.target_ok else 'Tick at least one system first (Collection tab: Systems).' if not n else \
+                f'Added to {t}, by your rules and regions, for {which} (change these on the Collection tab).'
+            self.lbl_adds_to.configure(text=text, fg=THEME['Info'] if self.target_ok and n else THEME['Danger'])
+
     def update_target_status(self):
         t = self.target.get().strip()
         ok = bool(t) and not C.is_drive_root(t)
         self.target_ok = ok
-        if hasattr(self, 'lbl_adds_to'):
-            self.lbl_adds_to.configure(text=f'Added to {t}, by your rules and regions (change it on the Collection tab: Target).' if ok else
-                                       'Choose the collection to add to first (Collection tab: Target).', fg=THEME['Info'] if ok else THEME['Danger'])
+        self.show_adds_to()
         if not getattr(self, 'busy', False):
             for b in [getattr(self, n, None) for n in ('btn_plan', 'btn_run', 'btn_wipe', 'btn_add_acq', 'btn_add_hacks', 'btn_export_plan', 'btn_export')]:
                 if b is not None:
@@ -4218,9 +4354,13 @@ class App:
             if not messagebox.askyesno('Close', 'Hosting is on. Stop it and close? Your devices are cut off.', parent=self.root):
                 return
             self.host.end()
-        if self.connection:
-            c, self.connection = self.connection, None
-            c.runner.end(3)
+        ends = ([self.connection.runner] if self.connection else []) + [c.runner for c in self.links.values()] + [r for r in self.ending.values() if r.running]
+        self.connection, self.links = None, {}
+        ends = [threading.Thread(target=r.end, args=(3,), daemon=True) for r in ends]
+        for t in ends:   # (all at once)
+            t.start()
+        for t in ends:
+            t.join(6)
         if not self.no_save:
             self.save_settings()
         self.music.close()

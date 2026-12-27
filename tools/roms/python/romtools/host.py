@@ -996,7 +996,7 @@ def start(port=None, stdin_guard=False, switches=()):
         if t.connect_ex(('127.0.0.1', port)) == 0:
             raise SystemExit(f'Port {port} is already in use: is a host running already? Otherwise pick another with --port.')
     if port != s['Port'] or not os.path.exists(SETTINGS):   # (the login check reads the settings, so they must be there)
-        s = dict(s, Port=port)
+        s = dict(read_settings(), Port=port)   # (read again: looking at the port takes seconds, and something may have been set meanwhile)
         _write(SETTINGS, s)
     key = server_key()
     arrivals = beside(root, 'arrivals')   # (made when a device sends something)

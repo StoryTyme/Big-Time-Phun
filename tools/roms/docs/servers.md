@@ -182,6 +182,15 @@ for the host and the other clients. Put it wherever you like; closing it only
 disconnects. (`remote connect NAME`, and `remote message NAME --text "..."` to leave just
 one / `Sync-Remote.ps1 Connect NAME`, `Message NAME -Text "..."`.)
 
+**All boards.** The second tab of that window shows the message boards of all your servers in one
+list, by time, each message with its board's name in front; your own board is there too while this
+computer hosts. **Connect to all** (there, and on the Servers tab) connects to every ROM tools host
+this computer is paired with. One that is off is tried again until it answers. On the left are the
+servers with their devices. To write, pick the board beside **To:**, or click a message to answer on
+its board (a direct message is answered to that device only). Messages are only shown together: each stays on its own server,
+so no device sees one from a server it isn't connected to. **Disconnect all**, or closing the last
+window with the boards, ends these connections. (Python version only for now.)
+
 **A direct message** goes to one client: pick it beside **To:** (or double-click it in the list)
 instead of Everyone. Only that client and yours show it. The server passes it on and keeps it in its
 files with the others, but doesn't show it in its window or log unless it is one of the two. A client
@@ -189,6 +198,15 @@ that is away reads it when it comes back. (`remote message NAME --to DEVICE --te
 NAME -To DEVICE -Text "..."`; `server` is the server itself; while connected at a terminal, `@DEVICE:
 text`.) The server needs version 1.17.0 or newer: with an older one nothing is sent, as it would show
 the message to everyone.
+
+**Push to all, pull from all.** **Push to all...** sends every server you tick the games it doesn't
+have yet; **Pull from all...** fetches the games you are missing, by your rules, from every server you
+tick. They work through the servers one after the other, so a game that came from the first is not
+fetched again from the next. The list shows which are ready; one that is off, or not paired or
+tested yet, is skipped, and so is a host that refuses pushes from this computer. If one has
+trouble the others still go on, and the log ends with a line for each. Nothing is
+deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote pull --all`, with
+`--plan`, `--only`, and `--except NAME` to leave one out. Python version only for now.)
 
 **Auto push**, off unless you tick it. While you are connected, tick **Auto push to ... when
 a run ends** on the Servers tab or in the connected window. After a run it asks **Proceed with

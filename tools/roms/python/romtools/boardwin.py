@@ -1,10 +1,11 @@
-"""The connection window: which of your devices are connected, and the message board they share. A window of its own: it can go
-anywhere, and closing it disconnects (on the host it only closes). Reads and writes the files board.py describes."""
+"""The connection window: which of your devices are connected, and the message board they share. Its second tab shows the boards of
+all your servers together (allboards.py). A window of its own: it can go anywhere, and closing it disconnects (on the host it only closes). Reads and writes the files board.py describes."""
 
 import os
 import time
 
 from . import board as B, gems
+from .allboards import AllBoards, connection_state, device_gem, device_line
 
 TITLE, EVERYONE = 'Message board', 'Everyone'
 
@@ -24,11 +25,18 @@ class BoardWindow:
         tk, T = app.tk, app.theme
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])   # (not tied to the main window: it can go behind it, or to another screen)
         w.title(self.title)
-        w.geometry(f'620x400+{app.root.winfo_rootx() + 60}+{max(0, app.root.winfo_rooty() + 60)}')
-        w.minsize(480, 260)
-        self.state = tk.Label(w, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=590)
-        self.state.pack(fill='x', padx=12, pady=(10, 4))
-        self.spinner = gems.Spinner(app, w, 12, 12, T['Surface'])
+        w.geometry(f'720x440+{app.root.winfo_rootx() + 60}+{max(0, app.root.winfo_rooty() + 60)}')
+        w.minsize(600, 280)
+        tabs = tk.Frame(w, bg=T['Surface'])
+        tabs.pack(fill='x', padx=12, pady=(10, 0))
+        self.tabs = [app.button(tabs, 'This server' if remote else 'This board', 0, 0, command=self.show_one), app.button(tabs, 'All boards', 0, 0, command=self.show_all)]
+        for t in self.tabs:
+            t.pack(side='left', padx=(0, 6), ipadx=10, ipady=1)
+        Tooltip(self.tabs[1], 'The message boards of all your servers together, by time.')
+        self.one = one = tk.Frame(w, bg=T['Surface'])
+        self.state = tk.Label(one, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=690)
+        self.state.pack(fill='x', padx=12, pady=(8, 4))
+        self.spinner = gems.Spinner(app, one, 12, 10, T['Surface'])
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))
         self.push = None
@@ -38,8 +46,9 @@ class BoardWindow:
             self.push.pack(side='left')
         b = app.button(foot, 'Disconnect' if remote else 'Close', 0, 0, 100, 28, command=self.close)
         b.pack(side='right', ipady=3, ipadx=8)
+        self.leave = b
         if self.has_board:
-            line = tk.Frame(w, bg=T['Surface'])
+            line = tk.Frame(one, bg=T['Surface'])
             line.pack(side='bottom', fill='x', padx=12, pady=4)
             self.text = tk.StringVar()
             tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')
@@ -55,7 +64,7 @@ class BoardWindow:
             self.go.pack(side='right', padx=(6, 0), ipadx=6, ipady=1)
             self.box.pack(side='left', fill='x', expand=True, ipady=4)
             self.box.bind('<Return>', lambda e: self.send())
-            mid = tk.Frame(w, bg=T['Surface'])
+            mid = tk.Frame(one, bg=T['Surface'])
             mid.pack(fill='both', expand=True, padx=12)
             left = tk.Frame(mid, bg=T['Surface'], width=200)
             left.pack(side='left', fill='y')
@@ -78,14 +87,53 @@ class BoardWindow:
             sb.configure(command=self.list.yview)
             self.list.tag_configure('who', foreground=T['Gold'], font=app.bold)
             self.list.tag_configure('when', foreground=T['Muted'])
-            self.box.focus_set()
         else:
-            tk.Label(w, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
+            tk.Label(one, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
                              'push and pull from the Servers tab, or tick auto push here.', font=app.font, fg=T['Muted'], bg=T['Surface'],
-                     anchor='nw', justify='left', wraplength=590).pack(fill='both', expand=True, padx=12)
+                     anchor='nw', justify='left', wraplength=690).pack(fill='both', expand=True, padx=12)
+        self.all = AllBoards(app, w, remote['Name'] if remote else '')
+        self.on_all = False
+        self.show_one()
         w.protocol('WM_DELETE_WINDOW', self.close)
         w.bind('<FocusIn>', lambda e: self.read_all())
         self.tick()
+
+    def show_one(self):
+        self.turn(False)
+        if self.has_board:
+            self.box.focus_set()
+
+    def show_all(self):
+        self.turn(True)
+        self.all.box.focus_set()
+
+    def turn(self, on_all):
+        """Shows one of the two tabs."""
+        self.on_all, T = on_all, self.app.theme
+        for t, on in zip(self.tabs, (not on_all, on_all)):
+            t.configure(bg=T['Border'] if on else T['Input'], fg=T['Gold'] if on else T['Text'])
+        (self.one if on_all else self.all.frame).pack_forget()
+        (self.all.frame if on_all else self.one).pack(fill='both', expand=True)
+        if self.push:
+            if on_all:
+                self.push.pack_forget()
+            else:
+                self.push.pack(side='left')
+        self.w.deiconify()
+        self.w.lift()
+        self.name_tabs()
+
+    def name_tabs(self):
+        n = self.all.unread
+        text = f'All boards ({n})' if n else 'All boards'
+        if self.tabs[1].cget('text') != text:
+            self.tabs[1].configure(text=text)
+        leave = 'Disconnect all' if self.on_all and (self.remote or self.app.links) else 'Disconnect' if self.remote else 'Close'
+        if self.leave.cget('text') != leave:
+            self.leave.configure(text=leave)
+        title = (f'({self.unread + n}) ' if self.unread + n else '') + self.title
+        if self.w.title() != title:
+            self.w.title(title)
 
     def alive(self):
         try:
@@ -98,11 +146,7 @@ class BoardWindow:
         if not self.remote:
             on = self.app.host_on()
             return ('on', 'Hosting is on. Every device that connects sees these messages.') if on else ('off', 'Hosting is off: start it to leave messages.')
-        s = B.read(os.path.join(self.dir, 'state.json'))
-        if not self.runner.running and s.get('State') != 'refused':
-            return 'off', 'Not connected any more.'
-        what = s.get('State') or 'connecting'
-        return what, {'on': f'Connected to {self.name}', 'connecting': f'Connecting to {self.name}...'}.get(what) or s.get('Why') or 'Not connected.'
+        return connection_state(self.remote, self.runner)
 
     def here(self):
         """The other devices that are connected to that server now."""
@@ -134,6 +178,8 @@ class BoardWindow:
                 if view != self.shown:
                     self.show(b, ids, what)
                     self.shown = view
+        self.all.tick(self.on_all and self.w.focus_displayof() is not None)
+        self.name_tabs()
         self.w.after(500, self.tick)
 
     def pick_device(self, e):
@@ -152,11 +198,10 @@ class BoardWindow:
         self.devices.delete(0, 'end')
         self.devices.insert('end', f"{b.get('Host')} (server)" + ('' if self.remote else ', this computer'))
         for d in b.get('Devices') or []:
-            self.devices.insert('end', d['Name'] + (', this computer' if self.remote and d['Name'] == b.get('You') else '') if d['Now'] and what == 'on' else
-                                f"{d['Name']}: left {time.strftime('%H:%M', time.localtime(d['Seen']))}" if d.get('Seen') else d['Name'])
+            self.devices.insert('end', device_line(d, b.get('You') if self.remote else None, what == 'on'))
             if not (d['Now'] and what == 'on'):
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
-        self.gems.set([gems.ON if what == 'on' else gems.OFF] + [gems.UNKNOWN if what != 'on' else gems.ON if d['Now'] else gems.OFF for d in b.get('Devices') or []])
+        self.gems.set([gems.ON if what == 'on' else gems.OFF] + [device_gem(d, what == 'on') for d in b.get('Devices') or []])
         new = ids - self.known if self.known is not None else set()
         first, self.known = self.known is None, ids
         l = self.list
@@ -182,12 +227,12 @@ class BoardWindow:
             l.yview(top)
         if new and self.w.focus_displayof() is None:
             self.unread += len(new)
-            self.w.title(f'({self.unread}) {self.title}')
+            self.name_tabs()
 
     def read_all(self):
         if self.unread:
             self.unread = 0
-            self.w.title(self.title)
+            self.name_tabs()
 
     def send(self):
         if not self.text.get().strip() or str(self.go.cget('state')) == 'disabled':
@@ -201,8 +246,10 @@ class BoardWindow:
         self.text.set('')
 
     def close(self):
-        """The X: only this window. A device is disconnected; the host goes on hosting."""
+        """The X: only this window. A device is disconnected; the host goes on hosting. On the All boards tab, or when it was the last
+        window that shows them, the other connections end too."""
         if self.alive():
             self.w.destroy()
         if self.remote:
             self.app.disconnected(self)
+        self.app.boards_closed(self.on_all)

@@ -280,8 +280,10 @@ def pull(r, systems, a):
         for g in todo:
             say(f"    Would fetch: {g['System']}/{g['Game']} ({_size(g['Size'])})")
         say('  Plan only: nothing was fetched.')
+        RM.RESULTS[r['Name']] = f"{len(todo)} would be fetched, {counts['here']} already in your collection (plan only)."
         return 0
     if not todo:
+        RM.RESULTS[r['Name']] = f"nothing new, {counts['here']} already in your collection."
         return 0
     from .host import beside
     stage = beside(root, 'pulled')
@@ -357,7 +359,7 @@ def pull(r, systems, a):
     for base, _, _ in os.walk(stage, topdown=False):
         if not os.listdir(base):
             os.rmdir(base)
-    say(f"Pull from {RM.title(r)} done: {added} added, {counts['here']} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
+    RM.finished(r, 'Pull from', f"{added} added, {counts['here']} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
     if waiting:   # (said last, where it is seen)
         warn(f'{sum(waiting.values())} file(s) you fetched are not in your collection yet. They wait in {stage}:')
         for why, n in waiting.items():

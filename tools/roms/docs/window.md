@@ -48,7 +48,8 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
 - **Add games**: progress per system since your first missing list, and
   **Missing games...**, the [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
-  Below, for games you got: your acquired-games folder, **Add acquired games
+  Below, for games you got (only for the systems ticked on the Collection tab; the *What a run does* boxes there don't matter
+  here): your acquired-games folder, **Add acquired games
   now** (a quick run that only adds them; with **Swap in better versions of games
   you have** ticked, it also [replaces older or unknown copies](building.md#better-versions-of-games-you-have))
   and **Add ROM hacks...**, which scans a

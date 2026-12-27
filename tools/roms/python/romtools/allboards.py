@@ -1,0 +1,341 @@
+"""The message boards of all your servers in one list: the All boards tab of the connection window, and a window with only that. Each
+message stays on its own board; they are only shown together here, so no device sees a message from a server it isn't paired with."""
+
+import bisect
+import os
+import time
+
+from . import board as B, everywhere, gems
+
+TITLE, EVERYONE, PICK = 'All boards', 'Everyone', 'Pick a board'
+NEWEST = 1000   # messages shown
+STATE = {'connecting': 'connecting...', 'lost': 'not reached, trying again', 'refused': 'login refused', 'off': 'not connected'}
+
+
+def connection_state(remote, runner):
+    """('on', 'lost', 'connecting', 'refused' or 'off', what to show) of a connection to a server."""
+    from . import remote as RM
+    s, name = B.read(os.path.join(B.folder(remote), 'state.json')), RM.title(remote)
+    if not runner.running and s.get('State') != 'refused':
+        return 'off', 'Not connected any more.'
+    what = s.get('State') or 'connecting'
+    return what, {'on': f'Connected to {name}', 'connecting': f'Connecting to {name}...'}.get(what) or s.get('Why') or 'Not connected.'
+
+
+def device_line(d, me, on):
+    """How a device is shown in a list: here, or since when it is gone."""
+    if d['Now'] and on:
+        return d['Name'] + (', this computer' if d['Name'] == me else '')
+    return f"{d['Name']}: left {time.strftime('%H:%M', time.localtime(d['Seen']))}" if d.get('Seen') else d['Name']
+
+
+def device_gem(d, on):
+    return gems.UNKNOWN if not on else gems.ON if d['Now'] else gems.OFF
+
+
+class Link:
+    """A connection to a server without a window of its own (Connect to all)."""
+    def __init__(self, remote, runner, internet=None):
+        self.remote, self.runner, self.internet = remote, runner, internet
+
+    def status(self):
+        return connection_state(self.remote, self.runner)
+
+
+class AllBoards:
+    """The tab: the servers and their devices, and every message, by time. own: the board the window shows on its other tab (the name
+    of the server, '' for this computer's), whose new messages that one counts."""
+    def __init__(self, app, parent, own=None):
+        from .gui import Tooltip
+        self.app, self.own = app, own
+        self.shown, self.pending, self.known, self.unread = None, {}, {}, 0
+        self.at, self.cache, self.src, self.rows, self.lines = None, {}, [], [], []   # at: the board to write on
+        tk, T = app.tk, app.theme
+        self.frame = f = tk.Frame(parent, bg=T['Surface'])
+        top = tk.Frame(f, bg=T['Surface'])
+        top.pack(fill='x', padx=12, pady=(8, 4))
+        self.join = app.button(top, 'Connect to all', 0, 0, 110, 26, command=app.connect_all)
+        self.join.pack(side='right', ipadx=8, ipady=1)
+        Tooltip(self.join, 'Connects to every ROM tools host this computer is paired with, without pushing or pulling anything.\n'
+                           'One that is off is tried again until it answers. Closing the window disconnects.')
+        self.state = tk.Label(top, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=460)
+        self.state.pack(side='left', fill='x', expand=True)
+        line = tk.Frame(f, bg=T['Surface'])
+        line.pack(side='bottom', fill='x', padx=12, pady=4)
+        tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')
+        self.board, self.to, self.text = tk.StringVar(value=PICK), tk.StringVar(value=EVERYONE), tk.StringVar()
+
+        def menu(var, wide):
+            m = tk.OptionMenu(line, var, var.get())
+            m.configure(font=app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'], relief='flat', highlightthickness=0, bd=0, anchor='w', width=wide)
+            m['menu'].configure(bg=T['Input'], fg=T['Text'])
+            m.pack(side='left', padx=(4, 0), ipady=1)
+            return m
+        self.pick_board, self.pick = menu(self.board, 14), menu(self.to, 14)
+        Tooltip(self.pick_board, 'The board the message goes to. Click a message to answer on its board.')
+        Tooltip(self.pick, 'Everyone on that board, or one device: a direct message, shown only there and here.\nDouble-click a device in the list to pick it.')
+        self.go = app.button(line, 'Leave message', 0, 0, 110, 26, 'primary', command=self.send)
+        self.go.pack(side='right', padx=(6, 0), ipadx=6, ipady=1)
+        self.box = tk.Entry(line, textvariable=self.text, font=app.font, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat',
+                            highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'])
+        self.box.pack(side='left', fill='x', expand=True, padx=(8, 0), ipady=4)
+        self.box.bind('<Return>', lambda e: self.send())
+        mid = tk.Frame(f, bg=T['Surface'])
+        mid.pack(fill='both', expand=True, padx=12)
+        left = tk.Frame(mid, bg=T['Surface'], width=220)
+        left.pack(side='left', fill='y')
+        left.pack_propagate(False)
+        tk.Label(left, text='Servers and devices', font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
+        self.devices = tk.Listbox(left, font=app.font, bg=T['Input'], fg=T['Text'], selectbackground=T['Border'], relief='flat', highlightthickness=1,
+                                  highlightbackground=T['Border'], activestyle='none')
+        self.devices.pack(fill='both', expand=True)
+        self.gems = gems.GemColumn(app, self.devices)
+        self.devices.bind('<Double-Button-1>', self.pick_device)
+        right = tk.Frame(mid, bg=T['Surface'])
+        right.pack(side='left', fill='both', expand=True, padx=(10, 0))
+        tk.Label(right, text='Messages of all boards', font=app.bold, fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x')
+        sb = tk.Scrollbar(right)
+        sb.pack(side='right', fill='y')
+        self.list = l = tk.Text(right, font=app.font, wrap='word', bg=T['Input'], fg=T['Text'], relief='flat', highlightthickness=1, highlightbackground=T['Border'],
+                                state='disabled', padx=6, pady=4, cursor='arrow', yscrollcommand=sb.set)
+        l.pack(fill='both', expand=True)
+        sb.configure(command=l.yview)
+        l.tag_configure('who', foreground=T['Gold'], font=app.bold)
+        l.tag_configure('board', foreground=T['Info'], font=app.bold)
+        l.tag_configure('when', foreground=T['Muted'])
+        l.bind('<ButtonRelease-1>', self.answer)
+
+    # -------------------------------------------------------------- what there is
+    def read(self, folder):
+        """A board's file, read again only when it changed."""
+        path = os.path.join(folder, B.BOARD)
+        try:
+            s = os.stat(path)
+        except OSError:
+            return {}
+        was = self.cache.get(path)
+        if not was or was[0] != (s.st_mtime_ns, s.st_size):
+            was = self.cache[path] = ((s.st_mtime_ns, s.st_size), B.read(path))
+        return was[1]
+
+    def sources(self):
+        """The boards: [{Key, Name, State, Why, Board, Out}]. This computer's own first, while it hosts."""
+        from . import remote as RM
+        out = []
+        if self.app.host_on():
+            d = os.path.join(B.BOXES, B.HERE)
+            b = self.read(d)
+            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d})
+        for r in RM.read_remotes():
+            if not r.get('ToolsHost'):
+                continue
+            c = self.app.connection_to(r['Name'])
+            if c:
+                d = B.folder(r)
+                state, why = c.status()
+                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': state, 'Why': why, 'Board': self.read(d), 'Out': os.path.join(d, 'out')})
+            else:
+                why = everywhere.not_ready(r, False) or ('not paired yet' if RM.needs_pairing(r) else '')
+                out.append({'Key': r['Name'], 'Name': RM.title(r), 'State': 'off', 'Why': why, 'Board': {}, 'Out': ''})
+        names = [s['Name'] for s in out]
+        for s in out:   # (two that are called the same)
+            if names.count(s['Name']) > 1:
+                s['Name'] += f" ({s['Key'] or 'this computer'})"
+        return out
+
+    def source(self, key):
+        return next((s for s in self.src if s['Key'] == key), None) if key is not None else None
+
+    @staticmethod
+    def me(b):
+        return b.get('You') or B.server_name(b.get('Host'))
+
+    # -------------------------------------------------------------- showing it
+    def tick(self, seen):
+        """Looks for news. seen: this tab is what the user is looking at."""
+        self.src = src = self.sources()
+        for s in src:
+            ids = {m['Id'] for m in s['Board'].get('Messages') or []}
+            for i in [i for i in self.pending if i in ids]:
+                del self.pending[i]
+            if s['Board']:
+                if s['Key'] in self.known and s['Key'] != self.own:
+                    self.unread += sum(1 for m in s['Board']['Messages'] if m['Id'] not in self.known[s['Key']] and m['From'] != self.me(s['Board']))
+                self.known[s['Key']] = ids
+        if seen:
+            self.unread = 0
+        view = ([(s['Key'], s['Name'], s['State'], s['Why'], s['Board']) for s in src], dict(self.pending), self.app.joining)
+        if view != self.shown:
+            first, self.shown = self.shown is None, view
+            self.show(first)
+        at = self.source(self.at)
+        self.app.enable(self.go, bool(at and at['State'] in ('on', 'connecting', 'lost')))
+
+    def show(self, first=False):
+        src, T = self.src, self.app.theme
+        away = [s for s in src if s['Key']]
+        on = [s for s in away if s['State'] == 'on']
+        text = 'Connecting to your servers...' if self.app.joining else f"Connected to {len(on)} of {len(away)} server{'' if len(away) == 1 else 's'}" if away else \
+            'No ROM tools hosts saved yet (Servers tab, Add...)'
+        for s in away:
+            if s['State'] == 'refused':
+                text += f"\n{s['Name']}: {s['Why']}"
+        self.state.configure(text=text, fg=T['Good'] if on else T['Muted'])
+        self.app.enable(self.join, not self.app.joining and any(s['State'] in ('off', 'refused') and not s['Why'].startswith('not ') for s in away))
+        if self.at is None and len([s for s in src if s['State'] == 'on']) == 1 and not self.app.joining and len(src) == 1:
+            self.at = src[0]['Key']   # (the only board there is)
+        self.menus()
+        lb, states = self.devices, []
+        top = lb.yview()[0]
+        lb.delete(0, 'end')
+        self.rows = []
+        for s in src:
+            up, b = s['State'] == 'on', s['Board']
+            lb.insert('end', s['Name'] + (' (this computer)' if not s['Key'] else '' if up else f" ({s['Why'] if s['Why'].startswith('not ') else STATE[s['State']]})"))
+            lb.itemconfigure('end', foreground=T['Gold'] if up else T['Muted'])
+            states.append(gems.ON if up else gems.UNKNOWN if s['State'] == 'connecting' or s['State'] == 'off' else gems.OFF)
+            self.rows.append((s['Key'], B.server_name(b.get('Host'))))
+            for d in (b.get('Devices') or []) if up else []:
+                lb.insert('end', '    ' + device_line(d, b.get('You'), up))
+                if not d['Now']:
+                    lb.itemconfigure('end', foreground=T['Muted'])
+                states.append(device_gem(d, up))
+                self.rows.append((s['Key'], d['Name']))
+        lb.yview_moveto(top)
+        self.gems.set(states)
+        self.show_messages(first)
+
+    def show_messages(self, first):
+        l = self.list
+        every = [(m['Time'], i, n, m, s) for i, s in enumerate(self.src) for n, m in enumerate(s['Board'].get('Messages') or [])]
+        every = sorted(every, key=lambda x: x[:3])[-NEWEST:]
+        end = first or l.yview()[1] >= 0.999   # reading back: stay there; at the newest message: follow
+        top = l.index('@0,0')
+        l.configure(state='normal')
+        l.delete('1.0', 'end')
+        self.lines = []   # (the line each message starts at, its board, the message)
+        today = time.localtime()[:3]
+        for _, _, _, m, s in every:
+            t = time.localtime(m['Time'])
+            self.lines.append((int(l.index('end-1c').split('.')[0]), s['Key'], m))
+            l.insert('end', f"[{s['Name']}] ", 'board')
+            l.insert('end', B.headline(m, self.me(s['Board'])), 'who')
+            l.insert('end', time.strftime('   %H:%M' if t[:3] == today else '   %d %b %H:%M', t) + '\n', 'when')
+            l.insert('end', m['Text'] + '\n\n')
+        for key, text, to in self.pending.values():
+            s = self.source(key)
+            l.insert('end', f"[{s['Name'] if s else key}] ", 'board')
+            l.insert('end', f'You to {to}, only' if to else 'You', 'who')
+            l.insert('end', '   Sending...\n' if s and s['State'] == 'on' else '   Waiting for the connection...\n', 'when')
+            l.insert('end', text + '\n\n')
+        if not every and not self.pending:
+            l.insert('end', 'No messages yet. The boards of all servers you are connected to are shown together here.', 'when')
+        l.configure(state='disabled')
+        if end or self.pending:
+            l.see('end')
+        else:
+            l.yview(top)
+
+    # -------------------------------------------------------------- leaving a message
+    def menus(self):
+        at = self.source(self.at)
+        if self.at is not None and not at:   # (hosting stopped, or the server was removed: never another board instead)
+            self.at = None
+            self.to.set(EVERYONE)
+        self.board.set(at['Name'] if at else PICK)
+        m = self.pick_board['menu']
+        m.delete(0, 'end')
+        for s in self.src:
+            if s['State'] in ('on', 'lost', 'connecting'):
+                m.add_command(label=s['Name'], command=lambda k=s['Key']: self.write_to(k))
+        m = self.pick['menu']
+        m.delete(0, 'end')
+        for n in [EVERYONE] + self.can():
+            m.add_command(label=n, command=lambda n=n: self.to.set(n))
+
+    def can(self):
+        """The devices a direct message can go to, on the board that is picked."""
+        at = self.source(self.at)
+        return B.others(at['Board']) if at and at['Board'].get('Direct') else []
+
+    def write_to(self, key, to=''):
+        self.at = key
+        self.menus()
+        self.to.set(to if to in self.can() else EVERYONE)
+        at = self.source(self.at)
+        self.app.enable(self.go, bool(at and at['State'] in ('on', 'connecting', 'lost')))
+        self.box.focus_set()
+
+    def pick_device(self, e):
+        i = self.devices.nearest(e.y)
+        if 0 <= i < len(self.rows):
+            key, who = self.rows[i]
+            head = i == 0 or self.rows[i - 1][0] != key   # a server's own line: its whole board
+            self.write_to(key, '' if head else who)
+
+    def answer(self, e):
+        """A click on a message: what is written next goes to its board, and to the same device when it was a direct one."""
+        l = self.list
+        if l.tag_ranges('sel') or not self.lines:
+            return
+        i = bisect.bisect_right([x[0] for x in self.lines], int(l.index(f'@{e.x},{e.y}').split('.')[0])) - 1
+        if i < 0:
+            return
+        _, key, m = self.lines[i]
+        s = self.source(key)
+        if not s:
+            return
+        other = '' if not m.get('To') else m['To'] if m['From'] == self.me(s['Board']) else m['From']
+        self.write_to(key, other)
+        if other and self.to.get() != other:   # (it was only between two: don't answer everybody by accident)
+            self.to.set(other)
+
+    def send(self):
+        at = self.source(self.at)
+        if not self.text.get().strip() or not at or str(self.go.cget('state')) == 'disabled':
+            return
+        text = B.clean(self.text.get())
+        to = '' if self.to.get() == EVERYONE else self.to.get()
+        if to and not at['Board'].get('Direct'):   # (it would show it to everybody)
+            self.app.message('That server does not know direct messages. Update its ROM tools, or pick Everyone.', TITLE)
+            return
+        self.pending[B.leave(at['Out'], text, to)] = (self.at, text, to)
+        self.text.set('')
+
+
+class BoardsWindow:
+    """All boards in a window of its own: when this computer is not connected through a window already, and doesn't host."""
+    def __init__(self, app):
+        self.app, T = app, app.theme
+        self.w = w = app.tk.Toplevel(app.root, bg=T['Surface'])
+        w.title(TITLE)
+        w.geometry(f'720x440+{app.root.winfo_rootx() + 60}+{max(0, app.root.winfo_rooty() + 60)}')
+        w.minsize(600, 280)
+        foot = app.tk.Frame(w, bg=T['Surface'])
+        foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))
+        app.button(foot, 'Disconnect all', 0, 0, 100, 28, command=self.close).pack(side='right', ipady=3, ipadx=8)
+        self.all = AllBoards(app, w)
+        self.all.frame.pack(fill='both', expand=True)
+        w.protocol('WM_DELETE_WINDOW', self.close)
+        self.tick()
+
+    def alive(self):
+        try:
+            return bool(self.w.winfo_exists())
+        except self.app.tk.TclError:
+            return False
+
+    def show_all(self):
+        self.w.deiconify()
+        self.w.lift()
+
+    def tick(self):
+        if self.alive():
+            self.all.tick(self.w.focus_displayof() is not None)
+            self.w.title(f'({self.all.unread}) {TITLE}' if self.all.unread else TITLE)
+            self.w.after(500, self.tick)
+
+    def close(self):
+        if self.alive():
+            self.w.destroy()
+        self.app.boards_closed(True)

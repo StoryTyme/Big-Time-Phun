@@ -24,6 +24,8 @@
   remote pull NAME    fetch the games on that server your collection is missing, as this computer's own rules, regions and
                       exceptions want them, and add them. --plan only lists them. --pick FILE: exactly the games in that
                       file (System/Name.zip, one a line) whatever the rules say; they go on your exceptions
+  remote push --all, remote pull --all   every saved server that can be reached, one after the other; one that is off, not set
+                      up yet or refuses is skipped, and the others go on. --except NAME leaves one out. No --mirror, no --pick
   remote games NAME   every game on that server, with its genre and what your rules say of it, in a CSV file (server-games
                       in your own folder)
   remote connect NAME   stay connected to a ROM tools host (until Ctrl+C): which of your devices are there, and the message
@@ -205,6 +207,14 @@ def clean_nickname(nick, name, old=None):
 
 def login_kind(r):
     return 'key ' + r['Key'] if r.get('Key') else 'ssh-agent' if r.get('Agent') else 'password'
+
+
+RESULTS = {}   # {name: how the last push or pull went}, for the summary of --all
+
+
+def finished(r, what, text):
+    RESULTS[r['Name']] = text
+    say(f'{what} {title(r)} done: {text}')
 
 
 def describe(r):
@@ -1266,6 +1276,7 @@ def push(r, systems=None, plan=False, mirror=False):
     folders = system_folders(systems or r.get('Systems') or [])
     if not folders:
         say(f"Nothing to push to {title(r)}: none of those systems is built in {root}.")
+        RESULTS[r['Name']] = 'nothing to push: none of its systems is in your collection.'
         return 0
     say(f"Push to {describe(r)}")
     say(f"  From {root}: {', '.join(s for s, _ in folders)}")
@@ -1278,6 +1289,7 @@ def push(r, systems=None, plan=False, mirror=False):
     host = (host_note(rclone, r, env) or {}) if r.get('ToolsHost') else {}
     if host.get('NoPushes'):   # (the host refuses the login too; this says it plainly, before anything is compared)
         say(f'{title(r)} is pull only for this computer: it refuses every push. Nothing was sent.')
+        RESULTS[r['Name']] = 'pull only for this computer: nothing was sent.'
         return 0
     note = arrivals_note(rclone, sender) if r.get('ToolsHost') else {}
     send, totals, failed, extra, waiting, rejected, tmp_have = [], [0, 0], [], [], 0, 0, {}
@@ -1388,7 +1400,7 @@ def push(r, systems=None, plan=False, mirror=False):
                 say(f'  Deleted {len(extra)} file(s) there.')
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
-    say(f"Push to {title(r)} done: {totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
+    finished(r, 'Push to', f"{totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
         + (f', {rejected} rejected' if rejected else '') + (' (plan only: nothing was sent).' if plan else '.'))
     return 1 if refused else 0
 
@@ -1424,6 +1436,8 @@ def add_parser(sub):
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('action', choices=['get-rclone', 'add', 'list', 'remove', 'test', 'push', 'make-key', 'send-key', 'pair', 'mirror-password', 'missing', 'games', 'pull', 'connect', 'message'])
     p.add_argument('--text', help='message: what to say on the board of a ROM tools host.')
+    p.add_argument('--all', action='store_true', help='push, pull: every saved server that can be reached, one after the other, instead of one NAME.')
+    p.add_argument('--except', action='append', default=[], dest='leave_out', metavar='NAME', help='with --all: not this server (can be given more than once).')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device of the board, or "server" (default: everybody).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('name', nargs='?', help='The remote (for add, remove, test and push).')
@@ -1457,6 +1471,28 @@ def _systems(values):
     return [s.strip().upper() for v in values for s in v.split(',') if s.strip()]
 
 
+def _run_all(a):
+    """push --all and pull --all."""
+    from . import everywhere
+    if a.action not in ('push', 'pull') or not a.all:
+        raise SystemExit('--all is for remote push and remote pull; --except goes with it.')
+    if a.name or a.mirror or a.pick:
+        raise SystemExit(f"--all is every server{', so leave out the name' if a.name else ''}." + (' Mirror one server at a time: it deletes.' if a.mirror else ' Picked games come from one server.' if a.pick else ''))
+    if a.target:
+        C.require_target(a.target)
+    only = _systems(a.only)
+    if a.action == 'push':
+        return everywhere.run('push', a.leave_out, lambda r: push(r, only, a.plan))
+    from . import pull as PL
+    C.require_target()
+    C.apply_keep_options(a)
+    C.apply_dat_options(a)
+    C.apply_region_options(a)
+    if not a.plan:
+        C.hold_collection()
+    return everywhere.run('pull', a.leave_out, lambda r: PL.pull(r, only, a))
+
+
 def run(a):
     if a.action == 'get-rclone':
         return get_rclone()
@@ -1469,6 +1505,8 @@ def run(a):
         say('\n'.join(describe(r) for r in rs) if rs else 'No remotes saved yet: romtools remote add NAME --host ... --user ... --path ...')
         say(f'rclone: {rclone_exe() or "not found (romtools remote get-rclone)"}')
         return 0
+    if a.all or a.leave_out:
+        return _run_all(a)
     if not a.name:
         raise SystemExit(f'remote {a.action} needs the remote\'s name.')
     if a.action == 'remove':

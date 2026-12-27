@@ -263,7 +263,8 @@ def connect(r, guard=False):
     """Stays connected until stopped. With guard (the window), everything goes through the files; else through the terminal."""
     from . import remote as RM
     d, out = folder(r), os.path.join(folder(r), 'out')
-    shutil.rmtree(d, ignore_errors=True)
+    if not guard:   # (the window has cleared it already, and may have left a message there by now)
+        shutil.rmtree(d, ignore_errors=True)
     C.mkdir(out)
     ended = threading.Event()
     state = {}

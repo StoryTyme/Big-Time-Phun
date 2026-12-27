@@ -712,7 +712,7 @@ function Start-Hosting {
     if ($p -lt 1 -or $p -gt 65535) { Stop-WithError 'The port is a number from 1 to 65535.' }
     if (Test-PortBusy $p) { Stop-WithError "Port $p is already in use: is a host running already? Otherwise pick another with -Port." }
     if ($p -ne $s.Port -or -not [IO.File]::Exists($HostSettings)) {   # (the login check reads the settings, so they must be there)
-        $s.Port = $p; Write-Json $HostSettings $s }
+        $s = Read-HostSettings; $s.Port = $p; Write-Json $HostSettings $s }   # (read again: something may have been set meanwhile)
     $keyBlob = Get-ServerKey
     $arrivals = Get-Beside $root 'arrivals'; $trashRoot = Get-Beside $root 'trash'
     $null = [IO.Directory]::CreateDirectory($arrivals)
