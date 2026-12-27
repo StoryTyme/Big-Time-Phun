@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.25.0 (2026-12-26)
 
 - **Several systems at once on an SSD** (Python only). New cartridge systems are built up to four side by side when your sets, your
   collection and the temporary folder are all on an SSD. On other drives it stays one at a time. `update --systems-at-once 1` turns it
