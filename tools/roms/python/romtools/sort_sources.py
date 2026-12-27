@@ -177,8 +177,11 @@ class Sorter:
         if ext == '.pbp':
             from .acquired import is_ps1_pbp
             return ('PS1', 'a PlayStation game in it') if is_ps1_pbp(path) else (None, 'a PSP program')
-        if ext == '.iso' and C.iso_system(path):
-            return C.iso_system(path), 'disc header'
+        if ext in ('.iso', '.chd'):
+            from .acquired import disc_header
+            s = disc_header(path) if ext == '.chd' else C.iso_system(path)
+            if s:
+                return s, 'disc header'
         if ext == '.cue':
             for t in tracks[:4]:   # a TurboGrafx-CD's data is on its second track, after an audio warning
                 s = C.iso_system(t)

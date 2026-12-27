@@ -378,7 +378,7 @@ def run(a):
     if not no_homebrew and not a.drop_homebrew and hb:
         steps.run(f"Free homebrew: {', '.join(hb)}", 'free-homebrew', ['--only', ','.join(hb)] + plan)
 
-    done = [s for s in selected if built(s)]
+    done = [s for s in selected if built(s) or (a.add_acquired and C.can_start(s, os.path.basename(folder(s))))]
     # 4. Art
     art = [x for s in done for x in (['FBNEO', 'MAME'] if s == 'ARCADE' else [s])]
     if not a.plan and not no_art and art:

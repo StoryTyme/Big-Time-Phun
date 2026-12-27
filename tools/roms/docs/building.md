@@ -100,7 +100,12 @@ when its contents change.
    - **A folder named after a system** (`SNES`, `Super Nintendo`, `PSX`, `Sega
      Genesis`..., at any depth) holds that system's games. Those are also added
      when no database knows them (translations, homebrew, prototypes), by your
-     rules. Use one for `.chd` files too, and for a disc of an unusual kind.
+     rules. Use one for a disc of an unusual kind too.
+   - A **`.chd`** is told by the disc inside it. It has no checksum to compare, so outside a system's folder it is added only
+     when its name is exactly the one in the database, such as `Gex (USA).chd`.
+   - **A system you don't have yet** starts with the games found for it, if it is ticked and you have no sets listed for it. With sets
+     listed, build it with a normal run first.
+   - Floppy disk and tape images of computers (`.dsk`, `.d64`...) are not supported. They are counted and left where they are.
    - Choosing a system's own folder works as well.
    - Of a whole drive only the top is searched: choose a folder on it.
 

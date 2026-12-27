@@ -907,9 +907,11 @@ def iso_system(path):
     """A disc image's (or a disc track's) system from its header, when it says: 'PSP' for a PSP UMD image,
     'SAT' for a Saturn disc (SEGA SEGASATURN at the start, in a 2048- or 2352-byte sector), 'PCECD' for a
     TurboGrafx-CD / PC Engine CD data track (PC Engine CD-ROM SYSTEM in its second sector), 'SCD' for a
-    Sega CD / Mega-CD disc (SEGADISCSYSTEM at the start), '3DO' for a 3DO disc (its volume header at the start), else None."""
+    Sega CD / Mega-CD disc (SEGADISCSYSTEM at the start), '3DO' for a 3DO disc (its volume header at the start), else None.
+    A .chd is read too (chd_files.py)."""
+    from .chd_files import open_disc
     try:
-        with open(path, 'rb') as f:
+        with open_disc(path) as f:
             start = f.read(0x8040)
     except OSError:
         return None
@@ -1789,6 +1791,31 @@ def has_acquired_files(folder_name, loose=True):
     return loose and bool(loose_acquired(folder_name))
 
 
+def can_start(system, folder):
+    """Whether adding acquired games may start a system the collection doesn't have yet: there are games for it, and no sets are listed for it
+    (with sets, a normal run builds it from them)."""
+    from . import clean_discs, clean_roms
+    if system == 'ARCADE' or os.environ.get('ROM_ACQUIRED_FOLDERS') or os.path.exists(os.path.join(CURATED_ROOT, folder)):
+        return False
+    listed = [x for s in clean_roms.SYSTEMS + clean_discs.SYSTEMS if s['Name'] == system for x in s['Sources']] + list(extra_sources(system))
+    return not any(os.path.exists(x) for x in listed) and has_acquired_files(folder)
+
+
+DISK_IMAGE = re.compile(r'\.(dsk|d64|d71|d81|t64|tap|cas|adf|st|fdi|d88|hdm|xdf)$', I)
+
+
+def is_disk_image(path):
+    """A floppy disk or tape image of a computer, also in a .zip: none of the systems here reads them."""
+    if DISK_IMAGE.search(path):
+        return True
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = [n for n in z.namelist() if not n.endswith('/')]
+        return any(DISK_IMAGE.search(n) for n in names) and all(DISK_IMAGE.search(n) or _NOT_GAME_FILES.match(os.path.splitext(n)[1]) for n in names)
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return False
+
+
 def acquired_lines(only=()):
     """What was found in the acquired folders, in words: for the log, and for the window to show before adding."""
     scan, found, out = scan_acquired(), found_acquired(), []
@@ -1813,13 +1840,18 @@ def acquired_lines(only=()):
         elif only and system not in only:
             why = ' - skipped: this system is not ticked'
         elif not os.path.exists(os.path.join(CURATED_ROOT, folder, '_cleanup report.csv')):
-            why = ' - skipped: not in your collection yet, build it with a normal run first'
+            why = ' - a new system in your collection' if can_start(system, folder) else ' - skipped: not in your collection yet, build it with a normal run first'
         out.append(f"{folder}: {files(n)}{f' ({more} outside its folder)' if more and more < n else ''}{why}")
     if not out:
         out.append('No games found')
-    if found['Unknown']:
-        where = list(dict.fromkeys(leaf_of(os.path.dirname(f)) for f in found['Unknown']))
-        out.append(f"Not recognized: {files(len(found['Unknown']))}, in {', '.join(where[:4])}{' and more' if len(where) > 4 else ''} "
+    disks = [f for f in found['Unknown'] + other if is_disk_image(f)]
+    if disks:
+        out.append(f"Floppy disk or tape images: {files(len(disks))} - not supported (computer games are read from cartridge files only)")
+        other = [f for f in other if f not in disks]
+    unknown = [f for f in found['Unknown'] if f not in disks]
+    if unknown:
+        where = list(dict.fromkeys(leaf_of(os.path.dirname(f)) for f in unknown))
+        out.append(f"Not recognized: {files(len(unknown))}, in {', '.join(where[:4])}{' and more' if len(where) > 4 else ''} "
                    '(to add them anyway, put them in a folder named after their system)')
     if other:
         kinds = list(dict.fromkeys(os.path.splitext(f)[1].lower() or 'no file type' for f in other))

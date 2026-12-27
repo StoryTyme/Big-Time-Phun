@@ -5,6 +5,7 @@ Nothing big is read whole: the step that adds the games checks them fully."""
 import os
 import re
 
+from . import chd_files as CHD
 from . import common as C
 from . import disc_images as DI
 from .clean_discs import MIN_DISC, descriptor_files
@@ -13,11 +14,13 @@ from .common import say
 
 def disc_header(path):
     """A disc image's (or disc track's) system from its header: C.iso_system's, and DC, PS1 and PS2; else None."""
+    if path.lower().endswith('.chd') and CHD.is_gd(path):
+        return 'DC'
     s = C.iso_system(path)
     if s:
         return s
     try:
-        with open(path, 'rb') as f:
+        with CHD.open_disc(path) as f:
             if b'SEGA SEGAKATANA' in f.read(0x20):
                 return 'DC'
             for sector, skip in ((2048, 0), (2352, 16), (2352, 24)):
@@ -108,7 +111,9 @@ def identify(files):
                 put('DC', f)
             elif ext == '.cso':
                 put('PSP', f)
-            elif ext in ('.chd', '.cue', '.gdi', '.ccd', '.mds', '.nrg'):
+            elif ext == '.chd':
+                put(disc_header(f), f)
+            elif ext in ('.cue', '.gdi', '.ccd', '.mds', '.nrg'):
                 put(None, f)
             else:
                 system = disc_header(f) if ext in ('.iso', '.bin', '.img') and os.path.getsize(f) > MIN_DISC else None

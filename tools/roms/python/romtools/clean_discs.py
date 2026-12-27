@@ -515,7 +515,9 @@ class Run:
             except Exception as ex:
                 warn(f"  {u['Path']}: {ex}")
                 continue
-            if how != 'checksum' and os.path.normcase(u['Path']) in loose:   # (a like name alone could be another version)
+            # (a like name alone could be another version. A .chd has no checksum to compare: its disc says the system, so its exact name will do)
+            named = u['Kind'] == 'chd' and e and stem(u['Path']).lower() == e['Name'].lower()
+            if how != 'checksum' and not named and os.path.normcase(u['Path']) in loose:
                 say(f"  {leaf(u['Path'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
                 report.append({'Join': '', 'Action': 'dropped', 'Reason': "not in Redump, and not in the system's folder", 'Source': u['Path'],
                                'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})

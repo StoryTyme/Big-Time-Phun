@@ -173,8 +173,11 @@ class Importer:
             return ('PS1', 'a PlayStation game in it') if is_ps1_pbp(path) else (None, 'a PSP program, not a game this tool sorts')
         if '.cso' in exts:
             return 'PSP', 'extension .cso'
-        if ext == '.iso' and C.iso_system(path):
-            return C.iso_system(path), 'disc header'
+        if ext in ('.iso', '.chd'):
+            from .acquired import disc_header
+            s = disc_header(path) if ext == '.chd' else C.iso_system(path)
+            if s:
+                return s, 'disc header'
         return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC, --only PCECD, --only SCD or --only 3DO)'
 
     def rom_system(self, path):

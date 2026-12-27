@@ -95,9 +95,17 @@ def system(sys_, a, add_args, today):
     folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
     say(f"\n=== {sys_['Name']}")
     report = os.path.join(folder, '_cleanup report.csv')
-    if not os.path.exists(report):
+    started = not os.path.exists(report) and not a.no_add and C.can_start(sys_['Name'], sys_['Folder'])
+    if started:   # its first games: an empty collection to add them to
+        from .clean_roms import COLUMNS as ROMS
+        from .clean_discs import COLUMNS as DISCS
+        C.mkdir(folder)
+        C.write_csv(report, [], DISCS if sys_.get('Tool') else ROMS)
+        say('  New in your collection: starting with the games you acquired')
+    elif not os.path.exists(report):
         say(f"  Not built yet: run romtools {sys_.get('Tool', 'clean-roms')} --mode copy --only {sys_['Name']} first")
         return
+    added = lambda: any(r.get('Output') for r in C.read_csv(report))
     list_path = os.path.join(folder, '_missing games.csv')
 
     # What you wrote in the list's own columns, kept by No-Intro name
@@ -117,8 +125,15 @@ def system(sys_, a, add_args, today):
     listing = a.search_all_sources and not sys_.get('Tool')
     if not a.no_add and (marked or in_folder or listing):
         C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []))
-        if not a.no_art:
+        if not a.no_art and (not started or added()):
             C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args())
+
+    if started and not added():
+        os.remove(report)
+        if not os.listdir(folder):
+            os.rmdir(folder)
+        say('  None of them could be added, so it was not started')
+        return
 
     groups, parent_of, by_key = {}, {}, {}
     for d in sys_['Dats']:

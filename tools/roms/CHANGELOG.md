@@ -6,6 +6,13 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Your first game for a system.** **Add acquired games now** can start a system your collection doesn't have yet, when it is ticked and you have no sets
+  for it. Before, it told you to build the system first, and that found nothing to build.
+- **Loose `.chd` files** in your acquired folders are recognised by the disc inside them, for every disc system. Nothing else to install.
+- Floppy disk and tape images, such as MSX `.dsk`, are now named as not supported instead of not recognized.
+
 ## 2.2.0 (2026-12-27)
 
 - **MSX and MSX2.** Both share one folder, with MSX2 games tagged `(MSX2)`, and go to the right place on every device that plays
