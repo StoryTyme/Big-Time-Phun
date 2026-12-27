@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.6.0 (2026-12-27)
 
 - **Android handhelds.** A new kind of device, **Android**, for the handhelds of Retroid, Konkr, AYN and Anbernic, and for phones. Games and box art go where the front
   end ES-DE looks for them, and other launchers can use the same folders. By SD card, or over Wi-Fi with an SFTP app. [More](docs/devices.md#android)
