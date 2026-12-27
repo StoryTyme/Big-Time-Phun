@@ -4,13 +4,13 @@
 
 Cartridge, disc and arcade systems, one by one: folders, formats and quirks.
 
-**On this page:** [Cartridge systems and computers](#cartridge-systems-and-computers) · [Nintendo 64 and TurboGrafx-16](#nintendo-64-and-turbografx-16) · [Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD)](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd-sega-cd-3do-neo-geo-cd) · [Arcade (FinalBurn Neo and MAME 2003-Plus)](#arcade-finalburn-neo-and-mame-2003-plus)
+**On this page:** [Cartridge systems and computers](#cartridge-systems-and-computers) · [Nintendo 64 and TurboGrafx-16](#nintendo-64-and-turbografx-16) · [Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD, GameCube)](#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd-sega-cd-3do-neo-geo-cd-gamecube) · [Arcade (FinalBurn Neo and MAME 2003-Plus)](#arcade-finalburn-neo-and-mame-2003-plus)
 
 ## Cartridge systems and computers
 
 WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Atari 5200, Game Gear,
 Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channel F,
-Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3DO and Neo Geo CD. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD and GameCube. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `Bandai - WonderSwan Color [95 ROMs]` in your game sets folder. Original (black and white)
@@ -188,6 +188,13 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3D
   already, with shorter loading. Exports to Onion's `Roms\NEOCD` (install **Neo Geo CD (NeoCD)** from Onion's Package Manager), `ROMS\NEOCD`
   on MustardOS, `neocd` on AmberELEC, `neogeo` on RetroPie and `neogeocd` on Knulli and Batocera. The Pocket and BananaOS have
   no emulator for it. NeoCD needs two files in a folder `neocd` in the device's BIOS folder: a Neo Geo CD BIOS, such as `neocd_z.rom`, and `ng-lo.rom` (or `000-lo.lo`).
+- **GameCube** (`GC`, folder `GameCube`): a disc system, built by `clean-discs` against Redump's GameCube database. A game is an
+  `.iso` or `.gcm`, which goes in a zip like other discs, or an `.rvz`, `.gcz`, `.ciso` or `.wia`, which stays as it is: emulators read
+  those, and they are much smaller. They have no checksum to compare, so they are told by the ID, disc number and revision at
+  the start of every GameCube disc, whatever the file is called (`identified by disc ID` in the report). A shrunken `.nkit.iso` is told by the
+  original's checksum inside it. A game on two discs gets an `.m3u`. Wii discs are left out. Exports to `gamecube` on Batocera and Knulli and `gc` on RetroPie, and
+  to RetroArch. It takes a strong device: Onion, the Pocket, MustardOS, BananaOS and AmberELEC have no emulator for it, and on Knulli
+  only the strongest handhelds do. Batocera and Knulli don't list `.wia`; on RetroPie, `.rvz` needs the standalone Dolphin. No BIOS is needed.
 - **Atari Jaguar** (`JAGUAR`, folder `Atari Jaguar`): cartridges, built against No-Intro's databases: `.j64`, `.rom`, `.jag`, `.cof` and
   `.abs`. A whole cartridge is stored as `.j64`, whatever it was called, because some emulators list nothing else; of a game you have
   both ways, the `.j64` is kept rather than the `.rom` without its header. Jaguar CD is not supported. Exports to Onion's `Roms\JAGUAR` (its
@@ -223,17 +230,17 @@ folders. Their curated folders are `<target>\Nintendo 64` and
 ROMs are copied as they are (byte order included); every emulator here reads
 all three N64 formats.
 
-## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD)
+## Disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD, GameCube)
 
 `clean-discs` does for disc games what `clean-roms` does for cartridges,
 with the same switches (`--mode plan|copy|add`, `--only PS2,DC`, `--source`,
 `--region`, `--region-order`, the `--drop-...` switches, `--keep-title`, the database
-options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD), `3DO`, `NGCD` (Neo Geo CD).
+options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD), `3DO`, `NGCD` (Neo Geo CD), `GC` (GameCube).
 
 1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `--source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
-   `.chd`, (PSP) a `.cso`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
-   (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD, Sega CD and 3DO
+   `.chd`, (PSP) a `.cso`, (GameCube) a `.gcm`, `.rvz`, `.gcz`, `.ciso` or `.wia`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
+   (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD, Sega CD, 3DO and GameCube
    have no default folder yet (see [More systems](#cartridge-systems-and-computers)):
    add one with `--source` or `sort-sources`, which (like `import-links`,
    for an `.iso`) tells a Saturn disc by the `SEGA SEGASATURN` mark at its start,

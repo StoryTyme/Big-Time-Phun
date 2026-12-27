@@ -65,9 +65,10 @@ DISC_SYSTEMS = {
     'SCD': {'Folder': 'Sega CD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)'},
     '3DO': {'Folder': '3DO', 'Dat': 'Panasonic - 3DO Interactive Multiplayer (Redump)'},
     'NGCD': {'Folder': 'Neo Geo CD', 'Dat': 'SNK - Neo Geo CD (Redump)'},
+    'GC': {'Folder': 'GameCube', 'Dat': 'Nintendo - GameCube (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi|pbp)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|gcm|rvz|wia|gcz|ciso|chd|cso|cdi|pbp)$', re.I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|htm|html|url|pdf|exe|dll|ini|cfg)$', re.I)
 LOG_COLUMNS = ['Url', 'Time', 'File', 'System', 'Result']
 
@@ -159,7 +160,7 @@ class Importer:
             sums = [f'{c}:{s}' for c, s in lst.values()]
         elif DISC_EXT.match(ext):
             exts = [ext]
-            sums = [f'{file_crc(path)}:{os.path.getsize(path)}'] if ext == '.iso' else []
+            sums = [f'{file_crc(path)}:{os.path.getsize(path)}'] if ext in ('.iso', '.gcm') else []
         else:
             return None
         if self.only:
@@ -176,12 +177,19 @@ class Importer:
             return ('PS1', 'a PlayStation game in it') if is_ps1_pbp(path) else (None, 'a PSP program, not a game this tool sorts')
         if '.cso' in exts:
             return 'PSP', 'extension .cso'
-        if ext in ('.iso', '.chd'):
+        from . import gc_files as GC
+        if GC.PACKED.search(path):
+            info = GC.look(path) or {}
+            return ('GC', 'disc header') if info.get('Id') else (None, 'a Wii game, which these tools don\'t sort' if info else 'a disc image that can\'t be read')
+        if re.match(r'^\.(zip|7z|rar)$', ext):
+            if any((GC.look_in(path, n) or {}).get('Id') for n in lst if re.search(r'\.(iso|gcm|rvz|wia|gcz|ciso)$', n, re.I)):
+                return 'GC', 'disc header'
+        if ext in ('.iso', '.gcm', '.chd'):
             from .acquired import disc_header
             s = disc_header(path) if ext == '.chd' else C.iso_system(path)
             if s:
                 return s, 'disc header'
-        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC, --only PCECD, --only SCD, --only 3DO or --only NGCD)'
+        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC, --only PCECD, --only SCD, --only 3DO, --only NGCD or --only GC)'
 
     def rom_system(self, path):
         """The system a ROM file belongs to, and how that was decided."""

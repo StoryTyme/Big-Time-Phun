@@ -8,9 +8,14 @@ changes that need you to redo something (renamed options, files in a new format)
 
 ## Unreleased
 
+- **GameCube.** Built, added to, exported, rated and given cover art like the other systems. It takes `.iso` and `.gcm`, and keeps `.rvz`, `.gcz`, `.ciso`
+  and `.wia` as they are. Even those are recognised whatever they are called, by the ID on the disc itself. Exports to RetroArch, RetroPie, Batocera and
+  Knulli. [More](docs/systems.md#cartridge-systems-and-computers)
 - **Every direct message thread has its own colour** on the message board, in *All boards*, in its own window and in the lists of devices, so threads that
   run through each other are easy to follow. A thread keeps its colour. Messages for everyone stay gold.
+  The little heart on the arrow has the colour of its thread now too.
 - **The "Working..." box shows that it is alive**: moving dots, a turning circle, and after five seconds how long it has been.
+- The front page draws its own badges, so they no longer go missing when another website is down.
 - The progress bar at the bottom also counts the games while disc games are built.
 
 ## 2.5.0 (2026-12-27)

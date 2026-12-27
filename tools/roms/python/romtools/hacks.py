@@ -9,9 +9,9 @@ result when the patch holds checksums, and puts it in that system's folder, name
 Formats: IPS (with IPS32 and EBP), UPS, BPS, xdelta (with xdelta3's LZMA compression), APS (GBA and
 N64), PPF, RUP (NINJA 2) and bsdiff. xdelta patches compressed with DJW are listed, not applied.
 
-Disc games (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD) are patched from the zips the
+Disc games (PlayStation, PS2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD, GameCube) are patched from the zips the
 disc build keeps: the hack is a new zip beside its base, with the patched track and the rest of the
-disc's files renamed after the hack. Games kept as .chd or .cso can't be patched.
+disc's files renamed after the hack. Games kept as .chd, .cso or .rvz (and the like) can't be patched.
 
 An SNES hack with MSU-1 audio (.pcm tracks, and a .msu file, beside its patch) goes in its own folder,
 SNES\\<hack>\\, with the game unzipped and the audio files named like it.
@@ -1229,7 +1229,7 @@ class Finder:
                     continue
         if named:
             return None, named, named_how, (f"needs {named['Game']} (named by {named_how}; not in your disc collection as a .bin or .iso in a zip: "
-                                            'games kept as .chd or .cso can\'t be patched)')
+                                            'games kept as .chd, .cso or .rvz can\'t be patched)')
         return None, None, '', ''
 
     @staticmethod
@@ -1745,7 +1745,7 @@ def base_candidate(base, system, finder):
         dsys = next((s['Name'] for s in D.SYSTEMS if C.under(path, os.path.join(C.CURATED_ROOT, s['Folder']))), None)
     if os.path.isfile(path) and dsys:
         if not path.lower().endswith('.zip'):
-            raise PatchError(f'{R.leaf(path)}: a disc game is patched from its zip (.chd and .cso games can\'t be patched)')
+            raise PatchError(f'{R.leaf(path)}: a disc game is patched from its zip (.chd, .cso and .rvz games can\'t be patched)')
         es = [(i, e) for i, e in enumerate(R.zip_entries(path)) if DISC_EXT.search(e[0])]
         if entry:
             es = [x for x in es if x[0] == int(entry)]

@@ -23,7 +23,7 @@ Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYE
 Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, MSX to Roms/MSX, 3DO to Roms/PANASONIC, Neo Geo CD to Roms/NEOCD, Atari Jaguar to Roms/JAGUAR (its emulator is one of Onion's Expert apps), Amiga to Roms/AMIGA, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
 the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600, 5200 and 7800, ColecoVision, Intellivision, Vectrex, Channel F, Pokemon Mini,
 Commodore 64 cartridges, Atari Jaguar, Virtual Boy and Neo Geo Pocket in
-Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64, and the Pocket no Neo Geo CD or Amiga (its core takes no .lha).
+Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, GameCube, Saturn, Dreamcast or (Onion) N64, and the Pocket no Neo Geo CD or Amiga (its core takes no .lha).
   RetroArch: games to roms/<system> (named as RetroArch names its playlists), a ready playlist per system in
          playlists/ (no scan needed; the core is picked on first launch) and box art in
          thumbnails/<system>/Named_Boxarts. --retroarch-path: where RetroArch sees the destination, if not
@@ -191,6 +191,8 @@ LAYOUT = [
      'Playlist': 'The 3DO Company - 3DO', 'RetroPie': '3do', 'Batocera': '3do'},
     {'Name': 'NGCD', 'Source': 'Neo Geo CD', 'Onion': 'Roms/NEOCD', 'Pocket': None, 'Disc': True,
      'Playlist': 'SNK - Neo Geo CD', 'RetroPie': 'neogeo', 'Batocera': 'neogeocd'},
+    {'Name': 'GC', 'Source': 'GameCube', 'Onion': None, 'Pocket': None, 'Disc': True,
+     'Playlist': 'Nintendo - GameCube', 'RetroPie': 'gc', 'Batocera': 'gamecube'},
     # arcade (built by clean-arcade): one folder per emulator. Zips keep MAME's short names; never unzipped.
     {'Name': 'FBNEO', 'Source': 'Arcade/FBNeo', 'Onion': 'Roms/FBNEO', 'Pocket': None, 'Arcade': True,
      'Playlist': 'FBNeo - Arcade Games', 'RetroPie': 'fba', 'Batocera': 'fbneo'},
@@ -506,7 +508,7 @@ ALIASES = {
     'PCECD': ['pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'],
     'SCD': ['segacd', 'sega cd', 'megacd', 'mega cd', 'sega mega cd', 'scd', 'mcd'],
     '3DO': ['3do', 'panasonic', 'panasonic 3do', '3do interactive multiplayer', 'opera'],
-    'NGCD': ['neocd', 'neogeocd', 'neo geo cd', 'ngcd', 'neocdz', 'snk neo geo cd'], 'JAGUAR': ['jaguar', 'atari jaguar'],
+    'NGCD': ['neocd', 'neogeocd', 'neo geo cd', 'ngcd', 'neocdz', 'snk neo geo cd'], 'GC': ['gc', 'gamecube', 'nintendo gamecube', 'ngc', 'gcn'], 'JAGUAR': ['jaguar', 'atari jaguar'],
     'AMIGA': ['amiga', 'commodore amiga', 'amiga1200', 'amiga500', 'amiga whdload'],
     'FBNEO': ['fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo'],
     'MAME': ['mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro'],
@@ -819,7 +821,7 @@ def disc_plan(f, out_dir, chdman):
     game = os.path.splitext(leaf(f))[0]
     names = [n for n, _ in in_zip(f)]
     desc = [n for n in names if re.search(r'\.(cue|gdi)$', n, re.I)]
-    isos = [n for n in names if re.search(r'\.(iso|cdi)$', n, re.I)]
+    isos = [n for n in names if re.search(r'\.(iso|gcm|rvz|wia|gcz|ciso|cdi)$', n, re.I)]
     m3u = [n for n in names if n.lower().endswith('.m3u')]
     if desc and chdman:
         load = game + '.m3u' if len(desc) > 1 else os.path.splitext(desc[0])[0] + '.chd'
@@ -850,7 +852,7 @@ def unpack_disc(j, chdman):
                 with open(j['To'], 'w', encoding='utf-8', newline='\n') as f:
                     f.write('\n'.join(made) + '\n')
         elif j['Mode'] == 'iso':
-            iso = next(p for p in files if p.lower().endswith(('.iso', '.cdi')))
+            iso = next(p for p in files if p.lower().endswith(('.iso', '.gcm', '.rvz', '.wia', '.gcz', '.ciso', '.cdi')))
             SL.copy(iso, j['To'] + '.part')
             os.replace(j['To'] + '.part', j['To'])
         else:
@@ -1040,7 +1042,7 @@ def add_gamelist_art(path, pics):
 GAMES_LIST = C.user_file('device games.csv')
 LIST_COLUMNS = ['System', 'Game', 'Region', 'Type', 'Size', 'Status', 'Why', 'Reason', 'Rule', 'Ticked', 'Locked', 'Folder', 'File', 'There', 'Same', 'Base']
 ON, NOT_YET, LEFT_OUT, ONLY_THERE = 'On the device', 'Not copied yet', 'Left out', 'Only on the device'
-GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|cso|pbp|m3u|3ds|cci|cia|dsi|lha)$', re.I)
+GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|gcm|rvz|wia|gcz|ciso|cso|pbp|m3u|3ds|cci|cia|dsi|lha)$', re.I)
 
 
 def no_disc(name):

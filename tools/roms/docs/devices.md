@@ -188,7 +188,7 @@ RetroPie, Batocera, MustardOS, BananaOS, AmberELEC and Knulli each disc game is 
   discs.
 - Without it: a folder per game holding its `.cue`/`.bin` or `.gdi` files (and
   the `.m3u`).
-- PS2 and PSP `.iso` files are copied out as they are.
+- PS2, PSP and GameCube `.iso` files are copied out as they are.
 
 ## Disc games on the Analogue Pocket
 
@@ -292,7 +292,7 @@ is formatted as exFAT; with ext4, copy over Wi-Fi.
   `wswan` and `ngp`, as Knulli keeps them apart from `nes`, `wswanc` and `ngpc`. The export looks inside
   each zip to find them, which takes a while for thousands of games.
 - **Systems your handheld can't run**: Knulli makes a folder for each system it has an emulator for, and
-  smaller handhelds have none for PlayStation 2 or 3DS, for example. The export names the systems without
+  smaller handhelds have none for PlayStation 2, GameCube or 3DS, for example. The export names the systems without
   a folder; untick them under **Systems and rules...** to save space.
 - **BIOS files** go in `bios`: `disksys.rom` for Famicom Disk System, `syscard3.pce` for TurboGrafx-CD,
   `bios_CD_U.bin` (`_E`, `_J`) for Sega CD, `panafz1.bin` for 3DO,
@@ -356,7 +356,7 @@ add, and none is copied to the device.
 | `--save-profile <name>` | Generic: don't ask; save what it finds under this name. |
 | `--no-prompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `--source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
-| `--only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200), VECTREX, MSX, MSX2, JAGUAR (Atari Jaguar), AMIGA, FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), 3DO, NGCD (Neo Geo CD). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade, Neo Geo CD and Amiga; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, 3DO, Neo Geo CD, Atari Jaguar, Amiga, MSX, Channel F, SuperGrafx and MAME 2003-Plus). |
+| `--only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200), VECTREX, MSX, MSX2, JAGUAR (Atari Jaguar), AMIGA, FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), 3DO, NGCD (Neo Geo CD), GC (GameCube). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade, Neo Geo CD and Amiga; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, 3DO, Neo Geo CD, Atari Jaguar, Amiga, MSX, Channel F, SuperGrafx and MAME 2003-Plus). |
 | `--leave-out <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `--region-order`, else those ticked in the window), or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
 | `--top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Numbers per system work too: `--top "PS1=50,SAT=25"`, or `--top discs=50` for every disc system. |
 | `--device-only <systems>` | The systems this device gets, as `--only` names them; kept with `--save-device`. `all`: every one. |

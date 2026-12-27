@@ -1,9 +1,9 @@
-"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD.
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD, GameCube.
 
 Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
 one version of each game (best region, latest revision, released before preproduction), and stores
 each game as one zip holding all its discs, with the .cue/.gdi rewritten to the new track names and
-an .m3u for multi-disc games. A game you only have as .chd (or, for PSP, .cso) stays as it is.
+an .m3u for multi-disc games. A game you only have as .chd (or, for PSP, .cso, and for GameCube .rvz, .gcz, .ciso or .wia) stays as it is.
 Older .nrg / .mds / .ccd images, and PlayStation games packed for the PSP (.pbp), are converted to .cue/.bin (disc_images.py). A Dreamcast .cdi goes in the zip as
 it is; it is never taken for the official release, so an official disc of the same game wins. An English fan
 translation is kept when the game has no official English version. Emulator folders (holding an .exe/.dll), files
@@ -27,6 +27,7 @@ import zipfile
 from . import common as C
 from . import slow as SL
 from . import disc_images as DI
+from . import gc_files as GC
 from . import rewind as RW
 from . import swap as SW
 from .common import I, say, warn
@@ -49,6 +50,7 @@ SYSTEMS = [
     {'Name': 'SCD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)', 'Folder': 'Sega CD', 'Sources': []},
     {'Name': '3DO', 'Dat': 'Panasonic - 3DO Interactive Multiplayer (Redump)', 'Folder': '3DO', 'Sources': []},
     {'Name': 'NGCD', 'Dat': 'SNK - Neo Geo CD (Redump)', 'Folder': 'Neo Geo CD', 'Sources': []},
+    {'Name': 'GC', 'Dat': 'Nintendo - GameCube (Redump)', 'Folder': 'GameCube', 'Sources': []},
 ]
 
 
@@ -85,8 +87,8 @@ def walk(folder):
 # A disc image is far bigger than this; .bin/.img/.iso files up to it are BIOS dumps, saves and the like
 MIN_DISC = 2 << 20
 # Archive members that make it a disc game (anything else, e.g. a video or a text guide, is not one)
-DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|bin|img|chd|cso|nrg|mds|mdf|ccd|cdi|pbp)$', I)
-DISC_DATA = re.compile(r'\.(iso|bin|img|chd|cso|nrg|mdf|cdi|raw|pbp)$', I)   # those holding the disc's data
+DISC_MEMBER = re.compile(r'\.(cue|gdi|iso|gcm|bin|img|chd|cso|nrg|mds|mdf|ccd|cdi|pbp|rvz|wia|gcz|ciso)$', I)
+DISC_DATA = re.compile(r'\.(iso|gcm|bin|img|chd|cso|nrg|mdf|cdi|raw|pbp|rvz|wia|gcz|ciso)$', I)   # those holding the disc's data
 
 
 def emulator_dirs(files):
@@ -141,7 +143,7 @@ def pbp_units(f):
 
 
 def get_units(roots, quiet=False):
-    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso (kept as they are), .iso, .cdi,
+    """The game units in a set of source files: archives, .cue/.gdi sets, .chd/.cso and packed GameCube discs (kept as they are), .iso, .cdi,
     and .nrg / .mds / .ccd / .pbp images (converted to .cue/.bin when the game is built)."""
     files = []
     for r in roots:
@@ -193,9 +195,9 @@ def get_units(roots, quiet=False):
             if m and int(m.group(1)) != 1:
                 continue
             units.append({'Kind': 'archive', 'Path': f, 'Files': [f]})
-        elif e in ('.chd', '.cso'):
+        elif e in ('.chd', '.cso') or GC.PACKED.search(f):
             units.append({'Kind': 'chd', 'Path': f, 'Files': [f]})
-        elif re.match(r'^\.(iso|bin|img)$', e):
+        elif re.match(r'^\.(iso|gcm|bin|img)$', e):
             if os.path.getsize(f) <= MIN_DISC:
                 if not quiet:
                     say(f'  Skipped {f}: too small for a disc (a BIOS or save file)')
@@ -424,6 +426,13 @@ class Run:
             pass
         return ''
 
+    def gc_info(self, unit):
+        """What a GameCube disc says of itself (gc_files.read), also inside an archive; None when it isn't one."""
+        if unit['Kind'] != 'archive':
+            return GC.look(unit['Path'])
+        names = sorted(n for n, s, _ in unit.get('List') or [] if re.search(r'\.(iso|gcm|rvz|wia|gcz|ciso)$', n, I) and s > MIN_DISC)
+        return GC.look_in(unit['Path'], names[0], None if unit['Path'].lower().endswith('.zip') else self.seven()) if names else None
+
     def find_entry(self, db, unit):
         """Which Redump entry a unit is: by track checksums (most matching tracks wins), else by name."""
         if unit['Kind'] == 'archive':
@@ -444,6 +453,10 @@ class Run:
             return next(e for e in db['All'] if e['Name'] == best), 'checksum'
         if unit.get('Cdi') or translated:
             return None, 'unknown'   # (Redump has no .cdi: one is a remade disc, a translation, a prototype or homebrew)
+        if unit.get('Gc'):
+            e = GC.entry(unit['Gc'], db['ByCrc'], unit_name(unit))
+            if e:
+                return e, 'disc ID'
         # by name: same title, then the same region and disc
         base = unit_name(unit)
         cands = db['ByKey'].get(C.to_key(re.sub(r'\s*\(.*$', '', base))) or loose_match(db, re.sub(r'\s*\(.*$', '', base))
@@ -507,6 +520,11 @@ class Run:
                 why = 'a .cdi image: read for Dreamcast only'
             elif u['Kind'] == 'cdi':
                 why = DI.cdi_problem(u['Path'])
+            elif u['Kind'] == 'chd' and GC.PACKED.search(u['Path']) and system['Name'] != 'GC':
+                why = 'a GameCube or Wii image: read for GameCube only'
+            elif system['Name'] == 'GC' and not why:
+                u['Gc'] = self.gc_info(u)
+                why = '' if u['Gc'] and not u['Gc'].get('Wii') else 'a Wii game, not a GameCube one' if u['Gc'] else 'not a GameCube disc'
             if why:
                 report.append({'Join': '', 'Action': 'dropped', 'Reason': why, 'Source': u['Path'],
                                'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
@@ -518,7 +536,7 @@ class Run:
                 continue
             # (a like name alone could be another version. A .chd has no checksum to compare: its disc says the system, so its exact name will do)
             named = u['Kind'] == 'chd' and e and stem(u['Path']).lower() == e['Name'].lower()
-            if how != 'checksum' and not named and os.path.normcase(u['Path']) in loose:
+            if how not in ('checksum', 'disc ID') and not named and os.path.normcase(u['Path']) in loose:
                 say(f"  {leaf(u['Path'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
                 report.append({'Join': '', 'Action': 'dropped', 'Reason': "not in Redump, and not in the system's folder", 'Source': u['Path'],
                                'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
@@ -656,12 +674,13 @@ class Run:
                 c['Output'] = os.path.join(out, c['Base'] + ext_of(c['Unit']['Path']).lower()) if chd else os.path.join(out, c['Game'] + '.zip')
         for c in kept:
             e = c['Entry']
-            report.append({'Join': '', 'Action': 'kept', 'Reason': 'identified by name' if c['How'] == 'name' else '' if e else 'not in Redump',
+            report.append({'Join': '', 'Action': 'kept', 'Reason': f"identified by {c['How']}" if c['How'] in ('name', 'disc ID') else '' if e else 'not in Redump',
                            'Source': c['Unit']['Path'], 'Output': c['Output'], 'NoIntro': e['Name'] if e else '',
                            'Region': ', '.join(e['Regions']) if e else '', 'Entry': ''})
+        by_id = sum(c['How'] == 'disc ID' for c in cands)
         say('  Kept {0} games ({1} discs), dropped {2}; identified by checksum {3}, by name {4}, unknown {5}'.format(
             len(games), len(kept), sum(r['Action'] == 'dropped' for r in report), sum(c['How'] == 'checksum' for c in cands),
-            sum(c['How'] == 'name' for c in cands), sum(c['How'] == 'unknown' for c in cands)))
+            sum(c['How'] == 'name' for c in cands), sum(c['How'] == 'unknown' for c in cands)) + (f', by disc ID {by_id}' if by_id else ''))
 
         C.mkdir(self.report_dir)
         order = lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source']))
@@ -750,7 +769,7 @@ class Run:
                 say(f'  [{started[0]}/{len(todo)}] {name}')
             discs = sorted(grp, key=lambda c: c['Disc'])
             try:
-                if re.search(r'\.(chd|cso)$', discs[0]['Output'], I):
+                if re.search(r'\.(chd|cso|rvz|wia|gcz|ciso)$', discs[0]['Output'], I):
                     for c in discs:
                         f = place(name, c['Output'])
                         if not os.path.exists(f):
@@ -1006,10 +1025,10 @@ def run_in_space(fn, items, sizes, n, budget):
 
 
 def add_parser(sub):
-    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO, NGCD (dry run by default).',
+    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO, NGCD, GC (dry run by default).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
-    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO and/or NGCD (default all).')
+    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO, NGCD and/or GC (default all).')
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
@@ -1052,7 +1071,7 @@ def run(a):
     if only:
         systems = [s for s in systems if s['Name'] in only]
     if not systems:
-        raise SystemExit('--only: use PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO and/or NGCD')
+        raise SystemExit('--only: use PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO, NGCD and/or GC')
     if a.source:
         if len(systems) != 1:
             raise SystemExit('--source needs --only with one system')

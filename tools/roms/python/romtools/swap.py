@@ -143,7 +143,7 @@ def why_better_disc(grp, old_rows, by_name, category_proto):
     """The same for a disc game: grp is all its discs here, old_rows the collection's rows for it."""
     from .clean_discs import region_hint
     from .clean_roms import leaf
-    if any(c['How'] != 'checksum' for c in grp):
+    if any(c['How'] not in ('checksum', 'disc ID') for c in grp):
         return ''
     old = [by_name.get(r.get('NoIntro') or '') for r in old_rows]
     if any(r.get('NoIntro') and not e for r, e in zip(old_rows, old)) or any('(Translated)' in r['Output'] for r in old_rows):
@@ -160,7 +160,7 @@ def why_better_disc(grp, old_rows, by_name, category_proto):
         return 'the game database knows it; the old copy it does not' if C.region_index(new['Regions']) <= order else ''
     was = min(known, key=lambda e: e['Disc'])
     by_name_only = any(re.match('identified by name', r.get('Reason') or '', I) for r in old_rows)
-    a = (category_proto(new), C.region_index(new['Regions']), -new['Revision'], False)
+    a = (category_proto(new), C.region_index(new['Regions']), -new['Revision'], any(c['How'] != 'checksum' for c in grp))
     b = (category_proto(was), C.region_index(was['Regions']), -was['Revision'], by_name_only)
     if a >= b:
         return ''

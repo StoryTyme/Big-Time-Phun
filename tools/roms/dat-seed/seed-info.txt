@@ -58,6 +58,7 @@
 2026-12-27T15:40:19Z	pc - Nintendo - Game Boy (Parent-Clone) (20261225-012559).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Game Boy Advance (Parent-Clone) (20261221-110137).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Game Boy Color (Parent-Clone) (20261225-012926).dat
+2026-12-27T18:29:15Z	pc - Nintendo - GameCube (Redump).dat
 2026-12-27T15:40:19Z	pc - Nintendo - New Nintendo 3DS (Decrypted) (Parent-Clone) (20261110-081006).dat
 2026-12-27T15:40:19Z	pc - Nintendo - New Nintendo 3DS (Encrypted) (Parent-Clone) (20261110-081006).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Nintendo 3DS (Decrypted) (Parent-Clone) (20261224-104750).dat
@@ -83,4 +84,4 @@
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat
-2026-12-27T15:41:01Z	ratings\launchbox-ratings-5.tsv
+2026-12-27T18:27:33Z	ratings\launchbox-ratings-5.tsv

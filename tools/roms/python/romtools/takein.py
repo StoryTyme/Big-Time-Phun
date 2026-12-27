@@ -311,7 +311,7 @@ class TakeIn:
             inside = [x for x in folder_.split('/')[1:]]
             d = os.path.join(sys_dir, *inside)
             dst = os.path.join(d, 'Cover Art', game + '.png')
-            there = to or any(os.path.isfile(os.path.join(d, game + e)) for e in ('.zip', '.chd', '.cso', '.7z'))
+            there = to or any(os.path.isfile(os.path.join(d, game + e)) for e in ('.zip', '.chd', '.cso', '.rvz', '.wia', '.gcz', '.ciso', '.7z'))
             if not there:
                 self.result(f, 'Left out', why='its game is not in the collection')
                 continue

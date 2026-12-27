@@ -8,6 +8,7 @@ import re
 from . import chd_files as CHD
 from . import common as C
 from . import disc_images as DI
+from . import gc_files as GC
 from .clean_discs import MIN_DISC, descriptor_files
 from .common import say
 
@@ -111,13 +112,15 @@ def identify(files):
                 put('DC', f)
             elif ext == '.cso':
                 put('PSP', f)
+            elif GC.PACKED.search(f):
+                put('GC' if (GC.look(f) or {}).get('Id') else None, f)
             elif ext == '.chd':
                 put(disc_header(f), f)
             elif ext in ('.cue', '.gdi', '.ccd', '.mds', '.nrg'):
                 put(None, f)
             else:
-                system = disc_header(f) if ext in ('.iso', '.bin', '.img') and os.path.getsize(f) > MIN_DISC else None
-                put(system or (None if ext in ('.iso', '.img') else s.file_system(f)[0]), f)
+                system = disc_header(f) if ext in ('.iso', '.gcm', '.bin', '.img') and os.path.getsize(f) > MIN_DISC else None
+                put(system or (None if ext in ('.iso', '.gcm', '.img') else s.file_system(f)[0]), f)
         except Exception:   # (unreadable, or not really an archive)
             put(None, f)
     return {'Own': own, 'Unknown': unknown}

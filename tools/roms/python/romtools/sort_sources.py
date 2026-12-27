@@ -23,6 +23,7 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import gc_files as GC
 from . import slow as SL
 from .common import say
 from .clean_roms import ext_of, leaf, zip_entries
@@ -67,10 +68,11 @@ SYS = {
     'SCD': {'Folder': 'Sega CD', 'Redump': 'Sega - Mega CD & Sega CD (Redump)'},
     '3DO': {'Folder': '3DO', 'Redump': 'Panasonic - 3DO Interactive Multiplayer (Redump)'},
     'NGCD': {'Folder': 'Neo Geo CD', 'Redump': 'SNK - Neo Geo CD (Redump)'},
+    'GC': {'Folder': 'GameCube', 'Redump': 'Nintendo - GameCube (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.(gdi|cdi)$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
-DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi|pbp)$', re.I)
+DISC_EXT = re.compile(r'^\.(cue|gdi|iso|gcm|rvz|wia|gcz|ciso|chd|cso|cdi|pbp)$', re.I)
 # Folders and archives of non-games in GoodTools sets: skipped
 SKIP_NAMES = re.compile(r'^(bad ?dumps?|over ?dumps?|trained|sound ?rips?|emulators?)$', re.I)
 
@@ -168,7 +170,7 @@ class Sorter:
         sums = []
         if ext in ('.cue', '.gdi'):
             sums = [f'{file_crc(t)}:{os.path.getsize(t)}' for t in tracks]
-        elif ext == '.iso':
+        elif ext in ('.iso', '.gcm'):
             sums = [f'{file_crc(path)}:{os.path.getsize(path)}']
         for c in sums:
             if c in self.crc_idx:
@@ -180,7 +182,10 @@ class Sorter:
         if ext == '.pbp':
             from .acquired import is_ps1_pbp
             return ('PS1', 'a PlayStation game in it') if is_ps1_pbp(path) else (None, 'a PSP program')
-        if ext in ('.iso', '.chd'):
+        if GC.PACKED.search(path):
+            info = GC.look(path) or {}
+            return ('GC', 'disc header') if info.get('Id') else (None, 'a Wii game' if info else 'unknown disc')
+        if ext in ('.iso', '.gcm', '.chd'):
             from .acquired import disc_header
             s = disc_header(path) if ext == '.chd' else C.iso_system(path)
             if s:
@@ -233,6 +238,8 @@ class Sorter:
                 s = 'PSP'
             if not s and ext == '.pbp' and path.lower().endswith('.zip'):
                 s = packed_pbp_system(path, name)
+            if not s and re.match(r'^\.(iso|gcm|rvz|wia|gcz|ciso)$', ext) and (GC.look_in(path, name) or {}).get('Id'):
+                s = 'GC'
             if s:
                 found[s] = found.get(s, 0) + 1
             elif not disc:
@@ -318,7 +325,7 @@ class Sorter:
                 else:
                     self.unknown.append(f)
                 continue
-            if ext in ('.iso', '.chd', '.cso', '.cdi', '.pbp'):
+            if DISC_EXT.match(ext) and ext not in ('.cue', '.gdi'):
                 s, how = self.disc_system(f, [])
                 if not s and ext == '.iso':
                     # a ROM pack burned to disc (folders of zipped games), not a game: unpacked and sorted like an archive

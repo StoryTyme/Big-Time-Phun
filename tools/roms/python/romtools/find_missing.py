@@ -62,6 +62,7 @@ SYSTEMS = [
     {'Name': 'SCD', 'Folder': 'Sega CD', 'Dats': ['Mega CD & Sega CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': '3DO', 'Folder': '3DO', 'Dats': ['3DO Interactive Multiplayer (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'NGCD', 'Folder': 'Neo Geo CD', 'Dats': ['SNK - Neo Geo CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': 'GC', 'Folder': 'GameCube', 'Dats': ['Nintendo - GameCube (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 

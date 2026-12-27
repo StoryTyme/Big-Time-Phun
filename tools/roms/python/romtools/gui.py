@@ -60,7 +60,7 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200', 'GG': 'Game Gear',
                'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
                'C64': 'Commodore 64', 'MSX': 'MSX / MSX2', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
-               'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'ARCADE': 'Arcade (FBNeo / MAME)'}
+               'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'GC': 'GameCube', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
 EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': ['FBNEO', 'MAME']}
 # the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
@@ -2324,7 +2324,7 @@ class App:
         lab('What they copy from it follows their own rules.', 290, 300, 294)
         take, rules = settings()['Accept'], []
         none = self.check(w, 'Refuse all pushes, from every device (for one device: Pull only, below)', 16, 320, settings()['NoPushes'], 560)
-        Tooltip(w.winfo_children()[-1], 'For pull-only clients, such as a computer the kids use.\n'
+        Tooltip(w.winfo_children()[-1], 'For pull-only clients: useful for shared computers and environments.\n'
                                         'This computer turns every push away, whatever the other one is set to. Pulls, messages and the lists of missing games keep working.')
 
         def refuse(*_):

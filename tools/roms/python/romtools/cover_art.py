@@ -61,6 +61,7 @@ SYSTEMS = [
     {'Name': 'SCD', 'Folder': 'Sega CD', 'Repos': ['Sega_-_Mega-CD_-_Sega_CD'], 'Dats': ['Mega CD & Sega CD (Redump)'], 'Discs': True},
     {'Name': '3DO', 'Folder': '3DO', 'Repos': ['The_3DO_Company_-_3DO'], 'Dats': ['3DO Interactive Multiplayer (Redump)'], 'Discs': True},
     {'Name': 'NGCD', 'Folder': 'Neo Geo CD', 'Repos': ['SNK_-_Neo_Geo_CD'], 'Dats': ['SNK - Neo Geo CD (Redump)'], 'Discs': True},
+    {'Name': 'GC', 'Folder': 'GameCube', 'Repos': ['Nintendo_-_GameCube'], 'Dats': ['Nintendo - GameCube (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
     # arcade: built by clean-arcade, one folder per emulator; art found by each game's full title
     {'Name': 'FBNEO', 'Folder': 'Arcade/FBNeo', 'Repos': ['FBNeo_-_Arcade_Games', 'MAME'], 'Dats': [], 'Arcade': 'FBNeo'},
