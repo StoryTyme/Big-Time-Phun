@@ -688,7 +688,7 @@ class App:
         self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 134, 420)   # no default drive: empty until chosen
         self.target.trace_add('write', lambda *_: self.update_target_status())
         self.button(pg, 'Browse...', 436, 132, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
-        self.lbl_target = self.label(pg, '', 8, 159, 534)
+        self.lbl_target = self.label(pg, '', 8, 157, 534)
         self.lbl_target.configure(wraplength=520)
         self.label(pg, 'What a run does', 8, 191, 200, bold=True)
         self.btn_rewind = self.button(pg, '\u23ea Rewind...', 436, 192, 106, 19, command=lambda: RWW.RewindWindow(self))
