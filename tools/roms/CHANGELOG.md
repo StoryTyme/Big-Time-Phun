@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.2.1 (2026-12-27)
 
 - **Your first game for a system.** **Add acquired games now** can start a system your collection doesn't have yet, when it is ticked and you have no sets
   for it. Before, it told you to build the system first, and that found nothing to build.
