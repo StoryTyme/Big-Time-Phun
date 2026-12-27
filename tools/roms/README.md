@@ -22,6 +22,7 @@ One clean, well-named copy of each game you own, copied to every device you play
 | <a name="tips-for-speed"></a><a name="faster-builds-python-only"></a><a name="storage-speed-put-the-workspace-on-a-fast-drive"></a><a name="fingerprints-faster-repeat-runs"></a>**[Speed](docs/speed.md)** | Faster builds, with measurements |
 | <a name="options"></a><a name="shared-by-clean-roms-find-missinggames-get-freehomebrew-and-get-coverart"></a><a name="clean-romsps1"></a><a name="find-missinggamesps1"></a><a name="get-freehomebrewps1"></a><a name="get-coverartps1"></a>**[Commands and options](docs/commands.md)** | Every command and shared option, Python and PowerShell |
 | <a name="reporting-a-bug"></a><a name="logs"></a>**[Help](docs/help.md)** | Report a bug, find the logs |
+| **[What's coming](docs/roadmap.md)** | What we plan to build, and how to ask for something |
 
 ## Find it by what you want to do
 

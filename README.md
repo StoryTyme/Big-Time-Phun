@@ -9,7 +9,7 @@
 ![Windows, macOS, Linux](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-30363d?style=flat-square)
 [![License: MIT](https://img.shields.io/github/license/StoryTyme/Big-Time-Phun?color=3fb950&style=flat-square)](LICENSE)
 
-### [⬇️ Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)  ·  [🚀 Quick start](#-quick-start)  ·  [📖 Guide](tools/roms/README.md)  ·  [📝 What's new](tools/roms/CHANGELOG.md)
+### [⬇️ Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)  ·  [🚀 Quick start](#-quick-start)  ·  [📖 Guide](tools/roms/README.md)  ·  [📝 What's new](tools/roms/CHANGELOG.md)  ·  [🗺️ What's coming](tools/roms/docs/roadmap.md)
 
 <img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with the folders to scan, the target and the systems">
 

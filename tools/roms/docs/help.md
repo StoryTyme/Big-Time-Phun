@@ -43,4 +43,4 @@ names it and **Open log folder** opens the folder with it picked out.
 
 ---
 
-← [Commands and options](commands.md) · [Guide](../README.md)
+← [Commands and options](commands.md) · [Guide](../README.md) · [What's coming](roadmap.md) →
