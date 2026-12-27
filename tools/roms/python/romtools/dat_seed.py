@@ -103,7 +103,8 @@ def run(a):
                 src['genre\\' + n] = os.path.join(g, n)
     # and the LaunchBox ratings top-games reads (the IGDB and RAWG ones are not shipped: their terms forbid passing them on)
     r = os.path.join(root, 'ratings', 'launchbox-ratings-5.tsv')
-    if os.path.isfile(r):
+    from .top_games import _has_newest_system
+    if os.path.isfile(r) and _has_newest_system(r):   # (one from before the newest systems would take theirs away)
         src['ratings\\launchbox-ratings-5.tsv'] = r
     if not src:
         raise SystemExit(f'No databases in {root}. Run any of the commands once (with internet) first.')
