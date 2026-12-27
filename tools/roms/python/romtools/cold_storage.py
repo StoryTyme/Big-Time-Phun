@@ -268,6 +268,23 @@ def _put_back(a):
         pass
 
 
+def _whole(a):
+    """True when a zip has a table of contents that names all it held before files were added. (A run stopped just after it
+    stored a game's own zip leaves a file that ends like a zip: that inner one's table is not the archive's.)"""
+    with open(a + '.restore', 'rb') as f:
+        t = f.read()[8:]
+    old, at = [], 0
+    while t[at:at + 4] == b'PK\x01\x02':
+        flags, (n, m, k) = struct.unpack_from('<H', t, at + 8)[0], struct.unpack_from('<3H', t, at + 28)
+        old.append(t[at + 46:at + 46 + n].decode('utf-8' if flags & 0x800 else 'cp437', 'replace'))
+        at += 46 + n + m + k
+    try:
+        with zipfile.ZipFile(a) as z:
+            return bool(old) and set(old) <= {i.orig_filename for i in z.infolist()}
+    except (zipfile.BadZipFile, OSError):
+        return False
+
+
 def recover(archive=''):
     """Cleans up after a run that was stopped half way: a zip gets its own table of contents back, a 7z loses its unfinished copy."""
     a = ''
@@ -279,12 +296,7 @@ def recover(archive=''):
     marked = bool(a) and os.path.isdir(os.path.dirname(a))   # (else its drive is not there now)
     for x in dict.fromkeys([a] * marked + [archive] * bool(archive)):
         if x.lower().endswith('.zip') and os.path.exists(x + '.restore') and os.path.exists(x):
-            try:
-                with zipfile.ZipFile(x):
-                    fine = True
-            except (zipfile.BadZipFile, OSError):
-                fine = False
-            if not fine:
+            if not _whole(x):
                 _put_back(x)
                 say(f'The last run was stopped half way: {x} is as it was before it.')
             os.remove(x + '.restore')
@@ -570,6 +582,8 @@ def run(a):
                 os.remove(archive)   # (made just now)
         recover(archive)
         raise SystemExit(f'{len(bad)} file(s) did not come back right, so no original was deleted.')
+    if os.path.exists(archive + '.restore'):
+        os.remove(archive + '.restore')   # (all of it was read back: this is the archive from now on)
     recover(archive)
     say(f'  All {len(wanted):,} files are in the archive and match')
     if a.delete_originals:

@@ -1499,9 +1499,12 @@ function Invoke-SwapIn ($System, $Todo) {
 # Every file in a zip read to its end, against the checksums it carries
 function Test-ZipWhole ([string]$Path) {
     try {
-        $z = [IO.Compression.ZipFile]::OpenRead($Path)
-        try { foreach ($e in $z.Entries) { $s = $e.Open(); try { $s.CopyTo([IO.Stream]::Null) } finally { $s.Dispose() } } } finally { $z.Dispose() }
-        return $true
+        $n = 0
+        foreach ($e in [RomTool]::ZipEntries($Path)) {
+            $d = [RomTool]::ReadEntry($Path, $n); $n++
+            if ($d.Length -ne [long]$e[1] -or [RomTool]::Crc($d, 0, $d.Length) -ne [Convert]::ToUInt32($e[2], 16)) { return $false }
+        }
+        return $n -gt 0
     } catch { return $false }
 }
 
