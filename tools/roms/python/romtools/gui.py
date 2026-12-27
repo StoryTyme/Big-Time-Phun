@@ -988,7 +988,7 @@ class App:
                                          'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
         self.portable.trace_add('write', lambda *_: self.on_portable())
         self.label(pg, 'Colours and lettering:', 8, 436, 130)
-        self.direct_open = self.check(pg, 'Open a window for new direct messages', 282, 434, self.get('DirectOpen', True), 264)
+        self.direct_open = self.check(pg, 'Open a window for new direct messages', 282, 435, self.get('DirectOpen', True), 264)
         Tooltip(pg.winfo_children()[-1], 'Between this computer and one other on a message board. Unticked: Direct... on the message board\nshows how many are waiting, and opens them.')
         self.look_choice = choice = self.tk.StringVar(value=self.look_name)
         om = self.tk.OptionMenu(pg, choice, *look.NAMES, command=lambda _: self.on_look())

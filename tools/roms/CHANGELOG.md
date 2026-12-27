@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.5.0 (2026-12-27)
 
 - **Batteries included, on Windows and Linux.** Everything is in the download: Python, 7-Zip, rclone and the game databases. Nothing to install, nothing
   to fetch first.
@@ -22,6 +22,7 @@ changes that need you to redo something (renamed options, files in a new format)
 - **Direct messages in their own window**: *Direct...* on the message board (a list of your devices), or a double click on a direct message, opens the messages between this computer and that one apart, with a box to answer in. Move it, resize it, close it: a new message between the two, sent or received, opens it again. Rather not? Untick *Open a window for new direct messages* (Settings): *Direct...* then shows how many are waiting, and lists them by device. They stay on the board and in *All boards* too.
 - **Direct messages show which way they go.** Your own name comes first: `You ♥─► Attic` is one you sent, `You ◄─♥ Attic` one you got. The arrow is shorter,
   and its heart sits on the shaft.
+- The **M** and the **t** of the pixel lettering are redrawn.
 
 ## 2.4.0 (2026-12-27)
 
