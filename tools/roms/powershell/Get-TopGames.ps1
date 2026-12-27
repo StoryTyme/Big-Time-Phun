@@ -129,7 +129,7 @@
     Each build step runs as its own powershell.exe, as in Update-Collection.ps1.
 #>
 param(
-    [string]$Target, [int]$Top = 50, [string[]]$Only = @(), [switch]$Plan,
+    [string]$Target, [string]$Top = '50', [string[]]$Only = @(), [switch]$Plan,
     [switch]$IgnoreRules, [switch]$IncludeHacks, [switch]$NoArt, [switch]$KeysHelp, [string]$Workspace,
     [string[]]$LeaveOut, [int]$MinVotes = -1, [switch]$Fill,
     [string]$Region, [string[]]$RegionOrder = @(),
@@ -182,7 +182,7 @@ Where to put them (they are personal: never put them in the tools folder or shar
     Linux / macOS: export the same names in your shell profile (~/.bashrc, ~/.zshrc).
 '@
 if ($KeysHelp) { Write-Host $KeysHelpText; return }
-if ($Top -lt 1) { throw '-Top: give a number of games, 1 or more.' }
+if ($Top -match '(^|[=:,\s])0+(?=[,\s]|$)') { throw '-Top: give a number of games, 1 or more. To leave a system out, use -Only with the systems you want.' }
 $leave = if ($PSBoundParameters.ContainsKey('LeaveOut')) { @($LeaveOut -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -and $_ -ne 'none' }) } else { @('education', 'casino') }
 foreach ($x in $leave) { if (@('education', 'casino', 'quiz', 'board') -notcontains $x) { throw "-LeaveOut: unknown kind '$x'. Use: education, casino, quiz, board, or none" } }
 if ($IgnoreRules) { $leave = @() }
@@ -190,6 +190,8 @@ if ($PSBoundParameters.ContainsKey('MinVotes') -and $MinVotes -lt 0) { throw '-M
 
 if ($Workspace) { $env:ROM_WORKSPACE = [IO.Path]::GetFullPath($Workspace) }
 . "$PSScriptRoot\RomDats.ps1"
+. "$PSScriptRoot\ExportRules.ps1"
+$Tops = ConvertTo-Top $Top; if (-not $Tops.Base) { $Tops = New-Top 50 $Tops.By }
 $Marker = '_top games collection.txt'
 $PriorVotes = 25
 # IGDB and RAWG rate a game, not one system's version of it: a game's rating counts on a system only when it came out
@@ -303,9 +305,10 @@ if ((Test-Path -LiteralPath $T -PathType Container) -and @(Get-ChildItem -Litera
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 $order = Resolve-RegionOrder $PSBoundParameters
+foreach ($k in @($Tops.By.Keys)) { if ($selected -notcontains $k) { $Tops.By.Remove($k) } }
 if (-not $RanksTo) {
 Write-Host "*** Get-TopGames is EXPERIMENTAL and needs internet. Use it only on a folder you don't mind having cleared and built again." -ForegroundColor Yellow
-Write-Host ("Top games: $T on $(Get-DriveText $T); the best $Top of each system" + $(if ($IgnoreRules) { '; ratings only (-IgnoreRules)' } else { '; your rules apply' }) +
+Write-Host ("Top games: $T on $(Get-DriveText $T); $(Get-TopWords $Tops)" + $(if ($IgnoreRules) { '; ratings only (-IgnoreRules)' } else { '; your rules apply' }) +
             $(if ($IncludeHacks) { '; hacks can make the list' } else { '' })) -ForegroundColor Cyan
 $left = @($Kinds.Keys | Where-Object { $leave -contains $_ } | ForEach-Object { $Kinds[$_] }) + @(if ($DropHomebrew) { 'homebrew' }) + @(if ($DropUnlicensed) { 'unlicensed' })
 Write-Host ('Not ranked: packs and compilations' + (($left | ForEach-Object { ", $_ games" }) -join '') +
@@ -1161,8 +1164,8 @@ $short = New-Object System.Collections.Generic.List[string]   # systems that can
 foreach ($s in $selected) {
     $res = Get-Ranking $s $lb
     $r = @($res.Games)
-    $rankings[$s] = $r
-    $lines = New-Object System.Collections.Generic.List[string]; $lines.Add("N`t$Top")
+    $rankings[$s] = $r; $top1 = Get-TopOf $Tops $s
+    $lines = New-Object System.Collections.Generic.List[string]; $lines.Add("N`t$top1")
     if ($null -ne $res.Last) { $lines.Add("L`t$($res.Last)") }
     $seenK = (New-Object Collections.Hashtable ([StringComparer]::Ordinal)); $seenS = (New-Object Collections.Hashtable ([StringComparer]::Ordinal))
     for ($i = 0; $i -lt $r.Count; $i++) {
@@ -1176,9 +1179,9 @@ foreach ($s in $selected) {
     [IO.File]::WriteAllText((Join-Path $ranksDir "$s.tsv"), ($lines -join "`n") + "`n", $Utf8)
     $usable = if ($null -eq $res.Last) { $r.Count } else { $res.Last }
     $note = ''
-    if ($Top -gt $usable) {
-        $short.Add("$s $($usable.ToString('N0', $Inv))")
-        $note = if ($usable -lt $r.Count) { " (fewer than ${Top}: the rest are in the bottom third; -Fill adds them)" } else { " (fewer than ${Top}: only $($usable.ToString('N0', $Inv)) rated games with enough votes)" }
+    if ($top1 -gt $usable) {
+        $short.Add("$s $($usable.ToString('N0', $Inv))$(if ($Tops.By.Count) { " of $($top1.ToString('N0', $Inv))" })")
+        $note = if ($usable -lt $r.Count) { " (fewer than ${top1}: the rest are in the bottom third; -Fill adds them)" } else { " (fewer than ${top1}: only $($usable.ToString('N0', $Inv)) rated games with enough votes)" }
     }
     $best = (@($r | Select-Object -First 3 | ForEach-Object { $_.Title })) -join ', '
     $mvText = "at least $($res.MinVotes) votes" + $(if ($res.MinVotesIgdb -and $Keys.IgdbId -and $Keys.IgdbSecret) { ", $($res.MinVotesIgdb) for games IGDB knows" } else { '' })
@@ -1189,7 +1192,7 @@ foreach ($s in $selected) {
 }
 if ($RanksTo) { exit 0 }
 if ($short.Count) {
-    Write-Host ("  Fewer than $Top games can be kept on: $($short -join ', '). The rest are rated too low or by too few people" +
+    Write-Host ("  Fewer than $(if ($Tops.By.Count) { 'you asked for' } else { "$($Tops.Base) games" }) can be kept on: $($short -join ', '). The rest are rated too low or by too few people" +
                 $(if ($Fill) { '.' } else { ' (-Fill adds the low-rated ones).' }))
 }
 
@@ -1262,7 +1265,7 @@ if (Test-Path -LiteralPath $markerPath) {
 }
 $null = [IO.Directory]::CreateDirectory($T)
 $written = @($selected | ForEach-Object { Get-FolderName $_ }) + @('_reports')
-[IO.File]::WriteAllText($markerPath, ("Made by top-games (EXPERIMENTAL) of Kid-Boffo's ROM Utilities: the best-rated $Top games of each system. " +
+[IO.File]::WriteAllText($markerPath, ("Made by top-games (EXPERIMENTAL) of Kid-Boffo's ROM Utilities: $(Get-TopWords $Tops). " +
     "Every top-games build deletes what is listed below first,`nso put nothing of your own in those folders.`n`nWritten here:`n" +
     (($written | ForEach-Object { "  $_`n" }) -join '')), $Utf8)
 $rep = Join-Path $T '_reports'
@@ -1326,7 +1329,7 @@ foreach ($s in $selected) {
     $res = Write-TopList $s $rankings[$s]
     if (Test-Path -LiteralPath (Join-Path $T (Get-FolderName $s)) -PathType Container) {
         $extra = if ($res[1]) { "; $($res[1]) better-rated games are not in your sets" } else { '' }
-        Write-Host "  ${s}: $($res[0]) of the top $Top kept$extra (see $(Get-FolderName $s)\_top games.csv)"
+        Write-Host "  ${s}: $($res[0]) of the top $(Get-TopOf $Tops $s) kept$extra (see $(Get-FolderName $s)\_top games.csv)"
     }
 }
 Write-Host "`nTop games: $T"

@@ -141,7 +141,11 @@
     Kinds of games the device does not get (see Export-Roms.ps1 -LeaveOut).
 
 .PARAMETER DeviceTop
-    Only the best-rated N games of each system go on the device (0: all).
+    Only the best-rated N games of each system go on the device (0: all), or a number per system: "PS1=50,SAT=25".
+
+.PARAMETER Exact
+    The device becomes an exact copy: games it no longer gets are listed, then removed there once you agree (see Export-Roms.ps1).
+    -Yes: without asking. -NoExact: not this time, also when the saved device is one.
 
 .PARAMETER NoDeviceArt
     Export: copy no cover art to the device. It is still fetched for the
@@ -329,7 +333,7 @@ param(
     [string[]]$Url = @(), [string]$UrlFile,
     [string]$ExportTo, [ValidateSet('', 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device = '',
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt, [string]$RetroArchPath, [switch]$NoHacks, [string]$DeviceProfile, [switch]$NoDeviceArt,
-    [string[]]$DeviceOnly, [string[]]$DeviceLeaveOut, [int]$DeviceTop = 0,
+    [string[]]$DeviceOnly, [string[]]$DeviceLeaveOut, [string]$DeviceTop, [switch]$Exact, [switch]$NoExact, [switch]$Yes,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [string[]]$Push = @(), [switch]$NoPush,
     [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources, [switch]$NoSwap, [string]$FromDevice,
@@ -511,6 +515,7 @@ if ($ExportTo) {
         if ($Device -eq 'RetroArch' -and $RetroArchPath) { $a += @('-RetroArchPath', $RetroArchPath) }
         if ($DeviceOnly) { $a += @('-DeviceOnly', ($DeviceOnly -join ',')) }; if ($DeviceLeaveOut) { $a += @('-LeaveOut', ($DeviceLeaveOut -join ',')) }
         if ($PSBoundParameters.ContainsKey('DeviceTop')) { $a += @('-Top', "$DeviceTop") }
+        if ($NoExact) { $a += '-NoExact' } elseif ($Exact) { $a += '-Exact' }; if ($Yes) { $a += '-Yes' }
         if ($Device -eq 'Generic') {
             if ($ProfileName) { $a += @('-ProfileName', $ProfileName) }; if ($SaveProfile) { $a += @('-SaveProfile', $SaveProfile) }
             if ($NoPrompt) { $a += '-NoPrompt' }

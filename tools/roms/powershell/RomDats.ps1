@@ -751,6 +751,7 @@ function Get-TopRank ([string]$System, [string[]]$Names) {
 # (unusual variable names: the callbacks run inside this function and see its variables)
 function Select-TopGames ([string]$TopSystem, $TopItems, [scriptblock]$TopNamesOf, [scriptblock]$TopOnDrop) {
     $topT = Get-TopRanks $TopSystem
+    if ($TopItems -is [System.Collections.Generic.List[object]]) { $TopItems = $TopItems.ToArray() }   # (@() of such a list is an error in Windows PowerShell)
     if ($null -eq $topT) { return ,@($TopItems) }
     $topRanked = New-Object System.Collections.Generic.List[object]
     foreach ($topIt in @($TopItems)) {
@@ -1550,7 +1551,7 @@ function Test-ExportPicked ($Picks, [string]$Rel) {
 # tools\roms\devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own (Get-PicksFile). Shared with the Python version.
 $DevicesFile = Get-UserFile 'devices.json'
-$DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Systems', 'LeaveOut', 'Top'
+$DeviceKeys = 'Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Exact', 'Systems', 'LeaveOut', 'Top'
 function Read-Devices {
     if (-not (Test-Path -LiteralPath $DevicesFile)) { return @() }
     try { $all = @((Get-Content -LiteralPath $DevicesFile -Raw -Encoding UTF8 | ConvertFrom-Json).Devices | Where-Object { $_.Name }) } catch { return @() }
@@ -1573,10 +1574,11 @@ function Save-Device ($Dev) {
     foreach ($k in $DeviceKeys) {
         $v = $Dev.$k
         if ($k -in 'Systems', 'LeaveOut') { $d[$k] = [string[]]@($v | Where-Object { $_ }); continue }   # (an empty list out of an if is nothing at all)
-        $d[$k] = if ($k -in 'NoHacks', 'NoArt') { [bool]$v } elseif ($k -eq 'Top') { [int]$v } elseif ($null -eq $v) { '' } else { [string]$v }
+        $d[$k] = if ($k -in 'NoHacks', 'NoArt', 'Exact') { [bool]$v } elseif ($k -eq 'Top') { [int]$v } elseif ($null -eq $v) { '' } else { [string]$v }
     }
-    $old = Get-Device $d.Name   # (a number of games per system: made in the Python version, kept here)
-    if ($old -and $old.TopBy -and @($old.TopBy.PSObject.Properties).Count) { $d.TopBy = $old.TopBy }
+    # a number of games per system (system -> number); when it isn't given, a saved device keeps its own
+    $by = if ($Dev -is [Collections.IDictionary] -and $Dev.Contains('TopBy')) { $Dev.TopBy } else { (Get-Device $d.Name).TopBy }
+    $d.TopBy = if ($by) { $by } else { [ordered]@{} }
     Write-Devices (@(Read-Devices | Where-Object { $_.Name -ne $d.Name }) + [pscustomobject]$d)
     return [pscustomobject]$d
 }
