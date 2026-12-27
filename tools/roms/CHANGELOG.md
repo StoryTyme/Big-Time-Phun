@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.1.0 (2026-12-27)
 
 - **Send a log to the other side.** **Send log...** on the message board sends the log of your last run, or a file you choose. The other side can read,
   copy and save it.
