@@ -1300,7 +1300,7 @@ function Expand-PatchArchive ([string]$Archive, [string]$Dest) {
         catch { Write-Warning "${Archive}: could not read it ($(Get-InnerMessage $_))"; return $false }
     }
     $tool = Get-Command 7z.exe -ErrorAction SilentlyContinue
-    $exe = if ($tool) { $tool.Source } elseif (Test-Path "$env:ProgramFiles\7-Zip\7z.exe") { "$env:ProgramFiles\7-Zip\7z.exe" } else { $null }
+    $exe = if ($tool) { $tool.Source } elseif (Test-Path -LiteralPath (Get-SevenZip)) { Get-SevenZip } else { $null }
     if (-not $exe) { Write-Warning "${Archive}: 7-Zip is needed to read .7z and .rar archives (https://www.7-zip.org)"; return $false }
     $pats = @('ips', 'ips32', 'ebp', 'ups', 'bps', 'xdelta', 'vcdiff', 'xd', 'delta', 'ppf', 'aps', 'rup', 'bdf', 'bsdiff', 'txt', 'nfo', 'md', 'diz', 'msu', 'pcm' | ForEach-Object { "-ir!*.$_" }) + @('-ir!readme*')
     & $exe x -y -bso0 -bsp0 "-o$Dest" $Archive @pats 2>$null | Out-Null

@@ -109,7 +109,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"
 Set-DatOptions $PSBoundParameters
-$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+$SevenZip = Get-SevenZip
 
 # Several folders may come as one "a;b" or "a,b" string (powershell.exe -File); a path that exists as given is kept whole
 $Path = @(foreach ($p in $Path) { if (Test-Path -LiteralPath $p) { $p } else { $p -split '[;,]' | ForEach-Object { $_.Trim() } | Where-Object { $_ } } })

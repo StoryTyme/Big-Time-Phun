@@ -64,7 +64,7 @@ def _remembered():
     out = {}
     for name in ('IGDB_CLIENT_ID', 'IGDB_CLIENT_SECRET', 'RAWG_API_KEY', 'ROM_DAT_PATH', 'ROM_EXTRA_DATS', 'ROM_KEEP_TITLES'):
         v = C.get_saved(name)
-        if v and (not name.startswith('ROM_') or os.path.exists(v) and os.path.splitdrive(v)[0].lower() == os.path.splitdrive(C.TOOLS_DIR)[0].lower() != ''):
+        if v and (not name.startswith('ROM_') or os.path.splitdrive(v)[0].lower() == os.path.splitdrive(C.TOOLS_DIR)[0].lower() != '' and os.path.exists(v)):
             out[name] = v
     return out
 

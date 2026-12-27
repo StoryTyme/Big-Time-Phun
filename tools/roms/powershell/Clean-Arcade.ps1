@@ -74,7 +74,7 @@ $Emulators = [ordered]@{ FBNeo = 'FBNeo'; MAME = 'MAME 2003-Plus' }
 $MameRepo = 'libretro/mame2003-plus-libretro'
 $MamePath = 'metadata/mame2003-plus.xml'
 $FbneoUrl = 'https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML,%20Arcade%20only).dat'
-$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+$SevenZip = Get-SevenZip
 $ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { $ReportsHome }
 
 # never games: left out whatever the rules

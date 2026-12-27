@@ -13,11 +13,11 @@ $ToolsRoot = Split-Path $PSScriptRoot -Parent
 # uses the same folder). ROM_USER_DIR chooses another folder; a file named portable.txt in tools\roms keeps them in
 # tools\roms (a copy on a USB stick).
 $PersonalFiles = @('gui-settings.json', 'sources.txt', 'keep-titles.txt', 'extra-dats.txt', 'devices.json', 'export-profiles.json', 'custom-picture.png')
-$UserDir = if ($env:ROM_USER_DIR -and $env:ROM_USER_DIR.Trim()) { [IO.Path]::GetFullPath($env:ROM_USER_DIR.Trim()) }
-    elseif (Test-Path -LiteralPath (Join-Path $ToolsRoot 'portable.txt')) { $ToolsRoot }
-    elseif ((Get-Variable IsMacOS -ValueOnly -ErrorAction SilentlyContinue)) { Join-Path $HOME 'Library/Application Support/romtools' }
+$Portable = -not ($env:ROM_USER_DIR -and $env:ROM_USER_DIR.Trim()) -and (Test-Path -LiteralPath (Join-Path $ToolsRoot 'portable.txt'))
+$ComputerDir = if ((Get-Variable IsMacOS -ValueOnly -ErrorAction SilentlyContinue)) { Join-Path $HOME 'Library/Application Support/romtools' }
     elseif ((Get-Variable IsLinux -ValueOnly -ErrorAction SilentlyContinue)) { Join-Path $(if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME '.config' }) 'romtools' }
-    else { Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { $HOME }) 'romtools' }
+    else { Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { $HOME }) 'romtools' }   # where a copy that isn't portable keeps them
+$UserDir = if ($env:ROM_USER_DIR -and $env:ROM_USER_DIR.Trim()) { [IO.Path]::GetFullPath($env:ROM_USER_DIR.Trim()) } elseif ($Portable) { $ToolsRoot } else { $ComputerDir }
 $RomLogDir = if ((Get-Variable IsLinux -ValueOnly -ErrorAction SilentlyContinue) -and $UserDir -ne $ToolsRoot -and -not $env:ROM_USER_DIR) {
     Join-Path (Join-Path $(if ($env:XDG_STATE_HOME) { $env:XDG_STATE_HOME } else { Join-Path $HOME '.local/state' }) 'romtools') 'logs'
 } else { Join-Path $UserDir 'logs' }
@@ -84,8 +84,100 @@ function Copy-Reports {
     } catch { Remove-Item -LiteralPath $part -Recurse -Force -ErrorAction SilentlyContinue }   # (only plans and saved time: they are made again)
 }
 Copy-Reports
+# What is remembered for you between runs: in your user environment variables, but a copy on a drive (portable.txt) keeps it in its own
+# settings.json, not on the computers it is used on
+function Get-Remembered ([string]$Name) {
+    if (-not $script:Portable) { return [Environment]::GetEnvironmentVariable($Name, 'User') }
+    try { return [string]([IO.File]::ReadAllText((Join-Path $script:UserDir 'settings.json')) | ConvertFrom-Json).$Name } catch { return $null }
+}
+function Set-Remembered ([string]$Name, [string]$Value) {
+    if (-not $script:Portable) { [Environment]::SetEnvironmentVariable($Name, $(if ($Value) { $Value } else { $null }), 'User'); return }
+    $f = Join-Path $script:UserDir 'settings.json'; $h = [ordered]@{}
+    try { foreach ($p in ([IO.File]::ReadAllText($f) | ConvertFrom-Json).PSObject.Properties) { $h[$p.Name] = $p.Value } } catch { }
+    if ($Value) { $h[$Name] = $Value } else { $h.Remove($Name) }
+    [IO.File]::WriteAllText($f, ($h | ConvertTo-Json))
+}
+# 7-Zip: the installed one, else the one the Windows package brings
+function Get-SevenZip {
+    $own = "$env:ProgramFiles\7-Zip\7z.exe"; $here = Join-Path $ToolsRoot 'runtime\7-Zip\7z.exe'
+    if (-not (Test-Path -LiteralPath $own) -and (Test-Path -LiteralPath $here)) { $here } else { $own }
+}
+
+# ------------------------------------------------------------------ folders on a drive that has another letter now
+$PathSettings = @('Target', 'HostTarget', 'Sources', 'Acquired', 'Workspace', 'SetsFolder', 'TopTarget')
+$script:savedPlaces = $null
+# @{ 'E:' = the serial number of the volume there now }
+function Get-DriveIds {
+    if (-not ('RomVolumes' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class RomVolumes {
+    [DllImport("kernel32.dll")] static extern int SetErrorMode(int m);
+    [DllImport("kernel32.dll")] static extern int GetLogicalDrives();
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetDriveTypeW(string r);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetVolumeInformationW(string r, StringBuilder n, int ns, out uint serial, IntPtr a, IntPtr b, IntPtr c, int d);
+    public static Hashtable Now() {
+        var o = new Hashtable(StringComparer.OrdinalIgnoreCase); int old = SetErrorMode(1);   // (no "insert a disk" box for an empty card reader)
+        try {
+            int bits = GetLogicalDrives();
+            for (int i = 0; i < 26; i++) {
+                string d = (char)(65 + i) + ":"; uint n;
+                if ((bits >> i & 1) == 0) continue;
+                int t = GetDriveTypeW(d + "\\");
+                if ((t == 2 || t == 3) && GetVolumeInformationW(d + "\\", null, 0, out n, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0) && n != 0) o[d] = (long)n;
+            }
+        } finally { SetErrorMode(old); }
+        return o;
+    }
+}
+'@
+    }
+    return [RomVolumes]::Now()
+}
+# @{ letter = volume } of these folders, to find them again. A drive that isn't there now keeps what was known of it ($Before), also
+# when another drive has its letter.
+function Get-DrivesUsed ([string[]]$Paths, $Before) {
+    $was = @{}; if ($Before) { foreach ($p in $Before.PSObject.Properties) { $was[$p.Name] = $p.Value } }
+    $now = Get-DriveIds; $out = [ordered]@{}
+    foreach ($p in $Paths) {
+        $p = "$p".Trim(); if ($p.Length -lt 2) { continue }
+        $d = $p.Substring(0, 2).ToUpper()
+        if ($now[$d] -and (Test-Path -LiteralPath $p)) { $out[$d] = $now[$d] } elseif ($was.ContainsKey($d) -and -not $out.Contains($d)) { $out[$d] = $was[$d] }
+    }
+    return $out
+}
+# A saved folder that isn't there: where it is now, when its drive has another letter (told by the volume's serial number) or these
+# tools moved along with it (a drive plugged into another computer). The path as it is when it can't be found.
+function Find-Again ([string]$Path) {
+    if (-not $Path -or $Path.Length -lt 2) { return $Path }
+    if ($null -eq $script:savedPlaces) {
+        $script:savedPlaces = @{ ToolsAt = ''; Drives = @{}; Now = @{} }
+        try {
+            $s = [IO.File]::ReadAllText((Get-UserFile 'gui-settings.json')) | ConvertFrom-Json
+            $script:savedPlaces.ToolsAt = "$($s.ToolsAt)"
+            if ($s.Drives) { foreach ($p in $s.Drives.PSObject.Properties) { $script:savedPlaces.Drives[$p.Name] = $p.Value } }
+            if ($script:savedPlaces.Drives.Count) { $script:savedPlaces.Now = Get-DriveIds }
+        } catch { }
+    }
+    $s = $script:savedPlaces; $letter = $Path.Substring(0, 2).ToUpper(); $serial = $s.Drives[$letter]
+    $other = $serial -and $s.Now[$letter] -ne $serial
+    $moved = $Portable -and $s.ToolsAt -and $s.ToolsAt.TrimEnd('\') -ne $ToolsRoot.TrimEnd('\')
+    if (-not ($other -or $moved) -or (Test-Path -LiteralPath $Path)) { return $Path }   # (only then looked at: a server that is off takes long to say so)
+    if ($other) { foreach ($d in @($s.Now.Keys)) { if ($s.Now[$d] -eq $serial -and (Test-Path -LiteralPath ($d + $Path.Substring(2)))) { return $d + $Path.Substring(2) } } }
+    if ($moved -and $s.ToolsAt -match '^([A-Za-z]:|\\\\)' -and [IO.Path]::GetPathRoot($s.ToolsAt).TrimEnd('\') -eq [IO.Path]::GetPathRoot($Path).TrimEnd('\')) {
+        # the same way from the tools to the folder as it was
+        $a = @($s.ToolsAt.TrimEnd('\') -split '\\'); $b = @($Path.TrimEnd('\') -split '\\'); $n = 0
+        while ($n -lt $a.Count -and $n -lt $b.Count -and $a[$n] -eq $b[$n]) { $n++ }
+        $new = $ToolsRoot.TrimEnd('\'); for ($i = $n; $i -lt $a.Count -and $new; $i++) { $new = Split-Path $new -Parent }
+        if ($new) { $new = [IO.Path]::Combine($new, (@($b | Select-Object -Skip $n) -join '\')).TrimEnd('\'); if (Test-Path -LiteralPath $new) { return $new } }
+    }
+    return $Path
+}
 $DefaultDatDir = Join-Path $ToolsRoot 'dat'
-$SavedDatDir = $(if ($env:ROM_DAT_PATH) { $env:ROM_DAT_PATH } else { [Environment]::GetEnvironmentVariable('ROM_DAT_PATH', 'User') })
+$SavedDatDir = $(if ($env:ROM_DAT_PATH) { $env:ROM_DAT_PATH } else { Get-Remembered 'ROM_DAT_PATH' })
 $DatDir = $(if ($SavedDatDir) { $SavedDatDir } else { $DefaultDatDir })
 $MaxAgeDays = 30          # No-Intro and genre databases are downloaded again when older (-MaxAgeDays)
 $HubMaxAgeDays = 7        # the Homebrew Hub index changes more often
@@ -105,7 +197,7 @@ function Set-DatOptions ($Bound) {
             Copy-Item -Path (Join-Path $script:DatDir '*') -Destination $new -Recurse -Force
         }
         if ($new -ne $script:DatDir.TrimEnd('\')) {
-            [Environment]::SetEnvironmentVariable('ROM_DAT_PATH', $new, 'User')
+            Set-Remembered 'ROM_DAT_PATH' $new
             Write-Host "Databases are kept in $new from now on (saved as ROM_DAT_PATH)" -ForegroundColor Gray
         }
         $script:DatDir = $new
@@ -175,7 +267,7 @@ function Get-DatArgs {
 # games. Listed in extra-dats.txt (personal, not in git) as "<system> <link or path>";
 # also read: any .dat/.xml put in <DatPath>\extra\<system>\.
 $ExtraSystems = @('NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD')
-$SavedExtraDatFile = [Environment]::GetEnvironmentVariable('ROM_EXTRA_DATS', 'User')
+$SavedExtraDatFile = Get-Remembered 'ROM_EXTRA_DATS'
 $ExtraDatFile = $(if ($SavedExtraDatFile) { $SavedExtraDatFile } else { Get-UserFile 'extra-dats.txt' })
 $ExtraDatHeader = @'
 # Your extra game databases, used besides No-Intro to identify and name games.
@@ -196,7 +288,7 @@ function Set-ExtraDats ($Bound) {
         $changed = $new -ne $script:ExtraDatFile
         $script:ExtraDatFile = $new
         if ($changed) {
-            [Environment]::SetEnvironmentVariable('ROM_EXTRA_DATS', $new, 'User')
+            Set-Remembered 'ROM_EXTRA_DATS' $new
             Write-Host "Extra databases are listed in $new from now on (saved as ROM_EXTRA_DATS)" -ForegroundColor Gray
         }
     }
@@ -746,7 +838,7 @@ $DropMultiPacks = $false
 # Your own exceptions: games never left out for their kind. One title per line in
 # keep-titles.txt (personal, not in git), added to with -KeepTitle. -KeepTitleFile
 # moves it; that choice is remembered (user environment variable ROM_KEEP_TITLES).
-$SavedKeepTitleFile = [Environment]::GetEnvironmentVariable('ROM_KEEP_TITLES', 'User')
+$SavedKeepTitleFile = Get-Remembered 'ROM_KEEP_TITLES'
 $KeepTitleFile = $(if ($SavedKeepTitleFile) { $SavedKeepTitleFile } else { Get-UserFile 'keep-titles.txt' })
 $KeepTitles = @()
 $KeepTitleHeader = @'
@@ -783,7 +875,7 @@ function Set-KeepTitles ($Bound) {
         $changed = $new -ne $script:KeepTitleFile
         $script:KeepTitleFile = $new
         if ($changed) {
-            [Environment]::SetEnvironmentVariable('ROM_KEEP_TITLES', $script:KeepTitleFile, 'User')
+            Set-Remembered 'ROM_KEEP_TITLES' $script:KeepTitleFile
             Write-Host "Exceptions are kept in $($script:KeepTitleFile) from now on (saved as ROM_KEEP_TITLES)" -ForegroundColor Gray
         }
     }
@@ -1038,7 +1130,10 @@ $AcquiredColumn = 'Manually Acquired'
 function Get-GuiSaved ([string]$Name) {
     $f = Get-UserFile 'gui-settings.json'
     try { $v = (Get-Content -LiteralPath $f -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).$Name } catch { return $null }
-    if ($v -is [string] -and $v.Trim()) { return $v.Trim().TrimEnd('\', '/') }
+    if ($v -is [string] -and $v.Trim()) {
+        if ($PathSettings -contains $Name) { return @($v.Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { (Find-Again $_).TrimEnd('\', '/') }) -join ';' }
+        return $v.Trim().TrimEnd('\', '/')
+    }
     return $null
 }
 # The regions ticked in the window, best first; else the usual order
@@ -1097,7 +1192,7 @@ function Assert-Target ([string]$Path, [switch]$Quiet) {
 $SourcesFile = if ($env:ROM_SOURCES) { $env:ROM_SOURCES } else { Get-UserFile 'sources.txt' }
 # The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source
 # folders, Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.
-$SavedSetsRoot = [Environment]::GetEnvironmentVariable('ROM_SETS', 'User')
+$SavedSetsRoot = Get-Remembered 'ROM_SETS'
 $SetsRoot = ([string]$(if ($env:ROM_SETS) { $env:ROM_SETS } elseif ($SavedSetsRoot) { $SavedSetsRoot } else { Get-GuiSaved 'SetsFolder' })).TrimEnd('\')
 if ($SetsRoot -match '^[A-Za-z]:$') { $SetsRoot += '\' }
 # Folders in the game sets folder (none when there is no sets folder)
@@ -1106,7 +1201,7 @@ function Get-SourceList {
     if (-not (Test-Path -LiteralPath $SourcesFile)) { return @() }
     @(foreach ($l in [IO.File]::ReadAllLines($SourcesFile)) {
         $t = $l.Trim()
-        if ($t -and -not $t.StartsWith('#') -and $t -match '^(\S+)\s+(.+)$') { [pscustomobject]@{ System = $Matches[1].ToUpper(); Where = $Matches[2].Trim() } }
+        if ($t -and -not $t.StartsWith('#') -and $t -match '^(\S+)\s+(.+)$') { [pscustomobject]@{ System = $Matches[1].ToUpper(); Where = (Find-Again $Matches[2].Trim()) } }
     })
 }
 function Set-SourceList ($Entries) {
@@ -1144,7 +1239,7 @@ function Split-Paths ([string[]]$Paths) {
         if ($p -and -not $seen.ContainsKey($p.ToLower())) { $seen[$p.ToLower()] = $true; $p }
     })
 }
-$SavedAcquiredRoot = [Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User')
+$SavedAcquiredRoot = Get-Remembered 'ROM_ACQUIRED'
 $AcquiredRoots = @(Split-Paths $(if ($env:ROM_ACQUIRED) { $env:ROM_ACQUIRED } elseif ($SavedAcquiredRoot) { $SavedAcquiredRoot } elseif (Get-GuiSaved 'Acquired') { Get-GuiSaved 'Acquired' } else { $DefaultAcquiredRoot }))
 $AcquiredRoot = if ($AcquiredRoots.Count) { $AcquiredRoots[0] } else { '' }
 function Set-AcquiredOption ($Bound) {
@@ -1154,8 +1249,8 @@ function Set-AcquiredOption ($Bound) {
     # only read, never made: a missing one is usually a drive that isn't attached
     foreach ($p in $new) { if (-not (Test-Path -LiteralPath $p)) { Write-Warning "Acquired folder not found (is the drive attached?): $p" } }
     $text = $new -join ';'
-    if ($text -ne (@(Split-Paths ([string][Environment]::GetEnvironmentVariable('ROM_ACQUIRED', 'User'))) -join ';')) {
-        [Environment]::SetEnvironmentVariable('ROM_ACQUIRED', $text, 'User')
+    if ($text -ne (@(Split-Paths ([string](Get-Remembered 'ROM_ACQUIRED'))) -join ';')) {
+        Set-Remembered 'ROM_ACQUIRED' $text
         Write-Host "Acquired games are read from $($new -join ', ') from now on (saved as ROM_ACQUIRED)" -ForegroundColor Gray
     }
     $script:AcquiredRoots = $new; $script:AcquiredRoot = $new[0]; $env:ROM_ACQUIRED = $text   # scripts run from this one use it too

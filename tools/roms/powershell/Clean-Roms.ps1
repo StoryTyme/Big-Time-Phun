@@ -254,7 +254,7 @@ if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, 
 $Unpacked = New-Object System.Collections.Generic.List[string]   # the folders this run unpacked to (removed after a copy or add)
 $PerGameOf = @{}   # a per-game unpack folder -> the archive it came from (for -AddSource)
 $ReportDir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { $ReportsHome }
-$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+$SevenZip = Get-SevenZip
 
 $Systems = @(
     @{ Name = 'GBA'; Kind = 'plain'; Dats = @('Game Boy Advance (Parent'); Out = (Join-Path $CuratedRoot 'Game Boy Advance'); Genres = @('Nintendo - Game Boy Advance')

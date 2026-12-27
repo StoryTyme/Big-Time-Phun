@@ -247,7 +247,7 @@ $Only = @($Only -split ',' | ForEach-Object { $_.Trim().ToUpper() } | Where-Obje
 foreach ($o in $Only) { if ($all -notcontains $o) { throw "-Only: unknown system '$o'. Use: $($all -join ', ')" } }
 $selected = if ($Only) { @($all | Where-Object { $Only -contains $_ }) } else { $all }
 
-function Get-Saved ([string]$Name) { $v = [Environment]::GetEnvironmentVariable($Name); if (-not $v) { $v = [Environment]::GetEnvironmentVariable($Name, 'User') }; "$v".Trim() }
+function Get-Saved ([string]$Name) { $v = [Environment]::GetEnvironmentVariable($Name); if (-not $v) { $v = Get-Remembered $Name }; "$v".Trim() }
 $Keys = @{ IgdbId = Get-Saved 'IGDB_CLIENT_ID'; IgdbSecret = Get-Saved 'IGDB_CLIENT_SECRET'; Rawg = Get-Saved 'RAWG_API_KEY'; Ra = Get-Saved 'RA_API_KEY' }
 function Get-KeysBlurb {
     $out = @('Ratings: LaunchBox Games Database (community ratings, no key needed)')
@@ -275,7 +275,7 @@ function Test-Under ([string]$Path, [string]$Root) {
 }
 if (-not $RanksTo) {
 if (-not $Target) { $Target = $env:ROM_TOP_TARGET }
-if (-not $Target) { $Target = [Environment]::GetEnvironmentVariable('ROM_TOP_TARGET', 'User') }
+if (-not $Target) { $Target = Get-Remembered 'ROM_TOP_TARGET' }
 if (-not $Target) { $Target = Get-GuiSaved 'TopTarget' }
 if (-not $Target) {
     Write-Host ('Say where the top games go: -Target <folder> (a new or empty folder, or one Get-TopGames made before). ' +
@@ -439,6 +439,8 @@ function Restore-SeedRatings ([string]$TPath) {
 function Get-LaunchBox {
     $zpath = Join-Path $RatingsDir 'launchbox-metadata.zip'
     $tpath = Join-Path $RatingsDir 'launchbox-ratings-5.tsv'
+    # one made before the Vectrex was added (up to 1.22.0) has no ratings for it, and is made again
+    if ((Test-Path -LiteralPath $tpath) -and -not @(Select-String -LiteralPath $tpath -Pattern "^G`tGCE Vectrex`t" -List).Count) { Remove-Item -LiteralPath $tpath }
     Restore-SeedRatings $tpath
     $mtime = { param($p) if (Test-Path -LiteralPath $p) { (Get-Item -LiteralPath $p).LastWriteTimeUtc } else { $null } }
     $zipNewer = (& $mtime $zpath) -and (& $mtime $tpath) -and (& $mtime $zpath) -gt (& $mtime $tpath).AddSeconds(1)

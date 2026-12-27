@@ -240,7 +240,7 @@ Set-AcquiredOption $PSBoundParameters
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 $RegionOrder = Resolve-RegionOrder $PSBoundParameters
-$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+$SevenZip = Get-SevenZip
 $Staging = Join-Path $WorkRoot 'discs'
 if ($QuickAdd) { $Staging = Join-Path $WorkRoot "discs-quick-add-$PID" }
 if ($DeleteLeftOut -and $QuickAdd) { throw '-DeleteLeftOut reads the full sets, so it cannot go with -QuickAdd' }

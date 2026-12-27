@@ -278,7 +278,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\RomDats.ps1"   # Read-ExportPicks, Import-AnyCsv
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+$SevenZip = Get-SevenZip
 
 # ------------------------------------------------------------------ saved devices
 if ($ListDevices) {

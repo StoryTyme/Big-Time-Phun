@@ -69,6 +69,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Received.ps1"
 . "$PSScriptRoot\Board.ps1"
 . "$PSScriptRoot\KeyNote.ps1"
+. "$PSScriptRoot\Portable.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 # Opened from the shortcut or Start-RomGui.cmd there is no console: show a problem in a box
@@ -298,6 +299,10 @@ $OtherSwitches = [ordered]@{
 $settings = @{}
 if (Test-Path -LiteralPath $SettingsPath) {
     try { $o = Get-Content -LiteralPath $SettingsPath -Raw | ConvertFrom-Json; foreach ($p in $o.PSObject.Properties) { $settings[$p.Name] = $p.Value } } catch { }
+}
+foreach ($k in $PathSettings) {   # (on a drive that has another letter here)
+    if ($settings[$k] -is [string]) { if ($settings[$k]) { $settings[$k] = @($settings[$k].Split(';') | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { Find-Again $_ }) -join '; ' } }
+    elseif ($settings[$k]) { $settings[$k] = @($settings[$k] | Where-Object { $_ -is [string] } | ForEach-Object { Find-Again $_ }) }
 }
 function Get-Setting ([string]$Name, $Default) { if ($settings.ContainsKey($Name) -and $null -ne $settings[$Name]) { return $settings[$Name] } else { return $Default } }
 
@@ -864,7 +869,7 @@ $btnTopRun = Add-Button $pgTop 'Build top games' 146 400 140 30; $btnTopRun.Tag 
 $btnTopOpen = Add-Button $pgTop 'Open folder' 294 400 110 30
 
 function Get-TopSize { foreach ($n in $topRadios.Keys) { if ($topRadios[$n].Checked) { return [int]$n } }; return 50 }
-function Get-SavedKey ([string]$Name) { $v = [Environment]::GetEnvironmentVariable($Name); if (-not $v) { $v = [Environment]::GetEnvironmentVariable($Name, 'User') }; "$v".Trim() }
+function Get-SavedKey ([string]$Name) { $v = [Environment]::GetEnvironmentVariable($Name); if (-not $v) { $v = Get-Remembered $Name }; "$v".Trim() }
 function Test-UnderFolder ([string]$Path, [string]$Root) {
     if (-not $Path -or -not $Root) { return $false }
     try { $p = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/'); $r = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/') } catch { return $false }
@@ -1151,7 +1156,7 @@ function Show-TopKeys ([string]$Snapshot) {
     $btnSave.Add_Click({
         foreach ($name in $script:topKeys.Boxes.Keys) {
             $val = $script:topKeys.Boxes[$name].Text.Trim()
-            if ($val -ne "$([Environment]::GetEnvironmentVariable($name, 'User'))") { [Environment]::SetEnvironmentVariable($name, $(if ($val) { $val } else { $null }), 'User') }
+            if ($val -ne "$(Get-Remembered $name)") { Set-Remembered $name $val }
             [Environment]::SetEnvironmentVariable($name, $(if ($val) { $val } else { $null }), 'Process')
         }
         $script:topKeys.Form.Close(); Update-TopInfo
@@ -1206,6 +1211,8 @@ $script:updateAsked = [string](Get-Setting 'UpdateAsked' '')   # the day a run l
 Add-Label $pgSet 'This window' 8 338 -Bold | Out-Null
 $btnResetSettings = Add-Button $pgSet 'Reset window settings...' 8 358 170 26
 $tips.SetToolTip($btnResetSettings, "Every choice in this window back to its default (a copy of your current ones is kept).`nYour sources file, exceptions, saved devices and Generic profiles stay as they are.")
+$chkPortable = Add-Check $pgSet 'Keep my settings with these tools (portable)' 192 360 (Test-PortableOn) ("For a copy on a USB drive: your settings, exceptions, saved devices, servers and lists go along in its folder,`n" +
+    'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.') 340
 $script:NoSave = $false   # Reset window settings: closing doesn't save the old choices again
 $pgLog = New-Tab 'Log'
 $txtLog = New-Object Windows.Forms.TextBox; $txtLog.Multiline = $true; $txtLog.ScrollBars = 'Both'; $txtLog.ReadOnly = $true
@@ -2161,6 +2168,9 @@ function Save-Settings {
         MaxAgeDays = [int]$numAge.Value; Workspace = $txtWork.Text.Trim(); SetsFolder = $txtSets.Text.Trim(); AskUpdates = $chkAskUpd.Checked; UpdateAsked = $script:updateAsked
         Acquired = $txtAcq.Text.Trim(); SearchAll = $chkSearchAll.Checked; TopTarget = $txtTop.Text.Trim(); TopSize = $(if ((Get-TopSize) -eq 50 -and $savedTop -gt 0) { if ($topRadios.Contains("$savedTop")) { 50 } else { $savedTop } } else { Get-TopSize }); TopRules = $chkTopRules.Checked; TopHacks = $chkTopHacks.Checked; TopUnlicensed = $script:topLeft.Unlicensed; TopHomebrew = $script:topLeft.Homebrew
         TopLeaveOut = (@('education', 'casino', 'quiz', 'board' | Where-Object { $script:topLeft.Kinds -contains $_ }) -join ','); TopFill = $script:topLeft.Fill; TopMinVotes = $script:topLeft.MinVotes; WrapLog = $script:wrapLog; MusicMuted = $script:musicMuted; CustomPicture = $script:customPicture; ListSystem = $script:listSystem; HacksFrom = $script:hacksFrom; KeyNoteRead = [bool]$script:keyNoteRead }
+    # where these folders are, to find them again when their drive has another letter
+    $o.ToolsAt = $ToolsRoot
+    try { $o.Drives = Get-DrivesUsed (@($PathSettings | ForEach-Object { $o[$_] } | Where-Object { $_ -is [string] } | ForEach-Object { $_.Split(';') }) + @($script:sources) + @(Get-SourceList | ForEach-Object { $_.Where })) (Get-Setting 'Drives' $null) } catch { }
     foreach ($k in 'KeepUnpacked', 'FastDiscZip', 'Threads', 'TopSizeBy', 'SwapBetter', 'Cold') { $v = Get-Setting $k $null; if ($null -ne $v) { $o[$k] = $v } }   # the Python window's own
     try { [IO.File]::WriteAllText($SettingsPath, ($o | ConvertTo-Json -Depth 4)) } catch { }
 }
@@ -2531,6 +2541,33 @@ $btnDelDev.Add_Click({
 })
 $btnWork.Add_Click({ $f = Select-Folder 'Temporary folder for unpacking archives' $txtWork.Text; if ($f) { $txtWork.Text = $f } })
 $btnSets.Add_Click({ $f = Select-Folder 'Folder holding your game sets' $txtSets.Text; if ($f) { $txtSets.Text = $f } })
+# The portable tick box: asks, moves the settings, and opens the window again (they are read when it starts)
+$chkPortable.Add_CheckedChanged({
+    $on = $chkPortable.Checked
+    if ($on -eq (Test-PortableOn)) { return }
+    $why = Get-PortableProblem
+    if (-not $why -and ($script:Busy -or (Test-HostOn) -or $script:conn)) { $why = 'Not while a run is going, or while you host or are connected. Try again after that.' }
+    $ask = if ($on) {
+        "Keep your settings in this copy of the tools?`n`n$ToolsRoot`n`nYour settings, exceptions, saved devices, servers and lists are copied there, and used from there on every computer. " +
+        "This computer keeps its own copy, for other copies of the tools.`n`nLogin keys stay on each computer: pair or test a server once on a new one. Whoever has the drive can read these settings, " +
+        'with your rating keys and the identity of your hosting. Passwords of servers are not in them.'
+    } else { "Use the settings of each computer again?`n`nWhat this copy holds stays in $ToolsRoot (.portable.old). A computer that has no settings yet gets them." }
+    if ($why) { [void][Windows.Forms.MessageBox]::Show($why, 'Portable') }
+    elseif ([Windows.Forms.MessageBox]::Show($ask, 'Portable', 'OKCancel', 'Question') -eq 'OK') {
+        Save-Settings
+        try {
+            if ($on) { $null = Enable-Portable } else { $null = Disable-Portable }
+            $script:NoSave = $true
+            Open-WindowAgain; return
+        } catch { [void][Windows.Forms.MessageBox]::Show("That did not work: $($_.Exception.GetBaseException().Message)", 'Portable') }
+    }
+    $chkPortable.Checked = Test-PortableOn
+})
+# The window closes and opens again
+function Open-WindowAgain {
+    Start-Process $PS51 -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $PSScriptRoot 'Start-RomGui.ps1')`"")
+    $form.Close()
+}
 $btnResetSettings.Add_Click({
     if ($script:Busy) { return }
     $bak = Join-Path (Split-Path $SettingsPath -Parent) 'gui-settings.bak.json'

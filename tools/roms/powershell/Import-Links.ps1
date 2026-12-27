@@ -175,7 +175,7 @@ if (-not $AcquiredRoot -or -not (Test-Path -LiteralPath $AcquiredRoot)) {
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
 $RegionOrder = Resolve-RegionOrder $PSBoundParameters
-$SevenZip = "$env:ProgramFiles\7-Zip\7z.exe"
+$SevenZip = Get-SevenZip
 $Staging = Join-Path $WorkRoot 'links'
 $LogPath = Join-Path $ReportsHome 'link-imports.csv'
 $PS51 = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
