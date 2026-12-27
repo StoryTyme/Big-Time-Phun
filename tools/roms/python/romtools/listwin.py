@@ -36,7 +36,7 @@ MODES = {
         'help': "Your collection stays as it is: this only decides what an export copies. A saved device (Devices tab) has its own picks; "
                  "the others share one list. To pick from nothing, clear the search and press Untick shown; ticking everything again "
                  "goes back to exporting all.",
-        'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'],
+        'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx', 'MSX2'],
         'info': 'File',
         'none': "No collection built in this target yet: run a build first.",
     },

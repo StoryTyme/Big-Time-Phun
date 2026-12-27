@@ -10,15 +10,16 @@ folder, in the layout it expects.
          cfbios.bin in Assets/channel_f/common, the ColecoVision core coleco.bin in Assets/coleco/Spiritualized.Coleco
          (optional ones: 7800 7800bios.bin, NGP boot0.rom/boot1.rom, 32X 32X_G/M/S_BIOS.BIN).
          The Atari 5200 core needs 5200.rom in Assets/5200/common, the Vectrex core vectrex.bin in Assets/vectrex/common.
+         MSX to Assets/msx/common and MSX2 to Assets/msx2/common (all to msx2 when the card has only that core); no BIOS needed.
          Nintendo 64 as .z64 to Assets/n64/common, Nintendo DS to Assets/nds/common (bios9.bin, bios7.bin and firmware.bin there),
          TurboGrafx-CD to Assets/pcecd/common (bios_3_0_usa.pce or bios_3_0_jap.pce there), Sega CD to Assets/megacd/common
-         (a Sega CD BIOS there, any name, .bin) and PlayStation to
+         (a Sega CD BIOS there, any name, .bin), 3DO to Assets/3do/common (opera_boot.rom comes with the core) and PlayStation to
          Assets/playstation/common (GuardianSoul's core; a scph5501.bin or other BIOS there), or to Assets/psx/common when the card
          has only akoaysigod's core (scph1001.bin). Discs are .cue/.bin, a folder per disc; a .chd is left out. PlayStation then needs
          its game files, which the core's plugin for Pocket Sync or pupdate makes. The export says which BIOS files are missing.
 Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Atari 5200 to Roms/FIFTYTWOHUNDRED, Game Gear to Roms/GG,
 Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYEIGHTHUNDRED, ColecoVision to Roms/COLECO,
-Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
+Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, MSX to Roms/MSX, 3DO to Roms/PANASONIC, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
 the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600, 5200 and 7800, ColecoVision, Intellivision, Vectrex, Channel F, Pokemon Mini,
 Commodore 64 cartridges, Virtual Boy and Neo Geo Pocket in
 Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, Saturn, Dreamcast or (Onion) N64.
@@ -155,6 +156,12 @@ LAYOUT = [
      'Playlist': 'Nintendo - Pokemon Mini', 'RetroPie': 'pokemini', 'Batocera': 'pokemini'},
     {'Name': 'C64', 'Source': 'Commodore 64', 'Onion': 'Roms/COMMODORE', 'Pocket': 'Assets/c64/common',
      'Playlist': 'Commodore - 64', 'RetroPie': 'c64', 'Batocera': 'c64'},
+    {'Name': 'MSX', 'Source': 'MSX', 'Onion': 'Roms/MSX', 'Pocket': 'Assets/msx/common',
+     'Playlist': 'Microsoft - MSX', 'RetroPie': 'msx', 'Batocera': 'msx1',
+     'Filter': lambda n: not re.search(r'\(MSX2\)', n, re.I)},
+    {'Name': 'MSX2', 'Source': 'MSX', 'Onion': 'Roms/MSX', 'Pocket': 'Assets/msx2/common',
+     'Playlist': 'Microsoft - MSX2', 'RetroPie': 'msx', 'Batocera': 'msx2',
+     'Filter': lambda n: bool(re.search(r'\(MSX2\)', n, re.I))},
     {'Name': 'VB', 'Source': 'Virtual Boy', 'Onion': 'Roms/VB', 'Pocket': 'Assets/virtualboy/common',
      'Playlist': 'Nintendo - Virtual Boy', 'RetroPie': 'virtualboy', 'Batocera': 'virtualboy'},
     {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': 'Assets/ngpc/common',
@@ -173,6 +180,8 @@ LAYOUT = [
      'Playlist': 'NEC - PC Engine CD - TurboGrafx-CD', 'RetroPie': 'pcengine', 'Batocera': 'pcenginecd'},
     {'Name': 'SCD', 'Source': 'Sega CD', 'Onion': 'Roms/SEGACD', 'Pocket': 'Assets/megacd/common', 'Disc': True,
      'Playlist': 'Sega - Mega-CD - Sega CD', 'RetroPie': 'segacd', 'Batocera': 'segacd'},
+    {'Name': '3DO', 'Source': '3DO', 'Onion': 'Roms/PANASONIC', 'Pocket': 'Assets/3do/common', 'Disc': True,
+     'Playlist': 'The 3DO Company - 3DO', 'RetroPie': '3do', 'Batocera': '3do'},
     # arcade (built by clean-arcade): one folder per emulator. Zips keep MAME's short names; never unzipped.
     {'Name': 'FBNEO', 'Source': 'Arcade/FBNeo', 'Onion': 'Roms/FBNEO', 'Pocket': None, 'Arcade': True,
      'Playlist': 'FBNeo - Arcade Games', 'RetroPie': 'fba', 'Batocera': 'fbneo'},
@@ -210,6 +219,8 @@ MUOS = {
     'CHANF': ('CHANNELF', 'Fairchild Channel F', 'fairchild fairchildchannelf'),
     'POKEMINI': ('POKEMINI', 'Nintendo Pokemon Mini', 'pokemonmini poke nintendopokemonmini nintendopokemini'),
     'C64': ('C64', 'Commodore C64', 'commodore64 commodore commodorec64'),
+    'MSX': ('MSX', 'Microsoft MSX', 'msx1 microsoftmsx msx2'),
+    'MSX2': ('MSX', 'Microsoft MSX', 'msx1 microsoftmsx msx2'),
     'VB': ('VB', 'Nintendo Virtual Boy', 'virtualboy nintendovb'),
     'NGP': ('NGPC', 'SNK Neo Geo Pocket - Color', 'ngp neogeopocketcolor neogeopocket snkneogeopocketcolor snkneogeopocket'),
     'PS1': ('PS', 'Sony PlayStation', 'psx ps1 playstation sonyplaystation sonypsx sonyps1'),
@@ -218,6 +229,7 @@ MUOS = {
     'DC': ('DC', 'Sega Dreamcast', 'dreamcast segadreamcast segadc'),
     'PCECD': ('PCECD', 'NEC PC Engine CD', 'pcenginecd turbografxcd tgcd necpcenginecd necturbografxcd'),
     'SCD': ('SEGACD', 'Sega Mega CD - Sega CD', 'megacd segamegacd segasegacd segamcd segascd scd megadrivecd mdsegacd mdcd genesiscd gencd'),
+    '3DO': ('3DO', 'The 3DO Company - 3DO', '3d0'),
     'FBNEO': ('FBNEO', 'Arcade', 'fba'),
     'MAME': ('MAME', 'Arcade', ''),
 }
@@ -225,7 +237,8 @@ for _s in LAYOUT:
     _s['MustardOS'] = 'ROMS/' + MUOS[_s['Name']][0] if _s['Name'] in MUOS else None
 # BIOS files its default emulators can't do without (in MUOS/bios): (name to show, pattern)
 SCD_BIOS = [('bios_CD_U.bin (for European and Japanese games bios_CD_E.bin and bios_CD_J.bin)', r'bios_CD_[UEJ]\.bin')]
-MUOS_BIOS = {'SCD': SCD_BIOS, 'COLECO': [('colecovision.rom', r'colecovision\.rom')], 'INTV': [('exec.bin', r'exec\.bin'), ('grom.bin', r'grom\.bin')],
+OPERA_BIOS = [('panafz1.bin (or another 3DO BIOS, such as panafz10.bin or goldstar.bin)', r'(panafz1.*|goldstar|sanyotry)\.bin')]
+MUOS_BIOS = {'SCD': SCD_BIOS, '3DO': OPERA_BIOS, 'COLECO': [('colecovision.rom', r'colecovision\.rom')], 'INTV': [('exec.bin', r'exec\.bin'), ('grom.bin', r'grom\.bin')],
              'PCECD': [('syscard3.pce', r'syscard3\.pce')], 'CHANF': [('sl31253.bin (or sl90025.bin)', r'sl(31253|90025)\.bin'), ('sl31254.bin', r'sl31254\.bin')]}
 # BananaOS and AmberELEC, from their own system lists (systems.conf, es_systems.cfg): the folder of each system they run
 BANANA = {
@@ -234,7 +247,7 @@ BANANA = {
     'A7800': 'atari7800', 'COLECO': 'coleco', 'INTV': 'intellivision', 'VECTREX': 'vectrex', 'POKEMINI': 'pokemini', 'C64': 'c64', 'VB': 'virtualboy', 'NGP': 'ngpc',
     'PS1': 'psx', 'PSP': 'psp', 'DC': 'dreamcast', 'PCECD': 'pcenginecd', 'SCD': 'megacd', 'FBNEO': 'arcade',
 }
-AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', SAT='saturn', FBNEO='fbneo', MAME='mame')
+AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', MSX='msx', MSX2='msx2', SAT='saturn', FBNEO='fbneo', MAME='mame', **{'3DO': '3do'})
 for _s in LAYOUT:
     _s['BananaOS'] = 'roms/' + BANANA[_s['Name']] if _s['Name'] in BANANA else None
     _s['AmberELEC'] = AMBER.get(_s['Name'])
@@ -250,15 +263,16 @@ SPLIT_NAMES = {'.fds': 'Famicom Disk System', '.ws': 'WonderSwan', '.ngp': 'Neo 
 LYNX_BIOS = [('lynxboot.img', r'lynxboot\.img')]
 CARD_BIOS = {
     'BananaOS': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('COLECO', 'INTV', 'PCECD', 'SCD')}, 'LYNX': LYNX_BIOS},
-    'AmberELEC': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD')}, 'LYNX': LYNX_BIOS,
-                  'COLECO': [('Machines and Databases (the folders of blueMSX)', 'machines')]},
+    'AmberELEC': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD', '3DO')}, 'LYNX': LYNX_BIOS,
+                  **{k: [('Machines and Databases (the folders of blueMSX)', 'machines')] for k in ('COLECO', 'MSX', 'MSX2')}},
     # (Knulli brings blueMSX's folders itself)
-    'Knulli': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD')}, 'LYNX': LYNX_BIOS},
+    'Knulli': {'FDS': [('disksys.rom', r'disksys\.rom')], **{k: MUOS_BIOS[k] for k in ('INTV', 'PCECD', 'CHANF', 'SCD', '3DO')}, 'LYNX': LYNX_BIOS},
 }
 # The Pocket has two PlayStation cores, each with a folder of its own: psx is used when the card has only that one
+MSX_CORE, MSX2_CORE = 'Cores/boogermann.msx/core.json', 'Cores/plasticbugs.msx2/core.json'
 PSX_CORE, PLAYSTATION_CORE = 'Cores/akoaysigod.PSX/core.json', 'Cores/GuardianSoul.PlayStation/core.json'
 # Pocket systems whose ROMs may need converting for the core
-POCKET_CONVERTS = ('MD', 'N64', 'PCE', 'SGX')
+POCKET_CONVERTS = ('MD', 'N64', 'PCE', 'SGX', 'MSX', 'MSX2')
 # BIOS files the Pocket's cores need, by the system's folder: (the folders they may be in, [(name to show, pattern)...], all needed)
 POCKET_BIOS = {
     'Assets/nds/common': (['Assets/nds/common'], [(n, re.escape(n)) for n in ('bios9.bin', 'bios7.bin', 'firmware.bin')]),
@@ -267,6 +281,7 @@ POCKET_BIOS = {
     'Assets/pcecd/common': (['Assets/pcecd/common', 'Assets/pcecd/frazilpop.PCEngineCD'],
                             [("bios_3_0_usa.pce (Mazamars312's core) or bios_3_0_jap.pce (Frazilpop's)", r'bios_\d_\d_(usa|jap)\.pce')]),
     'Assets/megacd/common': (['Assets/megacd/common'], [('a Sega CD BIOS (any name, .bin)', r'.+\.bin')]),
+    'Assets/3do/common': (['Assets/3do/common'], [("opera_boot.rom (it comes with the core) or cd_bios.rom", r'(opera_boot|cd_bios)\.rom')]),
     'Assets/playstation/common': (['Assets/playstation/common'], [('scph5501.bin (or another PlayStation BIOS, named like that)', r'scph\d+\.bin')]),
     'Assets/psx/common': (['Assets/psx/common'], [('scph1001.bin', r'scph1001\.bin')]),
 }
@@ -401,7 +416,7 @@ def device_folders(card, device):
     prof = profile_for(None, card) if device == 'Generic' else None
     kinds = [device] if device != 'Generic' or prof else [d for d in DEVICES if d != 'Generic']
     for s in LAYOUT:
-        name = {'32X': 'MD', 'SGX': 'PCE', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}.get(s['Name'], s['Name'])
+        name = {'32X': 'MD', 'SGX': 'PCE', 'MSX2': 'MSX', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}.get(s['Name'], s['Name'])
         for d in kinds:
             t = target_of(s, d, prof)
             p = os.path.join(card, *t.split('/')) if t else ''
@@ -462,11 +477,12 @@ ALIASES = {
     'INTV': ['intv', 'intellivision', 'mattel intellivision'],
     'CHANF': ['channelf', 'channel f', 'fairchild', 'fairchild channel f', 'chanf'],
     'POKEMINI': ['pokemini', 'pokemon mini', 'poke', 'pm'],
-    'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'VB': ['vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy'],
+    'C64': ['c64', 'commodore', 'commodore 64', 'commodore64', 'vice'], 'MSX': ['msx', 'msx1', 'microsoft msx'], 'MSX2': ['msx2', 'microsoft msx2'], 'VB': ['vb', 'virtualboy', 'virtual boy', 'nintendo virtual boy'],
     'NGP': ['ngp', 'ngpc', 'neo geo pocket', 'neogeo pocket', 'neo geo pocket color', 'neogeo pocket color'], 'PS1': ['ps1', 'ps', 'psx', 'playstation'], 'PS2': ['ps2', 'playstation 2'],
     'PSP': ['psp', 'playstation portable'], 'SAT': ['saturn', 'sega saturn', 'ss'], 'DC': ['dc', 'dreamcast', 'sega dreamcast'],
     'PCECD': ['pcecd', 'pce cd', 'pc engine cd', 'tgcd', 'turbografx cd', 'pcenginecd'],
     'SCD': ['segacd', 'sega cd', 'megacd', 'mega cd', 'sega mega cd', 'scd', 'mcd'],
+    '3DO': ['3do', 'panasonic', 'panasonic 3do', '3do interactive multiplayer', 'opera'],
     'FBNEO': ['fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo'],
     'MAME': ['mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro'],
 }
@@ -706,7 +722,7 @@ def describe(prof, layout):
     out.append('  Disc games: ' + ('.chd per disc' if prof['Discs'] == 'chd' else 'a folder per game (.cue/.bin)'))
     out.append('  Box art: ' + (f"<system folder>/{prof['Art']}/<game>.png" if prof.get('Art') else 'none (no picture folders found; most front ends fetch their own)'))
     return out
-ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc)$', re.I)
+ROM_EXT = re.compile(r'\.(nes|fds|sfc|smc|gb|gbc|gba|bin|md|smd|gen|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2)$', re.I)
 
 
 def sega_at(b, at):
@@ -869,6 +885,8 @@ def pocket_rom(system, data, ext):
         if first in (b'\x37\x80\x40\x12', b'\x40\x12\x37\x80'):
             return to_z64(data), '.z64'
         return data, '.z64' if first == b'\x80\x37\x12\x40' else ext
+    if system in ('MSX', 'MSX2'):   # (the cores list .rom files only)
+        return data, '.rom'
     # PC Engine: no copier header; SuperGrafx games must be .sgx for the core to run them as such
     return data[512:] if len(data) % 8192 == 512 else data, '.sgx' if system == 'SGX' else '.pce'
 
@@ -883,7 +901,7 @@ def pocket_notes(layout, jobs, names_in):
             have = [n for d in folders for n in names_in(d)]
             missing = [show for show, pat in need if not any(re.fullmatch(pat, n, re.I) for n in have)]
             if missing:
-                out.append(f"  {s['Source']}: its core also needs {', '.join(missing)} in {s['Pocket']}, from your own console. Not there yet.")
+                out.append(f"  {s['Source']}: its core also needs {', '.join(missing)} in {s['Pocket']}{'' if s['Name'] == '3DO' else ', from your own console'}. Not there yet.")
         if s['Name'] == 'PS1' and any(j['System'] == 'PS1' for j in jobs):
             out.append("  PlayStation: next, make its game files, with the card in this computer: Pocket Sync (Games, Instance JSONs) or pupdate (instance JSON files)."
                        if s['Pocket'] == 'Assets/psx/common' else
@@ -1230,7 +1248,7 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
             else:
                 why, reason = '', ''
             on = j is not None and (done(j) or (j['Kind'] == 'copy' and there(j['To'])))
-            kind = 'Arcade' if s.get('Arcade') else 'Hack' if i['Hack'] else '32X' if s['Name'] == '32X' else 'SuperGrafx' if s['Name'] == 'SGX' else 'Game'
+            kind = 'Arcade' if s.get('Arcade') else 'Hack' if i['Hack'] else '32X' if s['Name'] == '32X' else 'SuperGrafx' if s['Name'] == 'SGX' else 'MSX2' if s['Name'] == 'MSX2' else 'Game'
             paths, same = on_device(s, j) if on and not goes else ([], False)
             row(name, ON if on else NOT_YET if goes else LEFT_OUT, why, reason, There='|'.join(paths), Same='X' if same else '', Region=regions.get(leaf(f).lower(), ''), Type=kind, Size=sizes.of(f) or 0,
                 Rule=rule, Ticked='X' if goes else '', Locked='X' if i['Cant'] or j is None else '', File=prefix + rel)
@@ -1588,6 +1606,14 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         if psx and not playstation:
             say("  PlayStation: the card has akoaysigod's core, so games go to its folder, Assets/psx/common")
             layout = [dict(s, Pocket='Assets/psx/common') if s['Name'] == 'PS1' else s for s in layout]
+    if a.device == 'Pocket' and any(s['Name'] == 'MSX' for s in layout):   # the MSX2 core plays both
+        if srv:
+            list(srv.look({os.path.dirname(MSX_CORE), os.path.dirname(MSX2_CORE)}))
+        msx, msx2 = ((srv.size(os.path.join(dest, *c.split('/'))) is not None) if srv else os.path.exists(os.path.join(dest, *c.split('/')))
+                     for c in (MSX_CORE, MSX2_CORE))
+        if msx2 and not msx:
+            say('  MSX: the card has only the MSX2 core, which plays both, so all games go to its folder, Assets/msx2/common')
+            layout = [dict(s, Pocket='Assets/msx2/common') if s['Name'] == 'MSX' else s for s in layout]
     muos_bios, muos_art, art_seen = None, True, set()
     if a.device == 'MustardOS':
         layout, muos_bios, muos_art = muos_card(dest, srv, layout)

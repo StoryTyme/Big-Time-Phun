@@ -14,9 +14,9 @@ KINDS = {**{c.lower(): f'drop_{c.lower()}' for c in C.CATEGORIES}, 'multipacks':
          'prototypes': 'drop_prototypes', 'unlicensed': 'drop_unlicensed', 'homebrew': 'drop_homebrew',
          'regions': 'only_regions'}   # regions: games of none of the regions in the order (--region-order)
 # a system of the export's list -> the collection's system it is part of
-PART_OF = {'32X': 'MD', 'SGX': 'PCE', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}
+PART_OF = {'32X': 'MD', 'SGX': 'PCE', 'MSX2': 'MSX', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}
 RATINGS_DAYS = 30
-DISCS = ['PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD']
+DISCS = ['PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD', '3DO']
 
 
 class Top:

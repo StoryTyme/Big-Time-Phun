@@ -297,7 +297,7 @@ def picked(picks, rel):
 
 def load_export(folder, device=None):
     """The folder's games as rows: Key (lower-case path), Game, Region (from the build report), Type (Game, Hack,
-    32X, SuperGrafx), Name (the path), Checked (to be exported). Returns (rows, export games added later)."""
+    32X, SuperGrafx, MSX2), Name (the path), Checked (to be exported). Returns (rows, export games added later)."""
     regions = {}
     report = os.path.join(folder, REPORT_FILE)
     if os.path.exists(report):
@@ -309,7 +309,7 @@ def load_export(folder, device=None):
     for rel in export_files(folder):
         leaf = rel.rsplit('/', 1)[-1]
         kind = 'Hack' if rel.split('/')[0] == 'Hacks' else '32X' if re.search(r'\(32X\)', leaf, I) else \
-            'SuperGrafx' if re.search(r'\(SuperGrafx\)', leaf, I) else 'Game'
+            'SuperGrafx' if re.search(r'\(SuperGrafx\)', leaf, I) else 'MSX2' if re.search(r'\(MSX2\)', leaf, I) else 'Game'
         out.append({'Key': rel.lower(), 'Game': os.path.splitext(leaf)[0], 'Region': regions.get(leaf.lower(), ''), 'Type': kind,
                     'Name': rel, 'Info': '', 'Checked': picked(picks, rel)})
     return out, (picks.get(LATER, True) if picks is not None else True)

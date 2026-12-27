@@ -50,12 +50,14 @@ SYSTEMS = [
     {'Name': 'VB', 'Folder': 'Virtual Boy', 'Repos': ['Nintendo_-_Virtual_Boy'], 'Dats': ['Nintendo - Virtual Boy (Parent']},
     {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Repos': ['SNK_-_Neo_Geo_Pocket_Color', 'SNK_-_Neo_Geo_Pocket'], 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Repos': ['Commodore_-_64'], 'Dats': ['Commodore - Commodore 64 (Parent']},
+    {'Name': 'MSX', 'Folder': 'MSX', 'Repos': ['Microsoft_-_MSX', 'Microsoft_-_MSX2'], 'Dats': ['Microsoft - MSX (Parent', 'Microsoft - MSX2 (Parent']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Repos': ['Sony_-_PlayStation'], 'Dats': ['PlayStation (Redump)'], 'Discs': True},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Repos': ['Sony_-_PlayStation_2'], 'Dats': ['PlayStation 2 (Redump)'], 'Discs': True},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Repos': ['Sony_-_PlayStation_Portable'], 'Dats': ['PlayStation Portable (Redump)'], 'Discs': True},
     {'Name': 'SAT', 'Folder': 'Saturn', 'Repos': ['Sega_-_Saturn'], 'Dats': ['Saturn (Redump)'], 'Discs': True},
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Repos': ['NEC_-_PC_Engine_CD_-_TurboGrafx-CD'], 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Discs': True},
     {'Name': 'SCD', 'Folder': 'Sega CD', 'Repos': ['Sega_-_Mega-CD_-_Sega_CD'], 'Dats': ['Mega CD & Sega CD (Redump)'], 'Discs': True},
+    {'Name': '3DO', 'Folder': '3DO', 'Repos': ['The_3DO_Company_-_3DO'], 'Dats': ['3DO Interactive Multiplayer (Redump)'], 'Discs': True},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Repos': ['Sega_-_Dreamcast'], 'Dats': ['Dreamcast (Redump)'], 'Discs': True},
     # arcade: built by clean-arcade, one folder per emulator; art found by each game's full title
     {'Name': 'FBNEO', 'Folder': 'Arcade/FBNeo', 'Repos': ['FBNeo_-_Arcade_Games', 'MAME'], 'Dats': [], 'Arcade': 'FBNeo'},
@@ -108,13 +110,14 @@ def art_index(repos):
     """What libretro-thumbnails has for a system: names by exact name and by title."""
     exact, by_key = {}, {}
     for repo in repos:
+        tag = ' (msx2)' if repo.endswith('_MSX2') else ''   # (as its games are called in the database: common.parse_dat)
         tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master?recursive=1'))
         for item in tree.get('tree', []):
             m = re.match(r'^Named_Boxarts/(.+)\.png$', item.get('path', ''))
             if not m:
                 continue
             ref = {'Repo': repo, 'Name': m.group(1)}
-            exact.setdefault(ref['Name'].lower(), ref)
+            exact.setdefault(ref['Name'].lower() + tag, ref)
             by_key.setdefault(C.to_key(re.sub(r'\s*\(.*$', '', ref['Name'])), []).append(ref)
     return {'Exact': exact, 'ByKey': by_key}
 
@@ -124,6 +127,9 @@ def find_art(index, names, titles):
         a = art_name(n).lower()
         if a in index['Exact']:
             return index['Exact'][a], 'exact' if n == names[0] else 'other version'
+    for n in [n[:-7] for n in names if n.endswith(' (MSX2)')]:   # the MSX version's
+        if art_name(n).lower() in index['Exact']:
+            return index['Exact'][art_name(n).lower()], 'other version'
     for t in titles:
         key = C.to_key(t)
         if key and key in index['ByKey']:

@@ -10,6 +10,8 @@
 2026-12-25T11:44:15Z	genre\Fairchild - Channel F.dat
 2026-12-26T21:22:29Z	genre\GCE - Vectrex.dat
 2026-12-25T11:44:15Z	genre\Mattel - Intellivision.dat
+2026-12-27T14:00:19Z	genre\Microsoft - MSX.dat
+2026-12-27T14:00:20Z	genre\Microsoft - MSX2.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine - TurboGrafx 16.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine SuperGrafx.dat
 2026-12-19T14:11:56Z	genre\Nintendo - Game Boy Advance.dat
@@ -41,6 +43,8 @@
 2026-12-25T11:44:14Z	pc - Fairchild - Channel F (Parent-Clone) (20120223-000000).dat
 2026-12-26T21:22:29Z	pc - GCE - Vectrex (Parent-Clone) (20260525-000205).dat
 2026-12-25T11:44:14Z	pc - Mattel - Intellivision (Parent-Clone) (20261118-173655).dat
+2026-12-27T14:00:19Z	pc - Microsoft - MSX (Parent-Clone) (20261107-104733).dat
+2026-12-27T14:00:19Z	pc - Microsoft - MSX2 (Parent-Clone) (20261122-042725).dat
 2026-12-23T02:49:59Z	pc - NEC - PC Engine - TurboGrafx-16 (Parent-Clone) (20261121-040955).dat
 2026-12-20T11:08:34Z	pc - NEC - PC Engine CD & TurboGrafx CD (Redump).dat
 2026-12-23T02:49:59Z	pc - NEC - PC Engine SuperGrafx (Parent-Clone) (20250913-112105).dat
@@ -57,6 +61,7 @@
 2026-12-25T11:44:14Z	pc - Nintendo - Pokemon Mini (Parent-Clone) (20261107-104733).dat
 2026-12-23T02:49:59Z	pc - Nintendo - Super Nintendo Entertainment System (Parent-Clone) (20261219-194819).dat
 2026-12-23T02:49:59Z	pc - Nintendo - Virtual Boy (Parent-Clone) (20260804-192036).dat
+2026-12-27T14:00:19Z	pc - Panasonic - 3DO Interactive Multiplayer (Redump).dat
 2026-12-23T02:49:59Z	pc - Sega - 32X (Parent-Clone) (20261010-152927).dat
 2026-12-19T18:33:47Z	pc - Sega - Dreamcast (Redump).dat
 2026-12-23T02:49:59Z	pc - Sega - Game Gear (Parent-Clone) (20261201-111354).dat
@@ -70,4 +75,4 @@
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat
-2026-12-26T21:23:12Z	ratings\launchbox-ratings-5.tsv
+2026-12-25T17:28:02Z	ratings\launchbox-ratings-5.tsv

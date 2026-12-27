@@ -1,4 +1,4 @@
-"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD.
+"""clean-discs: builds a curated folder per disc system: PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO.
 
 Identifies discs by track checksums against the Redump databases (by name when that fails), keeps
 one version of each game (best region, latest revision, released before preproduction), and stores
@@ -47,6 +47,7 @@ SYSTEMS = [
     {'Name': 'DC', 'Dat': 'Sega - Dreamcast (Redump)', 'Folder': 'Dreamcast', 'Sources': _win(r'Dreamcast ROMs')},
     {'Name': 'PCECD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)', 'Folder': 'TurboGrafx-CD', 'Sources': []},
     {'Name': 'SCD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)', 'Folder': 'Sega CD', 'Sources': []},
+    {'Name': '3DO', 'Dat': 'Panasonic - 3DO Interactive Multiplayer (Redump)', 'Folder': '3DO', 'Sources': []},
 ]
 
 
@@ -1002,10 +1003,10 @@ def run_in_space(fn, items, sizes, n, budget):
 
 
 def add_parser(sub):
-    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD, SCD (dry run by default).',
+    p = sub.add_parser('clean-discs', help='Build a curated folder per disc system: PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO (dry run by default).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
-    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC, PCECD and/or SCD (default all).')
+    p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC, PCECD, SCD and/or 3DO (default all).')
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
@@ -1048,7 +1049,7 @@ def run(a):
     if only:
         systems = [s for s in systems if s['Name'] in only]
     if not systems:
-        raise SystemExit('--only: use PS1, PS2, PSP, SAT, DC, PCECD and/or SCD')
+        raise SystemExit('--only: use PS1, PS2, PSP, SAT, DC, PCECD, SCD and/or 3DO')
     if a.source:
         if len(systems) != 1:
             raise SystemExit('--source needs --only with one system')

@@ -6,6 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.2.0 (2026-12-27)
+
+- **MSX and MSX2.** Both share one folder, with MSX2 games tagged `(MSX2)`, and go to the right place on every device that plays
+  them. Cartridge games only: disk and tape images are not read.
+- **3DO.** A new disc system, checked against Redump. The emulator needs a 3DO BIOS from you, except on the Analogue Pocket.
+- Both come with their game databases, box art, missing lists, genres and ratings. BananaOS has no emulator for either.
+- **Loose `.rom` files** in your acquired folders are now recognised as games when they are not in a folder named after a system.
+
 ## 2.1.1 (2026-12-27)
 
 - The **Rewind...** button has its left edge back.

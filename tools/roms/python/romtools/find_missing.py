@@ -51,12 +51,14 @@ SYSTEMS = [
     {'Name': 'VB', 'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Genres': ['Nintendo - Virtual Boy']},
     {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Genres': []},
+    {'Name': 'MSX', 'Folder': 'MSX', 'Dats': ['Microsoft - MSX (Parent', 'Microsoft - MSX2 (Parent'], 'Genres': ['Microsoft - MSX', 'Microsoft - MSX2']},
     {'Name': 'PS1', 'Folder': 'PlayStation', 'Dats': ['PlayStation (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PS2', 'Folder': 'PlayStation 2', 'Dats': ['PlayStation 2 (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PSP', 'Folder': 'PlayStation Portable', 'Dats': ['PlayStation Portable (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'SAT', 'Folder': 'Saturn', 'Dats': ['Saturn (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'PCECD', 'Folder': 'TurboGrafx-CD', 'Dats': ['PC Engine CD & TurboGrafx CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'SCD', 'Folder': 'Sega CD', 'Dats': ['Mega CD & Sega CD (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
+    {'Name': '3DO', 'Folder': '3DO', 'Dats': ['3DO Interactive Multiplayer (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
 

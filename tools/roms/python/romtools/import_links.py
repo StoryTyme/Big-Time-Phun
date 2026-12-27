@@ -51,6 +51,7 @@ SYSTEMS = {
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
     'NGP': {'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Ext': r'^\.(ngp|ngc|npc)$'},
     'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},
+    'MSX': {'Folder': 'MSX', 'Dats': ['Microsoft - MSX (Parent', 'Microsoft - MSX2 (Parent'], 'Ext': r'^\.(mx1|mx2)$'},
 }
 # Disc systems: a download is kept whole (an archive, or a .chd/.iso/.gdi) and added by clean-discs
 DISC_SYSTEMS = {
@@ -60,6 +61,7 @@ DISC_SYSTEMS = {
     'SAT': {'Folder': 'Saturn', 'Dat': 'Sega - Saturn (Redump)'},
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Dat': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
     'SCD': {'Folder': 'Sega CD', 'Dat': 'Sega - Mega CD & Sega CD (Redump)'},
+    '3DO': {'Folder': '3DO', 'Dat': 'Panasonic - 3DO Interactive Multiplayer (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Dat': 'Sega - Dreamcast (Redump)'},
 }
 DISC_EXT = re.compile(r'^\.(cue|gdi|iso|chd|cso|cdi|pbp)$', re.I)
@@ -173,7 +175,7 @@ class Importer:
             return 'PSP', 'extension .cso'
         if ext == '.iso' and C.iso_system(path):
             return C.iso_system(path), 'disc header'
-        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC, --only PCECD or --only SCD)'
+        return None, 'disc image of unknown system (use --only PS2, --only PSP, --only SAT, --only DC, --only PCECD, --only SCD or --only 3DO)'
 
     def rom_system(self, path):
         """The system a ROM file belongs to, and how that was decided."""

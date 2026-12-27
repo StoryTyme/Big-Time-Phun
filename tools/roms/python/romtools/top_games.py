@@ -101,9 +101,9 @@ RA_MIN_PLAYERS = 1000
 RA_CONSOLES = {'NES': (7, 'NES'), 'SNES': (3, 'SNES'), 'GB': (4, 'Game Boy'), 'GBC': (6, 'Game Boy Color'),
                'GBA': (5, 'Game Boy Advance'), 'MD': (1, 'Genesis'), 'N64': (2, 'Nintendo 64'), 'PCE': (8, 'PC Engine'),
                'WSC': (53, 'WonderSwan'), 'NDS': (18, 'DS'), '3DS': (62, '3DS'), 'LYNX': (13, 'Lynx'), 'A2600': (25, '2600'), 'A5200': (50, '5200'),
-               'GG': (15, 'Game Gear'), 'SMS': (11, 'Master System'), 'SG1000': (33, 'SG-1000'), 'A7800': (51, '7800'), 'COLECO': (44, 'ColecoVision'), 'INTV': (45, 'Intellivision'), 'VECTREX': (46, 'Vectrex'), 'CHANF': (57, 'Channel F'), 'POKEMINI': (24, 'Pokemon Mini'), 'VB': (28, 'Virtual Boy'), 'NGP': (14, 'Neo Geo Pocket'), 'PS1': (12, 'PlayStation'),
+               'GG': (15, 'Game Gear'), 'SMS': (11, 'Master System'), 'SG1000': (33, 'SG-1000'), 'A7800': (51, '7800'), 'COLECO': (44, 'ColecoVision'), 'INTV': (45, 'Intellivision'), 'VECTREX': (46, 'Vectrex'), 'CHANF': (57, 'Channel F'), 'POKEMINI': (24, 'Pokemon Mini'), 'MSX': (29, 'MSX'), 'VB': (28, 'Virtual Boy'), 'NGP': (14, 'Neo Geo Pocket'), 'PS1': (12, 'PlayStation'),
                'PS2': (21, 'PlayStation 2'), 'PSP': (41, 'PlayStation Portable'), 'SAT': (39, 'Saturn'), 'DC': (40, 'Dreamcast'),
-               'PCECD': (76, 'PC Engine CD'), 'SCD': (9, 'Sega CD'), 'ARCADE': (27, 'Arcade')}
+               'PCECD': (76, 'PC Engine CD'), 'SCD': (9, 'Sega CD'), '3DO': (43, '3DO'), 'ARCADE': (27, 'Arcade')}
 RA_API = 'https://retroachievements.org/API/'
 
 # Where each system's games are in each source. IGDB: platform ids; RAWG: platform names (looked up).
@@ -132,6 +132,7 @@ SOURCES = {
     'CHANF': (['Fairchild Channel F'], [127], []),
     'POKEMINI': (['Nintendo Pokemon Mini'], [166], []),
     'C64': (['Commodore 64'], [15], []),
+    'MSX': (['Microsoft MSX', 'Microsoft MSX2', 'Microsoft MSX2+'], [27, 53], []),
     'VB': (['Nintendo Virtual Boy'], [87], []),
     'NGP': (['SNK Neo Geo Pocket Color', 'SNK Neo Geo Pocket'], [120, 119], []),
     'PS1': (['Sony Playstation'], [7], ['PlayStation']),
@@ -141,6 +142,7 @@ SOURCES = {
     'DC': (['Sega Dreamcast'], [23], ['Dreamcast']),
     'PCECD': (['NEC TurboGrafx-CD'], [150], []),
     'SCD': (['Sega CD', 'Sega CD 32X'], [78, 482], ['SEGA CD']),
+    '3DO': (['3DO Interactive Multiplayer'], [50], ['3DO']),
     'ARCADE': (['Arcade'], [52], []),
 }
 
@@ -335,10 +337,10 @@ def _restore_seed_ratings(tpath):
 
 
 def _has_newest_system(jpath):
-    """Whether a ratings file holds the Vectrex, the system added last: one made before that (up to 1.22.0, or by the PowerShell version) has
+    """Whether a ratings file holds the 3DO, the system added last: one made before that (up to 2.1.1, or by the PowerShell version) has
     no ratings for it, and is made again."""
     with open(jpath, 'rb') as f:
-        return b'\nG\tGCE Vectrex\t' in f.read()
+        return b'\nG\t3DO Interactive Multiplayer\t' in f.read()
 
 
 def launchbox(days):
@@ -671,16 +673,16 @@ SRC_API = 'https://www.speedrun.com/api/v1/'
 SRC_PLATFORMS = {'NES': ['jm95z9ol', 'gde3owek', 'mr6k409z'], 'SNES': ['83exk6l5', '31677k6q'], 'GB': ['n5683oev'], 'GBC': ['gde3g9k1'],
                  'GBA': ['3167d6q2'], 'MD': ['mr6k0ezw', 'kz9wrn6p'], 'N64': ['w89rwelk', '83ex5v6l'], 'PCE': ['5negxk6y'],
                  'WSC': ['n568kz6v', 'vm9v8n63'], 'NDS': ['7g6m8erk'], '3DS': ['gz9qx60q', 'kz9wqn9p'], 'LYNX': ['o0641163'],
-                 'A2600': ['o0644863'], 'A5200': ['lq60ol64'], 'GG': ['w89r3w9l'], 'SMS': ['83exwk6l'], 'SG1000': ['83expv9l'], 'A7800': ['gde33gek'], 'COLECO': ['wxeo8d6r'], 'INTV': ['o0643893'], 'VECTREX': ['7g6m1m6r'], 'CHANF': ['gde31w9k'], 'POKEMINI': ['vm9vr1e3'], 'C64': ['gz9qox60'], 'VB': ['7g6mk8er'], 'NGP': ['7m6ydw6p'],
+                 'A2600': ['o0644863'], 'A5200': ['lq60ol64'], 'GG': ['w89r3w9l'], 'SMS': ['83exwk6l'], 'SG1000': ['83expv9l'], 'A7800': ['gde33gek'], 'COLECO': ['wxeo8d6r'], 'INTV': ['o0643893'], 'VECTREX': ['7g6m1m6r'], 'CHANF': ['gde31w9k'], 'POKEMINI': ['vm9vr1e3'], 'C64': ['gz9qox60'], 'MSX': ['jm950z6o', '83exkk6l'], 'VB': ['7g6mk8er'], 'NGP': ['7m6ydw6p'],
                  'PS1': ['wxeod9rn'], 'PS2': ['n5e17e27'], 'PSP': ['5negk9y7'], 'SAT': ['lq60l642'], 'DC': ['v06d394z'],
-                 'PCECD': ['p36nlxe8'], 'SCD': ['31670d9q'], 'ARCADE': ['vm9vn63k']}
+                 'PCECD': ['p36nlxe8'], 'SCD': ['31670d9q'], '3DO': ['8gejmne3'], 'ARCADE': ['vm9vn63k']}
 WIKIDATA_SPARQL = 'https://query.wikidata.org/sparql'
 WIKI_API = 'https://en.wikipedia.org/w/api.php'
 WIKIDATA_PLATFORMS = {'NES': ['Q172742'], 'SNES': ['Q183259'], 'GB': ['Q186437'], 'GBC': ['Q203992'], 'GBA': ['Q188642'],
                       'MD': ['Q10676', 'Q1063978'], 'N64': ['Q184839'], 'PCE': ['Q1057377', 'Q202375'], 'WSC': ['Q1065792', 'Q1048035'],
                       'NDS': ['Q170323'], '3DS': ['Q203597'], 'LYNX': ['Q753657'], 'A2600': ['Q206261'], 'A5200': ['Q743222'], 'GG': ['Q751719'], 'SMS': ['Q209868'], 'SG1000': ['Q1136956'], 'A7800': ['Q753600'], 'COLECO': ['Q1046862'], 'INTV': ['Q1061441'], 'VECTREX': ['Q767631'], 'CHANF': ['Q1053294'], 'POKEMINI': ['Q1759168'],
-                      'C64': ['Q99775'], 'VB': ['Q164651'], 'NGP': ['Q1977455'], 'PS1': ['Q10677'], 'PS2': ['Q10680'],
-                      'PSP': ['Q170325'], 'SAT': ['Q200912'], 'DC': ['Q184198'], 'PCECD': ['Q10854461'], 'SCD': ['Q1047516'], 'ARCADE': ['Q192851']}
+                      'C64': ['Q99775'], 'MSX': ['Q853547', 'Q11232203'], 'VB': ['Q164651'], 'NGP': ['Q1977455'], 'PS1': ['Q10677'], 'PS2': ['Q10680'],
+                      'PSP': ['Q170325'], 'SAT': ['Q200912'], 'DC': ['Q184198'], 'PCECD': ['Q10854461'], 'SCD': ['Q1047516'], '3DO': ['Q229429'], 'ARCADE': ['Q192851']}
 
 
 def _igdb_headers(k):

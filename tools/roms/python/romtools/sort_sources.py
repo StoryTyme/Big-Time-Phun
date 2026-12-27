@@ -56,12 +56,14 @@ SYS = {
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
     'NGP': {'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Ext': r'^\.(ngp|ngc|npc)$'},
     'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},
+    'MSX': {'Folder': 'MSX', 'Dats': ['Microsoft - MSX (Parent', 'Microsoft - MSX2 (Parent'], 'Ext': r'^\.(mx1|mx2)$'},
     'PS1': {'Folder': 'PlayStation', 'Redump': 'Sony - PlayStation (Redump)'},
     'PS2': {'Folder': 'PlayStation 2', 'Redump': 'Sony - PlayStation 2 (Redump)'},
     'PSP': {'Folder': 'PlayStation Portable', 'Redump': 'Sony - PlayStation Portable (Redump)', 'Ext': r'^\.cso$'},
     'SAT': {'Folder': 'Saturn', 'Redump': 'Sega - Saturn (Redump)'},
     'PCECD': {'Folder': 'TurboGrafx-CD', 'Redump': 'NEC - PC Engine CD & TurboGrafx CD (Redump)'},
     'SCD': {'Folder': 'Sega CD', 'Redump': 'Sega - Mega CD & Sega CD (Redump)'},
+    '3DO': {'Folder': '3DO', 'Redump': 'Panasonic - 3DO Interactive Multiplayer (Redump)'},
     'DC': {'Folder': 'Dreamcast', 'Redump': 'Sega - Dreamcast (Redump)', 'Ext': r'^\.(gdi|cdi)$'},
 }
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|md5|sha1|png|jpg|jpeg|gif|bmp|htm|html|url|pdf|exe|dll|ini|cfg|csv|xml|dat|db|jsf|m3u|ccd|sub|mds|sav|srm|state)$', re.I)
@@ -151,6 +153,8 @@ class Sorter:
                 return e, f'file type {ext}'
             if ext == '.bin' and len(b) > 0x104 and (b[0x100:0x104] == b'SEGA' or b[0x101:0x105] == b'SEGA'):
                 return 'MD', 'Sega header'
+            if ext == '.rom' and b[:2] == b'AB' and len(b) % 8192 == 0:
+                return 'MSX', 'MSX header'
             return None, 'unknown'
         e = self.by_ext(ext)
         return (e, f'file type {ext}') if e else (None, 'unknown')

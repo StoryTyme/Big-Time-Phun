@@ -111,6 +111,9 @@ SYSTEMS = [
     # exists for it, so the genre rules only catch it by title words. Disks and tapes (.d64, .t64) are other sets.
     {'Name': 'C64', 'Kind': 'plain', 'Ext': '.crt', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Folder': 'Commodore 64', 'Genres': [],
      'Sources': _win(r'commodore-64-romset-us')},
+    # MSX: No-Intro's cartridge sets, MSX2 included (tagged "(MSX2)"). Disks and tapes (.dsk, .cas) are other sets
+    {'Name': 'MSX', 'Kind': 'plain', 'Ext': '.rom', 'Dats': ['Microsoft - MSX (Parent', 'Microsoft - MSX2 (Parent'], 'Folder': 'MSX',
+     'Genres': ['Microsoft - MSX', 'Microsoft - MSX2'], 'Sources': []},
     # Virtual Boy: No-Intro's set (.vb)
     {'Name': 'VB', 'Kind': 'plain', 'Ext': '.vb', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Folder': 'Virtual Boy', 'Genres': ['Nintendo - Virtual Boy'],
      'Sources': []},
@@ -119,7 +122,7 @@ SYSTEMS = [
      'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
 
-ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|3ds|cci)$', I)
+ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2|3ds|cci)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds'}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
@@ -1313,6 +1316,8 @@ class Run:
                     tags.append('32X')
                 if str(c['Group']).lower().startswith('pc engine supergrafx (parent|') or mp.lower().startswith('pc engine supergrafx'):
                     tags.append('SuperGrafx')
+                if str(c['Group']).lower().startswith('microsoft - msx2 (parent|') or mp.lower().startswith('microsoft - msx2'):
+                    tags.append('MSX2')
                 r = region_tag(c)
                 if r:
                     tags.append(r)
@@ -1401,7 +1406,7 @@ class Run:
         olds = [r for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')) if r.get('Output') and r.get('Action') in ('kept', 'kept (translation)')
                 and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir)))]
         by_group, by_title = {}, {}
-        title = lambda name: ('32x|' if '(32X)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', name))
+        title = lambda name: ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', name))
         for r in olds:
             m = by_name.get(r.get('NoIntro') or '')
             if m:

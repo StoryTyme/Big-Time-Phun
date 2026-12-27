@@ -217,7 +217,7 @@ each link it downloads the file, unpacks it, identifies each ROM by checksum
 Then it adds the new games to the curated folder with `clean-roms` (or
 `clean-discs`), fetches their art and updates the missing list. Disc games stay
 whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
-can't be told needs `--only PS2`, `--only SAT`, `--only DC`, `--only PCECD` or `--only SCD`. Files it can't place go to
+can't be told needs `--only PS2`, `--only SAT`, `--only DC`, `--only PCECD`, `--only SCD` or `--only 3DO`. Files it can't place go to
 `<acquired folder>\_unsorted`. Links already imported are skipped (log:
 `reports\link-imports.csv`) unless you add `--force`. It takes the same rule
 switches as `clean-roms`.
