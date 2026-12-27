@@ -7,7 +7,7 @@ tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 1.30.0 (2026-12-27)
 
 - **Check for updates now installs the update** in a copy that came from a zip. Say yes, and it downloads the new version of the same kind
   of zip, checks that it arrived intact, puts the new files in place and opens the window again. Nothing else to install, no git.
