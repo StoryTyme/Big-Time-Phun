@@ -4,7 +4,7 @@ all your servers together (allboards.py). A window of its own: it can go anywher
 import os
 
 from . import board as B, gems
-from .allboards import AllBoards, connection_state, device_gem, device_line
+from .allboards import AllBoards, Follow, wrap, connection_state, device_gem, device_line
 
 TITLE, EVERYONE = 'Message board', 'Everyone'
 
@@ -35,6 +35,7 @@ class BoardWindow:
         self.one = one = tk.Frame(w, bg=T['Surface'])
         self.state = tk.Label(one, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=690)
         self.state.pack(fill='x', padx=12, pady=(8, 4))
+        wrap(self.state)
         self.spinner = gems.Spinner(app, one, 12, 10, T['Surface'])
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))
@@ -87,15 +88,17 @@ class BoardWindow:
             self.list = tk.Text(right, font=app.font, wrap='word', bg=T['Input'], fg=T['Text'], relief='flat', highlightthickness=1, highlightbackground=T['Border'],
                                 state='disabled', padx=6, pady=4, yscrollcommand=sb.set)
             self.list.pack(fill='both', expand=True)
-            sb.configure(command=self.list.yview)
+            self.follow = Follow(self.list, sb)
             self.list.tag_configure('who', foreground=T['Gold'], font=app.bold)
             self.list.tag_configure('when', foreground=T['Muted'])
             self.list.tag_configure('direct', foreground=T['Direct'])   # (a direct message: only for one device)
             self.list.tag_configure('direct who', foreground=T['Direct'], font=app.bold)
         else:
-            tk.Label(one, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
+            note = tk.Label(one, text='This server is not a ROM tools host, so it has no list of devices and no message board. You are connected to it: '
                              'push and pull from the Servers tab, or tick auto push here.', font=app.font, fg=T['Muted'], bg=T['Surface'],
-                     anchor='nw', justify='left', wraplength=690).pack(fill='both', expand=True, padx=12)
+                     anchor='nw', justify='left', wraplength=690)
+            note.pack(fill='both', expand=True, padx=12)
+            wrap(note)
         self.all = AllBoards(app, w, remote['Name'] if remote else '')
         self.on_all = False
         self.show_one()
@@ -218,7 +221,6 @@ class BoardWindow:
         new = ids - self.known if self.known is not None else set()
         first, self.known = self.known is None, ids
         l = self.list
-        end = first or l.yview()[1] >= 0.999   # reading back: stay there; at the newest message: follow
         top = l.index('@0,0')
         l.configure(state='normal')
         l.delete('1.0', 'end')
@@ -233,10 +235,7 @@ class BoardWindow:
         if not b.get('Messages') and not self.pending:
             l.insert('end', 'No messages yet. What you leave here can be read from this server and all your devices, also later.', 'when')
         l.configure(state='disabled')
-        if end or self.pending:
-            l.see('end')
-        else:
-            l.yview(top)
+        self.follow.show(first or self.pending, top)
         if new and self.w.focus_displayof() is None:
             self.unread += len(new)
             self.name_tabs()

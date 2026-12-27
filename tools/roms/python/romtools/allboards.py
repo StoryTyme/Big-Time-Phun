@@ -41,6 +41,42 @@ class Link:
         return connection_state(self.remote, self.runner)
 
 
+def wrap(label):
+    """The text of a label wraps where its window ends, also after a resize."""
+    label.bind('<Configure>', lambda e: label.configure(wraplength=max(100, e.width - 4)))
+
+
+class Follow:
+    """Keeps a list of messages at the newest one while it is resized (narrower means more lines), until you scroll back."""
+
+    def __init__(self, l, sb):
+        self.l, self.on = l, True
+        for e in ('<MouseWheel>', '<Button-4>', '<Button-5>', '<KeyRelease>', '<ButtonRelease-1>', '<B1-Motion>'):
+            l.bind(e, lambda e: l.after_idle(self.look), add='+')
+        sb.configure(command=self.scroll)
+        l.bind('<Configure>', lambda e: l.after_idle(self.keep), add='+')
+
+    def look(self):
+        self.on = self.l.yview()[1] >= 0.999
+
+    def scroll(self, *a):
+        self.l.yview(*a)
+        self.look()
+
+    def keep(self):
+        if self.on:
+            self.l.see('end')
+
+    def show(self, first, top):
+        """After the messages were written again. top: what was at the top, to stay there when reading back."""
+        if first:
+            self.on = True
+        if self.on:
+            self.l.see('end')
+        else:
+            self.l.yview(top)
+
+
 class AllBoards:
     """The tab: the servers and their devices, and every message, by time. own: the board the window shows on its other tab (the name
     of the server, '' for this computer's), whose new messages that one counts."""
@@ -59,6 +95,7 @@ class AllBoards:
                            'One that is off is tried again until it answers. Closing the window disconnects.')
         self.state = tk.Label(top, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=460)
         self.state.pack(side='left', fill='x', expand=True)
+        wrap(self.state)
         line = tk.Frame(f, bg=T['Surface'])
         line.pack(side='bottom', fill='x', padx=12, pady=4)
         tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')
@@ -98,7 +135,7 @@ class AllBoards:
         self.list = l = tk.Text(right, font=app.font, wrap='word', bg=T['Input'], fg=T['Text'], relief='flat', highlightthickness=1, highlightbackground=T['Border'],
                                 state='disabled', padx=6, pady=4, cursor='arrow', yscrollcommand=sb.set)
         l.pack(fill='both', expand=True)
-        sb.configure(command=l.yview)
+        self.follow = Follow(l, sb)
         l.tag_configure('who', foreground=T['Gold'], font=app.bold)
         l.tag_configure('board', foreground=T['Info'], font=app.bold)
         l.tag_configure('when', foreground=T['Muted'])
@@ -210,7 +247,6 @@ class AllBoards:
         l = self.list
         every = [(B.exact(m), i, n, m, s) for i, s in enumerate(self.src) for n, m in enumerate(s['Board'].get('Messages') or [])]
         every = sorted(every, key=lambda x: x[:3])[-NEWEST:]
-        end = first or l.yview()[1] >= 0.999   # reading back: stay there; at the newest message: follow
         top = l.index('@0,0')
         l.configure(state='normal')
         l.delete('1.0', 'end')
@@ -230,10 +266,7 @@ class AllBoards:
         if not every and not self.pending:
             l.insert('end', 'No messages yet. The boards of all servers you are connected to are shown together here.', 'when')
         l.configure(state='disabled')
-        if end or self.pending:
-            l.see('end')
-        else:
-            l.yview(top)
+        self.follow.show(first or self.pending, top)
 
     # -------------------------------------------------------------- leaving a message
     def menus(self):
