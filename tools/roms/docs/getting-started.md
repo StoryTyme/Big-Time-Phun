@@ -4,7 +4,7 @@
 
 Install Python, choose where your collection goes, and do a first run.
 
-**On this page:** [Install it](#install-it) · [Your first run](#your-first-run) · [Your own files](#your-own-files) · [Opening the tools from another computer](#opening-the-tools-from-another-computer) · [Without internet](#without-internet) · [Starting fresh](#starting-fresh) · [Versions and updates](#versions-and-updates)
+**On this page:** [Install it](#install-it) · [Your first run](#your-first-run) · [Your own files](#your-own-files) · [Carrying it with you](#carrying-it-with-you) · [Opening the tools from another computer](#opening-the-tools-from-another-computer) · [Without internet](#without-internet) · [Starting fresh](#starting-fresh) · [Versions and updates](#versions-and-updates)
 
 ## Install it
 
@@ -168,13 +168,35 @@ purpose: most choices name drives and folders of that computer.
   old one goes), and says so. If the folder already has one of them, that one
   is used and the old copy is renamed `<name>.old`.
 - **Somewhere else:** set `ROM_USER_DIR` to a folder of your choice.
-- **Portable (a copy on a USB stick):** put an empty file named `portable.txt`
-  in `tools/roms`, and everything stays in `tools/roms` as before.
+- **Portable (a copy on a USB drive):** see [Carrying it with you](#carrying-it-with-you).
 - The databases (`dat`) and the temporary folder stay where they were: they are
   big, and the tools make them again when needed.
 - **Updating from 1.19 or older:** the reports were in `tools/roms/reports`. The
   first run copies them to your user folder and leaves the old ones, which you
   can delete.
+
+## Carrying it with you
+
+The tools, your settings and your collection can live on one USB drive, and work on any computer you
+plug it into:
+
+1. Unzip the tools onto the drive, for example into `ROM tools`.
+2. Put an empty file named `portable.txt` in that folder, next to `START HERE.txt` (in a git copy: in `tools/roms`).
+   Your settings, exceptions, saved devices, servers, reports and logs are then kept in that folder, not on the computer.
+   To bring the ones you have, copy the files from [your own files](#your-own-files) into it.
+3. Keep the collection on the same drive, and pick it as the target on the Collection tab.
+
+On another computer:
+
+- It needs Python and 7-Zip ([Install it](#install-it)). The rest is on the drive, also the game databases,
+  so it works [without internet](#without-internet).
+- The drive may get another letter or path there. Pick the target again if the window doesn't find it, and look
+  over your other folders.
+- The temporary folder for unpacking is on that computer, unless you choose another one (Workspace).
+- Your servers' keys are files on the computer that made them. Pair each computer on its own, and don't carry a key around: a lost
+  drive would then open your collection.
+
+Use a drive that Windows, macOS and Linux can all write to (exFAT), and eject it before you unplug it.
 
 ## Opening the tools from another computer
 

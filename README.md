@@ -78,6 +78,14 @@ Your originals are never changed, and **Plan** shows everything first. Several g
 
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+
+### 🎒 Take it all with you
+Nothing to install but Python and 7-Zip, on Windows, macOS or Linux. Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
+
+</td>
+</tr>
 </table>
 
 ## 📡 Hosting and sync
