@@ -1256,6 +1256,22 @@ function Set-AcquiredOption ($Bound) {
     $script:AcquiredRoots = $new; $script:AcquiredRoot = $new[0]; $env:ROM_ACQUIRED = $text   # scripts run from this one use it too
 }
 # All the acquired folders, for messages
+# Makes a device's card the acquired folder of this run and its steps (nothing is saved, and the card is only read). Returns
+# the kind of device it is.
+function Read-FromDevice ([string]$Card, [string]$Device) {
+    $Card = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Card)
+    if (-not [IO.Directory]::Exists($Card)) { Write-Host "$Card is not there. Is the card in?" -ForegroundColor Red; exit 1 }
+    $out = Join-Path ([IO.Path]::GetTempPath()) "romtools-card-$PID.json"
+    try {
+        & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Export-Roms.ps1') -Destination $Card -Device $(if ($Device) { $Device } else { 'Generic' }) -ReadFolders $out |
+            Where-Object { "$_" -notmatch '^(Log|Target): ' } | Out-Host
+        if ($LASTEXITCODE -ne 0) { exit 1 }
+        $got = [IO.File]::ReadAllText($out) | ConvertFrom-Json
+    } finally { if ([IO.File]::Exists($out)) { [IO.File]::Delete($out) } }
+    $env:ROM_ACQUIRED_FOLDERS = ConvertTo-Json $got.Folders -Depth 4 -Compress
+    $env:ROM_ACQUIRED = $Card; $script:AcquiredRoots = @($Card); $script:AcquiredRoot = $Card
+    return [string]$got.Device
+}
 function Get-AcquiredWhere { if ($script:AcquiredRoots.Count) { $script:AcquiredRoots -join ', ' } else { 'your acquired games folder (none chosen yet: -AcquiredPath, or the window)' } }
 $AcquiredNames = @(   # system, its folder, and the other names its folder may have (small letters and digits only)
     @('NES', 'NES', 'nes famicom fc nintendoentertainmentsystem nesfamicom famicomnes fds famicomdisksystem'),
@@ -1328,6 +1344,16 @@ function Test-InFolder ([string]$Path, [string]$Root) {
 function Get-AcquiredScan {
     $key = $script:AcquiredRoots -join ';'
     if ($script:acquiredScan -and $script:acquiredScan.Key -eq $key) { return $script:acquiredScan }
+    if ($env:ROM_ACQUIRED_FOLDERS) {   # a device's card: its own system folders (see Read-FromDevice)
+        $folders = @{}
+        foreach ($p in ($env:ROM_ACQUIRED_FOLDERS | ConvertFrom-Json).PSObject.Properties) {
+            $l = New-Object System.Collections.Generic.List[string]
+            foreach ($d in @($p.Value)) { if ([IO.Directory]::Exists($d)) { $l.Add($d) } }
+            if ($l.Count) { $folders[$p.Name] = $l }
+        }
+        $script:acquiredScan = @{ Key = $key; Folders = $folders; Files = @(); Other = @() }
+        return $script:acquiredScan
+    }
     $folders = @{}; $files = New-Object System.Collections.Generic.List[string]; $other = New-Object System.Collections.Generic.List[string]
     if ($env:ROM_ACQUIRED_EXACT) {   # Add-Arrivals.ps1's folder: only <folder>\<system folder>
         foreach ($s in $AcquiredNames) {

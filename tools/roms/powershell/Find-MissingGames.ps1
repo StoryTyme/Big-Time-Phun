@@ -138,6 +138,14 @@
     ROM_ACQUIRED). Default: Acquired ROMs in your game sets folder. Several folders: give them all
     (comma-separated, or one string separated by ;).
 
+.PARAMETER FromDevice
+    Read a device's card instead of your acquired folder (with -Device: Onion,
+    Pocket...): the games on it that your collection doesn't have are added, by
+    your rules. The card is only read.
+
+.PARAMETER Device
+    The kind of device -FromDevice is.
+
 .PARAMETER NoSwap
     When an acquired game is a better version of one you have (recognised, a
     region you prefer, a newer revision), leave yours as it is. Otherwise the
@@ -192,6 +200,7 @@ param(
     [switch]$DropMultiPacks, [switch]$DropAll, [switch]$OnlyRegions,
     [switch]$NoAdd, [switch]$ListAcquired, [switch]$NoZip, [switch]$NoArt,
     [string[]]$AcquiredPath, [switch]$SearchAllSources, [switch]$NoSwap,
+    [string]$FromDevice, [ValidateSet('', 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera', 'Generic')][string]$Device,
     [string]$DatPath, [int]$MaxAgeDays = 30, [switch]$RefreshDats,
     [string[]]$ExtraDat = @(), [string]$ExtraDatFile
 )
@@ -200,7 +209,7 @@ $ErrorActionPreference = 'Stop'
 $null = Assert-Target   # stops when no collection folder is chosen (no default drive)
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
-Set-AcquiredOption $PSBoundParameters
+if ($FromDevice) { $null = Read-FromDevice $FromDevice $Device } else { Set-AcquiredOption $PSBoundParameters }
 $RegionOrder = Resolve-RegionOrder $PSBoundParameters
 # What to pass on to Clean-Roms.ps1 when adding acquired games
 $AddArgs = @(Get-KeepArgs $PSBoundParameters) + @('-RegionOrder', ($RegionOrder -join ',')) + @(Get-DatArgs)

@@ -183,6 +183,11 @@
     Acquired ROMs in your game sets folder, if you have one. Only read, never
     created.
 
+.PARAMETER FromDevice
+    Read a device's card instead of your acquired folder (with -Device: Onion,
+    Pocket...): the games on it that your collection doesn't have are added, by
+    your rules. The card is only read.
+
 .PARAMETER NoSwap
     When an acquired game is a better version of one you have (recognised, a
     region you prefer, a newer revision), leave yours as it is. Otherwise the
@@ -327,7 +332,7 @@ param(
     [string[]]$DeviceOnly, [string[]]$DeviceLeaveOut, [int]$DeviceTop = 0,
     [switch]$NoBuild, [switch]$NoHomebrew, [switch]$NoArt, [switch]$NoMissing,
     [string[]]$Push = @(), [switch]$NoPush,
-    [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources, [switch]$NoSwap,
+    [switch]$AddAcquired, [string[]]$AcquiredPath, [switch]$SearchAllSources, [switch]$NoSwap, [string]$FromDevice,
     [string]$Region, [string[]]$RegionOrder = @(),
     [switch]$DropHacks, [switch]$DropTranslations, [switch]$DropPrototypes, [switch]$DropUnlicensed, [switch]$DropHomebrew,
     [switch]$DropBoard, [switch]$DropPuzzle, [switch]$DropQuiz, [switch]$DropRacing, [switch]$DropEducational, [switch]$DropSports, [switch]$DropHardware,
@@ -346,7 +351,8 @@ $null = Assert-Target   # sets ROM_TARGET for the steps; stops when no collectio
 # Check the options once here (this also saves -KeepTitle and -ExtraDat to their files)
 Set-KeepOptions $PSBoundParameters
 Set-DatOptions $PSBoundParameters
-Set-AcquiredOption $PSBoundParameters   # the steps read it too
+if ($FromDevice) { $Device = Read-FromDevice $FromDevice $Device; $AddAcquired = [switch]$true }
+else { Set-AcquiredOption $PSBoundParameters }   # the steps read it too
 $order = Resolve-RegionOrder $PSBoundParameters
 # -AddAcquired: only the missing-games step, which adds what you acquired
 $UserNoArt = $NoArt   # -AddAcquired turns the art step off, but the added games still get art unless asked not to

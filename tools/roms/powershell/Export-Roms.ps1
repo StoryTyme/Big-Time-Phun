@@ -272,7 +272,8 @@ param(
     [switch]$NoHacks, [switch]$GamesList, [switch]$AllGames, [switch]$NoArt, [switch]$Force, [switch]$Plan,
     # Generic: use this saved profile / don't ask, save what it finds under this name / don't ask, go with the best guess
     [string]$ProfileName, [string]$SaveProfile, [switch]$NoPrompt,
-    [switch]$DetectOnly   # the window: prints the plan as JSON
+    [switch]$DetectOnly,   # the window: prints the plan as JSON
+    [string]$ReadFolders   # -FromDevice of the other scripts: where the card has each system's games, into this file
 )
 
 $ErrorActionPreference = 'Stop'
@@ -724,6 +725,27 @@ function Get-PlanLines ($Prof, $Systems) {
     $out.Add('  Disc games: ' + $(if ($Prof.Discs -eq 'chd') { '.chd per disc' } else { 'a folder per game (.cue/.bin)' }))
     $out.Add('  Box art: ' + $(if ($Prof.Art) { "<system folder>/$($Prof.Art)/<game>.png" } else { 'none (no picture folders found; most front ends fetch their own)' }))
     return $out
+}
+
+# Where a card has the games of each system: the collection's folder -> folders on the card. Looks like the device that was
+# chosen first, then like any other, so that a wrong choice still finds them. (Read-FromDevice in RomDats.ps1 asks for it.)
+if ($ReadFolders) {
+    $GenProf = $null; $like = Get-LooksLike $Destination
+    if ($like -and $like -ne $Device) { Write-Host "The card looks like $like, so it is read as that (not $Device)"; $Device = $like }
+    if ($Device -eq 'Generic') { $GenProf = Get-ExportProfile -Dest $Destination }
+    $chose = $Device; $found = [ordered]@{}
+    $devices = @(if ($Device -ne 'Generic' -or $GenProf) { $Device } else { 'Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'RetroArch', 'RetroPie', 'Batocera' })
+    foreach ($s in $AllLayout) {
+        $name = @{ '32X' = 'MD'; SGX = 'PCE'; FBNEO = 'ARCADE'; MAME = 'ARCADE' }[$s.Name]; if (-not $name) { $name = $s.Name }
+        $folder = @($AcquiredNames | Where-Object { $_[0] -eq $name })[0][1]
+        foreach ($Device in $devices) {
+            $t = Get-Target $s; $p = if ($t) { Join-Path $Destination $t }
+            if ($p -and [IO.Directory]::Exists($p) -and @($found[$folder]) -notcontains $p) { $found[$folder] = @(@($found[$folder]) + $p | Where-Object { $_ }) }
+        }
+    }
+    if (-not $found.Count) { Write-Host "No $chose game folders found on $Destination. Choose the card itself, not a folder on it, and check the kind of device." -ForegroundColor Red; exit 1 }
+    [IO.File]::WriteAllText($ReadFolders, (ConvertTo-Json @{ Device = $chose; Folders = $found } -Depth 4 -Compress))
+    exit 0
 }
 
 try {   # (to the end: a server is closed however this ends)
