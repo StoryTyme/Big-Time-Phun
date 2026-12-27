@@ -333,16 +333,6 @@ function Get-SafeName ([string]$Name) {
     return $n.Trim().TrimEnd('.')
 }
 
-# Files a .cue or .gdi refers to, as full paths
-function Get-DescriptorFiles ([string]$Path) {
-    $dir = Split-Path $Path -Parent
-    $names = foreach ($l in [IO.File]::ReadAllLines($Path)) {
-        if ($Path -match '\.cue$') { if ($l -match '^\s*FILE\s+"([^"]+)"' -or $l -match '^\s*FILE\s+(\S+)') { $Matches[1] } }
-        elseif ($l -match '^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))') { if ($Matches[1]) { $Matches[1] } else { $Matches[2] } }
-    }
-    return @($names | ForEach-Object { Join-Path $dir $_ })
-}
-
 # Name, size and CRC of each file in an archive (7-Zip listing; no unpacking)
 function Get-ArchiveList ([string]$Path) {
     $list = New-Object System.Collections.Generic.List[object]; $name = $null; $size = 0

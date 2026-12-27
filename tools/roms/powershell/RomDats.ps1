@@ -1309,6 +1309,15 @@ function Get-AcquiredSystem ([string]$Name) {
     return ''
 }
 # True when a path is inside a folder (or is it)
+# Files a .cue or .gdi refers to, as full paths
+function Get-DescriptorFiles ([string]$Path) {
+    $dir = Split-Path $Path -Parent
+    $names = foreach ($l in [IO.File]::ReadAllLines($Path)) {
+        if ($Path -match '\.cue$') { if ($l -match '^\s*FILE\s+"([^"]+)"' -or $l -match '^\s*FILE\s+(\S+)') { $Matches[1] } }
+        elseif ($l -match '^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))') { if ($Matches[1]) { $Matches[1] } else { $Matches[2] } }
+    }
+    return @($names | ForEach-Object { Join-Path $dir $_ })
+}
 function Test-InFolder ([string]$Path, [string]$Root) {
     $r = $Root.TrimEnd('\')
     return $Path.TrimEnd('\') -ieq $r -or $Path.StartsWith($r + '\', [StringComparison]::OrdinalIgnoreCase)
