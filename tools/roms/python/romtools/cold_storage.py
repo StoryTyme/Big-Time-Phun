@@ -24,6 +24,7 @@ import zlib
 from . import common as C
 from .common import I, say, warn
 
+HOME = 'Acquired ROMs'
 MARK = 'cold-storage.json'   # what an unfinished run was doing, so that the next one can clean up after it
 STORED = re.compile(r'\.(zip|7z|rar|gz|xz|chd|cso|rvz|wbfs|png|jpe?g|mp3|ogg|flac)$', I)   # packed already
 SKIP = re.compile(r'^(thumbs\.db|desktop\.ini|\.ds_store)$|\.(part|partial|crdownload|tmp)$', I)
@@ -117,17 +118,13 @@ def _parts(path):
 def look(archive=''):
     """Every file in the acquired folders: [{'Path', 'Name' (in the archive), 'Size', 'Mtime', 'Why' ('': its game is in the collection)}]."""
     rows, names, when = _rows()
-    files, tops, seen = [], set(), set()
+    files, seen = [], set()
     not_here = [p for p in (C.CURATED_ROOT, C.WORK_ROOT) if p]
     for root in C.ACQUIRED_ROOTS:
         root = os.path.abspath(root)
         if not os.path.isdir(root):
             continue
-        top = base = os.path.basename(root.rstrip('\\/')) or 'Acquired ROMs'
-        n = 2
-        while top.lower() in tops:
-            top, n = f'{base} ({n})', n + 1
-        tops.add(top.lower())
+        top = os.path.basename(root.rstrip('\\/')) or HOME   # (two folders with one name are one in the archive too: see tuck_in)
         for d, dirs, fs in os.walk(root):
             dirs[:] = sorted(x for x in dirs if not x.startswith('$') and x != 'System Volume Information' and not any(C.same_path(os.path.join(d, x), p) for p in not_here)
                              and not os.path.islink(os.path.join(d, x)) and not _is_junction(os.path.join(d, x)))
@@ -155,6 +152,23 @@ def look(archive=''):
                 if t and not t['Row']:
                     t['Why'] = f['Why']
     return files
+
+
+def tuck_in(files, have):
+    """Which folder of the archive each acquired folder goes in: the one with its name, else the Acquired ROMs folder that is there,
+    else a new one with its name. Never a second one beside it, such as "Acquired ROMs (2)", as versions before 2.10.0 made.
+    Returns the folders of that kind that are there: {folder in lower case: [its numbered ones]}."""
+    tops = {}
+    for name, _, _ in have.values():
+        top, _, rest = name.replace('\\', '/').partition('/')
+        if rest:
+            tops.setdefault(top.lower(), top)
+    first = {}
+    for f in files:
+        own = f['Top']
+        top = tops.get(own.lower()) or tops.get(HOME.lower()) or first.setdefault(own.lower(), own)
+        f['Top'], f['Name'] = top, top + f['Name'][len(own):]
+    return {t: [x for x in tops.values() if re.match(re.escape(t) + r' \(\d+\)$', x, I)] for t in {f['Top'].lower() for f in files}}
 
 
 def _is_junction(p):
@@ -379,7 +393,21 @@ def write_zip(archive, files, notes):
 
 
 def write_7z(archive, files, notes, seven):
-    """The same with 7-Zip. It writes the whole archive anew beside the old one and swaps them at the end."""
+    """The same with 7-Zip. Acquired folders that go in one folder of the archive are packed one after the other."""
+    rounds = []   # [{folder in the archive: acquired folder}]
+    for f in files:
+        if not any(r.get(f['Top']) == f['Root'] for r in rounds):
+            r = next((r for r in rounds if f['Top'] not in r), None)
+            if r is None:
+                r = {}
+                rounds.append(r)
+            r[f['Top']] = f['Root']
+    for i, r in enumerate(rounds):
+        _write_7z(archive, [f for f in files if r.get(f['Top']) == f['Root']], notes if i == len(rounds) - 1 else [], seven)
+
+
+def _write_7z(archive, files, notes, seven):
+    """It writes the whole archive anew beside the old one and swaps them at the end."""
     stage = tempfile.mkdtemp(prefix='romtools-cold-')
     links = []
     try:
@@ -511,6 +539,7 @@ def run(a):
     C.mkdir(os.path.dirname(archive))
     exists = os.path.exists(archive)
     have = list_archive(archive, seven) if exists else {}
+    numbered = tuck_in(files, have)
     old_size = os.path.getsize(archive) if exists else 0
     if exists:
         say(f'Adding to {archive} ({len(have):,} files, {size(old_size)})')
@@ -529,12 +558,18 @@ def run(a):
     by_content = {}
     for name, crc, n in have.values():
         by_content.setdefault((crc, n), name.replace('\\', '/'))
-    new, stored_as, taken, names = [], {}, [], {}
+    new, stored_as, taken, names, before = [], {}, [], {}, set()
     for f in go:
         k, content = f['Name'].lower(), (f['Crc'], f['Size'])
         there = have.get(k)
+        older = next((x[0].replace('\\', '/') for t in numbered[f['Top'].lower()] for x in [have.get(t.lower() + k[len(f['Top']):])] if x and x[1:] == content), None)
         if there and there[1:] == content:
             stored_as[id(f)] = f['Name']
+        elif k in names and (names[k]['Crc'], names[k]['Size']) == content:   # (the same file in two acquired folders)
+            stored_as[id(f)] = f['Name']
+        elif older:   # (in a numbered folder, from before)
+            stored_as[id(f)] = older
+            before.add(id(f))
         elif there or k in names:
             taken.append(f)   # another file has its name there: never replaced
         elif a.repeats_once and f['Size'] and content in by_content:
@@ -545,8 +580,8 @@ def run(a):
             by_content.setdefault(content, f['Name'])
             stored_as[id(f)] = f['Name']
     fresh = {id(f) for f in new}
-    repeats = [f for f in go if id(f) in stored_as and id(f) not in fresh and stored_as[id(f)] != f['Name']]
-    same = sum(1 for f in go if stored_as.get(id(f)) == f['Name'] and id(f) not in fresh)
+    repeats = [f for f in go if id(f) in stored_as and id(f) not in fresh and id(f) not in before and stored_as[id(f)] != f['Name']]
+    same = len(before) + sum(1 for f in go if stored_as.get(id(f)) == f['Name'] and id(f) not in fresh)
     if same:
         say(f'  {same:,} are in the archive already')
     if repeats:

@@ -39,12 +39,12 @@ SPLIT_TIP = ('A game that several of your servers have only has to come from one
 
 
 def split_box(app, parent, bg=None):
-    """Split between servers (experimental): one choice for every pull, kept in the settings. Greyed out, with the reason, until two servers are saved."""
+    """Download from several servers (experimental): one choice for every pull, kept in the settings. Greyed out, with the reason, until two servers are saved."""
     from . import gems, gui, remote as RM
     if len(RM.read_remotes()) < 2:
-        return gems.BoltBox(app, parent, 'Split between servers', app.tk.BooleanVar(value=False), bg or app.theme['Surface'],
+        return gems.BoltBox(app, parent, 'Download from several servers', app.tk.BooleanVar(value=False), bg or app.theme['Surface'],
                             lambda w: gui.Tooltip(w, SPLIT_TIP + '\nSave a second server on the Servers tab to use it.'), 'needs two saved servers')
-    return gems.BoltBox(app, parent, 'Split between servers', app.split_pulls, bg or app.theme['Surface'], lambda w: gui.Tooltip(w, SPLIT_TIP))
+    return gems.BoltBox(app, parent, 'Download from several servers', app.split_pulls, bg or app.theme['Surface'], lambda w: gui.Tooltip(w, SPLIT_TIP))
 
 
 def split_args(app):

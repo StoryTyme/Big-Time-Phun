@@ -81,7 +81,7 @@ Your originals are never changed, **Plan** shows everything first, and **Rewind*
 <td colspan="2" valign="top">
 
 ### 🚀 All your servers, one download (experimental)
-Is the same collection on your PC, your NAS and the computer in the attic? Tick **Split between servers**, and a pull gets different games from each of them at the same time. The fast ones do more, and if one drops out the others take over its games. In our test, three servers did in 12 seconds what the first one alone did in 34.
+Is the same collection on your PC, your NAS and the computer in the attic? Tick **Download from several servers**, and a pull gets different games from each of them at the same time. The fast ones do more, and if one drops out the others take over its games. In our test, three servers did in 12 seconds what the first one alone did in 34.
 
 It works with the servers you already have, a plain NAS too, and they need nothing new. **[How it works →](tools/roms/docs/servers.md#split-a-pull-between-servers)**
 
@@ -179,7 +179,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 <br>
 
 - **Act Boffo**: one button turns a PC into the host. Off until you start it; stops when the window closes.
-- **Pull**: get every missing game that fits your rules, only the genres you like, or games you pick from the full list. **Split between servers** (experimental) gets them from several servers at once.
+- **Pull**: get every missing game that fits your rules, only the genres you like, or games you pick from the full list. **Download from several servers** (experimental) gets them from several servers at once.
 - **Push**: send the games the host is missing. It checks, renames and files them, and rejects regions it doesn't take and games it already has, with the reason.
 - **Connect**: see which clients are online, and use the shared message board. **Send log...** passes a log to the other side.
 

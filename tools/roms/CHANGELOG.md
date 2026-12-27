@@ -9,7 +9,8 @@ changes that need you to redo something (renamed options, files in a new format)
 ## Unreleased
 
 - **Act Boffo now is the button that starts hosting**, and the host's settings are under **How to act Boffo...**
-- **Split between servers** is easy to find now: a framed box with a bigger lightning bolt and larger coloured letters. Press anywhere on it.
+- **Cold storage puts everything in the one `Acquired ROMs` folder** of the archive. With two acquired folders of that name, it made an `Acquired ROMs (2)`.
+- **Split between servers** is now called **Download from several servers**, and easy to find: a framed box with a bigger lightning bolt and larger coloured letters. Press anywhere on it.
 
 ## 2.9.0 (2026-12-27)
 

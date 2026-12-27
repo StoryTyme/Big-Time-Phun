@@ -1,4 +1,4 @@
-"""Splitting a pull between servers (remote pull --split; "Split between servers" in the window). Experimental.
+"""Splitting a pull between servers (remote pull --split; "Download from several servers" in the window). Experimental.
 
 Several of your own servers have the same game: instead of getting everything from one, each fetches other games at the same time.
 There is no fixed share. Every server takes the next games from one list when it is done with its last ones, so a fast one does more:

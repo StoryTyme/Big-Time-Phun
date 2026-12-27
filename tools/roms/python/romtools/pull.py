@@ -310,10 +310,10 @@ def _together(r, tools, rows, todo, systems):
     from . import split as SP
     total = sum(g['Size'] for g in todo)
     if len(todo) < 2 or total < SP.LEAST:
-        say(f'  Not split between servers: with {_size(total)} to fetch, asking the others would take longer than it saves.')
+        say(f'  Only from this server: with {_size(total)} to fetch, asking the others would take longer than it saves.')
         return []
     try:
-        say('  Split between servers (experimental): looking at what your other servers have...')
+        say('  Download from several servers (experimental): looking at what your other servers have...')
         own = SP.Member(r, tools, rows)
         found = SP.helpers(r, systems or r.get('Systems') or [])
         members = [own] + [m for m in found if any(SP.same(g, m.there) for g in todo)]

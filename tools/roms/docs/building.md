@@ -173,6 +173,8 @@ after **Add acquired games now**, unless you untick **Ask this after every time 
   the folder, and the window says why; tick a box to pack those too.
 - **A new archive or one you have**: files are added to it. What is in it is never replaced: a file whose name is taken
   there by a different file stays in your folder.
+- **One folder in the archive**: your games go in the `Acquired ROMs` folder that is there, also when you have several acquired folders with
+  that name, or yours is called something else. No `Acquired ROMs (2)` beside it.
 - **Identical files once** (a tick box, on): a ROM that is there under several names is stored once. A list in the archive
   tells the other names.
 - **The originals are deleted last**: every file is read back from the archive and compared first. If one doesn't match, or you press
