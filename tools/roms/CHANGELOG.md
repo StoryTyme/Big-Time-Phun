@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.0.0 (2026-12-27)
 
 - **A new look: Chameleon.** Purple, orange and lizard green, straight from Kid's poster, with 16-bit lettering on the title, tabs, buttons and
   headings. Lists and longer texts keep plain letters, so they stay easy to read. The scroll bars match now too.
