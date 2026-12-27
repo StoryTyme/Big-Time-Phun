@@ -72,6 +72,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\KeyNote.ps1"
 . "$PSScriptRoot\Portable.ps1"
 . "$PSScriptRoot\Reach.ps1"
+. "$PSScriptRoot\RewindWindow.ps1"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 # Opened from the shortcut or Start-RomGui.cmd there is no console: show a problem in a box
@@ -286,6 +287,8 @@ $SystemList = [ordered]@{ NES = 'NES / Famicom'; SNES = 'Super Nintendo'; GB = '
     A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; VECTREX = 'Vectrex'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'
     C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket (Color)'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; SCD = 'Sega CD / Mega-CD'
     ARCADE = 'Arcade (FBNeo / MAME)' }
+# shorter names for the Collection tab's four columns of systems
+$SystemShort = @{ MD = 'Genesis / MD / 32X'; NGP = 'Neo Geo Pocket'; PSP = 'PSP'; ARCADE = 'Arcade'; WSC = 'WonderSwan'; GBA = 'GB Advance'; SCD = 'Sega CD' }
 $SystemFolders = @{ NES = 'NES'; SNES = 'SNES'; GB = 'Game Boy'; GBC = 'Game Boy Color'; GBA = 'Game Boy Advance'; MD = 'Mega Drive'; N64 = 'Nintendo 64'; PCE = 'TurboGrafx-16'; WSC = 'WonderSwan Color'; NDS = 'Nintendo DS'; '3DS' = 'Nintendo 3DS'; LYNX = 'Atari Lynx'; A2600 = 'Atari 2600'; A5200 = 'Atari 5200'; GG = 'Game Gear'; SMS = 'Master System'; SG1000 = 'SG-1000'; A7800 = 'Atari 7800'; COLECO = 'ColecoVision'; INTV = 'Intellivision'; VECTREX = 'Vectrex'; CHANF = 'Channel F'; POKEMINI = 'Pokemon Mini'; C64 = 'Commodore 64'; VB = 'Virtual Boy'; NGP = 'Neo Geo Pocket'; PS1 = 'PlayStation'; PS2 = 'PlayStation 2'; PSP = 'PlayStation Portable'; SAT = 'Saturn'; DC = 'Dreamcast'; PCECD = 'TurboGrafx-CD'; SCD = 'Sega CD'; ARCADE = 'Arcade' }
 $CategorySwitches = [ordered]@{
     DropBoard = 'Board, card and casino games'; DropPuzzle = 'Puzzle games'; DropQuiz = 'Quiz and trivia games'
@@ -459,10 +462,10 @@ function Enable-Resize ($F) {
 
 # ---- Collection tab
 $pgColl = New-Tab 'Collection'
-Add-Label $pgColl 'Sources to scan' 8 6 200 -Bold | Out-Null
-Add-Label $pgColl 'Any systems, any layout; sorted without extra space. Grey: folders in your sources file.' 8 25 534 | Out-Null
+Add-Label $pgColl 'Sources to scan' 8 2 110 -Bold | Out-Null
+Add-Label $pgColl 'Any systems, any layout. Grey: folders in your sources file.' 122 2 420 | Out-Null
 # (its lines are drawn here: white for yours, grey for the sources file's, red for what isn't there)
-$lstSrc = New-Object Windows.Forms.ListBox; $lstSrc.Location = New-Object Drawing.Point(8, 44); $lstSrc.Size = New-Object Drawing.Size(420, 74); $lstSrc.IntegralHeight = $false
+$lstSrc = New-Object Windows.Forms.ListBox; $lstSrc.Location = New-Object Drawing.Point(8, 22); $lstSrc.Size = New-Object Drawing.Size(420, 88); $lstSrc.IntegralHeight = $false
 $lstSrc.HorizontalScrollbar = $true; $lstSrc.DrawMode = 'OwnerDrawFixed'; $lstSrc.ItemHeight = 16
 $script:sources = New-Object Collections.Generic.List[string]; $script:srcRows = @()
 foreach ($s in @(Get-Setting 'Sources' @())) { if ($s) { $script:sources.Add([string]$s) } }
@@ -485,36 +488,42 @@ function Update-Sources {
     $lstSrc.HorizontalExtent = $wide; $lstSrc.EndUpdate()
     if ($at -ge 0 -and $at -lt $lstSrc.Items.Count) { $lstSrc.SelectedIndex = $at }
 }
-$btnSrcFile = Add-Button $pgColl 'Sources file...' 436 4 106 22
-$btnAddSrc = Add-Button $pgColl 'Add folder...' 436 44 106 22
-$btnDelSrc = Add-Button $pgColl 'Remove' 436 70 106 22
-$btnReconnect = Add-Button $pgColl 'Reconnect' 436 96 106 22
+$btnAddSrc = Add-Button $pgColl 'Add folder...' 436 22 106 19
+$btnDelSrc = Add-Button $pgColl 'Remove' 436 45 106 19
+$btnSrcFile = Add-Button $pgColl 'Sources file...' 436 68 106 19
+$btnReconnect = Add-Button $pgColl 'Reconnect' 436 91 106 19
 $tips.SetToolTip($btnReconnect, "A folder sorted before, now somewhere else (another drive) or with a fresh copy of these tools?`nRecords its _rom-workspace again in seconds, without sorting it again (Sort-Sources.ps1 -Reconnect).`nUses the folder picked in the list, else asks for one.")
 $tips.SetToolTip($lstSrc, "White: folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.`nGrey: folders in your sources file, used by every run (red: not there now).`nAlso read: the known sets in your game sets folder (Settings tab) and your acquired folders (Add games tab).")
 
-Add-Label $pgColl 'Target (the finished collection)' 8 122 -Bold | Out-Null
-$txtTarget = New-Object Windows.Forms.TextBox; $txtTarget.Location = New-Object Drawing.Point(8, 140); $txtTarget.Size = New-Object Drawing.Size(420, 23)
+Add-Label $pgColl 'Target (the finished collection)' 8 115 -Bold | Out-Null
+$txtTarget = New-Object Windows.Forms.TextBox; $txtTarget.Location = New-Object Drawing.Point(8, 134); $txtTarget.Size = New-Object Drawing.Size(420, 23)
 $txtTarget.Text = Get-Setting 'Target' $CuratedRoot   # no default drive: empty until chosen
 $pgColl.Controls.Add($txtTarget)
-$btnTarget = Add-Button $pgColl 'Browse...' 436 138 106
-$lblTarget = Add-Label $pgColl '' 8 166
-$lblTarget.Size = New-Object Drawing.Size(534, 34)
+$btnTarget = Add-Button $pgColl 'Browse...' 436 132 106
+$lblTarget = Add-Label $pgColl '' 8 159
+$lblTarget.Size = New-Object Drawing.Size(534, 32)
 
-Add-Label $pgColl 'What a run does' 8 202 200 -Bold | Out-Null
+Add-Label $pgColl 'What a run does' 8 191 200 -Bold | Out-Null
+$btnRewind = Add-Button $pgColl "$([char]0x23EA) Rewind..." 436 190 106 19
+$tips.SetToolTip($btnRewind, "A bad pull or a bad build? Take it back: the games it added go, the ones it deleted or`nreplaced return, and so do the reports and lists. Every run is recorded by itself.")
+$script:oddBoxes += New-OddBox $pgColl 406 189
 $savedSteps = @(Get-Setting 'Steps' @('Build', 'Homebrew', 'Art', 'Missing'))
-$chkBuild = Add-Check $pgColl 'Build systems, add new games' 8 218 ($savedSteps -contains 'Build') 'Builds the systems not built yet and adds new games to the others (Clean-Roms / Clean-Discs).' 260
-$chkHomebrew = Add-Check $pgColl 'Download free homebrew' 270 218 ($savedSteps -contains 'Homebrew') 'Games their authors share for free, from Homebrew Hub (GB, GBC, GBA, NES).' 272
-$chkArt = Add-Check $pgColl 'Get cover art' 8 237 ($savedSteps -contains 'Art') 'Untick if your front end shows no box art, or to save space: none is downloaded, or copied to devices.' 260
-$chkMissing = Add-Check $pgColl 'List missing games, add those marked X' 270 237 ($savedSteps -contains 'Missing') "Writes each system's missing-games list, and adds the games you marked (Find-MissingGames)." 272
-Add-Label $pgColl 'Systems' 8 259 200 -Bold | Out-Null
-$lstSys = New-Object Windows.Forms.CheckedListBox; $lstSys.Location = New-Object Drawing.Point(8, 279); $lstSys.Size = New-Object Drawing.Size(534, 156)
-$lstSys.MultiColumn = $true; $lstSys.ColumnWidth = 181; $lstSys.CheckOnClick = $true
-$lstSys.Font = New-Object Drawing.Font('Segoe UI', 8.25)   # 9 rows in each of 3 columns, so every system shows without scrolling
-$savedSys = @(Get-Setting 'Systems' @($SystemList.Keys))
-foreach ($k in $SystemList.Keys) { $i = $lstSys.Items.Add($SystemList[$k]); $lstSys.SetItemChecked($i, $savedSys -contains $k) }
-$pgColl.Controls.Add($lstSys)
-$btnAll = Add-Button $pgColl 'All' 396 258 70 20
-$btnNone = Add-Button $pgColl 'None' 472 258 70 20
+$chkBuild = Add-Check $pgColl 'Build systems, add new games' 8 210 ($savedSteps -contains 'Build') 'Builds the systems not built yet and adds new games to the others (Clean-Roms / Clean-Discs).' 260
+$chkHomebrew = Add-Check $pgColl 'Download free homebrew' 270 210 ($savedSteps -contains 'Homebrew') 'Games their authors share for free, from Homebrew Hub (GB, GBC, GBA, NES).' 272
+$chkArt = Add-Check $pgColl 'Get cover art' 8 229 ($savedSteps -contains 'Art') 'Untick if your front end shows no box art, or to save space: none is downloaded, or copied to devices.' 260
+$chkMissing = Add-Check $pgColl 'List missing games, add those marked X' 270 229 ($savedSteps -contains 'Missing') "Writes each system's missing-games list, and adds the games you marked (Find-MissingGames)." 272
+foreach ($c in $chkBuild, $chkHomebrew, $chkArt, $chkMissing) { $c.Height = 19 }
+Add-Label $pgColl 'Systems' 8 253 200 -Bold | Out-Null
+# (four columns, as many rows as they need)
+$pnlSys = New-Object Windows.Forms.Panel; $pnlSys.Location = New-Object Drawing.Point(8, 275); $pnlSys.Size = New-Object Drawing.Size(534, 160); $pnlSys.BorderStyle = 'FixedSingle'
+$savedSys = @(Get-Setting 'Systems' @($SystemList.Keys)); $sysChecks = [ordered]@{}; $sysRows = [Math]::Ceiling($SystemList.Count / 4); $sysStep = [Math]::Min(19, [Math]::Floor(157 / $sysRows)); $i = 0
+foreach ($k in $SystemList.Keys) {
+    $sysChecks[$k] = Add-Check $pnlSys $(if ($SystemShort[$k]) { $SystemShort[$k] } else { $SystemList[$k] }) (4 + 132 * [Math]::Floor($i / $sysRows)) (1 + $sysStep * ($i % $sysRows)) ($savedSys -contains $k) $null 131
+    $sysChecks[$k].Height = $sysStep - 1; $i++
+}
+$pgColl.Controls.Add($pnlSys)
+$btnAll = Add-Button $pgColl 'All' 396 252 70 20
+$btnNone = Add-Button $pgColl 'None' 472 252 70 20
 
 # ---- Rules tab
 $pgRules = New-Tab 'Rules'
@@ -527,7 +536,8 @@ Add-Label $pgRules 'Also leave out' 8 ($y + 4) -Bold | Out-Null; $y += 26
 $otherChecks = [ordered]@{}
 foreach ($k in $OtherSwitches.Keys) { $otherChecks[$k] = Add-Check $pgRules $OtherSwitches[$k] 24 $y ($savedSw -contains $k) "On the command line: -$k" 500; $y += 20 }
 # off unless ticked: deletes files from the collection
-$chkDeleteLeftOut = Add-Check $pgRules 'Also delete left-out games already in the target (removes files)' 8 ($y + 6) ($savedSw -contains 'DeleteLeftOut') ("When these rules now leave out a game that is already in your collection (or a better`nversion is found), a run deletes it there (-DeleteLeftOut). Unticked, games already there are never deleted.") 530; $y += 40
+$chkDeleteLeftOut = Add-Check $pgRules 'Also delete left-out games already in the target (removes files)' 8 ($y + 6) ($savedSw -contains 'DeleteLeftOut') ("When these rules now leave out a game that is already in your collection (or a better`nversion is found), a run deletes it there (-DeleteLeftOut). Unticked, games already there are never deleted.`nRewind keeps what a run deletes, up to the space you give it.") 374
+$script:oddBoxes += New-OddBox $pgRules 384 ($y + 8); $y += 40
 Add-Label $pgRules 'Always keep these games (comma-separated; added to your exceptions file):' 8 $y | Out-Null
 $txtKeep = New-Object Windows.Forms.TextBox; $txtKeep.Location = New-Object Drawing.Point(8, ($y + 20)); $txtKeep.Size = New-Object Drawing.Size(300, 23); $pgRules.Controls.Add($txtKeep)
 $tips.SetToolTip($txtKeep, '-KeepTitle: whole words, case ignored. "Tetris" also keeps Tetris 2.')
@@ -1430,6 +1440,8 @@ $status.ForeColor = $Theme.Muted; $prog.BackColor = $Theme.Border; $progFill.Bac
 $lblTopHead.ForeColor = $Theme.Danger   # experimental: a warning
 Update-TabButtons
 $chkDeleteLeftOut.ForeColor = $Theme.Danger   # deletes files
+$btnRewind.ForeColor = $Theme.Gold; $btnRewind.Font = $boldFont; $btnRewind.Add_Click({ Show-Rewind }); $chkDeleteLeftOut.Add_CheckedChanged({ Show-Odd })
+foreach ($b in $script:oddBoxes) { Set-OddLook $b; $b.Add_Click({ Show-OddWhy }) }; Show-Odd
 $tips.BackColor = $Theme.Surface; $tips.ForeColor = $Theme.Text
 
 # ------------------------------------------------------------------ list window
@@ -1438,8 +1450,8 @@ $tips.BackColor = $Theme.Surface; $tips.ForeColor = $Theme.Text
 $listSystem = [string](Get-Setting 'ListSystem' '')
 $boldFont = New-Object Drawing.Font('Segoe UI', 9, [Drawing.FontStyle]::Bold)
 $ListModes = @{
-    missing = @{ Title = 'Missing games: choose what to add'; Head = 'Tick the games you want added to your collection'
-        Help = "A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders (or, with the option on the Add games tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your sets' when the last search of your full sets found a version of it; 'Get a copy first' when you need to find one."
+    missing = @{ Title = 'Missing here: your own collection'; Head = 'YOUR missing games, on this computer'
+        Help = "Tick the games you want added. A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders (or, with the option on the Add games tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your sets' when the last search of your full sets found a version of it; 'Get a copy first' when you need to find one."
         Filters = @('All types', 'Licensed', 'Unlicensed', 'Homebrew'); TypeHead = 'Type'; Info = 'No-Intro name'
         None = 'No missing lists in this collection yet: run with List missing games ticked first.' }
     skipped = @{ Title = 'Skipped games: choose exceptions'; Head = 'Tick the games you want kept after all'
@@ -1451,8 +1463,8 @@ $ListModes = @{
         Filters = @('All kinds', 'Game', 'Hack', '32X', 'SuperGrafx'); TypeHead = 'Type'; Info = 'File'
         None = 'No collection built in this target yet: run a build first.' }
 }
-$ListModes['server'] = @{ Title = 'Missing games of a server'; Head = "Games this server doesn't have"
-    Help = "Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a copy first' (from the server's own missing-games lists)."
+$ListModes['server'] = @{ Title = 'Missing on the server'; Head = "THE SERVER'S missing games, not yours"
+    Help = "Your own list is behind Missing here... Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a copy first' (from the server's own missing-games lists)."
     Filters = @('All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack'); TypeHead = 'Type'; Info = 'No-Intro name or file'
     None = 'Nothing is missing there: that server has every game in your collection.' }
 $ListModes['games'] = @{ Title = 'Games on a server'; Head = 'Tick the games you want from this server'
@@ -1771,7 +1783,7 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch,
     $target = $txtTarget.Text.Trim()
     $allRows = New-Object Collections.Generic.List[object]
     if ($isServer) {
-        $m = $m.Clone(); if (-not $isDevice) { $m.Title = "$(if ($isGames) { 'Games on' } else { 'Missing games of' }) $(Get-RemoteTitle $Server)" }; if ($Note) { $m.Help += " $($Note.Substring(0, 1).ToUpper() + $Note.Substring(1))" }
+        $m = $m.Clone(); if (-not $isDevice) { $m.Title = "$(if ($isGames) { 'Games on' } else { 'Missing on' }) $(Get-RemoteTitle $Server)" }; if ($Note) { $m.Help += " $($Note.Substring(0, 1).ToUpper() + $Note.Substring(1))" }
         $names = New-Object Collections.Generic.HashSet[string]
         foreach ($x in (Import-Csv -LiteralPath $(if ($isDevice) { Get-UserFile 'device games.csv' } elseif ($isGames) { Get-ServerGamesFile $Server } else { Get-ServerMissingFile $Server }) -Encoding UTF8)) {
             if ($isRemove -and (-not $x.There -or $x.Ticked)) { continue }
@@ -1811,8 +1823,8 @@ function Show-ListWindow ([string]$Mode, [string]$Snapshot, [string]$SnapSearch,
     $script:lw = @{ Mode = $Mode; M = $m; Target = $target; Device = $lwDevice; Form = $lf; Rows = @(); Busy = $false; AddNow = $false; Switching = $false; AllRows = $allRows; Mine = 0; Locked = $lwLocked; Orig = $lwOrig }
     $lw = $script:lw
 
-    $head = New-Object Windows.Forms.Label; $head.Text = $m.Head; $head.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
-    $head.Location = New-Object Drawing.Point(12, 10); $head.AutoSize = $true; $lf.Controls.Add($head)
+    $head = New-Object Windows.Forms.Label; $head.Text = $m.Head + $(if ($Mode -eq 'missing') { ": $target" } elseif ($Mode -eq 'server') { ": $(Get-RemoteTitle $Server)" }); $head.Font = New-Object Drawing.Font('Segoe UI', 11, [Drawing.FontStyle]::Bold)
+    $head.Location = New-Object Drawing.Point(12, 10); $head.Size = New-Object Drawing.Size(876, 24); $head.AutoEllipsis = $true; $head.UseMnemonic = $false; $head.Anchor = 'Top, Left, Right'; $lf.Controls.Add($head)
     $help = New-Object Windows.Forms.Label; $help.Text = $m.Help; $help.Location = New-Object Drawing.Point(12, 34); $help.Size = New-Object Drawing.Size(876, 34)
     $help.Anchor = 'Top, Left, Right'; $lf.Controls.Add($help)
     $y = 76
@@ -2228,7 +2240,7 @@ function Get-PullRules ([string[]]$Some) {
     $cats = @(@($catChecks.Keys | Where-Object { $catChecks[$_].Checked } | ForEach-Object { $catChecks[$_].Text }) + @($otherChecks.Keys | Where-Object { $otherChecks[$_].Checked } | ForEach-Object { $otherChecks[$_].Text }) | ForEach-Object { $_ -replace ' \(.*|:.*', '' })
     "Systems (Collection tab): $(if ($Some.Count -eq $SystemList.Count) { 'all' } else { $Some -join ', ' })`nRegions (Regions tab): $(@(Get-RegionOrder) -join ', ')`nLeft out (Rules tab): $(if ($cats.Count) { $cats -join ', ' } else { 'nothing' })"
 }
-function Get-SelectedSystems { $keys = @($SystemList.Keys); @(for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { if ($lstSys.GetItemChecked($i)) { $keys[$i] } }) }
+function Get-SelectedSystems { @($SystemList.Keys | Where-Object { $sysChecks[$_].Checked }) }
 function Get-RegionOrder { @(for ($i = 0; $i -lt $lstReg.Items.Count; $i++) { if ($lstReg.GetItemChecked($i)) { $lstReg.Items[$i] } }) }
 
 # Turns a button on or off; the gold Run button greys out too, so off looks off
@@ -2240,7 +2252,7 @@ function Update-TargetStatus {
     $t = $txtTarget.Text.Trim()
     $ok = [bool]$t
     if ($ok) { try { $ok = -not (Test-DriveRoot $t) } catch { $ok = $false } }
-    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnAddAcq, $btnAddHacks, $btnCold, $btnExportPlan, $btnExportNow, $btnFromDevice)) { if ($b) { Set-ButtonOn $b $ok } } }
+    if (-not $script:Busy) { foreach ($b in @($btnPlan, $btnRun, $btnWipe, $btnRewind, $btnAddAcq, $btnAddHacks, $btnCold, $btnExportPlan, $btnExportNow, $btnFromDevice)) { if ($b) { Set-ButtonOn $b $ok } }; if ($ok) { $btnRewind.ForeColor = $Theme.Gold } }
     if (-not $t) {
         $lblTarget.Text = 'Choose where your collection goes (Browse...): a folder on the drive or card you want. Plan and Run stay off until you do.'
         $lblTarget.ForeColor = $Theme.Danger; return
@@ -2408,7 +2420,7 @@ $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 function Add-Log ([string]$Line) { $txtLog.AppendText($Line + "`r`n") }
 function Set-Busy ([bool]$Busy) {
     $script:Busy = $Busy
-    foreach ($b in @($btnUpdate, $btnAddAcq, $btnAddHacks, $btnCold, $btnPlan, $btnRun, $btnWipe, $btnTopPlan, $btnTopRun, $btnExportPlan, $btnExportNow, $btnFromDevice)) { Set-ButtonOn $b (-not $Busy) }
+    foreach ($b in @($btnUpdate, $btnAddAcq, $btnAddHacks, $btnCold, $btnPlan, $btnRun, $btnWipe, $btnRewind, $btnTopPlan, $btnTopRun, $btnExportPlan, $btnExportNow, $btnFromDevice)) { Set-ButtonOn $b (-not $Busy) }
     $btnStop.Enabled = $Busy; $btnStop.ForeColor = if ($Busy) { $Theme.Danger } else { $Theme.Muted }
     $spinner.On = $Busy; Update-StopPlace
     if (-not $Busy) { Update-TargetStatus; Update-TopInfo }   # Plan, Run, Wipe and Add stay off without a target
@@ -2420,6 +2432,7 @@ function Reset-Progress { $script:progress = @{ Start = Get-Date; Last = Get-Dat
 function Read-ProgressLine ([string]$Line) {
     $t = $Line.Trim(); if (-not $t -or $t.StartsWith('> ')) { return }
     $p = $script:progress; $p.Last = Get-Date
+    if ($t -match 'would be deleted \(([\d.]+) MB for Rewind to keep\)$') { $script:planned += [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) * 1MB }
     if ($t -match '^#####\s+(.+)$') { $p.Step++; $p.StepName = $Matches[1]; $p.Sys = ''; $p.Detail = ''; $p.Total = 0; $p.Done = -1; return }
     if ($t -match '^===\s+(\S+)') { $p.Sys = $Matches[1]; $p.Detail = 'starting'; $p.Total = 0; $p.Done = -1; return }
     if ($t -match '^unpacking (.+?)(\s+\(.*\))?$') { $p.Detail = "unpacking $(Split-Path $Matches[1] -Leaf) (big archives take minutes)"; $p.Total = 0; $p.Done = -1; return }
@@ -2497,7 +2510,7 @@ function Start-Script ([string]$Script, [string[]]$Arguments, [string]$What) {
     $tabs.SelectedTab = $pgLog
     $script:runner = New-Object RomGuiRunner
     $script:runner.Start($PS51, $line)
-    $script:runWhat = $What; $script:logPath = ''; $script:runServers = $script:envServers; $script:envServers = @(); $script:runAt = ''; Reset-Progress; $prog.Visible = $true
+    $script:runWhat = $What; $script:logPath = ''; $script:runServers = $script:envServers; $script:envServers = @(); $script:runAt = ''; Reset-Progress; $prog.Visible = $true; $script:planned = 0.0; $script:wasStopped = $false
     Set-Busy $true; $status.Text = "$What..."
     $timer.Start()
 }
@@ -2522,6 +2535,8 @@ $timer.Add_Tick({
         Add-Log ''; Add-Log "[$($status.Text)]"
         if ($script:logPath) { Add-Log "The log is saved in $($script:logPath) (Report a bug can open its folder)." }
         Update-TargetStatus; Update-MissingProgress; Update-Devices
+        $script:rewindNeed = $(if ($script:runWhat -eq 'Plan' -and $code -eq 0 -and $chkDeleteLeftOut.Checked) { $script:planned }); Show-Odd
+        if ($script:wasStopped) { Complete-StoppedRun }
         $after = $script:afterRun; $script:afterRun = $null
         if ($after) { & $after $code }
     } else { Update-Progress }
@@ -2549,8 +2564,8 @@ $btnReconnect.Add_Click({
 })
 $btnTarget.Add_Click({ $f = Select-Folder 'Where the finished collection goes' $txtTarget.Text; if ($f) { $txtTarget.Text = $f } })
 $txtTarget.Add_TextChanged({ Update-TargetStatus })
-$btnAll.Add_Click({ for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { $lstSys.SetItemChecked($i, $true) } })
-$btnNone.Add_Click({ for ($i = 0; $i -lt $lstSys.Items.Count; $i++) { $lstSys.SetItemChecked($i, $false) } })
+$btnAll.Add_Click({ foreach ($c in $sysChecks.Values) { $c.Checked = $true } })
+$btnNone.Add_Click({ foreach ($c in $sysChecks.Values) { $c.Checked = $false } })
 $btnKeepFile.Add_Click({ if (Test-Path -LiteralPath $KeepTitleFile) { Start-Process notepad.exe -ArgumentList "`"$KeepTitleFile`"" } else { [void][Windows.Forms.MessageBox]::Show("Your exceptions file doesn't exist yet; it is created on the first run.", 'Exceptions') } })
 # The ticked regions in their order, then the others in the usual order
 function Set-Regions ([string[]]$Order, [string]$Pick) {
@@ -3090,7 +3105,7 @@ $btnRun.Add_Click({ try {
     Start-ScriptWith 'Update-Collection.ps1' $runArgs 'Run' $(if ($chkExport.Checked) { $script:destEnv } else { @{} })
     $chkRefresh.Checked = $false   # (for one run)
     $script:ranSystems = @(Get-SelectedSystems); $script:afterRun = { param($Code) Invoke-PushOffer $Code $script:ranSystems } } catch { if ($_.Exception.Message) { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Run') } } })
-$btnStop.Add_Click({ if ($script:runner) { $script:runner.Kill(); Add-Log '[stopped]' } })
+$btnStop.Add_Click({ if ($script:runner) { $script:wasStopped = $true; $script:runner.Kill(); Add-Log '[stopped]' } })
 
 $btnWipe.Add_Click({
     $t = $txtTarget.Text.Trim()
@@ -3103,15 +3118,16 @@ $btnWipe.Add_Click({
 function Show-Wipe ([string]$Target, [string[]]$Only) {
     $f = New-Object Windows.Forms.Form; $f.Text = 'Wipe the collection'; $f.Font = $font; $f.Icon = $form.Icon; $f.ShowInTaskbar = $false
     $f.Add_Load({ Enable-Resize $this }); $f.MinimizeBox = $false; $f.StartPosition = 'CenterParent'
-    $f.ClientSize = New-Object Drawing.Size(560, 400); $f.BackColor = $Theme.Surface
+    $f.ClientSize = New-Object Drawing.Size(560, 424); $f.BackColor = $Theme.Surface
     $head = New-Object Windows.Forms.Label; $head.Text = 'This is what a wipe deletes'; $head.Font = New-Object Drawing.Font('Segoe UI', 12, [Drawing.FontStyle]::Bold)
     $head.Location = New-Object Drawing.Point(16, 12); $head.AutoSize = $true; $f.Controls.Add($head)
-    Add-Label $f 'Only files these tools made; anything else stays. It cannot be undone.' 16 42 528 | Out-Null
+    Add-Label $f 'Only files these tools made; anything else stays.' 16 42 528 | Out-Null
     $box = New-Object Windows.Forms.TextBox; $box.Multiline = $true; $box.ScrollBars = 'Both'; $box.WordWrap = $script:wrapLog; $box.ReadOnly = $true
     $box.Font = New-Object Drawing.Font('Consolas', 9); $box.Location = New-Object Drawing.Point(16, 64); $box.Size = New-Object Drawing.Size(528, 250); $f.Controls.Add($box)
     $ws = Add-Check $f 'Also remove the scan workspaces, and forget them as sources' 16 322 $false 'The _rom-workspace folders: links to your files, not the files themselves.' 528
-    $go = Add-Button $f 'Delete them' 340 358 110 28; $go.Tag = 'danger'; $go.DialogResult = 'OK'
-    $no = Add-Button $f 'Cancel' 456 358 88 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no; $f.ActiveControl = $no
+    $keep = Add-Check $f 'Keep the games for Rewind, so this can be taken back (frees no space until you clear it)' 16 344 $true 'Unticked, the files are really deleted, and nothing brings them back.' 528
+    $go = Add-Button $f 'Delete them' 340 382 110 28; $go.Tag = 'danger'; $go.DialogResult = 'OK'
+    $no = Add-Button $f 'Cancel' 456 382 88 28; $no.DialogResult = 'Cancel'; $f.CancelButton = $no; $f.ActiveControl = $no
     Set-Dark $f; $head.ForeColor = $Theme.Danger
     $script:wipeUi = @{ Box = $box; Ws = $ws; Go = $go; Seen = @{}; Target = $Target; Only = @($Only | Where-Object { $_ }) }
     $show = {
@@ -3126,8 +3142,8 @@ function Show-Wipe ([string]$Target, [string[]]$Only) {
     }
     $ws.Add_Click($show)
     & $show
-    $yes = $f.ShowDialog($form) -eq 'OK'; $with = $ws.Checked; $f.Dispose()
-    if ($yes) { Start-Script 'Remove-Collection.ps1' (@('-Target', $Target, '-Force') + $script:wipeUi.Only + @(if ($with) { '-Workspaces' })) 'Wipe' }
+    $yes = $f.ShowDialog($form) -eq 'OK'; $with = $ws.Checked; $held = $keep.Checked; $f.Dispose()
+    if ($yes) { Start-Script 'Remove-Collection.ps1' (@('-Target', $Target, '-Force') + $script:wipeUi.Only + @(if ($with) { '-Workspaces' }) + @(if (-not $held) { '-NoRewind' })) 'Wipe' }
 }
 
 $form.Add_FormClosing({
