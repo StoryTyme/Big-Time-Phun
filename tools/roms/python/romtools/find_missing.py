@@ -138,7 +138,7 @@ def system(sys_, a, add_args, today):
         key = C.to_key(re.sub(r'\s*\(.*$', '', stem(r.get('Output') or '')))
         have |= by_key.get(key, set())
 
-    genres = C.read_genres(sys_['Genres'])
+    genres = C.disc_genres(sys_['Name']) if sys_['Name'] in C.DISC_PLATFORMS else C.read_genres(sys_['Genres'])
 
     def have_title(t):
         return bool(by_key.get(C.to_key(t), set()) & have)

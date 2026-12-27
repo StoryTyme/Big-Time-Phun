@@ -268,8 +268,10 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
   revision. Demos, coverdiscs, applications, videos and add-ons are left out.
   Preproduction discs are kept only when nothing else exists (`-DropPrototypes`
   leaves them out).
-- Redump has no genres, so the `-Drop` category switches go by title words
-  (plus Redump's Educational category). Check `_missing games (skipped).csv`
+- Redump has no genres. In Python they come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (shipped with
+  the tools): a game is left out when it is *only* of a kind you leave out. *Resident Evil* has puzzles and *Twisted Metal* has
+  cars, but they are more than that, so they stay, and so do kart and combat racers and arcade sports games, as on the other
+  systems. For the few games LaunchBox doesn't know, and in PowerShell, title words decide (plus Redump's Educational category). Check `_missing games (skipped).csv`
   and use `-KeepTitle` for anything wrongly left out.
 
 ## Arcade (FinalBurn Neo and MAME 2003-Plus)

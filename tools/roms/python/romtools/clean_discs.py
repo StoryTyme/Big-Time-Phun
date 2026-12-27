@@ -550,7 +550,7 @@ class Run:
             if c['Entry'] and C.CD_32X.search(c['Entry']['Name']):
                 k += '|32x'
             groups.setdefault(k, []).append(c)
-        no_genres = {'ByName': {}, 'ByKey': {}}
+        genres = C.disc_genres(system['Name']) if C.O.drop_categories else {'ByName': {}, 'ByKey': {}}
         kept = []
         for lst in groups.values():
             ok = []
@@ -590,7 +590,7 @@ class Run:
                 if e and e['Category'].lower() == 'educational' and 'Educational' in C.O.drop_categories and not C._not_board_re.search(title):
                     drop(c, 'educational (Redump category)')
                     continue
-                why = C.board_reason(no_genres, [], title)
+                why = C.board_reason(genres, [], title)
                 if why:
                     drop(c, f'left out ({why})')
                     continue

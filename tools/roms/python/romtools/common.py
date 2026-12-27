@@ -1132,6 +1132,9 @@ _SPORTS_KEEP = [
     'Sanrio Cup', 'Heisei Inu Monogatari', 'Zany Golf', 'Itchy & Scratchy', "Kirby's Dream Course", 'Penguin',
     'Shufflepuck', 'Elf Bowling', 'Caveman Games', 'Alien Olympics', 'Aquatic Games', 'Quidditch',
     'American Gladiators', 'GUTS', 'SSX', "Skitchin'", 'Barbie',
+    # disc games
+    '(NBA|NFL|FIFA) Street', 'Blitz', 'Def Jam', 'Simpsons', 'Animaniacs', "Slammin' D-Ball", 'Klonoa', 'Hot Shots (Golf|Tennis)', r'Minna no (Golf|Tennis)',
+    "Everybody's (Golf|Tennis)", 'Sega Superstars', 'Outlaw (Golf|Tennis|Volleyball)', 'Rumble Roses', 'Cosmic Smash', 'Bouncers', 'Cyber ?Tiger', 'Pangya', 'Extreme Skate Adventure',
     'Paperboy', "Toobin'", 'Pirates!', 'Jet Grind Radio', 'Over the Hedge', 'Metro-Cross', 'Rollergames',
 ]
 # Games that need an accessory to play: light gun, Power Pad, R.O.B., microphone, camera, buzzers, piano, guitar grip
@@ -1189,6 +1192,10 @@ _NOT_BOARD = [
     'Toy Story Racer', 'Nicktoons Racing', 'Looney Tunes Racing', 'Magical Racing Tour', 'Woody Woodpecker Racing',
     "Mickey's Speedway", "Mickey's Racing Adventure", 'LEGO Racers', 'Antz', 'Armada', 'Car Battler', 'Banjo-Pilot',
     'Cartoon Network Speedway', 'Digimon Racing', 'Gadget Racers', 'Demon Driver', 'Monster Jam', 'Starsky',
+    # disc games
+    'Crash Team Racing', 'Crash Tag Team', r'Wipe.?out', 'Destruction Derby', 'Demolition Racer', 'Jak X', r'Star Wars.*\bRacer', 'Micro Machines', 'Micro Maniacs', 'Rollcage',
+    'Rumble Racing', 'NASCAR Rumble', r'Sonic R(?:iders)?', 'Space Race', 'Motor Toon', 'Speed (Punks|Freaks)', 'Battle & Chase', 'RaceMania', 'Pac-Man World Rally', 'Smurf Racer',
+    'Pen Pen', 'Rayman Rush', 'Circuit Breakers', 'Crazy Taxi', 'Road Rage', r'Extreme-?G', 'XGIII', 'Arctic Thunder', 'Hydro Thunder', 'Cartoon Network Racing',
     'Racing Gears', 'Karnaaj', 'Velocity X', 'BC Racers', 'Metal Fangs', 'Bimini Run', 'Uchuu Race', 'Turbo Toons',
 ]
 NOT_BOARD_WORDS = r'\b(' + '|'.join(_NOT_BOARD) + r')\b'
@@ -1317,6 +1324,43 @@ def read_genres(files):
     return {'ByName': by_name, 'ByKey': by_key}
 
 
+# Disc games: Redump has no genres, so they come from the LaunchBox ratings (top_games.py), also shipped with the tools
+DISC_PLATFORMS = {'PS1': ['Sony Playstation'], 'PS2': ['Sony Playstation 2'], 'PSP': ['Sony PSP'], 'SAT': ['Sega Saturn'], 'DC': ['Sega Dreamcast'],
+                  'PCECD': ['NEC TurboGrafx-CD'], 'SCD': ['Sega CD', 'Sega CD 32X']}
+DISC_GENRES = {'Board Game': 'Board', 'Casino': 'Board', 'Puzzle': 'Puzzle', 'Quiz': 'Quiz', 'Racing': 'Racing', 'Education': 'Educational', 'Sports': 'Sports'}
+# LaunchBox gives a game several genres. It is of a kind when it has nothing else, or only these: Resident Evil (Action, Horror,
+# Puzzle) and Twisted Metal (Racing, Shooter) are neither puzzle nor racing games, but wrestling (Fighting, Sports) is a sport
+GENRES_WITH = {'Sports': {'Fighting', 'Construction and Management Simulation', 'Strategy'}, 'Racing': {'Vehicle Simulation'}, 'Board': {'Strategy', 'Party'}, 'Quiz': {'Party'}}
+
+
+def disc_kinds(genres):
+    """The kinds (CATEGORIES) a disc game with these LaunchBox genres is of; none when it is also something else."""
+    rest = [g for g in genres if g != 'Compilation']
+    kinds = {DISC_GENRES[g] for g in rest if g in DISC_GENRES}
+    also = set().union(*[GENRES_WITH.get(k, set()) for k in kinds])
+    return kinds if all(g in DISC_GENRES or g in also for g in rest) else set()
+
+
+def disc_genres(sys_):
+    """read_genres for a disc system: {'ByName', 'ByKey': title key -> 'Racing, Sports', 'Discs': title key -> [genres]}. Nothing is downloaded."""
+    out = {'ByName': {}, 'ByKey': {}, 'Discs': {}}
+    if sys_ not in DISC_PLATFORMS:
+        return out
+    from . import top_games as T
+    path = next((p for p in (os.path.join(T.ratings_dir(), T.LB_FILE), os.path.join(SEED_DIR, T.SEED_RATINGS)) if os.path.exists(p)), None)
+    if not path:
+        return out
+    platforms = T.read_launchbox(path)['Platforms']
+    for names in (lambda e: [e[0]], lambda e: e[3]):   # (its own name first: another game may have it as another name)
+        for p in DISC_PLATFORMS[sys_]:
+            for e in platforms.get(p, []):
+                for n in names(e) if e[5] else []:
+                    out['Discs'].setdefault(to_key(re.sub(r'\s*[\(\[].*$', '', n)), e[5])
+    out['Discs'].pop('', None)
+    out['ByKey'] = {k: ', '.join(g) for k, g in out['Discs'].items()}
+    return out
+
+
 def pack_contents(title):
     """'2 Games in 1 - Sonic Advance + ChuChu Rocket!' -> its games; none if it doesn't say."""
     if not re.search(r' \+ ', title, I) or re.search(r'^Sonic (&|and) Knuckles \+', title, I):
@@ -1362,6 +1406,9 @@ def board_reason(genres, names, title):
     genre = next((genres['ByName'].get(n.lower()) for n in names if n and genres['ByName'].get(n.lower())), None)
     if not genre:
         genre = genres['ByKey'].get(to_key(title))
+    kinds = disc_kinds(genres['Discs'][to_key(title)]) if to_key(title) in genres.get('Discs', {}) else None
+    if kinds and not kinds <= set(O.drop_categories):
+        kinds = set()   # (a racing and sports game goes only when both kinds do)
     for cat in O.drop_categories:
         c = CATEGORIES[cat]
         if c.get('Keep') and re.search(c['Keep'], title, I):
@@ -1369,7 +1416,10 @@ def board_reason(genres, names, title):
         m = c.get('Titles') and re.search(c['Titles'], title, I)
         if m:
             return f'{cat.lower()} (title: {m.group(0)})'
-        if genre:
+        if kinds is not None:
+            if cat in kinds:
+                return f'{cat.lower()} (genre: {genre})'
+        elif genre:
             if any(g.lower() == genre.lower() for g in c['Genres']):
                 return f'{cat.lower()} (genre: {genre})'
         elif c.get('Words'):

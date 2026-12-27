@@ -36,7 +36,8 @@ And to keep particular games whatever the switches:
 | `-KeepTitle "A","B"` | Your own exceptions: these games are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your exceptions file, so it applies to every later run of every script. |
 | `-KeepTitleFile <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `-KeepTitle`. Default: `keep-titles.txt` in [your own files](getting-started.md#your-own-files). A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). |
 
-The genres come from the [libretro database](https://github.com/libretro/libretro-database).
+The genres come from the [libretro database](https://github.com/libretro/libretro-database), and those of disc games from the
+[LaunchBox Games Database](https://gamesdb.launchbox-app.com) ([how](systems.md)).
 The genre lists, title words and exceptions are in `RomDats.ps1` (`$Categories`
 and `$NotBoardWords`). Add a name to `$NotBoardWords` to keep a game the rules
 would drop, or better, use `-KeepTitle` (above), which keeps your list out of

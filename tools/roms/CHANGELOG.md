@@ -18,6 +18,12 @@ changes that need you to redo something (renamed options, files in a new format)
   - A run, or a rewind, that was cut off halfway can still be taken back. Files you changed yourself since are left alone.
   - **Wipe target...** asks whether to keep the games for Rewind. See [the guide](docs/rewind.md).
 
+- **Your rules now know what kind of game a disc game is** (Python only). Puzzle, racing, sports, quiz, board and learning games on PlayStation,
+  PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD and Sega CD were only recognised by words in their title; now by their genres, for
+  about nine in ten of them. A game that is also something else stays, and so do kart and combat racers and arcade sports games.
+  **If you leave out racing or sports games, your next build leaves out more disc games than before**, and with *Also delete left-out games*
+  ticked it deletes them from the collection. Press **Plan** first to see which; **Rewind** takes it back.
+
 ## 1.28.0 (2026-12-26)
 
 - **Kick** (Python only): disconnects a client from your hosted collection now, without taking its key away. It is turned away for five
