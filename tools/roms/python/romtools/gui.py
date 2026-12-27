@@ -1244,7 +1244,7 @@ class App:
             if rs:   # (the one picked stays picked; the first one to begin with)
                 lst.selection_set(min(sel[0] if sel else 0, len(rs) - 1))
             exe = RM.rclone_exe()
-            rclone_lbl.configure(text=f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
+            rclone_lbl.configure(text='rclone: included with these tools' if exe and os.path.dirname(exe) == RM.BUNDLED else f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
             show_gems()
 
         def show_gems():
@@ -1488,7 +1488,9 @@ class App:
                 refresh()
 
         def get_rclone():
-            if messagebox.askyesno('Get rclone', 'Download rclone (free, from rclone.org) for this computer into your own folder? '
+            exe = RM.rclone_exe()
+            have = 'These tools bring rclone with them, so you only need this for a newer version.\n\n' if exe and os.path.dirname(exe) == RM.BUNDLED else ''
+            if messagebox.askyesno('Get rclone', have + 'Download rclone (free, from rclone.org) for this computer into your own folder? '
                                    'It is checked against rclone\'s published checksums.', parent=w):
                 run(['remote', 'get-rclone'], 'Get rclone')
 
@@ -1544,7 +1546,7 @@ class App:
             ('Missing here...', 94, lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
             ('Missing on server...', 126, missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
                                                'and, for a computer with these tools, what its own missing-games lists say.'),
-            ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org).')])
+            ('Get rclone', 80, get_rclone, 'The free program that does the copying (rclone.org). The Windows package brings one; this gets the newest.')])
         self.label(pg, 'All of your servers:', 8, 228, 118)
         buttons(226, [
             ('Connect to all', 120, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),

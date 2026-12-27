@@ -1,7 +1,7 @@
 """remote: your own collection on your own server or handheld, over SFTP.
 
   remote get-rclone   download rclone (rclone.org, checked against its published SHA-256 sums) into your own folder;
-                      an rclone already installed (on the PATH) is used as well
+                      an rclone already installed (on the PATH) is used as well, and the Windows package brings one
   remote add NAME     save a remote: --host, --user, --path (the folder there), and how to log in: --key FILE (an SSH
                       key, recommended), --agent (keys held by ssh-agent) or neither (a password, asked for each run or
                       read from ROM_SFTP_PASSWORD; never saved). --auto-push: offer to push to it after every update run.
@@ -74,15 +74,17 @@ KNOWN_HOSTS = os.path.join(C.USER_DIR, 'known_hosts')
 BIN_DIR = os.path.join(C.USER_DIR, 'bin')
 MIRROR_PW_FILE = os.path.join(C.USER_DIR, 'mirror-password.json')
 PW_ITERATIONS = 200000
+BUNDLED = os.path.join(C.TOOLS_DIR, 'runtime', 'rclone')
 RCLONE_SITE = 'https://downloads.rclone.org/'
 REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost', 'Nickname']
 
 
 # ------------------------------------------------------------------ rclone
 def rclone_exe():
-    """rclone: the copy in your own folder (remote get-rclone), one in tools/roms/bin, else one on the PATH."""
+    """rclone: the copy in your own folder (remote get-rclone), one in tools/roms/bin, the one the Windows package brings, else one on
+    the PATH. (Your own first: Windows' firewall allows a program by its place, so a host that works keeps the one it has.)"""
     name = 'rclone.exe' if C.IS_WINDOWS else 'rclone'
-    for d in (BIN_DIR, os.path.join(C.TOOLS_DIR, 'bin')):
+    for d in (BIN_DIR, os.path.join(C.TOOLS_DIR, 'bin')) + ((BUNDLED,) if C.IS_WINDOWS else ()):
         p = os.path.join(d, name)
         if os.path.isfile(p):
             return p

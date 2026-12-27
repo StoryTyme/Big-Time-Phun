@@ -10,13 +10,13 @@ Download it, choose where your collection goes, and do a first run.
 
 The tools run on Windows, Linux and macOS.
 
-**Windows: nothing to install**
+**Windows: batteries included, nothing to install**
 
 1. [Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest) the zip whose name ends in `-windows` and unzip it (not inside the zip).
 2. Double-click `Start ROM Utilities.cmd`. Windows may ask first, as with every download: *More info*, *Run anyway*.
 
-Python and 7-Zip are in its `runtime` folder, unchanged from [python.org](https://www.python.org) and [7-zip.org](https://www.7-zip.org), and used
-by these tools only. For a shortcut, right-click the file: *Show more options*, *Send to*, *Desktop*.
+Python, 7-Zip and rclone (for hosting and syncing) are in its `runtime` folder, unchanged from [python.org](https://www.python.org),
+[7-zip.org](https://www.7-zip.org) and [rclone.org](https://rclone.org), and used by these tools only. The game databases are in it too. For a shortcut, right-click the file: *Show more options*, *Send to*, *Desktop*.
 Commands work too: `runtime\python\python.exe python\romtools.py --help`.
 
 **Windows: with your own Python** (the other zips, or a git copy)

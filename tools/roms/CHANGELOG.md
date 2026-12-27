@@ -6,6 +6,12 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Batteries included, on Windows.** The `-windows` download now brings rclone as well, the program that hosting, pushing and pulling need. So everything
+  is in it: Python, 7-Zip, rclone and the game databases. Nothing to install, and no **Get rclone** first. The download is bigger for it.
+  If you got rclone before, the tools keep using that one, and **Get rclone** still gets the newest.
+
 ## 2.4.0 (2026-12-27)
 
 - **Split a pull between your servers (experimental).** When several of your servers have the same games, they can now all send at once: each one

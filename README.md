@@ -111,8 +111,16 @@ Leave the card where it is. If your handheld has SSH or SFTP, as muOS, Knulli an
 <tr>
 <td colspan="2" valign="top">
 
+### 🔋 Batteries included
+On Windows, everything is in the download: Python, 7-Zip for your sets, rclone for hosting and sync, and the game databases. Nothing to install and no accounts: unzip it and go. (macOS and Linux need Python and 7-Zip first.) **[Get started →](tools/roms/docs/getting-started.md#install-it)**
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
 ### 🎒 Take it all with you
-Nothing to install on Windows; just Python and 7-Zip on macOS and Linux. Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
+Put the tools, your settings and your whole collection on one drive, plug it into another computer, and add games or fill a handheld wherever you are. **[How to set it up →](tools/roms/docs/getting-started.md#carrying-it-with-you)**
 
 </td>
 </tr>
@@ -178,7 +186,7 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 - **Push**: send the games the host is missing. It checks, renames and files them, and rejects regions it doesn't take and games it already has, with the reason.
 - **Connect**: see which clients are online, and use the shared message board. **Send log...** passes a log to the other side.
 
-Transfers use SFTP through [rclone](https://rclone.org), which the tools can install for you, so any SFTP server works too. Pairing and the message board need the tools on both ends. Hosting is tested on Windows, over LAN and internet; not yet on macOS or Linux.
+Transfers use SFTP through [rclone](https://rclone.org), which the Windows download brings and the tools can get for you elsewhere, so any SFTP server works too. Pairing and the message board need the tools on both ends. Hosting is tested on Windows, over LAN and internet; not yet on macOS or Linux.
 
 [More about servers and hosting](tools/roms/docs/servers.md)
 
@@ -225,7 +233,7 @@ The tools identify and zip several games at once, always leaving one processor f
 
 ## 🚀 Quick start
 
-1. **[Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)** and unzip it anywhere. **On Windows, take the zip ending in `-windows`: nothing to install.** Python and 7-Zip are in it.
+1. **[Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)** and unzip it anywhere. **On Windows, take the zip ending in `-windows`: batteries included, nothing to install.**
 2. **On macOS and Linux**, take the plain zip, with Python 3 and 7-Zip installed ([how](tools/roms/python/README.md)). (The `-lite` one is smaller, and fetches the game databases, about 100 MB, on its first run.)
 3. **Open the window**: double-click `Start ROM Utilities.cmd` on Windows (a small file that starts the Python app), or run `python3 romtools.py gui` in the `python` folder on macOS and Linux.
 4. **Choose your game folders and a target folder**, press **Plan** for a dry run, then **Run**. ✨

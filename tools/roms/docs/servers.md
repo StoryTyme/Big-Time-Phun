@@ -14,7 +14,7 @@ Push new games to any SFTP server, and pull the ones this computer is missing: a
 a Linux box, a handheld running an SSH server, or Windows' own OpenSSH Server.
 
 The copying is done by [rclone](https://rclone.org) (free, for Windows, macOS
-and Linux). Press **Get rclone** in the window, or run `remote get-rclone`: it
+and Linux). The `-windows` download brings it. With any other, press **Get rclone** in the window, or run `remote get-rclone`: it
 downloads the current rclone from rclone.org into your own folder and checks it
 against rclone's published checksums. An rclone you installed yourself is used
 too. Your own rclone setup is never read or changed.
@@ -288,7 +288,7 @@ new ones to it.
 In the window: **Servers** tab, **Start hosting**. Then press **Host my collection...** to
 pair clients, or set a home password. That box shows the address, the key fingerprint, who connected and what arrived. Hosting is off
 until you start it, goes on when you close the box, and stops when the main
-window closes. It needs rclone (**Get rclone** on the same tab).
+window closes. It needs rclone, which the `-windows` download brings (else **Get rclone** on the same tab).
 If Windows asks whether rclone may use the network, allow private networks.
 
 **Which collection.** The target folder of the Collection tab, unless you pick another
