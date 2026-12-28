@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.18.0 (2026-12-28)
 
 - **A shortcut with the Kid on it**: **Add to desktop** on the Settings tab (Linux: **Add to menu**). The window offers it when it opens for the very first time on a computer.
 - **Pull only at the door**: when you let a new computer in with Vouch, tick **Pull only** and it can copy games from those hosts, but send or delete nothing. The hosts
