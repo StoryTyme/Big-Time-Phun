@@ -292,11 +292,15 @@ def describe(r, after=''):
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
 
 
+given = {}          # a remote's name in small letters -> its internet password: the window's own, in memory only
+in_window = False   # (this program is the window: nothing is asked at the terminal it was started from)
+
+
 def can_ask():
     """Someone at a terminal to answer (not the window, a pipe or ROM_NO_PROMPT; Windows' password prompt reads the
     console itself, so a redirected input alone doesn't stop it)."""
     try:
-        return not os.environ.get('ROM_NO_PROMPT') and sys.stdin.isatty() and sys.stdout.isatty()
+        return not in_window and not os.environ.get('ROM_NO_PROMPT') and sys.stdin.isatty() and sys.stdout.isatty()
     except (AttributeError, ValueError):
         return False
 
@@ -553,6 +557,9 @@ def pair(r, accept=None):
     code = re.sub(r'[^A-Z0-9]', '', (code or '').upper())
     if not code:
         raise SystemExit('No pairing code was given: press Pair a device on the host, and type its code here (or set ROM_PAIR_CODE).')
+    from . import vouch
+    if vouch.is_code(code):
+        raise SystemExit(f"That code is from Vouch. Use it so: romtools vouch use {r['Host']}:{r.get('Port') or 22} {code}")
     asker = rclone_env(dict(r, Key='', Agent=False, User='pair'), rclone, code)
     rid = os.urandom(16).hex()
     me = C.own_name()
@@ -877,7 +884,7 @@ def _leave(rclone, env, rid, data, wait=40):
 
 def _internet_password(r):
     name = 'ROM_INTERNET_PASSWORD_' + re.sub(r'[^A-Z0-9]', '_', r['Name'].upper())
-    pw = os.environ.get(name) or os.environ.get('ROM_INTERNET_PASSWORD')
+    pw = os.environ.get(name) or os.environ.get('ROM_INTERNET_PASSWORD') or given.get(r['Name'].lower())
     if not pw and can_ask():
         try:
             pw = getpass.getpass(f'  Internet password of {title(r)}: ')

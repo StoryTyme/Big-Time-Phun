@@ -123,6 +123,29 @@ def set_pull_only(name, on):
     return dev['Name']
 
 
+def set_may_vouch(name, on):
+    """Whether one device may let others in here (vouch.py)."""
+    s = read_settings()
+    dev = next((d for d in s['Devices'] if d['Name'].lower() == name.lower()), None)
+    if not dev:
+        raise SystemExit(f'No device named {name} (romtools host list).')
+    dev['MayVouch'] = bool(on)
+    _write(SETTINGS, s)
+    return dev['Name']
+
+
+def vouched_by(name):
+    """The names of the devices this one vouched for that are still let in."""
+    ds = read_settings()['Devices']
+    key = next((d['Key'] for d in ds if d['Name'].lower() == (name or '').lower()), None)
+    return [d['Name'] for d in ds if key and d.get('VouchedKey') == key]
+
+
+def device_notes(d):
+    """What the list says of a device besides its name."""
+    return [t for t in ('pull only' if d.get('PullOnly') else '', 'may vouch' if d.get('MayVouch') else '', f"vouched for by {d['VouchedBy']}" if d.get('VouchedBy') else '') if t]
+
+
 def set_name(name):
     """How this computer is called on message boards and when it pairs ('': its Windows or Linux name). A running host follows by itself."""
     new = C.clean_name(name)
@@ -293,7 +316,7 @@ def parse_key(text):
     return m.group(1), m.group(2)
 
 
-def add_device(name, key):
+def add_device(name, key, more=None):
     name = re.sub(r'\s+', ' ', name or '').strip()
     if not re.fullmatch(r'[\w][\w .()-]{0,39}', name) or name.lower().startswith('home '):
         raise SystemExit('A device name has up to 40 letters, digits, spaces, dots, dashes or brackets (and does not start with "Home").')
@@ -304,7 +327,7 @@ def add_device(name, key):
             raise SystemExit(f"There is a device named {d['Name']} already; revoke it first, or pick another name.")
         if d['Key'] == blob:
             raise SystemExit(f"That key is already let in, as {d['Name']}.")
-    s['Devices'].append({'Name': name, 'Type': kind, 'Key': blob, 'Added': time.strftime('%Y-%m-%d')})
+    s['Devices'].append({'Name': name, 'Type': kind, 'Key': blob, 'Added': time.strftime('%Y-%m-%d'), **(more or {})})
     _write(SETTINGS, s)
     say(f'{name} can now log in with its key ({RM.fingerprint(blob)}).')
     return 0
@@ -441,13 +464,17 @@ def pair_cmd():
     return 1
 
 
-def revoke(name):
+def revoke(name, others=False):
+    """others: the devices it vouched for go too."""
     s = read_settings()
-    rest = [d for d in s['Devices'] if d['Name'].lower() != (name or '').lower()]
+    also = vouched_by(name)
+    rest = [d for d in s['Devices'] if d['Name'].lower() != (name or '').lower() and not (others and d['Name'] in also)]
     if len(rest) == len(s['Devices']):
         raise SystemExit(f"No device named '{name}'. Devices: {', '.join(d['Name'] for d in s['Devices']) or 'none yet'}")
     _write(SETTINGS, dict(s, Devices=rest))
-    say(f'{name} can no longer log in.')
+    say(f"{', '.join([name] + (also if others else []))} can no longer log in.")
+    if also and not others:
+        say(f"  Still let in, as {name} vouched for them: {', '.join(also)}. (host revoke --vouched takes those along.)")
     return 0
 
 
@@ -481,7 +508,7 @@ def show():
     had, crowns = known_versions(), read(CROWNS)
     for d in s['Devices']:
         crown = boffo(crown_level(crowns.get(L.safe_name(d['Name']))))
-        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}{' (' + crown + ')' if crown else ''}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
+        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}{' (' + crown + ')' if crown else ''}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{''.join('  ' + t for t in device_notes(d))}")
     return 0
 
 
@@ -666,12 +693,13 @@ class Gate:
         same = was is not None and was['OutsidePassword'] == s['OutsidePassword']
         self.sessions = {i: x for i, x in self.sessions.items() if same and i in ids}
         self.names, self.s = ids, s
+        self.vouch = {L.device_id(d['Key']): {'Vouch': True} for d in s['Devices'] if d.get('MayVouch')}
         for i in list(self.nonces):
             if i not in ids:
                 shutil.rmtree(os.path.join(GATE, i), ignore_errors=True)
                 del self.nonces[i]
         for i in ids:
-            _write(os.path.join(GATE, i, 'open', 'gate.json'), {'Need': False})
+            _write(os.path.join(GATE, i, 'open', 'gate.json'), dict({'Need': False}, **self.vouch.get(i, {})))
             self.ask(i)
         self.save()
 
@@ -679,7 +707,7 @@ class Gate:
         """A new question for this device: each answer counts once."""
         p = self.s['OutsidePassword']
         self.nonces[i] = base64.b64encode(os.urandom(24)).decode()
-        _write(os.path.join(GATE, i, 'ask', 'gate.json'), dict({'Need': True, 'Nonce': self.nonces[i]}, **({'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else {})))
+        _write(os.path.join(GATE, i, 'ask', 'gate.json'), dict({'Need': True, 'Nonce': self.nonces[i]}, **self.vouch.get(i, {}), **({'Salt': p['Salt'], 'Iterations': p['Iterations']} if p else {})))
 
     def save(self):
         now = time.time()
@@ -1010,7 +1038,7 @@ def _serve(rclone, port):
     def read():
         for line in p.stdout:
             m = re.search(r'INFO  : (.*)\.[0-9a-z]{8}\.partial: Moved \(server-side\) to: ', line)
-            if m and not re.fullmatch(r'([0-9a-f]{32}|me|bye)\.json', m.group(1)):   # (a delete or pairing request is reported when it is dealt with)
+            if m and not re.fullmatch(r'([0-9a-f]{32}(\.(invite|answer|cancel))?|me|bye|knock)\.json', m.group(1)):   # (a delete or pairing request is reported when it is dealt with)
                 say(f"  {time.strftime('%H:%M:%S')}  Received {m.group(1)}")
             elif re.search(r'CRITICAL|Fatal|failed to listen|bind:', line, re.I):
                 p.errors.append(re.sub(r'^\S+ \S+ ', '', line.strip()))
@@ -1064,6 +1092,8 @@ def start(port=None, stdin_guard=False, switches=()):
             pass
     logins = Logins()
     home_gateways = gateways()
+    from .vouch import Invites
+    invites = Invites(s, home_gateways)
     _write(RUN_FILE, {'Collection': os.path.abspath(root), 'Arrivals': arrivals, 'Gateways': home_gateways, 'Port': port})
     ended = threading.Event()
     if stdin_guard:   # started by the window: stops when the window goes away, however it goes
@@ -1116,6 +1146,7 @@ def start(port=None, stdin_guard=False, switches=()):
                 adder.work()
             adder.clean()
             board.work()
+            invites.work()
             asks = pair_look(home_gateways)
             if asks:
                 say(f"  {time.strftime('%H:%M:%S')}  {asks}")
@@ -1151,6 +1182,7 @@ def start(port=None, stdin_guard=False, switches=()):
                     _stop(p)
                     deletes.renew(s)
                     gate.renew(s, was)
+                    invites.renew(s)
                     if outside_text(s) != outside_text(was):
                         say(f'  From outside your network now: {outside_text(s)}.')
                     p = _serve(rclone, port)
@@ -1254,7 +1286,8 @@ Stop it:                               sudo systemctl disable --now romtools-hos
 def add_parser(sub):
     p = sub.add_parser('host', help='Host your own collection for your own devices, over SFTP: read only, with an arrivals folder.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['start', 'name', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'kick', 'pull-only', 'message', 'accept'])
+    p.add_argument('action', choices=['start', 'name', 'password', 'delete-password', 'internet-password', 'internet', 'service', 'add-key', 'pair', 'approve', 'deny', 'list', 'revoke', 'kick', 'pull-only', 'vouch', 'message', 'accept'])
+    p.add_argument('--vouched', action='store_true', help='revoke: the devices it vouched for too.')
     for flag, text in (('any-region', 'take games of regions that are not in the region order too'),
                        ('other-versions', 'keep other versions of a game the collection has too'),
                        ('my-rules', "apply this computer's other rules to what devices send")):
@@ -1263,9 +1296,9 @@ def add_parser(sub):
     p.add_argument('--text', help='message: what to say.')
     p.add_argument('--log', default='', metavar='FILE', help='message: sends the log of a run too: "last" for the newest, or a .log file.')
     p.add_argument('--to', default='', metavar='DEVICE', help='message: only for this device (default: all of them).')
-    p.add_argument('name', nargs='?', help='name: how this computer is called on message boards and when it pairs. Else the device (for add-key, revoke, kick and pull-only; approve: another name than its own).')
+    p.add_argument('name', nargs='?', help='name: how this computer is called on message boards and when it pairs. Else the device (for add-key, revoke, kick, pull-only and vouch; approve: another name than its own).')
     p.add_argument('key', nargs='?', help='add-key: its public key line in quotes, or its .pub file.')
-    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password, name: forget it. pull-only: let the device push again.')
+    p.add_argument('--remove', action='store_true', help='password, delete-password, internet-password, name: forget it. pull-only: let the device push again. vouch: it may not vouch any more.')
     p.add_argument('--required', choices=['on', 'off'], help='internet-password: whether devices outside your network need it besides their key (default: on).')
     p.add_argument('--allow', choices=['on', 'off'], help='internet: whether devices outside your network are let in at all; off: your own network only.')
     p.add_argument('--open', choices=['on', 'off'], help='internet: open the port on your router by itself while hosting (UPnP or NAT-PMP), and close it afterwards.')
@@ -1311,7 +1344,7 @@ def run(a):
     if a.action in ('approve', 'deny'):
         pair_answer(a.action == 'approve', a.name)
         return 0
-    if a.action in ('add-key', 'revoke', 'kick', 'pull-only') and not a.name:
+    if a.action in ('add-key', 'revoke', 'kick', 'pull-only', 'vouch') and not a.name:
         raise SystemExit(f"host {a.action} needs the device's name.")
     if a.action == 'add-key':
         return add_device(a.name, a.key)
@@ -1319,8 +1352,12 @@ def run(a):
         name = set_pull_only(a.name, not a.remove)
         say(f'{name} may push again.' if a.remove else f'{name} is pull only: it can copy games from here, and send or delete nothing.')
         return 0
+    if a.action == 'vouch':
+        name = set_may_vouch(a.name, not a.remove)
+        say(f'{name} may not vouch for others any more.' if a.remove else f'{name} may vouch for new devices here: it can let them in without anybody at this computer (romtools vouch).')
+        return 0
     if a.action == 'revoke':
-        return revoke(a.name)
+        return revoke(a.name, a.vouched)
     if a.action == 'kick':
         say(f'{kick(a.name)} is disconnected, and can connect again in {KICK_MINUTES} minutes. To keep it out: romtools host revoke.')
         return 0

@@ -13,14 +13,6 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 - **Downloading from several servers without the experimental tag**: different games at once, and one big game in pieces. It first needs more use on
   real networks. [Tell us how it goes](servers.md#split-a-pull-between-servers).
 
-## Ideas we like
-
-Not started yet, and they may still change.
-
-- **Vouch: let a computer you trust pair new ones for you.** Today, someone has to say yes at the host itself. With this, you name one or more
-  computers on a host that may vouch for others. Away from home, one of them makes a one-time key, you enter it on the new computer, and the host
-  lets it in, even if the host has no screen and is miles away. Off unless you turn it on, and for your own devices.
-
 ## Not planned
 
 - **Downloading games.** These tools organise the ROMs you already have.

@@ -155,6 +155,32 @@ def has_session(d, key, secret):
     return any(hmac.compare_digest(h, x['Hash']) and time.time() < x['Until'] for x in mine)
 
 
+def knock(d, q, ip, i, home):
+    """A new device with a code from a computer that may vouch here (vouch.py): a folder of its own, which is all it can reach."""
+    tries = tries_file(d, 'knock-' + ip)
+    if recent_tries(tries) >= MAX_TRIES:
+        q['quiet'] = True
+        return None, 'too many wrong codes from this address'
+    x = {}
+    for n in range(10):   # (it may be being saved right now)
+        try:
+            with open(os.path.join(d, 'invites.json'), encoding='utf-8') as f:
+                x = json.load(f).get(i) or {}
+            break
+        except FileNotFoundError:
+            break
+        except (OSError, ValueError, AttributeError):
+            time.sleep(.05)
+    h = hashlib.sha256(str(q.get('pass') or '').encode('utf-8', 'replace')).hexdigest()
+    if q.get('public_key') or not re.fullmatch(r'[0-9a-f]{32}', i) or time.time() > float(x.get('Until') or 0) or not hmac.compare_digest(h, str(x.get('Hash') or '')):
+        add_try(tries)
+        why = 'a wrong code, or one that ran out'
+        return (None, why) if home else stranger(d, q, ip, why)
+    box = os.path.join(d, 'knock', i, re.sub(r'[^0-9a-zA-Z.]', '_', ip.split('%')[0]) or 'unknown')
+    os.makedirs(box, exist_ok=True)
+    return {'type': 'local', '_root': box}, 'A new device'
+
+
 def decide(d, q):
     """(the folder to serve as rclone's settings, None) or (None, why not)."""
     q['user'], _, secret = (q.get('user') or '').partition('.')   # (the secret is never written down)
@@ -181,8 +207,10 @@ def decide(d, q):
     if user == 'pair':
         return pair(d, q, ip)
     home = is_home(ip, run.get('Gateways') or ())
+    if user == 'knock':
+        return knock(d, q, ip, secret, home)
     refuse = (lambda why: (None, why)) if home else (lambda why: stranger(d, q, ip, why))
-    if user not in ('collection', 'send', 'remove', 'board', 'gate', 'notice'):
+    if user not in ('collection', 'send', 'remove', 'board', 'gate', 'notice', 'vouch'):
         return refuse(f'no login named {user[:40]!r}')
     if q.get('public_key'):
         dev = next((x for x in s.get('Devices') or [] if x.get('Key') == q['public_key']), None)
@@ -200,6 +228,8 @@ def decide(d, q):
                           else f'{who} is outside your network, and no internet password is set here')
     elif user == 'gate':
         return None, 'the gate needs a key'
+    elif user == 'vouch':
+        return None, 'vouching needs a key'
     else:
         if not home:
             return refuse('a password from outside your network (a key is needed there)')
@@ -220,6 +250,12 @@ def decide(d, q):
     until = kicked_until(d, who)
     if until:
         return None, f"{who} was kicked, and can connect again at {time.strftime('%H:%M', time.localtime(until))}"
+    if user == 'vouch':
+        if not dev.get('MayVouch'):
+            return None, f'{who} may not vouch for others here'
+        box = os.path.join(d, 'vouch', device_id(dev['Key']))
+        os.makedirs(box, exist_ok=True)
+        return {'type': 'local', '_root': box}, who
     if user == 'collection':
         # two upstreams, both read only: a union needs two (the second holds just the note that says this is a ROM tools host)
         up = ' '.join('"' + p.replace('\\', '/').replace('"', '""') + ':ro"' for p in (run['Collection'], os.path.join(d, 'about-pull-only' if pull_only else 'about')))
@@ -248,7 +284,7 @@ def main():
     d = os.environ['ROM_HOST_STATE']
     q = json.loads(sys.stdin.buffer.read().decode('utf-8'))
     answer, who = decide(d, q)
-    if answer and q.get('user') in ('board', 'gate', 'notice'):
+    if answer and q.get('user') in ('board', 'gate', 'notice', 'vouch', 'knock'):
         print(json.dumps(answer))
         return 0
     if q.get('quiet'):   # (blocked: said already)

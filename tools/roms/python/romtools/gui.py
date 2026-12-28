@@ -32,6 +32,7 @@ import webbrowser
 
 from . import __version__, read_version
 from . import awake
+from . import vouchwin
 from . import badges as BD
 from . import common as C
 from . import gems
@@ -516,6 +517,7 @@ class App:
         self.case_button = trophies.CaseButton(self)
         self.mug = coffee.MugButton(self)
         self.hello = awake.Hello(self)
+        self.door = vouchwin.Door(self)
         self.hover_tip(self.mug.canvas, coffee.TITLE)
 
     def hover_tip(self, widget, text):
@@ -1422,6 +1424,13 @@ class App:
             code = simpledialog.askstring('Pair', f'On {RM.title(r)}: How to act Boffo..., Pair a device... Type the code it shows. Only your public key is sent, and it is approved there:', parent=w)
             if not (code or '').strip():
                 return
+            from . import vouch
+            if vouch.is_code(code):   # (one from Vouch...: its own way in, with the host's address filled in)
+                self.on_vouch()
+                self.vouch_win.host.set(vouchwin.address(r['Host'], r.get('Port') or 22))
+                self.vouch_win.typed.set(code.strip())
+                self.vouch_win.knocks()
+                return
             self.start(['remote', 'pair', r['Name']] + (['--trust'] if trusted == '--trust' else []), f'Pair with {RM.title(r)}', {'ROM_NO_PROMPT': '1', 'ROM_PAIR_CODE': code.strip()})
 
         def push(plan):
@@ -1614,9 +1623,10 @@ class App:
                                            'the Windows and Linux packages bring it, and have no such button.')]))
         self.label(pg, 'All of your servers:', 8, 228, 118)
         buttons(226, [
-            ('Connect to all', 120, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
-            ('Push to all...', 120, lambda: all_servers('push'), 'Send every server you tick the games it doesn\'t have yet, one after the other.\nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.'),
-            ('Pull from all...', 120, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other:\nfor the systems ticked on the Collection tab, as your own rules and regions want them.')], 130)
+            ('Connect to all', 98, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
+            ('Push to all...', 98, lambda: all_servers('push'), 'Send every server you tick the games it doesn\'t have yet, one after the other.\nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.'),
+            ('Pull from all...', 98, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other:\nfor the systems ticked on the Collection tab, as your own rules and regions want them.'),
+            ('Vouch...', 98, self.on_vouch, 'Let a new computer of yours in at your hosts from here, with a code: nobody has to be at the hosts.\nThe new computer types its code here too.')], 130)
         self.auto_push = self.check(pg, '', 8, 256, False, 534)
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
@@ -2217,12 +2227,12 @@ class App:
         Tooltip(need_box, 'On (recommended): a key alone opens nothing from the internet, so a lost or stolen device can not get in.\n'
                                         'Off: a key is enough, from anywhere. On your own network a key is always enough.')
         lab('Devices with a key', 16, 412, 400, bold=True, color=THEME['Gold'])
-        lst = self.listbox(w, 16, 432, 448, 114)
+        lst = self.listbox(w, 16, 432, 448, 140)
         column = gems.GemColumn(self, lst)
         Tooltip(column.canvas, gems.TOLD + '\nGrey: hosting is off. A crown: a full trophy case.')
-        lab('Who connected, and what arrived', 16, 559, 220, bold=True, color=THEME['Gold'])
-        self.wrap_check(w, 244, 559)
-        act = self.text(w, 16, 588, 568, 112)
+        lab('Who connected, and what arrived', 16, 585, 220, bold=True, color=THEME['Gold'])
+        self.wrap_check(w, 244, 585)
+        act = self.text(w, 16, 612, 568, 88)
         shown, names, versions = {}, [], {}
         net_only = []   # what only matters with the internet let in
 
@@ -2247,7 +2257,7 @@ class App:
             versions.clear()
             versions.update(B.known_versions())
             for d in s['Devices']:
-                lst.insert('end', f"{d['Name']}{RM.shown_version(versions.get(H.L.safe_name(d['Name'])))}   (added {d.get('Added', '')}){'   pull only' if d.get('PullOnly') else ''}")
+                lst.insert('end', f"{d['Name']}{RM.shown_version(versions.get(H.L.safe_name(d['Name'])))}   (added {d.get('Added', '')}){''.join('   ' + t for t in H.device_notes(d))}")
             if at and at[0] < len(names):   # (what was picked stays picked)
                 lst.selection_set(at[0])
             lst.yview_moveto(top)
@@ -2362,8 +2372,12 @@ class App:
                 return
             n = ds[sel[0]]['Name']
             if messagebox.askyesno('Revoke', f'Stop {n} from logging in with its key? Its open connection is closed at once.', parent=w):
+                also = H.vouched_by(n)
+                too = also and messagebox.askyesnocancel('Revoke', f"{n} vouched for: {', '.join(also)}.\n\nRevoke {'that one' if len(also) == 1 else 'those'} too?", parent=w)
+                if too is None:
+                    return
                 try:
-                    H.revoke(n)
+                    H.revoke(n, bool(too))
                 except SystemExit as e:
                     messagebox.showerror('Revoke', str(e), parent=w)
                 refresh_who()
@@ -2381,6 +2395,22 @@ class App:
             refresh_who()
             lst.selection_set(sel[0])
 
+        def may_vouch():
+            sel, ds = lst.curselection(), settings()['Devices']
+            if not sel or sel[0] >= len(ds):
+                messagebox.showinfo('May vouch', 'Pick a device in the list first.', parent=w)
+                return
+            d = ds[sel[0]]
+            if not d.get('MayVouch') and not messagebox.askyesno('May vouch', f"Let {d['Name']} vouch for new devices?\n\nIt can then let others in here, without anybody at this computer. "
+                                                                 'Whoever uses it can do that, so give this only to a computer you trust.', parent=w):
+                return
+            try:
+                H.set_may_vouch(d['Name'], not d.get('MayVouch'))   # (a running host follows by itself)
+            except (SystemExit, OSError) as e:
+                messagebox.showerror('May vouch', str(e), parent=w)
+            refresh_who()
+            lst.selection_set(sel[0])
+
         def closed(e):
             if e.widget is w:
                 self.host_win = None
@@ -2389,16 +2419,19 @@ class App:
             c = self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
             if which == 'OutsidePassword':
                 net_only += [b, c]
-        self.button(w, 'Open arrivals', 354, 558, 110, 24, command=lambda: show_folder('arrivals'))
-        self.button(w, 'Open trash', 470, 558, 114, 24, command=lambda: show_folder('trash'))
+        self.button(w, 'Open arrivals', 354, 583, 110, 24, command=lambda: show_folder('arrivals'))
+        self.button(w, 'Open trash', 470, 583, 114, 24, command=lambda: show_folder('trash'))
         b = self.button(w, 'Pair a device...', 470, 432, 114, 24, command=pair)
         Tooltip(b, 'Let a new device in without copying its key by hand: a one-time code opens the request,\nand you approve it here.')
-        self.button(w, 'Add device...', 470, 462, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
-        b = self.button(w, 'Pull only', 470, 492, 114, 24, command=pull_only)
+        self.button(w, 'Add device...', 470, 461, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
+        b = self.button(w, 'Pull only', 470, 490, 114, 24, command=pull_only)
         Tooltip(b, 'For the device picked in the list: it can copy games from here, and send or delete nothing.\nPress again to let it push. The other devices are not affected.')
-        b = self.button(w, 'Kick', 470, 522, 50, 24, command=lambda: (lambda sel, ds: self.host_kick(ds[sel[0]]['Name'] if sel and sel[0] < len(ds) else '', w))(lst.curselection(), settings()['Devices']))
+        b = self.button(w, 'May vouch', 470, 519, 114, 24, command=may_vouch)
+        Tooltip(b, 'For the device picked in the list: it may let new devices of yours in here, from wherever it is (Vouch... on its Servers tab).\n'
+                   'You say yes there, not here. Press again to take it back. Give it to one or two computers you trust, not to all.')
+        b = self.button(w, 'Kick', 470, 548, 50, 24, command=lambda: (lambda sel, ds: self.host_kick(ds[sel[0]]['Name'] if sel and sel[0] < len(ds) else '', w))(lst.curselection(), settings()['Devices']))
         Tooltip(b, 'Disconnects the device picked in the list, now. It keeps its key: after five minutes it can connect again.')
-        b = self.button(w, 'Revoke', 526, 522, 58, 24, 'danger', command=revoke)
+        b = self.button(w, 'Revoke', 526, 548, 58, 24, 'danger', command=revoke)
         Tooltip(b, 'Takes the key of the device picked in the list away, for good: it has to be paired again.')
         lab('What devices may send to my collection', 16, 300, 250, bold=True, color=THEME['Gold'])
         lab('What they copy from it follows their own rules.', 290, 300, 294)
@@ -4545,6 +4578,16 @@ class App:
         d = self.cold_home.get().strip()
         if d and CS.YEAR.match(os.path.basename(d.rstrip('\\/'))):
             self.cold_home.set(os.path.dirname(d.rstrip('\\/')))
+
+    @staticmethod
+    def tip(widget, text):
+        Tooltip(widget, text)
+
+    def on_vouch(self):
+        if getattr(self, 'vouch_win', None) and self.vouch_win.w.winfo_exists():
+            self.vouch_win.w.lift()
+        else:
+            self.vouch_win = vouchwin.Vouch(self)
 
     def on_folders(self):
         from . import foldwin

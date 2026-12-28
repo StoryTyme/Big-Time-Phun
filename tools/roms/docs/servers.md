@@ -398,6 +398,42 @@ That's it: the client stays paired, with no time limit. It connects by itself fr
 Only the client's public key is sent, and the code alone lets nobody in: you do, on
 the host. Ten wrong codes end the pairing. Closing the box does too.
 
+### Vouch: let a client in from elsewhere
+
+Pairing needs somebody at the host. **Vouch** doesn't: a computer you trust lets new ones in, at one host or at all of them, from where it is.
+Handy for hosts without a screen, or miles away. It is for your own computers and devices. All of them need version 2.17.0 or newer.
+
+1. **Once, on each host:** in **How to act Boffo...**, pick the computer you trust in the list and press **May vouch**
+   (`host vouch NAME`). It has to be paired with that host already.
+2. **On that computer:** **Servers** tab, **Vouch...** Tick the hosts, give the new computer a name, and press **Make a code**.
+3. **On the new computer:** **Vouch...** there too. At the bottom, type the address of *one* of those hosts and the code, and press **Knock**.
+   (Or add the host as usual and type the code after **Pair...**)
+4. **Back on the computer you trust:** a window says who is at the door, with its key fingerprint. If the new computer shows the same one, press
+   **Let them in**.
+
+The new computer is now paired with every host you ticked, and has them all among its servers. A host that is off at that moment is told
+as soon as it can be reached, while the code lasts and the window that made it is open.
+
+Good to know:
+
+- **A code works once, within 24 hours**, and you can take it back. That is no limit on the connection: who was let in stays until you **Revoke** it on the host.
+- **The code alone lets nobody in.** If two computers use the same code, you are told, and neither can be let in with it.
+- **Ten wrong codes** from one address block that address for ten minutes.
+- **No fingerprint to compare for the host**: the code itself proves to the new computer that it reached the right one.
+- **From outside a host's network** the new computer still has to give that host's internet password, and a host for its own network only stays so.
+- **A new computer can't vouch in turn**, unless you allow it on the host. If the one you trust is pull only there, those it vouches for are too.
+- **The host's list says who vouched** for whom. When you revoke a computer that vouched for others, you are asked whether those go too.
+- **Another address for the new computer?** One like 192.168.1.20 only works at home. **Address for it...** gives it the one from the internet.
+
+Whoever uses the computer you trust can let others in, so allow it for one or two, not for all.
+
+```sh
+py romtools.py host vouch Laptop               # on each host, once (--remove: no more)
+py romtools.py vouch make pc attic             # on Laptop: a code for these two; then it waits, and asks you
+py romtools.py vouch use 192.168.1.20 K7QM-3XWP-9RTA    # on the new computer
+py romtools.py vouch list                      # on Laptop: how it stands (also: vouch yes, no, cancel)
+```
+
 **Deleting.** Off until you set a **delete password** on the host. A client that
 mirrors (**Mirror...**, or `push --mirror`) is then asked for it, wherever that client
 is. The host itself checks it: the password is never sent, only proof of it, and ten
@@ -440,7 +476,7 @@ them through to the host.
 1. Press **How to act Boffo...**, tick **Let devices in from the internet too**, and choose an internet password when
    it asks. From outside, a client needs that password besides its key. The password is optional: once the box is ticked, untick
    **Devices outside my network need the internet password too** and a key is enough. Pair clients at home first if you can. From outside it works too (**Pair...**),
-   as long as somebody at the host gives you the code and approves the client.
+   as long as somebody at the host gives you the code and approves the client, or with [Vouch](#vouch-let-a-client-in-from-elsewhere).
 2. Press **Internet...** there and tick **Open the port on my router while I host**. Many routers can be asked to
    (UPnP or NAT-PMP). The port is closed again when hosting stops, and by itself within the hour if
    the computer is cut off, unless your router doesn't know time limits. Only the host's own port is opened.
@@ -470,6 +506,7 @@ python3 romtools.py remote get-rclone                              # once: rclon
 python3 romtools.py host start --target "/srv/Curated ROMs"        # try it; Ctrl+C stops it
 python3 romtools.py host pair                                      # in a second terminal: shows a code for a new client
 python3 romtools.py host approve                                   # let that client in, once it has used the code
+python3 romtools.py host vouch Laptop                              # from now on Laptop can let new clients in, so nobody has to be here
 ```
 
 `ssh-keygen` (package `openssh-client`) is needed once. Then set what you want:

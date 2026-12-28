@@ -7,11 +7,11 @@ import traceback
 
 from . import common as C
 from . import (__version__, badges, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, find_missing, free_homebrew, gui,
-               hacks, host, import_links, remote, remove_collection, rewind, runlog, sort_sources, takein, top_games, update)
+               hacks, host, import_links, remote, remove_collection, rewind, runlog, sort_sources, takein, top_games, update, vouch)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            cold_storage, export_roms, remote, host, takein, top_games, rewind, remove_collection, fastzip, dat_seed, badges, gui]
+            cold_storage, export_roms, remote, host, vouch, takein, top_games, rewind, remove_collection, fastzip, dat_seed, badges, gui]
 # those that write to the collection's folders and reports
 CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
            'remove-collection', 'wipe', 'take-in', 'cold-storage', 'cover-art'}
@@ -91,7 +91,7 @@ def main(argv=None):
         raise SystemExit(1) from e
     made = ended(point)
     badges.after(a, code, had is not None, rewind.changed_games(made) if point and point[1] else None)
-    if had is not None and a.command not in ('gui', 'host', 'badges') and getattr(a, 'action', '') != 'connect':
+    if had is not None and a.command not in ('gui', 'host', 'vouch', 'badges') and getattr(a, 'action', '') != 'connect':
         badges.tell(had)
     runlog.end(code)
     return code
