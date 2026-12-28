@@ -14,6 +14,8 @@ changes that need you to redo something (renamed options, files in a new format)
   games, so a run you stop goes on from there the next time.
 - A ratings site that is busy no longer holds up an export for minutes: the log says that it is waited for,
   and after at most a minute for each site the export goes on without it.
+- The progress bar of an export no longer jumps to 99 % when the last export to that device was over quickly:
+  it goes by what there is to copy this time, and it is put right when it turns out to be far off.
 
 ## 2.11.0 (2026-12-27)
 

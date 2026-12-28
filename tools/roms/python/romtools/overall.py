@@ -16,6 +16,7 @@ FILE = 'run-times.json'   # {part: seconds}, and for pulls {rate: seconds for ea
 GUESS = {'Build': 40, 'Build disc': 300, 'Build ARCADE': 300, 'Add new discs': 5, 'Add new arcade games': 20, 'Add scanned games': 30, 'Delete games now left out': 10, 'Plan': 8,
          'Free homebrew': 5, 'Cover art': 4, 'Missing games': 2, 'Acquired and missing games': 3, 'Export': 180, 'Push': 60, 'Sort': 120}
 RATES = {'fetch': 0.1, 'pictures': 0.02, 'add': 0.04}   # seconds for each MB, picture and game of a pull, before the first one here
+VARIES = ('run export ', 'run remote push', 'Export', 'Push')   # as long as what there is to copy this time: the last time says nothing
 STEP = re.compile(r'^#####\s+(.+)$')
 LIST = re.compile(r'^(.+?): ([A-Z0-9]+(?:, [A-Z0-9]+)*)$')
 STATS = re.compile(r'^([\d.]+) ([KMGT]?i?B) / ([\d.]+) ([KMGT]?i?B), (?:\d+%|-),')
@@ -130,6 +131,8 @@ class Overall:
             if not known:
                 from .update import DISC
                 secs = GUESS.get(f'{kind} ARCADE' if s == 'ARCADE' else f'{kind} disc' if s in DISC else kind) or GUESS.get(kind, 30)
+            elif key.startswith(VARIES) or key.startswith('run ') and secs < 5:   # (over at once: there was nothing to do then)
+                known = False
         return {'Key': key, 'Secs': max(0.05, secs), 'Known': bool(known), 'Done': None, 'Base': 0.0, 'What': ''}
 
     def start(self, keys):
@@ -159,9 +162,12 @@ class Overall:
             return
         if p['What'] != what:
             p['What'], p['Base'] = what, p['Done'] or 0.0
+            p['First'] = None
         far = p['Base'] + (1 - p['Base']) * (SHARE.get(what, 0.8) if share is None else share) * min(1.0, done / total)
         if far > (p['Done'] or 0.0):
             p['Done'], p['At'] = far, self.now - self.since
+            if p.get('First') is None:
+                p['First'] = p['At'], far
 
     # ---- what a run prints
     def line(self, line, now=None):
@@ -327,10 +333,14 @@ class Overall:
         here, p, sure = now - self.since, self.parts[self.i], 0.0
         if p['Done']:
             all_ = p['At'] / p['Done']   # (by its last count, which can be a while ago)
+            began, first = p['First']
+            if p['What'] in ('Copying', 'transfer') and p['At'] - began >= 20 and p['Done'] > first:
+                # (by its own speed: what came before it, such as choosing the games, doesn't count)
+                all_ = p['At'] + (p['At'] - began) / (p['Done'] - first) * (1 - p['Done'])
             left = max(all_ - here, 0.05 * all_)
-            if p['Done'] < 0.05:   # (a few percent say little: with what is known, or was guessed)
+            if p['Done'] < 0.05 and here < 2 * p['Secs'] and (p['Known'] or len(self.parts) > 1):   # (a few percent say little: with what is known, or was guessed)
                 left = max(p['Secs'] - here, min(left, 3 * p['Secs']))
-            sure = left if here >= 10 else 0
+            sure = left if here >= 10 and (p['Known'] or p['Done'] >= 0.02) else 0
         elif p['Known']:
             left = max(p['Secs'] - here, 0.05 * p['Secs'])
             sure = left if here < 2 * p['Secs'] + 10 else 0
@@ -347,7 +357,10 @@ class Overall:
             sure = 0
         gone = now - self.begun + sum(self.before)
         if gone > 0:
-            self.shown = max(self.shown, min(0.99, gone / (gone + left)))   # (it never goes back)
+            far = min(0.99, gone / (gone + left))
+            if self.servers == 1 and p['Done'] and here >= 10 and self.shown - far > 0.15 and not p.get('Back'):
+                p['Back'], self.shown = True, far   # (far off: the count is right. Once for each part, so the bar doesn't swing)
+            self.shown = max(self.shown, far)   # (else it never goes back)
         return self.shown, (left if gone >= 5 and sure >= 0.7 * left else None)
 
     def finish_parts(self):
