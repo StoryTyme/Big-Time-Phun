@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.14.0 (2026-12-28)
 
 - **A cold storage that keeps itself in order**: one folder, with a folder for each year and an archive for each month, such as
   `Cold-Storage/Cold-Storage-2026/Cold-Storage-2026-12-28.7z`. What you archive goes in this month's; a new month gets a new one by itself. **Cold storage... >
