@@ -62,7 +62,7 @@ class Bell:
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.title('Somebody is at the door')
         winfit.soon(w)
-        w.geometry(f'540x292+{max(0, app.panel.winfo_rootx() + 10)}+{max(0, app.panel.winfo_rooty() + 120)}')
+        w.geometry(f'540x306+{max(0, app.panel.winfo_rootx() + 10)}+{max(0, app.panel.winfo_rooty() + 120)}')
 
         def lab(text, y, h, color='Muted', font=None):
             lb = tk.Label(w, text=text, font=font or app.font, fg=T[color], bg=T['Surface'], justify='left', anchor='nw', wraplength=508)
@@ -76,23 +76,24 @@ class Bell:
                         'The new computer shows the same key. If they differ, it is not yours: say no.', 142, 38, 'Danger' if k['Two'] else 'Muted')
         app.label(w, 'Name for it', 16, 195, 80)
         self.name = app.entry(w, v['Name'], 100, 194, 424)
-        self.yes = app.button(w, 'Let them in', 232, 246, 100, 28, 'primary', command=lambda: self.answer('yes'))
-        self.no = app.button(w, 'No', 338, 246, 90, 28, 'danger', command=lambda: self.answer('no'))
-        app.button(w, 'Later', 434, 246, 90, 28, command=w.destroy)
+        self.pull = app.check(w, 'Pull only: it can copy games from there, and send or delete nothing', 96, 224, False, 428)
+        self.yes = app.button(w, 'Let them in', 232, 262, 100, 28, 'primary', command=lambda: self.answer('yes'))
+        self.no = app.button(w, 'No', 338, 262, 90, 28, 'danger', command=lambda: self.answer('no'))
+        app.button(w, 'Later', 434, 262, 90, 28, command=w.destroy)
         if k['Two']:
             app.enable(self.yes, False)
         w.lift()
         w.bell()
 
     def answer(self, what):
-        name, out = self.name.get(), {}
+        name, pull, out = self.name.get(), self.pull.get(), {}
         for b in (self.yes, self.no):
             self.app.enable(b, False)
         self.said.configure(text='Telling the hosts...', fg=self.app.theme['Text'])
 
         def go():
             try:
-                out['v'] = V.answer(self.v, what, name)
+                out['v'] = V.answer(self.v, what, name, pull)
             except (Exception, SystemExit) as e:
                 out['why'] = str(e)
             out['done'] = True

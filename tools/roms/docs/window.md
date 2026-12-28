@@ -8,7 +8,7 @@ What each tab does, and how to tick games in a list.
 
 ## The tabs
 
-Double-click `python\romtools-gui.pyw`, or:
+Double-click `Start ROM Utilities.cmd` (Linux, macOS: `Start ROM Utilities.sh`), or the shortcut that **Add to desktop** on the **Settings** tab makes. As commands, in the `python` folder:
 
 ```sh
 py romtools.py gui                     # Linux, macOS: "./Start ROM Utilities.sh", one folder up

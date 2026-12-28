@@ -30,6 +30,9 @@ ROMs you already have.
    - Windows: double-click  Start ROM Utilities.cmd
      (Windows may ask, as with every download: More info, Run anyway.)
    - Mac / Linux: in a terminal, in this folder:  "./Start ROM Utilities.sh"
+   The first time, it offers a shortcut on your desktop (Linux: in your
+   applications menu), so you need not look for this folder again. Later:
+   Settings tab, Add to desktop.
 
    Pick the folders holding your games, then choose where your collection
    goes: Collection tab, Target, Browse. Nothing is assumed: Plan and Run

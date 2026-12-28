@@ -196,25 +196,51 @@ def open_path(path):
         subprocess.Popen(['xdg-open', path])
 
 
+SHORTCUT = '' if sys.platform == 'darwin' else 'Add to desktop' if C.IS_WINDOWS else 'Add to menu'   # (its button; '': can't be made there)
+
+
 def create_shortcut():
+    """The command (--create-shortcut)."""
+    print(add_shortcut())
+    return 0
+
+
+def shortcut_path():
+    """Where add_shortcut puts it."""
+    if not C.IS_WINDOWS:
+        return os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'applications', 'kid-boffo-rom-utilities.desktop')
+    import ctypes
+    b = ctypes.create_unicode_buffer(300)
+    if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, b) or not b.value:   # (the desktop, also when OneDrive keeps it)
+        raise OSError('Windows did not say where your desktop is')
+    return os.path.join(b.value, f'{TITLE}.lnk')
+
+
+def add_shortcut():
+    """Windows: on the desktop. Linux: in the applications menu. Returns what was done, in words; raises OSError."""
     script = os.path.join(os.path.dirname(HERE), 'romtools.py')
     if C.IS_WINDOWS:
         pyw = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')
         exe = pyw if os.path.exists(pyw) else sys.executable
         ico = os.path.join(C.TOOLS_DIR, 'assets', 'kc_1.ico')
-        exe, script, ico, here = (x.replace("'", "''") for x in (exe, script, ico, C.TOOLS_DIR))
-        ps = (f"$s = (New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Desktop'), "
-              f"\"Kid-Boffo's ROM Utilities (Python).lnk\")); $s.TargetPath = '{exe}'; $s.Arguments = '\"{script}\" gui'; "
+        there = shortcut_path()
+        exe, script, ico, here, lnk = (x.replace("'", "''") for x in (exe, script, ico, C.TOOLS_DIR, there))
+        ps = (f"$ErrorActionPreference = 'Stop'; $s = (New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}'); $s.TargetPath = '{exe}'; $s.Arguments = '\"{script}\" gui'; "
               f"$s.WorkingDirectory = '{here}'; " + (f"$s.IconLocation = '{ico},0'; " if os.path.exists(ico.replace("''", "'")) else '') + "$s.Save()")
-        subprocess.run(['powershell', '-NoProfile', '-Command', ps], check=True)
-        print("Shortcut added to your desktop: Kid-Boffo's ROM Utilities (Python)")
-        return 0
+        try:
+            r = subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True, text=True, errors='replace', stdin=subprocess.DEVNULL, timeout=60)
+        except subprocess.TimeoutExpired:
+            raise OSError('Windows did not answer') from None
+        if r.returncode:
+            raise OSError((r.stderr.strip().splitlines() or ['Windows gave no reason'])[0])
+        old = there[:-len('.lnk')] + ' (Python).lnk'   # (what the command made before 2.18.0)
+        if os.path.exists(old):
+            os.remove(old)
+        return f'It is on your desktop: {TITLE}.'
     if sys.platform == 'darwin':
-        print(f'On macOS, run it with:  python3 "{script}" gui   (or make an Automator app that runs that).')
-        return 0
-    apps = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'applications')
-    os.makedirs(apps, exist_ok=True)
-    path = os.path.join(apps, 'kid-boffo-rom-utilities.desktop')
+        return f'On macOS, run it with:  python3 "{script}" gui   (or make an Automator app that runs that).'
+    path = shortcut_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
 
     def quoted(p):   # (these files have rules of their own: double quotes, and two backslashes for one)
         return '"' + re.sub(r'(["`$\\])', r'\\\1', p).replace('\\', '\\\\').replace('%', '%%') + '"'
@@ -222,8 +248,7 @@ def create_shortcut():
         f.write(f'[Desktop Entry]\nType=Application\nName={TITLE}\nComment=Build and update your ROM collection\n'
                 f'Exec={quoted(sys.executable)} {quoted(script)} gui\nIcon={ICON}\nTerminal=false\nCategories=Game;\n')
     os.chmod(path, 0o755)
-    print(f'Added to your applications menu: {path}')
-    return 0
+    return f'It is in your applications menu now, under Games: {TITLE}. ({path})'
 
 
 def version_number(v):
@@ -1015,9 +1040,11 @@ class App:
         self.btn_news = self.button(pg, "What's new...", 422, 340, 120, 26, command=self.on_news)
         Tooltip(self.btn_news, 'What the last versions of these tools changed.')
         self.label(pg, 'This window', 8, 378, 170, bold=True)
-        self.say_hello = self.check(pg, 'Tell my hosts when it is open', 192, 378, self.get('SayHello', True), 350)
+        self.say_hello = self.check(pg, 'Tell my hosts when it is open', 192, 378, self.get('SayHello', True), 224)
         Tooltip(pg.winfo_children()[-1], 'The computers this one is paired with then show it half lit instead of off, also when you are not connected.\nA small sign about once a minute; nothing else is sent, and no password is asked.')
         b = self.button(pg, 'Reset window settings...', 8, 398, 170, 26, command=self.on_reset_settings)
+        if SHORTCUT:
+            Tooltip(self.button(pg, SHORTCUT, 422, 375, 120, 26, command=self.on_shortcut), 'A shortcut to this window, with the Kid on it. When you move the folder of these tools,\nadd it again.')
         self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 192, 400, PT.is_on(), 350)
         Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, exceptions, saved devices, servers and lists go along in its folder,\n'
                                          'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
@@ -1297,18 +1324,18 @@ class App:
         lst = self.listbox(pg, 8, 26, 534, 76)
         column = gems.GemColumn(self, lst, gems.boffo, wide=36)
         Tooltip(column.canvas, [(gems.ON, 'It answers.'), (gems.OFF, 'It does not answer.'), (gems.UNKNOWN, 'Not looked at yet.'),
-                                ('shades', 'It is hosting its collection with these tools right now. It is Boffo.'),
+                                ('shades', 'It is acting Boffo: it hosts its collection right now.'),
                                 'Looked at while this tab is open; nothing is logged in to for it.'])
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
         rclone_lbl = self.label(pg, '', 8, 314, 534)
         picked_lbl = self.label(pg, '', 8, 104, 534)
 
-        def is_boffo(r):
+        def acting(r):   # (it hosts right now)
             return bool(r.get('ToolsHost')) and (r['Name'] in self.linked_names() or self.watch.state(r) == gems.ON)
 
         def lines(rs):
-            return [RM.describe(r, ' (is Boffo)' if is_boffo(r) else '') for r in rs]
+            return [RM.describe(r) for r in rs]
 
         def refresh():
             sel, rs = lst.curselection(), RM.read_remotes()
@@ -1331,7 +1358,7 @@ class App:
             name = RM.title(rs[at[0]]) if at and at[0] < len(rs) else ''
             picked_lbl.configure(text=f'Picked: {name}. Test, Connect, Push, Mirror, Pull... below are for this one.' if name else 'No servers yet: press Add...' if not rs else 'Pick a server in the list.')
             states = [gems.ON if r['Name'] in linked else self.watch.state(r) for r in rs]
-            column.set([(gems.crowned(s, RM.crown_of(r)), is_boffo(r)) for s, r in zip(states, rs)])
+            column.set([(gems.crowned(s, RM.crown_of(r)), acting(r)) for s, r in zip(states, rs)])
             text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
             if on:
                 here = self.connection.here()
@@ -2710,6 +2737,27 @@ class App:
                 self.reopen()
                 return
         self.portable.set(PT.is_on())
+
+    def on_shortcut(self):
+        from tkinter import messagebox
+        try:
+            if os.path.lexists(shortcut_path()) and not messagebox.askyesno(SHORTCUT, 'There is one already. Replace it with one that opens this copy of the tools?\n\n' + C.TOOLS_DIR, parent=self.root):
+                return
+            self.message(add_shortcut(), SHORTCUT)
+        except OSError as e:
+            self.message(f'That did not work: {e}', SHORTCUT, 'error')
+
+    def offer_shortcut(self):
+        """Once, when this window opens for the very first time on this computer."""
+        from tkinter import messagebox
+        try:
+            if os.path.lexists(shortcut_path()):
+                return
+        except OSError:
+            return
+        if messagebox.askyesno('Welcome', f"Welcome! {'Put a shortcut to this window on your desktop' if C.IS_WINDOWS else 'Add this window to your applications menu'}?\n\n"
+                               f'You can also do that later: Settings tab, {SHORTCUT}.', parent=self.root):
+            self.on_shortcut()
 
     def reopen(self):
         """The window closes and opens again."""
@@ -5089,10 +5137,13 @@ class App:
         subprocess.run(['powershell', '-NoProfile', '-Command', ps])
         self.root.destroy()
 
-    def run(self):
+    def run(self, first=False):
         spec = os.environ.get('ROMGUI_SNAPSHOT')
         if spec:
             self.root.after(800, lambda: self.snapshot(spec))
+        elif first and SHORTCUT and not PT.is_on():
+            self.save_settings()   # (so it is asked once, also when this window is cut off)
+            self.root.after(800, self.offer_shortcut)
         self.root.mainloop()
 
 
@@ -5110,7 +5161,8 @@ def run(a):
         import tkinter  # noqa: F401
     except ImportError:
         raise SystemExit('The window needs tkinter (Debian/Ubuntu: sudo apt install python3-tk; Fedora: sudo dnf install python3-tkinter).')
-    App().run()
+    first = not os.path.exists(SETTINGS_PATH)
+    App().run(first)
     return 0
 
 

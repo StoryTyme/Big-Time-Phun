@@ -16,14 +16,14 @@ The tools run on Windows, Linux and macOS.
 2. Double-click `Start ROM Utilities.cmd`. Windows may ask first, as with every download: *More info*, *Run anyway*.
 
 Python, 7-Zip and rclone (for hosting and syncing) are in its `runtime` folder, unchanged from [python.org](https://www.python.org),
-[7-zip.org](https://www.7-zip.org) and [rclone.org](https://rclone.org), and used by these tools only. The game databases are in it too. For a shortcut, right-click the file: *Show more options*, *Send to*, *Desktop*.
+[7-zip.org](https://www.7-zip.org) and [rclone.org](https://rclone.org), and used by these tools only. The game databases are in it too. The first time, the window offers to put a shortcut on your desktop; later that is **Add to desktop** on its **Settings** tab.
 Commands work too: `runtime\python\python.exe python\romtools.py --help`.
 
 **Linux: batteries included, nothing to install**
 
 1. [Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest) the zip whose name ends in `-linux` and unzip it. It is for 64-bit PCs (x86-64).
 2. Run `Start ROM Utilities.sh`: in a terminal in that folder, `"./Start ROM Utilities.sh"`. Many file managers can also start it (right-click, *Run as a program*).
-3. For an entry in your applications menu: `"./Start ROM Utilities.sh" --menu`.
+3. The first time, the window offers to add itself to your applications menu. Later: **Add to menu** on its **Settings** tab, or `"./Start ROM Utilities.sh" --menu`.
 
 It brings Python, 7-Zip and rclone in its `runtime` folder, used by these tools only. If it won't start, the unzip program dropped the permission to run it:
 `chmod +x "Start ROM Utilities.sh"`. On an ARM board (a Raspberry Pi), take the plain zip and see [python/README.md](../python/README.md).

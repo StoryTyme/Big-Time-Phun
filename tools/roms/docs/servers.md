@@ -179,7 +179,7 @@ exactly that name), so later runs keep them.
 answers, red and hollow when it doesn't, grey when it hasn't been looked at yet. The window
 looks while that tab is open (every half minute for a ROM tools host, every five minutes for
 another server) and only waits for the server's hello; it doesn't log in. A ROM tools host that is
-hosting right now gets a pair of shades and *(is Boffo)*. While you are
+acting Boffo (hosting) right now gets a pair of shades; *(is Boffo)* stands beside every server that runs these tools. While you are
 connected, the line above the list says so, and how many other clients are there too.
 
 **Connecting.** **Connect** opens a window of its own that stays connected without pushing
@@ -388,8 +388,8 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 **Pairing a client.** No password and no copying of keys:
 
 1. On the host: **Pair a device...** shows a code. You have ten minutes to use it, and it lets in one client.
-2. On the client: **Servers** tab, **Add...** the host's address, tick **It is a
-   ROM tools host**, save it, then press **Pair...** Compare the host's fingerprint with
+2. On the client: **Servers** tab, **Add...** the host's address, tick **Is it
+   Boffo?**, save it, then press **Pair...** Compare the host's fingerprint with
    the one it shows, and type the code.
 3. The host shows the client's name, its address, whether that is the local network, and
    its key fingerprint. If the client shows the same one, press **Let it in**.
@@ -410,7 +410,7 @@ Handy for hosts without a screen, or miles away. It is for your own computers an
 3. **On the new computer:** **Vouch...** there too. At the bottom, type the address of *one* of those hosts and the code, and press **Knock**.
    (Or add the host as usual and type the code after **Pair...**)
 4. **Back on the computer you trust:** a window says who is at the door, with its key fingerprint. If the new computer shows the same one, press
-   **Let them in**.
+   **Let them in**. Tick **Pull only** first if it should only copy games from those hosts, and send or delete nothing.
 
 The new computer is now paired with every host you ticked, and has them all among its servers. A host that is off at that moment is told
 as soon as it can be reached, while the code lasts and the window that made it is open.
@@ -423,6 +423,7 @@ Good to know:
 - **No fingerprint to compare for the host**: the code itself proves to the new computer that it reached the right one.
 - **From outside a host's network** the new computer still has to give that host's internet password, and a host for its own network only stays so.
 - **A new computer can't vouch in turn**, unless you allow it on the host. If the one you trust is pull only there, those it vouches for are too.
+- **Pull only** at the door needs 2.18.0 on the hosts and on the computer you trust. If a host is older, you are told, and nobody is let in yet. On the host you can change it later.
 - **The host's list says who vouched** for whom. When you revoke a computer that vouched for others, you are asked whether those go too.
 - **Another address for the new computer?** One like 192.168.1.20 only works at home. **Address for it...** gives it the one from the internet.
 
@@ -433,6 +434,7 @@ py romtools.py host vouch Laptop               # on each host, once (--remove: n
 py romtools.py vouch make pc attic             # on Laptop: a code for these two; then it waits, and asks you
 py romtools.py vouch use 192.168.1.20 K7QM-3XWP-9RTA    # on the new computer
 py romtools.py vouch list                      # on Laptop: how it stands (also: vouch yes, no, cancel)
+py romtools.py vouch yes --pull-only           # it may copy games from there, and nothing else
 ```
 
 **Deleting.** Off until you set a **delete password** on the host. A client that

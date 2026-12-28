@@ -6,6 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **A shortcut with the Kid on it**: **Add to desktop** on the Settings tab (Linux: **Add to menu**). The window offers it when it opens for the very first time on a computer.
+- **Pull only at the door**: when you let a new computer in with Vouch, tick **Pull only** and it can copy games from those hosts, but send or delete nothing. The hosts
+  need this version too; if one is older, you are told before anybody is let in. (`vouch yes --pull-only`)
+- Shorter lines in your list of servers: *(is Boffo)* marks each one that runs these tools, instead of "ROM tools host", and the **shades** show who is hosting right now.
+- A copy made with git has starters at the top now: `Start ROM Utilities.cmd` and `Start ROM Utilities.sh`.
+
 ## 2.17.0 (2026-12-28)
 
 - **Vouch**: a computer you trust lets new ones in at your hosts, from wherever it is ([how](docs/servers.md#vouch-let-a-client-in-from-elsewhere)). Allow it

@@ -367,7 +367,7 @@ def guide(net, port, public='', state=None, password=''):
     lines += ['', 'TRY IT',
               '  1. Keep hosting on. Use a device that is NOT on your network, such as a laptop on your phone\'s hotspot. From home it may fail',
               '     even when it works from outside.',
-              f"  2. There, add this computer as a server: {out or 'your public address'}, port {port}, \"It is a ROM tools host\".",
+              f"  2. There, add this computer as a server: {out or 'your public address'}, port {port}, and tick \"Is it Boffo?\".",
               '     Paired already: press Test. Not yet: press Pair a device here and Pair... there.',
               f'  3. Compare the fingerprint with the one shown on this computer.{" " + password if password else ""}',
               '', 'IF YOUR ADDRESS CHANGES',

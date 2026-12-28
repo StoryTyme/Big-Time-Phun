@@ -3,3 +3,4 @@
 python/romtools.py text eol=lf
 python/romtools-gui.pyw text eol=lf
 .gitattributes export-ignore
+.gitignore export-ignore

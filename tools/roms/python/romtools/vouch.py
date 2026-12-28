@@ -30,6 +30,7 @@ from . import common as C
 from . import host_login as L
 from .common import say, warn
 
+PULL_ONLY = 'PullOnly'   # what a host says it can do (from 2.18.0), the word for it in a yes, and in the device's entry
 HOURS, MOST = 24, 20                 # how long a code works that wasn't used; how many one computer can have open at a host
 LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   # no 0/O or 1/I to mix up
 LONG = 12                            # (a normal pairing code has 8)
@@ -134,6 +135,8 @@ class Invites:
             if i not in self.all:
                 shutil.rmtree(os.path.join(self.doors, i), ignore_errors=True)
         self.save()
+        for i in self.all:
+            self.tell(i)   # (by a host that was updated in the meantime: it can do more now)
 
     def save(self):
         if self.all or os.path.exists(self.file):
@@ -153,7 +156,7 @@ class Invites:
     def tell(self, i):
         """What A sees of it."""
         x = self.all[i]
-        self.H._write(os.path.join(self.boxes, x['By'], i + '.state.json'), {k: x[k] for k in ('State', 'Name', 'Key', 'Computer', 'Ip', 'Home', 'Others') if k in x})
+        self.H._write(os.path.join(self.boxes, x['By'], i + '.state.json'), dict({k: x[k] for k in ('State', 'Name', 'Key', 'Computer', 'Ip', 'Home', 'Others') if k in x}, Can=[PULL_ONLY]))
 
     def work(self):
         now, was = time.time(), json.dumps(self.all)
@@ -233,10 +236,11 @@ class Invites:
             first = name
             while name.lower() in names:
                 name, n = f'{first[:36]} {n}', n + 1
-            if not had:   # (one that may only pull can't bring in one that may push)
-                H.add_device(name, f'{kind} {blob}', dict({'VouchedBy': a['Name'], 'VouchedKey': a['Key']}, **({'PullOnly': True} if a.get('PullOnly') else {})))
+            pull = bool(a.get('PullOnly') or q.get(PULL_ONLY))   # (one that may only pull can't bring in one that may push)
+            if not had:
+                H.add_device(name, f'{kind} {blob}', dict({'VouchedBy': a['Name'], 'VouchedKey': a['Key']}, **({'PullOnly': True} if pull else {})))
             x.update(State='in', Key=f'{kind} {blob}', As=had or name, Hosts=clean_hosts(q.get('Hosts')))
-            self.line(f"{had or name} is let in: {a['Name']} vouched for it")
+            self.line(f"{had or name} is let in{', pull only' if pull and not had else ''}: {a['Name']} vouched for it")
         self.save()
         self.tell(i)
 
@@ -431,7 +435,7 @@ def make(remotes, name, at=None):
     """One code for these hosts. at: {remote: (host, port)} where the new device should look for them, when that is not where this
     computer finds them. Returns (code, the entry, {remote: why not})."""
     from . import remote as RM
-    rclone, code = RM.need_rclone(), new_code()
+    rclone, code, can = RM.need_rclone(), new_code(), {}
     i, name = code_id(code), (re.sub(r'\s+', ' ', name or '').strip() or 'New device')[:36]
 
     def one(r):
@@ -445,6 +449,7 @@ def make(remotes, name, at=None):
         while not why and time.time() < end:
             q = _again(r, rclone, lambda env: _get(rclone, env, i + '.state.json'))[0]
             if q and q.get('State'):
+                can[r['Name']] = q.get('Can') or []
                 return ''
             time.sleep(.7)
         return why or 'it did not take the code (too many are open there already?)'
@@ -456,7 +461,7 @@ def make(remotes, name, at=None):
     v = {'Id': i, 'Name': name, 'Made': int(time.time()), 'Until': time.time() + HOURS * 3600, 'Answer': '', 'Key': '', 'Hosts': {}}
     for r in ok:
         h, p = (at or {}).get(r['Name']) or (r['Host'], r.get('Port') or 22)
-        v['Hosts'][r['Name']] = {'Title': RM.title(r), 'Host': h, 'Port': int(p), 'State': 'open'}
+        v['Hosts'][r['Name']] = {'Title': RM.title(r), 'Host': h, 'Port': int(p), 'State': 'open', 'Can': can.get(r['Name'], [])}
     with C.only_one(MINE):
         _save(mine() + [v])
     return code, v, bad
@@ -499,7 +504,7 @@ def look(v):
                 continue
             q, why, refused = x if isinstance(x, tuple) else (None, str(x), False)
             if q and q.get('State') in ('open', 'knock', 'in', 'no', 'gone'):
-                h.update({k: q.get(k) for k in ('State', 'Key', 'Computer', 'Ip', 'Home', 'Others') if q.get(k) is not None}, Why='')
+                h.update({k: q.get(k) for k in ('State', 'Key', 'Computer', 'Ip', 'Home', 'Others', 'Can') if q.get(k) is not None}, Why='')
             elif refused:
                 h.update(State='gone', Why='this computer may not vouch there any more')
             else:
@@ -515,7 +520,7 @@ def look(v):
 def answer_for(v):
     if v['Answer'] != 'yes':
         return {'Ok': False}
-    return {'Ok': True, 'Key': v['Key'], 'Name': v['Name'], 'Hosts': [{'Name': h['Title'], 'Host': h['Host'], 'Port': h['Port'], 'Key': k} for h, k in ((h, _key_of(n)) for n, h in v['Hosts'].items()) if k]}
+    return {'Ok': True, 'Key': v['Key'], 'Name': v['Name'], PULL_ONLY: bool(v.get(PULL_ONLY)), 'Hosts': [{'Name': h['Title'], 'Host': h['Host'], 'Port': h['Port'], 'Key': k} for h, k in ((h, _key_of(n)) for n, h in v['Hosts'].items()) if k]}
 
 
 def _key_of(name):
@@ -534,16 +539,20 @@ def knocker(v):
                 Two=any(h.get('Others') for h in at) or len({h['Key'] for h in at}) > 1)
 
 
-def answer(v, what, name=None):
-    """what: 'yes', 'no' or 'cancel'. Brings it to the hosts; one that is off gets it later, while the code lasts."""
+def answer(v, what, name=None, pull_only=False):
+    """what: 'yes', 'no' or 'cancel'. Brings it to the hosts; one that is off gets it later, while the code lasts. pull_only: with a yes,
+    the new device may copy from these hosts, and send or delete nothing."""
     k = knocker(v)
     if what == 'yes' and (not k or k['Two']):
         raise SystemExit('Nobody is at the door.' if not k else 'Two different computers used this code. Say no, and make a new one.')
+    old = [h['Title'] for h in v['Hosts'].values() if h['State'] in ('open', 'knock') and PULL_ONLY not in (h.get('Can') or [])]
+    if what == 'yes' and pull_only and old:   # (they would let it in with the right to push)
+        raise SystemExit(f"Nobody was let in yet: the ROM tools of {', '.join(old)} are older than 2.18.0, and know no Pull only here. Update them there first, or let it in without Pull only.")
 
     def note(x):
         x['Answer'] = what
         if what == 'yes':
-            x['Key'] = k['Key']
+            x['Key'], x[PULL_ONLY] = k['Key'], bool(pull_only)
             x['Name'] = (re.sub(r'\s+', ' ', name or '').strip() or x['Name'])[:36]
     v = change(v['Id'], note)
     if v and k and what == 'no':
@@ -696,14 +705,14 @@ def _tell(v):
         say(f"  {h['Title']}: {dict(open='waiting', knock='it knocked', no='turned down', gone='over').get(h['State'], 'let in')}" + (f" ({h['Why']})" if h.get('Why') else ''))
 
 
-def _ask(v, name=None):
+def _ask(v, name=None, pull_only=False):
     k = knocker(v)
     say(f"\n{k['Computer']} is at the door, for {v['Name']}.\n  From: {k['Ip']}\n  Its key: {k['Fingerprint']}")
     if k['Two']:
         warn('Two different computers used this code. It was turned down; make a new one.')
         return answer(v, 'no')
     say('  The new device shows the same fingerprint; if they differ, it is not your device.')
-    return answer(v, 'yes' if input('  Let it in? [y/N] ').strip().lower() in ('y', 'yes') else 'no', name)
+    return answer(v, 'yes' if input(f"  Let it in{', pull only' if pull_only else ''}? [y/N] ").strip().lower() in ('y', 'yes') else 'no', name, pull_only)
 
 
 def make_cmd(a):
@@ -733,7 +742,7 @@ def make_cmd(a):
         while not over(v):
             v = look(v)
             if knocker(v):
-                v = _ask(v)
+                v = _ask(v, None, a.pull_only)
                 _tell(v)
                 return 0
             time.sleep(4)
@@ -780,6 +789,7 @@ def add_parser(sub):
     p.add_argument('names', nargs='*', metavar='NAME', help='make: the hosts. use: the address and the code. yes, no, cancel: which one (none: the only one).')
     p.add_argument('--name', default='', help='make, yes: what the hosts call the new device.')
     p.add_argument('--at', action='append', default=[], metavar='HOST=ADDRESS', help='make: where the new device finds this host, when it is not where this computer does (address or address:port).')
+    p.add_argument('--pull-only', action='store_true', help='yes, and make when it waits: the new device may copy from these hosts, and send or delete nothing.')
     p.add_argument('--no-wait', action='store_true', help='make: only makes the code.')
     p.set_defaults(func=run)
     return p
@@ -798,7 +808,7 @@ def run(a):
             say('Nothing in the last 24 hours: romtools vouch make HOST')
         return 0
     v = look(_named(' '.join(a.names)))
-    v = answer(v, a.action, a.name)
+    v = answer(v, a.action, a.name, a.pull_only)
     if v:
         _tell(v)
     return 0

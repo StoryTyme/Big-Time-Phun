@@ -1,0 +1,2 @@
+# started by Linux and macOS, which want their own line endings
+*.sh text eol=lf

@@ -282,12 +282,12 @@ def finished(r, what, text):
     say(f'{what} {title(r)} done: {text}')
 
 
-def describe(r, after=''):
-    """after: what is said right after its name."""
+def describe(r):
+    """(is Boffo): it runs these tools, and hosts its collection with them."""
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
     called = f"{r['Nickname']} ({r['Name']})" if r.get('Nickname') else r['Name']
     if r.get('ToolsHost'):
-        return (f"{called}{shown_version(version_of(r))}{after}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
+        return (f"{called}{shown_version(version_of(r))} (is Boffo): {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
     return (f"{called}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
 
