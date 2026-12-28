@@ -173,6 +173,10 @@ after **Add acquired games now**, unless you untick **Ask this after every time 
   the folder, and the window says why; tick a box to pack those too.
 - **A new archive or one you have**: files are added to it. What is in it is never replaced: a file whose name is taken
   there by a different file stays in your folder.
+- **Which one it offers**: it looks where your last archive is. One with a date in its name (`Cold storage 2027-01-05.7z`) is added to for
+  a month; after that it offers a new one with today's date. So an archive never grows until adding to it takes hours. Any other
+  name or folder is fine too: type it, or press **Browse...**. A name of your own without a date is offered again the next time, unless it is a
+  7z of more than 4 GB.
 - **One folder in the archive**: your games go in the `Acquired ROMs` folder that is there, also when you have several acquired folders with
   that name, or yours is called something else. No `Acquired ROMs (2)` beside it.
 - **Identical files once** (a tick box, on): a ROM that is there under several names is stored once. A list in the archive

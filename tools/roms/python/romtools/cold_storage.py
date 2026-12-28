@@ -178,6 +178,45 @@ def _is_junction(p):
         return False
 
 
+DATED = re.compile(r'^(.*?)[ _-]*(\d{4}-\d\d-\d\d)$')
+KEEP_ADDING = 31   # days an archive with a date in its name is added to, before a new one is started
+SLOW_7Z = 4e9
+
+
+def suggest(last, folder, kind, seven=True, today=None):
+    """The archive to offer. In the folder of the last one (else in folder): the newest that has a date in its name and is a month old
+    at most, else a new one with today's date. An archive you named yourself, without a date, is offered again, unless it is a 7z so
+    big that adding to it takes hours. seven: 7z files can be used here."""
+    today = today or dt.date.today()
+    base = 'Cold storage'
+    if last:
+        name, ext = os.path.splitext(os.path.basename(last))
+        m = DATED.match(name)
+        if m:
+            base = m.group(1) or base
+        elif os.path.isfile(last) and (ext.lower() == '.zip' or seven and os.path.getsize(last) <= SLOW_7Z):
+            return last
+        if os.path.isdir(os.path.dirname(last)):
+            folder = os.path.dirname(last)
+    found = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        names = []
+    for f in names:
+        name, ext = os.path.splitext(f)
+        m = DATED.match(name)
+        if not m or m.group(1).lower() not in (base.lower(), 'cold storage') or ext.lower() not in (('.zip', '.7z') if seven else ('.zip',)):
+            continue
+        try:
+            age = (today - dt.date(*map(int, m.group(2).split('-')))).days
+        except ValueError:
+            continue
+        if -1 <= age <= KEEP_ADDING and os.path.isfile(os.path.join(folder, f)):   # (-1: made in another time zone)
+            found.append((-age, m.group(1).lower() == base.lower(), ext.lower() == '.' + kind, f))
+    return os.path.join(folder, max(found)[-1] if found else f'{base} {today.isoformat()}.{kind}')
+
+
 # ------------------------------------------------------------------ the archives
 class Progress:
     def __init__(self, what, total):

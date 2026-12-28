@@ -4608,8 +4608,9 @@ class App:
         self.button(w, 'Which one?...', 478, 164, 110, 26, command=lambda: self.cold_note(w))
         self.label(w, 'Archive (a new one, or one to add to)', 12, 202, 400, bold=True)
         first = C.split_paths(self.acq.get())[0]
-        new = os.path.join(os.path.dirname(first.rstrip('\\/')) or first, f"Cold storage {time.strftime('%Y-%m-%d')}")
-        path = self.entry(w, self.cold.get('Archive') or f'{new}.{kind.get()}', 12, 224, 470)
+        offer = CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, kind.get(), have7)
+        kind.set(os.path.splitext(offer)[1][1:].lower())
+        path = self.entry(w, offer, 12, 224, 470)
         told = self.label(w, '', 12, 254, 576)
         told.configure(wraplength=572, justify='left', anchor='nw')
         told.place(height=54)
@@ -4681,10 +4682,7 @@ class App:
             if big() > 4e9 and not messagebox.askyesno('A big 7z', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
                                                        'A new archive beside it is much quicker. Add to this one anyway?', default='no', icon='warning', parent=w):
                 return
-            if os.path.isfile(p):
-                self.cold['Archive'] = p
-            else:
-                self.cold.pop('Archive', None)
+            self.cold['Archive'] = p   # (also a new one: the next is looked for in its folder)
             keep()
             w.destroy()
             args = ['cold-storage', '--archive', p] + [f for f, v in (('--everything', others), ('--repeats-once', once), ('--delete-originals', delete)) if v.get()]

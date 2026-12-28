@@ -18,6 +18,8 @@ changes that need you to redo something (renamed options, files in a new format)
   it goes by what there is to copy this time, and it is put right when it turns out to be far off.
 - An export that worked now ends with the little handheld too, as a pull does. For a drawing of your own, make
   `export-art.txt` ([how](docs/window.md)).
+- **Archive to cold storage** offers a dated archive in the folder of your last one, as long as it is a month old at most,
+  and else a new one with today's date, so adding to it stays quick. You can still pick or name any archive you like.
 
 ## 2.11.0 (2026-12-27)
 
