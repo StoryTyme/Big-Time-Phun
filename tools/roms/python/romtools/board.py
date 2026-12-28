@@ -47,6 +47,7 @@ KEEP, MAX_TEXT, SHOWN = 500, 4000, 300_000  # messages kept; letters in one, and
 BURST, EVERY, WAITING = 10, float(os.environ.get('ROM_BOARD_EVERY') or 3), 100   # each computer: messages at once; seconds for each after that; how many can wait for their turn
 LOGS = os.path.join(HOST_DIR, 'logs')       # the logs that came with messages
 AWAY = 25                                   # seconds without a look before a device counts as gone
+OPEN_FOR = 150                              # seconds a device's hello counts: its window is open (awake.py)
 LOOK = 4                                    # seconds between a device's looks
 # the host has yet to make the board, or is just writing it
 NOT_YET = r"not found|doesn't exist|does not exist|no such file|unexpected eof"
@@ -258,10 +259,15 @@ class Board:
         v = self.versions.get(box) or OLD
         return (v if v == OLD else 'version ' + v) + (f', {boffo(self.crowns[box])}' if box in self.crowns else '')
 
+    @staticmethod
+    def open(d):
+        """Its window is open: it said hello lately (awake.py)."""
+        return time.time() - d.get('Open', 0) < OPEN_FOR
+
     def gone(self, box):
         """A device the host disconnected."""
         if box in self.devices:
-            self.devices[box]['Left'] = time.time()
+            self.devices[box].update(Left=time.time(), Open=0)
 
     def work(self):
         if time.time() - self.looked < 1:
@@ -275,7 +281,7 @@ class Board:
             except OSError:
                 continue
             box = os.path.splitext(f)[0]
-            d = self.devices.setdefault(box, {'Who': read(path).get('Who') or box, 'Computer': '', 'Seen': 0, 'Here': 0, 'Now': False, 'Left': 0})
+            d = self.devices.setdefault(box, {'Who': read(path).get('Who') or box, 'Computer': '', 'Seen': 0, 'Here': 0, 'Now': False, 'Left': 0, 'Open': 0})
             d['Seen'] = max(at, d['Seen'])   # (rclone remembers a login for minutes, so this doesn't tell who is still here)
         for box in sorted(os.listdir(BOXES)):
             d = os.path.join(BOXES, box)
@@ -293,8 +299,8 @@ class Board:
             self.hosted = time.strftime('%d')
             day('hours', 30)
         view = {'Host': self.host, 'Version': __version__, **wears(level()), 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
-                'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen']), 'Version': self.versions.get(b, ''), **wears(self.crowns.get(b, 0))}
-                            for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
+                'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Open': not d['Now'] and self.open(d), 'Seen': 0 if d['Now'] or self.open(d) else int(d['Seen']), 'Version': self.versions.get(b, ''), **wears(self.crowns.get(b, 0))}
+                            for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], not self.open(x[1]), self.name(x[0]).upper()))]}
         names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
         view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0, 'Version': self.versions.get(safe_name(n), ''), **wears(self.crowns.get(safe_name(n), 0))} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
         from .twoway import client_ids
@@ -420,6 +426,8 @@ class Board:
                     ids, v = read(twoway.HOST_IDS), q.get('HostId') if twoway.is_id(q.get('HostId')) else None
                     if 'HostId' in q and ids.get(box) != v:
                         write(twoway.HOST_IDS, dict({k: i for k, i in ids.items() if k != box}, **({box: v} if v else {})))
+                    if q.get('Open'):
+                        x['Open'] = time.time()
                     if not q.get('Once'):
                         x['Here'] = x['Seen'] = time.time()
             elif f == BYE:

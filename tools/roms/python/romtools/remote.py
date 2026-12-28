@@ -172,7 +172,7 @@ def _write_remotes(remotes):
     C.mkdir(os.path.dirname(REMOTES_FILE))
     with open(REMOTES_FILE + '.part', 'w', encoding='utf-8') as f:
         json.dump({'Remotes': remotes}, f, indent=2)
-    os.replace(REMOTES_FILE + '.part', REMOTES_FILE)
+    C.replace(REMOTES_FILE + '.part', REMOTES_FILE)
 
 
 def get_remote(name):
@@ -241,7 +241,7 @@ def remember_version(r, v, crown=None):
         try:
             with open(part, 'w', encoding='utf-8') as f:
                 json.dump(dict(_versions(), **{r['Name']: dict({'Version': v, 'At': _address(r)}, **(wears(crown) if crown else {}))}), f, indent=2)
-            os.replace(part, VERSIONS_FILE)
+            C.replace(part, VERSIONS_FILE)
         except OSError:
             pass   # (only something to show)
 
@@ -282,11 +282,12 @@ def finished(r, what, text):
     say(f'{what} {title(r)} done: {text}')
 
 
-def describe(r):
+def describe(r, after=''):
+    """after: what is said right after its name."""
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
     called = f"{r['Nickname']} ({r['Name']})" if r.get('Nickname') else r['Name']
     if r.get('ToolsHost'):
-        return (f"{called}{shown_version(version_of(r))}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
+        return (f"{called}{shown_version(version_of(r))}{after}: ROM tools host {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
     return (f"{called}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
 
@@ -649,7 +650,7 @@ def set_mirror_pw(new, old=None):
     with open(MIRROR_PW_FILE + '.part', 'w', encoding='utf-8') as f:
         json.dump({'Algorithm': 'PBKDF2-SHA256', 'Iterations': PW_ITERATIONS, 'Salt': base64.b64encode(salt).decode(),
                    'Hash': base64.b64encode(_derive(new, salt, PW_ITERATIONS)).decode()}, f, indent=2)
-    os.replace(MIRROR_PW_FILE + '.part', MIRROR_PW_FILE)
+    C.replace(MIRROR_PW_FILE + '.part', MIRROR_PW_FILE)
 
 
 def mirror_password_cmd():
@@ -1081,12 +1082,14 @@ def greet(r, rclone, env, note=None):
 
     def talk():
         from . import __version__
+        from .badges import level
+        from .board import wears
         n = note if note is not None else host_note(rclone, r, env)
         if isinstance(n, dict) and n.get('Versions'):
             with tempfile.TemporaryDirectory() as tmp:
                 f = os.path.join(tmp, 'me.json')
                 with open(f, 'w', encoding='utf-8') as out:
-                    json.dump({'Computer': C.own_name(), 'Version': __version__, 'Once': 1}, out)
+                    json.dump(dict({'Computer': C.own_name(), 'Version': __version__, 'Once': 1}, **wears(level())), out)
                 _gate(rclone, ['copyto', f, ':sftp:me.json'], as_login(env, 'board'), 30)
     import threading
     t = threading.Thread(target=talk)
@@ -1391,7 +1394,7 @@ def missing_there(r, systems=None):
     C.mkdir(MISSING_DIR)
     out = missing_file(r)
     C.write_csv(out + '.part', rows, MISSING_COLS)
-    os.replace(out + '.part', out)
+    C.replace(out + '.part', out)
     can = sum(1 for x in rows if x['Where'] == WHERE_MINE)
     say(f"  {len(rows)} missing there, {can} of them in your collection.")
     if not lists:

@@ -31,11 +31,13 @@ def device_line(d, me, on, host=''):
         if host and v[:1].isdigit() and number(v) != number(host):
             name += ' (older)' if number(v) < number(host) else ' (newer)'
         return name + (', this computer' if d['Name'] == me else '')
+    if d.get('Open') and on:
+        return name + ': open, not connected'
     return f"{name}: left {B.clock(d['Seen'])}" if d.get('Seen') else name
 
 
 def device_gem(d, on):
-    return gems.crowned(gems.UNKNOWN if not on else gems.ON if d['Now'] else gems.OFF, B.crown_level(d))
+    return gems.crowned(gems.of(d) if on else gems.UNKNOWN, B.crown_level(d))
 
 
 class Link:

@@ -518,6 +518,16 @@ def layout(names, system):
     return _place(names, system)
 
 
+VAGUE = set('stuff misc miscellaneous various other others random unsorted sorted sort new old older more temp tmp folder folders file files download downloads downloaded '
+            'desktop backup backups bak dump dumps collection collections my rom roms game games set sets pack packs all everything archive archives copy of the from'.split())
+
+
+def vague(folder):
+    """A folder's name that says nothing about what is in it: "stuff", "New folder (2)", "my old roms"."""
+    w = re.findall(r'[^\W\d_]+', folder.lower())
+    return bool(w) and all(x in VAGUE for x in w)
+
+
 def _place(names, system):
     out = {}
 
@@ -544,8 +554,8 @@ def _place(names, system):
             if s:
                 for n, rest in some:
                     out[n] = os.path.join(s, *before, *([] if only else [f]), *rest)
-            else:
-                go(some, before + [f])
+            else:   # (several systems in it: its own name goes along, unless it says nothing)
+                go(some, before if vague(f) else before + [f])
     go([(n, parts(v)) for n, v in names.items() if not NOTE.match(v)], [])
     out.update({n: v for n, v in names.items() if NOTE.match(v)})
     return out

@@ -6,8 +6,11 @@ import threading
 import time
 
 ON, OFF, UNKNOWN = 1, 0, -1
-# the gem: its edge, its body, its light top, its dark side. Offline ones are hollow, so the colour is not the only sign
-COLORS = {ON: ('#1f9d57', '#3ccf7a', '#b4f7cf', '#239a58'), OFF: ('#e0605a', '#3a2430', '#5a2f3a', '#2c1c28'), UNKNOWN: ('#727b9e', '#2a3150', '#3a4368', '#222842')}
+AWAKE = 2   # a device that isn't connected, but whose window is open (awake.py)
+# the gem: its edge, its body, its light top, its dark side. Offline ones are hollow and an open one is half lit, so the colour is not the only sign
+COLORS = {ON: ('#1f9d57', '#3ccf7a', '#b4f7cf', '#239a58'), OFF: ('#e0605a', '#3a2430', '#5a2f3a', '#2c1c28'), UNKNOWN: ('#727b9e', '#2a3150', '#3a4368', '#222842'),
+          AWAKE: ('#ffab2e', '#3d2c18', '#ffd23f', '#2e2012')}
+TOLD = 'Green: connected now. Amber, half lit: not connected, but its ROM Utilities is open. Red and hollow: neither.'
 WIDE, HIGH = 13, 11
 CROWN = 10   # added to the state of a computer whose trophy case is full (badges.py): a crown in the place of the gem. Twice: one with jewels
 
@@ -15,6 +18,28 @@ CROWN = 10   # added to the state of a computer whose trophy case is full (badge
 def crowned(state, level):
     """level: 0 (no crown), 1 or 2 (with jewels)."""
     return state + CROWN * int(level)
+
+
+def of(d, *also):
+    """The gem of a device on a message board."""
+    return ON if d.get('Now') or any(also) else AWAKE if d.get('Open') else OFF
+
+
+# sunglasses, for a server that is hosting now: it is Boffo. f: the frame, k: the glass, w: what shines in it
+SHADES = ('fffffffffffff',
+          'fkwkkkfkwkkkf',
+          'fkkkkkfkkkkkf',
+          '.fkkkf.fkkkf.',
+          '..fff...fff..')
+
+
+def boffo(canvas, x, y, state):
+    """The gem of a server, and its shades. state: (its gem, whether it is hosting)."""
+    draw(canvas, x, y, state[0])
+    for j, row in enumerate(SHADES if state[1] else ()):
+        for i, p in enumerate(row):
+            if p != '.':
+                canvas.create_rectangle(x + 17 + i, y + 3 + j, x + 18 + i, y + 4 + j, fill={'f': '#ffd23f', 'k': '#0b0415', 'w': '#ffffff'}[p], width=0)
 
 
 def crown(canvas, x, y, state, jewels=False):
@@ -253,14 +278,14 @@ class BoltBox:
 class GemColumn:
     """The gems beside a list box: one for each line, scrolling along with it. Placed lists make room for it themselves.
     mark draws something else than gems (high: its height); click gets the line that was clicked."""
-    def __init__(self, app, lb, mark=draw, high=HIGH, click=None):
+    def __init__(self, app, lb, mark=draw, high=HIGH, click=None, wide=18):
         self.lb, self.states, self.mark, self.high, self.click = lb, [], mark, high, click
         t = app.theme
-        self.canvas = app.tk.Canvas(lb.master, width=18, bg=t['Input'], highlightthickness=1, highlightbackground=t['Border'], bd=0)
+        self.canvas = app.tk.Canvas(lb.master, width=wide, bg=t['Input'], highlightthickness=1, highlightbackground=t['Border'], bd=0)
         if lb.winfo_manager() == 'place':
             p = {k: int(float(lb.place_info()[k])) for k in ('x', 'y', 'width', 'height')}
-            self.canvas.place(x=p['x'], y=p['y'], width=20, height=p['height'])
-            lb.place(x=p['x'] + 19, width=p['width'] - 19)
+            self.canvas.place(x=p['x'], y=p['y'], width=wide + 2, height=p['height'])
+            lb.place(x=p['x'] + wide + 1, width=p['width'] - wide - 1)
         else:
             self.canvas.pack(side='left', fill='y', before=lb)
         self.scrolled = None   # (a scroll bar's set, when the list has one)

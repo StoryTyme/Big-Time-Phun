@@ -382,7 +382,7 @@ def launchbox(days):
         say('  Downloading the LaunchBox Games Database (about 110 MB)...')
         try:
             C.download('https://gamesdb.launchbox-app.com/Metadata.zip', zpath + '.part', USER_AGENT, timeout=600)
-            os.replace(zpath + '.part', zpath)
+            C.replace(zpath + '.part', zpath)
         except OSError as e:
             if not os.path.exists(zpath) and not os.path.exists(jpath):
                 raise RuntimeError(f'Could not download the LaunchBox ratings ({e}). top-games needs internet the first time.')
@@ -583,7 +583,7 @@ def snaps(days):
                 raise ValueError('not a bestgames.ini')
             with open(path + '.part', 'wb') as f:
                 f.write(data)
-            os.replace(path + '.part', path)
+            C.replace(path + '.part', path)
         except (OSError, ValueError) as e:
             UNREACHABLE.add('SNAPS')
             warn(f"Progetto-SNAPS' bestgames.ini could not be downloaded ({e}); carrying on " +
@@ -660,7 +660,7 @@ def ra_players(system, k, days, wanted):
         with open(ppath + '.part', 'w', encoding='utf-8', newline='\n') as f:
             for gid in sorted(known):
                 f.write(f'{gid}\t{known[gid][0]}\t{known[gid][1]}\n')
-        os.replace(ppath + '.part', ppath)
+        C.replace(ppath + '.part', ppath)
     shown = Slow('Checking', len(ask), 'games', f'{system} ratings at RetroAchievements', eta=True)
     try:
         for gid in ask:
@@ -851,7 +851,7 @@ def vouch(source, system, k, days, wanted):
             lines = sorted({f'{_field(n)}\t{_field(i)}' for n, i in get_list(system, k)}, key=_ordinal)
             with open(lpath + '.part', 'w', encoding='utf-8', newline='\n') as f:
                 f.writelines(line + '\n' for line in lines)
-            os.replace(lpath + '.part', lpath)
+            C.replace(lpath + '.part', lpath)
     except (OutOfRequests, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         failed(e, 'the list of games')
     if not os.path.exists(lpath):
@@ -879,7 +879,7 @@ def vouch(source, system, k, days, wanted):
         with open(cpath + '.part', 'w', encoding='utf-8', newline='\n') as f:
             for i in sorted(known, key=_ordinal):
                 f.write(f'{i}\t{known[i][0]}\t{known[i][1]}\n')
-        os.replace(cpath + '.part', cpath)
+        C.replace(cpath + '.part', cpath)
     if ask and source not in OUT_OF_REQUESTS:
         shown, saved = Slow('Checking', len(ask), 'games', f'{system} ratings at {source}', eta=True), 0
         try:

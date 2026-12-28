@@ -6,6 +6,18 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **All folders...** (Settings tab): every folder these tools use in one window, to change or open. The boxes are the same ones as on the tabs, so a
+  change counts everywhere right away. A folder that isn't there now is red.
+- **A gem in between**: a client that isn't connected, but has its ROM Utilities open, is amber and half lit on the host instead of red
+  ([how it works](docs/servers.md#hosting-your-collection)). Both need this version; **Tell my hosts when it is open** on the Settings tab turns it off.
+- **Shades** and *(is Boffo)* beside each of your servers that is hosting right now.
+- **Tidy up an archive** no longer keeps an outer folder whose name says nothing, such as `stuff` or `New folder`.
+- Settings and lists are saved more safely: a virus scanner that has the file open for a moment no longer gets in the way, and systems built
+  side by side no longer lose a line of what they know about your files.
+- Fixed: a push or pull made the host forget that your computer wears the crown, until you connected again.
+
 ## 2.15.0 (2026-12-28)
 
 - **A little gold mug** at the end of the bottom line opens a thank-you note, with a link to buy me a coffee if you feel like it. The software stays

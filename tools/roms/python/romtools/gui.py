@@ -31,6 +31,7 @@ import urllib.request
 import webbrowser
 
 from . import __version__, read_version
+from . import awake
 from . import badges as BD
 from . import common as C
 from . import gems
@@ -292,6 +293,7 @@ class App:
         self.thread_colors = None   # (threads.py)
         self.directs, self.direct_seen, self.direct_new = {}, None, {}   # direct messages (directwin.py): their windows; those looked through; those not read yet
         self.watch = gems.Watch()   # which servers answer
+        self.folders_win = None
         plain, same = look.plain_fonts(root)
         self.font = (plain, look.size(9))
         self.bold = (plain, look.size(9), 'bold')
@@ -513,6 +515,7 @@ class App:
         self.show_odd()
         self.case_button = trophies.CaseButton(self)
         self.mug = coffee.MugButton(self)
+        self.hello = awake.Hello(self)
         self.hover_tip(self.mug.canvas, coffee.TITLE)
 
     def hover_tip(self, widget, text):
@@ -952,9 +955,10 @@ class App:
         self.saved_device.trace_add('write', lambda *_: self.on_pick_device())
 
     def build_settings(self, pg):
-        self.label(pg, 'Folders', 8, 8, bold=True)
-        self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 28, 530)
+        self.label(pg, 'Folders', 8, 8, 420, bold=True)
+        self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 28, 420)
         self.work = self.entry(pg, self.get('Workspace', ''), 8, 47, 420)
+        Tooltip(self.button(pg, 'All folders...', 436, 6, 106, command=self.on_folders), 'Every folder these tools use, in one window.')
         self.button(pg, 'Browse...', 436, 45, 106, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
         # (--keep-unpacked: the next build skips unpacking; the sets take as much space there as unpacked)
         self.keep_unpacked = self.check(pg, 'Keep unpacked sets there (faster rebuilds)', 8, 74, self.get('KeepUnpacked', False), 400)
@@ -1001,7 +1005,9 @@ class App:
         self.update_asked = str(self.get('UpdateAsked', '') or '')   # the day a run last asked
         self.btn_news = self.button(pg, "What's new...", 422, 340, 120, 26, command=self.on_news)
         Tooltip(self.btn_news, 'What the last versions of these tools changed.')
-        self.label(pg, 'This window', 8, 378, bold=True)
+        self.label(pg, 'This window', 8, 378, 170, bold=True)
+        self.say_hello = self.check(pg, 'Tell my hosts when it is open', 192, 378, self.get('SayHello', True), 350)
+        Tooltip(pg.winfo_children()[-1], 'The computers this one is paired with then show it half lit instead of off, also when you are not connected.\nA small sign about once a minute; nothing else is sent, and no password is asked.')
         b = self.button(pg, 'Reset window settings...', 8, 398, 170, 26, command=self.on_reset_settings)
         self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 192, 400, PT.is_on(), 350)
         Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, exceptions, saved devices, servers and lists go along in its folder,\n'
@@ -1080,6 +1086,11 @@ class App:
         return ['--target', t] if t else []
 
     # being connected to a server: its own window (boardwin.py), with the devices, the messages and the auto-push tick box
+    def linked_names(self):
+        """The names of the servers this computer is connected to now."""
+        on = self.connected()
+        return {n for n, c in list(self.links.items()) if c.status()[0] == 'on'} | ({on['Name']} if on else set())
+
     def connected(self):
         """The server this computer is connected to now, or None."""
         c = self.connection
@@ -1275,18 +1286,24 @@ class App:
         w = self.panel   # (what the boxes it opens belong to)
         self.label(pg, 'Your servers', 8, 4, 200, bold=True)
         lst = self.listbox(pg, 8, 26, 534, 76)
-        column = gems.GemColumn(self, lst)
-        Tooltip(column.canvas, 'Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.\nLooked at while this tab is open; nothing is logged in to.')
+        column = gems.GemColumn(self, lst, gems.boffo, wide=36)
+        Tooltip(column.canvas, 'Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.\nShades: it is hosting its collection with these tools right now. It is Boffo.\nLooked at while this tab is open; nothing is logged in to for it.')
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
         rclone_lbl = self.label(pg, '', 8, 314, 534)
         picked_lbl = self.label(pg, '', 8, 104, 534)
 
+        def is_boffo(r):
+            return bool(r.get('ToolsHost')) and (r['Name'] in self.linked_names() or self.watch.state(r) == gems.ON)
+
+        def lines(rs):
+            return [RM.describe(r, ' (is Boffo)' if is_boffo(r) else '') for r in rs]
+
         def refresh():
             sel, rs = lst.curselection(), RM.read_remotes()
             lst.delete(0, 'end')
-            for r in rs:
-                lst.insert('end', RM.describe(r))
+            for text in lines(rs):
+                lst.insert('end', text)
             if rs:   # (the one picked stays picked; the first one to begin with)
                 lst.selection_set(min(sel[0] if sel else 0, len(rs) - 1))
             exe = RM.rclone_exe()
@@ -1298,12 +1315,12 @@ class App:
             rs, on = RM.read_remotes(), self.connected()
             if self.current == 'Servers' and str(self.root.state()) != 'iconic':
                 self.watch.look(rs)
-            linked = {n for n, c in list(self.links.items()) if c.status()[0] == 'on'} | ({on['Name']} if on else set())
+            linked = self.linked_names()
             at = lst.curselection()
             name = RM.title(rs[at[0]]) if at and at[0] < len(rs) else ''
             picked_lbl.configure(text=f'Picked: {name}. Test, Connect, Push, Mirror, Pull... below are for this one.' if name else 'No servers yet: press Add...' if not rs else 'Pick a server in the list.')
             states = [gems.ON if r['Name'] in linked else self.watch.state(r) for r in rs]
-            column.set([gems.crowned(s, RM.crown_of(r)) for s, r in zip(states, rs)])
+            column.set([(gems.crowned(s, RM.crown_of(r)), is_boffo(r)) for s, r in zip(states, rs)])
             text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
             if on:
                 here = self.connection.here()
@@ -1313,7 +1330,7 @@ class App:
             said.configure(text=text, fg=THEME['Good'] if linked else THEME['Muted'])
 
         def gem_tick():
-            if list(lst.get(0, 'end')) != [RM.describe(r) for r in RM.read_remotes()]:   # (such as a version that was just learned)
+            if list(lst.get(0, 'end')) != lines(RM.read_remotes()):   # (such as a version that was just learned)
                 refresh()
             else:
                 show_gems()
@@ -1632,8 +1649,7 @@ class App:
         b = self.btn_board = self.button(pg, 'Message board...', 382, 396, 160, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
-        self.hover_tip(self.host_gems.canvas, 'Your devices. Green: connected now (its Connect window is open). Red and hollow: not connected.\n'
-                                               'A crown: a full trophy case.')
+        self.hover_tip(self.host_gems.canvas, 'Your devices. ' + gems.TOLD + '\nA crown: a full trophy case.')
         self.host_spinner = gems.Spinner(self, pg, 212, 343, THEME['Surface'])
         self.refresh_servers = refresh
         self.current = ''
@@ -2033,7 +2049,7 @@ class App:
         b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD))
         from . import twoway
         out = twoway.reached(self)   # (connected is connected, whoever started it)
-        return [(d['Name'], gems.crowned(gems.ON if d.get('Now') or d['Name'] in out else gems.OFF, B.crown_level(d))) for d in b.get('Devices') or []]
+        return [(d['Name'], gems.crowned(gems.of(d, d['Name'] in out), B.crown_level(d))) for d in b.get('Devices') or []]
 
     def host_kick(self, name, parent):
         """Kick: disconnects a device without taking its key away."""
@@ -2203,7 +2219,7 @@ class App:
         lab('Devices with a key', 16, 412, 400, bold=True, color=THEME['Gold'])
         lst = self.listbox(w, 16, 432, 448, 114)
         column = gems.GemColumn(self, lst)
-        Tooltip(column.canvas, 'Green: connected now. Red and hollow: not connected. Grey: hosting is off.\nA crown: a full trophy case.')
+        Tooltip(column.canvas, gems.TOLD + '\nGrey: hosting is off. A crown: a full trophy case.')
         lab('Who connected, and what arrived', 16, 559, 220, bold=True, color=THEME['Gold'])
         self.wrap_check(w, 244, 559)
         act = self.text(w, 16, 588, 568, 112)
@@ -2991,6 +3007,9 @@ class App:
         self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 184, 408, 160, 30, command=self.on_add_hacks)
         saved = self.get('Cold', {})
         self.cold = saved if isinstance(saved, dict) else {}   # (the cold storage window's choices)
+        self.hacks_from = self.tk.StringVar(value=self.get('HacksFrom', '') or '')   # (these two have no box on a tab, only in Folders...)
+        self.cold_home = self.tk.StringVar(value=str(self.cold.get('Folder') or ''))
+        self.cold_home.trace_add('write', lambda *_: self.cold.update(Folder=self.cold_home.get().strip()))
         self.then_archive = self.check(pg, 'Then archive them to cold storage', 8, 378, self.cold.get('Auto', False), 244)
         Tooltip(pg.winfo_children()[-1], 'Right after adding, in the same run: your acquired games that are in the collection go into your cold storage of this month\n'
                                          '(or a new one), without asking. Which archive is said before it starts. Unticked, a window asks about it afterwards.')
@@ -3580,15 +3599,16 @@ class App:
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
-             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.settings.get('HacksFrom', ''), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
+             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
              'TopFill': self.top_left['Fill'], 'TopMinVotes': self.top_left['MinVotes']}
         o.update(ToolsAt=C.TOOLS_DIR, Drives=C.drives_used([p for k in C.PATH_SETTINGS if isinstance(o.get(k), str) for p in o[k].split(';')] + self.sources + [w for _, w in C.source_list()], self.settings.get('Drives')))
         try:
-            with open(SETTINGS_PATH, 'w', encoding='utf-8') as f:
+            with open(SETTINGS_PATH + '.part', 'w', encoding='utf-8') as f:
                 json.dump(o, f, indent=4)
+            C.replace(SETTINGS_PATH + '.part', SETTINGS_PATH)
         except OSError:
             pass
 
@@ -4514,12 +4534,24 @@ class App:
         d = self.pick_folder('Your cold storage folder (it gets a folder for each year)', now)
         if not d:
             return
-        d = os.path.normpath(d)
-        if CS.YEAR.match(os.path.basename(d)):   # (one for a year was picked: its own folder is meant)
-            d = os.path.dirname(d)
-        self.cold['Folder'] = d
+        self.cold_home.set(os.path.normpath(d))
+        self.tidy_cold_home()
         self.save_settings()
-        self.message(f'From now on your cold storage is in\n{d}\n\nThe next games go in\n{self.cold_offer()}', 'Cold storage')
+        self.message(f'From now on your cold storage is in\n{self.cold["Folder"]}\n\nThe next games go in\n{self.cold_offer()}', 'Cold storage')
+
+    def tidy_cold_home(self):
+        """One for a year was picked: the folder it is in is meant."""
+        from . import cold_storage as CS
+        d = self.cold_home.get().strip()
+        if d and CS.YEAR.match(os.path.basename(d.rstrip('\\/'))):
+            self.cold_home.set(os.path.dirname(d.rstrip('\\/')))
+
+    def on_folders(self):
+        from . import foldwin
+        if self.folders_win and self.folders_win.w.winfo_exists():
+            self.folders_win.w.lift()
+        else:
+            self.folders_win = foldwin.Folders(self)
 
     def offer_cold(self, code):
         """After adding acquired games: Archive to cold storage?, unless that was turned off or there is nothing to archive."""
@@ -4781,7 +4813,7 @@ class App:
 
     def scan_hacks(self, folder):
         from tkinter import filedialog
-        last = self.get('HacksFrom', '')
+        last = self.hacks_from.get().strip()
         start = last if last and os.path.isdir(last) else os.path.join(os.path.expanduser('~'), 'Downloads')
         if folder:
             p = self.pick_folder('A folder of ROM hacks (patches, or archives holding them)', start)
@@ -4792,7 +4824,7 @@ class App:
         if not p:
             return
         p = os.path.normpath(p)
-        self.settings['HacksFrom'] = p if folder else os.path.dirname(p)
+        self.hacks_from.set(p if folder else os.path.dirname(p))
         plan = os.path.join(C.REPORT_DIR, 'hacks-plan.csv')
         if os.path.exists(plan):
             os.remove(plan)   # (a scan that finds nothing leaves none)

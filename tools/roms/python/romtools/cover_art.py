@@ -161,7 +161,7 @@ def fetch_one(url, path):
             C.mkdir(os.path.dirname(path))
             with open(path + '.part', 'wb') as f:
                 f.write(data)
-            os.replace(path + '.part', path)
+            C.replace(path + '.part', path)
             return ''
         except Exception as e:
             error = str(e)

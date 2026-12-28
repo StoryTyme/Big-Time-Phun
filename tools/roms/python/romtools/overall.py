@@ -391,7 +391,7 @@ class Overall:
             C.mkdir(os.path.dirname(f))
             with open(f + '.part', 'w', encoding='utf-8') as out:
                 json.dump(d, out, ensure_ascii=False, indent=1)
-            os.replace(f + '.part', f)
+            C.replace(f + '.part', f)
         except OSError:
             pass
 

@@ -79,7 +79,7 @@ def save_space(v):
     C.mkdir(C.USER_DIR)
     with open(SPACE_FILE + '.part', 'w', encoding='utf-8') as f:
         json.dump({'Space': v}, f)
-    os.replace(SPACE_FILE + '.part', SPACE_FILE)
+    C.replace(SPACE_FILE + '.part', SPACE_FILE)
     return v
 
 
@@ -258,7 +258,7 @@ def begin(root, title, group='', pinned=False):
                 to = os.path.join(h, 'files', _key(rel, st))
                 if not os.path.exists(to):
                     shutil.copy2(os.path.join(root, *rel.split('/')), to + '.part')
-                    os.replace(to + '.part', to)
+                    C.replace(to + '.part', to)
         with gzip.open(os.path.join(p['_dir'], 'before.gz'), 'wt', encoding='utf-8', errors='surrogatepass', newline='\n', compresslevel=3) as f:
             f.writelines(f'{s}\t{t}\t{rel}\n' for rel, (s, t) in before.items())
         with open(os.path.join(p['_dir'], 'room.txt'), 'w', encoding='ascii') as f:
@@ -518,7 +518,7 @@ def turn(root, p):
             C.mkdir(os.path.dirname(path))
             if shared:
                 SL.copy(src, path + '.part', True)
-                os.replace(path + '.part', path)
+                C.replace(path + '.part', path)
             else:
                 os.rename(src, path)
         new.append([rel, *(_stat(path) or (s, t))] + ([] if shared or f"/{p['Id']}/" in where else [where]))

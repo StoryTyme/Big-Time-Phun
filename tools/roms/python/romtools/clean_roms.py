@@ -534,7 +534,8 @@ class Fingerprints:
         tmp = f'{self.path}.{os.getpid()}.tmp'
         for n in range(20):
             try:
-                self._save(tmp)
+                with C.only_one(self.path):   # (several systems are built at once: one after the other)
+                    self._save(tmp)
                 break
             except OSError:
                 time.sleep(0.1)

@@ -73,7 +73,8 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   them. See [Top games (experimental)](top-games.md#top-games-experimental).
 - **Servers**: push to, pull from and connect to SFTP servers, and host your
   collection for clients.
-- **Settings**: temporary folder, the folder holding your game sets, **Don't zip
+- **Settings**: **All folders...** (every folder these tools use in one window, with **Browse...** and **Open**; one that isn't there now is red),
+  temporary folder, the folder holding your game sets, **Don't zip
   cartridge ROMs** (`--no-zip`), when to download the game databases again, the
   update question, and **Reset window settings...**, **Colours and lettering** (Chameleon, or the Original blue), **What's new...** and **Keep my settings with these tools
   (portable)**, for [a copy on a USB drive](getting-started.md#carrying-it-with-you). The Python window also has

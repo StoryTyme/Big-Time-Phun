@@ -158,7 +158,7 @@ def save_exceptions(path, add, remove):
     lines += [t for t in add if t.lower() not in have]
     with open(path + '.part', 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)
 
 
 def matches(row, terms):
@@ -231,7 +231,7 @@ def save_always(folder, files, device=None):
             os.remove(path)
         return
     C.write_csv(path + '.part', [{'File': f} for f in sorted(files, key=str.lower)], ['File'])
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)
 
 
 def save_device_choices(target, device, changes):
@@ -328,4 +328,4 @@ def save_picks(folder, rows, later, device=None):
             return
     data = [{'File': LATER, 'Export': 'X' if later else ''}] + [{'File': r['Name'], 'Export': 'X' if r['Checked'] else ''} for r in rows]
     C.write_csv(path + '.part', data, ['File', 'Export'])
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)

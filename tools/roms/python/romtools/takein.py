@@ -76,7 +76,7 @@ def _add_report_rows(sys_dir, rows, columns):
     old = C.read_csv(path) if os.path.exists(path) else []
     outs = {r['Output'].lower() for r in rows}
     C.write_csv(path + '.part', [r for r in old if (r.get('Output') or '').lower() not in outs] + rows, columns)
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)
 
 
 class TakeIn:
@@ -138,7 +138,7 @@ class TakeIn:
         new, files = self.beside[k]
         dst = os.path.join(sys_dir, new + disc + ext.lower())
         SL.copy(self.path(rel), dst + '.part')
-        os.replace(dst + '.part', dst)
+        C.replace(dst + '.part', dst)
         files.append(os.path.basename(dst))
         r = {'Action': 'kept (version)', 'Reason': 'another version, from another device', 'Source': self.path(rel), 'Output': dst,
              'NoIntro': row.get('NoIntro') or '', 'Region': row.get('Region') or ''}
@@ -172,7 +172,7 @@ class TakeIn:
                     continue
             C.mkdir(os.path.dirname(dst))
             SL.copy(self.path(rel), dst + '.part')
-            os.replace(dst + '.part', dst)
+            C.replace(dst + '.part', dst)
             if arcade:
                 rows.append({'Game': os.path.splitext(inside[-1])[0], 'Set': os.path.splitext(inside[-1])[0], 'Emulator': inside[0], 'Action': 'kept',
                              'Reason': 'from another device', 'Output': dst})
@@ -391,7 +391,7 @@ def run(a):
     if a.results:
         with open(a.results + '.part', 'w', encoding='utf-8') as f:
             json.dump(list(t.out.values()), f, ensure_ascii=False, indent=1)
-        os.replace(a.results + '.part', a.results)
+        C.replace(a.results + '.part', a.results)
     count = lambda w: sum(1 for r in t.out.values() if r['Result'] == w and ART not in r['File'].lower() and not SIDE.search(r['File']))
     say(f"Taken in: {count('Added')} added, {count('Have')} already in the collection, {count('Rejected')} rejected, {count('Left out')} left out, {count('Waiting')} waiting.")
     for r in t.out.values():

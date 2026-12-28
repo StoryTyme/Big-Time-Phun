@@ -658,7 +658,7 @@ def save_profile(prof):
     profiles = [p for p in read_profiles() if p['Name'].lower() != prof['Name'].lower()] + [prof]
     with open(PROFILES_FILE + '.part', 'w', encoding='utf-8') as f:
         json.dump({'Profiles': profiles}, f, indent=2)
-    os.replace(PROFILES_FILE + '.part', PROFILES_FILE)
+    C.replace(PROFILES_FILE + '.part', PROFILES_FILE)
 
 
 def profile_for(name=None, dest=None):
@@ -689,7 +689,7 @@ def read_devices():
 def _write_devices(devices):
     with open(DEVICES_FILE + '.part', 'w', encoding='utf-8') as f:
         json.dump({'Devices': devices}, f, indent=2)
-    os.replace(DEVICES_FILE + '.part', DEVICES_FILE)
+    C.replace(DEVICES_FILE + '.part', DEVICES_FILE)
 
 
 def get_device(name):
@@ -866,7 +866,7 @@ def unpack_disc(j, chdman):
         elif j['Mode'] == 'iso':
             iso = next(p for p in files if p.lower().endswith(('.iso', '.gcm', '.rvz', '.wia', '.gcz', '.ciso', '.cdi')))
             SL.copy(iso, j['To'] + '.part')
-            os.replace(j['To'] + '.part', j['To'])
+            C.replace(j['To'] + '.part', j['To'])
         else:
             game_dir = os.path.dirname(j['To'])
             C.mkdir(game_dir)
@@ -889,7 +889,7 @@ def unpack_pocket_discs(j):
     def put(z, entry, path):
         with z.open(entry) as i, open(path + '.part', 'wb') as o:
             SL.pour(i, o, entry.file_size, name=os.path.basename(path))
-        os.replace(path + '.part', path)
+        C.replace(path + '.part', path)
 
     with zipfile.ZipFile(j['From']) as z:
         entries = {leaf(e.filename).lower(): e for e in z.infolist() if not e.is_dir()}
@@ -1047,7 +1047,7 @@ def add_gamelist_art(path, pics):
         return False
     with open(path + '.part', 'wb') as f:
         f.write(new.encode('utf-8'))
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)
     return True
 
 
@@ -1318,7 +1318,7 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
                     There='' if s.get('Arcade') or discs and rel.lower().endswith('.bin') or BIOS_FILE.search(leaf(rel)) or path.lower() in claimed else path)
         say(f"  {s['Name']:<8} " + ', '.join(f'{count[k]} {k[:1].lower() + k[1:]}' for k in (ON, NOT_YET, LEFT_OUT, ONLY_THERE)))
     C.write_csv(GAMES_LIST + '.part', rows, LIST_COLUMNS)
-    os.replace(GAMES_LIST + '.part', GAMES_LIST)
+    C.replace(GAMES_LIST + '.part', GAMES_LIST)
     say(f'  List: {GAMES_LIST}')
     say('  --games-list: nothing copied.')
     return 0
@@ -1431,7 +1431,7 @@ def write_playlist(path, name, items, ours):
     C.mkdir(os.path.dirname(path))
     with open(path + '.part', 'w', encoding='utf-8', newline='\n') as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)
 
 
 def arcade_titles(source):
@@ -1476,7 +1476,7 @@ def write_onion_gamelist(folder, jobs, titles, there=os.path.exists, gone=()):
     lines.append('</gameList>')
     with open(path + '.part', 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
-    os.replace(path + '.part', path)
+    C.replace(path + '.part', path)
 
 
 def generic_profile(a, dest, chdman, layout, look=None):

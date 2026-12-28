@@ -298,7 +298,7 @@ def system(sys_, a, add_args, today):
     old = C.read_csv(hist_path) if os.path.exists(hist_path) else []
     if old and 'Licensed of' not in old[0]:   # (a history from before 2.7.0 gets the new columns)
         C.write_csv(hist_path + '.part', old, columns)
-        os.replace(hist_path + '.part', hist_path)
+        C.replace(hist_path + '.part', hist_path)
     C.write_csv(hist_path, [{'Date': dt.datetime.now().strftime('%Y-%m-%d %H:%M'), 'Have': len(have), 'Missing': len(missing),
                              'Licensed': number('Licensed'), 'Unlicensed': number('Unlicensed'), 'Homebrew': number('Homebrew'), 'Skipped': len(skipped),
                              'Marked': len(still), 'Acquired since last run': len(got_now),

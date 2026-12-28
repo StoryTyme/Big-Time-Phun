@@ -178,7 +178,8 @@ exactly that name), so later runs keep them.
 **Which servers are online.** Each saved server on the Servers tab has a gem: green when it
 answers, red and hollow when it doesn't, grey when it hasn't been looked at yet. The window
 looks while that tab is open (every half minute for a ROM tools host, every five minutes for
-another server) and only waits for the server's hello; it doesn't log in. While you are
+another server) and only waits for the server's hello; it doesn't log in. A ROM tools host that is
+hosting right now gets a pair of shades and *(is Boffo)*. While you are
 connected, the line above the list says so, and how many other clients are there too.
 
 **Connecting.** **Connect** opens a window of its own that stays connected without pushing
@@ -343,10 +344,14 @@ client copies *from* you follows that client's own rules, not yours. The ticks i
   tab. Off, those rules only shape the host's own builds.
 
 **Clients at a glance.** While hosting is on, the bottom of the Servers tab shows a gem
-for each client: green while its **Connect** window is open, red and hollow when it
-isn't. A client that only pushes or pulls stays red. Click the row for the message board,
+for each client: green while its **Connect** window is open, amber and half lit when it isn't connected but its ROM Utilities
+is open, red and hollow when neither is so. Click the row for the message board,
 which lists them all; the settings box has the same gems beside the clients that have a key.
 A crown instead of a gem is a computer with a [full trophy case](window.md#how-boffo-are-you).
+
+For the amber gem, an open window says hello about once a minute to the hosts it is paired with (both need 2.16.0 or newer). It uses its key,
+never asks for a password, and leaves out a host that wants the internet password from there. Rather not? Untick **Tell my hosts when it is
+open** on the Settings tab. Nobody is ever disconnected for being idle.
 
 **Name** is what this computer is called on the message boards and when it asks to be paired. Without one, it goes by its Windows or Linux name. You can change
 it at any time, also while hosting; the messages it left go along. (`romtools host name NAME`)

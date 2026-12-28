@@ -250,7 +250,7 @@ def games(r, systems, a):
     C.mkdir(GAMES_DIR)
     out = games_file(r)
     C.write_csv(out + '.part', [dict(g, Files='|'.join(g['Paths'])) for g in rows], GAMES_COLS)
-    os.replace(out + '.part', out)
+    C.replace(out + '.part', out)
     new = [g for g in rows if g['Here'] == NOT_HERE]
     say(f"  {len(rows)} games there, {len(new)} of them not in your collection" + (f" ({sum(1 for g in new if g['Rule'])} your rules leave out)" if any(g['Rule'] for g in new) else '') + '.')
     say(f'  List: {out}')
@@ -578,7 +578,7 @@ def _bring(servers, todo, here, a, picks, members):
             f = refused_file(everyone[n])
             with open(f + '.part', 'w', encoding='utf-8') as out:
                 json.dump(left[n], out, ensure_ascii=False, indent=1)
-            os.replace(f + '.part', f)
+            C.replace(f + '.part', f)
         if code:
             break
     for k in ('ROM_REWIND_TITLE', 'ROM_REWIND_GROUP'):

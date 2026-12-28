@@ -590,6 +590,48 @@ def genre_dir():
     return os.path.join(O.dat_dir, 'genre')
 
 
+def replace(part, path):
+    """os.replace, tried for two seconds: on Windows another program (a virus scanner, or these tools) may have the file open for a moment."""
+    for i in range(40):
+        try:
+            return os.replace(part, path)
+        except PermissionError:
+            if i == 39 or not os.path.exists(part):
+                raise
+            time.sleep(0.05)
+
+
+class only_one:
+    """with only_one(path): one program at a time does what follows with that file. Waits 10 seconds at most, then goes on without."""
+    def __init__(self, path, wait=10):
+        import hashlib
+        import tempfile
+        self.wait, self.f = wait, None
+        self.lock = os.path.join(tempfile.gettempdir(), 'romtools-' + hashlib.sha256(os.path.normcase(os.path.abspath(path)).encode('utf-8', 'replace')).hexdigest()[:16] + '.lock')
+
+    def __enter__(self):
+        end = time.time() + self.wait
+        while True:
+            try:
+                self.f = self.f or open(self.lock, 'a+b')
+                if IS_WINDOWS:
+                    import msvcrt
+                    self.f.seek(0)
+                    msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except OSError:
+                if time.time() > end:
+                    return self
+                time.sleep(0.02)
+
+    def __exit__(self, *_):
+        if self.f:
+            self.f.close()   # (which lets go of it)
+
+
 def mkdir(path):
     if path:
         os.makedirs(path, exist_ok=True)
