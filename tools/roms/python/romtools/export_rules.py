@@ -163,6 +163,7 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, know
                 say('  Ratings, for the best games of each system:')
                 ranks, k, lb = tempfile.mkdtemp(prefix='romtools-ranks-'), T.keys(), T.launchbox(RATINGS_DAYS)
                 os.environ['ROM_TOP_RANKS'] = ranks
+                T.WAIT_MOST[0] = 60   # (a site that has had enough of us doesn't hold up an export: it goes on without it)
             res = T.rank(sys_, lb, k, RATINGS_DAYS, min_votes=None, fill=True)
             rated = bool(res['Games'])
             if rated:

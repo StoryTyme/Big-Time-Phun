@@ -228,6 +228,10 @@ UNREACHABLE = set()   # sources that could not be reached this run: not asked ag
 LIMIT_NOTES = {'IGDB': [], 'RAWG': [], 'RetroAchievements': [], 'speedrun.com': [], 'Wikipedia': []}
 
 
+WAITED = {}   # site -> how many seconds this run has waited for it because it was asked too much
+WAIT_MOST = [None]   # no more than this many seconds a site (None: as long as it takes); an export sets it
+
+
 def _get_json(url, data=None, headers=None, timeout=60, patient=False):
     """JSON from a rating source. HTTP 429 (too many requests) is retried a few times after a short wait (patient: more
     times, waiting longer, as Wikipedia asks); when it persists, or the source says its allowance is used up,
@@ -254,8 +258,13 @@ def _get_json(url, data=None, headers=None, timeout=60, patient=False):
                     wait = float(e.headers.get('Retry-After') or 0)
                 except ValueError:
                     wait = 0
-                if attempt < tries - 1 and wait <= longest:
-                    time.sleep(max(wait, (5 if patient else 1) * 2 ** attempt))
+                site = urllib.parse.urlsplit(url).hostname or url
+                pause = max(wait, (5 if patient else 1) * 2 ** attempt)
+                if attempt < tries - 1 and wait <= longest and (WAIT_MOST[0] is None or WAITED.get(site, 0) + pause <= WAIT_MOST[0]):
+                    WAITED[site] = WAITED.get(site, 0) + pause
+                    if pause >= 5:
+                        say(f'  {site} is busy: asking again in {pause:.0f} seconds')
+                    time.sleep(pause)
                     continue
                 raise OutOfRequests(f'HTTP 429, too many requests{": " + body.strip() if body.strip() else ""}')
             if e.code in (401, 403) and re.search(r'limit|quota|exceed', body, re.I):

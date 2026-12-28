@@ -12,6 +12,8 @@ changes that need you to redo something (renamed options, files in a new format)
 - Picking the best games of a system no longer looks stuck while the ratings sites are asked: the log and
   the window count the games asked about and say how long it still takes. What was asked is saved every 25
   games, so a run you stop goes on from there the next time.
+- A ratings site that is busy no longer holds up an export for minutes: the log says that it is waited for,
+  and after at most a minute for each site the export goes on without it.
 
 ## 2.11.0 (2026-12-27)
 
