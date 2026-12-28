@@ -103,27 +103,48 @@ def music_tip():
 
 
 class Tooltip:
-    """A small note shown while the mouse rests on a widget."""
+    """A small note shown while the mouse rests on a widget, in the colours of the window. text: a string, or a list of lines; a line can be
+    (sign, text) with a gem's state, 'shades', or the name of a colour of the look, which is then drawn in front of it instead of named."""
+    font = None   # (App gives it the look's)
 
-    def __init__(self, widget, text):
-        self.widget, self.text, self.win, self.job = widget, text, None, None
+    def __init__(self, widget, text, above=False, wait=500):
+        self.widget, self.text, self.above, self.wait, self.win, self.job = widget, text, above, wait, None, None
         widget.bind('<Enter>', self.later, add='+')
         widget.bind('<Leave>', self.hide, add='+')
         widget.bind('<ButtonPress>', self.hide, add='+')
+        widget.bind('<Destroy>', self.hide, add='+')
 
     def later(self, _=None):
-        self.job = self.widget.after(500, self.show)
+        self.hide()
+        self.job = self.widget.after(self.wait, self.show)
 
     def show(self):
         import tkinter as tk
+        self.job = None
         if self.win or not self.text:
             return
-        x, y = self.widget.winfo_rootx(), self.widget.winfo_rooty() + self.widget.winfo_height() + 4
-        self.win = tk.Toplevel(self.widget)
-        self.win.wm_overrideredirect(True)
-        self.win.wm_geometry(f'+{x}+{y}')
-        tk.Label(self.win, text=self.text, justify='left', bg='#ffffe1', fg='#000000', relief='solid', bd=1,
-                 padx=6, pady=3, **({} if C.IS_WINDOWS else {'font': ('Selawik', -12)})).pack()
+        self.win = w = tk.Toplevel(self.widget, bg=THEME['Border'])
+        w.withdraw()
+        w.wm_overrideredirect(True)
+        f = tk.Frame(w, bg=THEME['Surface'], padx=7, pady=4)
+        f.pack(padx=1, pady=1)
+        for line in [self.text] if isinstance(self.text, str) else self.text:
+            sign, text = (None, line) if isinstance(line, str) else line
+            row = tk.Frame(f, bg=THEME['Surface'])
+            row.pack(anchor='w', fill='x')
+            if sign is not None:
+                c = tk.Canvas(row, width=20, height=13, bg=THEME['Surface'], bd=0, highlightthickness=0)
+                c.pack(side='left', anchor='n', pady=(2, 0))
+                gems.sign(c, sign, THEME)
+            tk.Label(row, text=text, font=self.font, justify='left', bg=THEME['Surface'], fg=THEME['Text'], bd=0, padx=0, pady=0, wraplength=640).pack(side='left')
+        w.update_idletasks()
+        x, y, high = self.widget.winfo_rootx(), self.widget.winfo_rooty(), self.widget.winfo_height()
+        below = y + high + 4
+        if self.above or y < w.winfo_screenheight() < below + w.winfo_reqheight():   # (no room under it)
+            below = y - w.winfo_reqheight() - 4
+        x = max(w.winfo_vrootx(), min(x, w.winfo_vrootx() + max(w.winfo_vrootwidth(), w.winfo_screenwidth()) - w.winfo_reqwidth() - 4))
+        w.wm_geometry(f'+{x}+{below}')
+        w.deiconify()
 
     def hide(self, _=None):
         if self.job:
@@ -296,7 +317,7 @@ class App:
         self.watch = gems.Watch()   # which servers answer
         self.folders_win = None
         plain, same = look.plain_fonts(root)
-        self.font = (plain, look.size(9))
+        self.font = Tooltip.font = (plain, look.size(9))
         self.bold = (plain, look.size(9), 'bold')
         self.look = look.Look(self.look_name, root, self.font[0])
         self.head = self.look.head
@@ -521,22 +542,8 @@ class App:
         self.hover_tip(self.mug.canvas, coffee.TITLE)
 
     def hover_tip(self, widget, text):
-        """A small note that shows while the mouse is over the widget."""
-        tk, box = self.tk, {}
-
-        def show(_e):
-            t = box['t'] = tk.Toplevel(self.root)
-            t.wm_overrideredirect(True)
-            tk.Label(t, text=text, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], bd=1, relief='solid', padx=6, pady=2).pack()
-            t.update_idletasks()
-            t.wm_geometry(f'+{widget.winfo_rootx()}+{widget.winfo_rooty() - t.winfo_height() - 4}')
-
-        def hide(_e):
-            if box.get('t'):
-                box.pop('t').destroy()
-        widget.bind('<Enter>', show, add='+')
-        widget.bind('<Leave>', hide, add='+')
-        widget.bind('<ButtonPress>', hide, add='+')
+        """A note above the widget, right away."""
+        Tooltip(widget, text, True, 1)
 
     # ------------------------------------------------------------------ the window's picture
     @staticmethod
@@ -714,11 +721,11 @@ class App:
 
     def build_collection(self, pg):
         self.label(pg, 'Sources to scan', 8, 1, 110, bold=True)
-        self.label(pg, 'Any systems, any layout. Grey: folders in your sources file.', 122, 1, 420)
+        self.label(pg, 'Any systems, any layout. The dimmed ones are in your sources file.', 122, 1, 420)
         self.lst_src = self.listbox(pg, 8, 22, 420, 88)
-        Tooltip(self.lst_src, 'White: folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.\n'
-                              'Grey: folders in your sources file, used by every run (red: not there now).\n'
-                              'Also read: the known sets in your game sets folder (Settings tab) and your acquired folders (Add games tab).')
+        Tooltip(self.lst_src, [('Text', 'Folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.'),
+                               ('Muted', 'Folders in your sources file, used by every run.'), ('Danger', 'Not there now.'),
+                               'Also read: the known sets in your game sets folder (Settings tab) and your acquired folders (Add games tab).'])
         self.sources = [s for s in self.get('Sources', []) if s]
         self.button(pg, 'Add folder...', 436, 22, 106, 19, command=self.on_add_source)
         self.button(pg, 'Remove', 436, 45, 106, 19, command=self.on_remove_source)
@@ -1289,7 +1296,9 @@ class App:
         self.label(pg, 'Your servers', 8, 4, 200, bold=True)
         lst = self.listbox(pg, 8, 26, 534, 76)
         column = gems.GemColumn(self, lst, gems.boffo, wide=36)
-        Tooltip(column.canvas, 'Green: the server answers. Red and hollow: it does not. Grey: not looked at yet.\nShades: it is hosting its collection with these tools right now. It is Boffo.\nLooked at while this tab is open; nothing is logged in to for it.')
+        Tooltip(column.canvas, [(gems.ON, 'It answers.'), (gems.OFF, 'It does not answer.'), (gems.UNKNOWN, 'Not looked at yet.'),
+                                ('shades', 'It is hosting its collection with these tools right now. It is Boffo.'),
+                                'Looked at while this tab is open; nothing is logged in to for it.'])
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
         rclone_lbl = self.label(pg, '', 8, 314, 534)
@@ -1659,7 +1668,7 @@ class App:
         b = self.btn_board = self.button(pg, 'Message board...', 382, 396, 160, 28, command=self.host_board)
         Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
-        self.hover_tip(self.host_gems.canvas, 'Your devices. ' + gems.TOLD + '\nA crown: a full trophy case.')
+        self.hover_tip(self.host_gems.canvas, ['Your devices:'] + gems.TOLD + [(gems.ON + gems.CROWN, 'A full trophy case.')])
         self.host_spinner = gems.Spinner(self, pg, 212, 343, THEME['Surface'])
         self.refresh_servers = refresh
         self.current = ''
@@ -2229,7 +2238,7 @@ class App:
         lab('Devices with a key', 16, 412, 400, bold=True, color=THEME['Gold'])
         lst = self.listbox(w, 16, 432, 448, 140)
         column = gems.GemColumn(self, lst)
-        Tooltip(column.canvas, gems.TOLD + '\nGrey: hosting is off. A crown: a full trophy case.')
+        Tooltip(column.canvas, gems.TOLD + [(gems.UNKNOWN, 'Hosting is off.'), (gems.ON + gems.CROWN, 'A full trophy case.')])
         lab('Who connected, and what arrived', 16, 585, 220, bold=True, color=THEME['Gold'])
         self.wrap_check(w, 244, 585)
         act = self.text(w, 16, 612, 568, 88)

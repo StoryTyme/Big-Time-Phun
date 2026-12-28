@@ -10,7 +10,7 @@ AWAKE = 2   # a device that isn't connected, but whose window is open (awake.py)
 # the gem: its edge, its body, its light top, its dark side. Offline ones are hollow and an open one is half lit, so the colour is not the only sign
 COLORS = {ON: ('#1f9d57', '#3ccf7a', '#b4f7cf', '#239a58'), OFF: ('#e0605a', '#3a2430', '#5a2f3a', '#2c1c28'), UNKNOWN: ('#727b9e', '#2a3150', '#3a4368', '#222842'),
           AWAKE: ('#ffab2e', '#3d2c18', '#ffd23f', '#2e2012')}
-TOLD = 'Green: connected now. Amber, half lit: not connected, but its ROM Utilities is open. Red and hollow: neither.'
+TOLD = [(ON, 'Connected now.'), (AWAKE, 'Not connected, but its ROM Utilities is open.'), (OFF, 'Neither.')]   # (lines of a gui.Tooltip)
 WIDE, HIGH = 13, 11
 CROWN = 10   # added to the state of a computer whose trophy case is full (badges.py): a crown in the place of the gem. Twice: one with jewels
 
@@ -36,10 +36,25 @@ SHADES = ('fffffffffffff',
 def boffo(canvas, x, y, state):
     """The gem of a server, and its shades. state: (its gem, whether it is hosting)."""
     draw(canvas, x, y, state[0])
-    for j, row in enumerate(SHADES if state[1] else ()):
+    if state[1]:
+        shades(canvas, x + 17, y + 3)
+
+
+def shades(canvas, x, y):
+    for j, row in enumerate(SHADES):
         for i, p in enumerate(row):
             if p != '.':
-                canvas.create_rectangle(x + 17 + i, y + 3 + j, x + 18 + i, y + 4 + j, fill={'f': '#ffd23f', 'k': '#0b0415', 'w': '#ffffff'}[p], width=0)
+                canvas.create_rectangle(x + i, y + j, x + 1 + i, y + 1 + j, fill={'f': '#ffd23f', 'k': '#0b0415', 'w': '#ffffff'}[p], width=0)
+
+
+def sign(canvas, what, theme):
+    """What stands before a line of a tooltip: a gem or crown (its state), 'shades', or a little square in a colour of the look."""
+    if what == 'shades':
+        shades(canvas, 0, 4)
+    elif isinstance(what, str):
+        canvas.create_rectangle(2, 2, 11, 11, fill=theme[what], outline=theme['Border'])
+    else:
+        draw(canvas, 0, 1, what)
 
 
 def crown(canvas, x, y, state, jewels=False):

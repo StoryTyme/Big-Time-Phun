@@ -40,7 +40,7 @@ class Folders:
         y = max(0, min(app.panel.winfo_rooty() + 20, w.winfo_screenheight() - high - 80))
         w.geometry(f'{WIDE}x{high}+{x}+{y}')
         w.resizable(False, False)
-        app.label(w, 'The same boxes as on the tabs: a change here counts everywhere, right away. Red: not there now.', 16, 12, WIDE - 32)
+        app.label(w, 'The same boxes as on the tabs: a change here counts everywhere, right away. In red: not there now.', 16, 12, WIDE - 32)
         self.names, self.entries, self.opens, self.traces = [], [], [], []
         for i, (name, what, var, title) in enumerate(self.rows):
             y = 42 + i * ROW
