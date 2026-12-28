@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.15.0 (2026-12-28)
 
 - **A little gold mug** at the end of the bottom line opens a thank-you note, with a link to buy me a coffee if you feel like it. The software stays
   100 percent free: no paywalls, and no special feature will ever require a payment of any kind.
