@@ -274,7 +274,7 @@ class BoardWindow:
                 self.devices.itemconfigure('end', foreground=self.app.theme['Muted'])
         if was in self.names:   # (what was picked stays picked)
             self.devices.selection_set(self.names.index(was))
-        crown = b.get('Boffo') is True or bool(self.remote) and crown_of(self.remote)
+        crown = B.crown_level(b) or (crown_of(self.remote) if self.remote else 0)
         self.gems.set([gems.crowned(gems.ON if what == 'on' else gems.OFF, crown)] + [device_gem(d, what == 'on') for d in b.get('Devices') or []])
         joined = {m['Src'] for m in b.get('Messages') or [] if 'Src' in m}   # (twoway.py; what was there before is not new)
         new = ids - self.known - {m['Id'] for m in b['Messages'] if 'Src' in m and m['Src'] not in self.joined} if self.known is not None else set()

@@ -504,6 +504,7 @@ class App:
         self.spinner = gems.Spinner(self, panel, 13, 577)
         done = SU.finished()
         BD.today()
+        BD.used(self.look_name)
         if done:
             self.status.configure(text=f'Updated from {done[0]} to {done[1]}. See What\'s new on the Settings tab.')
         self.show('Collection')
@@ -1005,7 +1006,8 @@ class App:
         self.direct_open = self.check(pg, 'Open a window for new direct messages', 282, 435, self.get('DirectOpen', True), 264)
         Tooltip(pg.winfo_children()[-1], 'Between this computer and one other on a message board. Unticked: Direct... on the message board\nshows how many are waiting, and opens them.')
         self.look_choice = choice = self.tk.StringVar(value=self.look_name)
-        om = self.tk.OptionMenu(pg, choice, *look.NAMES, command=lambda _: self.on_look())
+        om = self.tk.OptionMenu(pg, choice, *look.names(), command=lambda _: self.on_look())
+        self.look_box = om
         om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', highlightthickness=0, bd=0, anchor='w')
         om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
         om.place(x=142, y=434, width=130, height=24)
@@ -2026,7 +2028,7 @@ class App:
         b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD))
         from . import twoway
         out = twoway.reached(self)   # (connected is connected, whoever started it)
-        return [(d['Name'], gems.crowned(gems.ON if d.get('Now') or d['Name'] in out else gems.OFF, d.get('Boffo') is True)) for d in b.get('Devices') or []]
+        return [(d['Name'], gems.crowned(gems.ON if d.get('Now') or d['Name'] in out else gems.OFF, B.crown_level(d))) for d in b.get('Devices') or []]
 
     def host_kick(self, name, parent):
         """Kick: disconnects a device without taking its key away."""
@@ -2239,7 +2241,7 @@ class App:
             rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
             now = dict(self.host_devices()) if up else {}
             crowns = {} if up else B.read(B.CROWNS)
-            column.set([now.get(n, gems.OFF) if up else gems.crowned(gems.UNKNOWN, crowns.get(H.L.safe_name(n)) is True) for n in names])
+            column.set([now.get(n, gems.OFF) if up else gems.crowned(gems.UNKNOWN, B.crown_level(crowns.get(H.L.safe_name(n)))) for n in names])
             if up and versions != B.known_versions():
                 refresh_who()
             for box, lines in ((info, top or ['The address and key fingerprint for your devices show here once it is on.']), (act, rest)):
@@ -2651,6 +2653,13 @@ class App:
         exe = os.path.join(os.path.dirname(sys.executable), 'pythonw.exe')   # (no console window)
         subprocess.Popen([exe if C.IS_WINDOWS and os.path.exists(exe) else sys.executable, '-m', 'romtools', 'gui'], env=tool_env())
         self.on_close()
+
+    def more_looks(self):
+        """The look that is a prize has just been earned."""
+        m = self.look_box['menu']
+        m.delete(0, 'end')
+        for n in look.names():
+            m.add_command(label=n, command=lambda n=n: (self.look_choice.set(n), self.on_look()))
 
     def on_look(self):
         """Another look: it is there when the window opens again, right away if you like."""

@@ -35,7 +35,7 @@ def device_line(d, me, on, host=''):
 
 
 def device_gem(d, on):
-    return gems.crowned(gems.UNKNOWN if not on else gems.ON if d['Now'] else gems.OFF, d.get('Boffo') is True)
+    return gems.crowned(gems.UNKNOWN if not on else gems.ON if d['Now'] else gems.OFF, B.crown_level(d))
 
 
 class Link:
@@ -228,7 +228,7 @@ class AllBoards:
         if self.app.host_on():
             d = os.path.join(B.BOXES, B.HERE)
             b = self.read(d)
-            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d, 'Version': b.get('Version') or '', 'Boffo': b.get('Boffo') is True})
+            out.append({'Key': '', 'Name': b.get('Host') or 'This computer', 'State': 'on', 'Why': '', 'Board': b, 'Out': d, 'Version': b.get('Version') or '', 'Boffo': B.crown_level(b)})
         for r in RM.read_remotes():
             if not r.get('ToolsHost'):
                 continue
@@ -297,6 +297,7 @@ class AllBoards:
         """Looks for news. seen: this tab is what the user is looking at."""
         self.src, fresh = self.sources(), []
         src = self.src
+        self.badges()
         for s in src:
             ids = {m['Id'] for b in (s['Board'], s['Raw']) for m in b.get('Messages') or []}
             for i in [i for i in self.pending if i in ids]:
@@ -334,6 +335,17 @@ class AllBoards:
             else:
                 del self.direct[k]
         self.app.show_direct()
+
+    def badges(self):
+        """What these boards earn: two servers at once, and somebody else with a crown."""
+        from .badges import earn
+        told = self.app.__dict__.setdefault('boards_earned', set())
+        if 'ring' not in told and sum(bool(s['Key']) and s['State'] == 'on' for s in self.src) > 1:
+            told.add('ring')
+            earn('ring')
+        if 'royal' not in told and any(set(B.crowns(s['Raw'])) - {'You', self.me(s['Raw']), None if s['Key'] else s['Raw'].get('Host')} for s in self.src if s['Raw']):
+            told.add('royal')
+            earn('royal')
 
     # -------------------------------------------------------------- the direct messages of one device apart
     def open_direct(self, key, other, asked=True):

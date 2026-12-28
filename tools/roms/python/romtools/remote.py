@@ -225,20 +225,22 @@ def version_of(r):
 
 
 def crown_of(r):
-    """The trophy case of that host was full when this computer last talked to it: it wears the crown."""
+    """The crown of that host when this computer last talked to it: 0 none, 1 a full trophy case, 2 both its pages (board.crown_level)."""
+    from .board import crown_level
     x = _versions().get(r['Name']) if r.get('ToolsHost') else None
-    return isinstance(x, dict) and x.get('At') == _address(r) and x.get('Boffo') is True
+    return crown_level(x) if isinstance(x, dict) and x.get('At') == _address(r) else 0
 
 
 def remember_version(r, v, crown=None):
-    """crown: whether it wears the crown (None: it didn't tell)."""
+    """crown: which crown it wears (None: it didn't tell)."""
+    from .board import wears
     v, had = clean_version(v), crown_of(r)
-    crown = had if crown is None else crown
+    crown = had if crown is None else int(crown)
     if v and r.get('ToolsHost') and (version_of(r) != v or had != crown):
         part = f'{VERSIONS_FILE}.{os.getpid()}.part'
         try:
             with open(part, 'w', encoding='utf-8') as f:
-                json.dump(dict(_versions(), **{r['Name']: dict({'Version': v, 'At': _address(r)}, **({'Boffo': True} if crown else {}))}), f, indent=2)
+                json.dump(dict(_versions(), **{r['Name']: dict({'Version': v, 'At': _address(r)}, **(wears(crown) if crown else {}))}), f, indent=2)
             os.replace(part, VERSIONS_FILE)
         except OSError:
             pass   # (only something to show)
@@ -1496,8 +1498,9 @@ def push(r, systems=None, plan=False, mirror=False):
             warn(f"Push to {title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
             return 1
         if not plan:
-            from .badges import earn
+            from .badges import add, earn
             earn('push', *(['globe'] if is_outside(r) else []))
+            add('santa', len({p.rpartition('/')[0] + '/' + _stem(p) for p in send if 'Cover Art/' not in p}), 1000)
     if failed:
         warn(f"Push to {title(r)}: could not check {', '.join(failed)}; nothing was sent for them.")
         return 1

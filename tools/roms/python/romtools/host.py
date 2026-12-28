@@ -476,10 +476,11 @@ def show():
     say(f"Internet password: {'set' if s['OutsidePassword'] else 'not set'}: {outside_text(s)} (romtools host internet-password)")
     say(f'Devices may send: {accept_text(s)} (romtools host accept)')
     say('Devices with a key:' if s['Devices'] else 'Devices with a key: none yet (romtools host add-key NAME KEY)')
-    from .board import CROWNS, known_versions, read
+    from .board import CROWNS, boffo, crown_level, known_versions, read
     had, crowns = known_versions(), read(CROWNS)
     for d in s['Devices']:
-        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}{' (totally Boffo)' if crowns.get(L.safe_name(d['Name'])) is True else ''}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
+        crown = boffo(crown_level(crowns.get(L.safe_name(d['Name']))))
+        say(f"  {d['Name']}{RM.shown_version(had.get(L.safe_name(d['Name'])))}{' (' + crown + ')' if crown else ''}  {RM.fingerprint(d['Key'])}  added {d.get('Added', '')}{'  pull only' if d.get('PullOnly') else ''}")
     return 0
 
 

@@ -574,7 +574,8 @@ class ListWindow:
         except OSError as e:
             self.app.message(f'Could not save: {e}', self.m['title'], 'error')
             return False
-        from .badges import earn
+        from .badges import add, earn
+        add('curator', sum(self.state[k] != self.orig.get(k) for k in self.state), 100)
         earn('handpicked' if self.mode == 'device' or self.mode == 'export' and self.device else 'picky')
         self.orig = dict(self.state)
         self.update_status()

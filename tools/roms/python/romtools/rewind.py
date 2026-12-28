@@ -433,6 +433,11 @@ def _tidy_empty(root):
         shutil.rmtree(h, ignore_errors=True)
 
 
+def changed_games(p):
+    """Whether a run changed more than its reports and lists. p: what finish gave; None: nothing at all was changed."""
+    return bool(p) and (p is True or bool(games(p['New']) or games(p['Gone'])))
+
+
 def summary(p):
     """'12 games added, 3 set aside', for the log and the window."""
     new, gone = games(p['New']), games(p['Gone'])

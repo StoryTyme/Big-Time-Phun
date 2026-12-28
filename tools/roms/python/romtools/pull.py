@@ -608,7 +608,8 @@ def _bring(servers, todo, here, a, picks, members):
         from . import handheld
         handheld.show(sum(added.values()), sum(here[n] for n in servers), len(not_kept))
     if sum(added.values()):
-        from .badges import earn
-        earn('pull', *(['picky'] if a.pick else []), *(['split'] if team and sum(m.games + m.parts > 0 for m in team.members) > 1 else []),
+        from .badges import add, earn
+        add('hungry', sum(added.values()), 1000)
+        earn('pull', *(['cake'] if team and sum(m.parts > 0 for m in team.members) > 1 else []), *(['picky'] if a.pick else []), *(['split'] if team and sum(m.games + m.parts > 0 for m in team.members) > 1 else []),
              *(['globe'] if any(RM.is_outside(s[0]) for s in servers.values()) else []))
     return 1 if failed else 0

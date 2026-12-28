@@ -38,6 +38,10 @@ def picture(app, name, rows, zoom, dark=None):
     return made[name, zoom, dark]
 
 
+def crown(app, zoom, level):
+    return picture(app, 'jewels', BD.JEWELS, zoom) if level == 2 else picture(app, 'crown', BD.CROWN, zoom)
+
+
 def seen():
     from .board import read
     x = read(SEEN).get('Seen')
@@ -90,7 +94,7 @@ class CaseButton:
             c.create_image(-self.X, -self.Y, image=self.app.poster, anchor='nw')
             for x0, y0, x1, y1, color in ((0, 0, W, 1, self.SOFT), (W - 1, 0, W, H, self.SOFT), (0, 2, W - 2, 4, line), (W - 4, 2, W - 2, H, line)):
                 c.create_rectangle(x0, y0, x1, y1, fill=color, width=0)
-        c.create_image(3, middle, image=picture(self.app, 'crown', BD.CROWN, 1), anchor='w')
+        c.create_image(3, middle, image=crown(self.app, 1, BD.level(self.known)), anchor='w')
         c.create_text((W + 11) // 2, middle - 1, text=TITLE, font=self.app.head, fill='#ffd23f' if self.over else t['Blue'])
         for _ in range(7 if self.sparks and new else 0):   # (little stars, along the frame)
             x, y = random.choice([(random.randrange(3, W - 3), 2), (random.randrange(3, W - 3), 2), (W - 3, random.randrange(3, H - 3))])
@@ -137,12 +141,16 @@ class CaseButton:
         new = [n for n in have if n not in self.known]
         if not new:
             return
-        first, was = not self.known, BD.count(self.known)
+        first, was = not self.known, BD.level(self.known)
         self.known |= set(new)
-        full = was < BD.CORE <= BD.count(have)
+        now = BD.level(have)
+        full = now > was
         if self.app.badge_sound.get() and not os.environ.get('ROMGUI_SNAPSHOT'):
             chime.play('full' if full else 'first' if first else 'badge')
-        self.tell('Your trophy case is full: you wear the crown now!' if full else words(new))
+        self.tell(words(new) if not full else 'Your trophy case is full: you wear the crown now, and there is a second page!' if now == 1 else
+                  'Both pages are full: your crown has jewels now, and there is a new look!')
+        if full and now == 2:
+            self.app.more_looks()
         self.sparks = 0
         self.draw()
         if self.win and self.win.w.winfo_exists():
@@ -155,7 +163,7 @@ class CaseButton:
         if a.runner and a.runner.running:
             return
         now = a.status.cget('text')
-        if now in ('', 'Ready.') or 'adge' in now:
+        if now in ('', 'Ready.') or 'adge' in now or now.startswith(('Your trophy case', 'Both pages')):
             a.status.configure(text=text)
             return
         for t in (text, 'New badges!' if 'badges' in text else 'New badge!', ''):   # (how the run went stays readable)
@@ -211,6 +219,7 @@ class Case:
 
     def __init__(self, app, fresh=()):
         self.app, self.T, self.fresh, self.list, self.keys, self.at = app, app.theme, set(fresh), False, [], None
+        self.page = 2 if BD.full() and not self.fresh & set(BD.ORDER) else 1
         tk, T = app.tk, self.T
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.withdraw()
@@ -231,6 +240,9 @@ class Case:
         w.bind('<Escape>', lambda e: w.destroy())
         w.bind('<Key>', self.typed)
         c.bind('<Motion>', self.moved)
+        c.bind('<Button-1>', self.pressed)
+        w.bind('<Prior>', lambda e: self.go(1))
+        w.bind('<Next>', lambda e: self.go(2))
         self.show()
         w.deiconify()
         w.focus_set()
@@ -240,14 +252,18 @@ class Case:
     def show(self):
         c, T = self.c, self.T
         self.have = BD.earned()
-        n = BD.count(self.have)
+        self.level = BD.level(self.have)
+        self.page = self.page if self.level else 1
+        two = self.page == 2
+        self.order = BD.ORDER_2 if two else BD.ORDER
+        n = BD.count_2(self.have) if two else BD.count(self.have)
         c.delete('all')
         c.create_text(18, 26, text=TITLE, font=self.app.look.big(14), fill=T['Blue'], anchor='w')
-        c.create_text(self.WIDE - 18, 26, text=BD.rank(n), font=self.app.look.big(14), fill='#ffd23f', anchor='e')
-        if n == BD.CORE:
+        c.create_text(self.WIDE - 18, 26, text=BD.rank(n, self.page), font=self.app.look.big(14), fill='#ffd23f', anchor='e')
+        if self.level:
             from tkinter import font
-            wide = font.Font(root=self.app.root, font=self.app.look.big(14)).measure(BD.rank(n))
-            c.create_image(self.WIDE - 32 - wide, 26, image=picture(self.app, 'crown', BD.CROWN, 2), anchor='e')
+            wide = font.Font(root=self.app.root, font=self.app.look.big(14)).measure(BD.rank(n, self.page))
+            c.create_image(self.WIDE - 32 - wide, 26, image=crown(self.app, 2, self.level), anchor='e')
         x0, x1, y = 18, self.WIDE - 18, 46
         c.create_rectangle(x0, y, x1, y + 10, fill=T['Border'], width=0)
         if n:
@@ -255,36 +271,51 @@ class Case:
         for k in range(1, BD.CORE):
             x = x0 + (x1 - x0) * k // BD.CORE
             c.create_line(x, y, x, y + 10, fill=T['Surface'])
-        c.create_text(18, 69, anchor='w', font=self.app.font, fill=T['Muted'], text=(
-            f'All {BD.CORE} badges! You wear the crown on every message board.' if n == BD.CORE else f'{n} of {BD.CORE} badges. All {BD.CORE} earn you the crown on every message board.'))
+        text = (
+            f'All {BD.CORE} badges! You wear the crown on every message board.' if n == BD.CORE else f'{n} of {BD.CORE} badges. All {BD.CORE} earn you the crown on every message board.')
+        if two:
+            text = f'All {n} badges! Your crown has jewels now.' if n == BD.CORE else f'{n} of {BD.CORE} badges. All {BD.CORE} set jewels in your crown.'
+        c.create_text(18, 69, anchor='w', font=self.app.font, fill=T['Muted'], text=text)
+        self.pages = []
+        for k in (1, 2) if self.level else ():   # (the second page is a surprise)
+            x, on = self.WIDE - 212 + k * 30, k == self.page
+            c.create_rectangle(x, 60, x + 26, 78, fill=T['Border' if on else 'Input'], outline=T['Gold' if on else 'Border'])
+            c.create_text(x + 13, 70, text=str(k), font=self.app.head, fill=T['Gold' if on else 'Text'])
+            self.pages.append((x, x + 26, k))
+        if self.level:
+            c.create_text(self.WIDE - 190, 69, text='Page', font=self.app.font, fill=T['Muted'], anchor='e')
         self.spots = []
         (self.todo if self.list else self.shelves)()
         c.create_rectangle(18, self.HIGH - 70, self.WIDE - 18, self.HIGH - 12, fill=T['Input'], outline=T['Border'])
-        last = max(self.have, key=lambda n: (self.have[n], n in self.fresh), default=None)
-        self.tell(self.at or last or 'first', True)
+        last = max((n for n in self.have if n in self.order), key=lambda n: (self.have[n], n in self.fresh), default=None)
+        self.tell(self.at if self.at in self.order else last or self.order[0], True)
 
     def words(self, name):
         """(what it is called, how to earn it), as far as that is told yet."""
-        _, title, how, _ = BD.BADGES[BD.ORDER.index(name)]
+        _, title, how, _ = BD.ABOUT[name]
         return ('???', 'A secret. Look around.') if name in BD.SECRET and name not in self.have else (title, how)
 
     def shelves(self):
         c, app, X, Y, W = self.c, self.app, (self.WIDE - 7 * self.COL) // 2, self.TOP, 7 * self.COL
         c.create_rectangle(X - 8, Y - 6, X + W + 7, Y + 5 * self.ROW + 5, fill='#5b3520', outline='#2a1509')
         c.create_rectangle(X - 4, Y - 2, X + W + 3, Y + 5 * self.ROW + 1, fill='#1a0d2b', width=0)
-        for r, shelf in enumerate(BD.SHELVES):
+        two, done = self.page == 2, self.level == 2
+        for r, shelf in enumerate(BD.SHELVES_2 + ['The prize'] if two else BD.SHELVES):
             y = Y + r * self.ROW
             for k in range(26):   # (it gets lighter towards the shelf)
                 f = 1 - k / 26
-                c.create_line(X - 3, y + k + 14, X + W + 3, y + k + 14, fill='#%02x%02x%02x' % tuple(int(a + (b - a) * f) for a, b in zip((26, 13, 43), (64, 38, 104))))
+                c.create_line(X - 3, y + k + 14, X + W + 3, y + k + 14, fill='#%02x%02x%02x' % tuple(int(a + (b - a) * f) for a, b in zip((26, 13, 43), (110, 78, 24) if done and two and r == 4 else (64, 38, 104))))
             c.create_rectangle(X - 3, y - 1, X + W + 3, y + 14, fill='#3a2212', width=0)
             c.create_text(X + 4, y + 6, text=shelf, font=app.head, fill='#ffd9a8', anchor='w')
-            if r == 4:
+            if r == 4 and not two:
                 c.create_text(X + W - 4, y + 6, text='bonus: not needed for the crown', font=app.font, fill='#c79a72', anchor='e')
             c.create_rectangle(X - 3, y + 62, X + W + 3, y + 67, fill='#a8683a', width=0)
             c.create_rectangle(X - 3, y + 67, X + W + 3, y + 71, fill='#6b3f20', width=0)
+            if two and r == 4:
+                self.prize(X + W // 2, y, done)
+                break
             for i in range(r * 7, r * 7 + 7):
-                name, _, _, rows = BD.BADGES[i]
+                name, _, _, rows = BD.ABOUT[self.order[i]]
                 rows, on, cx = rows_of(rows), name in self.have, X + (i % 7) * self.COL + self.COL // 2
                 low = max(j for j in range(11) if rows[j].strip('.'))   # (each stands on the shelf)
                 c.create_image(cx, y + 62 - 3 * (low + 2) + 1, image=picture(app, name, rows, 3, None if on else HOLLOW), anchor='n')
@@ -293,20 +324,48 @@ class Case:
                 c.create_text(cx, y + 72, text=self.words(name)[0], font=(app.font[0], app.look.size(8)), fill=LIT if on else DIM, width=self.COL - 4, justify='center', anchor='n')
                 self.spots.append((cx - self.COL // 2, y + 14, cx + self.COL // 2, y + self.ROW - 2, name))
 
+    def prize(self, x, y, done):
+        """The last shelf of the second page: what it is all for, as shadows until it is earned."""
+        c, app = self.c, self.app
+        from .look import COLORS, PRIZE
+        c.create_image(x - 110, y + 63, image=picture(app, 'jewels', BD.JEWELS, 4, None if done else HOLLOW), anchor='s')
+        v, x1 = COLORS[PRIZE], x + 110   # (a small window in the colours of that look)
+        c.create_rectangle(x1 - 32, y + 19, x1 + 32, y + 61, fill=v['Surface'] if done else '#22123a', outline=v['Gold'] if done else HOLLOW, width=2)
+        c.create_rectangle(x1 - 27, y + 24, x1 - 10, y + 57, fill=v['Border'] if done else HOLLOW, width=0)
+        for j, color in enumerate(('Blue', 'Gold', 'Text', 'Gold')):
+            c.create_rectangle(x1 - 5, y + 24 + j * 9, x1 + (18, 27)[j % 2], y + 27 + j * 9, fill=v[color] if done else HOLLOW, width=0)
+        for at, text in ((x - 110, 'Jewels in your crown'), (x1, 'A look of red velvet' + (': click to wear it' if done and app.look_name != PRIZE else ''))):
+            c.create_text(at, y + 80, text=text, font=(app.font[0], app.look.size(8)), fill=LIT if done else DIM)
+        self.wear = (x1 - 90, y + 14, x1 + 90, y + 90) if done else None
+
+    def go(self, page):
+        if self.level and page != self.page:
+            self.page = page
+            self.show()
+
+    def pressed(self, e):
+        for x0, x1, k in self.pages:
+            if x0 <= e.x < x1 and 58 <= e.y < 80:
+                return self.go(k)
+        from .look import PRIZE
+        if self.level == 2 and self.page == 2 and not self.list and self.wear[0] <= e.x < self.wear[2] and self.wear[1] <= e.y < self.wear[3] and self.app.look_name != PRIZE:
+            self.app.look_choice.set(PRIZE)
+            self.app.on_look()
+
     def todo(self):
         """What there is still to earn, and how."""
         c, app, T, Y = self.c, self.app, self.T, self.TOP
         c.create_rectangle(18, Y - 6, self.WIDE - 18, Y + 5 * self.ROW + 5, fill='#1a0d2b', outline=T['Border'])
-        left = [n for n in BD.ORDER if n not in self.have]
+        left = [n for n in self.order if n not in self.have]
         if not left:
-            c.create_image(self.WIDE // 2, Y + 170, image=picture(app, 'crown', BD.CROWN, 8))
-            c.create_text(self.WIDE // 2, Y + 270, text='Nothing left to earn. Nobody is more Boffo than you.', font=app.look.big(10), fill='#ffd23f')
+            c.create_image(self.WIDE // 2, Y + 170, image=crown(app, 8, self.level))
+            c.create_text(self.WIDE // 2, Y + 270, text='Nothing left to earn. Nobody is more Boffo than you.' if self.level == 2 else 'Nothing left on this page. On to the next!', font=app.look.big(10), fill='#ffd23f')
             return
         high = 28
         for k, n in enumerate(left):
             x, y = 26 + (k // 18) * 314, Y - 1 + (k % 18) * high
             title, how = self.words(n)
-            c.create_image(x, y + high // 2, image=picture(app, n, BD.BADGES[BD.ORDER.index(n)][3], 2, HOLLOW if n in BD.SECRET else None), anchor='w')
+            c.create_image(x, y + high // 2, image=picture(app, n, BD.ABOUT[n][3], 2, HOLLOW if n in BD.SECRET else None), anchor='w')
             c.create_text(x + 32, y + 7, text=title + (' (bonus)' if n in BD.ORDER[BD.CORE:] else ''), font=app.head, fill=T['Gold'], anchor='w')
             c.create_text(x + 32, y + 20, text=how, font=(app.font[0], app.look.size(8)), fill=LIT, anchor='w', tags='how')
             self.spots.append((x, y, x + 310, y + high, n))
@@ -324,7 +383,7 @@ class Case:
         c, T, y = self.c, self.T, self.HIGH - 70
         on, (title, how), day = name in self.have, self.words(name), self.have.get(name)
         c.delete('told')
-        rows = BD.BADGES[BD.ORDER.index(name)][3]
+        rows = BD.ABOUT[name][3]
         c.create_image(28, y + 29, image=picture(self.app, name, rows, 3, None if on else HOLLOW), anchor='w', tags='told')
         c.create_text(76, y + 14, text=title, font=self.app.head, fill=T['Gold'], anchor='w', tags='told')
         c.create_text(76, y + 23, text=how, font=self.app.font, fill=T['Text'], anchor='nw', width=258, tags='told')
@@ -346,6 +405,7 @@ class Case:
 
     def refresh(self, new):
         self.fresh, self.at = set(new), new[-1]
+        self.page = 1 if self.at in BD.ORDER else 2
         self.show()
         self.flash(8)
 

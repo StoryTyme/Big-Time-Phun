@@ -14,16 +14,25 @@ from . import common as C
 FONTS = os.path.join(C.TOOLS_DIR, 'assets', 'fonts')
 SMALL, LARGE = ('Kid Pixel Bold', -11), ('Kid Pixel', -22)
 NAMES = ['Chameleon', 'Original']   # (the first one is what you get unless you choose)
+PRIZE = 'Royal velvet'              # for who has both pages of the trophy case full (badges.py)
 COLORS = {
     'Chameleon': {'Back': '#12081f', 'Surface': '#1e1033', 'Input': '#2c1a4a', 'Border': '#5a3a8c', 'Text': '#f4ecff', 'Muted': '#b9a4dc', 'Gold': '#ff9d2e',
                   'Blue': '#7de84a', 'Info': '#6fd8ff', 'Good': '#7de84a', 'Danger': '#ff5470', 'Direct': '#ff8cf0', 'Log': '#0b0415', 'LogText': '#e2d4fa'},
     'Original': {'Back': '#0e111e', 'Surface': '#161b2d', 'Input': '#1e253c', 'Border': '#3a4262', 'Text': '#e8eaf2', 'Muted': '#a0a8c3', 'Gold': '#d6b26a',
-                 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Direct': '#cda0ff', 'Log': '#080a12', 'LogText': '#cdd6eb'}}
+                 'Blue': '#54b4ff', 'Info': '#78c4ff', 'Good': '#8cdc96', 'Danger': '#ff786e', 'Direct': '#cda0ff', 'Log': '#080a12', 'LogText': '#cdd6eb'},
+    PRIZE: {'Back': '#18060c', 'Surface': '#280a14', 'Input': '#3d1020', 'Border': '#a87c2c', 'Text': '#fff4e0', 'Muted': '#d8b090', 'Gold': '#ffc23c',
+            'Blue': '#ffe27a', 'Info': '#8fdcf0', 'Good': '#a8e070', 'Danger': '#ff7a66', 'Direct': '#ffa6d2', 'Log': '#100307', 'LogText': '#f4dcc8'}}
+
+
+def names():
+    """The looks there are to choose from."""
+    from .badges import level
+    return NAMES + ([PRIZE] if level() == 2 else [])
 
 
 def chosen(settings):
     v = settings.get('Look')
-    return v if v in NAMES else NAMES[0]
+    return v if v in NAMES or v == PRIZE and v in names() else NAMES[0]
 
 
 def _lend(path):
@@ -88,12 +97,12 @@ class Look:
         from tkinter import font
         self.name = name
         self.plain = plain
-        self.pixels = name == 'Chameleon' and {SMALL[0], LARGE[0]} <= set(font.families(root))
+        self.pixels = name != 'Original' and {SMALL[0], LARGE[0]} <= set(font.families(root))
         self.head = SMALL if self.pixels else (plain, size(9), 'bold')
         self.press = SMALL if self.pixels else (plain, size(9))   # (buttons)
         self.title = {'bd': 0, 'padx': 0} if self.pixels else {}   # (the main window's own: it just fits)
-        # buttons stand out a little in Chameleon, and are flat in Original
-        self.edge = {'relief': 'raised', 'bd': 2, 'highlightthickness': 0} if name == 'Chameleon' else {'relief': 'flat', 'bd': 0, 'highlightthickness': 1}
+        # buttons are flat in Original, and stand out a little in the others
+        self.edge = {'relief': 'raised', 'bd': 2, 'highlightthickness': 0} if name != 'Original' else {'relief': 'flat', 'bd': 0, 'highlightthickness': 1}
 
     def big(self, points):
         return (LARGE if points >= 12 else SMALL) if self.pixels else (self.plain, size(points), 'bold')

@@ -36,13 +36,15 @@ def build_parser():
 def ended(point):
     """The run is over: what it changed is written down, so it can be taken back."""
     if not point or not point[1]:
-        return
+        return None
     try:
         p = rewind.finish(*point)
         if p:
             print(f"Rewind: this run can be taken back ({rewind.summary(p)})." + (f" {len(rewind.lost(p)):,} deleted file(s) did not fit and can't be." if rewind.lost(p) else ''), flush=True)
+        return p
     except OSError as e:
         C.warn(f'Rewind: what this run changed could not be written down ({e})')
+    return True
 
 
 def main(argv=None):
@@ -87,8 +89,8 @@ def main(argv=None):
         ended(point)
         runlog.end(1)
         raise SystemExit(1) from e
-    ended(point)
-    badges.after(a, code)
+    made = ended(point)
+    badges.after(a, code, had is not None, rewind.changed_games(made) if point and point[1] else None)
     if had is not None and a.command not in ('gui', 'host', 'badges') and getattr(a, 'action', '') != 'connect':
         badges.tell(had)
     runlog.end(code)

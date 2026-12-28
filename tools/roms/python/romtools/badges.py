@@ -4,7 +4,9 @@ Each earned badge is a small file of its own in the settings folder (badges/<nam
 and the host can all note one at the same moment. A badge is never worth an error: what can't be written down is left for the next time.
 
 Some are noted where the thing happens (earn). The others are read from what is there (look): the collection, the paired devices.
-The first 28 fill the case; the last shelf is a bonus. A computer with a full case wears the crown on the message boards."""
+The first 28 fill the case; the last shelf is a bonus. A computer with a full case wears the crown on the message boards.
+Then there is a second page (MORE), with things to do more often (add, day): it sets jewels in the crown, and brings a look of its own."""
+import csv
 import os
 import re
 import time
@@ -13,16 +15,19 @@ from . import common as C
 from .common import say
 
 HOME = os.path.join(C.USER_DIR, 'badges')
+SHELVES_2 = ['The big shelf', 'Spit and polish', 'Open house', 'Living Boffo']
 CORE = 28                                    # so many fill the case; the rest is a bonus
 SHELVES = ['Your collection', 'Sharp eyes', 'Your way', 'Together', 'For show-offs']
 SECRET = ('kid', 'code')                     # what these are for is only told afterwards
 RANKS = ((28, 'Totally Boffo'), (21, 'Very Boffo'), (14, 'Pretty Boffo'), (7, 'Kinda Boffo'), (1, 'A little Boffo'), (0, 'Not Boffo yet'))
+RANKS_2 = ((28, 'Legendary Boffo'), (21, 'Royally Boffo'), (14, 'Seriously Boffo'), (7, 'Extra Boffo'), (0, 'Totally Boffo'))
 DAYS = 7
 TOLD = 'ROM_BADGES_TOLD'                     # set for the steps a run starts: the run itself tells what was earned
 # the colours of the pictures, and the crown of a full case (11 by 11)
 PALETTE = {'w': '#ffffff', 'y': '#ffd23f', 'o': '#ff8a1c', 'r': '#ff5470', 'g': '#7de84a', 'd': '#2f9d4a', 'b': '#3c7dff', 'c': '#4de8ff', 'p': '#ff8cf0',
            'v': '#9a5cff', 's': '#c9d2e8', 'm': '#7a83a8', 'n': '#a8683a', 't': '#ffd9a8', 'k': '#0b0415'}
 CROWN = ('...........', 'y....y....y', 'yy..yyy..yy', 'yyyyyyyyyyy', 'yyryybyyryy', 'yyyyyyyyyyy', 'ooooooooooo', 'yyyyyyyyyyy', '...........')
+JEWELS = ('.....c.....', 'y...yyy...y', 'yyvvyyyvvyy', 'yvvvvyvvvvy', 'yvvvvyvvvvy', 'yyyyyyyyyyy', 'ycyryyyrycy', 'yyyyyyyyyyy', '...........')   # when the second page is full too
 # (its file, its name, how to earn it, its picture row by row)
 BADGES = [
     ('first', 'First Boffo', 'Build your first system: add a folder, press Run',
@@ -96,8 +101,70 @@ BADGES = [
     ('code', 'Up Up Down Down', 'You know the old code',
      '........... ....mmm.... ....mwm.... ....mmm.... .mmmmmmmmm. .mwmmkmmwm. .mmmmmmmmm. ....mmm.... ....mwm.... ....mmm.... ...........'),
 ]
-NAMES = {b[0]: b[1] for b in BADGES}
-ORDER = [b[0] for b in BADGES]
+# the second page. It shows once the first one is full; until then its badges are earned without a word
+MORE = [
+    ('quarter', 'Quarter Century', 'Have 25 systems in your collection',
+     '...sssss... ..swwwwws.. .swwwwwwws. swbbwwbbbws swwwbwbwwws swwbwwbbwws swbwwwwwbws swbbbwbbwws .swwwwwwws. ..sssssss.. ...........'),
+    ('hattrick', 'Hat Trick', 'Miss nothing on 3 systems',
+     '........... ..vvvvvvv.. ..vvvvvvv.. ..vvvvvvv.. ..vvvvvvv.. ..rrrrrrr.. ..rrrrrrr.. vvvvvvvvvvv .vvvvvvvvv. ........... ...........'),
+    ('muncher', 'Quarter Muncher', 'Have 100 arcade games',
+     '........... .......yyy. ......yyyyy ......ooooo ......yyyyy .yyy..ooooo yyyyy.yyyyy ooooo.ooooo yyyyy.yyyyy ooooo.ooooo .ooo...ooo.'),
+    ('spin', 'Spin Doctor', 'Have 100 disc games',
+     '.....m..... ....mmm.... .sssswssss. scccswspppw .sssssssss. .bbbswsccc. .sssssssss. sgggswsyyyw .sssssssss. mmmmmmmmmmm ...........'),
+    ('museum', 'Night at the Museum', 'Have cover art for 5,000 games',
+     '.....y..... ....yyy.... ..ttttttt.. ttttttttttt .nnnnnnnnn. .tt.ttt.tt. .tt.ttt.tt. .tt.ttt.tt. .tt.ttt.tt. ttttttttttt nnnnnnnnnnn'),
+    ('tour', 'World Tour', 'Have 100 games each from the USA, Europe, Japan',
+     '........... ...mmmmm... ...m...m... nnnnnnnnnnn nwrwnnbbbnn nrrrnnbybnn nwrwnnbbbnn nnnnggnnnnn nnnnggnnnnn nnnnnnnnnnn ...........'),
+    ('war', 'Console War', 'Have 500 Nintendo and 500 Sega games',
+     's.........c ss.......cc .ss.....cc. ..ss...cc.. ...ss.cc... ....sscc... .r..cc.ss.b ..rcc...sb. ..rr...bb.. .n..r.b..n. n.........n'),
+    ('gap', 'Gap Filler', 'Add 100 games that were missing',
+     '....ggg.... ...ggggg... ....ggg.... ggggggggg.. gwggggggg.. gwgggggggg. gggggggdggg gggggggggg. ggg..gggg.. gg....ggd.. gdd..dddd..'),
+    ('polish', 'Spit and Polish', 'Let runs swap in 50 better versions',
+     '.......y... ..mmmmmyy.. .mssssyyyyy .mswwssyym. .mswwsssym. .msssssssm. .mrrrrrrrm. .mryyyyyrm. .mrrrrrrrm. .mmmmmmmmm. ..y.y.y.y..'),
+    ('iceage', 'Ice Age', 'Pack 1,000 games into cold storage',
+     '........... .ccccccccc. ccwwccccccb cwwmmmmmccb cwcmsssmccb cccmsssmccb cccmrrrmccb cccmrrrmccb cccmmmmmccb .bbbbbbbbb. ...........'),
+    ('change', 'Quick Change', 'Use Chameleon and Original on 3 days each',
+     '........... .....ggg... ...gggggg.. ..gggggwkg. .ggdggggggg gggggggggrr gg.gggggg.. g..gg..gg.. gg.dd..dd.. .gggnnnnnnn nnnnnnnn...'),
+    ('nothing', 'Nothing to Do', 'Have 1,000 games and a run that changes none',
+     '..ggg.ggg.. .gggggggg.. gg..gngg.gg g..ggngg..g ...g.nn.g.. .....nn.... ......nn... ......nn... .tttttnntt. ttttttttttt ccccccccccc'),
+    ('measure', 'Measure Twice', 'Press Plan 25 times',
+     '.......yyy. ......yyyyy .....yykyyy ....yyyyky. ...yykyyy.. ..yyyyky... .yykyyy.... yyyyky..... yyyyy...... .yyy....... ...........'),
+    ('curator', 'The Curator', 'Tick or untick 100 games in lists',
+     '........... ........... rr.......rr rrrr...rrrr rrwrrvrrwrr rrrrvvvrrrr rrwrrvrrwrr rrrr...rrrr rr.......rr ........... ...........'),
+    ('house', 'Full House', 'Pair 3 computers with this one',
+     '.....r..... ....rrr.nn. ...rrrrrnn. ..rrrrrrrr. .rrrrrrrrrr ..ttttttt.. ..tyytyyt.. ..tyytyyt.. ..ttttttt.. ..tttnntt.. ..tttnntt..'),
+    ('hours', 'Open All Hours', 'Host on 30 different days',
+     '...bbbbb... ..bwwkwwb.. .bwwwkwwwb. bwwwwkwwwwb bwwwwkwwwwb bwwwwkkkwwb bwwwwwwwwwb bwwwwwwwwwb .bwwwwwwwb. ..bwwwwwb.. ...bbbbb...'),
+    ('santa', 'Secret Santa', 'Push 1,000 games',
+     '........... ...wwwwww.. ...wwwwww.. ...rrrrrr.. ...rrrrrr.. ...rrrrrr.. ..rrrrrrr.. wwrrrrrrr.. wwrrrrrr... wwrrrrr.... ...........'),
+    ('hungry', 'Big Appetite', 'Pull 1,000 games',
+     '........... ..ooooooo.. .ootootooo. ooooooooooo ggggggggggg nnnnnnnnnnn nnnnnnnnnnn yyyryyyryyy ooooooooooo .ooooooooo. ...........'),
+    ('cake', 'Piece of Cake', 'Pull a big game in pieces from several servers',
+     '.....rr.... ....rrr.... ....wwww... ..wwwwwwww. pppppppppww tttttttttpp yyyyyyyyypp tttttttttpp yyyyyyyyypp ttttttttt.. ...........'),
+    ('ring', 'Ringmaster', 'Be connected to 2 servers at once',
+     '.....y..... .....yy.... ....rwr.... ...rrwrr... ..rrwwwrr.. .rrwwwwwrr. rrrwwwwwrrr .rrwwkwwrr. .rrwkkkwrr. .rrwkkkwrr. ...........'),
+    ('flyer', 'Frequent Flyer', 'Use a server outside your network on 10 days',
+     '........... ..........w .......wwww ....wwwwws. .wwwwwwssw. wwwwwssww.. ..wwsswww.. ...sswww... ...s.ww.... ...s..w.... ...........'),
+    ('life', 'Boffo for Life', 'Use the tools on 100 different days',
+     '........... .rrr...rrr. rrwrr.rrrrr rwrrrrrrrrr yyyyyyyyyyy ykykykykyky yyyyyyyyyyy ..rrrrrrr.. ...rrrrr... ....rrr.... .....r.....'),
+    ('pockets', 'Deep Pockets', 'Have 5 saved devices (Devices tab)',
+     '..sssssss.. ..sgggggs.. ..sgkggks.. ..sgggggs.. bbbbbbbbbbb bybybybybyb bbbbbbbbbbb bybbbbbbbyb bbybbbbbybb .bbybbbybb. ...bbybb...'),
+    ('gold', 'Gold Record', 'Build Top games sets 3 times',
+     'nnnnnnnnnnn n..yyyyy..n n.yyoooyy.n nyyoyyyoyyn nyoyyryyoyn nyoyrkryoyn nyoyyryyoyn nyyoyyyoyyn n.yyoooyy.n n..yyyyy..n nnnnnnnnnnn'),
+    ('royal', 'Royal Meeting', 'Meet another crown on a message board',
+     'y.y.y...... yyyyy...... yryby...... yyyyy...... ooooo...... ......y.y.y ......yyyyy ......ybyry ......yyyyy ......ooooo ...........'),
+    ('early', 'Early Bird', 'Run between 5 and 8 in the morning on 5 days',
+     '.....o..... .o..ooo..o. ..oyyyyyo.. ..yywyyyy.. .oyyyyyyyo. ooyykykyyoo .oyyyyyyyo. ..yykkkyy.. ..oyyyyyo.. .o..ooo..o. .....o.....'),
+    ('owl', 'Night Owl', 'Run between midnight and 5 on 5 nights',
+     '........... .n.......n. .nnnnnnnnn. .nyyynyyyn. .nykynykyn. .nyyyoyyyn. .nnntottnn. .nnttttttn. .nntntntnn. ..nntttnn.. ...oo.oo...'),
+    ('postman', 'Special Delivery', 'Send a log along with a message',
+     '........... ........... wwwwwwwwwww wswwwwwwwsw wwswwwwwsww wwwswwwswww wwwwsrswwww wwwwrrrwwww wwwwwrwwwww wwwwwwwwwww ...........'),
+]
+ABOUT = {b[0]: b for b in BADGES + MORE}
+NAMES = {n: b[1] for n, b in ABOUT.items()}
+ORDER, ORDER_2 = [b[0] for b in BADGES], [b[0] for b in MORE]
+NINTENDO = {'NES', 'SNES', 'Nintendo 64', 'GameCube', 'Game Boy', 'Game Boy Color', 'Game Boy Advance', 'Nintendo DS', 'Nintendo 3DS', 'Virtual Boy', 'Pokemon Mini'}
+SEGA = {'Mega Drive', 'Master System', 'Game Gear', 'SG-1000', 'Saturn', 'Dreamcast', 'Sega CD'}
 NOT_GAMES = ('Cover Art', 'samples')
 DISC = {'PlayStation', 'PlayStation 2', 'PlayStation Portable', 'Saturn', 'Dreamcast', 'TurboGrafx-CD', 'Sega CD', '3DO', 'Neo Geo CD', 'GameCube'}
 
@@ -118,19 +185,68 @@ def _note(name, text):
         return False
 
 
+def _lines(name):
+    try:
+        with open(_path(name), encoding='utf-8') as f:
+            return f.read().split()
+    except (OSError, UnicodeError):
+        return []
+
+
+def add(badge, n, need):
+    """Counts something towards a badge of the second page."""
+    if n > 0 and not os.path.exists(_path(badge)):
+        try:
+            C.mkdir(HOME)
+            with open(_path('count ' + badge), 'a', encoding='utf-8') as f:   # (a line each time: several programs can count at once)
+                f.write(f'{n}\n')
+        except OSError:
+            return
+        if sum(int(x) for x in _lines('count ' + badge) if x.isdigit()) >= need:
+            earn(badge)
+
+
+def day(badge, need, kind=''):
+    """Something was done today; that on so many different days earns the badge. True: often enough."""
+    if os.path.exists(_path(badge)):
+        return True
+    f, today_ = f'days {badge}{kind}', time.strftime('%Y-%m-%d')
+    had = _lines(f)
+    if today_ not in had:
+        try:
+            C.mkdir(HOME)
+            with open(_path(f), 'a', encoding='utf-8') as out:
+                out.write(today_ + '\n')
+        except OSError:
+            return False
+    if len(set(had) | {today_}) < need:
+        return False
+    if not kind:
+        earn(badge)
+    return True
+
+
+def used(look):
+    """The window opened in this look."""
+    if look in ('Chameleon', 'Original') and all([day('change', 3, ' ' + n) if n == look else len(set(_lines('days change ' + n))) >= 3 for n in ('Chameleon', 'Original')]):
+        earn('change')
+
+
 def earn(*names):
     """Notes that these are earned. Returns those that are new."""
+    if 'globe' in names:
+        day('flyer', 10)
     return [n for n in names if n in NAMES and _note(n, time.strftime('%Y-%m-%d'))]
 
 
 def earned():
-    """{badge: the day it was earned, as 2026-12-27}, in the order of the case."""
+    """{badge: the day it was earned, as 2026-12-27}, in the order of the case. Those of the second page once the first one is full."""
     try:
         there = set(os.listdir(HOME))
     except OSError:
         return {}
     out = {}
-    for n in ORDER:
+    for n in ORDER + (ORDER_2 if all(x + '.txt' in there for x in ORDER[:CORE]) else []):
         if n + '.txt' in there:
             try:
                 with open(_path(n), encoding='utf-8') as f:
@@ -147,23 +263,37 @@ def count(have=None):
     return sum(n in have for n in ORDER[:CORE])
 
 
+def count_2(have=None):
+    have = earned() if have is None else have
+    return sum(n in have for n in ORDER_2)
+
+
 def full():
     """The case is complete: this computer wears the crown."""
     return count() == CORE
 
 
-def rank(n):
-    return next(name for least, name in RANKS if n >= least)
+def level(have=None):
+    """The crown: 0 none, 1 the first page is full, 2 with jewels: both pages are."""
+    have = earned() if have is None else have
+    return 0 if count(have) < CORE else 2 if count_2(have) == len(MORE) else 1
+
+
+def rank(n, page=1):
+    return next(name for least, name in (RANKS_2 if page == 2 else RANKS) if n >= least)
 
 
 def today():
     """The tools are used today."""
-    if os.path.exists(_path('regular')):
+    if os.path.exists(_path('life')):
         return
     _note('day ' + time.strftime('%Y-%m-%d'), '')
     try:
-        if sum(f.startswith('day ') for f in os.listdir(HOME)) >= DAYS:
+        n = sum(f.startswith('day ') for f in os.listdir(HOME))
+        if n >= DAYS:
             earn('regular')
+        if n >= 100:
+            earn('life')
     except OSError:
         pass
 
@@ -209,7 +339,7 @@ def _says(path, text):
 
 
 def _collection(target, need):
-    out, systems, games, art = set(), 0, 0, 0
+    out, systems, games, art, discs, whole, found, sides, regions = set(), 0, 0, 0, 0, 0, 0, [0, 0], [0, 0, 0]
     for name in _names(target)[1]:
         d = os.path.join(target, name)
         report = os.path.join(d, '_cleanup report.csv')
@@ -221,8 +351,21 @@ def _collection(target, need):
         systems, games, art = systems + 1, games + len(mine), art + pictures
         if name == 'Arcade':
             out.add('arcade')
+            if len(mine) >= 100:
+                out.add('muncher')
         if name in DISC:
             out.add('disc')
+            discs += len(mine)
+        sides[0] += len(mine) if name in NINTENDO else 0
+        sides[1] += len(mine) if name in SEGA else 0
+        if 'tour' in need and min(regions) < 100 and name != 'Arcade':
+            try:
+                for r in C.read_csv(report):
+                    if (r.get('Action') or '').startswith('kept'):
+                        for i, w in enumerate(('USA', 'Europe', 'Japan')):
+                            regions[i] += w in (r.get('Region') or '')
+            except (OSError, ValueError, csv.Error):
+                pass
         if _names(os.path.join(d, 'Hacks'))[0]:
             out.add('remix')
         if any(g.startswith('kid chameleon') for g in mine):
@@ -230,19 +373,21 @@ def _collection(target, need):
         if 'homebrew' in need and 'homebrew' not in out and _says(report, 'free homebrew from '):
             out.add('homebrew')
         try:
-            if 'found' in need and 'found' not in out and C.read_csv(os.path.join(d, '_acquired games.csv')):
-                out.add('found')
+            if need & {'found', 'gap'} and found < 100:
+                found += len(C.read_csv(os.path.join(d, '_acquired games.csv')))
         except (OSError, ValueError):
             pass
-        if 'perfect' in need and 'perfect' not in out:
+        if need & {'perfect', 'hattrick'} and whole < 3:
             from .find_missing import progress
             try:
                 p = progress(C.read_csv(os.path.join(d, '_missing games history.csv')))
                 if p and p[1] and p[0] >= p[1]:
-                    out.add('perfect')
+                    whole += 1
             except (OSError, ValueError, KeyError):
                 pass
-    out |= {n for n, ok in (('first', systems), ('ten', systems >= 10), ('thousand', games >= 1000), ('tenthousand', games >= 10000), ('art', art >= 500)) if ok}
+    out |= {n for n, ok in (('first', systems), ('ten', systems >= 10), ('thousand', games >= 1000), ('tenthousand', games >= 10000), ('art', art >= 500),
+                             ('found', found), ('perfect', whole), ('quarter', systems >= 25), ('hattrick', whole >= 3), ('spin', discs >= 100), ('museum', art >= 5000),
+                             ('tour', min(regions) >= 100), ('war', min(sides) >= 500), ('gap', found >= 100)) if ok}
     return out
 
 
@@ -250,42 +395,61 @@ def _paired():
     from . import remote as RM
     from . import twoway
     from .host import read_settings
-    out = set()
-    if [d for d in read_settings()['Devices'] if d.get('Key')] or [r for r in RM.read_remotes() if r.get('ToolsHost') and r.get('Key')]:
+    out, links = set(), twoway.links()
+    n = len([d for d in read_settings()['Devices'] if d.get('Key')]) + len([r for r in RM.read_remotes() if r.get('ToolsHost') and r.get('Key')])
+    if n:
         out.add('pair')
-    if twoway.links():
+    if n - len(links) >= 3:   # (one that is paired both ways is one computer)
+        out.add('house')
+    if links:
         out.add('twoway')
     return out
 
 
 def _replaced():
     from .swap import replaced_folder
-    return {'upgrade'} if any(files for _, _, files in os.walk(replaced_folder())) else set()
+    n = sum(len(files) for _, _, files in os.walk(replaced_folder()))
+    return {x for x, need in (('upgrade', 1), ('polish', 50)) if n >= need}
+
+
+def _saved():
+    from .export_roms import read_devices
+    return {'pockets'} if len(read_devices()) >= 5 else set()
 
 
 def look(target=None):
     """Earns what the collection, the paired devices and the replaced games show. Returns what is new."""
-    need, out = set(ORDER) - set(earned()), set()
-    steps = [(('pair', 'twoway'), _paired), (('upgrade',), _replaced)]
+    need, out = {n for n in NAMES if not os.path.exists(_path(n))}, set()
+    steps = [(('pair', 'twoway', 'house'), _paired), (('upgrade', 'polish'), _replaced), (('pockets',), _saved)]
     if target and os.path.isdir(target) and not C.is_drive_root(target):
-        steps.append((('first', 'ten', 'thousand', 'tenthousand', 'arcade', 'disc', 'homebrew', 'found', 'art', 'remix', 'perfect', 'kid'), lambda: _collection(target, need)))
+        steps.append((('first', 'ten', 'thousand', 'tenthousand', 'arcade', 'disc', 'homebrew', 'found', 'art', 'remix', 'perfect', 'kid',
+                       'quarter', 'hattrick', 'muncher', 'spin', 'museum', 'tour', 'war', 'gap'), lambda: _collection(target, need)))
     for names, step in steps:
         if need & set(names):
             try:
                 out |= step()
             except (Exception, SystemExit):   # (a damaged list is told where it is used)
                 pass
-    return earn(*[n for n in ORDER if n in out])
+    return earn(*[n for n in NAMES if n in out])
 
 
 # ------------------------------------------------------------------ a command
-def after(a, code):
-    """What a command that went well earns by itself."""
+def after(a, code, own=True, changed=None):
+    """What a command that went well earns by itself. own: not a step of a run. changed: whether it changed the collection, if that is known."""
     if code:
         return
-    if getattr(a, 'plan', False) or getattr(a, 'mode', '') == 'plan':
+    plan, run_ = getattr(a, 'plan', False) or getattr(a, 'mode', '') == 'plan', a.command in ('update', 'clean-roms', 'clean-discs', 'clean-arcade')
+    if own and run_:
+        hour = time.localtime().tm_hour
+        if hour < 8:
+            day('owl' if hour < 5 else 'early', 5)
+        if plan:
+            add('measure', 1, 25)
+        elif changed is False and a.command == 'update' and not os.path.exists(_path('nothing')) and (os.path.exists(_path('thousand')) or 'thousand' in look(getattr(a, 'target', None))):
+            earn('nothing')
+    if plan:
         return earn('plan')
-    if a.command in ('update', 'clean-roms', 'clean-discs', 'clean-arcade') and (
+    if run_ and (
             any(v is True and k.startswith('drop_') for k, v in vars(a).items()) or
             getattr(a, 'region_order', None) and C.O.region_order != C.DEFAULT_REGION_ORDER):
         earn('rules')
@@ -296,6 +460,8 @@ def tell(before):
     for n in earned():
         if n not in before:
             say(f'Badge earned: {NAMES[n]}! (How Boffo are you?)')
+    if level(before) < level():
+        say('Your trophy case is full: you wear the crown now, and there is a second page!' if level() == 1 else 'Both pages are full: your crown has jewels now, and the window a new look (Settings tab).')
 
 
 def add_parser(sub):
@@ -310,9 +476,11 @@ def run(a):
     have = earned()
     n = count(have)
     say(f'How Boffo are you? {rank(n)}: {n} of {CORE} badges.' + (' You wear the crown on every message board.' if n == CORE else ''))
-    for i, (name, title, how, _) in enumerate(BADGES):
+    if n == CORE:
+        say(f'The second page: {rank(count_2(have), 2)}, {count_2(have)} of {len(MORE)}.' + (' Your crown has jewels.' if level(have) == 2 else ''))
+    for i, (name, title, how, _) in enumerate(BADGES + (MORE if n == CORE else [])):
         if i % 7 == 0:
-            say(f'\n{SHELVES[i // 7]}' + (' (bonus)' if i >= CORE else ''))
+            say(f'\n{(SHELVES + SHELVES_2)[i // 7]}' + (' (bonus)' if CORE <= i < len(BADGES) else ''))
         hidden = name in SECRET and name not in have
         say(f"  [{'X' if name in have else ' '}] {'???' if hidden else title:<21} {'A secret.' if hidden else how}" + (f' ({have[name]})' if have.get(name) else ''))
     return 0

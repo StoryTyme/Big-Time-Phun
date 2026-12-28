@@ -132,6 +132,7 @@ press **How to be Boffo** for the ones you don't have yet. Two of them are secre
 - Badges for your collection are read from what is there, so one you built long ago counts. The others start counting from this version.
 - The first four shelves (28 badges) fill the case. **A computer with a full case wears the crown** instead of a gem on every
   [message board](servers.md#hosting-your-collection), and wherever else servers and clients are listed. The last shelf is a bonus.
+- A full case is not the end of it. You will see.
 - Each computer has a case of its own, in the `badges` folder in [your own files](getting-started.md#your-own-files). Nothing about it leaves
   that computer, except whether it wears the crown: your servers and clients are told that.
 

@@ -88,28 +88,44 @@ def known_versions():
     return {k: v if v == OLD else clean_version(v) for k, v in read(VERSIONS).items()}
 
 
+def crown_level(x):
+    """The crown of a device or a server: 0 none, 1, or 2 with jewels. x: what is known of it, or its line in CROWNS."""
+    if isinstance(x, dict):
+        return 0 if x.get('Boffo') is not True else 2 if x.get('Jewels') is True else 1
+    return 1 if x is True else 2 if x == 2 else 0
+
+
+def wears(level):
+    """The same, as it is told to others (an older version only knows Boffo)."""
+    return dict({'Boffo': level > 0}, **({'Jewels': True} if level == 2 else {}))
+
+
+def boffo(level):
+    return ('', 'totally Boffo', 'legendary Boffo')[level]
+
+
 def crowns(board):
-    """The names on this board of the computers with a full trophy case; they wear the crown."""
-    out = {d['Name'] for d in board.get('Devices') or [] if d.get('Boffo') is True}
-    if board.get('Boffo') is True:
-        out |= {server_name(board.get('Host')), board.get('Host')}
+    """{name on this board: its crown} of the computers with a full trophy case."""
+    out = {d['Name']: crown_level(d) for d in board.get('Devices') or [] if crown_level(d)}
+    if crown_level(board):
+        out.update({n: crown_level(board) for n in (server_name(board.get('Host')), board.get('Host'))})
     if board.get('You') in out:
-        out.add('You')
+        out['You'] = out[board['You']]
     return out
 
 
 def crowned_part(board, text):
-    """Where the crowns go in the names above a message: the places of the names of those who wear it."""
+    """Where the crowns go in the names above a message: {the place of a name: its crown}."""
     have = crowns(board) if board else ()
     if not have:
-        return []
+        return {}
     sign = next((s for s in (OUT, BACK) if f' {s} ' in text), None)
     if not sign:
-        return [0] if text in have else []
+        return {0: have[text]} if text in have else {}
     at = text.find(f' {sign} ') + len(sign) + 2
     rest = text[at:].split(' (not delivered')[0]
     rest = rest[:-len(DIRECT)] if rest.endswith(DIRECT) else rest
-    return ([0] if text[:at - len(sign) - 2] in have else []) + ([at] if rest in have else [])
+    return {i: have[n] for i, n in ((0, text[:at - len(sign) - 2]), (at, rest)) if n in have}
 
 
 def limit(board):
@@ -134,7 +150,7 @@ def leave(folder, text, to='', most=MAX_TEXT, log=None):
     rid = os.urandom(16).hex()
     write(os.path.join(folder, rid + '.json'), dict({'Id': rid, 'Text': text}, **({'To': to} if to else {}), **({'Log': log} if log else {})))
     from .badges import earn
-    earn('direct' if to else 'board')
+    earn('direct' if to else 'board', *(['postman'] if log else []))
     return rid
 
 
@@ -214,7 +230,8 @@ class Board:
         self.host = was.get('Host') or platform.node() or 'The server'
         self.rename()
         self.versions = known_versions()
-        self.crowns = {b for b, x in read(CROWNS).items() if x is True}
+        self.crowns = {b: crown_level(x) for b, x in read(CROWNS).items() if crown_level(x)}
+        self.hosted = ''   # (the day, for a badge)
         self.room = {}   # by folder: [the messages it can leave at once, when that was counted]
         self.ids = 0, []   # of this computer's own keys (twoway.py)
         self.devices, self.shown, self.looked = {}, {}, 0   # {folder: {Name, Computer, Seen, Now}}
@@ -239,7 +256,7 @@ class Board:
 
     def told(self, box):
         v = self.versions.get(box) or OLD
-        return (v if v == OLD else 'version ' + v) + (', totally Boffo' if box in self.crowns else '')
+        return (v if v == OLD else 'version ' + v) + (f', {boffo(self.crowns[box])}' if box in self.crowns else '')
 
     def gone(self, box):
         """A device the host disconnected."""
@@ -271,12 +288,15 @@ class Board:
                 say(f"  {time.strftime('%H:%M:%S')}  {self.name(box)} {'is connected' if on else 'has left'}{f' ({self.told(box)})' if on else ''}")
         from . import __version__
         from .host_login import safe_name
-        from .badges import full
-        view = {'Host': self.host, 'Version': __version__, 'Boffo': full(), 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
-                'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen']), 'Version': self.versions.get(b, ''), 'Boffo': b in self.crowns}
+        from .badges import day, level
+        if self.hosted != time.strftime('%d'):
+            self.hosted = time.strftime('%d')
+            day('hours', 30)
+        view = {'Host': self.host, 'Version': __version__, **wears(level()), 'Direct': True, 'Max': MAX_TEXT, 'Logs': True,
+                'Devices': [{'Name': self.name(b), 'Now': d['Now'], 'Seen': 0 if d['Now'] else int(d['Seen']), 'Version': self.versions.get(b, ''), **wears(self.crowns.get(b, 0))}
                             for b, d in sorted(self.devices.items(), key=lambda x: (not x[1]['Now'], self.name(x[0]).upper()))]}
         names = {d['Name'].upper() for d in view['Devices']}   # and your devices that were not here since hosting started
-        view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0, 'Version': self.versions.get(safe_name(n), ''), 'Boffo': safe_name(n) in self.crowns} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
+        view['Devices'] += [{'Name': n, 'Now': False, 'Seen': 0, 'Version': self.versions.get(safe_name(n), ''), **wears(self.crowns.get(safe_name(n), 0))} for n in sorted(self.keyed(), key=str.upper) if n.upper() not in names]
         from .twoway import client_ids
         if now - self.ids[0] > 10:
             self.ids = now, client_ids()
@@ -393,9 +413,9 @@ class Board:
                     if self.versions.get(box) != v:
                         self.versions[box] = v
                         write(VERSIONS, self.versions)
-                    if (q.get('Boffo') is True) != (box in self.crowns):
-                        self.crowns ^= {box}
-                        write(CROWNS, {b: True for b in sorted(self.crowns)})
+                    if crown_level(q) != self.crowns.get(box, 0):
+                        self.crowns = {b: x for b, x in dict(self.crowns, **{box: crown_level(q)}).items() if x}
+                        write(CROWNS, {b: True if x == 1 else x for b, x in sorted(self.crowns.items())})
                     from . import twoway
                     ids, v = read(twoway.HOST_IDS), q.get('HostId') if twoway.is_id(q.get('HostId')) else None
                     if 'HostId' in q and ids.get(box) != v:
@@ -549,7 +569,7 @@ def connect(r, guard=False):
             if r.get('ToolsHost'):
                 err = ''
                 if time.time() - here > HERE_EVERY:
-                    write(os.path.join(out, ME), {'Computer': C.own_name(), 'Version': __version__, 'Boffo': badges.full(), 'HostId': host_id()})
+                    write(os.path.join(out, ME), {'Computer': C.own_name(), 'Version': __version__, **wears(badges.level()), 'HostId': host_id()})
                     here = time.time()
                 if [f for f in os.listdir(out) if f.endswith('.json')]:
                     res, _, err = _rclone(rclone, ['move', out, ':sftp:', '--include', '*.json', '--no-traverse'], env)
@@ -566,7 +586,7 @@ def connect(r, guard=False):
                 if board:
                     tell('on')
                     if board.get('Version'):
-                        RM.remember_version(r, board['Version'], board.get('Boffo') is True)
+                        RM.remember_version(r, board['Version'], crown_level(board))
                     elif old is None:   # (an older host tells it elsewhere)
                         threading.Thread(target=RM.host_note, args=(rclone, r, RM.as_login(env, 'collection')), daemon=True).start()
                     missed = 0
@@ -574,7 +594,7 @@ def connect(r, guard=False):
                         old = text
                         write(os.path.join(d, BOARD), board)
                         if not guard:
-                            now = [x['Name'] + RM.shown_version(x.get('Version')) + (' (totally Boffo)' if x.get('Boffo') is True else '') for x in board['Devices'] if x['Now']]
+                            now = [x['Name'] + RM.shown_version(x.get('Version')) + (f' ({boffo(crown_level(x))})' if crown_level(x) else '') for x in board['Devices'] if x['Now']]
                             if now != devices:
                                 devices = now
                                 say(f"  Connected now: {', '.join(now)}")
@@ -621,7 +641,7 @@ def message(r, text, to='', log='', save=''):
     fetches the log of that message instead."""
     from . import __version__
     from . import remote as RM
-    from .badges import full
+    from .badges import level
     if not r.get('ToolsHost'):
         raise SystemExit(f'{RM.title(r)} is not a ROM tools host, so it has no message board.')
     if log:
@@ -663,7 +683,7 @@ def message(r, text, to='', log='', save=''):
         most = limit(board)
         to = find_other(board, to) if to else ''
     leave(d, text, to, most, log)
-    write(os.path.join(d, ME), {'Computer': C.own_name(), 'Version': __version__, 'Boffo': full(), 'Once': 1})
+    write(os.path.join(d, ME), {'Computer': C.own_name(), 'Version': __version__, **wears(level()), 'Once': 1})
     res, _, err = _rclone(rclone, ['move', d, ':sftp:', '--include', '*.json', '--no-traverse'], env)
     shutil.rmtree(d, ignore_errors=True)
     if res:

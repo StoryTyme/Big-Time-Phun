@@ -9,28 +9,31 @@ ON, OFF, UNKNOWN = 1, 0, -1
 # the gem: its edge, its body, its light top, its dark side. Offline ones are hollow, so the colour is not the only sign
 COLORS = {ON: ('#1f9d57', '#3ccf7a', '#b4f7cf', '#239a58'), OFF: ('#e0605a', '#3a2430', '#5a2f3a', '#2c1c28'), UNKNOWN: ('#727b9e', '#2a3150', '#3a4368', '#222842')}
 WIDE, HIGH = 13, 11
-CROWN = 10   # added to the state of a computer whose trophy case is full (badges.py): a crown in the place of the gem
+CROWN = 10   # added to the state of a computer whose trophy case is full (badges.py): a crown in the place of the gem. Twice: one with jewels
 
 
-def crowned(state, yes):
-    return state + CROWN if yes else state
+def crowned(state, level):
+    """level: 0 (no crown), 1 or 2 (with jewels)."""
+    return state + CROWN * int(level)
 
 
-def crown(canvas, x, y, state):
+def crown(canvas, x, y, state, jewels=False):
     """The crown, 11 by 9. Like a gem it is hollow, with a red edge, when that computer is offline."""
-    from .badges import CROWN as rows, PALETTE
+    from .badges import CROWN as plain, JEWELS, PALETTE
+    rows = JEWELS if jewels else plain
     edge, body = COLORS[state][:2]
     for j, row in enumerate(rows):
         for i, p in enumerate(row):
             if p != '.':
-                inside = 0 < i < 10 and '.' not in (rows[j][i - 1], rows[j][i + 1], rows[j - 1][i], rows[j + 1][i])
+                inside = 0 < i < 10 and 0 < j < 8 and '.' not in (rows[j][i - 1], rows[j][i + 1], rows[j - 1][i], rows[j + 1][i])
                 canvas.create_rectangle(x + i, y + j, x + i + 1, y + j + 1, fill=PALETTE[p] if state == ON else body if inside else edge, width=0)
 
 
 def draw(canvas, x, y, state):
     """One gem (or crown) on a canvas, its top left corner at x, y."""
     if state > CROWN - 2:
-        crown(canvas, x + 1, y + 1, state - CROWN)
+        jewels = state > 2 * CROWN - 2
+        crown(canvas, x + 1, y + 1, state - CROWN * (1 + jewels), jewels)
         return
     edge, body, light, dark = COLORS[state]
 
@@ -154,15 +157,17 @@ def cupid(app, back, color):
     return made[back, color]
 
 
-def small_crown(app):
-    if 'crown_sign' not in app.__dict__:
-        from .badges import CROWN as rows, PALETTE
-        app.crown_sign = p = app.tk.PhotoImage(master=app.root, width=14, height=9)
+def small_crown(app, level=1):
+    made = app.__dict__.setdefault('crown_signs', {})
+    if level not in made:
+        from .badges import CROWN, JEWELS, PALETTE
+        rows = JEWELS if level == 2 else CROWN
+        made[level] = p = app.tk.PhotoImage(master=app.root, width=14, height=9)
         for j, row in enumerate(rows):
             for i, c in enumerate(row):
                 if c != '.':
                     p.put(PALETTE[c], (i, j))
-    return app.crown_sign
+    return made[level]
 
 
 def names(app, box, text, tag, board=None):
@@ -171,11 +176,11 @@ def names(app, box, text, tag, board=None):
     from .board import BACK, OUT, crowned_part
     crowns = crowned_part(board, text)
 
-    def put_crown():
-        box.image_create('end', image=small_crown(app), align='center')
+    def put_crown(at):
+        box.image_create('end', image=small_crown(app, crowns[at]), align='center')
         box.tag_add(tag, 'end-2c')
     if 0 in crowns:
-        put_crown()
+        put_crown(0)
     at = [(text.find(f' {s} '), s) for s in (OUT, BACK) if f' {s} ' in text]
     if not tag.startswith('direct_who') or not at:
         box.insert('end', text, tag)
@@ -188,7 +193,7 @@ def names(app, box, text, tag, board=None):
     box.tag_add(tag, 'end-2c')
     box.insert('end', ' ', tag)
     if max(crowns, default=0) > 0:
-        put_crown()
+        put_crown(max(crowns))
     box.insert('end', text[i + 2 + len(sign):], tag)
 
 
@@ -334,7 +339,7 @@ class GemStrip:
                     return
                 x, y = 0, y + row
             draw(c, x, y + (row - HIGH) // 2, state)
-            c.create_text(x + WIDE + 4, y, text=name, anchor='nw', font=self.app.font, fill=t['Text'] if state in (ON, ON + CROWN) else t['Muted'])
+            c.create_text(x + WIDE + 4, y, text=name, anchor='nw', font=self.app.font, fill=t['Text'] if state in (ON, ON + CROWN, ON + 2 * CROWN) else t['Muted'])
             x += wide
 
 
