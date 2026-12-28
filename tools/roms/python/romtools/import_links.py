@@ -382,11 +382,11 @@ def run(a):
             continue
         if is_disc:
             # clean-discs reads <acquired>/<system> every time, so the batch folder is already a source
-            C.run_tool(['clean-discs', '--mode', 'add', '--only', sys_] + [x for x in passed if x not in ('--drop-hacks', '--no-zip')])
+            C.run_tool(['clean-discs', '--mode', 'add', '--only', sys_] + [x for x in passed if x not in ('--drop-hacks', '--no-zip')], under=sys_)
         else:
-            C.run_tool(['clean-roms', '--mode', 'add', '--only', sys_, '--add-source', where] + passed)
-        C.run_tool(['cover-art', '--only', sys_] + dat[2:])
-        C.run_tool(['find-missing', '--only', sys_, '--no-add'] + missing_args)
+            C.run_tool(['clean-roms', '--mode', 'add', '--only', sys_, '--add-source', where] + passed, under=sys_)
+        C.run_tool(['cover-art', '--only', sys_] + dat[2:], under=sys_)
+        C.run_tool(['find-missing', '--only', sys_, '--no-add'] + missing_args, under=sys_)
         say('  Cover art and missing list updated')
     say(f'\nLog: {log_path}')
     return 0

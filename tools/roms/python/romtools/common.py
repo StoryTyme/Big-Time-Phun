@@ -81,7 +81,10 @@ def say(msg=''):
 
 
 def box(name):
-    """A system's heading in the log. Its letters are spaced out: that makes every name an odd length, so each sits exactly in the middle."""
+    """A system's heading in the log. Its letters are spaced out: that makes every name an odd length, so each sits exactly in the middle.
+    A step that works under the same heading already (run_tool's under) doesn't write it again."""
+    if os.environ.get('ROM_UNDER') == name:
+        return
     side = '=' * 29
     say(f"\n{side}\n={' '.join(name).center(27)}=\n{side}")
 
@@ -2173,10 +2176,10 @@ def seven_zip():
     return None
 
 
-def run_tool(args):
-    """Another romtools command, in a process of its own (as the PowerShell scripts run each other)."""
+def run_tool(args, under=''):
+    """Another romtools command, in a process of its own. under: the system whose heading is in the log already."""
     import subprocess
-    return subprocess.run(tool_command(args), env=tool_environment()).returncode
+    return subprocess.run(tool_command(args), env=dict(tool_environment(), ROM_UNDER=under)).returncode
 
 
 def tool_command(args):

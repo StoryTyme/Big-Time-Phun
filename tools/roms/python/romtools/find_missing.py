@@ -151,9 +151,9 @@ def system(sys_, a, add_args, today):
     # system's add takes every new disc, so nothing it finds is left over)
     listing = a.search_all_sources and not sys_.get('Tool')
     if not a.no_add and (marked or in_folder or listing):
-        C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []))
+        C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []), under=sys_['Name'])
         if not a.no_art and (not started or added()):
-            C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args())
+            C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args(), under=sys_['Name'])
 
     if started and not added():
         os.remove(report)

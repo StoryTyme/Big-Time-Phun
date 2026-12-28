@@ -6,6 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- The log no longer shows a system's heading twice in a row when **Missing games** adds games you acquired.
+
 ## 2.11.0 (2026-12-27)
 
 - **One big game from several servers at once** (experimental). With **Download from several servers** ticked, a game of 256 MB or more now comes in
