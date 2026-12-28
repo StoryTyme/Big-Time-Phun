@@ -2,7 +2,8 @@
 
 Several of your own servers have the same game: instead of getting everything from one, each fetches other games at the same time.
 There is no fixed share. Every server takes the next games from one list when it is done with its last ones, so a fast one does more:
-first those that fewest others have, then the biggest. A game always comes whole, from one server.
+first those that fewest others have, then the biggest. A game comes whole, from one server. Only the last big ones, which would leave some
+servers waiting, come in pieces from several at the same time (pieces.py), when their zips are the same.
 
 A server only helps with a game when it is surely the same one: the same game of the database (region and version included), or, without
 a report there (a NAS), a file with the same name and size. What another server sent is tested before it counts.
@@ -20,6 +21,7 @@ import traceback
 import zipfile
 
 from . import gems, remote as RM, runlog
+from . import pieces as PC
 from . import slow as SL
 from .common import I, say, warn
 
@@ -94,7 +96,7 @@ class Member:
         self.r, self.rclone, self.env = r, tools[0], tools[1]
         self.title, self.there = RM.title(r), index(rows)
         self.speed, self.fails, self.out = 0.0, 0, False
-        self.games = self.bytes = self.busy = 0
+        self.games = self.bytes = self.busy = self.parts = 0   # (parts: how many games it sent a part of)
         self.secs, self.load, self.since, self.now = 0.0, 0, 0.0, 0   # (now: bytes of the load that are there)
 
     def left(self):
@@ -174,6 +176,7 @@ class Split:
         self.cond, self.queue, self.flying = threading.Condition(), [], []
         self.began = time.monotonic()
         self.secs = 0.0
+        self.jobs = []   # the games that come in pieces (pieces.py)
 
     def owners(self, g, own=None):
         out = {}
@@ -283,8 +286,92 @@ class Split:
             os.replace(os.path.join(home, x.g['System'], *rel.split('/')), to)
         return True
 
+    def _in_pieces(self):
+        """Takes the biggest zips off the list that several servers have in the same way, one for each server: they are fetched together once
+        there is nothing else to do. A server never waits for them."""
+        big = sorted((x for x in self.queue if PC.big(x)), key=lambda x: -x.size)
+        want, other = sum(not m.out for m in self.members), 0
+        for x in big[:3 * want]:
+            if len(self.jobs) == want:
+                break
+            who = PC.could(x)
+            who = who and PC.alike(x, who)
+            log(f"{x.g['Game']}: " + ('the same zip on ' + ', '.join(m.title for m in who) if who else 'packed another way on each server'))
+            if not who:
+                other += 1
+                continue
+            path = os.path.join(self.stage, PARTS, '_pieces', f'{len(self.jobs)}.partial')
+            self.jobs.append(PC.Job(x, who, path))
+            self.queue.remove(x)
+            self.flying.append(x)
+        if self.jobs:
+            say(f"  In pieces from several servers at once: {len(self.jobs)} big game(s).")
+        if other:
+            say(f'  Whole from one server: {other} big game(s) that each server packed in another way.')
+
+    def _piece(self, m, job, part):
+        """Fetches one piece; the last one also puts the game with the others."""
+        x, got, said, error = job.x, 0, '', ''
+        try:
+            got, said, error = PC.fetch(job, part, self.cond, STALL)
+        except Exception as e:
+            error = f'{type(e).__name__}: {e}'
+            got = part.at - part.first
+            log(f'{m.title}:\n{traceback.format_exc()}')
+        took = max(time.monotonic() - m.since, 0.01)
+        log(f"{m.title}: {got / 1024 ** 2:.1f} MB of {x.g['Game']} in {took:.1f} s (from {part.first / 1024 ** 2:.1f} MB)" + ('' if part.at >= part.end else ', cut off'))
+        with self.cond:
+            short = part.at < part.end
+            m.secs, m.bytes, m.load, m.now = m.secs + took, m.bytes + got, 0, 0
+            if got > PC.CHUNK:
+                m.speed = got / took if not m.speed else 0.5 * m.speed + 0.5 * got / took
+            job.gone[m] = job.gone.get(m, 0) + got
+            m.fails = m.fails + 1 if short and got < PC.CHUNK else 1 if short else 0
+            if short and PC.missing(said):
+                job.who, m.fails = [o for o in job.who if o is not m], 0
+                x.rows.pop(m, None)
+            elif error or m.fails > 1:
+                m.out = True
+                low = said.lower()
+                warn(f'{m.title} stopped helping: {error or next((h for pat, h in RM.HINTS if re.search(pat, low)), None) or RM._last_error(said)} The others take over its games.')
+            if short:
+                log(said.strip()[-3000:] or 'rclone said nothing')
+            complete = job.back(part)
+            dead = not complete and not job.ended and not job.live() and not job.busy
+            if dead:
+                job.ended = True
+            self.cond.notify_all()
+        good = False
+        if complete:
+            try:
+                good = whole(job.path, True)
+                if good:
+                    own = next((o for o in job.who if x.rows.get(o) is x.g), None) or next(o for o in job.who if o in x.rows)   # (its pictures come from there)
+                    to = os.path.join(self.stage, PARTS, _safe(own.r['Name']), x.g['System'], *x.rows[own]['Paths'][0].split('/'))
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                    os.replace(job.path, to)
+                    good = self._take(own, x)
+                else:
+                    warn(f"{x.g['Game']}: the pieces did not fit together, so it is fetched whole.")
+            except Exception:
+                good = False
+                log(traceback.format_exc())
+        if complete or dead:
+            with self.cond:
+                self.flying.remove(x)
+                self.jobs.remove(job)
+                if good:
+                    for o in job.gone:
+                        o.parts += job.gone[o] > 0
+                else:
+                    self.queue.append(x)
+                self.cond.notify_all()
+            if not good and os.path.exists(job.path):
+                os.remove(job.path)
+
     def _work(self, m):
         while True:
+            job = part = None
             with self.cond:
                 while True:
                     if m.out or not any(m in x.rows for x in self.queue + self.flying):
@@ -292,11 +379,17 @@ class Split:
                     load = self._choose(m)
                     if load:
                         break
+                    job, part = next(((j, p) for j in self.jobs for p in [j.next(m)] if p), (None, None))
+                    if part:
+                        break
                     self.cond.wait(1)   # (games another one is fetching may come back)
                 for x in load:
                     self.queue.remove(x)
                 self.flying += load
-                m.load, m.since = sum(x.size for x in load), time.monotonic()
+                m.load, m.since = part.end - part.at if part else sum(x.size for x in load), time.monotonic()
+            if part:
+                self._piece(m, job, part)
+                continue
             done, code, said, error = {}, 1, '', ''
             try:
                 done, code, said, error = self._fetch(m, load)
@@ -344,6 +437,13 @@ class Split:
         """Fetches these [(game, {member: row})]; returns the ones nobody could."""
         self.queue = [Item(g, dict(rows)) for g, rows in games]
         total, before = sum(x.size for x in self.queue), sum(m.bytes for m in self.members)
+        self.jobs = []
+        try:
+            self._in_pieces()
+        except Exception as e:   # (then they all come whole)
+            log(f'{type(e).__name__}: {e}\n{traceback.format_exc()}')
+            self.flying, self.queue = [], [Item(g, dict(rows)) for g, rows in games]
+            self.jobs = []
         began, line = time.monotonic(), SL.Slow('Fetching', total, eta=True)
         ts = [threading.Thread(target=self._work, args=(m,), daemon=True) for m in self.members if not m.out]
         for t in ts:
@@ -360,18 +460,18 @@ class Split:
 
     def told(self):
         """How it went: what came from whom, and how fast."""
-        some = [m for m in self.members if m.games]
+        some = [m for m in self.members if m.games or m.parts]
         if not some:
             return
         for m in some:
-            say(f"  From {m.title}: {m.games} game(s), {m.bytes / 1024 ** 2:,.1f} MB, {m.bytes / 1024 ** 2 / max(m.secs, 0.01):.1f} MB/s")
+            say(f"  From {m.title}: {' and '.join(t for n, t in ((m.games, f'{m.games} game(s)'), (m.parts, f'pieces of {m.parts}')) if n)}, {m.bytes / 1024 ** 2:,.1f} MB, {m.bytes / 1024 ** 2 / max(m.secs, 0.01):.1f} MB/s")
         if len(some) > 1:
             say(f'  Together: {sum(m.bytes for m in some) / 1024 ** 2 / max(self.secs, 0.01):.1f} MB/s')
 
 
-def whole(path):
+def whole(path, zipped=False):
     """A file another server sent is not damaged (a zip knows its checksums; the rest is checked when it is added)."""
-    if not path.lower().endswith('.zip'):
+    if not zipped and not path.lower().endswith('.zip'):   # (zipped: it is one, whatever its name is so far)
         return True
     try:
         with zipfile.ZipFile(path) as z:

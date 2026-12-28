@@ -309,7 +309,7 @@ def _together(r, tools, rows, todo, systems):
     """Who fetches the games of this pull: its server and the others that can help. [] when it is just that one."""
     from . import split as SP
     total = sum(g['Size'] for g in todo)
-    if len(todo) < 2 or total < SP.LEAST:
+    if total < SP.LEAST or len(todo) < 2 and total < SP.PC.BIG:
         say(f'  Only from this server: with {_size(total)} to fetch, asking the others would take longer than it saves.')
         return []
     try:
@@ -609,6 +609,6 @@ def _bring(servers, todo, here, a, picks, members):
         handheld.show(sum(added.values()), sum(here[n] for n in servers), len(not_kept))
     if sum(added.values()):
         from .badges import earn
-        earn('pull', *(['picky'] if a.pick else []), *(['split'] if team and sum(m.games > 0 for m in team.members) > 1 else []),
+        earn('pull', *(['picky'] if a.pick else []), *(['split'] if team and sum(m.games + m.parts > 0 for m in team.members) > 1 else []),
              *(['globe'] if any(RM.is_outside(s[0]) for s in servers.values()) else []))
     return 1 if failed else 0

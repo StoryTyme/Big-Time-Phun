@@ -6,6 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **One big game from several servers at once** (experimental). With **Download from several servers** ticked, a game of 256 MB or more now comes in
+  pieces from every server that has exactly the same zip, so a single big disc game gets faster too. In our test with three servers limited to 4, 6 and 10 MB/s, a
+  48 MB game took 5 seconds instead of 14. The finished zip is tested before it is added.
+- **One message board window.** On a computer that hosts and is connected to a server too, **Message board...** and **Connect** no longer open two windows:
+  both boards are tabs of the same one, and either button brings it to the front.
+
 ## 2.10.0 (2026-12-27)
 
 - **How Boffo are you?** A trophy case with 35 badges, for what you do with the tools: your first system, a pull, a push, hosting, taking a run back

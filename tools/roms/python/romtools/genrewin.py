@@ -34,6 +34,7 @@ def args(app):
 
 SPLIT_TIP = ('A game that several of your servers have only has to come from one of them. Ticked, this looks which of your other servers have the\n'
              'same games, and gets different ones from each at the same time: faster when their connections are the slow part, not yours.\n'
+             'A big game can come in pieces from several, when its zip is the same on each.\n'
              'Only the exact same version counts. A server that is off, or whose password was not given yet, stays out.\n'
              'If anything goes wrong it goes on the usual way, says so, and puts the details in the log.')
 

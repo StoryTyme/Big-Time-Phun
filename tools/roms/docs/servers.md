@@ -213,7 +213,10 @@ Each thread, two computers on one server's board, has a colour of its own, also 
 listed once, it shows as connected whichever of you connected, and your direct messages are one thread, sent over the connection there is. The computers know
 each other by their keys, not by their names. Both need version 2.7.0 or newer.
 
-**All boards.** The second tab of that window shows the message boards of all your servers in one
+**One window.** When this computer hosts and is connected to a server too, both boards are in the same window, each with its own tab:
+**Message board...** and **Connect** bring that window to the front. Closing it disconnects; hosting goes on.
+
+**All boards.** The last tab of that window shows the message boards of all your servers in one
 list, by time, each message with its board's name in front; your own board is there too while this
 computer hosts. **Connect to all** (there, and on the Servers tab) connects to every ROM tools host
 this computer is paired with. One that is off is tried again until it answers. On the left are the
@@ -255,7 +258,10 @@ internet connection is already full, more servers can't make it faster. In our t
 
 **How it works.**
 
-- Every game comes whole, from one server. A fast server takes more of them, a slow one fewer.
+- Most games come whole, from one server. A fast server takes more of them, a slow one fewer.
+- **A big game (256 MB or more) comes in pieces from several servers at once**, as long as their zips are exactly alike. Zips made with these tools
+  on the same kind of computer nearly always are; when they are not, the game comes whole and the log says so. The finished zip is tested
+  before it is added, and fetched whole if a piece was wrong. If a server drops out, the others fetch the rest of its piece.
 - Only the exact same version counts: the same game, region and revision, as each server's own report names it. On a server without a report,
   such as a NAS, the name and size have to match.
 - A game that came from another server than the one you picked is tested before it is added.

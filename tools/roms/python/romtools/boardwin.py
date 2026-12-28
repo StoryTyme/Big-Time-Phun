@@ -1,5 +1,6 @@
 """The connection window: which of your devices are connected, and the message board they share. Its second tab shows the boards of
-all your servers together (allboards.py). A window of its own: it can go anywhere, and closing it disconnects (on the host it only closes). Reads and writes the files board.py describes."""
+all your servers together (allboards.py). A window of its own: it can go anywhere, and closing it disconnects (on the host it only closes).
+On a computer that hosts and is connected too, the two look like one window: a tab for each, and only one is open (App.one_board). Reads and writes the files board.py describes."""
 
 import os
 
@@ -34,6 +35,10 @@ class BoardWindow:
         self.tabs = [app.button(tabs, 'This server' if remote else 'This board', 0, 0, command=self.show_one), app.button(tabs, 'All boards', 0, 0, command=self.show_all)]
         for t in self.tabs:
             t.pack(side='left', padx=(0, 6), ipadx=10, ipady=1)
+        self.beside = app.button(tabs, '', 0, 0, command=lambda: self.other().show_one() if self.other() else app.host_board())
+        self.beside.configure(bg=T['Input'], fg=T['Text'])
+        self.beside.place_forget()   # (shown when there is another board: name_tabs)
+        self.hidden = hidden
         Tooltip(self.tabs[1], 'The message boards of all your servers together, by time.')
         self.one = one = tk.Frame(w, bg=T['Surface'])
         self.state = tk.Label(one, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=690)
@@ -123,8 +128,16 @@ class BoardWindow:
         self.turn(True)
         self.all.box.focus_set()
 
+    def other(self):
+        """The window behind this one: of the server this computer is connected to, or its own board."""
+        o = self.app.board_win if self.remote else self.app.connection
+        return o if o and o is not self and o.alive() else None
+
     def turn(self, on_all):
         """Shows one of the two tabs."""
+        if not self.hidden:
+            self.app.one_board(self)
+        self.hidden = False
         self.on_all, T = on_all, self.app.theme
         for t, on in zip(self.tabs, (not on_all, on_all)):
             t.configure(bg=T['Border'] if on else T['Input'], fg=T['Gold'] if on else T['Text'])
@@ -151,7 +164,17 @@ class BoardWindow:
         if self.tabs[1].cget('text') != text:
             self.tabs[1].configure(text=text)
         self.app.name_direct(self.direct_b)
-        leave = 'Disconnect all' if self.on_all and (self.remote or self.app.links) else 'Disconnect' if self.remote else 'Close'
+        o = self.other()
+        beside = 'This computer' if self.remote and self.app.host_on() else o.name if o and not self.remote else ''
+        if self.beside.cget('text') != beside:
+            self.beside.configure(text=beside)
+            one = self.name if self.remote and beside else 'This server' if self.remote else 'This computer' if beside else 'This board'
+            self.tabs[0].configure(text=one)
+            self.beside.pack_forget()
+            if beside:
+                self.beside.pack(side='left', padx=(0, 6), ipadx=10, ipady=1, **{'before': self.tabs[0]} if self.remote else {'after': self.tabs[0]})
+        here = self.remote or o
+        leave = 'Disconnect all' if self.on_all and (here or self.app.links) else 'Disconnect' if here else 'Close'
         if self.leave.cget('text') != leave:
             self.leave.configure(text=leave)
         title = (f'({self.unread + n}) ' if self.unread + n else '') + self.title
@@ -314,10 +337,13 @@ class BoardWindow:
         self.pending[B.leave(out, text, name, B.limit(board), log)] = (text, to)
 
     def close(self):
-        """The X: only this window. A device is disconnected; the host goes on hosting. On the All boards tab, or when it was the last
+        """The X: only this window, and the one behind it. A device is disconnected; the host goes on hosting. On the All boards tab, or when it was the last
         window that shows them, the other connections end too."""
+        behind = None if self.remote else self.other()
         if self.alive():
             self.w.destroy()
         if self.remote:
             self.app.disconnected(self)
+        elif behind:
+            behind.close()
         self.app.boards_closed(self.on_all)

@@ -1136,6 +1136,22 @@ class App:
     def board_windows(self):
         return [x for x in (self.connection, self.board_win, self.boards_win) if x and x.alive() and x.w.state() != 'withdrawn']
 
+    def one_board(self, win):
+        """Only one window with boards is open at a time: this one comes in the place of the other, which stays connected."""
+        for o in self.board_windows():
+            if o is win:
+                continue
+            win.w.geometry(o.w.geometry())
+            if o.w.state() == 'zoomed':
+                win.w.state('zoomed')
+            win.all.unread = o.all.unread
+            if o is self.boards_win:   # (what was being typed goes along)
+                win.all.at = o.all.at
+                win.all.text.set(o.all.text.get())
+                o.w.destroy()
+            else:
+                o.w.withdraw()
+
     def boards_closed(self, end_all):
         """A window with the boards was closed. The connections without a window end with the last one, or when it showed all of them."""
         if self.links and (end_all or not self.board_windows()):
@@ -2114,10 +2130,14 @@ class App:
     def host_board(self):
         """The message board, seen from the computer that hosts it."""
         from .boardwin import BoardWindow
-        b = self.board_win
-        if b and b.alive():
+        b, seen = self.board_win, self.board_windows()
+        if seen and (b in seen or not self.host_on()):   # (open already, or there is only the board of a server to show)
+            b = b if b in seen else seen[0]
             b.w.deiconify()
             b.w.lift()
+            b.w.focus_set()
+        elif b and b.alive():
+            b.show_one()
         else:
             self.board_win = b = BoardWindow(self)
         return b
