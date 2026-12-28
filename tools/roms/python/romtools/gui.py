@@ -2967,26 +2967,40 @@ class App:
 
     def build_missing(self, pg):
         self.label(pg, 'Games your collection is missing', 8, 8, bold=True)
-        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 148)
-        self.lbl_progress = self.label(pg, '', 8, 182, 538)
+        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 124)
+        self.lbl_progress = self.label(pg, '', 8, 158, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
-        Tooltip(self.button(pg, 'Missing games...', 8, 220, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
-        self.button(pg, 'Open a list as a file...', 184, 220, 160, 28, command=self.on_open_list)
-        self.label(pg, 'Add games you got', 8, 258, bold=True)
+        Tooltip(self.button(pg, 'Missing games...', 8, 196, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
+        self.button(pg, 'Open a list as a file...', 184, 196, 160, 28, command=self.on_open_list)
+        self.label(pg, 'Add games you got', 8, 234, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
         self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
-                       'is worked out from the file. Your full sets are not rescanned.', 8, 278, 534).configure(wraplength=530)
-        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 324, 340)
-        self.button(pg, 'Add folder...', 354, 322, command=self.on_add_acquired_folder)
-        self.button(pg, 'Open', 450, 322, 92, command=self.on_open_acquired)
-        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 354, self.get('SearchAll', False), 534)
-        self.swap_better = self.check(pg, 'Swap in better versions of games you have (the old files move to a "replaced" folder)', 8, 378, self.get('SwapBetter', True), 534)
+                       'is worked out from the file. Your full sets are not rescanned.', 8, 254, 534).configure(wraplength=530)
+        self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 300, 340)
+        self.button(pg, 'Add folder...', 354, 298, command=self.on_add_acquired_folder)
+        self.button(pg, 'Open', 450, 298, 92, command=self.on_open_acquired)
+        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 330, self.get('SearchAll', False), 534)
+        self.swap_better = self.check(pg, 'Swap in better versions of games you have (the old files move to a "replaced" folder)', 8, 354, self.get('SwapBetter', True), 534)
         self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 408, 170, 30, command=self.on_add_acquired)
         self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 184, 408, 160, 30, command=self.on_add_hacks)
         saved = self.get('Cold', {})
         self.cold = saved if isinstance(saved, dict) else {}   # (the cold storage window's choices)
-        self.btn_cold = self.button(pg, 'Archive to cold storage...', 350, 408, 192, 30, command=self.on_cold)
+        self.then_archive = self.check(pg, 'Then archive them to cold storage', 8, 378, self.cold.get('Auto', False), 244)
+        Tooltip(pg.winfo_children()[-1], 'Right after adding, in the same run: your acquired games that are in the collection go into your cold storage of this month\n'
+                                         '(or a new one), without asking. Which archive is said before it starts. Unticked, a window asks about it afterwards.')
+        self.then_delete = self.check(pg, 'and delete the originals that are in it', 262, 378, self.cold.get('AutoDelete', True), 280)
+        chk_delete = pg.winfo_children()[-1]
+        Tooltip(chk_delete, 'Only once every file has been read back from the archive and matches. Files whose game is not in your collection stay in the folder.')
+
+        def archive_ticks(*_):
+            self.cold.update(Auto=self.then_archive.get(), AutoDelete=self.then_delete.get())
+            chk_delete.configure(state='normal' if self.then_archive.get() else 'disabled')
+        for v in (self.then_archive, self.then_delete):
+            v.trace_add('write', archive_ticks)
+        archive_ticks()
+        self.btn_cold = self.button(pg, 'Cold storage...', 350, 408, 192, 30, command=self.on_cold_menu)
+        Tooltip(self.btn_cold, 'Pack acquired games that are in your collection into one archive, or tidy up an archive you have.')
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -4439,7 +4453,7 @@ class App:
         except ValueError as e:
             self.message(str(e), 'Add games from this device')
 
-    def acquired_ask(self, systems, where=(), extra=None):
+    def acquired_ask(self, systems, where=(), extra=None, then=()):
         """Shows what is in the acquired folders (or on a device's card), by system, and asks before adding it."""
         from tkinter import messagebox
         self.sync_env()
@@ -4459,27 +4473,50 @@ class App:
             return False
         if extra:
             found += ['', 'These are fetched first, then checked: games you turn out to have already are not added again.']
-        return messagebox.askyesno('Add games from this device' if where else 'Add acquired games', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?']))
+        return messagebox.askyesno('Add games from this device' if where else 'Add acquired games', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?'] + ([''] + list(then) if then else [])))
 
     def on_add_acquired(self):
         try:
             if not self.acq.get().strip():
                 raise ValueError('Choose your acquired-games folder first.')
             systems = self.selected_systems()
-            args = self.run_args(ask=False)
-            if not self.acquired_ask(systems):
+            args, then, archive = self.run_args(ask=False), [], ''
+            if self.then_archive.get():
+                archive = self.cold_offer()
+                then = ['--then-archive', archive] + (['--delete-originals'] if self.then_delete.get() else [])
+            if not self.acquired_ask(systems, then=[f'Then those that are in your collection are archived to {archive}' + (', and the originals deleted once every file has been read back.' if self.then_delete.get()
+                                                                                                                      else '. The originals stay.')] if archive else []):
                 return
-            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'], 'Add acquired games')
-            self.after_run = lambda code: (self.offer_push(code, systems), self.offer_cold(code))
+            self.save_settings()
+            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'] + then, 'Add acquired games')
+            self.after_run = lambda code: (self.cold_done(archive, code) if archive else None, self.offer_push(code, systems), None if archive else self.offer_cold(code))
         except ValueError as e:
             self.message(str(e), 'Add acquired games')
 
     # ------------------------------------------------------------------ cold storage
+    def cold_offer(self, kind=''):
+        """The archive to propose: the dated one of this month beside the last one, or a new one."""
+        from . import cold_storage as CS
+        first = C.split_paths(self.acq.get())[0]
+        have7 = bool(C.seven_zip())
+        return CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, kind or ('7z' if self.cold.get('Type') == '7z' and have7 else 'zip'), have7)
+
     def offer_cold(self, code):
         """After adding acquired games: Archive to cold storage?, unless that was turned off or there is nothing to archive."""
         if code or self.cold.get('Ask') is False or self.runner.running:
             return
         self.on_cold(after=True)
+
+    def on_cold_menu(self):
+        from . import tidywin
+        m = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'],
+                         activebackground=THEME['Border'], activeforeground=THEME['Text'])
+        m.add_command(label='Archive acquired games...', command=self.on_cold)
+        m.add_command(label='Tidy up an archive...', command=lambda: tidywin.show(self))
+        m.add_separator()
+        m.add_command(label='Good habits...', command=lambda: tidywin.habits(self, self.root))
+        b = self.btn_cold
+        m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
 
     def on_cold(self, after=False):
         """Looks at what could go in, then shows the window."""
@@ -4511,9 +4548,15 @@ class App:
     def cold_note(self, parent):
         """Zip or 7z: what differs, with our own measurements."""
         from . import cold_storage as CS
+        self.cold['NoteRead'] = True
+        self.save_settings()
+        self.text_note(parent, 'Zip or 7z?', CS.NOTE)
+
+    def text_note(self, parent, title, text):
+        """A window with a text to read: lines that start with # are headings."""
         tk = self.tk
         w = tk.Toplevel(parent, bg=THEME['Surface'])
-        w.title('Zip or 7z?')
+        w.title(title)
         winfit.soon(w)
         w.transient(parent)
         w.geometry(f'640x560+{parent.winfo_rootx() + 20}+{max(0, parent.winfo_rooty() - 40)}')
@@ -4521,16 +4564,14 @@ class App:
                       highlightbackground=THEME['Border'], tabs=(230, 330, 430, 530))
         txt.place(x=12, y=12, width=616, height=496)
         txt.tag_configure('head', font=self.head, foreground=THEME['Gold'])
-        for i, line in enumerate(CS.NOTE.strip().split('\n')):
+        for line in text.strip().split('\n'):
             txt.insert('end', line.lstrip('#').strip() + '\n', 'head' if line.startswith('#') else '')
         txt.configure(state='disabled')
         self.button(w, 'Close', 538, 518, 90, 30, 'primary', command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
-        self.cold['NoteRead'] = True
-        self.save_settings()
         w.grab_set()
         parent.wait_window(w)
-        if parent.winfo_exists():
+        if parent is not self.root and parent.winfo_exists():
             parent.grab_set()
 
     def cold_list(self, parent):
@@ -4607,8 +4648,7 @@ class App:
             radios.append(r)
         self.button(w, 'Which one?...', 478, 164, 110, 26, command=lambda: self.cold_note(w))
         self.label(w, 'Archive (a new one, or one to add to)', 12, 202, 400, bold=True)
-        first = C.split_paths(self.acq.get())[0]
-        offer = CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, kind.get(), have7)
+        offer = self.cold_offer(kind.get())
         kind.set(os.path.splitext(offer)[1][1:].lower())
         path = self.entry(w, offer, 12, 224, 470)
         told = self.label(w, '', 12, 254, 576)

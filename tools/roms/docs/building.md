@@ -166,7 +166,7 @@ when its contents change.
 ### Archiving to cold storage
 
 Once the games you acquired are in your collection, you may not need the loose files any more.
-**Archive to cold storage...** on the **Add games** tab packs them into one zip or 7z. The same window opens by itself
+**Cold storage... > Archive acquired games...** on the **Add games** tab packs them into one zip or 7z. The same window opens by itself
 after **Add acquired games now**, unless you untick **Ask this after every time I add acquired games**.
 
 - **What goes in**: the files whose game is in your collection, other versions and repeats of it included. The rest stay in
@@ -205,6 +205,37 @@ A 7z needs [7-Zip](https://www.7-zip.org); a zip needs nothing.
 py romtools.py cold-storage --plan
 py romtools.py cold-storage --archive "D:\Cold storage\N64.zip" --repeats-once --delete-originals
 ```
+
+**Add and archive in one go**: tick **Then archive them to cold storage** on the **Add games** tab, and **Add acquired games now** does both,
+without asking. The question before it starts names the archive. With **and delete the originals that are in it** ticked, they go once every
+file has been read back from the archive. Files whose game isn't in your collection stay in the folder. If adding a game fails, nothing is archived.
+
+```sh
+py romtools.py update --add-acquired --then-archive --delete-originals
+```
+
+### Tidying up a cold storage
+
+Does an old archive hold the same games many times over, in folders from everywhere? **Cold storage... > Tidy up an archive...**
+makes one tidy archive of it, and of any others you want to merge in, such as your monthly ones.
+
+- **Everything once**: a file goes only when its exact content is still there, loose or inside another archive that stays. Archives inside
+  the archive are looked into as well. A list in the new archive tells where every file went.
+- **A folder for each system**: a pack or a set that is all of one system stays together, under that system. The rest goes in `Other`.
+- **What stays whole**: disc games of several files, programs, arcade zips, and sets (folders named *Complete*, *1G1R*, *[95 ROMs]* and the like).
+- **Checked before anything changes**: the new archive is read back in full before it takes the old one's place. The old one stays beside it, with
+  *(before tidying up)* in its name, unless you tick the box to delete it. Press Stop, and your archives are as they were.
+
+**It can take long, and needs room**: the window says how much before it starts. Count on an hour for every 50 GB on a USB hard disk. It needs as much
+free space as everything in the archive takes unpacked, and room for the new archive beside the old one. Do a big one overnight.
+
+```sh
+py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --plan
+py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --merge "D:\Cold storage\Cold storage 2027-01-05.7z"
+```
+
+**Good habits** (also in the window, under **Good habits...**): one dated archive a month, merged into the big one once or twice a year; a second
+copy on another drive; and disc games and arcade zips left as they are.
 
 ### Progress
 

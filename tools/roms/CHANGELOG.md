@@ -6,8 +6,13 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.12.0 (2026-12-28)
 
+- **Tidy up a cold storage** (Add games tab, **Cold storage...**): an old, messy archive becomes one with everything once, in a folder for
+  each system, and other archives can be merged in. Nothing is lost by it, and it says beforehand how long it takes and how much room it
+  needs ([how it works](docs/building.md#tidying-up-a-cold-storage)). With a page of good habits.
+- **Add and archive in one go**: tick **Then archive them to cold storage** on the Add games tab, and if you like, the originals are deleted
+  once every file has been read back from the archive.
 - The log no longer shows a system's heading twice in a row when **Missing games** adds games you acquired.
 - Picking the best games of a system no longer looks stuck while the ratings sites are asked: the log and
   the window count the games asked about and say how long it still takes. What was asked is saved every 25

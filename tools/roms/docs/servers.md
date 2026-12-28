@@ -247,6 +247,13 @@ deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote
 
 > **Experimental**, and off until you tick it. If it runs into trouble, the pull goes on the usual way.
 
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="img/pieces-dark.svg">
+<img src="img/pieces-light.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
+</picture>
+</p>
+
 When several of your servers have the same games, they can all send at once. Tick **Download from several servers** (experimental) in **Pull new
 games...**, **Pull from all...** or **Choose games...**, and the pull looks which of your other servers have the games you are getting. Then it
 fetches different games from each at the same time. The choice is kept for the next pull. (`--split` with any `remote pull`.) The box

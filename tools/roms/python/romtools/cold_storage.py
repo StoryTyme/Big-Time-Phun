@@ -3,10 +3,16 @@ then deletes the unpacked originals.
 
   cold-storage --archive "D:\\Cold storage\\N64.zip" --plan               what would go in, and what would stay (and why)
   cold-storage --archive "D:\\Cold storage\\N64.zip" --delete-originals   pack, read everything back, compare, then delete
+  cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --plan          what tidying up an old, messy archive takes (time and room)
+  cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --merge "D:\\Cold storage\\Cold storage 2027-01-05.7z"
+                                                                       everything once, in a folder for each system, others merged in
 
 A new archive is made, or files are added to one you have. Nothing in it is ever changed or taken out. Originals are deleted
 only when every file of this run has been read back from the archive and matches, and a file changed meanwhile is never deleted.
 zip needs nothing installed; 7z needs 7-Zip.
+
+Tidying up a big archive can take hours, and needs as much free space as everything in it unpacked, plus room for the new
+archive beside the old one. The old one is kept, unless --delete-old is given.
 """
 import argparse
 import datetime as dt
@@ -215,6 +221,21 @@ def suggest(last, folder, kind, seven=True, today=None):
         if -1 <= age <= KEEP_ADDING and os.path.isfile(os.path.join(folder, f)):   # (-1: made in another time zone)
             found.append((-age, m.group(1).lower() == base.lower(), ext.lower() == '.' + kind, f))
     return os.path.join(folder, max(found)[-1] if found else f'{base} {today.isoformat()}.{kind}')
+
+
+def offer():
+    """The same for a run without the window: by the choices the window saved."""
+    last = {}
+    try:
+        with open(C.user_file('gui-settings.json'), encoding='utf-8-sig') as f:
+            last = json.load(f).get('Cold')
+    except (OSError, ValueError, AttributeError):
+        pass
+    last = last if isinstance(last, dict) else {}
+    if not C.ACQUIRED_ROOTS:
+        raise SystemExit('No acquired folder is chosen: --acquired-path, or the Add games tab')
+    first, seven = os.path.abspath(C.ACQUIRED_ROOTS[0]), bool(C.seven_zip())
+    return suggest(last.get('Archive') or '', os.path.dirname(first), '7z' if last.get('Type') == '7z' and seven else 'zip', seven)
 
 
 # ------------------------------------------------------------------ the archives
@@ -540,6 +561,9 @@ def summary(files, everything=False):
 
 
 def run(a):
+    if a.tidy:
+        from . import tidy
+        return tidy.run(a)
     C.require_target()
     C.apply_acquired_option(a)
     if not C.ACQUIRED_ROOTS:
@@ -704,5 +728,11 @@ def add_parser(sub):
     p.add_argument('--delete-originals', action='store_true', help='Delete the packed files from the acquired folder, once all of them have been read back and match.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--plan', action='store_true', help='Only show what would go in and what would stay.')
+    p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '
+                   'look with --plan first.')
+    p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip or .7z whose games go in too (repeat it for more).')
+    p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
+    p.add_argument('--work', metavar='FOLDER', help='With --tidy: where to unpack (otherwise a drive with enough room is chosen).')
+    p.add_argument('--delete-old', action='store_true', help='With --tidy: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')
     p.set_defaults(func=run)
     return p

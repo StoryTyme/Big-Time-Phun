@@ -133,12 +133,12 @@ Put the tools, your settings and your whole collection on one drive, plug it int
 
 ## 📡 Hosting and sync
 
-Host the collection on one computer; clients push and pull games over SFTP. Encrypted, with no accounts and no cloud.
+Push and pull games between your computers over SFTP. Every computer can be a client, a host, or both. Encrypted, with no accounts and no cloud.
 
 <p align="center">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="tools/roms/docs/img/hosting-dark.svg">
-<img src="tools/roms/docs/img/hosting-light.svg" alt="Clients push games to the host and pull games from it. The host does the same with an SFTP server, such as a NAS or handheld.">
+<img src="tools/roms/docs/img/hosting-light.svg" alt="Two computers push games to each other and pull games from each other; each can be client and host. They do the same with an SFTP server, such as a NAS or handheld.">
 </picture>
 </p>
 
@@ -147,6 +147,14 @@ Host the collection on one computer; clients push and pull games over SFTP. Encr
 - 🛡️ **Access control**: clients can't change or overwrite games. Deletes need a password and go to a trash folder.
 - 🚫 **Pull-only**: one setting makes the host refuse all pushes. Useful for shared computers and environments.
 - 🏠 **Headless**: run the host as a service, or sync with any SFTP server.
+- 🧩 **Several servers at once** (experimental): different games from each, and one big game in pieces. **[How it works →](tools/roms/docs/servers.md#split-a-pull-between-servers)**
+
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="tools/roms/docs/img/pieces-dark.svg">
+<img src="tools/roms/docs/img/pieces-light.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
+</picture>
+</p>
 
 **[Set up hosting →](tools/roms/docs/servers.md#hosting-your-collection)**
 

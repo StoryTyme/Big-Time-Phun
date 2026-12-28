@@ -14,9 +14,9 @@ from . import slow
 
 FILE = 'run-times.json'   # {part: seconds}, and for pulls {rate: seconds for each MB or game}
 GUESS = {'Build': 40, 'Build disc': 300, 'Build ARCADE': 300, 'Add new discs': 5, 'Add new arcade games': 20, 'Add scanned games': 30, 'Delete games now left out': 10, 'Plan': 8,
-         'Free homebrew': 5, 'Cover art': 4, 'Missing games': 2, 'Acquired and missing games': 3, 'Export': 180, 'Push': 60, 'Sort': 120}
+         'Free homebrew': 5, 'Cover art': 4, 'Missing games': 2, 'Acquired and missing games': 3, 'Export': 180, 'Push': 60, 'Cold storage': 60, 'Sort': 120}
 RATES = {'fetch': 0.1, 'pictures': 0.02, 'add': 0.04}   # seconds for each MB, picture and game of a pull, before the first one here
-VARIES = ('run export ', 'run remote push', 'Export', 'Push')   # as long as what there is to copy this time: the last time says nothing
+VARIES = ('run export ', 'run remote push', 'run cold-storage', 'Export', 'Push', 'Cold storage')   # as long as what there is to copy this time: the last time says nothing
 STEP = re.compile(r'^#####\s+(.+)$')
 LIST = re.compile(r'^(.+?): ([A-Z0-9]+(?:, [A-Z0-9]+)*)$')
 STATS = re.compile(r'^([\d.]+) ([KMGT]?i?B) / ([\d.]+) ([KMGT]?i?B), (?:\d+%|-),')
@@ -87,6 +87,8 @@ def _of_update(args):
             out += [f'{kind}|{s}' for s in done if s != 'ARCADE' or has('--add-acquired')]
     if has('--export-to') or has('--device-profile'):
         out.append('Export')
+    if has('--then-archive'):
+        out.append('Cold storage')
     return out
 
 

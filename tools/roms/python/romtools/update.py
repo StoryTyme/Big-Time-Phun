@@ -226,6 +226,9 @@ def add_parser(sub):
         p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games added from your acquired folder), '
                        'not copied to a device. Saves space.' if step == 'art' else f'Skip the {step} step.')
     p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
+    p.add_argument('--then-archive', nargs='?', const='auto', metavar='FILE', help='With --add-acquired: then archive the acquired games that are in the collection to cold storage, in this .zip or .7z. '
+                   'Without a name: the dated archive of the last month beside your last one, or a new one.')
+    p.add_argument('--delete-originals', action='store_true', help='With --then-archive: delete the archived originals, once every file has been read back from the archive and matches.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
     p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
     p.add_argument('--from-device', metavar='CARD', help="Add the games on a device's card (with --device: Onion, Pocket...) that your collection doesn't have. server:NAME: a device over Wi-Fi, one of your saved servers. It is only read.")
@@ -263,6 +266,12 @@ def run(a):
     # Check the options once here (this also saves --keep-title and --extra-dat to their files)
     C.apply_keep_options(a)
     C.apply_dat_options(a)
+    if (a.then_archive or a.delete_originals) and (a.from_device or not a.add_acquired):
+        raise SystemExit('--then-archive goes with --add-acquired, for your acquired folder (not for a device)')
+    if a.delete_originals and not a.then_archive:
+        raise SystemExit('--delete-originals goes with --then-archive')
+    if a.then_archive and a.then_archive != 'auto' and not re.search(r'\.(zip|7z)$', a.then_archive, re.I):
+        raise SystemExit('--then-archive: the archive has to be a .zip or a .7z')
     if a.from_device:
         from .export_roms import read_from
         a.device, a.add_acquired, a.acquired_path = read_from(a.from_device, a.device, C.split_list(a.only)), True, None
@@ -434,6 +443,14 @@ def run(a):
                         continue
                 if systems:
                     steps.run(f"Push to {r['Name']} ({r['Host']})", 'remote', ['push', r['Name'], '--only', ','.join(systems)])
+
+    # 8. The acquired games that are in the collection now: to cold storage
+    if a.then_archive:
+        if steps.failures:
+            warn('Nothing was archived to cold storage, because a step before it failed.')
+        else:
+            from .cold_storage import offer
+            steps.run('Cold storage', 'cold-storage', ['--archive', offer() if a.then_archive == 'auto' else a.then_archive, '--repeats-once'] + (['--delete-originals'] if a.delete_originals else []))
 
     say('\n##### Done')
     if steps.failures:
