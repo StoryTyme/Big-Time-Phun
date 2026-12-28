@@ -6,9 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.13.0 (2026-12-28)
 
 - **Fixed: cold storage no longer opens a command prompt for every archive it looks into.** While tidying up, 2.12.0 opened hundreds of them.
+- Pairing says clearly that the ten minutes are for using the code: a client that is paired stays paired, with no time limit.
 - **Tidy up an old archive into a cold storage you have** (**Cold storage... > Tidy up an archive...**): only what isn't in it yet is added, and the
   messy one can be deleted once all of it has been read back ([how it works](docs/building.md#tidying-up-a-cold-storage)).
 - The same window now says that the tidy archive else takes the place of the old one, under the same name.

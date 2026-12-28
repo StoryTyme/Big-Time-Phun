@@ -413,7 +413,8 @@ def pair_answer(yes, name=None):
 
 def pair_cmd():
     code = pair_open()
-    say(f'Pairing code: {code}   (works once, for {PAIR_MINUTES} minutes)')
+    say(f'Pairing code: {code}   (for one device; use it within {PAIR_MINUTES} minutes)')
+    say('Once it is paired, the device stays paired: no time limit, and no code from then on.')
     say('On the new device: add this computer on the Servers tab, press Pair... and type the code (or: romtools remote pair NAME).')
     if not RM.can_ask():
         say('When it asks: romtools host approve [NAME], or romtools host deny.')

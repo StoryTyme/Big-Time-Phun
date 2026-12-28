@@ -384,12 +384,14 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 
 **Pairing a client.** No password and no copying of keys:
 
-1. On the host: **Pair a device...** shows a code. It works once, for ten minutes.
+1. On the host: **Pair a device...** shows a code. You have ten minutes to use it, and it lets in one client.
 2. On the client: **Servers** tab, **Add...** the host's address, tick **It is a
    ROM tools host**, save it, then press **Pair...** Compare the host's fingerprint with
    the one it shows, and type the code.
 3. The host shows the client's name, its address, whether that is the local network, and
    its key fingerprint. If the client shows the same one, press **Let it in**.
+
+That's it: the client stays paired, with no time limit. It connects by itself from then on, without a code, until you **Revoke** it.
 
 Only the client's public key is sent, and the code alone lets nobody in: you do, on
 the host. Ten wrong codes end the pairing. Closing the box does too.

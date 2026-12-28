@@ -2529,7 +2529,7 @@ class App:
             return l
         lab('On the new device: Servers tab, Add... this computer (tick "Is it Boffo?"), then press Pair... and type this code:', 16, 10, 508, 36)
         lab(H.pair_open(), 16, 44, 250, 48, THEME['Gold'], (self.font[0], self.look.size(22), 'bold'))
-        left = lab('', 280, 62, 244, 20)
+        left = lab('', 280, 50, 244, 40)
         state = lab('Waiting for the device...', 16, 100, 508, 20, THEME['Text'], self.bold)
         info = lab('', 16, 124, 508, 76)
         nl = lab('Name for it', 16, 209, 80, 20, THEME['Text'])
@@ -2554,7 +2554,7 @@ class App:
             seen['over'] = True
             done()
             w.destroy()
-            messagebox.showinfo(title, f'{n} can now log in with its key.' if ok else 'It was not let in.', parent=parent)
+            messagebox.showinfo(title, f'{n} is paired, and stays so until you revoke it. It needs no code from now on.' if ok else 'It was not let in.', parent=parent)
 
         def look():
             if seen['over'] or not w.winfo_exists():
@@ -2568,7 +2568,7 @@ class App:
                 state.configure(text='Hosting has stopped.' if not self.host_on() else 'The code no longer works. Close this box and pair again for a new one.')
                 info.configure(text='')
                 return
-            left.configure(text=f'Works once, for {s // 60}:{s % 60:02}')
+            left.configure(text=f'Use this code within {s // 60}:{s % 60:02}\nOnce paired, a device stays paired.')
             if ask and seen['id'] != ask['Id']:
                 seen['id'] = ask['Id']
                 state.configure(text=f"{ask['Name']} asks to be let in")
