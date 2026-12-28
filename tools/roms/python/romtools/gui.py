@@ -4495,11 +4495,26 @@ class App:
 
     # ------------------------------------------------------------------ cold storage
     def cold_offer(self, kind=''):
-        """The archive to propose: the dated one of this month beside the last one, or a new one."""
+        """The archive to propose: this month's in the cold storage folder, or a new one."""
         from . import cold_storage as CS
-        first = C.split_paths(self.acq.get())[0]
+        first = (C.split_paths(self.acq.get()) or [os.path.join(os.path.expanduser('~'), 'Downloads', 'x')])[0]
         have7 = bool(C.seven_zip())
-        return CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, kind or ('7z' if self.cold.get('Type') == '7z' and have7 else 'zip'), have7)
+        return CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, kind or CS.pick_kind(self.cold.get('Type'), have7), have7,
+                          folder=self.cold.get('Folder') or '')
+
+    def cold_folder(self):
+        """Choose the folder: where the years and months go from now on."""
+        from . import cold_storage as CS
+        now = self.cold.get('Folder') or ''
+        d = self.pick_folder('Your cold storage folder (it gets a folder for each year)', now)
+        if not d:
+            return
+        d = os.path.normpath(d)
+        if CS.YEAR.match(os.path.basename(d)):   # (one for a year was picked: its own folder is meant)
+            d = os.path.dirname(d)
+        self.cold['Folder'] = d
+        self.save_settings()
+        self.message(f'From now on your cold storage is in\n{d}\n\nThe next games go in\n{self.cold_offer()}', 'Cold storage')
 
     def offer_cold(self, code):
         """After adding acquired games: Archive to cold storage?, unless that was turned off or there is nothing to archive."""
@@ -4513,7 +4528,9 @@ class App:
                          activebackground=THEME['Border'], activeforeground=THEME['Text'])
         m.add_command(label='Archive acquired games...', command=self.on_cold)
         m.add_command(label='Tidy up an archive...', command=lambda: tidywin.show(self))
+        m.add_command(label='Wrap up a year...', command=lambda: tidywin.wrap(self))
         m.add_separator()
+        m.add_command(label='Choose the folder...', command=self.cold_folder)
         m.add_command(label='Good habits...', command=lambda: tidywin.habits(self, self.root))
         b = self.btn_cold
         m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
@@ -4638,10 +4655,10 @@ class App:
         txt.insert('1.0', '\n'.join(l.strip() for l in lines))
         txt.configure(state='disabled')
         have7 = bool(C.seven_zip())
-        kind = tk.StringVar(value='7z' if self.cold.get('Type') == '7z' and have7 else 'zip')
+        kind = tk.StringVar(value=CS.pick_kind(self.cold.get('Type'), have7))
         self.label(w, 'Archive type', 12, 166, 100, bold=True)
         radios = []
-        for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (270, '7z', ' 7z: smaller, slow to add to'.strip() if have7 else '7z: needs 7-Zip installed')):
+        for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (270, '7z', '7z: smaller' if have7 else '7z: needs 7-Zip installed')):
             r = tk.Radiobutton(w, text=t, value=v, variable=kind, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'], activebackground=THEME['Surface'],
                                activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0, state='normal' if v == 'zip' or have7 else 'disabled')
             r.place(x=x, y=166, height=22)
@@ -4676,7 +4693,7 @@ class App:
             if big():
                 n = big()
                 told.configure(fg=THEME['Gold'], text=f'This 7z exists ({CS.size(n)}). Adding writes the whole archive anew: {CS.size(n)} is read and written again, and needs that much '
-                               'free space. A new archive beside it is much quicker.' if n > 1e9 else 'This 7z exists: the games are added to it.')
+                               'free space.' + (' A new archive beside it is much quicker.' if n > CS.SLOW_7Z else '') if n > 1e9 else 'This 7z exists: the games are added to it.')
             elif os.path.isfile(p):
                 told.configure(fg=THEME['Text'], text=f'This zip exists ({CS.size(os.path.getsize(p))}): the games are added at its end. What is in it is not touched.')
             else:
@@ -4719,7 +4736,7 @@ class App:
             if not ready and not others.get():
                 messagebox.showinfo('Cold storage', 'None of these games are in your collection yet. Add them first, or tick the box to archive them anyway.', parent=w)
                 return
-            if big() > 4e9 and not messagebox.askyesno('A big 7z', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
+            if big() > CS.SLOW_7Z and not messagebox.askyesno('A big 7z', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
                                                        'A new archive beside it is much quicker. Add to this one anyway?', default='no', icon='warning', parent=w):
                 return
             self.cold['Archive'] = p   # (also a new one: the next is looked for in its folder)

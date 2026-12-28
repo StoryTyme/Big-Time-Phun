@@ -132,8 +132,11 @@ def unpack(archive, folder, seven, what=''):
 # ------------------------------------------------------------------ what it takes
 def outlook(archives, work='', into=''):
     """What tidying these up takes, from their lists only: a dict. Raises RuntimeError or OSError when one can't be read.
-    into: the cold storage that gets the result; else it takes the place of the first archive."""
+    into: the cold storage that gets the result, or the name of a new archive; else it takes the place of the first archive."""
     seven = C.seven_zip()
+    fresh, into = (into, '') if into and not os.path.isfile(into) else ('', into)
+    if fresh.lower().endswith('.7z') and not seven:
+        raise RuntimeError('A 7z needs 7-Zip, and it is not installed (www.7-zip.org). Choose a .zip.')
     seen, r = set(), {'Files': 0, 'Size': 0, 'Unpacked': 0, 'Same': 0, 'SameSize': 0, 'Lists': []}
     for a in archives + [into] * bool(into):
         if a.lower().endswith('.7z') and not seven:
@@ -151,7 +154,12 @@ def outlook(archives, work='', into=''):
                 r['Same'] += 1
                 r['SameSize'] += n
             seen.add((crc, n))
-    home = os.path.dirname(os.path.abspath(into or archives[0]))
+    home = os.path.dirname(os.path.abspath(fresh or into or archives[0]))
+    while fresh and not os.path.isdir(home):   # (its folder is made when it is needed)
+        if os.path.dirname(home) == home:
+            raise RuntimeError(f'{home} is not there now. Plug the drive in, or choose another place.')
+        home = os.path.dirname(home)
+    r['Goal'] = fresh
     need, out = int(r['Unpacked'] * (2.2 if into else 1.1)) + SPARE, r['Size'] + SPARE   # (into: what is there already is taken out to compare)
     r['Into'], again = into, os.path.getsize(into) if into.lower().endswith('.7z') else 0   # (7-Zip writes all of it anew)
     r['Again'], out = again, out + again
@@ -183,6 +191,8 @@ def words(r):
     if r['Into']:
         out.append(f"Goes into {os.path.basename(r['Into'])} ({len(r['IntoList']):,} files, {CS.size(os.path.getsize(r['Into']))}): only what isn't in it yet. " +
                    ('A 7z is written anew as a whole each time, so a big one takes long.' if r['Again'] else 'What is in it is not touched.'))
+    if r['Goal']:
+        out.append(f"Makes a new archive: {r['Goal']}")
     if not r['Room']:
         out.append(f"NOT ENOUGH ROOM: {CS.size(r.get('WorkFree', 0))} is free for unpacking, {CS.size(r['HomeFree'])} beside the archive. Free some, or choose a work folder on another drive.")
     return out
@@ -586,8 +596,8 @@ def run(a):
         if not re.search(r'\.(zip|7z)$', x, I) or not os.path.isfile(x):
             raise SystemExit(f'Not a .zip or .7z that is there: {x}')
     into = os.path.abspath(a.into) if a.into else ''
-    if into and (not re.search(r'\.(zip|7z)$', into, I) or not os.path.isfile(into)):
-        raise SystemExit(f'Not a .zip or .7z that is there: {into}')
+    if into and not re.search(r'\.(zip|7z)$', into, I):
+        raise SystemExit(f'It has to go into a .zip or a .7z: {into}')
     if into and any(C.same_path(into, x) for x in archives):
         raise SystemExit('The archive to tidy up and the cold storage it goes into are the same one. Leave out --into to tidy it up in its own place.')
     CS.recover(into or archives[0])
@@ -617,7 +627,7 @@ def run(a):
     with open(os.path.join(work, MARK), 'w', encoding='utf-8') as f:
         f.write('A run that tidies up a cold storage works here. It can be removed when none is going on.\n')
     with open(C.user_file(GOING), 'w', encoding='utf-8') as f:
-        json.dump({'Work': work, 'New': archives[0] + '.new', 'Into': into, 'Pid': os.getpid()}, f)
+        json.dump({'Work': work, 'New': (r['Goal'] or archives[0]) + '.new', 'Into': r['Into'], 'Pid': os.getpid()}, f)
     try:
         return tidy(a, archives, r, work)
     finally:
@@ -728,7 +738,8 @@ def tidy(a, archives, r, work):
         say('  In folders: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(c.items()) if k))
     stage = os.path.join(work, 'new')
     os.makedirs(stage)
-    target = archives[0]
+    target = r['Goal'] or archives[0]
+    C.mkdir(os.path.dirname(target))
     zipped = target.lower().endswith('.zip')
     out = []
     for n, w in to.items():
@@ -753,18 +764,21 @@ def tidy(a, archives, r, work):
             for b in bad[:10]:
                 warn(f'Not right in the new archive: {b}')
             raise SystemExit(f'{len(bad) + len(lost)} file(s) did not come back right. Your archives are as they were.')
-        was = aside(target)
-        os.rename(target, was)
-        try:
-            os.rename(fresh, target)
-        except OSError:
-            os.rename(was, target)
-            raise
+        if r['Goal']:
+            os.rename(fresh, target)   # (never over one that came there meanwhile)
+        else:
+            was = aside(target)
+            os.rename(target, was)
+            try:
+                os.rename(fresh, target)
+            except OSError:
+                os.rename(was, target)
+                raise
         done = True
     finally:
         if not done and os.path.exists(fresh):
             os.remove(fresh)
-    olds = [was] + archives[1:]
+    olds = archives if r['Goal'] else [was] + archives[1:]
     say(f'  All {len(files):,} files are accounted for. {CS.size(r["Size"])} became {CS.size(os.path.getsize(target))}, in {dt.timedelta(seconds=int(time.time() - began))}')
     C.mkdir(C.REPORT_DIR)
     with open(os.path.join(C.REPORT_DIR, 'cold storage - where everything went.txt'), 'w', encoding='utf-8') as f:
@@ -964,16 +978,18 @@ def went(archives, files, source, to, units, inside):
     return '\n'.join(lines)
 
 
-HABITS = """# While you collect
-Use one archive for each month. Archive to cold storage offers it by itself: a dated one that is up to a month old, or else a new one.
-Small archives are quick to add to. A 7z is written anew as a whole each time, so adding 50 MB to one of 300 GB takes hours.
-Choose zip for an archive you often add to, and 7z for one you put away.
+HABITS = """# How your cold storage is set up
+One folder, with a folder for each year in it and an archive for each month:
+Cold-Storage \\ Cold-Storage-2026 \\ Cold-Storage-2026-12-28.7z
+Choose the folder once: Cold storage... > Choose the folder. What you archive or tidy up goes in this month's archive, and the first time in a new month makes a new one.
+Small archives are quick to add to, and a damaged one costs you a month, not everything.
 
-# Once or twice a year
-Tidy up: merge the monthly archives into your big one. What is there twice goes, and the rest gets a folder for each system.
-Do it overnight. It needs about the unpacked size of everything in free space, and room for the new archive beside the old one.
+# Once a year
+Cold storage... > Wrap up a year puts the months of a year together in one archive, such as Cold-Storage-2026.7z. What is there twice goes, and the rest gets a folder for each system.
+Do it overnight. It needs about the unpacked size of everything in free space, and room for the new archive.
 Keep the computer awake and the drives plugged in. If it is stopped, your archives are as they were.
-Keep the old archive until you have looked around in the new one.
+Keep the months until you have looked around in the new one.
+Leave the yearly one alone from then on: a 7z is written anew as a whole each time, so adding to a big one takes hours.
 
 # Keep it safe
 Keep a second copy on another drive. One hard disk is not a backup, and once the originals are deleted the archive is your only copy.

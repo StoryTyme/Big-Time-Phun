@@ -17,23 +17,36 @@ DELETE = ('Delete the old archives, once the new one has been read back and noth
           'Delete what you tidied up, once all of it has been read back from the cold storage')
 
 
-def show(app):
+def wrap(app):
+    """Wrap up a year: the tidy window with that year's months filled in. The oldest year that still has any."""
+    home = CS.home_of(app.cold.get('Folder') or '', app.cold.get('Archive') or '', '')
+    for y, d in sorted(CS.years(home).items()):
+        some = [p for _, _, p in CS.dated(d)]
+        if some:
+            return show(app, some, os.path.join(home, f'{CS.NAME}-{y}{os.path.splitext(some[-1])[1].lower()}'))
+    app.message(f'There is no year to wrap up in {home}.\n\nIt holds a folder for each year, such as {CS.NAME}-2026, with the archives of its months. '
+                'Is yours somewhere else? Cold storage... > Choose the folder.' if os.path.isabs(home) else
+                'Choose your cold storage folder first: Cold storage... > Choose the folder.', 'Wrap up a year')
+
+
+def show(app, some=(), to=''):
+    """some: the archives to begin with; to: where the tidy one goes."""
     from tkinter import filedialog, messagebox
     from .gui import THEME, Tooltip
     tk = app.tk
     w = tk.Toplevel(app.root, bg=THEME['Surface'])
-    w.title('Tidy up a cold storage')
+    w.title('Wrap up a year' if some else 'Tidy up a cold storage')
     winfit.soon(w)
     w.transient(app.root)
     w.geometry(f'600x594+{app.panel.winfo_rootx() - 13}+{app.panel.winfo_rooty() + 20}')
     app.label(w, 'Stores everything once and sorts it into a folder for each system. No game is lost by it.', 12, 10, 576)
     app.label(w, 'Archive to tidy up', 12, 38, 300, bold=True)
     last = app.cold.get('Tidy') or app.cold.get('Archive') or ''
-    path = app.entry(w, last if os.path.isfile(last) else '', 12, 60, 470)
+    path = app.entry(w, some[0] if some else last if os.path.isfile(last) else '', 12, 60, 470)
     app.label(w, 'Merge these in too (if you like; separate with ;)', 12, 92, 400, bold=True)
-    more = app.entry(w, '', 12, 114, 470)
-    app.label(w, "Add it to this cold storage (empty: the tidy one takes the old one's place, under the same name)", 12, 146, 576, bold=True)
-    into = app.entry(w, '', 12, 168, 470)
+    more = app.entry(w, '; '.join(some[1:]), 12, 114, 470)
+    app.label(w, "Where the tidy one goes: a new name, or one to add to (empty: in the old one's place)", 12, 146, 576, bold=True)
+    into = app.entry(w, to, 12, 168, 470)
     app.label(w, 'What it takes', 12, 200, 300, bold=True)
     txt = tk.Text(w, font=app.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=8, pady=6, highlightthickness=1, highlightbackground=THEME['Border'])
     txt.place(x=12, y=222, width=576, height=142)
@@ -47,7 +60,7 @@ def show(app):
     Tooltip(w.winfo_children()[-1], 'Unticked, they are kept (one that is tidied up in its own place gets "(before tidying up)" in its name). Better, when you have the room: look around in the new one first.')
     app.label(w, 'You can stop at any time: your archives stay as they were until the new one is ready.', 12, 490, 576)
     app.label(w, 'Keep the computer awake and the drives plugged in while it works.', 12, 510, 576)
-    state = {'Asked': None, 'Outlook': None}
+    state = {'Asked': None, 'Outlook': None, 'Goal': to}
 
     def archives():
         return [os.path.normpath(x.strip()) for x in [path.get()] + more.get().split(';') if x.strip()]
@@ -58,6 +71,12 @@ def show(app):
         for i, l in enumerate(lines):
             txt.insert('end', l + ('\n' if i < len(lines) - 1 else ''), 'bad' if bad or l.startswith('NOT ENOUGH') else '')
         txt.configure(state='disabled')
+
+    def fill():
+        """Suggests where it goes, unless something else was typed there."""
+        if path.get().strip() and into.get().strip() == state['Goal'] and not to:
+            state['Goal'] = CS.goal(archives(), app.cold_offer())
+            into.set(state['Goal'])
 
     def look(*_):
         """Reads the archives' lists, when one was chosen since the last time."""
@@ -70,7 +89,10 @@ def show(app):
         if not path.get().strip():
             tell(['Choose an archive: this then tells how long it takes and how much room it needs.'])
             return None
-        wrong = [x for x in now[0] + [goal] * bool(goal) if not re.search(r'\.(zip|7z)$', x, re.I) or not os.path.isfile(x)]
+        wrong = [x for x in now[0] if not re.search(r'\.(zip|7z)$', x, re.I) or not os.path.isfile(x)]
+        if goal and not (re.search(r'\.(zip|7z)$', goal, re.I) and os.path.isabs(goal)):
+            tell([f'It has to go into a .zip or .7z, with its folder: {goal}'], True)
+            return None
         if wrong:
             tell([f'Not a .zip or .7z that is there: {wrong[0]}'], True)
             return None
@@ -96,6 +118,7 @@ def show(app):
         f = filedialog.askopenfilename(parent=w, title='The archive to tidy up', initialdir=near(), filetypes=kinds)
         if f:
             path.set(os.path.normpath(f))
+            fill()
             look()
 
     def add():
@@ -104,10 +127,13 @@ def show(app):
         got = [f for f in got if not any(C.same_path(f, x) for x in have)]
         if got:
             more.set('; '.join([x.strip() for x in more.get().split(';') if x.strip()] + got))
+            fill()
             look()
 
     def where():
-        f = filedialog.askopenfilename(parent=w, title='The cold storage to add it to', initialdir=near(), filetypes=kinds)
+        p = into.get().strip()
+        f = filedialog.asksaveasfilename(parent=w, title='A new archive, or one to add to', confirmoverwrite=False, initialfile=os.path.basename(p), defaultextension='.7z',
+                                         initialdir=os.path.dirname(p) if os.path.isdir(os.path.dirname(p)) else near(), filetypes=kinds)
         if f:
             into.set(os.path.normpath(f))
             look()
@@ -157,6 +183,7 @@ def show(app):
     app.button(w, 'Cancel', 498, 550, 90, 32, command=w.destroy)
     app.button(w, 'Tidy up', 382, 550, 110, 32, 'primary', command=go)
     w.bind('<Escape>', lambda e: w.destroy())
+    fill()
     look()
     w.grab_set()
     return w

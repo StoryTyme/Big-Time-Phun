@@ -39,7 +39,7 @@ IN_MEMORY = 256 << 20
 
 # our own measurements, shown to help choose (docs/building.md has the same table)
 NOTE = """# In short
-Zip is quicker, opens anywhere, and is easy to add to later. 7z is a bit smaller. If you plan to add to the same archive again and again, choose zip.
+7z is smaller, and fine for an archive a month, which is what we offer. Zip opens anywhere and is quicker to add to: choose it for one big archive that you add to again and again.
 
 # How small they get, both at their highest setting (our own tests)
 Games\tSize\tZip\t7z
@@ -186,42 +186,89 @@ def _is_junction(p):
 
 
 DATED = re.compile(r'^(.*?)[ _-]*(\d{4}-\d\d-\d\d)$')
-KEEP_ADDING = 31   # days an archive with a date in its name is added to, before a new one is started
-SLOW_7Z = 4e9
+YEAR = re.compile(r'^(?:cold[ _-]*storage[ _-]*)?(\d{4})$', I)
+NAME = 'Cold-Storage'
+SLOW_7Z = 50e9   # adding to a 7z of this size takes an hour or more on a USB hard disk
 
 
-def suggest(last, folder, kind, seven=True, today=None):
-    """The archive to offer. In the folder of the last one (else in folder): the newest that has a date in its name and is a month old
-    at most, else a new one with today's date. An archive you named yourself, without a date, is offered again, unless it is a 7z so
-    big that adding to it takes hours. seven: 7z files can be used here."""
-    today = today or dt.date.today()
-    base = 'Cold storage'
-    if last:
-        name, ext = os.path.splitext(os.path.basename(last))
-        m = DATED.match(name)
-        if m:
-            base = m.group(1) or base
-        elif os.path.isfile(last) and (ext.lower() == '.zip' or seven and os.path.getsize(last) <= SLOW_7Z):
-            return last
-        if os.path.isdir(os.path.dirname(last)):
-            folder = os.path.dirname(last)
-    found = []
+def _ours(base):
+    """A name such as "Cold-Storage" or "Cold storage", or nothing before the date."""
+    return re.sub('[^a-z]', '', base.lower()) in ('', 'coldstorage')
+
+
+def home_of(folder, last, beside):
+    """The cold storage folder, which holds a folder for each year: the chosen one, else the one the last archive is in, else a new
+    one in beside."""
+    if folder:
+        return folder
+    d = os.path.dirname(last)
+    if last and YEAR.match(os.path.basename(d)):
+        return os.path.dirname(d)
+    if last and os.path.isdir(d):
+        return d if os.path.basename(d) and _ours(os.path.basename(d)) else os.path.join(d, NAME)
+    return os.path.join(beside, NAME)
+
+
+def dated(folder, seven=True):
+    """The archives with a date in their name in a folder: [(date, what is before the date, path)]."""
+    out = []
     try:
         names = os.listdir(folder)
     except OSError:
-        names = []
+        return out
     for f in names:
         name, ext = os.path.splitext(f)
         m = DATED.match(name)
-        if not m or m.group(1).lower() not in (base.lower(), 'cold storage') or ext.lower() not in (('.zip', '.7z') if seven else ('.zip',)):
-            continue
-        try:
-            age = (today - dt.date(*map(int, m.group(2).split('-')))).days
-        except ValueError:
-            continue
-        if -1 <= age <= KEEP_ADDING and os.path.isfile(os.path.join(folder, f)):   # (-1: made in another time zone)
-            found.append((-age, m.group(1).lower() == base.lower(), ext.lower() == '.' + kind, f))
-    return os.path.join(folder, max(found)[-1] if found else f'{base} {today.isoformat()}.{kind}')
+        if m and ext.lower() in (('.zip', '.7z') if seven else ('.zip',)) and os.path.isfile(os.path.join(folder, f)):
+            try:
+                out.append((dt.date(*map(int, m.group(2).split('-'))), m.group(1), os.path.join(folder, f)))
+            except ValueError:
+                pass
+    return sorted(out, key=lambda x: (x[0], x[2].lower()))
+
+
+def years(home):
+    """The folders for a year in the cold storage folder: {year: path}."""
+    out = {}
+    try:
+        for f in sorted(os.listdir(home), reverse=True):   # (a name in full goes before a bare year)
+            m = YEAR.match(f)
+            if m and os.path.isdir(os.path.join(home, f)):
+                out.setdefault(int(m.group(1)), os.path.join(home, f))
+    except OSError:
+        pass
+    return out
+
+
+def suggest(last, beside, kind, seven=True, today=None, folder=''):
+    """The archive to offer: this month's, or else a new one with today's date, as in
+    Cold-Storage/Cold-Storage-2026/Cold-Storage-2026-12-28.7z. last: the archive used last; folder: the chosen cold storage folder.
+    An archive without a date is never offered by itself. seven: 7z files can be used here."""
+    today = today or dt.date.today()
+    home = home_of(folder, last, beside)
+    year = years(home).get(today.year) or os.path.join(home, f'{NAME}-{today.year}')
+    m = DATED.match(os.path.splitext(os.path.basename(last))[0]) if last else None
+    own = m.group(1).lower() if m else None
+    found = []
+    for d in dict.fromkeys([year, home] + [os.path.dirname(last)] * bool(last and not folder)):
+        for day, base, p in dated(d, seven):
+            if (day.year, day.month) == (today.year, today.month) and (_ours(base) or base.lower() == own and d == os.path.dirname(last)):
+                found.append((day, p.lower().endswith('.' + kind), p))
+    return max(found)[-1] if found else os.path.join(year, f'{NAME}-{today.isoformat()}.{kind}')
+
+
+def goal(archives, month):
+    """Where a tidy one goes: the archives of one year become Cold-Storage-2026.7z beside that year's folder; anything else goes in this
+    month's. '': one of them is that already, so it stays in its own place."""
+    days = [DATED.match(os.path.splitext(os.path.basename(x))[0]) for x in archives]
+    if len(archives) > 1 and all(days) and len({m.group(2)[:4] for m in days}) == 1:
+        d = os.path.dirname(archives[0])
+        month = os.path.join(os.path.dirname(d) if YEAR.match(os.path.basename(d)) else d, f"{NAME}-{days[0].group(2)[:4]}{os.path.splitext(month)[1] or '.7z'}")
+    return '' if not month or any(C.same_path(month, x) for x in archives) else month
+
+
+def pick_kind(chosen, seven):
+    return '7z' if seven and chosen != 'zip' else 'zip'
 
 
 def offer():
@@ -236,7 +283,7 @@ def offer():
     if not C.ACQUIRED_ROOTS:
         raise SystemExit('No acquired folder is chosen: --acquired-path, or the Add games tab')
     first, seven = os.path.abspath(C.ACQUIRED_ROOTS[0]), bool(C.seven_zip())
-    return suggest(last.get('Archive') or '', os.path.dirname(first), '7z' if last.get('Type') == '7z' and seven else 'zip', seven)
+    return suggest(last.get('Archive') or '', os.path.dirname(first), pick_kind(last.get('Type'), seven), seven, folder=last.get('Folder') or '')
 
 
 # ------------------------------------------------------------------ the archives
@@ -607,7 +654,7 @@ def run(a):
     old_size = os.path.getsize(archive) if exists else 0
     if exists:
         say(f'Adding to {archive} ({len(have):,} files, {size(old_size)})')
-        if is7 and old_size > 4e9:
+        if is7 and old_size > SLOW_7Z:
             warn(f'A 7z is written anew as a whole when files are added: {size(old_size)} is read and written again, and needs that much free space. A new archive beside it is much quicker.')
     else:
         say(f'Making {archive}')
@@ -732,7 +779,7 @@ def add_parser(sub):
     p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '
                    'look with --plan first.')
     p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip or .7z whose games go in too (repeat it for more).')
-    p.add_argument('--into', metavar='FILE', help="With --tidy: add the result to this cold storage, only what isn't in it yet (otherwise the tidy one takes the old one's place).")
+    p.add_argument('--into', metavar='FILE', help="With --tidy: where the result goes. A cold storage that is there gets only what isn't in it yet; another name makes a new archive (otherwise the tidy one takes the old one's place).")
     p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
     p.add_argument('--work', metavar='FOLDER', help='With --tidy: where to unpack (otherwise a drive with enough room is chosen).')
     p.add_argument('--delete-old', action='store_true', help='With --tidy: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')

@@ -6,6 +6,16 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **A cold storage that keeps itself in order**: one folder, with a folder for each year and an archive for each month, such as
+  `Cold-Storage/Cold-Storage-2026/Cold-Storage-2026-12-28.7z`. What you archive goes in this month's; a new month gets a new one by itself. **Cold storage... >
+  Choose the folder...** says where. Archives you have stay as they are, and you can still pick or name any other
+  ([how it works](docs/building.md#archiving-to-cold-storage)).
+- **Wrap up a year** (Cold storage...): the months of a year become one archive, with everything in it once.
+- **Tidy up an archive** suggests where the tidy one goes, and you can give it a name of your own.
+- New archives are 7z, unless you chose zip or don't have 7-Zip.
+
 ## 2.13.0 (2026-12-28)
 
 - **Fixed: cold storage no longer opens a command prompt for every archive it looks into.** While tidying up, 2.12.0 opened hundreds of them.

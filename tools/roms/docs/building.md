@@ -173,10 +173,18 @@ after **Add acquired games now**, unless you untick **Ask this after every time 
   the folder, and the window says why; tick a box to pack those too.
 - **A new archive or one you have**: files are added to it. What is in it is never replaced: a file whose name is taken
   there by a different file stays in your folder.
-- **Which one it offers**: it looks where your last archive is. One with a date in its name (`Cold storage 2027-01-05.7z`) is added to for
-  a month; after that it offers a new one with today's date. So an archive never grows until adding to it takes hours. Any other
-  name or folder is fine too: type it, or press **Browse...**. A name of your own without a date is offered again the next time, unless it is a
-  7z of more than 4 GB.
+- **One archive a month**: your cold storage is one folder, with a folder for each year and an archive for each month:
+
+  ```
+  Cold-Storage
+      Cold-Storage-2026.7z                  a whole year, when you wrap it up
+      Cold-Storage-2026
+          Cold-Storage-2026-12-28.7z        this month's: added to until the month is over
+  ```
+
+  It offers this month's archive, or a new one with today's date, and makes the folders by itself. **Cold storage... > Choose the folder...** says
+  where it all goes; without that it is beside your last archive, or beside your acquired folder. Any other name or folder is fine too: type it, or press
+  **Browse...**. An archive without a date in its name is never offered by itself, so a big old one in the folder stays as it is.
 - **One folder in the archive**: your games go in the `Acquired ROMs` folder that is there, also when you have several acquired folders with
   that name, or yours is called something else. No `Acquired ROMs (2)` beside it.
 - **Identical files once** (a tick box, on): a ROM that is there under several names is stored once. A list in the archive
@@ -226,13 +234,16 @@ makes one tidy archive of it, and of any others you want to merge in, such as yo
 - **Checked before anything changes**: the new archive is read back in full before it takes the old one's place. The old one stays beside it, with
   *(before tidying up)* in its name, unless you tick the box to delete it. Press Stop, and your archives are as they were.
 
-**Into a cold storage you have**: name it under **Add it to this cold storage**. The messy one is tidied up, and only what the cold storage doesn't
-have yet goes in; what is in it stays as it is. Files that look the same are taken out and compared byte for byte first. Your messy archive is kept,
-or deleted once all of it has been read back from the cold storage. Good to know:
+**Where the tidy one goes**: this month's archive is filled in; change it as you like. An archive that is there gets only what it doesn't have yet, and
+what is in it stays as it is: files that look the same are taken out and compared byte for byte first. A new name makes a new archive. Leave it empty,
+and the tidy one takes the old one's place. What you tidied up is kept, or deleted once all of it has been read back. Good to know:
 
 - A **zip** gets the new games at its end, which is quick. A **7z** is written anew as a whole, so a big one takes long and needs that much free space.
 - It doesn't look inside the zips and 7z files that are in the cold storage. A game that is only there in such a pack can end up in it twice.
   Tidying up the cold storage itself, once or twice a year, puts that right.
+
+**Wrap up a year**: **Cold storage... > Wrap up a year...** fills in all months of a year and makes one archive of them, such as `Cold-Storage-2026.7z`.
+A game that came in twice is stored once. The months stay, unless you tick the box.
 
 **It can take long, and needs room**: the window says how much before it starts. Count on an hour for every 50 GB on a USB hard disk. It needs as much
 free space as everything in the archive takes unpacked, and room for the new archive beside the old one. Do a big one overnight.
@@ -243,8 +254,8 @@ py romtools.py cold-storage --tidy --archive "D:\Old mess.7z" --into "D:\Cold st
 py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --merge "D:\Cold storage\Cold storage 2027-01-05.7z"
 ```
 
-**Good habits** (also in the window, under **Good habits...**): one dated archive a month, merged into the big one once or twice a year; a second
-copy on another drive; and disc games and arcade zips left as they are.
+**Good habits** (also in the window, under **Good habits...**): an archive a month, wrapped up once a year and then left alone; a second copy on another
+drive; and disc games and arcade zips left as they are.
 
 ### Progress
 
