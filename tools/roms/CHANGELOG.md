@@ -6,6 +6,12 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **A little gold mug** at the end of the bottom line opens a thank-you note, with a link to buy me a coffee if you feel like it. The software stays
+  100 percent free: no paywalls, and no special feature will ever require a payment of any kind.
+- The front page has a banner of its own, and its diagrams are dark for everyone.
+
 ## 2.14.0 (2026-12-28)
 
 - **A cold storage that keeps itself in order**: one folder, with a folder for each year and an archive for each month, such as

@@ -167,7 +167,7 @@ class CaseButton:
             a.status.configure(text=text)
             return
         for t in (text, 'New badges!' if 'badges' in text else 'New badge!', ''):   # (how the run went stays readable)
-            if a.status_font.measure(f'{now}  {t}') < 545 or not t:
+            if a.status_font.measure(f'{now}  {t}') < 519 or not t:
                 a.status.configure(text=f'{now}  {t}' if t else now)
                 return
 

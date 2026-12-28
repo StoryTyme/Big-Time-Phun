@@ -1,8 +1,6 @@
 <div align="center">
 
-# Kid-Boffo's ROM Utilities
-
-**Turn a messy pile of ROM sets into one clean retro game collection, and put it on everything you play on.**
+<h1><img src="tools/roms/docs/img/hero.svg" alt="Kid-Boffo's ROM Utilities: turn a messy pile of ROM sets into one clean retro game collection, and put it on everything you play on."></h1>
 
 <a href="https://github.com/StoryTyme/Big-Time-Phun/releases/latest"><img src="tools/roms/docs/img/badge-release.svg" alt="Latest release"></a> <img src="tools/roms/docs/img/badge-systems.svg" alt="Windows, macOS, Linux"> <a href="LICENSE"><img src="tools/roms/docs/img/badge-license.svg" alt="License: MIT"></a>
 
@@ -11,6 +9,10 @@
 <a href="#-quick-start"><img src="tools/roms/docs/img/btn-start.svg" alt="Quick start"></a> <a href="tools/roms/README.md"><img src="tools/roms/docs/img/btn-guide.svg" alt="Guide"></a> <a href="tools/roms/CHANGELOG.md"><img src="tools/roms/docs/img/btn-new.svg" alt="What's new"></a> <a href="tools/roms/docs/roadmap.md"><img src="tools/roms/docs/img/btn-coming.svg" alt="What's coming"></a>
 
 <img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with the folders to scan, the target and the systems">
+
+<a href="https://buymeacoffee.com/kid.boffo"><img src="tools/roms/docs/img/btn-coffee.svg" alt="Buy me a coffee"></a>
+
+<sub>Free, all of it, always. A coffee is a thank-you, never a price.</sub>
 
 </div>
 
@@ -136,10 +138,7 @@ Put the tools, your settings and your whole collection on one drive, plug it int
 Push and pull games between your computers over SFTP. Every computer can be a client, a host, or both. Encrypted, with no accounts and no cloud.
 
 <p align="center">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="tools/roms/docs/img/hosting-dark.svg">
-<img src="tools/roms/docs/img/hosting-light.svg" alt="Two computers push games to each other and pull games from each other; each can be client and host. They do the same with an SFTP server, such as a NAS or handheld.">
-</picture>
+<img src="tools/roms/docs/img/hosting-dark.svg" alt="Two computers push games to each other and pull games from each other; each can be client and host. They do the same with an SFTP server, such as a NAS or handheld.">
 </p>
 
 - 🔑 **Pairing**: a one-time code, approved on the host. Revoke a client at any time.
@@ -150,10 +149,7 @@ Push and pull games between your computers over SFTP. Every computer can be a cl
 - 🧩 **Several servers at once** (experimental): different games from each, and one big game in pieces. **[How it works →](tools/roms/docs/servers.md#split-a-pull-between-servers)**
 
 <p align="center">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="tools/roms/docs/img/pieces-dark.svg">
-<img src="tools/roms/docs/img/pieces-light.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
-</picture>
+<img src="tools/roms/docs/img/pieces-dark.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
 </p>
 
 **[Set up hosting →](tools/roms/docs/servers.md#hosting-your-collection)**

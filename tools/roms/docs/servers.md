@@ -248,10 +248,7 @@ deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote
 > **Experimental**, and off until you tick it. If it runs into trouble, the pull goes on the usual way.
 
 <p align="center">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="img/pieces-dark.svg">
-<img src="img/pieces-light.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
-</picture>
+<img src="img/pieces-dark.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
 </p>
 
 When several of your servers have the same games, they can all send at once. Tick **Download from several servers** (experimental) in **Pull new

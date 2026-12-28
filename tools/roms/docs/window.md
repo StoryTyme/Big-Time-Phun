@@ -139,6 +139,12 @@ press **How to be Boffo** for the ones you don't have yet. Two of them are secre
 
 In a terminal: `romtools badges`.
 
+## The little gold mug
+
+At the right end of the bottom line. It opens a thank-you note with a link to [buy me a coffee](https://buymeacoffee.com/kid.boffo), if you feel like it.
+It is not a payment for the software: that is 100 percent free and always will be, with no paywalls, and no special feature will ever
+require a payment of any kind. Nothing opens by itself, and the mug is away while something runs.
+
 ## Ticking games in a list
 
 Instead of editing the CSV files, the window can show a system's games as a

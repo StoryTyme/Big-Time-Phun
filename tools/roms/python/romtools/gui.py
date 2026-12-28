@@ -43,6 +43,7 @@ from . import portable as PT
 from . import rewindwin as RWW
 from . import selfupdate as SU
 from . import slow
+from . import coffee
 from . import trophies
 from .music import Music
 
@@ -498,7 +499,7 @@ class App:
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
-        self.status.place(x=12, y=574, width=552)
+        self.status.place(x=12, y=574, width=526)   # (the mug is at its right end)
         from tkinter import font as tkfont
         self.status_font = tkfont.Font(root=self.root, font=self.font)
         self.spinner = gems.Spinner(self, panel, 13, 577)
@@ -511,6 +512,8 @@ class App:
         self.update_target_status()
         self.show_odd()
         self.case_button = trophies.CaseButton(self)
+        self.mug = coffee.MugButton(self)
+        self.hover_tip(self.mug.canvas, coffee.TITLE)
 
     def hover_tip(self, widget, text):
         """A small note that shows while the mouse is over the widget."""
@@ -698,7 +701,9 @@ class App:
         else:
             self.btn_stop.place_forget()
         room = 88 if own and busy else 0   # Stop is at the right end then: the text and the progress bar end before it
-        self.status.place(x=32 if busy else 12, width=(532 if busy else 552) - room)
+        self.status.place(x=32 if busy else 12, width=532 - room if busy else 526)
+        if getattr(self, 'mug', None):
+            self.mug.show(not busy)
         if busy:
             self.prog.place(x=12, y=565, width=552 - room, height=6)
 
