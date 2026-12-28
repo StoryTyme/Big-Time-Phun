@@ -102,7 +102,7 @@ def boxed(line):
 # profile, so a new copy of the tools (a fresh zip, another folder) finds them. ROM_USER_DIR chooses another folder;
 # a file named portable.txt in tools/roms keeps them in tools/roms (a copy on a USB stick).
 PERSONAL_FILES = ('gui-settings.json', 'sources.txt', 'keep-titles.txt', 'extra-dats.txt', 'devices.json',
-                  'export-profiles.json', 'custom-picture.png', 'pull-art.txt')
+                  'export-profiles.json', 'custom-picture.png', 'pull-art.txt', 'export-art.txt')
 
 
 def _user_dir():

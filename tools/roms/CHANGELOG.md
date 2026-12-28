@@ -16,6 +16,8 @@ changes that need you to redo something (renamed options, files in a new format)
   and after at most a minute for each site the export goes on without it.
 - The progress bar of an export no longer jumps to 99 % when the last export to that device was over quickly:
   it goes by what there is to copy this time, and it is put right when it turns out to be far off.
+- An export that worked now ends with the little handheld too, as a pull does. For a drawing of your own, make
+  `export-art.txt` ([how](docs/window.md)).
 
 ## 2.11.0 (2026-12-27)
 

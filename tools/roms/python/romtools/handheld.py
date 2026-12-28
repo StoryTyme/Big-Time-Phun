@@ -1,23 +1,26 @@
-"""The little handheld a pull ends with, with the numbers on its screen. Your own drawing instead: pull-art.txt in your settings
-folder, where {added}, {had} and {refused} become the numbers (kept in columns: use as many characters as the number may need)."""
+"""The little handheld a pull or an export ends with, with the numbers on its screen. Your own drawing instead: pull-art.txt or
+export-art.txt in your settings folder, where {added}, {had} and {refused}, or {copied}, {there} and {games}, become the numbers
+(kept in columns: use as many characters as the number may need)."""
 
 import os
 import re
 
 from . import common as C
 
-FILE = 'pull-art.txt'
+KINDS = {'pull': ('pull-art.txt', 'PULL COMPLETE!', ('added', 'had', 'refused')),
+         'export': ('export-art.txt', 'EXPORT COMPLETE!', ('copied', 'there', 'games'))}
 WIDE = 22   # the screen
 LEFT = ['', '      _', '    _| |_', '   |_ + _|', '     |_|', '', '     ___', '    /   \\', '    \\___/']
 RIGHT = ['', '', '     (X)', '  (Y)   (A)', '     (B)', '', '     .:.', '    :::::', "     ':'"]
 
 
-def drawing(added, had, refused):
+def drawing(*numbers, kind='pull'):
     """The lines of our own one."""
-    rows = [(f'{added:,}', 'added'), (f'{had:,}', 'had'), (f'{refused:,}', 'refused')]
+    _, title, words = KINDS[kind]
+    rows = [(f'{n:,}', x) for n, x in zip(numbers, words)]
     w = max(len(n) for n, _ in rows)
     rows = [f'{n:>{w}} {what:<7}' for n, what in rows]
-    screen = ['', 'PULL COMPLETE!', ''] + rows + ['', "It's Boffo!", '']
+    screen = ['', title, ''] + rows + ['', "It's Boffo!", '']
     side = 14   # (left and right of the screen's frame)
     whole = 2 * side + WIDE + 2
     out = ['  .--=[ L ]=' + '-' * (whole - 22) + '=[ R ]=--.',
@@ -28,10 +31,11 @@ def drawing(added, had, refused):
                   "  '" + '-' * (whole - 4) + "'"]
 
 
-def own(added, had, refused):
+def own(*numbers, kind='pull'):
     """The lines of your own drawing, or None."""
+    file, _, words = KINDS[kind]
     try:
-        with open(C.user_file(FILE), encoding='utf-8-sig', errors='replace') as f:
+        with open(C.user_file(file), encoding='utf-8-sig', errors='replace') as f:
             text = f.read(20000)
     except OSError:
         return None
@@ -40,13 +44,13 @@ def own(added, had, refused):
         lines.pop()
     if not lines:
         return None
-    num = {'added': f'{added:,}', 'had': f'{had:,}', 'refused': f'{refused:,}'}
+    num = {x: f'{n:,}' for n, x in zip(numbers, words)}
     # (a number ends where its {name} ended, so what is right of it stays in its column)
-    return [re.sub(r'\{(added|had|refused)\}', lambda m: num[m.group(1)].rjust(len(m.group(0))), x) for x in lines[:80]]
+    return [re.sub(r'\{(' + '|'.join(words) + r')\}', lambda m: num[m.group(1)].rjust(len(m.group(0))), x) for x in lines[:80]]
 
 
-def show(added, had, refused):
+def show(*numbers, kind='pull'):
     C.say('')
-    for x in own(added, had, refused) or drawing(added, had, refused):
+    for x in own(*numbers, kind=kind) or drawing(*numbers, kind=kind):
         C.say(('  ' + x).rstrip())
     C.say('')

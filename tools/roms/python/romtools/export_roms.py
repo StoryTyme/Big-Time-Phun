@@ -2078,6 +2078,9 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                 'then Core, Arcade, MAME 2003-Plus, Directory.')
         elif a.device == 'RetroArch':
             say('  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.')
+    if ok and not failed:
+        from . import handheld
+        handheld.show(ok, len(jobs) - len(todo), sum(1 for j in jobs if j['Kind'] not in ('art', 'extra')), kind='export')
     if jobs and not failed:
         from .badges import earn
         earn('export', *(['wifi'] if srv else []))
