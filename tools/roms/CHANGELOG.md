@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.17.0 (2026-12-28)
 
 - **Vouch**: a computer you trust lets new ones in at your hosts, from wherever it is ([how](docs/servers.md#vouch-let-a-client-in-from-elsewhere)). Allow it
   once on each host (**May vouch**), then **Vouch...** on the Servers tab makes one code for as many hosts as you tick. The new computer types it, you press
