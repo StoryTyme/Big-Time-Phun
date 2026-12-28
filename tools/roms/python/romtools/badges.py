@@ -160,9 +160,27 @@ MORE = [
     ('postman', 'Special Delivery', 'Send a log along with a message',
      '........... ........... wwwwwwwwwww wswwwwwwwsw wwswwwwwsww wwwswwwswww wwwwsrswwww wwwwrrrwwww wwwwwrwwwww wwwwwwwwwww ...........'),
 ]
-ABOUT = {b[0]: b for b in BADGES + MORE}
+# a second bonus shelf: Vouch (vouch.py). It counts for no crown, no jewels and no rank, so nobody loses one
+GUESTS = [
+    ('back', "I've Got Your Back", 'Be allowed to vouch on a host (May vouch, there)',
+     '........... .sssssssss. .sbbbbbbbs. .skkkkkkks. .skwkbkwks. .sbkbbbkbs. .sbbbbbbbs. ..sbbbbbs.. ...sbbbs... ....sss.... ...........'),
+    ('friends', 'Best Friends', 'Two hosts that may each vouch at the other',
+     '........... y.y.y.y.y.y yyyyy.yyyyy ttttt.ppppp tktkt.pkpkp ttttt.ppppp tkkkt.pkkkp .ttt...ppp. bbbbbrggggg bbbbb.ggggg ...........'),
+    ('who', "Who's There?", 'Let a new computer in with Vouch (Servers tab)',
+     '..mmmmmmm.. ..mnnnnnm.. ..mnyyynm.. ..mnykynm.. ..mnyyynm.. ..mnnnnnm.. ..mnnnnym.. ..mnnnnnm.. ..mnnnnnm.. .sssssssss. ...........'),
+    ('fof', 'Friend of a Friend', 'Be let in yourself, with a code from Vouch',
+     '........... ........... ttt.ttt.ttt ttt.ttt.ttt .t...t...t. rrrrgggbbbb rrr.ggg.bbb rrr.ggg.bbb r.r.g.g.b.b m.m.m.m.m.m ...........'),
+    ('guests', 'Guest List', 'Let one in at 3 hosts with a single code',
+     '....sss.... .nnnsssnnn. .nwwwwwwwn. .nwgwmmmwn. .nwwwwwwwn. .nwgwmmmwn. .nwwwwwwwn. .nwgwmmmwn. .nwwwwwwwn. .nnnnnnnnn. ...........'),
+    ('bouncer', 'Bouncer', 'Say No to somebody at the door',
+     '........... ...nnnnn... ...ttttt... ...kktkk... ...ttttt... ...trrrt... .mmmwwwmmm. mmmmwrwmmmm mmtttttttmm mmmmmmmmmmm ...........'),
+    ('distance', 'Long Distance Relationship', 'Let one in at a host outside your own network',
+     '........... .bbbbbbbbb. bbbbbbbbbbb bb..b.b..bb ...bbbbb... ..bwwwwwb.. .bbwrwrwbb. .bbwrrrwbb. bbbwwrwwbbb bbbbbbbbbbb ...........'),
+]
+AT_THE_DOOR = 'At the door'
+ABOUT = {b[0]: b for b in BADGES + GUESTS + MORE}
 NAMES = {n: b[1] for n, b in ABOUT.items()}
-ORDER, ORDER_2 = [b[0] for b in BADGES], [b[0] for b in MORE]
+ORDER, ORDER_2, DOOR = [b[0] for b in BADGES], [b[0] for b in MORE], [b[0] for b in GUESTS]
 NINTENDO = {'NES', 'SNES', 'Nintendo 64', 'GameCube', 'Game Boy', 'Game Boy Color', 'Game Boy Advance', 'Nintendo DS', 'Nintendo 3DS', 'Virtual Boy', 'Pokemon Mini'}
 SEGA = {'Mega Drive', 'Master System', 'Game Gear', 'SG-1000', 'Saturn', 'Dreamcast', 'Sega CD'}
 NOT_GAMES = ('Cover Art', 'samples')
@@ -246,7 +264,7 @@ def earned():
     except OSError:
         return {}
     out = {}
-    for n in ORDER + (ORDER_2 if all(x + '.txt' in there for x in ORDER[:CORE]) else []):
+    for n in ORDER + DOOR + (ORDER_2 if all(x + '.txt' in there for x in ORDER[:CORE]) else []):
         if n + '.txt' in there:
             try:
                 with open(_path(n), encoding='utf-8') as f:
@@ -478,9 +496,10 @@ def run(a):
     say(f'How Boffo are you? {rank(n)}: {n} of {CORE} badges.' + (' You wear the crown on every message board.' if n == CORE else ''))
     if n == CORE:
         say(f'The second page: {rank(count_2(have), 2)}, {count_2(have)} of {len(MORE)}.' + (' Your crown has jewels.' if level(have) == 2 else ''))
-    for i, (name, title, how, _) in enumerate(BADGES + (MORE if n == CORE else [])):
-        if i % 7 == 0:
-            say(f'\n{(SHELVES + SHELVES_2)[i // 7]}' + (' (bonus)' if CORE <= i < len(BADGES) else ''))
-        hidden = name in SECRET and name not in have
-        say(f"  [{'X' if name in have else ' '}] {'???' if hidden else title:<21} {'A secret.' if hidden else how}" + (f' ({have[name]})' if have.get(name) else ''))
+    shelves = [(s + (' (bonus)' if i * 7 >= CORE else ''), BADGES[i * 7:i * 7 + 7]) for i, s in enumerate(SHELVES)] + [(AT_THE_DOOR + ' (bonus)', GUESTS)]
+    for shelf, badges in shelves + ([(s, MORE[i * 7:i * 7 + 7]) for i, s in enumerate(SHELVES_2)] if n == CORE else []):
+        say(f'\n{shelf}')
+        for name, title, how, _ in badges:
+            hidden = name in SECRET and name not in have
+            say(f"  [{'X' if name in have else ' '}] {'???' if hidden else title:<21} {'A secret.' if hidden else how}" + (f' ({have[name]})' if have.get(name) else ''))
     return 0

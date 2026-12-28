@@ -124,8 +124,8 @@ puts them all back to the defaults (keeping a copy).
 
 ## How Boffo are you?
 
-**How Boffo are you?**, on the poster, opens your trophy case: 35 badges for what you did with the tools. Point at one to see what it is for, and
-press **How to be Boffo** for the ones you don't have yet. Two of them are secret.
+**How Boffo are you?**, on the poster, opens your trophy case: 42 badges for what you did with the tools. Point at one to see what it is for, and
+press **How to be Boffo** for the ones you don't have yet. Two of them are secret. A click on **At the door** turns the bottom shelf.
 
 ![The trophy case](img/trophies.png)
 
@@ -133,7 +133,8 @@ press **How to be Boffo** for the ones you don't have yet. Two of them are secre
   the log, with a short tune. Untick **Play a tune** in the case for silence. No window opens by itself.
 - Badges for your collection are read from what is there, so one you built long ago counts. The others start counting from this version.
 - The first four shelves (28 badges) fill the case. **A computer with a full case wears the crown** instead of a gem on every
-  [message board](servers.md#hosting-your-collection), and wherever else servers and clients are listed. The last shelf is a bonus.
+  [message board](servers.md#hosting-your-collection), and wherever else servers and clients are listed. The bottom shelf is a bonus, on both its sides: **For show-offs**, and **At the door** for
+  [Vouch](servers.md#vouch-let-a-client-in-from-elsewhere).
 - A full case is not the end of it. You will see.
 - Each computer has a case of its own, in the `badges` folder in [your own files](getting-started.md#your-own-files). Nothing about it leaves
   that computer, except whether it wears the crown: your servers and clients are told that.

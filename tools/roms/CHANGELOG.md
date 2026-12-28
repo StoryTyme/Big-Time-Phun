@@ -12,6 +12,7 @@ changes that need you to redo something (renamed options, files in a new format)
   once on each host (**May vouch**), then **Vouch...** on the Servers tab makes one code for as many hosts as you tick. The new computer types it, you press
   **Let them in**, and it is paired with all of them. Nobody has to be at the hosts. Off until you allow it, and for your own devices. Commands: `vouch`, `host vouch`.
 - The list of devices on a host says who may vouch, and who vouched for whom.
+- **Seven new badges** for Vouch, on a shelf of their own: click **At the door** at the bottom of the trophy case. A bonus: they count for no crown, so nobody loses one.
 - All tooltips have the colours and lettering of the window, stay on the screen, and show the gem or colour they explain instead of naming it.
 
 ## 2.16.0 (2026-12-28)

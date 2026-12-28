@@ -92,6 +92,14 @@ It works with the servers you already have, a plain NAS too, and they need nothi
 <tr>
 <td colspan="2" valign="top">
 
+### 🚪 Somebody's at the door (new)
+Hosts in the attic, at the cabin, or without a screen? A computer you trust can let a new one in at all of them, with one code and one click. Nobody has to be there. The code alone opens nothing: *you* press **Let them in**. **[How Vouch works →](tools/roms/docs/servers.md#vouch-let-a-client-in-from-elsewhere)**
+
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+
 ### ⏪ Rewind: undo for your whole collection
 Pulled the wrong games? A new rule threw out half your favourites? Press **Rewind** and pick a run: the games it added go, the ones it deleted or replaced come back, and so do the box art, reports and lists. Go back one run or ten, and **Redo** if you change your mind.
 
@@ -119,7 +127,7 @@ On **Windows and Linux**, everything is in the download: Python, 7-Zip for your 
 <td colspan="2" valign="top">
 
 ### 🏆 How Boffo are you?
-Your first pull, a system with nothing missing, a run taken back: what you do earns badges for your trophy case, 35 in all, and two are secret. Fill it and your computer wears the crown on every message board. **[See the case →](tools/roms/docs/window.md#how-boffo-are-you)**
+Your first pull, a system with nothing missing, a run taken back: what you do earns badges for your trophy case, 42 in all, and two are secret. Fill it and your computer wears the crown on every message board. **[See the case →](tools/roms/docs/window.md#how-boffo-are-you)**
 
 </td>
 </tr>
@@ -141,7 +149,7 @@ Push and pull games between your computers over SFTP. Every computer can be a cl
 <img src="tools/roms/docs/img/hosting-dark.svg" alt="Two computers push games to each other and pull games from each other; each can be client and host. They do the same with an SFTP server, such as a NAS or handheld.">
 </p>
 
-- 🔑 **Pairing**: a one-time code, approved on the host. Revoke a client at any time.
+- 🔑 **Pairing**: a one-time code, approved on the host, or from afar by a computer it trusts ([Vouch](tools/roms/docs/servers.md#vouch-let-a-client-in-from-elsewhere)). Revoke a client at any time.
 - 🌍 **LAN only, or internet too**: one tick box decides, and it starts as LAN only. Automatic port forwarding (UPnP or NAT-PMP). Remote clients always need their key, plus an internet password unless you turn that off (it's optional, on by default).
 - 🛡️ **Access control**: clients can't change or overwrite games. Deletes need a password and go to a trash folder.
 - 🚫 **Pull-only**: one setting makes the host refuse all pushes. Useful for shared computers and environments.
@@ -150,6 +158,7 @@ Push and pull games between your computers over SFTP. Every computer can be a cl
 
 <p align="center">
 <img src="tools/roms/docs/img/pieces-dark.svg" alt="Experimental: three computers that have the same big game each send a piece of it. Your PC puts the pieces together and checks the result.">
+<br><sub>Any computer with these tools can be the one that downloads.</sub>
 </p>
 
 **[Set up hosting →](tools/roms/docs/servers.md#hosting-your-collection)**

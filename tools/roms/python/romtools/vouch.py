@@ -390,7 +390,22 @@ def may(r):
     q, why, refused = _get(rclone, dict(RM.rclone_env(r, rclone, gate=False), RCLONE_SFTP_USER='gate'), 'gate.json')
     if q is None:
         return why or 'it does not answer'
+    if q.get('Vouch'):
+        _trusted(r)
     return '' if q.get('Vouch') else 'not allowed there yet: on that host, tick May vouch for this computer (it needs version 2.17.0 or newer)'
+
+
+def _trusted(r):
+    """This computer may vouch at r; and may r's computer vouch here as well?"""
+    from . import badges, twoway
+    from .host import read_settings
+    badges.earn('back')
+    try:
+        there = twoway.links().get(r['Name'])
+        if there and any(d['Name'] == there and d.get('MayVouch') for d in read_settings()['Devices']):
+            badges.earn('friends')
+    except (Exception, SystemExit):
+        pass   # (a badge is never worth an error)
 
 
 def _each(items, fn):
@@ -489,7 +504,12 @@ def look(v):
                 h.update(State='gone', Why='this computer may not vouch there any more')
             else:
                 h['Why'] = '' if 'not found' in why or 'no such file' in why.lower() else why
-    return change(v['Id'], note) or v
+    v = change(v['Id'], note) or v
+    n = sum(h['State'] == 'in' for h in v['Hosts'].values()) if v['Answer'] == 'yes' else 0
+    if n:
+        from .badges import earn
+        earn('who', *(['guests'] if n >= 3 else []), *(['distance'] if any(RM.is_outside(rs[n]) for n, h in v['Hosts'].items() if h['State'] == 'in' and n in rs) else []))
+    return v
 
 
 def answer_for(v):
@@ -526,6 +546,9 @@ def answer(v, what, name=None):
             x['Key'] = k['Key']
             x['Name'] = (re.sub(r'\s+', ' ', name or '').strip() or x['Name'])[:36]
     v = change(v['Id'], note)
+    if v and k and what == 'no':
+        from .badges import earn
+        earn('bouncer')
     return look(v) if v else None
 
 
@@ -653,7 +676,7 @@ class Knock:
             RM.save_remote(dict(r, Key=self.mine, Agent=False))
             self.saved.append((RM.title(r), ''))
         from .badges import earn
-        earn('pair')
+        earn('pair', 'fof')
 
     def end(self):
         shutil.rmtree(getattr(self, 'd', '') or 'no such folder', ignore_errors=True)
