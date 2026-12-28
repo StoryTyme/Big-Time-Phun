@@ -6,6 +6,13 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Fixed: cold storage no longer opens a command prompt for every archive it looks into.** While tidying up, 2.12.0 opened hundreds of them.
+- **Tidy up an old archive into a cold storage you have** (**Cold storage... > Tidy up an archive...**): only what isn't in it yet is added, and the
+  messy one can be deleted once all of it has been read back ([how it works](docs/building.md#tidying-up-a-cold-storage)).
+- The same window now says that the tidy archive else takes the place of the old one, under the same name.
+
 ## 2.12.0 (2026-12-28)
 
 - **Tidy up a cold storage** (Add games tab, **Cold storage...**): an old, messy archive becomes one with everything once, in a folder for

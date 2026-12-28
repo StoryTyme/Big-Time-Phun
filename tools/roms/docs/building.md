@@ -226,11 +226,20 @@ makes one tidy archive of it, and of any others you want to merge in, such as yo
 - **Checked before anything changes**: the new archive is read back in full before it takes the old one's place. The old one stays beside it, with
   *(before tidying up)* in its name, unless you tick the box to delete it. Press Stop, and your archives are as they were.
 
+**Into a cold storage you have**: name it under **Add it to this cold storage**. The messy one is tidied up, and only what the cold storage doesn't
+have yet goes in; what is in it stays as it is. Files that look the same are taken out and compared byte for byte first. Your messy archive is kept,
+or deleted once all of it has been read back from the cold storage. Good to know:
+
+- A **zip** gets the new games at its end, which is quick. A **7z** is written anew as a whole, so a big one takes long and needs that much free space.
+- It doesn't look inside the zips and 7z files that are in the cold storage. A game that is only there in such a pack can end up in it twice.
+  Tidying up the cold storage itself, once or twice a year, puts that right.
+
 **It can take long, and needs room**: the window says how much before it starts. Count on an hour for every 50 GB on a USB hard disk. It needs as much
 free space as everything in the archive takes unpacked, and room for the new archive beside the old one. Do a big one overnight.
 
 ```sh
 py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --plan
+py romtools.py cold-storage --tidy --archive "D:\Old mess.7z" --into "D:\Cold storage\All.zip"
 py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --merge "D:\Cold storage\Cold storage 2027-01-05.7z"
 ```
 

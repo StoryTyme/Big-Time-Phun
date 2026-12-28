@@ -48,6 +48,7 @@ SYSTEM_OF = {'.' + e: s for s, v in GAME.items() for e in v.split()}
 OTHER = 'Other'
 SPARE = 1 << 30   # free space that is left alone
 MARK = 'romtools-tidy.txt'   # in our own work folder: it may be removed
+INTO = '+\\'   # before the names of files that are in the cold storage that gets the result
 GOING = 'tidy.json'   # what a run that is going on uses, so that the next one can clean up after it
 
 
@@ -106,6 +107,8 @@ def recover():
     for x in (fresh, fresh + '.part', fresh + '.tmp'):
         if x.endswith(('.new', '.new.part', '.new.tmp')) and os.path.isfile(x):
             os.remove(x)
+    if d.get('Into'):   # (stopped while files were added to it)
+        CS.recover()
     if os.path.isdir(os.path.dirname(work)) and not os.path.exists(work):   # (else its drive is not there now)
         os.remove(p)
     return True
@@ -127,14 +130,18 @@ def unpack(archive, folder, seven, what=''):
 
 
 # ------------------------------------------------------------------ what it takes
-def outlook(archives, work=''):
-    """What tidying these up takes, from their lists only: a dict. Raises RuntimeError or OSError when one can't be read."""
+def outlook(archives, work='', into=''):
+    """What tidying these up takes, from their lists only: a dict. Raises RuntimeError or OSError when one can't be read.
+    into: the cold storage that gets the result; else it takes the place of the first archive."""
     seven = C.seven_zip()
     seen, r = set(), {'Files': 0, 'Size': 0, 'Unpacked': 0, 'Same': 0, 'SameSize': 0, 'Lists': []}
-    for a in archives:
+    for a in archives + [into] * bool(into):
         if a.lower().endswith('.7z') and not seven:
             raise RuntimeError('A 7z needs 7-Zip, and it is not installed (www.7-zip.org).')
         have = CS.list_archive(a, seven)
+        if a == into:
+            r['IntoList'] = have
+            continue
         r['Lists'].append(have)
         r['Size'] += os.path.getsize(a)
         r['Files'] += len(have)
@@ -144,8 +151,10 @@ def outlook(archives, work=''):
                 r['Same'] += 1
                 r['SameSize'] += n
             seen.add((crc, n))
-    home = os.path.dirname(os.path.abspath(archives[0]))
-    need, out = int(r['Unpacked'] * 1.1) + SPARE, r['Size'] + SPARE
+    home = os.path.dirname(os.path.abspath(into or archives[0]))
+    need, out = int(r['Unpacked'] * (2.2 if into else 1.1)) + SPARE, r['Size'] + SPARE   # (into: what is there already is taken out to compare)
+    r['Into'], again = into, os.path.getsize(into) if into.lower().endswith('.7z') else 0   # (7-Zip writes all of it anew)
+    r['Again'], out = again, out + again
     r.update(Need=need, Out=out, Home=home, HomeFree=shutil.disk_usage(home).free, Work='')
     for w in [work] if work else [C.WORK_ROOT, tempfile.gettempdir(), home]:
         there = w
@@ -159,7 +168,7 @@ def outlook(archives, work=''):
             r.update(Work=w, WorkFree=free)
             break
     r['Room'] = bool(r['Work']) and r['HomeFree'] >= out
-    r['Hours'] = r['Size'] / 50e9   # (measured: 392 GB on a USB hard disk took 7.5 hours)
+    r['Hours'] = r['Size'] / 50e9 + again / 100e9   # (measured: 392 GB on a USB hard disk took 7.5 hours; the second is a guess)
     return r
 
 
@@ -170,7 +179,10 @@ def words(r):
            f"At least {r['Same']:,} are the same as another one ({CS.size(r['SameSize'])}); what is inside the archives in it is looked at too" if r['Same'] else
            'No two files are the same at first sight; what is inside the archives in it is looked at too',
            'Time: ' + (f'about {h:.0f} hours on a USB hard disk, less on an SSD' if h >= 1.5 else 'about an hour or two on a USB hard disk, less on an SSD' if h > 0.5 else 'minutes, not hours'),
-           f"Room, only while it works: {CS.size(r['Need'])} to unpack" + (f" (in {r['Work']})" if r['Work'] else '') + f", and up to {CS.size(r['Out'])} beside the archive for the new one"]
+           f"Room, only while it works: {CS.size(r['Need'])} to unpack" + (f" (in {r['Work']})" if r['Work'] else '') + (f", and up to {CS.size(r['Out'])} beside the cold storage" if r['Into'] else f", and up to {CS.size(r['Out'])} beside the archive for the new one")]
+    if r['Into']:
+        out.append(f"Goes into {os.path.basename(r['Into'])} ({len(r['IntoList']):,} files, {CS.size(os.path.getsize(r['Into']))}): only what isn't in it yet. " +
+                   ('A 7z is written anew as a whole each time, so a big one takes long.' if r['Again'] else 'What is in it is not touched.'))
     if not r['Room']:
         out.append(f"NOT ENOUGH ROOM: {CS.size(r.get('WorkFree', 0))} is free for unpacking, {CS.size(r['HomeFree'])} beside the archive. Free some, or choose a work folder on another drive.")
     return out
@@ -402,7 +414,8 @@ def make_units(files, inside):
 
 
 def choose(units):
-    """Returns (what stays, what goes). Whatever any of them needs is still held by one that stays."""
+    """Returns (what stays, what goes). Whatever any of them needs is still held by one that stays. What is in the cold storage that
+    gets the result (INTO) always stays."""
     wanted = frozenset().union(*(u.need for u in units)) if units else frozenset()
     count, holders = collections.Counter(), collections.defaultdict(set)
     for i, u in enumerate(units):
@@ -434,6 +447,8 @@ def choose(units):
         return True
     sets = collections.defaultdict(list)
     for i in sorted(range(len(units)), key=lambda i: units[i].rank):
+        if units[i].files[0].startswith(INTO):
+            continue
         if units[i].set:
             sets[units[i].set].append(i)
         else:
@@ -527,8 +542,9 @@ def _place(names, system):
 
 
 # ------------------------------------------------------------------ the command
-def write(archive, files, stage, seven, note):
-    """files: [{'Path', 'Name', 'Size', 'Crc'}]; for a 7z they are in stage already, under their names."""
+def write(archive, files, stage, seven, note, once=False):
+    """files: [{'Path', 'Name', 'Size', 'Crc'}]; for a 7z they are in stage already, under their names. once: in one
+    go, because each go writes a big 7z anew."""
     if archive.lower().endswith('.zip.new'):
         CS.write_zip(archive, files, [note])
         return
@@ -537,6 +553,8 @@ def write(archive, files, stage, seven, note):
     gb = CS._memory() >> 30
     soft = [f['Name'] for f in files if not CS.STORED.search(f['Name']) and not VOLUME.match(f['Name'])]
     hard = [f['Name'] for f in files if CS.STORED.search(f['Name']) or VOLUME.match(f['Name'])]
+    if once:
+        soft, hard = soft + hard, []
     for what, names, how in (('Packing', soft + [note[0]], ['-mx=9', f"-md={'256m' if gb >= 15 else '64m'}", '-ms=4g', '-mmt=4' if gb >= 15 else '-mmt=2']),
                              ('Storing', hard, ['-mx=0'])):   # (packed already: they don't get smaller)
         if not names:
@@ -567,9 +585,14 @@ def run(a):
     for x in archives:
         if not re.search(r'\.(zip|7z)$', x, I) or not os.path.isfile(x):
             raise SystemExit(f'Not a .zip or .7z that is there: {x}')
-    CS.recover(archives[0])
+    into = os.path.abspath(a.into) if a.into else ''
+    if into and (not re.search(r'\.(zip|7z)$', into, I) or not os.path.isfile(into)):
+        raise SystemExit(f'Not a .zip or .7z that is there: {into}')
+    if into and any(C.same_path(into, x) for x in archives):
+        raise SystemExit('The archive to tidy up and the cold storage it goes into are the same one. Leave out --into to tidy it up in its own place.')
+    CS.recover(into or archives[0])
     try:
-        r = outlook(archives, a.work or '')
+        r = outlook(archives, a.work or '', into)
     except (RuntimeError, OSError) as e:
         raise SystemExit(str(e))
     for x in archives:
@@ -581,7 +604,7 @@ def run(a):
     if not recover():
         raise SystemExit('Another cold storage is being tidied up at the moment. Wait until that is done.')
     if not r['Room']:
-        r = outlook(archives, a.work or '')   # (a run that was stopped may have had it)
+        r = outlook(archives, a.work or '', into)   # (a run that was stopped may have had it)
     if not r['Room']:
         raise SystemExit('Not enough free space. Nothing was changed.')
     if r['Hours'] > 1:
@@ -594,7 +617,7 @@ def run(a):
     with open(os.path.join(work, MARK), 'w', encoding='utf-8') as f:
         f.write('A run that tidies up a cold storage works here. It can be removed when none is going on.\n')
     with open(C.user_file(GOING), 'w', encoding='utf-8') as f:
-        json.dump({'Work': work, 'New': archives[0] + '.new', 'Pid': os.getpid()}, f)
+        json.dump({'Work': work, 'New': archives[0] + '.new', 'Into': into, 'Pid': os.getpid()}, f)
     try:
         return tidy(a, archives, r, work)
     finally:
@@ -636,6 +659,9 @@ def tidy(a, archives, r, work):
     os.makedirs(look.tmp)
     for n, v in old.items():
         look.seen[v[1], v[2]] += 1
+    into, theirs = r['Into'], r.get('IntoList') or {}
+    for _, crc, n in theirs.values():
+        look.seen[crc, n] += 1
     later = {n for n in files if VOLUME.match(n)}
     for n in sorted(later):   # (only the first part of an archive in several is opened)
         m = VOLUME.match(n)
@@ -658,9 +684,15 @@ def tidy(a, archives, r, work):
                 look.open(p, s, threads=C.workers())
             rest, big = [], list(look.again().items())
     drop(look.tmp)
+    if into:
+        some = {(v[1], v[2]) for v in old.values()} | {(crc, z) for l in look.lists.values() for _, crc, z in l or ()}
+        for name, (p, v) in taken_out(into, [x for x in theirs.values() if x[1:] in some], os.path.join(work, 'into'), seven).items():
+            n = INTO + name.replace('/', '\\')
+            files[n], source[n], old[n] = (p, v[0], v[2]), name, v
     units = make_units(files, look.inside)
     keep, gone = choose(units)
-    to, used = {}, set()
+    to, used = {n: n[len(INTO):] for n in files if n.startswith(INTO)}, {n.replace('/', '\\') for n in theirs}
+    home = next((t for t in (parts(n[0])[0] for n in theirs.values()) if t.lower() == CS.HOME.lower()), CS.HOME)
     for i, x in enumerate(archives):
         mine = {n: source[n] for n in files if n.startswith(f'{i}\\')}
         where = layout(mine, lambda n: file_system(n, files[n][1], look.inside)) if not a.keep_folders else dict(mine)
@@ -675,7 +707,7 @@ def tidy(a, archives, r, work):
                     if k > 1:   # (another file has that name: this one goes in a folder that says where it is from, all its files together)
                         q = q[:1] + [f"From {stem}{f' ({k - 1})' if k > 2 else ''}"] + q[1:] if len(q) > 1 else [f"{os.path.splitext(q[0])[0]} ({k}){os.path.splitext(q[0])[1]}"]
                     w = '\\'.join(q)
-                    put[n] = w if a.keep_folders or NOTE.match(w) else CS.HOME + '\\' + w
+                    put[n] = w if a.keep_folders or NOTE.match(w) else home + '\\' + w
                 if not any(w.lower() in used for w in put.values()):
                     break
             used.update(w.lower() for w in put.values())
@@ -687,6 +719,8 @@ def tidy(a, archives, r, work):
     while f"{title}{f' ({k})' if k > 1 else ''}.txt".lower() in used:
         k += 1
     note = f"{title}{f' ({k})' if k > 1 else ''}.txt", went(archives, files, source, to, units, look.inside)
+    if into:
+        return add_into(a, archives, r, work, files, to, old, units, look, note, unread, began)
     n_gone, z_gone = sum(len(u.files) for u in gone), sum(files[n][2] for u in gone for n in u.files)
     say(f'  {len(files):,} files: {len(to):,} stay, {n_gone:,} go because their content is there already ({CS.size(z_gone)} unpacked)')
     if not a.keep_folders:
@@ -736,6 +770,108 @@ def tidy(a, archives, r, work):
     with open(os.path.join(C.REPORT_DIR, 'cold storage - where everything went.txt'), 'w', encoding='utf-8') as f:
         f.write(note[1])
     say(f"  Where each file went: {os.path.join(C.REPORT_DIR, 'cold storage - where everything went.txt')} (also in the archive)")
+    finish(a, olds, unread, look)
+    say(f'Done: {target}')
+    return 0
+
+
+def taken_out(archive, some, folder, seven):
+    """Takes these files [(name, crc, size)] out of an archive: {name: (path, digest)}. A checksum in a list is not enough to call two
+    files the same when one of them is deleted for it."""
+    if not some:
+        return {}
+    if shutil.disk_usage(os.path.dirname(folder)).free < sum(x[2] for x in some) + (SPARE >> 1):
+        raise SystemExit(f'Not enough free space to compare with {archive}. Nothing was changed.')
+    os.makedirs(lp(folder))
+    say(f'  {len(some):,} files of {os.path.basename(archive)} look the same: taking them out to compare')
+    at = {}
+    if archive.lower().endswith('.zip'):
+        prog = CS.Progress('Comparing', sum(x[2] for x in some))
+        with zipfile.ZipFile(archive) as z:
+            for name, _, n in some:
+                try:
+                    at[name] = z.extract(name, lp(folder))
+                except (zipfile.BadZipFile, OSError, zlib.error, EOFError, KeyError, NotImplementedError):
+                    warn(f'{name} in {archive} could not be read')
+                prog.add(n)
+    else:
+        with open(folder + '.txt', 'w', encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(x[0] for x in some) + '\n')
+        code, said = CS._run7(seven, ['x', '-bso0', '-bsp1', '-spd', '-y', '-p-', '-scsUTF-8', '-o' + lp(folder), archive, '@' + folder + '.txt'], 'Comparing')
+        if code:
+            warn(f'Not everything could be taken out of {archive}: {said[-300:]}')
+        at = {x[0]: lp(os.path.join(folder, x[0].replace('/', os.sep))) for x in some}
+
+    def one(x):
+        try:
+            v = digest(at[x[0]]) if x[0] in at else None
+        except OSError:
+            v = None
+        return x[0], v if v and v[1:] == x[1:] else None
+    return {name: (at[name], v) for name, v in C.pmap(one, some) if v}
+
+
+def add_into(a, archives, r, work, files, to, old, units, look, note, unread, began):
+    """What isn't in the cold storage yet goes in; what is in it stays as it is."""
+    target, seven = r['Into'], C.seven_zip()
+    zipped = target.lower().endswith('.zip')
+    mine = [n for n in files if not n.startswith(INTO)]
+    new = [n for n in mine if n in to]
+    size = sum(files[n][2] for n in new)
+    say(f"  {len(mine):,} files: {len(new):,} are new ({CS.size(size)}), {len(mine) - len(new):,} are in {os.path.basename(target)} already, or there twice")
+    if not a.keep_folders and new:
+        c = collections.Counter(parts(to[n])[1] if len(parts(to[n])) > 2 else '' for n in new)
+        say('  In folders: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(c.items()) if k))
+    lost = missing_now(files, to, look.inside, units)
+    if lost:
+        raise SystemExit(f'{len(lost)} file(s) would be missing, such as {lost[0]}. Nothing was changed.')
+    was, stage, out = os.path.getsize(target), os.path.join(work, 'new'), []
+    if shutil.disk_usage(os.path.dirname(target)).free < r['Again'] + size * 0.2 + (SPARE >> 4):
+        raise SystemExit(f'Not enough free space for {target}. Nothing was changed.')
+    os.makedirs(stage)
+    for n in new:
+        p, w = files[n][0], to[n]
+        if not zipped:
+            q = lp(os.path.join(stage, w.replace('\\', os.sep)))
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            os.replace(p, q)
+            p = q
+        out.append({'Path': p, 'Name': w.replace('\\', '/') if zipped else w.replace('\\', os.sep), 'Size': files[n][2], 'Crc': old[n][1]})
+    if out:
+        CS._mark({'Archive': target})
+        if zipped:
+            CS.write_zip(target, out, [note])
+        else:
+            write(target, out, stage, seven, note, once=True)
+    say('  Reading everything back from ' + os.path.basename(target))
+    wanted = {(w.replace('\\', '/'), old[n][1], old[n][2]) for n, w in to.items()}
+    bad = CS.check(target, sorted(wanted), seven)
+    if not bad and len(CS.list_archive(target, seven)) != len(r['IntoList']) + len(out) + bool(out):
+        bad = ['it holds another number of files than it should']
+    if bad:
+        for b in bad[:10]:
+            warn(f'Not right in {target}: {b}')
+        if out and zipped:
+            CS._put_back(target)
+        CS.recover(target)
+        raise SystemExit(f'{len(bad)} file(s) did not come back right, so nothing was deleted.')
+    if os.path.exists(target + '.restore'):
+        os.remove(target + '.restore')   # (all of it was read back: this is the cold storage from now on)
+    CS.recover(target)
+    say(f'  All {len(mine):,} files are accounted for. {os.path.basename(target)}: {CS.size(was)} became {CS.size(os.path.getsize(target))}, '
+        f'in {dt.timedelta(seconds=int(time.time() - began))}')
+    C.mkdir(C.REPORT_DIR)
+    p = os.path.join(C.REPORT_DIR, 'cold storage - where everything went.txt')
+    with open(p, 'w', encoding='utf-8') as f:
+        f.write(note[1])
+    say(f'  Where each file went: {p}' + (' (also in the cold storage)' if out else ''))
+    finish(a, archives, unread, look)
+    say(f'Done: {target}')
+    return 0
+
+
+def finish(a, olds, unread, look):
+    """Says what could not be read, and deletes the old archives when asked and nothing is missing."""
     for x in dict.fromkeys(look.odd):
         warn(x)
     for x, n in unread[:20]:
@@ -747,8 +883,6 @@ def tidy(a, archives, r, work):
     else:
         say('  Kept: ' + '; '.join(olds))
         say('  ' + ('They stay because not everything could be read out of them.' if a.delete_old else 'Look around in the new one first; then you can delete ' + ('them.' if len(olds) > 1 else 'it.')))
-    say(f'Done: {target}')
-    return 0
 
 
 def check(archive, wanted, seven, zipped, work):

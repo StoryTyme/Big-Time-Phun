@@ -29,7 +29,7 @@ IS_WINDOWS = os.name == 'nt'
 
 def _no_console_windows():
     """Started without a console (from the window), every program with a console of its own would open one: 7-Zip, git, rclone...
-    They get none, unless a call asks for its own (creationflags)."""
+    They get none, unless a call asks for a console window (creationflags)."""
     import ctypes
     import subprocess
     if ctypes.windll.kernel32.GetConsoleCP():
@@ -44,7 +44,9 @@ def _no_console_windows():
                     k[name] = getattr(sys, f'__{name}__').fileno()
                 except (AttributeError, OSError, ValueError):   # (the window itself: it has none)
                     pass
-        start(self, *a, creationflags=creationflags or subprocess.CREATE_NO_WINDOW, **k)
+        if not creationflags & (subprocess.CREATE_NEW_CONSOLE | subprocess.DETACHED_PROCESS):
+            creationflags |= subprocess.CREATE_NO_WINDOW   # (also beside a priority: 7-Zip gets a lower one)
+        start(self, *a, creationflags=creationflags, **k)
     subprocess.Popen.__init__ = quietly
 
 

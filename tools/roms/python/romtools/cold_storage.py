@@ -6,6 +6,7 @@ then deletes the unpacked originals.
   cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --plan          what tidying up an old, messy archive takes (time and room)
   cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --merge "D:\\Cold storage\\Cold storage 2027-01-05.7z"
                                                                        everything once, in a folder for each system, others merged in
+  cold-storage --tidy --archive "D:\\Old mess.7z" --into "D:\\Cold storage\\All.zip"   tidied up, and added to one you have
 
 A new archive is made, or files are added to one you have. Nothing in it is ever changed or taken out. Originals are deleted
 only when every file of this run has been read back from the archive and matches, and a file changed meanwhile is never deleted.
@@ -263,7 +264,7 @@ def _crc(path):
 def _run7(seven, args, what='', cwd=None):
     """Runs 7-Zip, showing how far it is. Returns (exit code, the end of its output)."""
     p = subprocess.Popen([seven] + args + ['-sccUTF-8'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=cwd,
-                         creationflags=0x4000 if C.IS_WINDOWS else 0)   # (below normal: the computer stays usable)
+                         creationflags=0x08004000 if C.IS_WINDOWS else 0)   # (no window of its own; below normal: the computer stays usable)
     buf, last, said = b'', time.monotonic(), ''
     while True:
         b = p.stdout.read1(4096)
@@ -731,6 +732,7 @@ def add_parser(sub):
     p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '
                    'look with --plan first.')
     p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip or .7z whose games go in too (repeat it for more).')
+    p.add_argument('--into', metavar='FILE', help="With --tidy: add the result to this cold storage, only what isn't in it yet (otherwise the tidy one takes the old one's place).")
     p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
     p.add_argument('--work', metavar='FOLDER', help='With --tidy: where to unpack (otherwise a drive with enough room is chosen).')
     p.add_argument('--delete-old', action='store_true', help='With --tidy: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')
