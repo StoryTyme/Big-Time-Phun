@@ -54,6 +54,7 @@ import zipfile
 
 from . import common as C
 from .common import say, warn
+from .slow import Slow
 from .update import ALL, ARC, CART, DISC, Steps, rule_switches
 
 MARKER = '_top games collection.txt'
@@ -645,6 +646,13 @@ def ra_players(system, k, days, wanted):
     now = int(time.time())
     ask = sorted({ids[kk] for kk in wanted if kk in ids and (ids[kk] not in known or now - known[ids[kk]][1] > days * 86400)})
     asked = 0
+
+    def save():
+        with open(ppath + '.part', 'w', encoding='utf-8', newline='\n') as f:
+            for gid in sorted(known):
+                f.write(f'{gid}\t{known[gid][0]}\t{known[gid][1]}\n')
+        os.replace(ppath + '.part', ppath)
+    shown = Slow('Checking', len(ask), 'games', f'{system} ratings at RetroAchievements', eta=True)
     try:
         for gid in ask:
             if 'RetroAchievements' in OUT_OF_REQUESTS or 'RetroAchievements' in UNREACHABLE:
@@ -652,6 +660,9 @@ def ra_players(system, k, days, wanted):
             r = _get_json(f'{RA_API}API_GetGameExtended.php?y={key}&i={gid}')
             known[gid] = (int(r.get('NumDistinctPlayers') or 0), now)
             asked += 1
+            shown.at(asked)
+            if asked % SAVE_EVERY == 0:
+                save()
             time.sleep(0.25)   # be gentle: their limit allows bursts, not floods
     except OutOfRequests as e:
         OUT_OF_REQUESTS.add('RetroAchievements')
@@ -662,10 +673,7 @@ def ra_players(system, k, days, wanted):
             UNREACHABLE.add('RetroAchievements')
         warn(f'RetroAchievements players could not be read for {system} ({e}); carrying on with what is saved.')
     if asked:
-        with open(ppath + '.part', 'w', encoding='utf-8', newline='\n') as f:
-            for gid in sorted(known):
-                f.write(f'{gid}\t{known[gid][0]}\t{known[gid][1]}\n')
-        os.replace(ppath + '.part', ppath)
+        save()
     return {kk: known[ids[kk]][0] for kk in wanted if kk in ids and ids[kk] in known}
 
 
@@ -681,6 +689,7 @@ ra_players.consoles = None
 VOUCH_MIN = {'RetroAchievements': RA_MIN_PLAYERS, 'IGDB': 10000, 'speedrun.com': 10, 'Wikipedia': 20}
 VOUCH_UNITS = {'RetroAchievements': 'players', 'IGDB': 'per million "played" marks', 'speedrun.com': 'speedrunners', 'Wikipedia': 'readers a day'}
 SRC_API = 'https://www.speedrun.com/api/v1/'
+SAVE_EVERY = 25   # games asked about
 SRC_PLATFORMS = {'NES': ['jm95z9ol', 'gde3owek', 'mr6k409z'], 'SNES': ['83exk6l5', '31677k6q'], 'GB': ['n5683oev'], 'GBC': ['gde3g9k1'],
                  'GBA': ['3167d6q2'], 'MD': ['mr6k0ezw', 'kz9wrn6p'], 'N64': ['w89rwelk', '83ex5v6l'], 'PCE': ['5negxk6y'],
                  'WSC': ['n568kz6v', 'vm9v8n63'], 'NDS': ['7g6m8erk'], '3DS': ['gz9qx60q', 'kz9wqn9p'], 'LYNX': ['o0641163'],
@@ -748,13 +757,17 @@ def _vouch_list_src(system, k):
                 break
 
 
+_src_asked = [0.0]
+
+
 def _vouch_counts_src(gids, k):
     """{speedrun.com game id: how many people have a verified run of it} (of its latest 200 runs: plenty for the bar)."""
     for g in gids:
+        time.sleep(max(0, _src_asked[0] + 0.65 - time.monotonic()))   # (100 requests a minute; the time an answer takes counts)
+        _src_asked[0] = time.monotonic()
         rows = _get_json(f'{SRC_API}runs?game={g}&status=verified&max=200')['data']
         people = {p.get('id') or 'guest:' + str(p.get('name') or '') for r in rows for p in r.get('players') or []}
         yield {g: len(people)}
-        time.sleep(0.7)
 
 
 def _vouch_list_wiki(system, k):
@@ -852,21 +865,29 @@ def vouch(source, system, k, days, wanted):
     now = int(time.time())
     ask = sorted({ids[kk] for kk in wanted if kk in ids and (ids[kk] not in known or now - known[ids[kk]][1] > days * 86400)}, key=_ordinal)
     asked = 0
+
+    def save():
+        with open(cpath + '.part', 'w', encoding='utf-8', newline='\n') as f:
+            for i in sorted(known, key=_ordinal):
+                f.write(f'{i}\t{known[i][0]}\t{known[i][1]}\n')
+        os.replace(cpath + '.part', cpath)
     if ask and source not in OUT_OF_REQUESTS:
+        shown, saved = Slow('Checking', len(ask), 'games', f'{system} ratings at {source}', eta=True), 0
         try:
             for got in get_counts(ask, k):
                 for i, n in got.items():
                     known[i] = (n, now)
                 asked += len(got)
+                shown.at(asked)
+                if asked - saved >= SAVE_EVERY:   # (a run that is stopped here goes on from there the next time)
+                    save()
+                    saved = asked
         except (OutOfRequests, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             if isinstance(e, OutOfRequests):
                 LIMIT_NOTES[source].append(f'{system} ({asked} of {len(ask)} games asked)')
             failed(e, 'the numbers')
     if asked:
-        with open(cpath + '.part', 'w', encoding='utf-8', newline='\n') as f:
-            for i in sorted(known, key=_ordinal):
-                f.write(f'{i}\t{known[i][0]}\t{known[i][1]}\n')
-        os.replace(cpath + '.part', cpath)
+        save()
     return {kk: known[ids[kk]][0] for kk in wanted if kk in ids and ids[kk] in known}
 
 

@@ -9,6 +9,9 @@ changes that need you to redo something (renamed options, files in a new format)
 ## Unreleased
 
 - The log no longer shows a system's heading twice in a row when **Missing games** adds games you acquired.
+- Picking the best games of a system no longer looks stuck while the ratings sites are asked: the log and
+  the window count the games asked about and say how long it still takes. What was asked is saved every 25
+  games, so a run you stop goes on from there the next time.
 
 ## 2.11.0 (2026-12-27)
 
