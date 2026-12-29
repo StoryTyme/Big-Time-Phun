@@ -106,7 +106,7 @@ def _prune():
 def start(argv, command):
     """Opens the log (a new one, or the run's own when this is one of its steps) and copies the output into it."""
     global _file, _path, _started, _shared
-    if command in ('gui', 'vouch') or (command == 'dat-seed' and '--check' in argv):
+    if command in ('gui', 'vouch', 'next') or (command == 'dat-seed' and '--check' in argv):
         return None
     _started = time.time()
     shared = os.environ.get('ROM_LOG_FILE', '')

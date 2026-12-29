@@ -40,6 +40,8 @@ One clean, well-named copy of each game you own, copied to every device you play
 | reach my collection from outside my home | [Hosting over the internet](docs/servers.md#hosting-over-the-internet) |
 | run it on a home server | [Hosting without a window](docs/servers.md#hosting-without-a-window) |
 | make a slow first build faster | [Tips for speed](docs/speed.md#tips-for-speed) |
+| find out what to play tonight | [What should I play next?](docs/window.md#what-should-i-play-next) |
+| find games worth adding, and keep a wish list | [What should I get next?](docs/window.md#what-should-i-get-next) |
 | undo a bad pull or a bad build | [Rewind](docs/rewind.md#going-back) |
 | start over | [Starting fresh](docs/getting-started.md#starting-fresh) |
 

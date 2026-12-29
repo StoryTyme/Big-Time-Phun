@@ -36,6 +36,7 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   file...** opens it), *Target* (it tells you whether it found a collection
   there to add to, or will build a new one), *What a run does* (build, homebrew,
   cover art, missing lists) and the *Systems* to do. **⏪ Rewind...** [takes back a run](rewind.md) that went wrong.
+  **What should I play?** and **What should I get?** [pick a game for you](#what-should-i-play-next).
 - **Rules**: every `--drop-...` switch (rest the mouse on one for its command-line
   name), **Also delete left-out games already in the target** (`--delete-left-out`, in red
   because it removes files; off by default; a red **?!** says when [Rewind couldn't bring them all back](rewind.md#the-red--box)) and your `--keep-title` exceptions.
@@ -121,6 +122,33 @@ stops. Saying yes to the update question before **Run** goes through the same
 steps. Your choices are saved in `gui-settings.json` in
 [your own files](getting-started.md#your-own-files); **Reset window settings...** on the Settings tab
 puts them all back to the defaults (keeping a copy).
+
+## What should I play next?
+
+**What should I play?**, on the Collection tab, picks a game from your own collection. Your cartridges roll by, and a flying saucer beams one up.
+
+![A flying saucer beams a cartridge up from the shelf: R-Type](img/play-next.gif)
+
+- **From** keeps it to one system. **Lean towards** has two settings: with *Best rated*, a game with better ratings comes up more often; with *Pure chance*, every game is as likely as any other.
+- Not that one? **Beam me another**. The same game doesn't come back for a while.
+- **Never this one** keeps a game from being suggested again. It stays in your collection. **Bring it back** undoes that, and so does `romtools next never --remove "part of its name"` later.
+- **Open its folder** shows you the file.
+
+## What should I get next?
+
+**What should I get?**, on the Collection tab and on Add games, does the same with the games your collection is *missing*, in a claw machine. It needs your lists of missing games:
+run with **List missing games** ticked once. Games you have in another version are left out.
+
+![A claw machine takes three cartridges, and lists the games](img/get-next.gif)
+
+- **Tick** a game to put it on your **wish list**. *In your sets* means one of your own sets has it: tick it in **Missing games...** and the next run adds it.
+- **Wish list...** shows everything you want, to copy or take games off. A game goes off by itself once it is in your collection.
+- **Ask my servers** asks each of your own [servers](servers.md#sftp-servers) what it has. When one has a game, the button changes to **Pull from** that server. It pulls the games you
+  ticked, or all of them when none is ticked.
+- Nothing is downloaded from the internet, and no game is looked for there.
+
+In both windows the large button says **Skip** while things move. Untick **Sound** for silence (it is also silent while the music is off), and **Movement** to see the outcome right away. Ratings, years
+and genres come from the [LaunchBox](https://gamesdb.launchbox-app.com) ratings that ship with the tools, so this works without internet. In a terminal: `romtools next play`, `next get` and `next wishes`.
 
 ## How Boffo are you?
 

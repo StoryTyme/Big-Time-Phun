@@ -6,6 +6,15 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **What should I play next?** A flying saucer beams a game up from your own shelf, with its system, genre, year and rating. Lean towards the best rated or leave it to pure chance,
+  for all systems or one. **Never this one** keeps a game from coming up again. ([more](docs/window.md#what-should-i-play-next))
+- **What should I get next?** A claw machine full of the games your collection is missing. Tick the ones you want and they go on your **wish list**. If one of your own servers has them, pull
+  them from there. Nothing comes from the internet. ([more](docs/window.md#what-should-i-get-next))
+- Both have sounds of their own, made by the tools as an old console would. Untick **Sound** or **Movement** to do without; both are remembered. In a terminal: `romtools next`.
+- The ratings that ship with the tools have the year each game came out.
+
 ## 2.19.0 (2026-12-28)
 
 - **Faster pushes and pulls of small games**: 16 at a time to and from a computer with these tools, instead of 4 and 8. Measured with 300 small games over a line as to a host

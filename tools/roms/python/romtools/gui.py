@@ -545,6 +545,7 @@ class App:
         self.hover_tip(self.btn_picture, "Change the picture: your own, or Kid-Boffo's poster")
         self.pic_label.bind('<Button-3>', lambda e: self.picture_menu(e.x_root, e.y_root))
         self.badge_sound = tk.BooleanVar(self.root, bool(self.get('BadgeSound', True)))
+        self.next_sound, self.next_moves = (tk.BooleanVar(self.root, bool(self.get(k, True))) for k in ('NextSound', 'NextMoves'))   # (nextwin.py)
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
@@ -784,7 +785,12 @@ class App:
             ticks.append(self.check(pg, text, 8 + 189 * (i % 2), 210 + 19 * (i // 2), key in steps, 236 if i % 2 else 184))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
-        self.label(pg, 'Systems', 8, 252, 200, bold=True)
+        self.label(pg, 'Systems', 8, 252, 60, bold=True)
+        for text, kind, x, tip in (('What should I play?', 'play', 84, 'A game from your own collection, brought to you by a friendly flying saucer.'),
+                                   ('What should I get?', 'get', 240, 'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.')):
+            b = self.button(pg, text, x, 252, 150, 20, command=lambda kind=kind: self.on_next(kind))
+            b.configure(fg=THEME['Blue'])
+            Tooltip(b, tip)
         saved = self.get('Systems', list(SYSTEM_LIST))
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
@@ -1756,10 +1762,41 @@ class App:
         self.start(['remote', 'pull', r['Name'], '--pick', path] + self.target_arg() + self.rule_args(True) + genrewin.split_args(self) + ([] if self.step_art.get() else ['--no-art']),
                    f'Get games from {RM.title(r)}', env)
 
+    def on_next(self, kind):
+        """What should I play next, or get next?"""
+        from . import nextwin
+        from .picklists import systems
+        title = nextwin.GET if kind == 'get' else nextwin.PLAY
+        t = self.target.get().strip()
+        if not systems(t, 'games'):
+            self.message('No collection here yet: choose its folder at Target and press Run first.', title)
+            return
+        if kind == 'get' and not systems(t, 'missing'):
+            self.message('There is no list of missing games in this collection yet: press Run with List missing games ticked first.', title)
+            return
+        old = getattr(self, 'next_win', None)
+        if old and old.w.winfo_exists():
+            if old.KIND == kind:
+                old.w.lift()
+                return
+            old.close()
+        self.sync_env()
+        self.next_win = (nextwin.Get if kind == 'get' else nextwin.Play)(self)
+
+    def ask_servers(self, parent, title):
+        """Fetches the list of games of each of your servers. Whether any of them gave it."""
+        from . import remote as RM
+        return bool([r for r in RM.read_remotes() if self.ask_server(r, parent, 'games', title) is not None])
+
     def server_list(self, r, parent, action, mode, title, extra=()):
+        from .listwin import ListWindow
+        note = self.ask_server(r, parent, action, title, extra)
+        return None if note is None else ListWindow(self, mode, server=r, note=note, parent=parent)
+
+    def ask_server(self, r, parent, action, title, extra=()):
+        """Runs remote games or remote missing for a server: its note ('' for none), or None when that did not work out."""
         from tkinter import messagebox
         from . import remote as RM
-        from .listwin import ListWindow
         if self.busy:
             messagebox.showinfo(title, 'Something is running; wait for it to finish.', parent=parent)
             return None
@@ -1779,8 +1816,7 @@ class App:
                 self.forget_passwords(r['Name'])
             messagebox.showerror(title, '\n'.join(lines[-6:]) or 'The list could not be fetched.', parent=parent)
             return None
-        note = next((l.strip()[6:] for l in text.splitlines() if l.strip().startswith('Note: ')), '')
-        return ListWindow(self, mode, server=r, note=note, parent=parent)
+        return next((l.strip()[6:] for l in text.splitlines() if l.strip().startswith('Note: ')), '')
 
     def on_key_help(self, parent, key_var=None, login_var=None):
         """How to make an SSH key and add it to the server; can make one and copy its public key."""
@@ -3083,6 +3119,8 @@ class App:
         self.lbl_progress.configure(wraplength=536, justify='left')
         Tooltip(self.button(pg, 'Missing games...', 8, 196, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
         self.button(pg, 'Open a list as a file...', 184, 196, 160, 28, command=self.on_open_list)
+        Tooltip(self.button(pg, 'What should I get next?', 350, 196, 192, 28, command=lambda: self.on_next('get')),
+                'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.')
         self.label(pg, 'Add games you got', 8, 234, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
@@ -3689,7 +3727,8 @@ class App:
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
-             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
+             'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'NextSound': self.next_sound.get(), 'NextMoves': self.next_moves.get(),
+             'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),

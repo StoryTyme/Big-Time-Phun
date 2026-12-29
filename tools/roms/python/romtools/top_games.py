@@ -306,15 +306,15 @@ def write_entries(path, entries):
 
 
 def read_launchbox(tpath):
-    """The ratings file: "G<tab>platform<tab>name<tab>rating<tab>votes<tab>release type<tab>other names<tab>genres" and
-    "M<tab>arcade set<tab>name" lines."""
+    """The ratings file: "G<tab>platform<tab>name<tab>rating<tab>votes<tab>release type<tab>other names<tab>genres<tab>year" (one made
+    before 2.20.0 has no year) and "M<tab>arcade set<tab>name" lines."""
     out = {'Platforms': {}, 'Mame': {}}
     with open(tpath, encoding='utf-8') as f:
         for line in f:
             p = line.rstrip('\r\n').split('\t')
             if p[0] == 'G' and len(p) >= 7:
                 out['Platforms'].setdefault(p[1], []).append([p[2], float(p[3]), int(p[4]), p[6].split(SEP) if p[6] else [], p[5],
-                                                              p[7].split(SEP) if len(p) > 7 and p[7] else []])
+                                                              p[7].split(SEP) if len(p) > 7 and p[7] else [], p[8] if len(p) > 8 else ''])
             elif p[0] == 'M' and len(p) >= 3:
                 out['Mame'][p[1]] = p[2]
     return out
@@ -364,8 +364,17 @@ def ratings_file():
     return next((p for p in have if _has_newest_system(p)), have[0] if have else None)
 
 
+def _year(el):
+    """The year a game came out. A date without a year of its own can be the day somebody typed it in."""
+    y = el.findtext('ReleaseYear') or ''
+    if not y:
+        y = (el.findtext('ReleaseDate') or '')[:4]
+        y = y if y < '2015' or el.findtext('ReleaseType') != 'Released' else ''
+    return y if re.match(r'^(19[5-9]|20)\d+$', y) and len(y) == 4 else ''
+
+
 def launchbox(days):
-    """{'Platforms': {platform: [[name, rating 0-5, votes, [other names], release type, [genres]]]}, 'Mame': {set: name}} from the LaunchBox
+    """{'Platforms': {platform: [[name, rating 0-5, votes, [other names], release type, [genres], year]]}, 'Mame': {set: name}} from the LaunchBox
     Games Database: a 110 MB download, read once per download into a small ratings file (the one shipped with the
     tools when there is none yet). Without internet, the ratings already there are used."""
     d = ratings_dir()
@@ -403,7 +412,7 @@ def launchbox(days):
                         try:
                             games[el.findtext('DatabaseID') or ''] = [p, el.findtext('Name') or '', float(el.findtext('CommunityRating')),
                                                                       int(el.findtext('CommunityRatingCount') or 0), el.findtext('ReleaseType') or '',
-                                                                      [x.strip() for x in (el.findtext('Genres') or '').split(';') if x.strip()]]
+                                                                      [x.strip() for x in (el.findtext('Genres') or '').split(';') if x.strip()], _year(el)]
                         except ValueError:
                             pass
                     el.clear()
@@ -419,9 +428,9 @@ def launchbox(days):
                     mame[(el.findtext('FileName') or '').lower()] = el.findtext('Name') or ''
                     el.clear()
     with open(jpath, 'w', encoding='utf-8', newline='\n') as f:
-        for gid, (p, name, rating, votes, kind, genres) in games.items():
+        for gid, (p, name, rating, votes, kind, genres, year) in games.items():
             others = SEP.join(_field(a) for a in alts.get(gid, []) if a)
-            f.write(f'G\t{_field(p)}\t{_field(name)}\t{_num(rating)}\t{votes}\t{_field(kind)}\t{others}\t{SEP.join(_field(x) for x in genres)}\n')
+            f.write(f'G\t{_field(p)}\t{_field(name)}\t{_num(rating)}\t{votes}\t{_field(kind)}\t{others}\t{SEP.join(_field(x) for x in genres)}\t{year}\n')
         for s, name in mame.items():
             f.write(f'M\t{_field(s)}\t{_field(name)}\n')
     zt = os.path.getmtime(zpath)
