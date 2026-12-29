@@ -52,9 +52,9 @@ SNES\t0.2 GB\t59%\t53%
 PlayStation discs\t1.3 GB\t69%\t60%
 The percentage is what is left: smaller is better.
 
-# Disc games in a .boffo
+# Make it Boffo? Disc games in a .boffo
 Our test: nine real disc games, against the 7z or rar they came in. Dreamcast 18% smaller, PlayStation 11%, Saturn 4%.
-It leaves out the bytes of a disc image that can be worked out again, and puts them back when you get the game out (Cold storage... > Get games out of a .boffo...). Every file comes back just as it was. Nothing extra to install.
+It leaves out the bytes of a disc image that can be worked out again, and puts them back when you get the game out (Cold storage... > Get games out of a .boffo...). Every file comes back just as it was. It needs nothing more than a 7z does.
 A packed disc game is opened first, where that makes it smaller: in the .boffo it is a folder with the same files.
 
 # How long they take

@@ -6,11 +6,11 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.23.0 (2026-12-29)
 
 - The button that builds your collection is called **Make it Boffo!** now, with *(run)* below it.
-- **.boffo: the smallest cold storage, for disc games.** A third choice beside zip and 7z. It leaves out the bytes of a disc image that can be worked out again (error correction), and packs
-  music tracks better. In our test, Dreamcast games got 18% smaller than the 7z they came in, PlayStation 11%, Saturn 4%. Your files come back just as they were: **Cold storage... > Get games out of a .boffo...**, or `cold-storage --unpack`. Nothing extra to install, and every .boffo
+- **.boffo: the smallest cold storage, for disc games.** A third choice beside zip and 7z: **Make it Boffo?** It leaves out the bytes of a disc image that can be worked out again (error correction), and packs
+  music tracks better. In our test, Dreamcast games got 18% smaller than the 7z they came in, PlayStation 11%, Saturn 4%. Your files come back just as they were: **Cold storage... > Get games out of a .boffo...**, or `cold-storage --unpack`. It needs nothing more than a 7z does, and every .boffo
   has its own small unpacker in it. [How it works](docs/building.md#the-boffo-file).
 
 ## 2.22.0 (2026-12-29)

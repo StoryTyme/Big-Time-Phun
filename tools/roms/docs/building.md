@@ -224,7 +224,7 @@ py romtools.py update --add-acquired --then-archive --delete-originals
 
 ### The .boffo file
 
-The smallest cold storage there is here, made for disc games. It is optional: choose **.boffo: the smallest** in the cold storage window, or give the
+The smallest cold storage there is here, made for disc games. It is optional: choose **Make it Boffo? (.boffo)** in the cold storage window, or give the
 archive a name that ends in `.boffo`.
 
 - **What it does**: a disc image is full of bytes that follow from the others: error correction, for scratched discs. They look like noise, so no

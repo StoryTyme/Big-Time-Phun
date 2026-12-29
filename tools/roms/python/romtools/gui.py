@@ -4950,12 +4950,17 @@ class App:
         kind = tk.StringVar(value=CS.pick_kind(self.cold.get('Type'), have7))
         self.label(w, 'Archive type', 12, 166, 100, bold=True)
         radios = []
-        for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (252, '7z', '7z: smaller'), (342, 'boffo', '.boffo: the smallest')) if have7 else (
+        for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (246, '7z', '7z: smaller'), (330, 'boffo', 'Make it Boffo? (.boffo)')) if have7 else (
                 (112, 'zip', 'Zip: quick to add to'), (252, '7z', '7z and .boffo: need 7-Zip installed')):
             r = tk.Radiobutton(w, text=t, value=v, variable=kind, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'], activebackground=THEME['Surface'],
                                activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0, state='normal' if v == 'zip' or have7 else 'disabled')
             r.place(x=x, y=166, height=22)
             radios.append(r)
+            Tooltip(r, {'zip': 'Opens anywhere, and is quick to add games to later.',
+                        '7z': 'Smaller than a zip. Adding to it later writes the whole archive anew.' if have7 else 'Both need 7-Zip on this computer (7-zip.org).',
+                        'boffo': 'The smallest there is here, for disc games: about 18% smaller for Dreamcast in our test.\n'
+                                 'It leaves out what can be worked out again, and puts it back when you get a game out: every file comes back just as it was.\n'
+                                 'It takes longer to pack. For cartridge games it is the same as 7z. "Which one?..." tells more.'}[v])
         self.button(w, 'Which one?...', 478, 164, 110, 26, command=lambda: self.cold_note(w))
         self.label(w, 'Archive (a new one, or one to add to)', 12, 202, 400, bold=True)
         offer = self.cold_offer(kind.get())
