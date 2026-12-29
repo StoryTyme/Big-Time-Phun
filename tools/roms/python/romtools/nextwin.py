@@ -152,12 +152,12 @@ class Window:
         self.lean = tk.StringVar(w, app.get('NextLean', N.BEST) if app.get('NextLean', N.BEST) in (N.BEST, N.CHANCE) else N.BEST)
         self.count = tk.StringVar(w, str(app.get('NextCount', 3)) if str(app.get('NextCount', 3)) in COUNTS else '3')
         self.choices(names)
-        sound = tk.Checkbutton(w, text='Sound (music is off)' if app.muted else 'Sound', variable=app.next_sound, command=self.on_sound)
+        sound = tk.Checkbutton(w, text='Sound', variable=app.next_sound, command=self.on_sound)
         moves = tk.Checkbutton(w, text='Movement', variable=app.next_moves, command=self.on_moves)
         for b, x, wide in ((sound, 16, 150), (moves, 172, 100)):
             b.configure(font=app.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
             b.place(x=x, y=430, width=wide, height=20)
-        app.hover_tip(sound, 'The sounds of this window. They are silent too while the music is off.')
+        app.hover_tip(sound, 'The sounds of this window. The music has its own button, in the main window.')
         app.hover_tip(moves, 'Untick to see the outcome right away, without the pictures moving.')
         self.buttons()
         app.button(w, 'Close', 374, 456, 78, 28, command=self.close)
@@ -241,7 +241,7 @@ class Window:
         if not self.rows:
             self.finish()
             return
-        if self.app.next_sound.get() and not self.app.muted and not os.environ.get(SNAPSHOT) and box.get('wav'):
+        if self.app.next_sound.get() and not os.environ.get(SNAPSHOT) and box.get('wav'):
             self.player.play(box['wav'])
         if not self.moves():
             self.finish()

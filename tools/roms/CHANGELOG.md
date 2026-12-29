@@ -6,6 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.20.1 (2026-12-28)
+
+- The sounds of **What should I play next?** and **What should I get next?** no longer need the music to be on. Each has its own switch: **Sound** in those windows, the music button in the main one.
+
 ## 2.20.0 (2026-12-28)
 
 - **What should I play next?** A flying saucer beams a game up from your own shelf, with its system, genre, year and rating. Lean towards the best rated or leave it to pure chance,

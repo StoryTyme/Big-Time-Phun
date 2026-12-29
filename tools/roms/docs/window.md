@@ -147,7 +147,7 @@ run with **List missing games** ticked once. Games you have in another version a
   ticked, or all of them when none is ticked.
 - Nothing is downloaded from the internet, and no game is looked for there.
 
-In both windows the large button says **Skip** while things move. Untick **Sound** for silence (it is also silent while the music is off), and **Movement** to see the outcome right away. Ratings, years
+In both windows the large button says **Skip** while things move. Untick **Sound** for silence (the music's own button makes no difference to it), and **Movement** to see the outcome right away. Ratings, years
 and genres come from the [LaunchBox](https://gamesdb.launchbox-app.com) ratings that ship with the tools, so this works without internet. In a terminal: `romtools next play`, `next get` and `next wishes`.
 
 ## How Boffo are you?
