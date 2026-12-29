@@ -6,7 +6,7 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.20.0 (2026-12-28)
 
 - **What should I play next?** A flying saucer beams a game up from your own shelf, with its system, genre, year and rating. Lean towards the best rated or leave it to pure chance,
   for all systems or one. **Never this one** keeps a game from coming up again. ([more](docs/window.md#what-should-i-play-next))
