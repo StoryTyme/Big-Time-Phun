@@ -159,7 +159,7 @@ rules, regions and exceptions want them, and adds them like a build does: named,
 up and in the right system folder. The window fetches for the systems ticked on its Collection tab (of
 those, the server's own, if you saved it for some systems only), and asks first, naming the systems,
 regions and rules it goes by; **Only show what would be fetched** just lists it (`--plan`). On the command
-line: `--only NES,SNES`. From a ROM tools host, small games come 8 at a time and big ones 4.
+line: `--only NES,SNES`. From a ROM tools host, small games come 16 at a time and big ones 4; a push goes the same way.
 
 **Pulling by genre.** Press **Choose...** beside **Genres** in that window (or in **Pull from all...**), and tick the genres you like: a
 pull then only fetches games of those. Your rules, regions and systems still count, so a kind of game your Rules tab leaves out

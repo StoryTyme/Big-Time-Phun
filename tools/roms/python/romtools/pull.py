@@ -28,7 +28,7 @@ REPORT = '_cleanup report.csv'
 GAMES_DIR = os.path.join(C.USER_DIR, 'server-games')
 GAMES_COLS = ['System', 'Game', 'Region', 'Type', 'Genre', 'Here', 'Rule', 'Size', 'Name', 'Files']
 HERE, NOT_HERE = 'In your collection', 'Not in your collection'
-SMALL = 16 * 1024 ** 2   # files up to this size: mostly waiting for the line, so a ROM tools host sends more of them at once
+SMALL = RM.SMALL
 BATCH = 20 * 1024 ** 3   # fetched and added at a time, so a big pull needs little spare room and can be picked up where it stopped
 
 
@@ -429,7 +429,7 @@ def _usual(r, tools, games, stage):
             continue
         with open(listfile, 'w', encoding='utf-8', newline='\n') as f:
             f.write(''.join(some))
-        code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', '8' if small else '4', '--stats', '30s',
+        code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', str(RM.MANY) if small else '4', '--stats', '30s',
                                             '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
     hint = RM.refused_hint(r, hint)
     if code:

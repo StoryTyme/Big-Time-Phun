@@ -229,6 +229,22 @@ def workers(heavy=False):
     return max(1, min(4 if heavy else 8, cpus - 1))
 
 
+def readers(paths, heavy=False):
+    """Threads for a step that mostly opens files. A virus scanner checks each new file the first time it is opened, some 10 ms in which
+    this computer has little to do, so twice as many as workers(): only by itself (no number was asked for), from an SSD, and when what
+    is in memory at once stays small."""
+    n = workers(heavy)
+    if heavy or n < 2 or len(paths) < 2 * n or (os.environ.get('ROM_THREADS') or 'auto').strip().lower() != 'auto':
+        return n
+    try:
+        if sum(sorted((os.path.getsize(p) for p in paths), reverse=True)[:2 * n]) > 512 * 1024 ** 2:
+            return n
+        from .together import is_ssd
+        return 2 * n if all(is_ssd(d) for d in {os.path.dirname(p) for p in (paths[0], paths[len(paths) // 2], paths[-1])}) else n
+    except OSError:
+        return n
+
+
 def threads_arg(v):
     """--threads: a number of 1 or more, max (one per processor) or auto."""
     t = str(v).strip().lower()

@@ -73,6 +73,9 @@ one by one (a fifth). Now:
     within the space budget). `1` does one thing at a time, as before.
   - **As many as possible** (`max`): one per processor, disc games within the
     space budget.
+- **More files opened at once.** A virus scanner checks each file the first time it is opened, some 10 ms in which your computer mostly waits. So on an SSD, twice as many
+  small games are read and copied at a time as are zipped (up to 16). Measured on 2026-12-28 with 1,500 made-up NES games, each in a zip of its own: 2.3 seconds instead of 3.2.
+  Hard drives, big games and a number of your own (`--threads`) stay as they were.
 - **Several systems at once.** When a build makes two or more new cartridge systems, up to 4 are built side by
   side, sharing the number of games above. In our test with made-up games on an SSD, four at once took 10.5 seconds instead of 26 to
   31. It happens by itself, but only when your sets, your collection and the temporary folder are all on an SSD: on a hard drive it

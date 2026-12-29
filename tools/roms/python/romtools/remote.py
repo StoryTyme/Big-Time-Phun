@@ -282,6 +282,17 @@ def finished(r, what, text):
     say(f'{what} {title(r)} done: {text}')
 
 
+SMALL = 16 * 1024 ** 2   # files up to this size: mostly waiting for the line and for virus scanners, so a ROM tools host sends and takes MANY at once
+MANY = 16
+
+
+def small_there(r, path):
+    try:
+        return bool(r.get('ToolsHost')) and os.path.getsize(path) <= SMALL
+    except OSError:
+        return False
+
+
 def describe(r):
     """(is Boffo): it runs these tools, and hosts its collection with them."""
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
@@ -1499,9 +1510,15 @@ def push(r, systems=None, plan=False, mirror=False):
         try:
             # copy, never sync (to a ROM tools host this is only the device's own arrivals folder); --ignore-existing: a file the server got meanwhile is not overwritten either
             args = ['copy', root, remote_path(r), '--files-from-raw', listfile, '--no-traverse'] + ([] if r.get('ToolsHost') else ['--ignore-existing']) + [
-                    '--transfers', '4', '--checkers', '8', '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE',
+                    '--checkers', '8', '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE',
                     '--log-level', 'INFO'] + (['--dry-run'] if plan else [])
-            code, hint = run_rclone(rclone, args, sender)
+            code, hint = 0, ''
+            few, many = [p for p in send if not small_there(r, os.path.join(root, p))], [p for p in send if small_there(r, os.path.join(root, p))]
+            for some, at_once in ((many, MANY), (few, 4)):
+                if some and not code:
+                    with open(listfile, 'w', encoding='utf-8', newline='\n') as f:
+                        f.write('\n'.join(some) + '\n')
+                    code, hint = run_rclone(rclone, args + ['--transfers', str(at_once)], sender)
         finally:
             os.remove(listfile)
         if code:

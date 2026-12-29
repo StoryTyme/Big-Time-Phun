@@ -261,6 +261,13 @@ def join_entries(path, order):
         return b''.join(z.read(infos[i]) for i in order)
 
 
+def copiers(rows, system):
+    """Threads for putting these games in the collection: more of them when they are all copied as they are, as zipping keeps the processor busy."""
+    heavy = system['Kind'] == 'nds'
+    whole = all(not r['Join'] and r['Entry'] in ('', None) and re.search(r'\.zip$', r['Source'], I) for r in rows)
+    return C.readers([r['Source'] for r in rows], heavy) if whole else C.workers(heavy)
+
+
 def write_zip(path, entry, data):
     with open(path, 'xb') as f, zipfile.ZipFile(f, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:   # (9: about 1% smaller for two to three times the work)
         z.writestr(entry, data)
@@ -1131,7 +1138,7 @@ class Run:
         # a few files at a time (Nintendo DS games are read whole, so fewer of those); results come back in order
         heavy = system['Kind'] == 'nds'
         tick = time.monotonic()
-        for n, (f, c, err) in enumerate(C.pmap(identify, files, C.workers(heavy)), 1):
+        for n, (f, c, err) in enumerate(C.pmap(identify, files, C.readers(files, heavy)), 1):
             # a count every 100 files or 3 seconds, so a window showing progress never looks stuck
             if n % 100 == 0 or time.monotonic() - tick >= 3:
                 say(f'  Identified {n} of {len(files)}')
@@ -1423,7 +1430,7 @@ class Run:
             return
         if self.mode == 'copy':
             # zipped a few at a time (each zip is made on its own, so the files are the same as one at a time)
-            for _ in SL.each(C.pmap(lambda r: self.copy_kept(r, system), kept, C.workers(system['Kind'] == 'nds')), len(kept), 'Adding', 'games'):
+            for _ in SL.each(C.pmap(lambda r: self.copy_kept(r, system), kept, copiers(kept, system)), len(kept), 'Adding', 'games'):
                 pass
             shutil.copyfile(csv_path, os.path.join(out_dir, '_cleanup report.csv'))
             say(f'  Copied to {out_dir}')
@@ -1607,7 +1614,7 @@ class Run:
         def add_one(r):
             self.copy_kept(r, system)
             return r
-        for r in SL.each(C.pmap(add_one, new, C.workers(system['Kind'] == 'nds')), len(new), 'Adding', 'games'):
+        for r in SL.each(C.pmap(add_one, new, copiers(new, system)), len(new), 'Adding', 'games'):
             say(f"  Added {r['Output']}")
         swapped = []
         todo = []

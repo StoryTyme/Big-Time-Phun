@@ -6,6 +6,12 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Unreleased
+
+- **Faster pushes and pulls of small games**: 16 at a time to and from a computer with these tools, instead of 4 and 8. Measured with 300 small games over a line as to a host
+  elsewhere (20 to 40 ms): 1.5 times as fast for a pull, 2.6 times for a push. On one PC, a pull of 1,900 games went from 21 to 17 seconds.
+- **Faster builds from sets with one zip per game**: about a quarter, when they are on an SSD. Most of that time was the virus scanner looking at each file, so more are opened at once.
+
 ## 2.18.0 (2026-12-28)
 
 - **A shortcut with the Kid on it**: **Add to desktop** on the Settings tab (Linux: **Add to menu**). The window offers it when it opens for the very first time on a computer.

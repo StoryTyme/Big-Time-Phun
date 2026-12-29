@@ -225,7 +225,7 @@ class Split:
         with open(want, 'w', encoding='utf-8', newline='\n') as f:
             f.write(''.join(f"{x.g['System']}/{p}\n" for x in load for p in x.rows[m]['Paths']))
         many = bool(m.r.get('ToolsHost')) and all(s <= SMALL for x in load for s in x.rows[m]['Sizes'])
-        p = subprocess.Popen([m.rclone, 'copy', RM.remote_path(m.r), home, '--files-from-raw', want, '--no-traverse', '--transfers', '8' if many else '4', '--retries', '1',
+        p = subprocess.Popen([m.rclone, 'copy', RM.remote_path(m.r), home, '--files-from-raw', want, '--no-traverse', '--transfers', str(RM.MANY) if many else '4', '--retries', '1',
                               '--low-level-retries', '3', '--contimeout', '20s', '--timeout', '1m', '--stats', '1s', '--stats-one-line', '--stats-log-level', 'NOTICE',
                               '--log-level', 'NOTICE'] + RM.NO_CONFIG,
                              env=m.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
