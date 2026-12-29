@@ -27,6 +27,11 @@ COLORS = {
             'Blue': '#ffe27a', 'Info': '#8fdcf0', 'Good': '#a8e070', 'Danger': '#ff7a66', 'Direct': '#ffa6d2', 'Log': '#100307', 'LogText': '#f4dcc8'}}
 
 
+def blend(a, b, part):
+    """The colour that is this part of the way from a to b."""
+    return '#' + ''.join('%02x' % round(int(a[i:i + 2], 16) * (1 - part) + int(b[i:i + 2], 16) * part) for i in (1, 3, 5))
+
+
 def names():
     """The looks there are to choose from."""
     from .badges import level

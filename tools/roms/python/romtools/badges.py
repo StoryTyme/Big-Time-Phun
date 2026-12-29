@@ -30,7 +30,7 @@ CROWN = ('...........', 'y....y....y', 'yy..yyy..yy', 'yyyyyyyyyyy', 'yyryybyyry
 JEWELS = ('.....c.....', 'y...yyy...y', 'yyvvyyyvvyy', 'yvvvvyvvvvy', 'yvvvvyvvvvy', 'yyyyyyyyyyy', 'ycyryyyrycy', 'yyyyyyyyyyy', '...........')   # when the second page is full too
 # (its file, its name, how to earn it, its picture row by row)
 BADGES = [
-    ('first', 'First Boffo', 'Build your first system: add a folder, press Run',
+    ('first', 'First Boffo', 'Add a folder and press Make it Boffo!',
      '........... ..sssssss.. ..smmmmms.. ..sbbybbs.. ..sbyyybs.. ..syyyyys.. ..sbyyybs.. ..sbybybs.. ..sssssss.. ..s.s.s.s.. ...........'),
     ('ten', 'Ten of a Kind', 'Have 10 systems in your collection',
      '........... ....rrrrr.. ....rwwwr.. ....rrrrr.. ..bbbbbbb.. ..bwwwwwb.. ..bbbbbbb.. ggggggggg.. gwwwwwwwg.. ggggggggg.. ...........'),

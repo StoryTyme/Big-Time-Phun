@@ -1,6 +1,5 @@
 """The window that tidies up a cold storage (tidy.py), and the one with good habits."""
 import os
-import re
 import threading
 
 from . import cold_storage as CS
@@ -90,12 +89,12 @@ def show(app, some=(), to=''):
         if not path.get().strip():
             tell(['Choose an archive: this then tells how long it takes and how much room it needs.'])
             return None
-        wrong = [x for x in now[0] if not re.search(r'\.(zip|7z)$', x, re.I) or not os.path.isfile(x)]
-        if goal and not (re.search(r'\.(zip|7z)$', goal, re.I) and os.path.isabs(goal)):
-            tell([f'It has to go into a .zip or .7z, with its folder: {goal}'], True)
+        wrong = [x for x in now[0] if not CS.KINDS.search(x) or not os.path.isfile(x)]
+        if goal and not (CS.KINDS.search(goal) and os.path.isabs(goal)):
+            tell([f'It has to go into a .zip, .7z or .boffo, with its folder: {goal}'], True)
             return None
         if wrong:
-            tell([f'Not a .zip or .7z that is there: {wrong[0]}'], True)
+            tell([f'Not a .zip, .7z or .boffo that is there: {wrong[0]}'], True)
             return None
         if goal and any(C.same_path(goal, x) for x in now[0]):
             tell(['That is the archive to tidy up itself. Leave the third box empty to tidy it up in its own place.'], True)
@@ -113,7 +112,7 @@ def show(app, some=(), to=''):
         p = path.get().strip()
         d = os.path.dirname(p) or os.path.dirname(app.cold.get('Archive') or '')
         return d if os.path.isdir(d) else None
-    kinds = [('Zip and 7z archives', '*.zip *.7z')]
+    kinds = [('Zip, 7z and .boffo archives', '*.zip *.7z *.boffo')]
 
     def pick():
         f = filedialog.askopenfilename(parent=w, title='The archive to tidy up', initialdir=near(), filetypes=kinds)
@@ -155,7 +154,7 @@ def show(app, some=(), to=''):
     def go():
         r = look()
         if not r:
-            messagebox.showerror('Tidy up', 'Choose the archives first: a .zip or .7z that is there. The box says what is wrong.', parent=w)
+            messagebox.showerror('Tidy up', 'Choose the archives first: a .zip, .7z or .boffo that is there. The box says what is wrong.', parent=w)
             return
         if not r['Room']:
             messagebox.showerror('Tidy up', 'There is not enough free space for it. The box says how much it needs.', parent=w)

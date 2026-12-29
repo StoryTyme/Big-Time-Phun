@@ -157,6 +157,8 @@ class Tooltip:
 
 
 BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Plan and Run
+ROW = {'plan': (10, 521, 57, 40), 'run': (73, 521, 114, 40), 'stop': (193, 521, 57, 40), 'mine': (256, 521, 106, 40), 'wipe': (368, 521, 108, 40),
+       'open': (482, 521, 82, 40)}   # their buttons: x, y, width, height
 MINE_TIP = 'The games your own collection (this computer) is missing, by system. Tick the ones to add.'
 THEME = dict(look.COLORS[look.NAMES[0]])   # (App puts the chosen look's colours in it, before anything is drawn)
 
@@ -529,14 +531,17 @@ class App:
         self.build_servers(self.pages['Servers'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
         self.wrap_check(self.pages['Log'], 4, 457)
-        self.btn_plan = self.button(panel, 'Plan', 10, 524, 72, 34, command=self.on_plan)
-        self.btn_run = self.button(panel, 'Run', 88, 524, 72, 34, 'primary', command=self.on_run)
-        self.btn_stop = self.button(panel, 'Stop', 166, 524, 66, 34, command=self.on_stop)
+        self.btn_plan = self.button(panel, 'Plan', *ROW['plan'], command=self.on_plan)
+        self.btn_run = gems.under(self, self.button(panel, 'Make it Boffo!', *ROW['run'], 'primary', command=self.on_run), '(run)')
+        tip = Tooltip(self.btn_run, 'Builds your collection, or brings it up to date, as you chose on these three tabs.\nPlan shows first what it would do.')
+        self.btn_run.below.bind('<Enter>', tip.later, add='+')
+        self.btn_run.below.bind('<Leave>', tip.hide, add='+')
+        self.btn_stop = self.button(panel, 'Stop', *ROW['stop'], command=self.on_stop)
         self.btn_stop.configure(state='disabled')
-        self.btn_mine = self.button(panel, 'Missing games...', 238, 524, 110, 34, command=lambda: self.open_list('missing'))
+        self.btn_mine = self.button(panel, 'Missing games...', *ROW['mine'], command=lambda: self.open_list('missing'))
         Tooltip(self.btn_mine, MINE_TIP)
-        self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe target...', 354, 524, 118, 34, 'danger', command=self.on_wipe))
-        self.btn_open = self.button(panel, 'Open target', 478, 524, 86, 34, command=self.on_open_target)
+        self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe target...', *ROW['wipe'], 'danger', command=self.on_wipe))
+        self.btn_open = self.button(panel, 'Open target', *ROW['open'], command=self.on_open_target)
         self.btn_update = self.button(panel, 'Check for updates', 438, 10, 126, 28, command=self.on_check_updates)
         self.btn_music = self.button(panel, '', 346, 10, 86, 28, command=self.on_music)
         Tooltip(self.btn_music, music_tip())
@@ -718,11 +723,11 @@ class App:
         # these build the collection: only on the tabs that say what a build does. The others get their row for themselves
         own = name not in BUILD_TABS
         self.page_host.place(height=480 if own else 438)
-        for b, x, wd in ((self.btn_plan, 10, 72), (self.btn_run, 88, 72), (self.btn_mine, 238, 110), (self.btn_wipe, 354, 118), (self.btn_open, 478, 86)):
+        for b, k in ((self.btn_plan, 'plan'), (self.btn_run, 'run'), (self.btn_mine, 'mine'), (self.btn_wipe, 'wipe'), (self.btn_open, 'open')):
             if own:
                 b.place_forget()
             else:
-                b.place(x=x, y=524, width=wd, height=34)
+                b.place(**dict(zip(('x', 'y', 'width', 'height'), ROW[k])))
         self.place_stop()
         if name == 'Collection':
             self.fill_sources()
@@ -737,7 +742,7 @@ class App:
         """Stop: beside Run; on the tabs without Run it shows at the bottom while something is running."""
         busy, own = getattr(self, 'busy', False), self.current not in BUILD_TABS
         if not own:
-            self.btn_stop.place(x=166, y=524, width=66, height=34)
+            self.btn_stop.place(**dict(zip(('x', 'y', 'width', 'height'), ROW['stop'])))
         elif busy:
             self.btn_stop.place(x=484, y=565, width=80, height=28)
         else:
@@ -1805,10 +1810,10 @@ class App:
         title = nextwin.GET if kind == 'get' else nextwin.PLAY
         t = self.target.get().strip()
         if not systems(t, 'games'):
-            self.message('No collection here yet: choose its folder at Target and press Run first.', title)
+            self.message('No collection here yet: choose its folder at Target and press Make it Boffo! first.', title)
             return
         if kind == 'get' and not systems(t, 'missing'):
-            self.message('There is no list of missing games in this collection yet: press Run with List missing games ticked first.', title)
+            self.message('There is no list of missing games in this collection yet: press Make it Boffo! with List missing games ticked first.', title)
             return
         old = getattr(self, 'next_win', None)
         if old and old.w.winfo_exists():
@@ -4335,7 +4340,7 @@ class App:
         self.close_busy()
         buttons = [('Update now', 'yes')] * install + [('Download page', 'page')] * page + [('Run without updating', 'no') if for_run else ('Not now', None)]
         stay = 'Your settings, paired devices and collection stay as they are.'
-        foot = (f'The window closes and opens again{", and then you can press Run" if for_run else ""}. {stay}' if install and page else
+        foot = (f'The window closes and opens again{", and then you can press Make it Boffo!" if for_run else ""}. {stay}' if install and page else
                 f'{stay} Close and reopen this window afterwards.' if install else f'Unzip the new version over this folder. {stay}')
         ans = news.NewsWindow(self, 'Check for updates', head, notes, buttons, foot).ask()
         if ans in ('no', None):
@@ -4642,7 +4647,7 @@ class App:
         f = os.path.normpath(f)
         if not os.path.isdir(os.path.join(f, '_rom-workspace')):
             self.message(f'{f} has no _rom-workspace folder, so there is nothing to reconnect.\n'
-                         'Add it to Sources to scan and press Run to sort it.', 'Reconnect')
+                         'Add it to Sources to scan and press Make it Boffo! to sort it.', 'Reconnect')
             return
         self.start(['sort-sources', '--path', f, '--reconnect'], 'Reconnect')
 
@@ -4808,12 +4813,13 @@ class App:
         self.on_cold(after=True)
 
     def on_cold_menu(self):
-        from . import tidywin
+        from . import boffowin, tidywin
         m = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'],
                          activebackground=THEME['Border'], activeforeground=THEME['Text'])
         m.add_command(label='Archive acquired games...', command=self.on_cold)
         m.add_command(label='Tidy up an archive...', command=lambda: tidywin.show(self))
         m.add_command(label='Wrap up a year...', command=lambda: tidywin.wrap(self))
+        m.add_command(label='Get games out of a .boffo...', command=lambda: boffowin.show(self))
         m.add_separator()
         m.add_command(label='Choose the folder...', command=self.cold_folder)
         m.add_command(label='Good habits...', command=lambda: tidywin.habits(self, self.root))
@@ -4848,28 +4854,28 @@ class App:
             self.message(str(e), 'Cold storage')
 
     def cold_note(self, parent):
-        """Zip or 7z: what differs, with our own measurements."""
+        """Zip, 7z or .boffo: what differs, with our own measurements."""
         from . import cold_storage as CS
         self.cold['NoteRead'] = True
         self.save_settings()
-        self.text_note(parent, 'Zip or 7z?', CS.NOTE)
+        self.text_note(parent, 'Zip, 7z or .boffo?', CS.NOTE, 620)
 
-    def text_note(self, parent, title, text):
+    def text_note(self, parent, title, text, high=560):
         """A window with a text to read: lines that start with # are headings."""
         tk = self.tk
         w = tk.Toplevel(parent, bg=THEME['Surface'])
         w.title(title)
         winfit.soon(w)
         w.transient(parent)
-        w.geometry(f'640x560+{parent.winfo_rootx() + 20}+{max(0, parent.winfo_rooty() - 40)}')
+        w.geometry(f'640x{high}+{parent.winfo_rootx() + 20}+{max(0, parent.winfo_rooty() - 40)}')
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=12, pady=8, highlightthickness=1,
                       highlightbackground=THEME['Border'], tabs=(230, 330, 430, 530))
-        txt.place(x=12, y=12, width=616, height=496)
+        txt.place(x=12, y=12, width=616, height=high - 64)
         txt.tag_configure('head', font=self.head, foreground=THEME['Gold'])
         for line in text.strip().split('\n'):
             txt.insert('end', line.lstrip('#').strip() + '\n', 'head' if line.startswith('#') else '')
         txt.configure(state='disabled')
-        self.button(w, 'Close', 538, 518, 90, 30, 'primary', command=w.destroy)
+        self.button(w, 'Close', 538, high - 42, 90, 30, 'primary', command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         parent.wait_window(w)
@@ -4925,7 +4931,7 @@ class App:
             parent.grab_set()
 
     def cold_box(self, lines, ready, every, after=False):
-        """The cold storage window: what goes in, zip or 7z, which file, and whether the originals go."""
+        """The cold storage window: what goes in, zip, 7z or .boffo, which file, and whether the originals go."""
         from tkinter import filedialog
         from . import askwin as messagebox
         from . import cold_storage as CS
@@ -4944,7 +4950,8 @@ class App:
         kind = tk.StringVar(value=CS.pick_kind(self.cold.get('Type'), have7))
         self.label(w, 'Archive type', 12, 166, 100, bold=True)
         radios = []
-        for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (270, '7z', '7z: smaller' if have7 else '7z: needs 7-Zip installed')):
+        for x, v, t in ((112, 'zip', 'Zip: quick to add to'), (252, '7z', '7z: smaller'), (342, 'boffo', '.boffo: the smallest')) if have7 else (
+                (112, 'zip', 'Zip: quick to add to'), (252, '7z', '7z and .boffo: need 7-Zip installed')):
             r = tk.Radiobutton(w, text=t, value=v, variable=kind, font=self.font, anchor='w', fg=THEME['Text'], bg=THEME['Surface'], activebackground=THEME['Surface'],
                                activeforeground=THEME['Text'], selectcolor=THEME['Input'], bd=0, highlightthickness=0, state='normal' if v == 'zip' or have7 else 'disabled')
             r.place(x=x, y=166, height=22)
@@ -4961,34 +4968,34 @@ class App:
         def browse():
             p = path.get().strip()
             f = filedialog.asksaveasfilename(parent=w, title='A new archive, or one to add to', confirmoverwrite=False, initialdir=os.path.dirname(p) if os.path.isdir(os.path.dirname(p)) else None,
-                                             initialfile=os.path.basename(p), defaultextension='.' + kind.get(), filetypes=[('Zip and 7z archives', '*.zip *.7z')])
+                                             initialfile=os.path.basename(p), defaultextension='.' + kind.get(), filetypes=[('Zip, 7z and .boffo archives', '*.zip *.7z *.boffo')])
             if f:
                 path.set(os.path.normpath(f))
         self.button(w, 'Browse...', 488, 222, 100, 26, command=browse)
 
         def big():
-            """The size of the 7z that would be written anew, or 0."""
+            """The size of the 7z or .boffo that would be written anew, or 0."""
             p = path.get().strip()
-            return os.path.getsize(p) if p.lower().endswith('.7z') and os.path.isfile(p) else 0
+            return os.path.getsize(p) if p.lower().endswith(('.7z', '.boffo')) and os.path.isfile(p) else 0
 
         def show(*_):
             p = path.get().strip()
             ext = os.path.splitext(p)[1].lower()
-            if ext in ('.zip', '.7z') and ext[1:] != kind.get() and (have7 or ext == '.zip'):
+            if CS.KINDS.search(p) and ext[1:] != kind.get() and (have7 or ext == '.zip'):
                 kind.set(ext[1:])
             if big():
-                n = big()
-                told.configure(fg=THEME['Gold'], text=f'This 7z exists ({CS.size(n)}). Adding writes the whole archive anew: {CS.size(n)} is read and written again, and needs that much '
-                               'free space.' + (' A new archive beside it is much quicker.' if n > CS.SLOW_7Z else '') if n > 1e9 else 'This 7z exists: the games are added to it.')
+                n, name = big(), '.boffo' if ext == '.boffo' else '7z'
+                told.configure(fg=THEME['Gold'], text=f'This {name} exists ({CS.size(n)}). Adding writes the whole archive anew: {CS.size(n)} is read and written again, and needs that much '
+                               'free space.' + (' A new archive beside it is much quicker.' if n > CS.SLOW_7Z else '') if n > 1e9 else f'This {name} exists: the games are added to it.')
             elif os.path.isfile(p):
                 told.configure(fg=THEME['Text'], text=f'This zip exists ({CS.size(os.path.getsize(p))}): the games are added at its end. What is in it is not touched.')
             else:
-                told.configure(fg=THEME['Text'], text='A new archive is made.')
+                told.configure(fg=THEME['Text'], text='A new archive is made.' + (' Packed disc games are opened first where that makes them smaller: in it they are a folder with the same files.' if ext == '.boffo' else ''))
 
         def switch():
             base, ext = os.path.splitext(path.get().strip())
-            path.set((base if ext.lower() in ('.zip', '.7z') else base + ext) + '.' + kind.get())
-            if kind.get() == '7z' and not self.cold.get('NoteRead'):
+            path.set((base if CS.KINDS.search(ext) else base + ext) + '.' + kind.get())
+            if kind.get() != 'zip' and not self.cold.get('NoteRead'):
                 self.cold_note(w)
         for r in radios:
             r.configure(command=switch)
@@ -5016,13 +5023,13 @@ class App:
 
         def go():
             p = path.get().strip()
-            if not os.path.splitext(p)[1].lower() in ('.zip', '.7z') or not os.path.isabs(p):
-                messagebox.showerror('Cold storage', 'Choose the archive: a .zip or .7z file.', parent=w)
+            if not CS.KINDS.search(p) or not os.path.isabs(p):
+                messagebox.showerror('Cold storage', 'Choose the archive: a .zip, .7z or .boffo file.', parent=w)
                 return
             if not ready and not others.get():
                 messagebox.showinfo('Cold storage', 'None of these games are in your collection yet. Add them first, or tick the box to archive them anyway.', parent=w)
                 return
-            if big() > CS.SLOW_7Z and not messagebox.askyesno('A big 7z', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
+            if big() > CS.SLOW_7Z and not messagebox.askyesno('A big archive', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
                                                        'A new archive beside it is much quicker. Add to this one anyway?', default='no', icon='warning', parent=w):
                 return
             self.cold['Archive'] = p   # (also a new one: the next is looked for in its folder)

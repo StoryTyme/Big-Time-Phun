@@ -55,7 +55,7 @@ window and go on. [Legacy PowerShell guide](legacy-powershell.md) has each scrip
 
 **First, choose where your collection goes.** The tools never assume a drive:
 until you choose a collection folder (the *target*), nothing is built and the
-window's **Plan** and **Run** stay greyed out.
+window's **Plan** and **Make it Boffo!** (run) stay greyed out.
 
 - In the window: **Collection** tab, **Target**, **Browse...**. It is remembered,
   and the command line uses it too.

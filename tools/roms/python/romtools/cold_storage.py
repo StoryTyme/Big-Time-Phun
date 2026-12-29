@@ -6,11 +6,12 @@ then deletes the unpacked originals.
   cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --plan          what tidying up an old, messy archive takes (time and room)
   cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --merge "D:\\Cold storage\\Cold storage 2027-01-05.7z"
                                                                        everything once, in a folder for each system, others merged in
+  cold-storage --unpack "D:\\Cold storage\\Discs.boffo" --to "D:\\Games" --find "Shenmue"     games out of a .boffo again
   cold-storage --tidy --archive "D:\\Old mess.7z" --into "D:\\Cold storage\\All.zip"   tidied up, and added to one you have
 
 A new archive is made, or files are added to one you have. Nothing in it is ever changed or taken out. Originals are deleted
 only when every file of this run has been read back from the archive and matches, and a file changed meanwhile is never deleted.
-zip needs nothing installed; 7z needs 7-Zip.
+zip needs nothing installed; 7z needs 7-Zip. So does .boffo, the smallest for disc games: a 7z whose disc images were slimmed first (boffo.py).
 
 Tidying up a big archive can take hours, and needs as much free space as everything in it unpacked, plus room for the new
 archive beside the old one. The old one is kept, unless --delete-old is given.
@@ -39,7 +40,7 @@ IN_MEMORY = 256 << 20
 
 # our own measurements, shown to help choose (docs/building.md has the same table)
 NOTE = """# In short
-7z is smaller, and fine for an archive a month, which is what we offer. Zip opens anywhere and is quicker to add to: choose it for one big archive that you add to again and again.
+7z is smaller, and fine for an archive a month, which is what we offer. Zip opens anywhere and is quicker to add to: choose it for one big archive that you add to again and again. .boffo is the smallest for disc games; for cartridge games it is the same as 7z.
 
 # How small they get, both at their highest setting (our own tests)
 Games\tSize\tZip\t7z
@@ -51,15 +52,20 @@ SNES\t0.2 GB\t59%\t53%
 PlayStation discs\t1.3 GB\t69%\t60%
 The percentage is what is left: smaller is better.
 
+# Disc games in a .boffo
+Our test: nine real disc games, against the 7z or rar they came in. Dreamcast 18% smaller, PlayStation 11%, Saturn 4%.
+It leaves out the bytes of a disc image that can be worked out again, and puts them back when you get the game out (Cold storage... > Get games out of a .boffo...). Every file comes back just as it was. Nothing extra to install.
+A packed disc game is opened first, where that makes it smaller: in the .boffo it is a folder with the same files.
+
 # How long they take
 Packing that N64 set, identical files once\t\t3 s\t45 s
 Adding 50 MB to an archive of 2 GB\t\t0.1 s\t10 s
 
 # Adding to a big archive
-A zip gets the new games at its end; what is in it isn't touched. A 7z is written anew as a whole each time: for one of 400 GB, that is 400 GB read and written again, with 400 GB of free space needed meanwhile. That can take hours. For a big 7z, make a new archive beside it instead.
+A zip gets the new games at its end; what is in it isn't touched. A 7z or .boffo is written anew as a whole each time: for one of 400 GB, that is 400 GB read and written again, with 400 GB of free space needed meanwhile. That can take hours. For a big 7z, make a new archive beside it instead.
 
 # Getting one game out
-From a zip, right away. From a 7z, up to 4 GB may have to be unpacked first.
+From a zip, right away. From a 7z or .boffo, up to 4 GB or more may have to be unpacked first.
 """
 
 
@@ -188,6 +194,7 @@ def _is_junction(p):
 DATED = re.compile(r'^(.*?)[ _-]*(\d{4}-\d\d-\d\d)$')
 YEAR = re.compile(r'^(?:cold[ _-]*storage[ _-]*)?(\d{4})$', I)
 NAME = 'Cold-Storage'
+KINDS = re.compile(r'\.(zip|7z|boffo)$', I)
 SLOW_7Z = 50e9   # adding to a 7z of this size takes an hour or more on a USB hard disk
 
 
@@ -219,7 +226,7 @@ def dated(folder, seven=True):
     for f in names:
         name, ext = os.path.splitext(f)
         m = DATED.match(name)
-        if m and ext.lower() in (('.zip', '.7z') if seven else ('.zip',)) and os.path.isfile(os.path.join(folder, f)):
+        if m and ext.lower() in (('.zip', '.7z', '.boffo') if seven else ('.zip',)) and os.path.isfile(os.path.join(folder, f)):
             try:
                 out.append((dt.date(*map(int, m.group(2).split('-'))), m.group(1), os.path.join(folder, f)))
             except ValueError:
@@ -268,7 +275,7 @@ def goal(archives, month):
 
 
 def pick_kind(chosen, seven):
-    return '7z' if seven and chosen != 'zip' else 'zip'
+    return chosen if seven and chosen == 'boffo' else '7z' if seven and chosen != 'zip' else 'zip'
 
 
 def offer():
@@ -326,7 +333,13 @@ def _run7(seven, args, what='', cwd=None):
 
 
 def list_archive(path, seven):
-    """What an archive holds: {name in lower case: (name, crc, size)}."""
+    """What an archive holds: {name in lower case: (name, crc, size)}. For a .boffo: the files as you get them out of it."""
+    from . import boffo_cold as BC
+    real = list_real(path, seven)
+    return BC.listing(path, real, seven) if BC.is_boffo(path) else real
+
+
+def list_real(path, seven):
     out = {}
     if path.lower().endswith('.zip'):
         with zipfile.ZipFile(path) as z:
@@ -410,13 +423,16 @@ def _whole(a):
 
 def recover(archive=''):
     """Cleans up after a run that was stopped half way: a zip gets its own table of contents back, a 7z loses its unfinished copy."""
-    a = ''
+    a = stage = ''
     try:
         with open(C.user_file(MARK), encoding='utf-8') as f:
-            a = json.load(f).get('Archive') or ''
+            d = json.load(f)
+        a, stage = d.get('Archive') or '', d.get('Stage') or ''
     except (OSError, ValueError):
         pass
     marked = bool(a) and os.path.isdir(os.path.dirname(a))   # (else its drive is not there now)
+    if os.path.basename(stage).startswith('romtools-boffo-') and os.path.isdir(stage):
+        shutil.rmtree(stage, ignore_errors=True)
     for x in dict.fromkeys([a] * marked + [archive] * bool(archive)):
         if x.lower().endswith('.zip') and os.path.exists(x + '.restore') and os.path.exists(x):
             if not _whole(x):
@@ -556,6 +572,9 @@ def _write_7z(archive, files, notes, seven):
 
 def check(archive, wanted, seven):
     """Reads files back from the archive: [(name in the archive, crc, size)]. Returns those that are not there or not the same."""
+    from . import boffo_cold as BC
+    if BC.is_boffo(archive):
+        return BC.check(archive, wanted, seven)
     have = list_archive(archive, seven)
     bad = [n for n, crc, size in wanted if (have.get(n.lower()) or ('', None, None))[1:] != (crc, size)]
     names = list(dict.fromkeys(have[n.lower()][0] for n, _, _ in wanted if n.lower() in have))
@@ -612,15 +631,19 @@ def run(a):
     if a.tidy:
         from . import tidy
         return tidy.run(a)
+    from . import boffo_cold as BC
+    if a.unpack:
+        p = os.path.abspath(a.unpack)
+        return BC.unpack(p, os.path.abspath(a.to or os.path.splitext(p)[0]), a.find or '')
     C.require_target()
     C.apply_acquired_option(a)
     if not C.ACQUIRED_ROOTS:
         raise SystemExit('No acquired folder is chosen: --acquired-path, or the Add games tab')
     archive = os.path.abspath(a.archive) if a.archive else ''
     if not archive and not a.plan:
-        raise SystemExit('Which archive? --archive "D:\\Cold storage\\My games.zip" (or .7z)')
-    if archive and not re.search(r'\.(zip|7z)$', archive, I):
-        raise SystemExit('The archive has to be a .zip or a .7z')
+        raise SystemExit('Which archive? --archive "D:\\Cold storage\\My games.zip" (or .7z, or .boffo)')
+    if archive and not KINDS.search(archive):
+        raise SystemExit('The archive has to be a .zip, a .7z or a .boffo')
     if archive and any(C.under(archive, r) for r in (C.CURATED_ROOT,)):
         raise SystemExit('Keep the archive outside your collection')
     files = look(archive)
@@ -643,19 +666,21 @@ def run(a):
         say('Nothing to pack.')
         return 0
     seven = C.seven_zip()
-    is7 = archive.lower().endswith('.7z')
+    is7, slim = not archive.lower().endswith('.zip'), BC.is_boffo(archive)
     if is7 and not seven:
-        raise SystemExit('A 7z needs 7-Zip, and it is not installed. A zip needs nothing: choose a .zip, or install 7-Zip (www.7-zip.org).')
+        raise SystemExit(f'A {".boffo" if slim else "7z"} needs 7-Zip, and it is not installed. A zip needs nothing: choose a .zip, or install 7-Zip (www.7-zip.org).')
     recover(archive)
     C.mkdir(os.path.dirname(archive))
     exists = os.path.exists(archive)
     have = list_archive(archive, seven) if exists else {}
+    if slim and exists:
+        have = {**BC.opened(archive, seven), **have}   # (a packed game that was opened when it went in is in it too)
     numbered = tuck_in(files, have)
     old_size = os.path.getsize(archive) if exists else 0
     if exists:
         say(f'Adding to {archive} ({len(have):,} files, {size(old_size)})')
         if is7 and old_size > SLOW_7Z:
-            warn(f'A 7z is written anew as a whole when files are added: {size(old_size)} is read and written again, and needs that much free space. A new archive beside it is much quicker.')
+            warn(f'A {".boffo" if slim else "7z"} is written anew as a whole when files are added: {size(old_size)} is read and written again, and needs that much free space. A new archive beside it is much quicker.')
     else:
         say(f'Making {archive}')
 
@@ -713,7 +738,7 @@ def run(a):
         say(f'  Packing {len(new):,} files ({size(todo)})')
         _mark({'Archive': archive})
         t = time.time()
-        write_7z(archive, new, notes, seven) if is7 else write_zip(archive, new, notes)
+        BC.write(archive, new, notes, seven) if slim else write_7z(archive, new, notes, seven) if is7 else write_zip(archive, new, notes)
         now = os.path.getsize(archive)
         say(f'  Packed: {size(todo)} became {size(now - old_size)}, in {dt.timedelta(seconds=int(time.time() - t))}')
     say('  Reading everything back from the archive')
@@ -768,9 +793,12 @@ def run(a):
 
 
 def add_parser(sub):
-    p = sub.add_parser('cold-storage', help='Pack the games you acquired into a zip or 7z once they are in your collection, then delete the originals.',
+    p = sub.add_parser('cold-storage', help='Pack the games you acquired into a zip, 7z or .boffo once they are in your collection, then delete the originals.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--archive', metavar='FILE', help='The .zip or .7z: a new one, or one to add to.')
+    p.add_argument('--archive', metavar='FILE', help='The .zip, .7z or .boffo: a new one, or one to add to.')
+    p.add_argument('--unpack', metavar='FILE', help='Get the files out of a .boffo again, just as they were.')
+    p.add_argument('--to', metavar='FOLDER', help='With --unpack: where to (otherwise a folder beside it, with its name). Nothing there is replaced.')
+    p.add_argument('--find', metavar='TEXT', help='With --unpack: only the games with this in their name.')
     p.add_argument('--everything', action='store_true', help="Also files whose game isn't in your collection (otherwise they stay in the folder).")
     p.add_argument('--repeats-once', action='store_true', help='Store a file that is there under several names once; a list in the archive tells the other names.')
     p.add_argument('--delete-originals', action='store_true', help='Delete the packed files from the acquired folder, once all of them have been read back and match.')
@@ -778,7 +806,7 @@ def add_parser(sub):
     p.add_argument('--plan', action='store_true', help='Only show what would go in and what would stay.')
     p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '
                    'look with --plan first.')
-    p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip or .7z whose games go in too (repeat it for more).')
+    p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip, .7z or .boffo whose games go in too (repeat it for more).')
     p.add_argument('--into', metavar='FILE', help="With --tidy: where the result goes. A cold storage that is there gets only what isn't in it yet; another name makes a new archive (otherwise the tidy one takes the old one's place).")
     p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
     p.add_argument('--work', metavar='FOLDER', help='With --tidy: where to unpack (otherwise a drive with enough room is chosen).')

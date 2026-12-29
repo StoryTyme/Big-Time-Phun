@@ -226,7 +226,7 @@ def add_parser(sub):
         p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games added from your acquired folder), '
                        'not copied to a device. Saves space.' if step == 'art' else f'Skip the {step} step.')
     p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
-    p.add_argument('--then-archive', nargs='?', const='auto', metavar='FILE', help='With --add-acquired: then archive the acquired games that are in the collection to cold storage, in this .zip or .7z. '
+    p.add_argument('--then-archive', nargs='?', const='auto', metavar='FILE', help='With --add-acquired: then archive the acquired games that are in the collection to cold storage, in this .zip, .7z or .boffo. '
                    'Without a name: the dated archive of the last month beside your last one, or a new one.')
     p.add_argument('--delete-originals', action='store_true', help='With --then-archive: delete the archived originals, once every file has been read back from the archive and matches.')
     p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
@@ -270,8 +270,8 @@ def run(a):
         raise SystemExit('--then-archive goes with --add-acquired, for your acquired folder (not for a device)')
     if a.delete_originals and not a.then_archive:
         raise SystemExit('--delete-originals goes with --then-archive')
-    if a.then_archive and a.then_archive != 'auto' and not re.search(r'\.(zip|7z)$', a.then_archive, re.I):
-        raise SystemExit('--then-archive: the archive has to be a .zip or a .7z')
+    if a.then_archive and a.then_archive != 'auto' and not re.search(r'\.(zip|7z|boffo)$', a.then_archive, re.I):
+        raise SystemExit('--then-archive: the archive has to be a .zip, a .7z or a .boffo')
     if a.from_device:
         from .export_roms import read_from
         a.device, a.add_acquired, a.acquired_path = read_from(a.from_device, a.device, C.split_list(a.only)), True, None

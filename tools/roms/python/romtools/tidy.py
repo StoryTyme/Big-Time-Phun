@@ -24,6 +24,7 @@ import time
 import zipfile
 import zlib
 
+from . import boffo_cold as BC
 from . import cold_storage as CS
 from . import common as C
 from .common import I, say, warn
@@ -119,6 +120,10 @@ def unpack(archive, folder, seven, what=''):
     os.makedirs(lp(folder), exist_ok=True)
     if seven:
         code, out = CS._run7(seven, ['x', '-bso0', '-bsp1' if what else '-bsp0', '-aou', '-p-', '-o' + lp(folder), lp(archive)], what)
+        if BC.is_boffo(archive) and os.path.isfile(lp(os.path.join(folder, *BC.B.RECIPE.split('/')))):
+            say('  Putting the disc images together again')
+            BC.B.restore(lp(folder), lambda l: None if l.startswith('ok') else warn(l))
+            shutil.rmtree(lp(os.path.join(folder, '_boffo')), ignore_errors=True)
         return f'code {code}: {out[-300:]}' if code else ''
     try:
         with zipfile.ZipFile(lp(archive)) as z:
@@ -135,11 +140,11 @@ def outlook(archives, work='', into=''):
     into: the cold storage that gets the result, or the name of a new archive; else it takes the place of the first archive."""
     seven = C.seven_zip()
     fresh, into = (into, '') if into and not os.path.isfile(into) else ('', into)
-    if fresh.lower().endswith('.7z') and not seven:
+    if fresh and not fresh.lower().endswith('.zip') and not seven:
         raise RuntimeError('A 7z needs 7-Zip, and it is not installed (www.7-zip.org). Choose a .zip.')
     seen, r = set(), {'Files': 0, 'Size': 0, 'Unpacked': 0, 'Same': 0, 'SameSize': 0, 'Lists': []}
     for a in archives + [into] * bool(into):
-        if a.lower().endswith('.7z') and not seven:
+        if not a.lower().endswith('.zip') and not seven:
             raise RuntimeError('A 7z needs 7-Zip, and it is not installed (www.7-zip.org).')
         have = CS.list_archive(a, seven)
         if a == into:
@@ -161,7 +166,7 @@ def outlook(archives, work='', into=''):
         home = os.path.dirname(home)
     r['Goal'] = fresh
     need, out = int(r['Unpacked'] * (2.2 if into else 1.1)) + SPARE, r['Size'] + SPARE   # (into: what is there already is taken out to compare)
-    r['Into'], again = into, os.path.getsize(into) if into.lower().endswith('.7z') else 0   # (7-Zip writes all of it anew)
+    r['Into'], again = into, os.path.getsize(into) if into and not into.lower().endswith('.zip') else 0   # (7-Zip writes all of it anew)
     r['Again'], out = again, out + again
     r.update(Need=need, Out=out, Home=home, HomeFree=shutil.disk_usage(home).free, Work='')
     for w in [work] if work else [C.WORK_ROOT, tempfile.gettempdir(), home]:
@@ -571,6 +576,12 @@ def write(archive, files, stage, seven, note, once=False):
     with open(os.path.join(stage, note[0]), 'w', encoding='utf-8') as f:
         f.write(note[1])
     gb = CS._memory() >> 30
+    if BC.is_boffo(archive):
+        old, used = {'Files': [], 'Opened': []}, set()
+        if os.path.exists(archive):
+            real = CS.list_real(archive, seven)
+            old, used = BC.recipe(archive, seven, real), set(CS.list_archive(archive, seven))
+        files, *new = BC.pack_stage(archive, files, stage, seven, used)
     soft = [f['Name'] for f in files if not CS.STORED.search(f['Name']) and not VOLUME.match(f['Name'])]
     hard = [f['Name'] for f in files if CS.STORED.search(f['Name']) or VOLUME.match(f['Name'])]
     if once:
@@ -586,6 +597,8 @@ def write(archive, files, stage, seven, note, once=False):
         code, out = CS._run7(seven, ['a', '-t7z'] + how + ['-bso0', '-bsp1', '-spd', '-y', '-scsUTF-8', archive, '@' + lst], what, stage)
         if code:
             raise RuntimeError(f'7-Zip stopped with code {code}: {out[-600:]}')
+    if BC.is_boffo(archive):
+        BC.finish(archive, *new, stage, seven, old)
 
 
 def aside(archive):
@@ -603,11 +616,11 @@ def run(a):
         raise SystemExit('Which archive? --archive "D:\\Cold storage\\My games.7z"')
     archives = list(dict.fromkeys(os.path.abspath(x) for x in [a.archive] + (a.merge or [])))
     for x in archives:
-        if not re.search(r'\.(zip|7z)$', x, I) or not os.path.isfile(x):
-            raise SystemExit(f'Not a .zip or .7z that is there: {x}')
+        if not CS.KINDS.search(x) or not os.path.isfile(x):
+            raise SystemExit(f'Not a .zip, .7z or .boffo that is there: {x}')
     into = os.path.abspath(a.into) if a.into else ''
-    if into and not re.search(r'\.(zip|7z)$', into, I):
-        raise SystemExit(f'It has to go into a .zip or a .7z: {into}')
+    if into and not CS.KINDS.search(into):
+        raise SystemExit(f'It has to go into a .zip, a .7z or a .boffo: {into}')
     if into and any(C.same_path(into, x) for x in archives):
         raise SystemExit('The archive to tidy up and the cold storage it goes into are the same one. Leave out --into to tidy it up in its own place.')
     CS.recover(into or archives[0])
@@ -818,6 +831,8 @@ def taken_out(archive, some, folder, seven):
                 except (zipfile.BadZipFile, OSError, zlib.error, EOFError, KeyError, NotImplementedError):
                     warn(f'{name} in {archive} could not be read')
                 prog.add(n)
+    elif BC.is_boffo(archive):
+        at = BC.take_out(archive, [x[0] for x in some], folder, seven, 'Comparing')
     else:
         with open(folder + '.txt', 'w', encoding='utf-8', newline='\n') as f:
             f.write('\n'.join(x[0] for x in some) + '\n')
@@ -870,7 +885,7 @@ def add_into(a, archives, r, work, files, to, old, units, look, note, unread, be
     say('  Reading everything back from ' + os.path.basename(target))
     wanted = {(w.replace('\\', '/'), old[n][1], old[n][2]) for n, w in to.items()}
     bad = CS.check(target, sorted(wanted), seven)
-    if not bad and len(CS.list_archive(target, seven)) != len(r['IntoList']) + len(out) + bool(out):
+    if not bad and not BC.is_boffo(target) and len(CS.list_archive(target, seven)) != len(r['IntoList']) + len(out) + bool(out):
         bad = ['it holds another number of files than it should']
     if bad:
         for b in bad[:10]:
@@ -928,6 +943,8 @@ def check(archive, wanted, seven, zipped, work):
                 except (zipfile.BadZipFile, OSError, zlib.error, EOFError):
                     bad.append(i.filename)
         return bad + [n for n, crc, z in wanted if have.get(n.lower()) != (crc, z)]
+    if BC.is_boffo(archive):
+        return BC.check(archive, wanted, seven)
     have = CS.list_archive(archive, seven)
     bad = [n for n, crc, z in wanted if (have.get(n.replace('\\', '/').lower()) or ('', None, None))[1:] != (crc, z)]
     code, out = CS._run7(seven, ['t', '-bso0', '-bsp1', '-y', '-p-', archive], 'Checking')

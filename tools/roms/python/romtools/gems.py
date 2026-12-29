@@ -165,6 +165,45 @@ def burning(app, b, var=None):
     return b
 
 
+def under(app, b, text):
+    """A second, quieter line below the name of a button. It is a label on the button: it takes the button's colours, and its clicks."""
+    from .look import blend
+    l = app.tk.Label(b, text=text, font=app.look.press, bd=0, padx=0, pady=0, cursor='hand2')
+    b.configure(text=b.cget('text') + '\n ', justify='center')   # (the empty line keeps the place)
+    plain = b.configure
+
+    def colours(*_):
+        down = str(b.cget('state')) == 'active'
+        off = str(b.cget('state')) == 'disabled'
+        ground = b.cget('activebackground' if down else 'bg')
+        l.configure(bg=ground, fg=b.cget('disabledforeground') if off else blend(b.cget('activeforeground' if down else 'fg'), ground, 0.32))
+
+    def configure(cnf=None, **k):
+        r = plain(cnf, **k)
+        if cnf or k:
+            colours()
+        return r
+    b.configure = b.config = configure
+
+    def press(e):
+        if str(b.cget('state')) != 'disabled':
+            configure(state='active')
+
+    def let_go(e):
+        if str(b.cget('state')) == 'active':
+            configure(state='normal')
+            if 0 <= e.x_root - b.winfo_rootx() < b.winfo_width() and 0 <= e.y_root - b.winfo_rooty() < b.winfo_height():
+                b.invoke()
+    l.bind('<Button-1>', press)
+    l.bind('<ButtonRelease-1>', let_go)
+    for what in ('<Enter>', '<Leave>', '<ButtonPress-1>', '<ButtonRelease-1>'):
+        b.bind(what, lambda e: b.after_idle(lambda: b.winfo_exists() and colours()), add='+')
+    l.place(relx=0.5, rely=0.5, y=0, anchor='n')
+    colours()
+    b.below = l
+    return b
+
+
 def back(app, b):
     """Puts the sign for going back (two arrows to the left) before the text of a button."""
     app.back_sign = p = app.tk.PhotoImage(master=app.root, width=15, height=9)

@@ -166,7 +166,7 @@ when its contents change.
 ### Archiving to cold storage
 
 Once the games you acquired are in your collection, you may not need the loose files any more.
-**Cold storage... > Archive acquired games...** on the **Add games** tab packs them into one zip or 7z. The same window opens by itself
+**Cold storage... > Archive acquired games...** on the **Add games** tab packs them into one zip, 7z or [.boffo](#the-boffo-file). The same window opens by itself
 after **Add acquired games now**, unless you untick **Ask this after every time I add acquired games**.
 
 - **What goes in**: the files whose game is in your collection, other versions and repeats of it included. The rest stay in
@@ -207,7 +207,7 @@ after **Add acquired games now**, unless you untick **Ask this after every time 
 
 The percentage is what is left. A zip gets new games at its end. **A 7z is written anew as a whole each time you add
 to it**: with a big one that takes hours, and as much free space as the archive. Make a new 7z beside it, or use a zip.
-A 7z needs [7-Zip](https://www.7-zip.org); a zip needs nothing.
+A 7z needs [7-Zip](https://www.7-zip.org), and so does a [.boffo](#the-boffo-file), which is written anew in the same way; a zip needs nothing.
 
 ```sh
 py romtools.py cold-storage --plan
@@ -221,6 +221,32 @@ file has been read back from the archive. Files whose game isn't in your collect
 ```sh
 py romtools.py update --add-acquired --then-archive --delete-originals
 ```
+
+### The .boffo file
+
+The smallest cold storage there is here, made for disc games. It is optional: choose **.boffo: the smallest** in the cold storage window, or give the
+archive a name that ends in `.boffo`.
+
+- **What it does**: a disc image is full of bytes that follow from the others: error correction, for scratched discs. They look like noise, so no
+  packer can make them smaller. A .boffo leaves them out, and works them out again when you want the game back. Music tracks are written in a way
+  that packs better too. The rest is an ordinary 7z.
+- **Nothing is lost**: bytes are only left out where working them out gives exactly the same ones. Every image is put together again and compared
+  before it is packed, and read back from the archive before an original is deleted.
+- **What you gain**: in our test with nine real disc games, against the 7z or rar they came in: five for Dreamcast 18% smaller (from nothing to 25%), two for PlayStation 11%, two for Saturn 4%. Cartridge games gain nothing: a 7z does as well there.
+- **Packed disc games are opened first**: a `Game.7z` with a disc image in it becomes a folder `Game` with the same files, where that makes it
+  smaller. A list in the archive names them. The packed file itself is not kept.
+- **It takes longer** than a 7z, and needs free space to work in: about as much as the disc games take unpacked.
+
+**Getting games out**: **Cold storage... > Get games out of a .boffo...** Type a part of a name, or leave it empty for all of them. The files come out
+just as they were, each one checked, and nothing that is there is replaced.
+
+```sh
+py romtools.py cold-storage --archive "D:\Cold storage\Discs.boffo" --delete-originals
+py romtools.py cold-storage --unpack "D:\Cold storage\Discs.boffo" --to "D:\Games" --find "Crazy Taxi"
+```
+
+**Without these tools**: it is a 7z inside. Rename it to `.7z`, unpack it with 7-Zip, and run `python _boffo/unboffo.py` in that folder. The
+unpacker is in every .boffo, needs nothing but Python, and tells at its top how the file is made. So your games never depend on us.
 
 ### Tidying up a cold storage
 
@@ -239,7 +265,7 @@ makes one tidy archive of it, and of any others you want to merge in, such as yo
 what is in it stays as it is: files that look the same are taken out and compared byte for byte first. A new name makes a new archive. Leave it empty,
 and the tidy one takes the old one's place. What you tidied up is kept, or deleted once all of it has been read back. Good to know:
 
-- A **zip** gets the new games at its end, which is quick. A **7z** is written anew as a whole, so a big one takes long and needs that much free space.
+- A **zip** gets the new games at its end, which is quick. A **7z** or **.boffo** is written anew as a whole, so a big one takes long and needs that much free space.
 - It doesn't look inside the zips and 7z files that are in the cold storage. A game that is only there in such a pack can end up in it twice.
   Tidying up the cold storage itself, once or twice a year, puts that right.
 
@@ -322,7 +348,7 @@ everything else from.
 
    (or in the window: add the folder of packs under *Sources to scan* on the
    **Collection** tab, choose the target, leave every category on the Rules
-   tab unticked, and press **Run**). You still get one version per game, in your
+   tab unticked, and press **Make it Boffo!**). You still get one version per game, in your
    region order, with clean names, box art and missing-games lists.
 3. Let the first run take as long as it needs. It is the only slow one.
 4. From then on, add new games through your [acquired folder](#adding-games-you-acquire)
