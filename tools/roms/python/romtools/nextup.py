@@ -301,6 +301,30 @@ def servers_with(rows, remotes=None):
     return sorted(out, key=lambda x: -len(x[1]))
 
 
+def all_of(has):
+    """The games in what servers_with gave, each once."""
+    return list({row['Key']: row for _, games in has for row, _ in games}.values())
+
+
+def fewest(has):
+    """Of what servers_with gave: the servers needed to get all of those games, the one with the most first."""
+    out, got = [], set()
+    while True:
+        left = [(len({g['Key'] for g, _ in games} - got), -i) for i, (_, games) in enumerate(has)]
+        n, i = max(left, default=(0, 0))
+        if not n:
+            return out
+        out.append(has[-i])
+        got |= {g['Key'] for g, _ in has[-i][1]}
+
+
+def pull_text(has):
+    """What the button that pulls them says."""
+    from . import remote as RM
+    some = fewest(has)
+    return f'Pull {len(all_of(has)):,} from ' + (RM.title(some[0][0])[:16] if len(some) == 1 else f'{len(some)} servers')
+
+
 # ------------------------------------------------------------------ the command
 def add_parser(sub):
     p = sub.add_parser('next', help='What should I play next, and what should I get next? Picks games from your collection, or from its missing lists for your wish list.')

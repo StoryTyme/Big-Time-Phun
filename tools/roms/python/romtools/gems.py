@@ -237,40 +237,35 @@ def names(app, box, text, tag, board=None):
     box.insert('end', text[i + 2 + len(sign):], tag)
 
 
-ELECTRIC = '#4de8ff'   # the colour of splitting a pull: nothing else has it
-
-
 def tick_pictures(app, usable):
-    """The tick box of a BoltBox, not ticked and ticked: a bright edge, grey inside until it is ticked."""
-    T, n = app.theme, 18
-    edge, out = ELECTRIC if usable else T['Muted'], []
+    """The tick box of a BoltBox, not ticked and ticked: its edge is bright once it is ticked."""
+    T, n, out = app.theme, 14, []
     for on in (False, True):
         p = app.tk.PhotoImage(width=n, height=n, master=app.root)
-        p.put(edge, to=(0, 0, n, n))
-        p.put(T['Input'], to=(2, 2, n - 2, n - 2))
+        p.put(T['Good' if on and usable else 'Muted'], to=(0, 0, n, n))
+        p.put(T['Input'], to=(1, 1, n - 1, n - 1))
         if on:
-            for x, y in ((4, 8), (5, 9), (6, 10), (7, 11), (8, 10), (9, 9), (10, 8), (11, 7), (12, 6), (13, 5)):
-                p.put('#ffffff', to=(x, y - 1, x + 1, y + 2))
+            for x, y in ((3, 6), (4, 7), (5, 8), (6, 9), (7, 8), (8, 7), (9, 6), (10, 5)):
+                p.put('#ffffff', to=(x, y - 1, x + 1, y + 1))
         out.append(p)
     return out
 
 
 class BoltBox:
     """A framed tick box with a lightning bolt, which lights up with it. f: its frame, tick: the box. The whole of it can be pressed.
-    Its edges are bright, so that it is found; the inside stays grey until it is ticked. why: the reason it can't be used, if it can't."""
-    def __init__(self, app, parent, text, variable, bg, tip, why=''):
+    It is quiet until it is ticked: then its edge, its text and its bolt light up. why: the reason it can't be used, if it can't."""
+    def __init__(self, app, parent, text, variable, bg, tip, why='', note='(experimental)'):
         tk, T = app.tk, app.theme
         self.theme, self.var, self.why = T, variable, why
-        edge = T['Border'] if why else ELECTRIC
-        self.f = f = tk.Frame(parent, bg=T['Input'], highlightthickness=2, highlightbackground=edge, highlightcolor=edge)
+        self.f = f = tk.Frame(parent, bg=T['Input'], highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Border'])
         self.pictures = tick_pictures(app, not why)
         self.tick = tk.Checkbutton(f, variable=variable, image=self.pictures[0], selectimage=self.pictures[1], indicatoron=False, bg=T['Input'], activebackground=T['Input'],
                                    selectcolor=T['Input'], bd=0, highlightthickness=1, highlightbackground=T['Input'], highlightcolor=T['Text'], relief='flat', offrelief='flat', overrelief='flat')
-        self.bolt = tk.Canvas(f, width=18, height=26, bg=T['Input'], highlightthickness=0, bd=0)
-        self.text = tk.Label(f, text=text, font=app.look.big(12), fg=T['Muted'] if why else ELECTRIC, bg=T['Input'])
-        self.note = tk.Label(f, text=why or '(experimental)', font=app.font, fg=T['Muted'], bg=T['Input'])
+        self.bolt = tk.Canvas(f, width=9, height=13, bg=T['Input'], highlightthickness=0, bd=0)
+        self.text = tk.Label(f, text=text, font=app.look.press, fg=T['Muted'] if why else T['Text'], bg=T['Input'])
+        self.note = tk.Label(f, text=why or note, font=app.font, fg=T['Muted'], bg=T['Input'])
         for w, pad in ((self.tick, (8, 6)), (self.bolt, (0, 7)), (self.text, 0), (self.note, (7, 10))):
-            w.pack(side='left', padx=pad, pady=4)
+            w.pack(side='left', padx=pad)
             tip(w)
         if why:
             self.tick.configure(state='disabled')
@@ -285,9 +280,50 @@ class BoltBox:
             return
         on = bool(self.var.get())
         self.bolt.delete('all')
-        bolt(self.bolt, 0, 0, 2 if on and flash else on, self.theme, 2, not self.why)
+        self.f.configure(highlightbackground=self.theme['Good' if on else 'Border'])
+        self.text.configure(fg=self.theme['Muted' if self.why else 'Good' if on else 'Text'])
+        bolt(self.bolt, 0, 0, 2 if on and flash else on, self.theme, 1, not self.why)
         if on and flash:
             self.bolt.after(130, self.show)
+
+
+class BoltIcon:
+    """The small lightning bolt beside a button that pulls: the same choice as the BoltBox. A press switches it, and its note says what it is.
+    f: its canvas. tip(widget): makes the note; says(on): its text. why: it can't be used."""
+    SIZE = 28
+
+    def __init__(self, app, parent, variable, tip, says, why='', after=None):
+        T = self.theme = app.theme
+        self.var, self.why, self.says, self.after = variable, why, says, after
+        self.f = c = app.tk.Canvas(parent, width=self.SIZE - 2, height=self.SIZE - 2, bg=T['Input'], bd=0, highlightthickness=1, highlightbackground=T['Border'],
+                                   highlightcolor=T['Border'] if why else T['Text'], takefocus=not why, cursor='' if why else 'hand2')
+        self.tip = tip(c)
+        c.bind('<ButtonRelease-1>', self.press)
+        c.bind('<space>', self.press)
+        c.bind('<Configure>', lambda e: self.show())   # (as high as the button it stands beside)
+        name = variable.trace_add('write', lambda *_: self.show(True))
+        c.bind('<Destroy>', lambda e: variable.trace_remove('write', name), add='+')
+        self.show()
+
+    def press(self, e=None):
+        if not self.why:
+            self.var.set(not self.var.get())
+            self.tip.hide()
+            self.tip.later()   # (it says what it is now)
+
+    def show(self, flash=False):
+        if not self.f.winfo_exists():
+            return
+        on = bool(self.var.get()) and not self.why
+        self.f.delete('all')
+        self.f.configure(highlightbackground=self.theme['Good' if on else 'Border'])
+        wide, high = (max(n, self.SIZE) for n in (self.f.winfo_width(), self.f.winfo_height()))
+        bolt(self.f, (wide - 9) // 2, (high - 13) // 2, 2 if on and flash else on, self.theme, 1, not self.why)
+        self.tip.text = self.says(on)
+        if on and flash:
+            self.f.after(130, self.show)
+        if flash and self.after:
+            self.after()
 
 
 class GemColumn:

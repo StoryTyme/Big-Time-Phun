@@ -1638,7 +1638,7 @@ def add_parser(sub):
     p.add_argument('--mirror', action='store_true', help='push: afterwards also delete there what the collection no longer has (in the '
                    'systems pushed); lists it and asks for your mirror password. Never saved, never automatic.')
     p.add_argument('--plan', action='store_true', help='push, pull: list what would be sent or fetched; change nothing.')
-    p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your exceptions.')
+    p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your exceptions. With --all: from every server that has some of them.')
     p.add_argument('--genre', action='append', default=[], metavar='GENRE', help='pull: only games of these genres, such as Puzzle or "Role-playing,Racing" (see docs/servers.md; '
                    'Unknown: games whose genre is not known). Your rules count as well.')
     p.add_argument('--split', action='store_true', help='pull (experimental): fetch from your other servers at the same time, the ones that have the same games; with --all, from every server at once.')
@@ -1659,8 +1659,8 @@ def _run_all(a):
     from . import everywhere
     if a.action not in ('push', 'pull') or not a.all:
         raise SystemExit('--all is for remote push and remote pull; --except goes with it.')
-    if a.name or a.mirror or a.pick:
-        raise SystemExit(f"--all is every server{', so leave out the name' if a.name else ''}." + (' Mirror one server at a time: it deletes.' if a.mirror else ' Picked games come from one server.' if a.pick else ''))
+    if a.name or a.mirror or a.pick and a.action != 'pull':
+        raise SystemExit(f"--all is every server{', so leave out the name' if a.name else ''}." + (' Mirror one server at a time: it deletes.' if a.mirror else ' --pick is for remote pull.' if a.pick else ''))
     if a.target:
         C.require_target(a.target)
     only = _systems(a.only)

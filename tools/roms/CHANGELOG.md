@@ -6,6 +6,19 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.22.0 (2026-12-29)
+
+- **Add games tab: a Missing column.** It says how many games each system still misses. Click a system to see which ones; a system with nothing missing gets a little crown. The date of your first list is
+  now shown when you rest the mouse on **Gained**.
+- **The list of missing games** shows the **year** and **rating** of each game, best first. **Add to wish list** puts the games you picked on your wish list, and **Ask my servers** shows which of them your
+  own servers have, to pull them from there. Region has a new choice, **Your regions**, when the list has games from others too.
+- **Download from several servers** now has its box on the **Servers** tab: one choice for every pull. Every window that pulls has a small lightning bolt beside its button, which is the same switch.
+- **Games you pick come from as many servers as it takes.** The claw machine, the wish list and the list of missing games only pulled from the server that had the most of them, and left the rest. Now the button says
+  *Pull 12 from 2 servers*, and gets them all. The command is `remote pull --all --pick FILE`.
+- **Messages and questions** are in the window's own colours and letters now, instead of the plain boxes of Windows or Linux; so are the ones that ask for a password or a code. File names and folders stay in plain
+  letters. A question about removing something starts on No.
+- The pixel letter **G** no longer looks like a 6.
+
 ## 2.21.0 (2026-12-29)
 
 - **The poster's old gold border** now frames the windows that put on a show: **What should I play next?**, **What should I get next?**, the trophy case, the coffee note and somebody at the door (**Vouch**).

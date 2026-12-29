@@ -253,10 +253,13 @@ deleted: **Mirror...** stays one server at a time. (`remote push --all`, `remote
 <br><sub>Any computer with these tools can be the one that downloads.</sub>
 </p>
 
-When several of your servers have the same games, they can all send at once. Tick **Download from several servers** (experimental) in **Pull new
-games...**, **Pull from all...** or **Choose games...**, and the pull looks which of your other servers have the games you are getting. Then it
-fetches different games from each at the same time. The choice is kept for the next pull. (`--split` with any `remote pull`.) The box
-is greyed out until two servers are saved.
+When several of your servers have the same games, they can all send at once. Tick **Download from several servers** (experimental) on the Servers
+tab, and every pull looks which of your other servers have the games you are getting. Then it fetches different games from each at the same time.
+It is one choice for every pull: the small lightning bolt beside each button that pulls is the same switch, and lights up when it is on.
+(`--split` with any `remote pull`.) It is greyed out until two servers are saved.
+
+With it or without, games you pick in **What should I get next?**, your wish list or the list of missing games come from as many servers as it
+takes: *Pull 12 from 2 servers*. Without the bolt, one server after the other. (`remote pull --all --pick FILE`.)
 
 **When it helps.** When your servers' connections are the slow part: a slow upload line, a NAS on Wi-Fi, a small computer. If your own
 internet connection is already full, more servers can't make it faster. In our test, 114 MB from three servers limited to 4, 6 and

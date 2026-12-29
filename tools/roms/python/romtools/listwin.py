@@ -7,6 +7,7 @@ import re
 
 from . import common as C
 from . import genres as G
+from . import genrewin
 from . import picklists as P
 
 MODES = {
@@ -79,6 +80,7 @@ MODES['remove'] = {   # games on a device that no longer go there (export --exac
 }
 ALL_REASONS = 'Any reason'
 ALL_SYSTEMS, ALL_GENRES, ALL_REGIONS = 'All systems', 'All genres', 'All regions'
+MY_REGIONS = 'Your regions'
 ARCADE_FOLDERS = ('FBNeo', 'MAME 2003-Plus')   # (what an arcade set shows as its region)
 LATER_CHOICES = ['Go to the device too', 'Stay off the device']
 RULE_FILTERS = ['Whatever your rules say', 'Your rules take it', 'Your rules leave it out']
@@ -86,7 +88,7 @@ WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
 
 
 class ListWindow:
-    def __init__(self, app, mode, server=None, note='', parent=None, copy=False):
+    def __init__(self, app, mode, server=None, note='', parent=None, copy=False, system=''):
         self.app, self.mode, self.m = app, mode, MODES[mode]
         self.server, self.parent, self.view_only = server, parent, mode == 'server'
         self.copy = copy   # (remove: the export follows)
@@ -155,7 +157,7 @@ class ListWindow:
         bar.pack(fill='x', padx=12, pady=(8, 4))
         tk.Label(bar, text='System', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
         last = app.get('ListSystem', '') if not self.remote else ALL_SYSTEMS
-        self.sys_var = tk.StringVar(value=last if last in self.folders else self.folders[0])
+        self.sys_var = tk.StringVar(value=system if system in self.folders else last if last in self.folders else self.folders[0])
         self.menu(bar, self.sys_var, self.folders, self.on_system).pack(side='left', padx=(6, 16))
         tk.Label(bar, text='Search', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
         self.search = tk.StringVar()
@@ -206,9 +208,6 @@ class ListWindow:
             self.rules = tk.StringVar(value='Any')
             self.menu(row, self.rules, RULE_FILTERS, lambda *_: self.refilter()).pack(side='left', padx=6)
             self.rules.set(RULE_FILTERS[0])
-            from . import genrewin
-            self.split = genrewin.split_box(app, w, T['Back'])
-            self.split.f.pack(side='bottom', anchor='e', padx=12, pady=(0, 8))
         style.configure('Pick.Treeview', background=T['Input'], fieldbackground=T['Input'], foreground=T['Text'], rowheight=22,
                         font=f, bordercolor=T['Border'], lightcolor=T['Border'], darkcolor=T['Border'], borderwidth=0)
         style.map('Pick.Treeview', background=[('selected', T['Border'])], foreground=[('selected', T['Text'])])
@@ -222,8 +221,16 @@ class ListWindow:
         spec = [('game', 'Game', 280, True), ('region', 'Region', 100, False), ('genre', 'Genre', 165, False),
                 ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 220, True)]
         if mode == 'missing':
-            spec = [('game', 'Game', 240, True), ('region', 'Region', 90, False), ('genre', 'Genre', 155, False), ('type', 'Type', 75, False),
-                    ('where', 'Where', 110, False), ('info', self.m['info'], 190, True)]
+            spec = [('game', 'Game', 210, True), ('region', 'Region', 76, False), ('genre', 'Genre', 130, False), ('year', 'Year', 48, False), ('rated', 'Rated', 58, False),
+                    ('type', 'Type', 74, False), ('where', 'Where', 116, False), ('info', self.m['info'], 110, True)]
+            self.server_button = app.button(row, 'Ask my servers', 0, 0, 180, 24, command=self.on_server)
+            self.split = genrewin.split_icon(app, row, self.tell_servers)
+            self.split.f.pack(side='right', fill='y', padx=(6, 0))
+            self.server_button.pack(side='right', fill='y', ipadx=8)
+            app.hover_tip(self.server_button, 'Whether one of your own servers has these games, so you can pull them from there.\nPick some in the list to ask for only those.')
+            b = app.button(row, 'Add to wish list', 0, 0, 130, 24, command=self.on_wish)
+            b.pack(side='right', fill='y', padx=6, ipadx=8)
+            app.hover_tip(b, 'Puts the games you picked in the list on your wish list, or takes them off again.\nHold Ctrl or Shift to pick more than one. A star marks the games on it.')
         if self.view_only:
             spec = [('game', 'Game', 260, True), ('system', 'System', 110, False), ('region', 'Region', 80, False), ('genre', 'Genre', 110, False), ('type', 'Type', 75, False),
                     ('where', 'Where', 120, False), ('info', self.m['info'], 130, True)]
@@ -263,6 +270,9 @@ class ListWindow:
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
             b = app.button(foot, text, 0, 0, 140 if text.startswith(('Get', 'Remove and', 'Copy')) else 100 if kind else 110, 28, kind=kind, command=cmd)
             b.pack(side='right', padx=(6, 0), ipady=3, ipadx=10)
+            if text == 'Get ticked games':
+                self.split = genrewin.split_icon(app, foot)
+                self.split.f.pack(side='right', fill='y', padx=(6, 0))
             if text.startswith('Remove '):
                 from . import gems
                 gems.burning(app, b)
@@ -278,6 +288,13 @@ class ListWindow:
         w.bind('<Escape>', lambda e: self.clear_search() if self.search.get() else self.on_close())
         w.protocol('WM_DELETE_WINDOW', self.on_close)
         self.load(self.sys_var.get())
+        if mode == 'missing':
+            if system and any(r['Type'] == 'Licensed' for r in self.rows):
+                self.kind.set('Licensed')   # (those are what the number in the table counts)
+                if MY_REGIONS in self.region_box.cget('values'):
+                    self.region.set(MY_REGIONS)
+            self.sort_by('rated')
+            tv.bind('<<TreeviewSelect>>', lambda e: self.tell_servers())
         self.search_box.focus_set()
         w.grab_set()
 
@@ -321,6 +338,8 @@ class ListWindow:
             self.app.message(f'Could not read the list for {name}: {e}', self.m['title'], 'error')
             self.rows = []
         G.add_to(self.rows, name)
+        if self.mode == 'missing':
+            self.rate(name)
         lower = {e.lower() for e in self.exceptions}
         self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and r['Checked'] and r['Key'] not in lower}
         self.fill()
@@ -332,8 +351,9 @@ class ListWindow:
         self.by_iid = {}
         there = {x for r in self.rows for x in self.regions_of(r)}
         order = self.region_order()
-        self.region_box.configure(values=[ALL_REGIONS] + sorted(there, key=lambda x: (order.index(x) if x in order else len(order), x.upper())))
-        if self.region.get() not in there:
+        mine = [MY_REGIONS] if self.mode == 'missing' and order and any(not self.my_region(r) for r in self.rows) else []   # (only when there are others too)
+        self.region_box.configure(values=[ALL_REGIONS] + mine + sorted(there, key=lambda x: (order.index(x) if x in order else len(order), x.upper())))
+        if self.region.get() not in there and self.region.get() not in mine:
             self.region.set(ALL_REGIONS)
         if self.mode != 'remove':
             there = {g for r in self.rows for g in G.split(r['Genre'])}
@@ -354,6 +374,10 @@ class ListWindow:
     def regions_of(r):
         return [x for x in re.split(r',\s*', r['Region'] or '') if x and x not in ARCADE_FOLDERS]
 
+    def my_region(self, r):
+        """From one of your regions, or of no known region (as find_missing counts them)."""
+        return not C.region_left_out(self.regions_of(r), self.region_order())
+
     def region_order(self):
         """Your regions, best first (Regions tab)."""
         return self.app.region_order() if hasattr(self.app, 'region_order') else []
@@ -366,8 +390,74 @@ class ListWindow:
         if self.mode in ('device', 'remove'):
             return (r['Game'], r['System'], r['Region'], r['Kind'], self.size(r['Size']), r['Type'], r['Why'])
         if self.mode == 'missing':
-            return (r['Game'], r['Region'], r['Genre'], r['Type'], r['Where'], r['Name'])
+            return (('\u2605 ' if r['Wish'] in self.wishes else '') + r['Game'], r['Region'], r['Genre'], r['Year'], r['Rated'], r['Type'],
+                    f"{self.there[r['Wish']]} has it" if r['Wish'] in self.there else r['Where'], r['Name'])
         return (r['Game'], r['Region'], r['Genre'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
+
+    # ------------------------------------------------------------------ missing games: how good they are, the wish list, your servers
+    def rate(self, name):
+        from . import nextup as N
+        for r in self.rows:
+            title = P.title_of((r['Game'] or r['Name']) + '.x') or r['Name']
+            x = N._row(name, title, Name=r['Name'], Region=r['Region'], Type=r['Type'])
+            e = N._entry(x)
+            old = N._shipped_years(name).get(x['Key'].partition('/')[2]) if e and not e[6] else None
+            r.update(Wish=x['Key'], Row=x, Year=(e[6] if e and e[6] else old[6] if old else '') or '', Rated=f'{e[1]:.1f}' if e and e[2] >= 3 else '', Score=N.score(e) if e and e[2] >= 3 else 0)
+        self.find_wishes()
+
+    def find_wishes(self):
+        from . import nextup as N
+        from . import remote as RM
+        self.wishes, self.there = {N.key_of(x['System'], x['Game']) for x in N.read_wishes()}, {}
+        for s, games in N.servers_with([r['Row'] for r in self.rows]):
+            for g, _ in games:
+                self.there.setdefault(g['Key'], RM.title(s))
+
+    def picked(self):
+        return [self.by_iid[i] for i in self.tree.selection() if i in self.by_iid]
+
+    def show_again(self):
+        self.find_wishes()
+        for iid, r in self.by_iid.items():
+            self.tree.item(iid, values=self.values(r))
+        self.tell_servers()
+
+    def on_wish(self):
+        from . import nextup as N
+        rows = {r['Wish']: r['Row'] for r in self.picked()}
+        if not rows:
+            self.status.configure(text='Pick a game in the list first.')
+            return
+        on = not all(k in self.wishes for k in rows)
+        for k, x in rows.items():
+            if on != (k in self.wishes):
+                N.wish(x, on)
+        self.show_again()
+        n = len(rows)
+        self.status.configure(text=(f"{'It is' if n == 1 else f'{n} games are'} on your wish list." if on else f"Off your wish list: {n} game{'' if n == 1 else 's'}."))
+
+    def tell_servers(self):
+        from . import nextup as N
+        from . import remote as RM
+        rows = self.picked() or [self.by_iid[i] for i in self.visible]
+        self.has = N.servers_with(list({r['Wish']: r['Row'] for r in rows}.values()))
+        self.server_button.configure(text=N.pull_text(self.has) if self.has else 'Ask my servers')
+        self.app.enable(self.server_button, bool(self.has) or bool(RM.read_remotes()))
+
+    def on_server(self):
+        if not self.has:
+            if self.app.ask_servers(self.w, self.m['title']):
+                self.show_again()
+                if not self.has:
+                    self.status.configure(text='None of your servers has these.')
+            return
+        if self.app.busy:
+            self.app.message('Something is running; wait for it to finish.', self.m['title'])
+            return
+        has = self.has
+        self.on_close()
+        if not self.w.winfo_exists():   # (unsaved ticks may have kept it open)
+            self.app.get_from(has)
 
     def tags(self, r):
         return ('locked',) if r['Key'] in self.locked else ('on',) if self.state[r['Key']] else ()
@@ -422,7 +512,10 @@ class ListWindow:
                 continue
             if self.mode in ('device', 'remove') and self.why.get() not in (ALL_REASONS, r['Reason']):
                 continue
-            if region != ALL_REGIONS and region not in self.regions_of(r):
+            if region == MY_REGIONS:
+                if not self.my_region(r):
+                    continue
+            elif region != ALL_REGIONS and region not in self.regions_of(r):
                 continue
             if self.mode in ('missing', 'server', 'games') and where != WHERE_FILTERS[0] and r['Where'] != where:
                 continue
@@ -433,6 +526,8 @@ class ListWindow:
                 visible.append(iid)
         tv.set_children('', *visible)
         self.visible = visible
+        if self.mode == 'missing':
+            self.tell_servers()
         if keep and tv.exists(keep) and keep in set(visible):
             tv.see(keep)
         elif visible:
@@ -462,10 +557,12 @@ class ListWindow:
                 r = self.by_iid[iid]
                 mine = [order.index(x.lower()) for x in self.regions_of(r) if x.lower() in order]
                 return (min(mine) if mine else len(order) if r['Region'] else len(order) + 1, r['Region'].upper(), r['Game'].upper())
+        elif col == 'rated':   # (the best first, those nobody rated last)
+            key = lambda iid: (-self.by_iid[iid]['Score'], self.by_iid[iid]['Game'].upper())
         elif col == 'tick':
             key = lambda iid: (not self.state[self.by_iid[iid]['Key']], self.by_iid[iid]['Game'].upper())
         else:
-            field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'genre': 'Genre', 'size': 'Size', 'kind': 'Kind',
+            field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'genre': 'Genre', 'year': 'Year', 'size': 'Size', 'kind': 'Kind',
                      'info': 'Info' if self.mode == 'skipped' else 'Rule' if self.mode == 'games' else 'Why' if self.mode in ('device', 'remove') else 'Name'}[col]
             key = lambda iid: (int(self.by_iid[iid][field] or 0) if col == 'size' else self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
@@ -586,7 +683,7 @@ class ListWindow:
         """True to go on (saved or not wanted), False to stay."""
         if not self.dirty():
             return True
-        from tkinter import messagebox
+        from . import askwin as messagebox
         ans = messagebox.askyesnocancel(self.m['title'], f"Save your changes to {(self.device or 'this device') if self.mode == 'device' else os.path.basename(self.folder)} first?", parent=self.w)
         if ans is None:
             return False
@@ -621,7 +718,7 @@ class ListWindow:
             msg = f"Saved: {ticked} ticked, {'marked X in the missing list' if self.mode == 'missing' else 'on your exceptions list'}."
         self.status.configure(text=msg, fg=self.app.theme['Good'])
         if self.mode == 'missing' and newly and not (self.app.runner and self.app.runner.running) and self.app.acq.get().strip():
-            from tkinter import messagebox
+            from . import askwin as messagebox
             if messagebox.askyesno(self.m['title'], f'Add the games you ticked from your acquired folders now?\n\n'
                                    'Only games whose files are there are added; the rest stay ticked for later.', parent=self.w):
                 self.close()
@@ -650,7 +747,7 @@ class ListWindow:
             self.app.message('Tick the games to remove first.', self.m['title'])
             return
         if rows:
-            from tkinter import messagebox
+            from . import askwin as messagebox
             only = sum(1 for r in rows if r['Type'] == 'Only on the device')
             one = len(rows) == 1
             text = f"Remove {'this game' if one else f'these {len(rows)} games'} from the device?\n\n"

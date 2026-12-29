@@ -40,12 +40,27 @@ SPLIT_TIP = ('A game that several of your servers have only has to come from one
 
 
 def split_box(app, parent, bg=None):
-    """Download from several servers (experimental): one choice for every pull, kept in the settings. Greyed out, with the reason, until two servers are saved."""
+    """Download from several servers (experimental): one choice for every pull, kept in the settings. This is the box on the Servers tab; the windows that
+    pull have a small one (split_icon). Greyed out, with the reason, until two servers are saved."""
     from . import gems, gui, remote as RM
     if len(RM.read_remotes()) < 2:
         return gems.BoltBox(app, parent, 'Download from several servers', app.tk.BooleanVar(value=False), bg or app.theme['Surface'],
                             lambda w: gui.Tooltip(w, SPLIT_TIP + '\nSave a second server on the Servers tab to use it.'), 'needs two saved servers')
-    return gems.BoltBox(app, parent, 'Download from several servers', app.split_pulls, bg or app.theme['Surface'], lambda w: gui.Tooltip(w, SPLIT_TIP))
+    return gems.BoltBox(app, parent, 'Download from several servers', app.split_pulls, bg or app.theme['Surface'],
+                        lambda w: gui.Tooltip(w, SPLIT_TIP + '\nOne choice for every pull. The small bolt beside a button that pulls is the same switch.'), note='all pulls (experimental)')
+
+
+def split_icon(app, parent, after=None):
+    """The same choice as a small bolt, beside a button that pulls. after: called when it was switched."""
+    from . import gems, gui, remote as RM
+    few = len(RM.read_remotes()) < 2
+
+    def says(on):
+        if few:
+            return 'Download from several servers: needs two saved servers (Servers tab).'
+        return (f"Download from several servers (experimental): {'ON' if on else 'OFF'}. Press to switch it {'off' if on else 'on'}, for every pull.\n"
+                'Ticked, games that several of your servers have come from all of them at the same time.')
+    return gems.BoltIcon(app, parent, app.split_pulls, lambda w: gui.Tooltip(w, '', True), says, few, after)
 
 
 def split_args(app):
@@ -135,14 +150,14 @@ class PullWindow:
         tk.Label(w, text=rules, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=490).pack(fill='x', padx=14)
         self.genres = GenreLine(app, w, w)
         self.genres.f.pack(fill='x', padx=14, pady=(8, 0))
-        self.split = split_box(app, w)
-        self.split.f.pack(anchor='w', padx=14, pady=(10, 0))
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(fill='x', padx=14, pady=12)
         self.now = app.button(foot, 'Pull now', 0, 0, 90, 28, 'primary', command=lambda: self.start(False))
         self.plan = app.button(foot, 'Only show what would be fetched', 0, 0, 90, 28, command=lambda: self.start(True))
         for b, side in ((self.now, 'left'), (self.plan, 'left'), (app.button(foot, 'Cancel', 0, 0, 90, 28, command=w.destroy), 'right')):
             b.pack(side=side, padx=(0, 8) if side == 'left' else (40, 0), ipadx=10, ipady=3)
+        self.split = split_icon(app, foot)
+        self.split.f.pack(side='left', fill='y')
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
 

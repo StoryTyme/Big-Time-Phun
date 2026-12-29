@@ -143,7 +143,7 @@ class RewindWindow:
         self.show()
 
     def ask(self, text, title):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         return messagebox.askyesno(title, text, parent=self.w, default='no', icon='warning')
 
     def start(self, args, what):

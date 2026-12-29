@@ -44,8 +44,8 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   games left out for their kind, to pick exceptions.
 - **Regions**: tick the regions you want; the ticked ones move to the top, where
   **Up** and **Down** order them. The first is preferred.
-- **Add games**: progress per system since your first missing list, and
-  **Missing games...**, the [list window](#ticking-games-in-a-list) on a
+- **Add games**: how many games each system has and misses. Click a system to see [what is missing](#ticking-games-in-a-list) there; a little
+  crown means nothing is. **Missing games...** opens the same [list window](#ticking-games-in-a-list) on a
   system's missing games. **Open a list as a file...** opens the CSV itself.
   Below, for games you got (only for the systems ticked on the Collection tab; the *What a run does* boxes there don't matter
   here): your acquired-games folder, **Add acquired games
@@ -192,6 +192,9 @@ list to tick:
   you search. The row you were on stays selected, and clearing the search
   (**x** or Esc) brings you back to it in the full list.
 - **Genre** shows the games of one genre, in every list. A game can have several.
+- The list of missing games also has the **year** and the **rating**, best first (click a heading to sort by it). Pick games in it and press **Add to wish list** to put them on your wish list (a star marks
+  them; press it again to take them off), or **Ask my servers** to see which ones your own servers have. The button then pulls them.
+  **Your regions**, at Region, leaves out games from the regions you didn't tick.
 - The filters show one type (licensed, unlicensed, homebrew; or in your sets /
   missing) and ticked or unticked games. **Tick shown** / **Untick shown** act
   on what the search and filters show. Click a column heading to sort by it.

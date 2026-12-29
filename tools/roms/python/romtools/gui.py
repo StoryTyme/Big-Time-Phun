@@ -31,6 +31,7 @@ import urllib.request
 import webbrowser
 
 from . import __version__, read_version
+from . import askwin
 from . import awake
 from . import vouchwin
 from . import badges as BD
@@ -346,6 +347,7 @@ class App:
         self.bold = (plain, look.size(9), 'bold')
         self.look = look.Look(self.look_name, root, self.font[0])
         self.head = self.look.head
+        askwin.app = self   # (messages and questions are in its style from here on)
         look.style_bars(ttk, root, THEME)
         self.mono = (same, 9) if C.IS_WINDOWS else (same, -11)   # (theirs are wider)
         if os.path.exists(ICON):
@@ -381,6 +383,7 @@ class App:
         self.overall = overall.Overall([])
         self.run_what = ''
         self.log_path = ''
+        self.split_big = None   # (its box on the Servers tab)
         self.split_pulls = tk.BooleanVar(value=bool(self.get('SplitPulls', False)))
         self.passwords, self.internet, self.run_servers, self.env_servers = {}, {}, [], []   # of your servers: only in memory, until you disconnect
         self.after_run = None   # called with the exit code when a run ends (the ROM hacks scan opens its window)
@@ -493,7 +496,7 @@ class App:
         return filedialog.askdirectory(title=title, initialdir=start if start and os.path.isdir(start) else None, parent=self.root) or None
 
     def message(self, text, title=TITLE, kind='info'):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         {'info': messagebox.showinfo, 'warning': messagebox.showwarning, 'error': messagebox.showerror}[kind](title, text, parent=self.root)
 
     # ------------------------------------------------------------------ the window
@@ -1073,7 +1076,7 @@ class App:
     # ------------------------------------------------------------------ your servers (remote)
     def remote_password(self, r):
         """A password remote's password: asked once, until you disconnect from it or close the program; kept in memory only (never saved)."""
-        from tkinter import simpledialog
+        from . import askwin as simpledialog
         from . import remote as RM
         key = r['Name'].lower()
         if key not in self.passwords:
@@ -1087,7 +1090,7 @@ class App:
     def internet_password(self, r):
         """The internet password of a host outside your network: asked once, until you disconnect from it or close the program; never
         saved. '' when the host doesn't want one, None when it was cancelled."""
-        from tkinter import simpledialog
+        from . import askwin as simpledialog
         from . import remote as RM
         key = r['Name'].lower()
         if key not in self.internet:
@@ -1306,7 +1309,7 @@ class App:
 
     def offer_push(self, code, systems):
         """A run has ended: with auto push ticked, and still connected, pushes what it worked on; never without a yes."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import remote as RM
         r = self.connected()
         if not r or not self.auto_push.get():
@@ -1324,7 +1327,7 @@ class App:
 
     def build_servers(self, pg):
         """The Servers tab: your servers at the top, this computer as one below."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import remote as RM
         tk = self.tk
         w = self.panel   # (what the boxes it opens belong to)
@@ -1336,7 +1339,8 @@ class App:
                                 'Looked at while this tab is open; nothing is logged in to for it.'])
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
-        rclone_lbl = self.label(pg, '', 8, 314, 534)
+        rclone_lbl = self.label(pg, '', 8, 316, 534)   # (or how a push is safe, when there is nothing to say about rclone)
+        rclone_tip = Tooltip(rclone_lbl, '')
         picked_lbl = self.label(pg, '', 8, 104, 534)
 
         def acting(r):   # (it hosts right now)
@@ -1353,7 +1357,15 @@ class App:
             if rs:   # (the one picked stays picked; the first one to begin with)
                 lst.selection_set(min(sel[0] if sel else 0, len(rs) - 1))
             exe = RM.rclone_exe()
-            rclone_lbl.configure(text='rclone: included with these tools' if exe and os.path.dirname(exe) == RM.BUNDLED else f'rclone: {exe}' if exe else 'rclone: not found yet (press Get rclone)')
+            rclone_lbl.configure(text='A push never deletes or overwrites anything there; only Mirror... deletes, with a password.' if exe else 'rclone: not found yet (press Get rclone)')
+            rclone_tip.text = '' if not exe else 'The copying is done by rclone, ' + ('which comes with these tools.' if os.path.dirname(exe) == RM.BUNDLED else f'here: {exe}')
+            several = len(rs) > 1
+            if self.split_big is None or self.split_big[0] != several:   # (it needs two servers)
+                from . import genrewin
+                if self.split_big:
+                    self.split_big[1].f.destroy()
+                self.split_big = (several, genrewin.split_box(self, pg))
+                self.split_big[1].f.place(x=8, y=283, height=26)
             show_gems()
 
         def show_gems():
@@ -1452,7 +1464,7 @@ class App:
                 run(['remote', 'test', r['Name']] + (['--trust'] if trusted == '--trust' else []), f"Test {RM.title(r)}", r)
 
         def pair(r=None):
-            from tkinter import simpledialog
+            from . import askwin as simpledialog
             r = r or picked('Pair... lets this computer in at another one: pick that one in the list first (Add... it if it is not there).\n\nTo let a device in here, press Act Boffo (start hosting), then How to act Boffo..., Pair a device...')
             if not r or not need_rclone():
                 return
@@ -1499,14 +1511,14 @@ class App:
                 return
             extra = {}
             if ans and r.get('ToolsHost'):   # the host checks it, and moves the games to its own trash
-                from tkinter import simpledialog
+                from . import askwin as simpledialog
                 pw = simpledialog.askstring('Delete password of the host', f"Delete password of {RM.title(r)}. It is set on that computer (How to act Boffo...), "
                                             'which checks it and moves the games to its trash folder:', show='\u2022', parent=w)
                 if not pw:
                     return
                 extra['ROM_DELETE_PASSWORD'] = pw
             elif ans:
-                from tkinter import simpledialog
+                from . import askwin as simpledialog
                 if not RM.mirror_pw_set():
                     messagebox.showinfo('Mirror', 'Deletes need a mirror password, and none is set yet: press "Mirror password..." first.', parent=w)
                     return
@@ -1565,7 +1577,7 @@ class App:
                 self.server_games(r, None)
 
         def mirror_pw():
-            from tkinter import simpledialog
+            from . import askwin as simpledialog
             sel, rs = lst.curselection(), RM.read_remotes()
             if sel and sel[0] < len(rs) and rs[sel[0]].get('ToolsHost'):   # (it has a password of its own)
                 messagebox.showinfo('Mirror password', f"{RM.title(rs[sel[0]])} is a ROM tools host: its delete password is set on that computer. There: "
@@ -1675,8 +1687,6 @@ class App:
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
         Tooltip(self.auto_push_box, 'After a run, offers to push what it worked on to the server you are connected to.\nIt always asks first; untick it for a run that should stay on this computer.')
-        self.label(pg, 'A push never deletes or overwrites anything there; only Mirror... deletes, with a password. Log in with an SSH key '
-                       '(recommended) or a password, which is asked once and never saved.', 8, 280, 534).configure(wraplength=530)
 
         # this computer as the server
         self.label(pg, 'This computer as the server', 8, 340, 220, bold=True)
@@ -1764,6 +1774,30 @@ class App:
         self.start(['remote', 'pull', r['Name'], '--pick', path] + self.target_arg() + self.rule_args(True) + genrewin.split_args(self) + ([] if self.step_art.get() else ['--no-art']),
                    f'Get games from {RM.title(r)}', env)
 
+    def get_from(self, has):
+        """Fetches the games in what nextup.servers_with gave, from as many servers as it takes. Split between servers, every one that has some helps."""
+        from . import genrewin, nextup as N, remote as RM
+        some = N.fewest(has)
+        if len(some) < 2:   # (others may still help with it)
+            for r, games in some:
+                self.get_games(r, [f for _, there in games for f in there])
+            return
+        split = genrewin.split_args(self)
+        if split:
+            some = has
+        env = self.remote_env([r for r, _ in some])
+        if env is None:
+            return
+        path = C.user_file('picked-games.txt')
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(''.join(x + '\n' for x in dict.fromkeys(x for _, games in some for _, there in games for x in there)))
+        names = {r['Name'] for r, _ in some}
+        args = ['remote', 'pull', '--all', '--pick', path]
+        for r in RM.read_remotes():
+            if r['Name'] not in names:
+                args += ['--except', r['Name']]
+        self.start(args + self.target_arg() + self.rule_args(True) + split + ([] if self.step_art.get() else ['--no-art']), f'Get games from {len(some)} servers', env)
+
     def on_next(self, kind):
         """What should I play next, or get next?"""
         from . import nextwin
@@ -1797,7 +1831,7 @@ class App:
 
     def ask_server(self, r, parent, action, title, extra=()):
         """Runs remote games or remote missing for a server: its note ('' for none), or None when that did not work out."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import remote as RM
         if self.busy:
             messagebox.showinfo(title, 'Something is running; wait for it to finish.', parent=parent)
@@ -1822,7 +1856,7 @@ class App:
 
     def on_key_help(self, parent, key_var=None, login_var=None):
         """How to make an SSH key and add it to the server; can make one and copy its public key."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import remote as RM
         tk = self.tk
         w = tk.Toplevel(parent, bg=THEME['Surface'])
@@ -1994,7 +2028,8 @@ class App:
 
     def remote_form(self, parent, r, done):
         """Add or change a remote."""
-        from tkinter import filedialog, messagebox
+        from tkinter import filedialog
+        from . import askwin as messagebox
         from . import remote as RM
         from .update import ALL
         tk = self.tk
@@ -2084,7 +2119,7 @@ class App:
 
     def host_toggle(self, w, port=None):
         """Starts or stops hosting; w: the window asking."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import host as H
         from . import remote as RM
         title = 'How to act Boffo'
@@ -2137,7 +2172,7 @@ class App:
 
     def host_kick(self, name, parent):
         """Kick: disconnects a device without taking its key away."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import host as H
         if not name:
             messagebox.showinfo('Kick', 'Pick a device in the list first.', parent=parent)
@@ -2250,7 +2285,7 @@ class App:
         return b
 
     def on_host(self):
-        from tkinter import messagebox, simpledialog
+        from . import askwin as messagebox, askwin as simpledialog
         from . import board as B
         from . import host as H
         from . import remote as RM
@@ -2548,7 +2583,7 @@ class App:
 
     def host_internet(self, parent):
         """Reaching this host from the internet: the port opened on the router by itself, and how to do it by hand."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import host as H
         from . import netsetup as N
         title = 'Reach this computer from the internet'
@@ -2642,7 +2677,7 @@ class App:
 
     def host_pair_box(self, parent, done):
         """Shows the one-time code, then the device that used it, for your yes or no."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import host as H
         tk, title = self.tk, 'Pair a device'
         w = tk.Toplevel(parent, bg=THEME['Surface'])
@@ -2720,7 +2755,8 @@ class App:
 
     def host_device_form(self, parent, done):
         """Let a device in with its public key."""
-        from tkinter import filedialog, messagebox
+        from tkinter import filedialog
+        from . import askwin as messagebox
         from . import host as H
         tk = self.tk
         w = tk.Toplevel(parent, bg=THEME['Surface'])
@@ -2752,7 +2788,7 @@ class App:
 
     def on_portable(self):
         """The tick box: asks, moves the settings, and opens the window again (they are read when it starts)."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         on = self.portable.get()
         if on == PT.is_on():
             return
@@ -2777,7 +2813,7 @@ class App:
         self.portable.set(PT.is_on())
 
     def on_shortcut(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         try:
             if os.path.lexists(shortcut_path()) and not messagebox.askyesno(SHORTCUT, 'There is one already. Replace it with one that opens this copy of the tools?\n\n' + C.TOOLS_DIR, parent=self.root):
                 return
@@ -2787,7 +2823,7 @@ class App:
 
     def offer_shortcut(self):
         """Once, when this window opens for the very first time on this computer."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         try:
             if os.path.lexists(shortcut_path()):
                 return
@@ -2812,7 +2848,7 @@ class App:
 
     def on_look(self):
         """Another look: it is there when the window opens again, right away if you like."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         new = self.look_choice.get()
         self.save_settings()
         if new == self.look_name:
@@ -2823,7 +2859,7 @@ class App:
             self.reopen()
 
     def on_reset_settings(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         if self.busy:
             return
         bak = os.path.join(os.path.dirname(SETTINGS_PATH), 'gui-settings.bak.json')
@@ -3053,7 +3089,7 @@ class App:
         self.save_settings()
 
     def on_delete_device(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         from . import export_roms as E
         name = self.device_profile()
         if not name:
@@ -3099,7 +3135,7 @@ class App:
 
     def on_fast_zip(self):
         """Fetches the faster zip add-on, or takes it away again."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         title = 'Faster zipping'
         if not messagebox.askyesno(title, 'The add-on is in use. Take it away again? Disc games are then zipped more slowly.' if self.has_fast_zip else
                                    'Fetch a small add-on (python-isal, free, 300 KB, from pypi.org) into your own folder? It zips disc games about 8 times '
@@ -3207,8 +3243,8 @@ class App:
         else:
             self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).' + where, fg=THEME['Good'])
 
-    PROGRESS_COLUMNS = (('System', 118, 'w'), ('Have', 92, 'e'), ('%', 36, 'e'), ('Gained', 58, 'e'), ('First list', 84, 'center'),
-                        ('Got', 44, 'e'), ('Marked X', 90, 'e'))
+    PROGRESS_COLUMNS = (('System', 118, 'w'), ('Have', 92, 'e'), ('%', 36, 'e'), ('Missing', 76, 'center'), ('Gained', 60, 'e'),
+                        ('Got', 50, 'e'), ('Marked X', 90, 'e'))
 
     def progress_table(self, parent, x, y, w, h):
         """The Add games tab's progress table: one row per system."""
@@ -3229,16 +3265,87 @@ class App:
             tv.column(name, width=width, minwidth=width, anchor=anchor, stretch=False)
         tv.tag_configure('odd', background=THEME['Surface'])
         tv.tag_configure('none', foreground=THEME['Muted'])
+        tv.tag_configure('over', background=THEME['Border'], foreground=THEME['Gold'])
+        # a system with a list of missing games opens it with a click; the row under the mouse lights up, and says what it is about
+        tip, at = Tooltip(tv, ''), {'row': '', 'cell': None}
+
+        def over(e=None):
+            row = tv.identify_row(e.y) if e and tv.identify_region(e.x, e.y) == 'cell' else ''
+            cell = (row, tv.identify_column(e.x) if row else '')
+            if cell == at['cell']:
+                return
+            for r, on in ((at['row'], False), (row, True)):
+                if r and tv.exists(r):
+                    plain = self.row_tags.get(r, [])
+                    tv.item(r, tags=['over'] if on and self.lists.get(r) else plain)
+            at.update(row=row, cell=cell)
+            crowns()
+            tv.configure(cursor='hand2' if self.lists.get(row) else '')
+            tip.hide()
+            tip.text = self.progress_tip(row, cols[int(cell[1][1:]) - 1]) if row else ''
+            if tip.text:
+                tip.later()
+
+        # a system with nothing missing gets the crown there: a table cell can't hold a picture, so it lies on top, and moves along
+        from .trophies import crown
+        on_top = {}
+
+        def crowns(*_):
+            for r in [r for r in on_top if r not in self.full or not tv.exists(r)]:
+                on_top.pop(r).destroy()
+            for r in self.full:
+                box = tv.bbox(r, 'Missing') if tv.exists(r) else ''
+                if not box:
+                    if r in on_top:
+                        on_top[r].place_forget()
+                    continue
+                if r not in on_top:
+                    c = on_top[r] = self.tk.Label(tv, image=crown(self, 1, 1), bd=0, padx=0, pady=0)
+                    for what in ('<Motion>', '<ButtonRelease-1>', '<MouseWheel>', '<Button-4>', '<Button-5>'):
+                        c.bind(what, lambda e, c=c, what=what: tv.event_generate(what, x=c.winfo_x() + e.x, y=c.winfo_y() + e.y, **({'delta': e.delta} if what == '<MouseWheel>' else {})))
+                tags = tv.item(r, 'tags')
+                on_top[r].configure(bg=THEME['Border' if 'over' in tags else 'Surface' if 'odd' in tags else 'Input'])
+                on_top[r].place(x=box[0] + (box[2] - on_top[r].winfo_reqwidth()) // 2, y=box[1] + (box[3] - on_top[r].winfo_reqheight()) // 2)
+        self.show_crowns = crowns
+
+        def click(e):
+            row = tv.identify_row(e.y) if tv.identify_region(e.x, e.y) == 'cell' else ''
+            if self.lists.get(row):
+                over()
+                self.open_list('missing', row)
+        self.lists, self.first_list, self.row_tags, self.full = {}, {}, {}, set()
+        tv.bind('<Configure>', crowns, add='+')
+        tv.bind('<Map>', crowns, add='+')
+        tv.bind('<Motion>', over)
+        tv.bind('<Leave>', lambda e: over(), add='+')
+        tv.bind('<MouseWheel>', lambda e: over(), add='+')
+        tv.bind('<ButtonRelease-1>', click)
         sb = self.ttk.Scrollbar(parent, command=tv.yview)
-        tv.configure(yscrollcommand=sb.set)
+        tv.configure(yscrollcommand=lambda *a: (sb.set(*a), crowns()))
         tv.place(x=x, y=y, width=w - 14, height=h)
         sb.place(x=x + w - 14, y=y, width=14, height=h)
         return tv
+
+    def progress_tip(self, name, column):
+        if name in self.full and column == 'Missing':
+            return f'Nothing is missing from {name}: you have every licensed game from your regions.'
+        if not self.lists.get(name):
+            return f'No list for {name} yet. Run with List missing games ticked, on the Collection tab.'
+        if column == 'Gained' and self.first_list.get(name):
+            return f'Since the first list, of {self.first_list[name]}.'
+        if column == 'Got':
+            return 'Games added from your acquired folders.'
+        if column == 'Marked X':
+            return 'Games you ticked in the list, still to be added.'
+        if str(self.tbl_progress.set(name, 'Missing')) == 'next run':
+            return f'Click to see what is missing from {name}. The numbers come with the next run that lists missing games.'
+        return f'Click to see what is missing from {name}.'
 
     def update_missing_progress(self):
         from .find_missing import progress
         t = self.target.get().strip()
         rows, notes = [], set()
+        self.lists, self.first_list, self.row_tags, self.full = {}, {}, {}, set()
         found = False
         if t and os.path.isdir(t):
             for name in sorted(os.listdir(t), key=str.upper):
@@ -3248,37 +3355,36 @@ class App:
                 found = True
                 hp = os.path.join(d, '_missing games history.csv')
                 if not os.path.exists(hp):
-                    has_list = os.path.exists(os.path.join(d, '_missing games.csv'))
-                    rows.append((name, '-', '-', '-', 'next run' if has_list else 'no list yet', '-', '-'))
-                    notes.add('next run' if has_list else 'no list')
+                    self.lists[name] = has_list = os.path.exists(os.path.join(d, '_missing games.csv'))
+                    rows.append((name, '-', '-', 'next run' if has_list else 'no list yet', '-', '-', '-'))
                     continue
                 try:
                     h = C.read_csv(hp)
                     first, last = h[0], h[-1]
+                    self.lists[name], self.first_list[name] = os.path.exists(os.path.join(d, '_missing games.csv')), first['Date'][:10]
                     p = progress(h)   # (none before the first run that counts this way)
                     have, part, gain = (f'{p[0]:,} of {p[1]:,}', '' if not p[1] else f'{100 * p[0] // p[1]}%', p[2]) if p else (f"{int(last['Have']):,}", '', int(last['Have']) - int(first['Have']))
                     ap = os.path.join(d, '_acquired games.csv')
                     got = len(C.read_csv(ap)) if os.path.exists(ap) else 0
                     mk = str(last.get('Marked', ''))
-                    rows.append((name, have, part, f"{'+' if gain > 0 else ''}{gain:,}",
-                                 first['Date'][:10], f'{got:,}', mk or '0'))
+                    gone = p[1] - p[0] if p else int(last.get('Missing') or 0)
+                    if p and p[1] and gone <= 0:
+                        self.full.add(name)
+                    rows.append((name, have, part, f'{gone:,} \u203a' if gone > 0 else '' if name in self.full else '0', f"{'+' if gain > 0 else ''}{gain:,}", f'{got:,}', mk or '0'))
                 except Exception as e:
-                    rows.append((name, '-', '-', '-', 'unreadable', '-', '-'))
+                    rows.append((name, '-', '-', 'unreadable', '-', '-', '-'))
                     notes.add(f'{name}: could not read its history ({e})')
         tv = self.tbl_progress
         tv.delete(*tv.get_children())
         for i, r in enumerate(rows):
-            tags = (['odd'] if i % 2 else []) + (['none'] if r[1] == '-' else [])
-            tv.insert('', 'end', values=r, tags=tags)
+            tags = self.row_tags[r[0]] = (['odd'] if i % 2 else []) + (['none'] if r[1] == '-' else [])
+            tv.insert('', 'end', iid=r[0], values=r, tags=tags)
         if not found:
             text = 'No collection in the target yet.'
         else:
-            text = 'Have: licensed games from your regions. Gained: since the first list. Got: added from your acquired folders. Marked X: ticked, still to add.'
-            if 'no list' in notes:
-                text += ' No list yet: run with List missing games ticked.'
-            if 'next run' in notes:
-                text += ' Next run: tracked from the next run that lists missing games.'
+            text = 'Click a system to see what is missing there. Have and Missing count the licensed games from your regions.'
             text += ' ' + ' '.join(sorted(n + '.' for n in notes if ':' in n))
+        self.show_crowns()
         self.lbl_progress.configure(text=text)
 
     # ------------------------------------------------------------------ top games (experimental)
@@ -3593,7 +3699,7 @@ class App:
         top = self.top_numbers()
         top = R.Top(top.base, {s: n for s, n in top.by.items() if s in sys_})
         if not plan:
-            from tkinter import messagebox
+            from . import askwin as messagebox
             if not messagebox.askokcancel('Build top games (experimental)',
                                           f'Build a collection of {top.words()} in\n\n{t}\n\n'
                                           'Everything the last top-games build wrote there is deleted first. This is an '
@@ -4189,7 +4295,7 @@ class App:
 
     def release_check(self, warn, after, for_run=False):
         """A copy from a zip: says whether there is a newer version, and installs it, or opens its page."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         self.open_busy('Looking for a newer version on GitHub...')
         got = {}
         have = read_version()
@@ -4288,7 +4394,7 @@ class App:
 
     def update_check(self, for_run=False):
         """True to carry on, False if cancelled."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         after = '\n\nThe run carries on with the version you have.' if for_run else ''
 
         def warn(m):
@@ -4514,7 +4620,7 @@ class App:
             self.fill_sources()
 
     def on_remove_source(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         sel = self.lst_src.curselection()
         if not sel:
             return
@@ -4579,9 +4685,9 @@ class App:
         if f:
             open_path(f)
 
-    def open_list(self, mode):
+    def open_list(self, mode, system=''):
         from .listwin import ListWindow
-        self.list_window = ListWindow(self, mode)
+        self.list_window = ListWindow(self, mode, system=system)
         if hasattr(self.list_window, 'w'):
             self.root.wait_window(self.list_window.w)
             self.update_missing_progress()
@@ -4612,7 +4718,7 @@ class App:
 
     def acquired_ask(self, systems, where=(), extra=None, then=()):
         """Shows what is in the acquired folders (or on a device's card), by system, and asks before adding it."""
-        from tkinter import messagebox
+        from . import askwin as messagebox
         self.sync_env()
         self.open_busy('Looking at the device over Wi-Fi...' if extra else 'Looking at the card...' if where else 'Looking in your acquired folders...')
         try:
@@ -4820,7 +4926,8 @@ class App:
 
     def cold_box(self, lines, ready, every, after=False):
         """The cold storage window: what goes in, zip or 7z, which file, and whether the originals go."""
-        from tkinter import filedialog, messagebox
+        from tkinter import filedialog
+        from . import askwin as messagebox
         from . import cold_storage as CS
         tk = self.tk
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
@@ -4997,7 +5104,7 @@ class App:
             self.message(str(e), 'Plan')
 
     def on_run(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         try:
             args = self.run_args()
         except ValueError as e:
@@ -5030,7 +5137,7 @@ class App:
             Runner(['rewind', '--finish', '--target', t])
 
     def on_wipe(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         t = self.target.get().strip()
         if not t or not os.path.isdir(t):
             self.message('The target folder does not exist; there is nothing to wipe.', 'Wipe')
@@ -5079,7 +5186,7 @@ class App:
         return w
 
     def on_close(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         if self.runner and self.runner.running:
             if not messagebox.askyesno('Close', 'A run is still going. Stop it and close?', parent=self.root):
                 return

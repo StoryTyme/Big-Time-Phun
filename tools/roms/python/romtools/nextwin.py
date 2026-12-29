@@ -11,7 +11,7 @@ import time
 from . import common as C
 from . import nextsound as S
 from . import nextup as N
-from . import marquee, winfit
+from . import genrewin, marquee, winfit
 
 PLAY, GET = 'What should I play next?', 'What should I get next?'
 PER, CATCH = S.PER, S.CATCH
@@ -484,8 +484,10 @@ class Get(Window):
     def buttons(self):
         self.wishes = self.app.button(self.room, 'Wish list...', 16, 456, 140, 28, command=self.on_wishes)
         self.app.hover_tip(self.wishes, 'The games you want. One you have by now goes off the list by itself.')
-        self.server = self.app.button(self.room, 'Ask my servers', 162, 456, 206, 28, command=self.on_server)
+        self.server = self.app.button(self.room, 'Ask my servers', 162, 456, 172, 28, command=self.on_server)
         self.app.hover_tip(self.server, 'Whether one of your own servers has these games, so you can pull them from there.')
+        self.split = genrewin.split_icon(self.app, self.room)
+        self.split.f.place(x=340, y=456)
         self.has = []
         self.tell()
         self.app.enable(self.server, False)
@@ -498,7 +500,7 @@ class Get(Window):
         rows = [r for r, b in zip(self.rows, self.boxes) if b.on.get()] or self.rows
         self.has = N.servers_with(rows) if self.rows else []
         if self.has:
-            self.server.configure(text=self.cut(f'Pull from {RM.title(self.has[0][0])}', self.app.look.press, 186))
+            self.server.configure(text=self.cut(N.pull_text(self.has), self.app.look.press, 156))
         else:
             self.server.configure(text='Ask my servers')
         self.app.enable(self.server, bool(self.rows) and not self.moving and (bool(self.has) or bool(RM.read_remotes())))
@@ -551,14 +553,14 @@ class Get(Window):
 
     def on_server(self):
         if self.has:
-            r, games = self.has[0]
             if self.app.busy:
                 self.app.message('Something is running; wait for it to finish.', self.TITLE)
                 return
-            for row, _ in games:
+            for row in N.all_of(self.has):
                 N.wish(row)   # (off it again as soon as it is there)
+            has = self.has   # (closing forgets it)
             self.close()
-            self.app.get_games(r, [f for _, there in games for f in there])
+            self.app.get_from(has)
         elif self.app.ask_servers(self.w, self.TITLE):
             self.tell()
             self.paint(self.last)
@@ -652,8 +654,8 @@ class Get(Window):
             return
         if self.has:
             from . import remote as RM
-            r, games = self.has[0]
-            self.say(x, 298, self.cut(f'{RM.title(r)} has: ' + ', '.join(g['Game'] for g, _ in games), look.press if look.pixels else self.app.font, self.WIDE - x - 16), T['Info'])
+            some = N.fewest(self.has)
+            self.say(x, 298, self.cut(f"{' and '.join(RM.title(r) for r, _ in some)} {'has' if len(some) == 1 else 'have'}: " + ', '.join(g['Game'] for g in N.all_of(self.has)), look.press if look.pixels else self.app.font, self.WIDE - x - 16), T['Info'])
         self.say(x, 320, 'Ticked games go on your wish list.')
         self.say(x, 340, 'Nothing comes from the internet.')
 
@@ -689,6 +691,7 @@ class WishList:
             app.hover_tip(b, tip)
             if x == 214:
                 self.server = b
+        genrewin.split_icon(app, w).f.place(x=450, y=358)
         app.button(w, 'Close', 498, 358, 90, 28, command=self.close)
         self.list.bind('<<ListboxSelect>>', lambda e: self.tell())
         self.list.bind('<Delete>', lambda e: self.on_remove())
@@ -717,9 +720,8 @@ class WishList:
     def tell(self):
         from . import remote as RM
         self.has = N.servers_with(self.picked() or self.rows) if self.rows else []
-        n = len(self.has[0][1]) if self.has else 0
-        self.server.configure(text=f"Pull {n} from {RM.title(self.has[0][0])[:16]}" if n else 'Ask my servers')
-        self.app.enable(self.server, bool(self.rows) and (bool(n) or bool(RM.read_remotes())))
+        self.server.configure(text=N.pull_text(self.has) if self.has else 'Ask my servers')
+        self.app.enable(self.server, bool(self.rows) and (bool(self.has) or bool(RM.read_remotes())))
 
     def on_remove(self):
         for r in self.picked():
@@ -739,11 +741,11 @@ class WishList:
         if self.app.busy:
             self.app.message('Something is running; wait for it to finish.', self.TITLE)
             return
-        r, games = self.has[0]
+        has = self.has
         self.close()
         if self.parent and self.parent.w.winfo_exists():
             self.parent.close()   # (the log shows what happens)
-        self.app.get_games(r, [f for _, there in games for f in there])
+        self.app.get_from(has)
 
     def close(self):
         self.w.destroy()

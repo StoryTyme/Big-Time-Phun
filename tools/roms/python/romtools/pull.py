@@ -272,24 +272,34 @@ def _settings(r, systems, a, only):
             say(f"  Only these genres: {', '.join(only)}.")
 
 
+def _picks(a):
+    """The games of --pick, or None."""
+    if not a.pick:
+        return None
+    with open(a.pick, encoding='utf-8-sig') as f:
+        return {x.strip().lower() for x in f if x.strip()}
+
+
+def _keep(rows, picks, a):
+    """Puts the picked games on the exceptions."""
+    chosen = [g for g in rows if any(f"{g['System']}/{p}".lower() in picks for p in g['Paths'])]
+    if not a.plan:
+        C.add_exceptions([_title(g['Name']) if '/' not in g['Name'] else _title(g['Game']) for g in chosen if g['Type'] not in ('Hack', 'BIOS', 'Samples')])
+
+
 def pull(r, systems, a):
     """remote pull NAME: the games this collection lacks and its rules want; or (--pick FILE) the picked ones."""
     say(f"Pull from {RM.describe(r)}")
     say(f'  To {C.CURATED_ROOT}')
     only = G.wanted(a.genre)
     _settings(r, systems, a, only)
-    picks = None
-    if a.pick:
-        with open(a.pick, encoding='utf-8-sig') as f:
-            picks = {x.strip().lower() for x in f if x.strip()}
+    picks = _picks(a)
     rows, tools = games_there(r, systems, a)
     if rows is None:
         return 1
     todo, counts = _choose(r, rows, picks, only)
     if picks is not None:   # wanted from now on, whatever the rules say (also when it is here already)
-        chosen = [g for g in rows if any(f"{g['System']}/{p}".lower() in picks for p in g['Paths'])]
-        if not a.plan:
-            C.add_exceptions([_title(g['Name']) if '/' not in g['Name'] else _title(g['Game']) for g in chosen if g['Type'] not in ('Hack', 'BIOS', 'Samples')])
+        _keep(rows, picks, a)
     if a.plan:
         _plan(todo)
         RM.RESULTS[r['Name']] = f"{len(todo)} would be fetched, {counts['here']} already in your collection (plan only)."
@@ -334,7 +344,7 @@ def pull_all(remotes, a):
     remotes: [(server, systems)]. The results go in RM.RESULTS. Returns {name: exit code}; None: nothing was done, go the usual way."""
     from . import split as SP
     say('\nPull from all, split between servers (experimental): looking at what they have...')
-    only, looks = G.wanted(a.genre), {}
+    only, looks, picks = G.wanted(a.genre), {}, _picks(a)
     say(f'  To {C.CURATED_ROOT}')
     told = {}
     for r, systems in remotes:
@@ -348,7 +358,9 @@ def pull_all(remotes, a):
         if rows is None:
             told[r['Name']] = 1
             continue
-        looks[r['Name']] = (r, rows, tools) + _choose(r, rows, None, only)
+        looks[r['Name']] = (r, rows, tools) + _choose(r, rows, picks, only)
+        if picks is not None:
+            _keep(rows, picks, a)
     if not looks:
         return told
     todo, seen = [], set()
@@ -372,7 +384,7 @@ def pull_all(remotes, a):
         return told
     if todo:
         members = [SP.Member(x[0], x[2], x[1]) for x in looks.values()]
-        code = _bring({n: (x[0], x[2]) for n, x in looks.items()}, todo, here, a, None, members)
+        code = _bring({n: (x[0], x[2]) for n, x in looks.items()}, todo, here, a, picks, members)
         if code:
             told.update({n: told.get(n) or code for n in looks})
     return told

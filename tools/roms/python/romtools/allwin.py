@@ -20,7 +20,7 @@ class AllServers:
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.title(self.title)
         w.transient(app.root)
-        w.geometry(f"520x{(415 if len(self.remotes) > 1 else 391) if action == 'pull' else 356}+{app.panel.winfo_rootx() + 20}+{app.panel.winfo_rooty() + 90}")
+        w.geometry(f"520x{370 if action == 'pull' else 356}+{app.panel.winfo_rootx() + 20}+{app.panel.winfo_rooty() + 90}")
         w.minsize(470, 260)
         tk.Label(w, text=about, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=490).pack(fill='x', padx=14, pady=(12, 8))
         foot = tk.Frame(w, bg=T['Surface'])
@@ -32,8 +32,8 @@ class AllServers:
             b.pack(side=side, padx=(0, 8) if side == 'left' else 0, ipadx=10, ipady=3)
         if action == 'pull':
             self.genres = genrewin.GenreLine(app, w, w)
-            self.split = genrewin.split_box(app, w)
-            self.split.f.pack(side='bottom', anchor='w', padx=14, pady=(10, 0))
+            self.split = genrewin.split_icon(app, foot)
+            self.split.f.pack(side='left', fill='y')
             self.genres.f.pack(side='bottom', fill='x', padx=14, pady=(8, 0))
         self.every = tk.BooleanVar(value=False)
         self.every_box = tk.Checkbutton(w, text='Try all servers', variable=self.every, font=app.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'],

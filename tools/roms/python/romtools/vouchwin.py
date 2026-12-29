@@ -260,7 +260,7 @@ class Vouch:
         self.app.enable(self.go, bool(on) and not self.busy)
 
     def address(self):
-        from tkinter import messagebox, simpledialog
+        from . import askwin as messagebox, askwin as simpledialog
         sel = self.list.curselection()
         r = self.remotes[sel[0]] if sel and sel[0] < len(self.remotes) else (self.ticked() or [None])[0]
         if not r:
@@ -276,7 +276,7 @@ class Vouch:
 
     # ---- making a code
     def make(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         on = self.ticked()
         if self.busy or not on or self.app.remote_env(on) is None:   # (asks for the internet passwords)
             return
@@ -335,7 +335,7 @@ class Vouch:
             self.open.selection_set(at[0])
 
     def picked(self, what):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         sel = self.open.curselection()
         fit = [v for v in self.vs if what(v)]
         v = self.vs[sel[0]] if sel and sel[0] < len(self.vs) else fit[0] if len(fit) == 1 else None
@@ -344,7 +344,7 @@ class Vouch:
         return v
 
     def ask(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         v = self.picked(V.knocker)
         if v and V.knocker(v):
             self.app.door.ring(v)
@@ -376,7 +376,7 @@ class Vouch:
 
     # ---- the new computer
     def knocks(self):
-        from tkinter import messagebox
+        from . import askwin as messagebox
         d = self.app.door
         if d.visitor and d.visitor.state in ('knocking', 'wait'):
             d.visitor.stop = True

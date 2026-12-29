@@ -4,7 +4,7 @@
 
 <a href="https://github.com/StoryTyme/Big-Time-Phun/releases/latest"><img src="tools/roms/docs/img/badge-release.svg" alt="Latest release"></a> <img src="tools/roms/docs/img/badge-systems.svg" alt="Windows, macOS, Linux"> <a href="LICENSE"><img src="tools/roms/docs/img/badge-license.svg" alt="License: MIT"></a>
 
-<a href="https://github.com/StoryTyme/Big-Time-Phun/releases/latest"><img src="tools/roms/docs/img/btn-download.svg" alt="Download"></a>
+<a href="https://github.com/StoryTyme/Big-Time-Phun/releases/latest"><img src="tools/roms/docs/img/btn-download.svg" alt="Get Boffo (download)"></a>
 
 <a href="#-quick-start"><img src="tools/roms/docs/img/btn-start.svg" alt="Quick start"></a> <a href="tools/roms/README.md"><img src="tools/roms/docs/img/btn-guide.svg" alt="Guide"></a> <a href="tools/roms/CHANGELOG.md"><img src="tools/roms/docs/img/btn-new.svg" alt="What's new"></a> <a href="tools/roms/docs/roadmap.md"><img src="tools/roms/docs/img/btn-coming.svg" alt="What's coming"></a>
 
