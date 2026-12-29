@@ -58,7 +58,7 @@ It leaves out the bytes of a disc image that can be worked out again, and puts t
 A packed disc game is opened first, where that makes it smaller: in the .boffo it is a folder with the same files.
 
 # How long they take
-Packing that N64 set, identical files once\t\t3 s\t45 s
+Packing 2.1 GB of N64 games, identical files once\t\t3 s\t45 s
 Adding 50 MB to an archive of 2 GB\t\t0.1 s\t10 s
 
 # Adding to a big archive

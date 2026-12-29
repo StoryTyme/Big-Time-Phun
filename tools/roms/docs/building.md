@@ -202,7 +202,7 @@ after **Add acquired games now**, unless you untick **Ask this after every time 
 | Game Boy Advance | 0.5 GB | 51% | 44% |
 | SNES | 0.2 GB | 59% | 53% |
 | PlayStation discs | 1.3 GB | 69% | 60% |
-| *Packing that N64 set, identical files once* | | 3 s | 45 s |
+| *Packing 2.1 GB of N64 games, identical files once* | | 3 s | 45 s |
 | *Adding 50 MB to an archive of 2 GB* | | 0.1 s | 10 s |
 
 The percentage is what is left. A zip gets new games at its end. **A 7z is written anew as a whole each time you add
