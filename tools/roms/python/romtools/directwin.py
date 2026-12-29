@@ -78,6 +78,7 @@ class DirectWindow:
         self.state = tk.Label(w, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left')
         self.state.pack(fill='x', padx=12, pady=(10, 4))
         wrap(self.state)
+        app.look.talks(self.state, 0)
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))
         app.button(foot, 'Close', 0, 0, 100, 28, command=w.destroy).pack(side='right', ipady=3, ipadx=8)

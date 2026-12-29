@@ -6,6 +6,12 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.21.0 (2026-12-29)
+
+- **The poster's old gold border** now frames the windows that put on a show: **What should I play next?**, **What should I get next?**, the trophy case, the coffee note and somebody at the door (**Vouch**).
+  It is worn like the one on the poster, and each has its own little plate. On a screen that is too low for it, the window goes without.
+- **When a window says something to you, it says it in pixel letters.** Folders, lists, keys and addresses stay in plain letters, and so does everything in the **Original** look.
+
 ## 2.20.1 (2026-12-28)
 
 - The sounds of **What should I play next?** and **What should I get next?** no longer need the music to be on. Each has its own switch: **Sound** in those windows, the music button in the main one.

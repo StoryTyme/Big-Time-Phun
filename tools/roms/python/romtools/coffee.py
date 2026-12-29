@@ -2,6 +2,7 @@
 so, nothing else in them ever asks, and nothing depends on it."""
 import webbrowser
 
+from . import marquee
 from .trophies import BigButton, picture
 
 LINK = 'https://buymeacoffee.com/kid.boffo'
@@ -72,7 +73,7 @@ class Thanks:
         w.title(TITLE)
         w.resizable(False, False)
         w.transient(app.root)
-        self.c = c = tk.Canvas(w, bg=T['Surface'], highlightthickness=0, bd=0)
+        self.c = c = tk.Canvas(w, bg=T['Surface'], highlightthickness=0, bd=0)   # (it goes in its border once it is known how high it is)
         self.cup, self.puff = c.create_image(self.WIDE // 2, 20, image=mug(app, 6), anchor='n'), 0
         y, middle = 20 + (len(MUG) + 2) * 6 + 12, self.WIDE // 2
         style = {'head': (app.look.big(15), T['Blue'], 10), 'text': (app.font, T['Text'], 10), 'gold': (app.head, T['Gold'], 6),
@@ -83,17 +84,20 @@ class Thanks:
                 y += 18
                 continue
             font, color, after = style[kind]
+            font = app.look.voice(words, font) if kind == 'text' else font
             i = c.create_text(middle, y, text=words, font=font, fill=color, width=self.WIDE - 2 * self.EDGE, justify='center', anchor='n')
             y = c.bbox(i)[3] + after
         y += 18
         high = y + 38 + 22
-        c.place(x=0, y=0, width=self.WIDE, height=high)
-        self.buy = BigButton(app, w, 'Buy me a coffee', middle - 158, y, 210, 38, T['Gold'], self.go)
-        self.close = BigButton(app, w, 'Close', middle + 68, y, 90, 38, T['Blue'], w.destroy)
+        room, wide, tall = marquee.around(app, w, self.WIDE, high, 'THANK YOU')
+        c.place(in_=room, x=0, y=0, width=self.WIDE, height=high)
+        tk.Misc.lift(c)
+        self.buy = BigButton(app, room, 'Buy me a coffee', middle - 158, y, 210, 38, T['Gold'], self.go)
+        self.close = BigButton(app, room, 'Close', middle + 68, y, 90, 38, T['Blue'], w.destroy)
         app.hover_tip(self.buy.c, f'Opens {LINK[8:]} in your browser.')
-        x = max(0, min(app.root.winfo_rootx() + (app.root.winfo_width() - self.WIDE) // 2, w.winfo_screenwidth() - self.WIDE - 10))
-        top = max(0, min(app.root.winfo_rooty() + (app.root.winfo_height() - high) // 2, w.winfo_screenheight() - high - 80))
-        w.geometry(f'{self.WIDE}x{high}+{x}+{top}')
+        x = max(0, min(app.root.winfo_rootx() + (app.root.winfo_width() - wide) // 2, w.winfo_screenwidth() - wide - 10))
+        top = max(0, min(app.root.winfo_rooty() + (app.root.winfo_height() - tall) // 2, w.winfo_screenheight() - tall - 80))
+        w.geometry(f'{wide}x{tall}+{x}+{top}')
         w.bind('<Escape>', lambda e: w.destroy())
         w.deiconify()
         w.focus_set()

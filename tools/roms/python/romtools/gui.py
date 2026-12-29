@@ -549,6 +549,7 @@ class App:
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
+        self.look.talks(self.status, 519)
         self.status.place(x=12, y=574, width=526)   # (the mug is at its right end)
         from tkinter import font as tkfont
         self.status_font = tkfont.Font(root=self.root, font=self.font)
@@ -766,6 +767,7 @@ class App:
         self.button(pg, 'Browse...', 436, 132, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
         self.lbl_target = self.label(pg, '', 8, 157, 534)
         self.lbl_target.configure(wraplength=520)
+        self.look.talks(self.lbl_target, 0)
         self.label(pg, 'What a run does', 8, 191, 200, bold=True)
         self.btn_rewind = self.button(pg, '\u23ea Rewind...' if C.IS_WINDOWS else 'Rewind...', 436, 210, 106, 36, command=lambda: RWW.RewindWindow(self))
         if not C.IS_WINDOWS:
@@ -3195,11 +3197,11 @@ class App:
         ours = sorted(n for n in os.listdir(t) if os.path.exists(os.path.join(t, n, '_cleanup report.csv')))
         if ours:
             from tkinter import font
-            wide = font.Font(root=self.root, font=self.font).measure
+            wide = font.Font(root=self.root, font=self.head if self.look.pixels else self.font).measure
 
             def text(n):
                 names = ', '.join(ours[:n]) + (f' and {len(ours) - n} more' if n < len(ours) else '')
-                return f"It's Boffo! (collection detected) {len(ours)} system{'' if len(ours) == 1 else 's'}{': ' + names if n else ''}. New games are added; missing systems are built.{where}"
+                return f"It's Boffo! (collection detected) {len(ours)} system{'' if len(ours) == 1 else 's'}{': ' + names if n else ''}. New games are added, missing systems built.{where}"
             # as many names as fit on the two lines (a line that breaks early leaves some room unused)
             self.lbl_target.configure(text=next((text(n) for n in range(len(ours), 0, -1) if wide(text(n)) < 2 * 520 - 90), text(0)), fg=THEME['Info'])
         else:
@@ -4108,6 +4110,7 @@ class App:
                 head.after(400, alive, n % 3 + 1)
         alive()
         msg = tk.Label(inner, text=text, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w')
+        self.look.talks(msg, 344)
         msg.place(x=16, y=36, width=346)
         style = ttk.Style(f)
         style.theme_use('clam') if 'clam' in style.theme_names() else None

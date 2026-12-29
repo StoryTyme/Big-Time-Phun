@@ -110,6 +110,7 @@ def show(app):
     box = app.text(w, 16, 100, 488, 188)
     app.set_text(box, full)
     status = tk.Label(w, text='', font=app.font, fg=theme['Good'], bg=theme['Surface'], anchor='w')
+    app.look.talks(status, 480)
 
     def copy():
         w.clipboard_clear()

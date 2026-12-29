@@ -164,6 +164,7 @@ class AllBoards:
         self.state = tk.Label(top, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=460)
         self.state.pack(side='left', fill='x', expand=True)
         wrap(self.state)
+        app.look.talks(self.state, 0)
         line = tk.Frame(f, bg=T['Surface'])
         line.pack(side='bottom', fill='x', padx=12, pady=4)
         tk.Label(line, text='To:', font=app.font, fg=T['Text'], bg=T['Surface']).pack(side='left')

@@ -3,7 +3,7 @@ type it. Door asks "Let it in?" when somebody knocks, also when the Vouch window
 import threading
 import time
 
-from . import gems, remote as RM, vouch as V, winfit
+from . import gems, marquee, remote as RM, vouch as V, winfit
 
 WIDE, HIGH, EVERY = 600, 592, 10   # EVERY: seconds between two looks while a code is out
 
@@ -61,11 +61,12 @@ class Bell:
         tk, T = app.tk, app.theme
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.title('Somebody is at the door')
-        winfit.soon(w)
-        w.geometry(f'540x306+{max(0, app.panel.winfo_rootx() + 10)}+{max(0, app.panel.winfo_rooty() + 120)}')
+        w.resizable(False, False)
+        room, wide, high = marquee.around(app, w, 540, 306, 'KNOCK KNOCK')
+        w.geometry(f'{wide}x{high}+{max(0, app.panel.winfo_rootx() - 5)}+{max(0, app.panel.winfo_rooty() + 110)}')
 
         def lab(text, y, h, color='Muted', font=None):
-            lb = tk.Label(w, text=text, font=font or app.font, fg=T[color], bg=T['Surface'], justify='left', anchor='nw', wraplength=508)
+            lb = tk.Label(room, text=text, font=font or app.look.voice(text, app.font), fg=T[color], bg=T['Surface'], justify='left', anchor='nw', wraplength=508)
             lb.place(x=16, y=y, width=508, height=h)
             return lb
         hosts = ', '.join(h['Title'] for h in v['Hosts'].values())
@@ -74,12 +75,12 @@ class Bell:
         lab(f"From: {k['Ip']}, {'the network of that host' if k['Home'] else 'the internet'}\nIts key: {k['Fingerprint']}", 98, 38)
         self.said = lab('Two different computers used this code, so one of them is not yours. Say no, and make a new code.' if k['Two'] else
                         'The new computer shows the same key. If they differ, it is not yours: say no.', 142, 38, 'Danger' if k['Two'] else 'Muted')
-        app.label(w, 'Name for it', 16, 195, 80)
-        self.name = app.entry(w, v['Name'], 100, 194, 424)
-        self.pull = app.check(w, 'Pull only: it can copy games from there, and send or delete nothing', 96, 224, False, 428)
-        self.yes = app.button(w, 'Let them in', 232, 262, 100, 28, 'primary', command=lambda: self.answer('yes'))
-        self.no = app.button(w, 'No', 338, 262, 90, 28, 'danger', command=lambda: self.answer('no'))
-        app.button(w, 'Later', 434, 262, 90, 28, command=w.destroy)
+        app.label(room, 'Name for it', 16, 195, 80)
+        self.name = app.entry(room, v['Name'], 100, 194, 424)
+        self.pull = app.check(room, 'Pull only: it can copy games from there, and send or delete nothing', 96, 224, False, 428)
+        self.yes = app.button(room, 'Let them in', 232, 262, 100, 28, 'primary', command=lambda: self.answer('yes'))
+        self.no = app.button(room, 'No', 338, 262, 90, 28, 'danger', command=lambda: self.answer('no'))
+        app.button(room, 'Later', 434, 262, 90, 28, command=w.destroy)
         if k['Two']:
             app.enable(self.yes, False)
         w.lift()

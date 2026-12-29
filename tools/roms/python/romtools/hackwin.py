@@ -86,6 +86,7 @@ class HackWindow:
             app.button(foot, text, 0, 0, 130, 28, command=cmd).pack(side='left', padx=(0, 6), ipady=3, ipadx=6)
         self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
         self.status.pack(side='left', fill='x', expand=True, padx=(8, 0))
+        app.look.talks(self.status)
         app.button(foot, 'Close', 0, 0, 100, 28, command=self.close).pack(side='right', padx=(6, 0), ipady=3)
         self.btn_add = app.button(foot, 'Add ticked', 0, 0, 110, 28, kind='primary', command=self.on_add)
         self.btn_add.pack(side='right', padx=(6, 0), ipady=3)

@@ -44,6 +44,7 @@ class BoardWindow:
         self.state = tk.Label(one, text='', font=app.bold, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=690)
         self.state.pack(fill='x', padx=12, pady=(8, 4))
         wrap(self.state)
+        app.look.talks(self.state, 0)
         self.spinner = gems.Spinner(app, one, 12, 10, T['Surface'])
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(side='bottom', fill='x', padx=12, pady=(4, 10))

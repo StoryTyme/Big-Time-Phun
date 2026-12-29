@@ -7,6 +7,7 @@ sharp at 11 pixels and at whole times that, so those are the only sizes used. Wh
 import ctypes
 import ctypes.util
 import os
+import re
 import sys
 
 from . import common as C
@@ -15,6 +16,8 @@ FONTS = os.path.join(C.TOOLS_DIR, 'assets', 'fonts')
 SMALL, LARGE = ('Kid Pixel Bold', -11), ('Kid Pixel', -22)
 NAMES = ['Chameleon', 'Original']   # (the first one is what you get unless you choose)
 PRIZE = 'Royal velvet'              # for who has both pages of the trophy case full (badges.py)
+# what is shown, rather than said: a path, a key, an address with its port, the clock of a run
+FACTS = re.compile(r'[A-Za-z]:[\\/]|\\\\|(?:^|\s)~?/\w|SHA256:|^\[\d|\d+\.\d+\.\d+\.\d+|\w:\d{3,5}\b')
 COLORS = {
     'Chameleon': {'Back': '#12081f', 'Surface': '#1e1033', 'Input': '#2c1a4a', 'Border': '#5a3a8c', 'Text': '#f4ecff', 'Muted': '#b9a4dc', 'Gold': '#ff9d2e',
                   'Blue': '#7de84a', 'Info': '#6fd8ff', 'Good': '#7de84a', 'Danger': '#ff5470', 'Direct': '#ff8cf0', 'Log': '#0b0415', 'LogText': '#e2d4fa'},
@@ -106,6 +109,30 @@ class Look:
 
     def big(self, points):
         return (LARGE if points >= 12 else SMALL) if self.pixels else (self.plain, size(points), 'bold')
+
+    def voice(self, text, plain, wide=0):
+        """The font for something the window says to you: pixels. What it only shows stays in the plain letters: folders, keys, addresses,
+        the seconds that count during a run; and so does what would not fit in wide pixels."""
+        if not self.pixels or not text or FACTS.search(text):
+            return plain
+        if wide:
+            from tkinter import font
+            if font.Font(font=SMALL).measure(text) > wide:
+                return plain
+        return SMALL
+
+    def talks(self, label, wide=None):
+        """Makes a label choose its letters by what it says, whenever that changes. wide: the room for its one line (0: it may wrap)."""
+        plain, configure = label.cget('font'), label.configure
+
+        def say(cnf=None, **k):
+            if 'text' in k:
+                room = (label.winfo_width() - 4 if label.winfo_width() > 30 else 0) if wide is None else wide
+                k['font'] = self.voice(k['text'], plain, room)
+            return configure(cnf, **k)
+        label.configure = label.config = say
+        say(text=label.cget('text'))
+        return label
 
     def tab(self, on):
         return SMALL if self.pixels else (self.plain, size(9), 'bold' if on else 'normal')

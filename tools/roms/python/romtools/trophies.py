@@ -8,6 +8,7 @@ import time
 
 from . import badges as BD
 from . import chime
+from . import marquee
 
 TITLE = 'How Boffo are you?'
 SEEN = os.path.join(BD.HOME, 'seen.json')        # what the case looked like the last time it was opened
@@ -227,17 +228,18 @@ class Case:
         w.title(TITLE)
         w.resizable(False, False)
         w.transient(app.root)
-        x = max(0, min(app.root.winfo_rootx() + (app.root.winfo_width() - self.WIDE) // 2, w.winfo_screenwidth() - self.WIDE - 10))
-        y = max(0, min(app.root.winfo_rooty() - 40, w.winfo_screenheight() - self.HIGH - 80))
-        w.geometry(f'{self.WIDE}x{self.HIGH}+{x}+{y}')
-        self.c = c = tk.Canvas(w, bg=T['Surface'], highlightthickness=0, bd=0)
+        room, wide, high = marquee.around(app, w, self.WIDE, self.HIGH, 'HALL OF FAME')
+        x = max(0, min(app.root.winfo_rootx() + (app.root.winfo_width() - wide) // 2, w.winfo_screenwidth() - wide - 10))
+        y = max(0, min(app.root.winfo_rooty() - 40, w.winfo_screenheight() - high - 80))
+        w.geometry(f'{wide}x{high}+{x}+{y}')
+        self.c = c = tk.Canvas(room, bg=T['Surface'], highlightthickness=0, bd=0)
         c.place(x=0, y=0, width=self.WIDE, height=self.HIGH)
-        self.sound = tk.Checkbutton(w, text='Play a tune', variable=app.badge_sound, command=app.save_settings, font=app.font, anchor='e', fg=T['Text'], bg=T['Surface'],
+        self.sound = tk.Checkbutton(room, text='Play a tune', variable=app.badge_sound, command=app.save_settings, font=app.font, anchor='e', fg=T['Text'], bg=T['Surface'],
                                     activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
         self.sound.place(x=self.WIDE - 118, y=59, width=100, height=20)
         app.hover_tip(self.sound, 'A short tune when you earn a badge.')
-        self.how = BigButton(app, w, 'How to be Boffo', self.WIDE - 332, self.HIGH - 60, 214, 38, T['Blue'], self.turn)
-        self.close = BigButton(app, w, 'Close', self.WIDE - 108, self.HIGH - 60, 80, 38, T['Gold'], w.destroy)
+        self.how = BigButton(app, room, 'How to be Boffo', self.WIDE - 332, self.HIGH - 60, 214, 38, T['Blue'], self.turn)
+        self.close = BigButton(app, room, 'Close', self.WIDE - 108, self.HIGH - 60, 80, 38, T['Gold'], w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.bind('<Key>', self.typed)
         c.bind('<Motion>', self.moved)
@@ -277,7 +279,7 @@ class Case:
             f'All {BD.CORE} badges! You wear the crown on every message board.' if n == BD.CORE else f'{n} of {BD.CORE} badges. All {BD.CORE} earn you the crown on every message board.')
         if two:
             text = f'All {n} badges! Your crown has jewels now.' if n == BD.CORE else f'{n} of {BD.CORE} badges. All {BD.CORE} set jewels in your crown.'
-        c.create_text(18, 69, anchor='w', font=self.app.font, fill=T['Muted'], text=text)
+        c.create_text(18, 69, anchor='w', font=self.app.look.voice(text, self.app.font, self.WIDE - (260 if self.level else 150)), fill=T['Muted'], text=text)
         self.pages = []
         for k in (1, 2) if self.level else ():   # (the second page is a surprise)
             x, on = self.WIDE - 212 + k * 30, k == self.page
@@ -303,7 +305,7 @@ class Case:
         c.create_rectangle(X - 4, Y - 2, X + W + 3, Y + 5 * self.ROW + 1, fill='#1a0d2b', width=0)
         two, done = self.page == 2, self.level == 2
         if not two:
-            c.create_text(self.WIDE // 2, (Y + 5 * self.ROW + 5 + self.HIGH - 70) // 2, text='The bottom shelf is a bonus: not needed for the crown.', font=app.font, fill=self.T['Muted'])
+            c.create_text(self.WIDE // 2, (Y + 5 * self.ROW + 5 + self.HIGH - 70) // 2, text='The bottom shelf is a bonus: not needed for the crown.', font=app.look.voice('.', app.font), fill=self.T['Muted'])
         for r, shelf in enumerate(BD.SHELVES_2 + ['The prize'] if two else BD.SHELVES):
             y = Y + r * self.ROW
             for k in range(26):   # (it gets lighter towards the shelf)

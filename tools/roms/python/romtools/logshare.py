@@ -180,6 +180,7 @@ class LogView:
             app.enable(b, False)
         self.said = tk.Label(foot, text='', font=app.font, fg=T['Good'], bg=T['Surface'], anchor='w')
         self.said.pack(side='left', fill='x', expand=True)
+        app.look.talks(self.said)
         app.button(foot, 'Close', 0, 0, command=w.destroy).pack(side='right', ipadx=12, ipady=3)
         mid = tk.Frame(w, bg=T['Surface'])
         mid.pack(fill='both', expand=True, padx=12, pady=(12, 0))

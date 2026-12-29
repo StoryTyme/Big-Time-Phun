@@ -75,7 +75,7 @@ class NewsWindow:
         w.title(title)
         w.transient(app.root)
         w.geometry(f'600x480+{max(0, app.panel.winfo_rootx() - 14)}+{app.panel.winfo_rooty() + 50}')
-        tk.Label(w, text=head, font=app.bold, fg=T['Text'], bg=T['Surface'], anchor='w').place(x=12, y=10, width=576, height=22)
+        tk.Label(w, text=head, font=app.look.voice(head, app.bold, 570), fg=T['Text'], bg=T['Surface'], anchor='w').place(x=12, y=10, width=576, height=22)
         tk.Label(w, text="What's new", font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w').place(x=12, y=36, width=300, height=20)
         self.txt = t = tk.Text(w, font=app.font, bg=T['Input'], fg=T['Text'], relief='flat', wrap='word', padx=12, pady=8, highlightthickness=1,
                                highlightbackground=T['Border'])

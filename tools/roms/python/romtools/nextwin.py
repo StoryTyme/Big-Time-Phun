@@ -11,7 +11,7 @@ import time
 from . import common as C
 from . import nextsound as S
 from . import nextup as N
-from . import winfit
+from . import marquee, winfit
 
 PLAY, GET = 'What should I play next?', 'What should I get next?'
 PER, CATCH = S.PER, S.CATCH
@@ -123,7 +123,7 @@ def small(s, x, y, c, tint):
 class Window:
     """What the two have in common: the canvas, the choices under it, the sound and the pictures one after the other."""
     WIDE, HIGH, ART = 640, 496, 392
-    TITLE, KIND, AGAIN = '', '', ''
+    TITLE, KIND, AGAIN, PLATE = '', '', '', ''
 
     def __init__(self, app):
         self.app, self.T, self.p = app, app.theme, Paint(app.theme)
@@ -133,10 +133,11 @@ class Window:
         w.title(self.TITLE)
         w.resizable(False, False)
         w.transient(app.root)
-        x = max(0, min(app.root.winfo_rootx() + (app.root.winfo_width() - self.WIDE) // 2, w.winfo_screenwidth() - self.WIDE - 10))
-        y = max(0, min(app.root.winfo_rooty() + 40, w.winfo_screenheight() - self.HIGH - 80))
-        w.geometry(f'{self.WIDE}x{self.HIGH}+{x}+{y}')
-        self.c = c = tk.Canvas(w, bg=T['Surface'], highlightthickness=0, bd=0)
+        self.room, wide, high = marquee.around(app, w, self.WIDE, self.HIGH, self.PLATE)
+        x = max(0, min(app.root.winfo_rootx() + (app.root.winfo_width() - wide) // 2, w.winfo_screenwidth() - wide - 10))
+        y = max(0, min(app.root.winfo_rooty() + 30, w.winfo_screenheight() - high - 80))
+        w.geometry(f'{wide}x{high}+{x}+{y}')
+        self.c = c = tk.Canvas(self.room, bg=T['Surface'], highlightthickness=0, bd=0)
         c.place(x=0, y=0, width=self.WIDE, height=self.ART)
         self.stage, self.player = Stage(c), S.Player()
         self.rows, self.job, self.f, self.moving, self.loading, self.last = [], None, None, False, False, 0
@@ -152,16 +153,16 @@ class Window:
         self.lean = tk.StringVar(w, app.get('NextLean', N.BEST) if app.get('NextLean', N.BEST) in (N.BEST, N.CHANCE) else N.BEST)
         self.count = tk.StringVar(w, str(app.get('NextCount', 3)) if str(app.get('NextCount', 3)) in COUNTS else '3')
         self.choices(names)
-        sound = tk.Checkbutton(w, text='Sound', variable=app.next_sound, command=self.on_sound)
-        moves = tk.Checkbutton(w, text='Movement', variable=app.next_moves, command=self.on_moves)
+        sound = tk.Checkbutton(self.room, text='Sound', variable=app.next_sound, command=self.on_sound)
+        moves = tk.Checkbutton(self.room, text='Movement', variable=app.next_moves, command=self.on_moves)
         for b, x, wide in ((sound, 16, 150), (moves, 172, 100)):
             b.configure(font=app.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
             b.place(x=x, y=430, width=wide, height=20)
         app.hover_tip(sound, 'The sounds of this window. The music has its own button, in the main window.')
         app.hover_tip(moves, 'Untick to see the outcome right away, without the pictures moving.')
         self.buttons()
-        app.button(w, 'Close', 374, 456, 78, 28, command=self.close)
-        self.again = app.button(w, self.AGAIN, 458, 456, 166, 28, 'primary', command=self.press)
+        app.button(self.room, 'Close', 374, 456, 78, 28, command=self.close)
+        self.again = app.button(self.room, self.AGAIN, 458, 456, 166, 28, 'primary', command=self.press)
         w.bind('<Escape>', lambda e: self.close())
         w.bind('<Return>', lambda e: self.press() if e.widget.winfo_class() not in ('Button', 'TCombobox') else None)
         w.protocol('WM_DELETE_WINDOW', self.close)
@@ -173,8 +174,8 @@ class Window:
     def pick(self, text, x, wide, var, values, box, tip=''):
         """A choice with its name in front; a new choice starts right away."""
         tk, T = self.app.tk, self.T
-        tk.Label(self.w, text=text, font=self.app.font, fg=T['Muted'], bg=T['Surface'], anchor='w').place(x=x, y=400, width=wide, height=22)
-        b = self.app.ttk.Combobox(self.w, textvariable=var, values=values, state='readonly', style='Pick.TCombobox', font=self.app.font, height=20)
+        tk.Label(self.room, text=text, font=self.app.font, fg=T['Muted'], bg=T['Surface'], anchor='w').place(x=x, y=400, width=wide, height=22)
+        b = self.app.ttk.Combobox(self.room, textvariable=var, values=values, state='readonly', style='Pick.TCombobox', font=self.app.font, height=20)
         b.place(x=x + wide, y=400, width=box, height=22)
         b.bind('<<ComboboxSelected>>', lambda e: (b.selection_clear(), self.w.focus_set(), self.chosen()))
         if tip:
@@ -305,6 +306,10 @@ class Window:
     def text(self, x, y, text, font=None, color=None, anchor='nw', wide=0, justify='left'):
         return self.c.create_text(x, y, text=text, font=font or self.app.font, fill=color or self.T['Text'], anchor=anchor, tags='now', width=wide, justify=justify)
 
+    def say(self, x, y, text, color=None, anchor='nw', wide=0, justify='left'):
+        """What the window has to say, in its own letters."""
+        return self.text(x, y, text, self.app.look.voice(text, self.app.font), color or self.T['Muted'], anchor, wide, justify)
+
     def measure(self, font, text):
         from tkinter import font as F
         return F.Font(root=self.app.root, font=font).measure(text)
@@ -324,7 +329,7 @@ class Window:
 
 # ------------------------------------------------------------------ the flying saucer
 class Play(Window):
-    TITLE, KIND, AGAIN = PLAY, 'play', 'Beam me another'
+    TITLE, KIND, AGAIN, PLATE = PLAY, 'play', 'Beam me another', 'NOW PLAYING'
 
     def __init__(self, app):
         self.never = False
@@ -336,9 +341,9 @@ class Play(Window):
         self.pick('Lean towards:', 248, 88, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
 
     def buttons(self):
-        self.no = self.app.button(self.w, 'Never this one', 16, 456, 134, 28, command=self.on_never)
+        self.no = self.app.button(self.room, 'Never this one', 16, 456, 134, 28, command=self.on_never)
         self.app.hover_tip(self.no, 'It is not suggested again. It stays in your collection.')
-        self.open = self.app.button(self.w, 'Open its folder', 156, 456, 140, 28, command=self.on_open)
+        self.open = self.app.button(self.room, 'Open its folder', 156, 456, 140, 28, command=self.on_open)
         for b in (self.no, self.open):
             self.app.enable(b, False)
 
@@ -436,11 +441,11 @@ class Play(Window):
     def words(self, f):
         mid, T = self.WIDE // 2, self.T
         if f < 0 or self.rows and f < 78:
-            self.text(mid, 302, 'Scanning your collection' + '.' * (max(f, self.waiting(f) if f < 0 else f) // 5 % 4), color=T['Muted'], anchor='n')
+            self.say(mid, 302, 'Scanning your collection' + '.' * (max(f, self.waiting(f) if f < 0 else f) // 5 % 4), anchor='n')
             return
         if not self.rows:
             self.text(mid, 296, 'Nothing to beam up', self.app.look.big(14), T['Gold'], 'n')
-            self.text(mid, 334, self.error or ('No games there yet. Build your collection first, or choose another system.'), color=T['Muted'], anchor='n', wide=600, justify='center')
+            self.say(mid, 334, self.error or 'No games there yet. Build your collection first, or choose another system.', anchor='n', wide=600, justify='center')
             return
         g = self.rows[0]
         look, name = self.app.look, g['Game']
@@ -452,7 +457,7 @@ class Play(Window):
         if f >= 92:
             self.text(mid, 336, N.line(g), anchor='n')
         if f >= 98:
-            self.text(mid, 360, 'Never again. Changed your mind? Bring it back.' if self.never else self.pilot, color=T['Muted'], anchor='n')
+            self.say(mid, 360, 'Never again. Changed your mind? Bring it back.' if self.never else self.pilot, anchor='n')
 
 
 # ------------------------------------------------------------------ the claw machine
@@ -464,7 +469,7 @@ TINT = {'ship': 'sky', 'sword': 'gold', 'hill': 'green', 'car': 'red', 'gem': 'p
 
 
 class Get(Window):
-    TITLE, KIND, AGAIN = GET, 'get', 'Grab again'
+    TITLE, KIND, AGAIN, PLATE = GET, 'get', 'Grab again', 'INSERT COIN'
     LIST = 310               # where the list begins, across
 
     def __init__(self, app):
@@ -477,9 +482,9 @@ class Get(Window):
         self.pick('How many:', 480, 70, self.count, COUNTS, 60)
 
     def buttons(self):
-        self.wishes = self.app.button(self.w, 'Wish list...', 16, 456, 140, 28, command=self.on_wishes)
+        self.wishes = self.app.button(self.room, 'Wish list...', 16, 456, 140, 28, command=self.on_wishes)
         self.app.hover_tip(self.wishes, 'The games you want. One you have by now goes off the list by itself.')
-        self.server = self.app.button(self.w, 'Ask my servers', 162, 456, 206, 28, command=self.on_server)
+        self.server = self.app.button(self.room, 'Ask my servers', 162, 456, 206, 28, command=self.on_server)
         self.app.hover_tip(self.server, 'Whether one of your own servers has these games, so you can pull them from there.')
         self.has = []
         self.tell()
@@ -520,7 +525,7 @@ class Get(Window):
         tk, T, g = self.app.tk, self.T, self.rows[i]
         on = tk.BooleanVar(self.w, False)
         font = (self.app.look.plain, self.app.look.size(9), 'bold')
-        b = tk.Checkbutton(self.w, text=self.cut(g['Game'], font, self.WIDE - self.LIST - 44), variable=on, command=lambda: self.on_tick(i), font=font, anchor='w', fg=T['Text'], bg=T['Surface'],
+        b = tk.Checkbutton(self.room, text=self.cut(g['Game'], font, self.WIDE - self.LIST - 44), variable=on, command=lambda: self.on_tick(i), font=font, anchor='w', fg=T['Text'], bg=T['Surface'],
                            activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
         b.on = on
         b.place(x=self.LIST - 4, y=60 + i * 44, width=self.WIDE - self.LIST - 12, height=22)
@@ -635,9 +640,9 @@ class Get(Window):
         if not self.rows and f >= 0:
             why = self.error or ('Nothing is missing there, or it is all on your wish list. Choose another system?' if self.only.get() != N.ALL or N.folders(self.target, 'get') else
                                  'There is no list of missing games yet. Run your collection with "List missing games" ticked first.')
-            self.text(x, 38, why, color=T['Muted'], wide=self.WIDE - x - 20)
+            self.say(x, 38, why, wide=self.WIDE - x - 20)
             return
-        self.text(x, 36, 'Not in your collection yet:', color=T['Muted'])
+        self.say(x, 38, 'Not in your collection yet:')
         for i in range(self.out):
             g = self.rows[i]
             wide, sets = self.WIDE - x - 26, ' \u00b7 in your sets' if g['Where'] == C.WHERE_SETS else ''
@@ -648,9 +653,9 @@ class Get(Window):
         if self.has:
             from . import remote as RM
             r, games = self.has[0]
-            self.text(x, 296, self.cut(f'{RM.title(r)} has: ' + ', '.join(g['Game'] for g, _ in games), self.app.font, self.WIDE - x - 16), color=T['Info'])
-        self.text(x, 318, 'Ticked games go on your wish list.', color=T['Muted'])
-        self.text(x, 338, 'Nothing comes from the internet.', color=T['Muted'])
+            self.say(x, 298, self.cut(f'{RM.title(r)} has: ' + ', '.join(g['Game'] for g, _ in games), look.press if look.pixels else self.app.font, self.WIDE - x - 16), T['Info'])
+        self.say(x, 320, 'Ticked games go on your wish list.')
+        self.say(x, 340, 'Nothing comes from the internet.')
 
 
 # ------------------------------------------------------------------ the wish list
@@ -674,6 +679,7 @@ class WishList:
         if true:
             text = ('A wish came true: ' if len(true) == 1 else f'{len(true)} wishes came true: ') + ', '.join(x['Game'] for x in true[:3]) + (' and more' if len(true) > 3 else '') + '!'
         self.head = tk.Label(w, text=text, font=app.font, fg=T['Good' if true else 'Muted'], bg=T['Surface'], anchor='w')
+        app.look.talks(self.head, 572)
         self.head.place(x=12, y=10, width=576, height=22)
         self.list = app.listbox(w, 12, 38, 576, 308)
         self.list.configure(selectmode='extended')

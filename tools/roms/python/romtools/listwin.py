@@ -252,6 +252,7 @@ class ListWindow:
         foot.pack(fill='x', padx=12, pady=10)
         self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
         self.status.pack(side='left', fill='x', expand=True)
+        app.look.talks(self.status)
         if mode == 'remove':
             buttons = ((('Cancel', self.on_close, ''), ('Remove and copy', lambda: self.remove(True), 'primary'), ('Copy without removing', lambda: self.remove(False), '')) if copy else
                        (('Close', self.on_close, ''), ('Remove ticked', lambda: self.remove(True), 'primary')))
