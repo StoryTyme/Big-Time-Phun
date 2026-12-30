@@ -6,8 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.23.1 (2026-12-29)
 
+- **Fixed: a window that stayed minimized.** When a run ended while the window was minimized, the question or table it opened stayed out of sight, and a click in the taskbar did nothing. Now both come back.
+- **Add ROM hacks... finds the games much faster**: seconds instead of minutes for a folder of patches, because it looks each game up in the databases first instead of opening your games one by one. Adding them is quicker too, and it says which patch it is at.
 - **The poster:** the BOFFO logo at the bottom left is drawn anew, with evenly spaced lines, and the night sky behind it is no longer a flat patch.
 - **Which one?...** (cold storage) says which games its packing times are about.
 

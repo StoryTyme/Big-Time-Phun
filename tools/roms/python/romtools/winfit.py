@@ -102,3 +102,49 @@ def soon(w):
     """fit, once the window has all its parts and is on the screen."""
     w.resizable(False, False)
     w.after(1, lambda: fit(w))
+
+
+def share_grabs(tk, root):
+    """While the main window is minimized no other window may hold on to the mouse and keyboard (a grab): Tk would then ignore the
+    click in the taskbar that brings the main window back. The grab waits, and is taken once the main window is there again."""
+    held, take = [], tk.Toplevel.grab_set
+
+    def hidden():
+        try:
+            return root.state() == 'iconic'
+        except tk.TclError:
+            return False
+
+    def grab_set(w):
+        if hidden():
+            held.append(w)
+        else:
+            take(w)
+
+    def away(e):
+        w = root.grab_current() if e.widget is root and hidden() else None
+        if w is not None:
+            w.grab_release()
+            held.append(w)
+
+    def back(e):
+        if e.widget is root and held:
+            root.after(50, again)
+
+    def again():
+        if hidden():
+            return
+        there = [w for w in held if w.winfo_exists()]
+        held.clear()
+        if there:   # (the newest: the others wait for it, as always)
+            w = there[-1]
+            w.deiconify()
+            w.lift()
+            w.update_idletasks()
+            if w.winfo_viewable():
+                take(w)
+            else:
+                w.after(100, lambda: w.winfo_exists() and grab_set(w))
+    tk.Toplevel.grab_set = grab_set
+    root.bind('<Unmap>', away, add='+')
+    root.bind('<Map>', back, add='+')

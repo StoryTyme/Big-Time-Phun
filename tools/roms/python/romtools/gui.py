@@ -339,6 +339,7 @@ class App:
         root.title(f'{TITLE} {__version__}')
         root.resizable(False, False)
         root.configure(bg=THEME['Back'])
+        winfit.share_grabs(tk, root)
         self.logs, self.wrap_log = [], tk.BooleanVar(root, bool(self.settings.get('WrapLog')))
         self.thread_colors = None   # (threads.py)
         self.directs, self.direct_seen, self.direct_new = {}, None, {}   # direct messages (directwin.py): their windows; those looked through; those not read yet

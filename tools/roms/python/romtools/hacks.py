@@ -1024,6 +1024,39 @@ class Finder:
         self._coll, self._acq, self._sets, self._dat = None, None, {}, None
         self.disc_systems = [s for s in D.SYSTEMS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
         self._discs, self._ddat = None, None
+        self._named, self._names, self._read = {}, {}, {}
+
+    def named(self, sysname, noi):
+        """A game of your collection by its No-Intro name, from the build's own report: opens that one file, not all of them."""
+        s = next((s for s in self.systems if s['Name'] == sysname), None)
+        if not s or not noi:
+            return None
+        folder = os.path.join(C.CURATED_ROOT, s['Folder'])
+        if sysname not in self._named:
+            ours = hack_files(folder)
+            self._named[sysname] = by = {}
+            for row in C.read_csv(os.path.join(folder, '_cleanup report.csv')):
+                f = R.leaf(row.get('Output', ''))
+                if f and row.get('NoIntro') and row.get('Action', '').startswith('kept') and f.lower() not in ours:
+                    by.setdefault(row['NoIntro'].lower(), f)
+        f = self._named[sysname].get(noi.lower())
+        p = os.path.join(folder, f) if f else ''
+        return next(iter(self._entries(sysname, p, 'your collection', noi)), None) if p and os.path.isfile(p) else None
+
+    def name_of(self, sysname, path):
+        """The No-Intro name of a game in your collection, by its file (from the build's report); '' when it says none."""
+        s = next((s for s in self.systems if s['Name'] == sysname), None)
+        if not s or os.path.normcase(os.path.dirname(os.path.abspath(path))) != os.path.normcase(os.path.abspath(os.path.join(C.CURATED_ROOT, s['Folder']))):
+            return ''
+        if sysname not in self._names:
+            self._names[sysname] = {R.leaf(row.get('Output', '')).lower(): row.get('NoIntro', '') for row in
+                                    C.read_csv(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv')) if row.get('Action', '').startswith('kept')}
+        return self._names[sysname].get(R.leaf(path).lower(), '')
+
+    def known(self, e, want):
+        """The database game e in your collection, when it holds what is wanted: (candidate, form, data) or None."""
+        c = self.named(e['System'], e['Name']) if e else None
+        return self.match([c], want) if c else None
 
     @staticmethod
     def _entries(sysname, path, where, noi=''):
@@ -1046,6 +1079,7 @@ class Finder:
         if self._coll is None:
             self._coll = []
             for s in self.systems:
+                say(f"  Looking through your games: {s['Name']}...")
                 folder = os.path.join(C.CURATED_ROOT, s['Folder'])
                 noi = {R.leaf(r.get('Output', '')).lower(): r.get('NoIntro', '') for r in C.read_csv(os.path.join(folder, '_cleanup report.csv'))
                        if r.get('Action', '').startswith('kept')}
@@ -1117,6 +1151,7 @@ class Finder:
         if self._discs is None:
             self._discs = []
             for s in self.disc_systems:
+                say(f"  Looking through your disc games: {s['Name']}...")
                 folder = os.path.join(C.CURATED_ROOT, s['Folder'])
                 ours = hack_files(folder)
                 for n in sorted(os.listdir(folder)):
@@ -1164,10 +1199,12 @@ class Finder:
         patch keeps, or the PPF patch's own check. (candidate, Redump track, how, status when none)."""
         if not self.disc_systems:
             return None, None, '', ''
+        crcs, md5s, sha1s = _hashes(text)
         by_crc = {}
-        for c in self.discs():
-            if c['Crc']:
-                by_crc.setdefault(c['Crc'], c)
+        if fmt in ('UPS', 'BPS', 'RUP') or crcs or md5s or sha1s or any(True for _ in _names_in(text)) or (fmt == 'xdelta' and info.get('SrcName')):
+            for c in self.discs():   # (a patch that says nothing about its game: no need to open every disc game)
+                if c['Crc']:
+                    by_crc.setdefault(c['Crc'], c)
         named, named_how = None, ''
         test = (lambda c: ppf_test(info, self.read_head(c, info['BlockAt'] + 1024), head=True)) if fmt == 'PPF' and info.get('Block') is not None else None
 
@@ -1186,7 +1223,6 @@ class Finder:
                 if ours(e):
                     return ours(e), e, 'the checksum in the patch', ''
                 named, named_how = named or e, named_how or ('the checksum in the patch' if e else '')
-        crcs, md5s, sha1s = _hashes(text)
         for h in sorted(crcs):
             if h in by_crc:
                 return by_crc[h], self.disc_dats().get(h), 'the checksum in its readme', ''
@@ -1304,37 +1340,41 @@ class Finder:
         if not any(want.values()):
             return None
         sizes = self.sizes(size) if size is not None else None
+        cands = [c for c in cands if sizes is None or c['Size'] in sizes]
+        for c in cands if want.get('crc') else ():   # a zip says what its game's checksum is: nothing to unpack
+            if c['Crc'] and int(c['Crc'], 16) in want['crc']:
+                try:
+                    return c, 'as-is', self.read(c)
+                except (OSError, zipfile.BadZipFile, KeyError, IndexError):
+                    continue
+        told = len(cands) < 50
         for c in cands:
-            if sizes is not None and c['Size'] not in sizes:
-                continue
-            if c['Crc'] and want.get('crc') and int(c['Crc'], 16) in want['crc']:
-                data = self.read(c)
-                return c, 'as-is', data
-            try:
-                data = self.read(c)
-            except (OSError, zipfile.BadZipFile, KeyError, IndexError):
-                continue
-            for form, fd in forms(SYSTEMS[c['System']]['Kind'], data):
-                if want.get('crc') and crc32(fd) in want['crc']:
-                    return c, form, data
-                if want.get('md5') and hashlib.md5(fd).hexdigest() in want['md5']:
-                    return c, form, data
-                if want.get('sha1') and hashlib.sha1(fd).hexdigest() in want['sha1']:
-                    return c, form, data
+            k = (c['Path'], c['Entry'])
+            if k not in self._read:
+                if not told:
+                    told = True
+                    say(f"  Reading {len(cands):,} games of the right size, to find the one a patch was made for. This can take a few minutes...")
+                try:
+                    data = self.read(c)
+                except (OSError, zipfile.BadZipFile, KeyError, IndexError):
+                    self._read[k] = []
+                    continue
+                self._read[k] = [(form, crc32(fd), hashlib.md5(fd).hexdigest(), hashlib.sha1(fd).hexdigest())
+                                 for form, fd in forms(SYSTEMS[c['System']]['Kind'], data)]
+            for form, crc, md5, sha1 in self._read[k]:
+                if crc in (want.get('crc') or ()) or md5 in (want.get('md5') or ()) or sha1 in (want.get('sha1') or ()):
+                    return c, form, self.read(c)
         return None
 
     def by_name(self, sysname, noi):
-        """A No-Intro game in your collection (by the build's report), else your acquired folders or sets by its checksum."""
-        for c in self.collection():
-            if c['System'] == sysname and c['NoIntro'].lower() == noi.lower():
-                return c
-        return None
+        """A No-Intro game in your collection (by the build's report), or None."""
+        return self.named(sysname, noi)
 
     def find_crc(self, crc, size):
         """A base with this CRC32 and size (as patches hold them): (candidate, form, data, dat entry) or (None, None, None, dat entry)."""
         want = {'crc': {crc}}
-        hit = self.match(self.collection(), want, size) or self.match(self.acquired(), want, size)
         dat = self.dats().get(format(crc, '08x'))
+        hit = self.known(dat, want) or self.match(self.collection(), want, size) or self.match(self.acquired(), want, size)
         if not hit:
             # sets only for the systems whose databases hold a game of this size
             systems = [dat['System']] if dat else sorted({e['System'] for k, e in self.dats().items()
@@ -1352,10 +1392,10 @@ class Finder:
         dat = None
         for f in files:
             want = {'md5': {f['SrcMd5']}}
-            hit = self.match(self.collection(), want, f['SrcSize']) or self.match(self.acquired(), want, f['SrcSize'])
-            dat = dat or self.dats().get(f['SrcMd5'])
+            e = self.dats().get(f['SrcMd5'])
+            hit = self.known(e, want) or self.match(self.collection(), want, f['SrcSize']) or self.match(self.acquired(), want, f['SrcSize'])
+            dat = dat or e
             if not hit:
-                e = self.dats().get(f['SrcMd5'])
                 systems = [e['System']] if e else sorted({x['System'] for k, x in self.dats().items()
                                                           if not k.startswith('name:') and x['Size'] in self.sizes(f['SrcSize'])})
                 for sysname in systems:
@@ -1371,6 +1411,10 @@ class Finder:
         crcs, md5s, sha1s = _hashes(text)
         want = {'crc': {int(x, 16) for x in crcs}, 'md5': md5s, 'sha1': sha1s}
         if crcs or md5s or sha1s:
+            for h in sorted(crcs):
+                hit = self.known(self.dats().get(h), {'crc': {int(h, 16)}})
+                if hit:
+                    return hit[0], hit[1], hit[2], self.dats().get(h), 'the checksum in its readme'
             for c in self.collection() + self.acquired():
                 if c['Crc'] and c['Crc'] in crcs:
                     return c, 'as-is', self.read(c), self.dats().get(c['Crc']), 'the checksum in its readme'
@@ -1773,10 +1817,11 @@ def base_candidate(base, system, finder):
             sysname = e['System']
             c['NoIntro'] = e['Name']
         c['System'] = sysname
-        for k in finder.collection():
-            if os.path.normcase(k['Path']) == os.path.normcase(path) and k['NoIntro']:
-                c['NoIntro'] = k['NoIntro']
+        c['NoIntro'] = finder.name_of(sysname, path) or c['NoIntro']
         return c
+    named = next((c for c in (finder.named(s['Name'], base) for s in finder.systems if not system or s['Name'] == system) if c), None)
+    if named:
+        return named
     for c in finder.collection():
         if (c['NoIntro'].lower() == base.lower() or R.stem(R.leaf(c['Path'])).lower() == base.lower()) and (not system or c['System'] == system):
             return c
@@ -2046,6 +2091,7 @@ def run(a):
     say(f'{len(items)} patch{"es" if len(items) != 1 else ""} found')
     rows = []
     for n, item in enumerate(items, 1):
+        say(f"  {n} of {len(items)}: {R.leaf(item['File'])}")
         r = plan_one(item, finder, a.base, a.system, a.title, a.hack_version)
         r['Id'] = str(n)
         rows.append(r)
