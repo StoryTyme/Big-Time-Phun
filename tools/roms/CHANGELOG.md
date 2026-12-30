@@ -6,6 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## Next
+
+- **Missing games...** is no longer on the Devices tab. It lists what your *collection* is missing, not the device, and it's still on the Collection, Rules, Regions and Add games tabs. For what a device doesn't have yet, press **On this device...**.
+
 ## 2.25.0 (2026-12-30)
 
 - **Plainer words everywhere**: in the window, its messages, the log, the guides and the command line's help. The options themselves keep their names, so your own scripts go on working ([which is which](docs/commands.md#the-words-in-the-options)).

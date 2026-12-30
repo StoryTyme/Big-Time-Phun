@@ -1063,8 +1063,7 @@ class App:
         gems.burning(self, pg.winfo_children()[-1], self.exact)
         Tooltip(pg.winfo_children()[-1], 'Unticked, an export only adds. Ticked, Export now first shows the games on the device that no longer go there,\n'
                                          'and you tick which to remove. Your collection keeps them.')
-        self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 216, 30, command=self.on_from_device)
-        Tooltip(self.button(pg, 'Missing games...', 344, 422, 198, 30, command=lambda: self.open_list('missing')), MINE_TIP)
+        self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 420, 30, command=self.on_from_device)
         Tooltip(self.btn_from_device, "The other way round: adds the games on the card (or on the device, over Wi-Fi) that your collection doesn't have, by your rules.\n"
                                       'The device is only read. Shows what is there and asks first.')
         self.refresh_saved_devices()
