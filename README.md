@@ -306,6 +306,12 @@ The tools identify and zip several games at once, always leaving one processor f
 
 Thanks for telling us! Press **Report a bug** at the top of the window: it gathers the details that help. Or [open an issue](https://github.com/StoryTyme/Big-Time-Phun/issues/new), or email **kid-boffo@proton.me**.
 
+## 🧭 Not what you expected?
+
+It doesn't have to be a bug. If a button did something you didn't expect, a word wasn't clear, or you had to hunt for something, **we'd like to hear about it**. We keep working on the design and the wording, and the places where you got stuck show us what to improve.
+
+Tell us **what you wanted to do, what you expected, and what happened instead**. One sentence is plenty, and a screenshot helps. [Open an issue](https://github.com/StoryTyme/Big-Time-Phun/issues/new) or email **kid-boffo@proton.me**. There are no silly questions: if it confused you, it will confuse somebody else too.
+
 ## 🙌 Want to help?
 
 You don't need to write code. Trying things out and telling us how it went helps a lot, also when everything just works.
