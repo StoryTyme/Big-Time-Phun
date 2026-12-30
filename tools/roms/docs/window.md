@@ -188,10 +188,13 @@ list to tick:
 | **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
-  region, type and reason (`mario japan`). Your ticks stay as they are while
+  region, type and reason (`mario japan`), nearest first: `super c` puts
+  Super C before Super Contra. One or two letters only count at the start of a
+  word. Your ticks stay as they are while
   you search. The row you were on stays selected, and clearing the search
   (**x** or Esc) brings you back to it in the full list.
-- **Genre** shows the games of one genre, in every list. A game can have several.
+- **Genre** shows the games of one genre, in every list. A game can have several: a fan hack has its
+  game's own and **Hacks**.
 - The list of missing games also has the **year** and the **rating**, best first (click a heading to sort by it). Pick games in it and press **Add to wish list** to put them on your wish list (a star marks
   them; press it again to take them off), or **Ask my servers** to see which ones your own servers have. The button then pulls them.
   **Your regions**, at Region, leaves out games from the regions you didn't tick.

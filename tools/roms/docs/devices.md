@@ -69,6 +69,21 @@ games](#picking-the-games-for-a-device) count first; the rules choose among thos
 device stay there, unless you want [an exact copy](#an-exact-copy). On the command line: `--device-only`, `--leave-out` and `--top`
 (which also takes `discs=50`, `PS1=50,SAT=25` or `200,discs=50`); in a full run `--device-only`, `--device-leave-out`, `--device-top`.
 
+## Hacks on a device
+
+**Also send:** on the Devices tab says what goes along besides the games:
+
+- **Hacks I added**: the [ROM hacks you patched yourself](rom-hacks.md#adding-rom-hacks).
+- **The whole Hacks folder**: the fan hacks that came with your sets. There can be thousands.
+- **Cover art.**
+
+The same two hack switches are in **Pick games...**, for a system that has hacks, and in **Systems and rules...** (there, ticked is
+left out). A hack you tick in Pick games only goes along while its switch is on: until then it is grey, and the window says how many
+stay home. For just a few hacks out of thousands, leave the switch off and tick them in
+[On this device...](#what-is-on-a-device) instead. In a terminal: `--hacks added`, `folder`, `all` or `none`.
+
+A handheld saved before version 2.24 keeps sending what it did.
+
 ## What is on a device
 
 **On this device...** on the Devices tab looks at the card, folder or server and lists every game of your collection
@@ -155,7 +170,7 @@ py romtools.py export --destination server:miyoo --device onion --leave-out spor
 If you copy to more than one device (an OnionOS handheld, a Pocket, RetroArch on a
 phone...), save each one under a name. A saved device keeps its kind (Onion,
 Pocket, RetroArch... or a [Generic](#any-other-card-or-front-end-generic) layout), where it is,
-**No hacks**, **No cover art**, the RetroArch path, its
+which hacks and cover art are [sent along](#hacks-on-a-device), the RetroArch path, its
 [systems and rules](#systems-and-rules-for-a-device) and its own
 [game picks](#picking-the-games-for-a-device).
 
@@ -382,7 +397,8 @@ add, and none is copied to the device.
 | `--leave-out <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `--region-order`, else those ticked in the window), or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
 | `--top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Numbers per system work too: `--top "PS1=50,SAT=25"`, or `--top discs=50` for every disc system. |
 | `--device-only <systems>` | The systems this device gets, as `--only` names them; kept with `--save-device`. `all`: every one. |
-| `--no-hacks` | Leave out the `Hacks` folders, and the [ROM hacks you added](rom-hacks.md#adding-rom-hacks) (listed in each folder's `_hacks.csv`). |
+| `--hacks <which>` | The hacks that go along: `added` (the [ROM hacks you added](rom-hacks.md#adding-rom-hacks), listed in each folder's `_hacks.csv`), `folder` (those in the `Hacks` folders), `all` (both, the default) or `none`. Kept with `--save-device`. |
+| `--no-hacks` | The same as `--hacks none`. |
 | `--no-art` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, Generic). |
 | `--all-games` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `--games-list` | Copies nothing: lists what is [on the device](#what-is-on-a-device), not copied yet, left out and why, and only there. |

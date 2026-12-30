@@ -84,7 +84,7 @@ Once the window has saved a target, `--target` can be left out.
 Options: `--only` (any systems), `--url`/`--url-file` (import links first),
 `--export-to` with `--device Onion|Pocket|MustardOS|BananaOS|AmberELEC|Knulli|Android|RetroArch|RetroPie|Batocera|Generic` (and `--retroarch-path`; for Generic `--profile-name`,
 `--save-profile`, `--no-prompt`), `--no-build`, `--no-homebrew`, `--no-art` (no cover art at all: none fetched or copied),
-`--no-missing`, `--no-hacks` (export), plus every rule and database switch below.
+`--no-missing`, `--hacks` and `--no-hacks` (export), plus every rule and database switch below.
 A failed step is reported at the end and the others still run.
 `py romtools.py update --help` lists every option.
 

@@ -214,7 +214,9 @@ def add_parser(sub):
     p.add_argument('--save-profile', metavar='NAME', help="With --device Generic: don't ask; save what it finds as a profile with this name.")
     p.add_argument('--no-prompt', action='store_true', help="With --device Generic: don't ask; go with the best guess (saved for next time).")
     p.add_argument('--retroarch-path', help='With --device RetroArch: where RetroArch sees --export-to, if not at the same path.')
-    p.add_argument('--no-hacks', action='store_true', help='Export: leave out hacks.')
+    p.add_argument('--hacks', choices=('all', 'added', 'folder', 'none'), help='Export: the hacks that go along: added (the ROM hacks you added yourself), '
+                   'folder (those in the Hacks folders), all or none.')
+    p.add_argument('--no-hacks', dest='hacks', action='store_const', const='none', help='Export: leave out hacks (the same as --hacks none).')
     p.add_argument('--push', action='append', default=[], metavar='NAME', help='At the end, push the systems done to this saved remote '
                    '(romtools remote); remotes saved with auto-push are offered anyway, and wait for your yes.')
     p.add_argument('--no-push', action='store_true', help="Don't push to remotes this run, not even the auto-push ones.")
@@ -407,8 +409,8 @@ def run(a):
                 + (['--device-profile', a.device_profile] if a.device_profile else [])
             if device == 'RetroArch' and a.retroarch_path:
                 args += ['--retroarch-path', a.retroarch_path]
-            if a.no_hacks:
-                args.append('--no-hacks')
+            if a.hacks:
+                args += ['--hacks', a.hacks]
             if no_art or a.no_device_art:
                 args.append('--no-art')
             for flag, v in (('--device-only', a.device_only), ('--leave-out', a.device_leave_out)):

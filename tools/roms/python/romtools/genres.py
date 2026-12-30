@@ -9,14 +9,15 @@ import re
 
 from . import common as C
 
-UNKNOWN, OTHER = 'Unknown', 'Other'
-GENRES = ['Action', 'Adventure', "Beat 'em up", 'Board and card', 'Educational', 'Fighting', 'Horror', 'Music', 'Party', 'Pinball', 'Platform', 'Puzzle',
+UNKNOWN, OTHER, HACKS = 'Unknown', 'Other', 'Hacks'   # (a fan hack has its game's genres as well)
+GENRES = ['Action', 'Adventure', "Beat 'em up", 'Board and card', 'Educational', 'Fighting', HACKS, 'Horror', 'Music', 'Party', 'Pinball', 'Platform', 'Puzzle',
           'Quiz', 'Racing', 'Role-playing', 'Shooter', 'Simulation', 'Sports', 'Strategy', 'Visual novel', OTHER, UNKNOWN]
 _NAMES = {   # what the sources say, in letters only -> ours
     'Action': 'action stealth sandbox casualgame',
     "Beat 'em up": 'beatemup',
     'Board and card': 'board boardgame card casino gambling',
     'Educational': 'education',
+    HACKS: 'hack romhack',
     'Music': 'musicdancing',
     'Puzzle': 'thinking',
     'Role-playing': 'roleplayingrpg mmo',
@@ -59,6 +60,11 @@ def standard(raw):
 
 def text(genres):
     return ', '.join(genres) or UNKNOWN
+
+
+def with_hack(shown, kind):
+    """A list's Genre field, with Hacks in it for a game of the type Hack."""
+    return text([g for g in GENRES if g == HACKS or g in standard(shown) and g not in (OTHER, UNKNOWN)]) if kind == 'Hack' else shown
 
 
 def split(shown):
@@ -133,7 +139,7 @@ class Lookup:
     def of(self, name, title='', said=''):
         """name: its database name (or arcade set); title: how it is shown; said: a genre that came with it."""
         keys = [k for k in dict.fromkeys((_key(name), _key(title))) if k]
-        listed = said if said not in ('', 'Hack', 'BIOS', 'Samples', UNKNOWN) else ''
+        listed = said if said not in ('', 'Hack', HACKS, 'BIOS', 'Samples', UNKNOWN) else ''
         listed = listed or self.by_name.get((name or '').lower()) or next((self.lists[k] for k in keys if k in self.lists), '')
         out = standard(listed)
         if self.sys != 'ARCADE' or not out:   # (the arcade list is the better one there)
@@ -165,5 +171,5 @@ def add_to(rows, folder=None):
         look = of_folder(folder or r['System'])
         leaf = re.split(r'[\\/]', r['Name'] or '')[-1]
         leaf = os.path.splitext(leaf)[0] if re.search(r'\.\w{1,4}$', leaf) else leaf
-        r['Genre'] = text(look.of(leaf, r['Game'], r.get('Genre') or '')) if look else UNKNOWN
+        r['Genre'] = with_hack(text(look.of(leaf, r['Game'], r.get('Genre') or '')) if look else UNKNOWN, r.get('Kind') or r.get('Type'))
     return rows

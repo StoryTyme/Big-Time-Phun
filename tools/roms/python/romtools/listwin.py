@@ -120,7 +120,7 @@ class ListWindow:
                         self.ticks.add(r['Key'])
                 elif mode == 'games':
                     r['Where'] = r['Here']
-                    r['Genre'] = G.text(G.split(r['Genre']))   # (the list may be from an older version)
+                    r['Genre'] = G.with_hack(G.text(G.split(r['Genre'])), r['Type'])   # (the list may be from an older version)
                     self.all_rows.append(dict(r, Info=' '.join((r['System'], r['Genre'], r['Rule'])), Key=f"{r['System']}/{r['Files']}".lower(), Checked=False))
                 else:
                     self.all_rows.append(dict(r, Info=r['System'] + ' ' + r['Where'], Key=f"{r['System']}/{r['Name']}".lower(), Checked=False))
@@ -136,6 +136,7 @@ class ListWindow:
         self.rows, self.state, self.orig, self.locked, self.sort = [], {}, {}, set(), ('', False)
         self.folder = None
         self.pending = None
+        self.by_hand, self.searched = False, []   # a heading was clicked; the words last searched for
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
         w.title(self.m['title'] + (f': {self.device}' if self.device else '') if mode in ('device', 'remove') else
                 f"{'Games on' if mode == 'games' else 'Missing on the server'} {RM.title(server)}" if self.remote else self.m['title'] + (f' ({self.device})' if self.device else ''))
@@ -152,9 +153,19 @@ class ListWindow:
             row.pack(fill='x', padx=12, pady=(6, 0))
             tk.Label(row, text='Games added to the collection later:', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
             self.menu(row, self.later, LATER_CHOICES, lambda *_: self.update_status()).pack(side='left', padx=6)
+            # the Devices tab's own switches, here where hacks are ticked: a ticked hack stays home while its switch is off
+            self.hack_row = tk.Frame(w, bg=T['Back'])
+            tk.Label(self.hack_row, text='Also send:', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
+            self.hack_boxes = {}
+            for k, v in (('added', app.send_added), ('folder', app.send_folder)):
+                self.hack_boxes[k] = tk.Checkbutton(self.hack_row, text='', variable=v, font=f, fg=T['Text'], bg=T['Back'], selectcolor=T['Input'], activebackground=T['Back'],
+                                                    activeforeground=T['Text'], bd=0, highlightthickness=0, command=self.on_hacks)
+            self.hack_note = tk.Label(self.hack_row, text='', font=f, fg=T['Gold'], bg=T['Back'])
+            app.look.talks(self.hack_note, wide=0)
 
         bar = tk.Frame(w, bg=T['Back'])
         bar.pack(fill='x', padx=12, pady=(8, 4))
+        self.bar = bar
         tk.Label(bar, text='System', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
         last = app.get('ListSystem', '') if not self.remote else ALL_SYSTEMS
         self.sys_var = tk.StringVar(value=system if system in self.folders else last if last in self.folders else self.folders[0])
@@ -242,11 +253,11 @@ class ListWindow:
                     ('size', 'Size', 65, False), ('type', 'On the device?' if mode == 'device' else 'Where else', 115, False), ('info', self.m['info'], 240, True)]
         cols = tuple(s[0] for s in spec)
         self.tree = tv = ttk.Treeview(mid, columns=cols, show='headings' if self.view_only else 'tree headings', style='Pick.Treeview', selectmode='extended')
-        tv.heading('#0', text='', command=lambda: self.sort_by('tick'))
+        tv.heading('#0', text='', command=lambda: self.sort_by('tick', True))
         tv.column('#0', width=36, minwidth=36, stretch=False)
         self.heads = {s[0]: s[1] for s in spec}
         for c, text, width, stretch in spec:
-            tv.heading(c, text=text, anchor='w', command=lambda c=c: self.sort_by(c))
+            tv.heading(c, text=text, anchor='w', command=lambda c=c: self.sort_by(c, True))
             tv.column(c, width=width, stretch=stretch, anchor='w')
         sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
         tv.configure(yscrollcommand=sb.set)
@@ -369,6 +380,7 @@ class ListWindow:
             tv.insert('', 'end', iid=iid, text='', image=self.img_on if self.state[r['Key']] else self.img_off, values=self.values(r), tags=self.tags(r))
         self.order = [str(i) for i in range(len(self.rows))]
         self.refilter()
+        self.show_hacks()
 
     @staticmethod
     def regions_of(r):
@@ -459,7 +471,45 @@ class ListWindow:
         if not self.w.winfo_exists():   # (unsaved ticks may have kept it open)
             self.app.get_from(has)
 
+    # ------------------------------------------------------------------ games to export: the hacks
+    def stays_home(self, r):
+        """A hack of a kind this device doesn't get, ticked or not."""
+        return self.mode == 'export' and bool(r['Hacks']) and not (self.app.send_added if r['Hacks'] == 'added' else self.app.send_folder).get()
+
+    def show_hacks(self):
+        """The row with the switches, in the systems that have hacks."""
+        if self.mode != 'export':
+            return
+        n = {k: sum(1 for r in self.rows if r['Hacks'] == k) for k in self.hack_boxes}
+        for k, c in self.hack_boxes.items():
+            c.pack_forget()
+            c.configure(text=f"Hacks I added ({n[k]})" if k == 'added' else f'The whole Hacks folder ({n[k]})')
+            if n[k]:
+                c.pack(side='left', padx=(8, 4))
+        self.hack_note.pack_forget()
+        self.hack_note.pack(side='left', padx=(10, 0))
+        if any(n.values()):
+            self.hack_row.pack(fill='x', padx=12, pady=(4, 0), before=self.bar)
+        else:
+            self.hack_row.pack_forget()
+        self.say_hacks()
+
+    def say_hacks(self):
+        n = sum(1 for r in self.rows if self.state[r['Key']] and self.stays_home(r))
+        self.hack_note.configure(text=f"{n} ticked hack{'s stay' if n != 1 else ' stays'} home" if n else '')
+
+    def on_hacks(self):
+        """A switch was clicked: it counts for the device at once, as on the Devices tab."""
+        for iid, r in self.by_iid.items():
+            if r['Hacks']:
+                self.tree.item(iid, tags=self.tags(r))
+        self.app.save_device_changes()
+        self.app.save_settings()
+        self.update_status()
+
     def tags(self, r):
+        if self.mode == 'export' and self.stays_home(r):
+            return ('locked',)   # (grey: it can be ticked, but doesn't go)
         return ('locked',) if r['Key'] in self.locked else ('on',) if self.state[r['Key']] else ()
 
     @staticmethod
@@ -495,7 +545,8 @@ class ListWindow:
         self.pending = None
         tv = self.tree
         keep = tv.focus() or (tv.selection()[0] if tv.selection() else '')
-        terms = self.search.get().lower().split()
+        terms = P.search_words(self.search.get())
+        new, self.searched = terms != self.searched, terms
         kind = self.kind.get()
         where = self.where.get()
         show = self.show.get()
@@ -524,11 +575,15 @@ class ListWindow:
                 continue
             if P.matches(r, terms):
                 visible.append(iid)
+        best = bool(terms) and not self.by_hand
+        if best:   # (nearest to what was typed first; a heading clicked by hand decides instead)
+            visible.sort(key=lambda iid: P.closeness(self.by_iid[iid], terms))
+        self.show_sort(best)
         tv.set_children('', *visible)
         self.visible = visible
         if self.mode == 'missing':
             self.tell_servers()
-        if keep and tv.exists(keep) and keep in set(visible):
+        if keep and tv.exists(keep) and keep in set(visible) and not (new and terms):
             tv.see(keep)
         elif visible:
             tv.yview_moveto(0)
@@ -549,7 +604,8 @@ class ListWindow:
             tv.see(cur)
         return 'break'
 
-    def sort_by(self, col):
+    def sort_by(self, col, by_hand=False):
+        self.by_hand = by_hand
         if col == 'region':   # (your own regions first, in your order; the games of no known region last)
             order = [x.lower() for x in self.region_order()]
 
@@ -571,10 +627,10 @@ class ListWindow:
         self.show_sort()
         self.refilter()
 
-    def show_sort(self):
+    def show_sort(self, none=False):
         """An arrow on the heading the list is sorted by."""
         for c, text in self.heads.items():
-            self.tree.heading(c, text=text + ((' \u25bc' if self.sort[1] else ' \u25b2') if c == self.sort[0] else ''))
+            self.tree.heading(c, text=text + ((' \u25bc' if self.sort[1] else ' \u25b2') if c == self.sort[0] and not none else ''))
 
     # ------------------------------------------------------------------ ticking
     def on_click(self, e):
@@ -637,6 +693,8 @@ class ListWindow:
             return
         ticked = sum(1 for v in self.state.values() if v)
         changed = self.dirty()
+        if self.mode == 'export':
+            self.say_hacks()
         s = f'Showing {len(self.visible)} of {len(self.rows)}   |   {ticked} ticked'
         if self.mode == 'device':
             there = sum(1 for r in self.rows if r['Type'] == 'On the device')
@@ -697,7 +755,7 @@ class ListWindow:
             return
         if not self.remote:
             self.app.settings['ListSystem'] = name
-        self.sort = ('', False)
+        self.sort, self.by_hand = ('', False), False
         self.load(name)
 
     def on_save(self):
@@ -712,8 +770,9 @@ class ListWindow:
             return
         ticked = sum(1 for v in self.state.values() if v)
         if self.mode == 'export':
-            msg = (f'Saved: all {ticked} games are exported.' if ticked == len(self.rows) and self.later_on()
-                   else f'Saved: {ticked} of {len(self.rows)} games go to the device.')
+            home = sum(1 for r in self.rows if self.state[r['Key']] and self.stays_home(r))
+            msg = (f'Saved: all {ticked} games are exported.' if ticked == len(self.rows) and self.later_on() and not home
+                   else f'Saved: {ticked - home} of {len(self.rows)} games go to the device.')
         else:
             msg = f"Saved: {ticked} ticked, {'marked X in the missing list' if self.mode == 'missing' else 'on your exceptions list'}."
         self.status.configure(text=msg, fg=self.app.theme['Good'])

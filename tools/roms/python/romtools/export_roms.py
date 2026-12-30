@@ -674,8 +674,16 @@ def profile_for(name=None, dest=None):
 # tools/roms/devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
 DEVICES_FILE = C.user_file('devices.json')
-DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'NoArt', 'Exact', 'Systems', 'LeaveOut', 'Top', 'TopBy']
+DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'Hacks', 'NoArt', 'Exact', 'Systems', 'LeaveOut', 'Top', 'TopBy']
 DEVICE_BLANK = {'NoHacks': False, 'NoArt': False, 'Exact': False, 'Systems': [], 'LeaveOut': [], 'Top': 0, 'TopBy': {}}   # TopBy: a system's own number, else Top
+
+
+HACKS = ('all', 'added', 'folder', 'none')   # the hacks a device gets: those you added yourself, those of the Hacks folders, both or neither
+
+
+def hacks_of(d):
+    """Which hacks a saved device (or the window's settings) gets. Those saved before 2.24 only say all or none (NoHacks)."""
+    return d['Hacks'] if d.get('Hacks') in HACKS else 'none' if d.get('NoHacks') else 'all'
 
 
 def read_devices():
@@ -699,6 +707,8 @@ def get_device(name):
 def save_device(dev):
     """Adds or replaces a saved device (by name, case ignored)."""
     dev = {k: dev.get(k, DEVICE_BLANK.get(k, '')) for k in DEVICE_KEYS}
+    dev['Hacks'] = hacks_of(dev)
+    dev['NoHacks'] = dev['Hacks'] != 'all'   # (for an older version: rather none than thousands nobody asked for)
     devices = [d for d in read_devices() if d['Name'].lower() != dev['Name'].lower()]
     _write_devices(devices + [dev])
     return dev
@@ -727,7 +737,7 @@ def apply_device(a):
     if a.device == 'Generic' and not a.profile and d.get('Layout'):
         a.profile = d['Layout']
     a.retroarch_path = a.retroarch_path or d.get('RetroArchPath') or None
-    a.no_hacks = a.no_hacks or bool(d.get('NoHacks'))
+    a.hacks = a.hacks or hacks_of(d)
     a.no_art = a.no_art or bool(d.get('NoArt'))
     a.exact = bool(d.get('Exact')) if a.exact is None else a.exact
     a.device_systems = [s.upper() for s in d.get('Systems') or []]
@@ -1527,13 +1537,15 @@ def add_parser(sub):
     p.add_argument('--device', type=device_name, help='Onion, Pocket, MustardOS (muOS), BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or Generic (any other layout).')
     p.add_argument('--device-profile', metavar='NAME', help='A saved device: its kind, destination, hacks and art settings, and its own game '
                    'picks. Options given as well win.')
-    p.add_argument('--save-device', metavar='NAME', help='Save this export (device, destination, --retroarch-path, --no-hacks, --no-art) as a '
+    p.add_argument('--save-device', metavar='NAME', help='Save this export (device, destination, --retroarch-path, --hacks, --no-art) as a '
                    'device with this name, to use later with --device-profile.')
     p.add_argument('--list-devices', action='store_true', help='List the saved devices and stop.')
     p.add_argument('--retroarch-path', help='RetroArch: where it will see --destination, if not at the same path (paths in the playlists).')
     p.add_argument('--source', help='The collection (default: the usual one).')
     p.add_argument('--only', action='append', default=[], help='Systems: ' + ' '.join(l['Name'] for l in LAYOUT) + ' (MD = Mega Drive / Genesis)')
-    p.add_argument('--no-hacks', action='store_true', help='Leave out hacks.')
+    p.add_argument('--hacks', choices=HACKS, help='The hacks that go along: added (the ROM hacks you added yourself), folder (those in the Hacks folders), '
+                   'all (both; the default) or none. Kept with --save-device.')
+    p.add_argument('--no-hacks', dest='hacks', action='store_const', const='none', help='Leave out all hacks: the same as --hacks none.')
     p.add_argument('--games-list', action='store_true', help='Copies nothing: lists what is on the device, what is not copied yet, what is left out '
                    'and why, and what only the device has.')
     p.add_argument('--all-games', action='store_true', help="Copy every game, also where a system's _export picks.csv (the games you picked "
@@ -1571,7 +1583,7 @@ def run(a):
         for d in devices:
             t = R.Top(d.get('Top'), d.get('TopBy'))
             layout = f" ({d['Layout']})" if d.get('Layout') else ''
-            say(f"  {d['Name']}: {d['Device']}{layout} at {d['Destination']}" + (', no hacks' if d.get('NoHacks') else '')
+            say(f"  {d['Name']}: {d['Device']}{layout} at {d['Destination']}" + {'all': '', 'none': ', no hacks', 'added': ', only the hacks you added', 'folder': ', only the hacks of the Hacks folders'}[hacks_of(d)]
                 + (', no cover art' if d.get('NoArt') else '') + (', exact copy' if d.get('Exact') else '') + (f"; only {', '.join(d['Systems'])}" if d.get('Systems') else '')
                 + (f"; leaves out {', '.join(d['LeaveOut'])}" if d.get('LeaveOut') else '') + (f'; {t.words()}' if t else ''))
         return 0
@@ -1655,7 +1667,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     if a.save_device:
         layout_name = (prof or {}).get('Name', '') if a.device == 'Generic' else ''
         d = save_device({'Name': a.save_device, 'Device': a.device, 'Layout': layout_name, 'Destination': a.destination if srv else dest,
-                         'RetroArchPath': a.retroarch_path or '', 'NoHacks': bool(a.no_hacks), 'NoArt': bool(a.no_art), 'Exact': bool(a.exact),
+                         'RetroArchPath': a.retroarch_path or '', 'Hacks': a.hacks or 'all', 'NoArt': bool(a.no_art), 'Exact': bool(a.exact),
                          'Systems': a.device_systems or ([s['Name'] for s in layout] if C.split_list(a.only) else []), 'LeaveOut': kinds, 'Top': top.base, 'TopBy': top.by})
         a.device_profile = d['Name']
         say(f"Saved as device '{d['Name']}' ({DEVICES_FILE}): later, --device-profile \"{d['Name']}\" exports the same way, "
@@ -1708,7 +1720,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             continue
         if a.games_list:
             say(f"  Step: {s['Name']} in your collection")
-        files, hacks = [], set()
+        files, hacks, unsent, out_kinds = [], set(), set(), {'none': ('added', 'folder'), 'added': ('folder',), 'folder': ('added',)}.get(a.hacks, ())
         for r, dirs, fs in os.walk(src_dir):
             rel_dir = os.path.relpath(r, src_dir)
             first = rel_dir.split(os.sep)[0]
@@ -1716,13 +1728,18 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                 dirs[:] = []
                 continue
             dirs.sort(key=str.upper)
-            # (--no-hacks: also the ROM hacks add-hacks patched into the system folder itself, and MSU-1 hacks' own folders)
-            patched = hack_files(r) if a.no_hacks or a.games_list else set()
+            # (hacks: those of the Hacks folder, and the ROM hacks add-hacks patched into the system folder itself, and MSU-1 hacks' own folders)
+            patched = hack_files(r) if out_kinds or a.games_list else set()
             if r == src_dir:
-                own = {f.split('/')[0] for f in patched if '/' in f} | {'hacks'}
+                own = {f.split('/')[0] for f in patched if '/' in f}
             here = [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_')]
             files += here
-            hacks |= {f for f in here if first.lower() in own or leaf(f).lower() in patched}
+            for f in here:
+                kind = 'added' if first.lower() in own or leaf(f).lower() in patched else 'folder' if first.lower() == 'hacks' else ''
+                if kind:
+                    hacks.add(f)
+                    if kind in out_kinds:
+                        unsent.add(f)
         if s.get('Filter'):
             files = [f for f in files if s['Filter'](leaf(f))]
         pick_dir, prefix = P.device_folder(source, s['Source'])
@@ -1732,10 +1749,10 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             always |= mine
         if a.games_list:
             for f in files:
-                info[f] = {'Hack': f in hacks, 'Picked': True, 'Rule': 'hack' if a.no_hacks and f in hacks else '', 'Always': f in mine, 'Cant': ''}
+                info[f] = {'Hack': f in hacks, 'Picked': True, 'Rule': 'hack' if f in unsent else '', 'Always': f in mine, 'Cant': ''}
             whole = files
-        if a.no_hacks:
-            files = [f for f in files if f not in hacks or f in mine]
+        if unsent:
+            files = [f for f in files if f not in unsent or f in mine]
         takes = s.get('Takes', {}).get(a.device)
         if takes:
             files, cant = split_takes(files, takes, types.of(files, s['Name']))

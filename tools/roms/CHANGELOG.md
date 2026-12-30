@@ -6,9 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Unreleased
+## 2.24.0 (2026-12-29)
 
-- **Pick games...** (Devices tab) lists the ROM hacks you added yourself under **Hack** too, not only the ones in the `Hacks` folder.
+- **Hacks on a handheld, the right way round.** The Devices tab said "Leave out: Hacks", where a tick meant they were *not* sent, and it was all or nothing. It now says **Also send:**, with a tick each for **Hacks I added**, **The whole Hacks folder** and **Cover art**. So the hacks you patched yourself can go along without the thousands that came with your sets. Handhelds you saved before keep sending what they did; on a new install the Hacks folder starts unticked.
+- The two hack switches are also in **Systems and rules...** and in **Pick games...**, which now says when hacks you ticked would stay home.
+- **Pick games...** lists the ROM hacks you added yourself under **Hack** too, not only the ones in the `Hacks` folder.
+- **Search in the game lists finds what you mean.** The nearest titles come first, and one or two letters only count at the start of a word: "super c" gives Super C, then Super Contra, not every game with a c in it. Accents and apostrophes don't matter.
+- **A Hacks genre**, in every list of games and for pulls (`--genre hacks`). A hack keeps its game's own genres too.
+- `export --hacks added|folder|all|none`; `--no-hacks` still works.
 
 ## 2.23.1 (2026-12-29)
 

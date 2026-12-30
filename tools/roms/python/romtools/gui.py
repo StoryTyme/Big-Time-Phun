@@ -970,9 +970,14 @@ class App:
         self.button(pg, 'Browse...', 344, 140, 94, command=self.on_export_browse)
         b = self.button(pg, 'Over Wi-Fi...', 444, 140, 98, command=self.on_export_server)
         Tooltip(b, 'Copies to one of your saved servers over SFTP: a handheld with SSH on (OnionOS), a phone, another computer.')
-        self.label(pg, 'Leave out:', 8, 178, 110)
-        self.no_hacks = self.check(pg, 'Hacks', 122, 177, self.get('NoHacks', False), 90)
-        self.no_device_art = self.check(pg, 'Cover art', 218, 177, self.get('NoDeviceArt', False), 120)
+        self.label(pg, 'Also send:', 8, 178, 110)
+        from .export_roms import hacks_of
+        hacks = hacks_of(self.settings) if 'Hacks' in self.settings or 'NoHacks' in self.settings else 'added'   # (never thousands nobody asked for)
+        self.send_added = self.check(pg, 'Hacks I added', 122, 177, hacks in ('all', 'added'), 118)
+        Tooltip(pg.winfo_children()[-1], 'The ROM hacks you patched yourself with Add ROM hacks...')
+        self.send_folder = self.check(pg, 'The whole Hacks folder', 246, 177, hacks in ('all', 'folder'), 180)
+        Tooltip(pg.winfo_children()[-1], "The fan hacks that came with your sets, in each system's Hacks folder. There can be thousands.")
+        self.send_art = self.check(pg, 'Cover art', 442, 177, not self.get('NoDeviceArt', False), 100)
         self.dont_ask = self.check(pg, 'Generic: go ahead without showing the plan first', 122, 202, self.get('GenericNoPrompt', False), 400)
         self.button(pg, 'Pick games...', 122, 236, 90, command=lambda: self.open_list('export'))
         Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
@@ -2914,12 +2919,16 @@ class App:
         if self.saved_device.get() not in names:
             self.saved_device.set(NOT_SAVED)
 
+    def hacks_sent(self):
+        """The Devices tab's two hack switches, as --hacks takes them."""
+        return {(True, True): 'all', (True, False): 'added', (False, True): 'folder'}.get((bool(self.send_added.get()), bool(self.send_folder.get())), 'none')
+
     def device_fields(self, name):
         """The Devices tab's rows, as a saved device named name."""
         dev = self.device.get()
         return {'Name': name, 'Device': 'Generic' if dev.startswith('Generic') else dev,
                 'Layout': dev[len('Generic: '):] if dev.startswith('Generic: ') else '', 'Destination': self.export_to.get().strip(),
-                'RetroArchPath': '', 'NoHacks': self.no_hacks.get(), 'NoArt': self.no_device_art.get(), 'Exact': self.exact.get(), **self.dev_choice}
+                'RetroArchPath': '', 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoArt': not self.send_art.get(), 'Exact': self.exact.get(), **self.dev_choice}
 
     def show_device_choices(self):
         """What the device gets, in words under its buttons."""
@@ -2970,6 +2979,9 @@ class App:
             kinds[k] = self.check(w, name, 16 + 226 * (i // 5), y + 80 + 20 * (i % 5), k in c['LeaveOut'], 188)
             if tip:
                 Tooltip(w.winfo_children()[-1], tip)
+        hacks = {}   # (the two switches of the Devices tab, the other way round: ticked is left out)
+        for i, (v, name) in enumerate(((self.send_added, 'Hacks I added'), (self.send_folder, 'The whole Hacks folder')), len(DEVICE_KINDS)):
+            hacks[name] = v, self.check(w, name, 16 + 226 * (i // 5), y + 80 + 20 * (i % 5), not v.get(), 188)
         self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, y + 184, 568)
         def ok():
             some = [s for s, v in ticks.items() if v.get()]
@@ -2985,6 +2997,8 @@ class App:
             top = R.Top(same.pop()) if len(same) == 1 else R.Top(0, nums)
             self.dev_choice = {'Systems': [] if len(some) == len(ticks) else [x for s in some for x in EXPORT_NAMES.get(s, [s])],
                                'LeaveOut': [k for k in R.KINDS if kinds[k].get()], 'Top': top.base, 'TopBy': top.by}
+            for v, left in hacks.values():
+                v.set(not left.get())
             w.destroy()
             self.show_device_choices()
             self.save_device_changes()
@@ -3071,8 +3085,10 @@ class App:
         self.device.set(f"Generic: {d['Layout']}" if d.get('Device') == 'Generic' and d.get('Layout') else d.get('Device') or 'Onion')
         self.refresh_devices()
         self.export_to.set(d.get('Destination', ''))
-        self.no_hacks.set(bool(d.get('NoHacks')))
-        self.no_device_art.set(bool(d.get('NoArt')))
+        hacks = E.hacks_of(d)
+        self.send_added.set(hacks in ('all', 'added'))
+        self.send_folder.set(hacks in ('all', 'folder'))
+        self.send_art.set(not d.get('NoArt'))
         self.exact.set(bool(d.get('Exact')))
         self.dev_choice = {'Systems': list(d.get('Systems') or []), 'LeaveOut': list(d.get('LeaveOut') or []), 'Top': int(d.get('Top') or 0),
                            'TopBy': dict(d.get('TopBy') or {})}
@@ -3837,7 +3853,7 @@ class App:
             max_age = 30
         o = {'Sources': list(self.sources), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
-             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.no_hacks.get(), 'NoDeviceArt': self.no_device_art.get(), 'Exact': self.exact.get(),
+             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoDeviceArt': not self.send_art.get(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
@@ -3939,9 +3955,9 @@ class App:
                     a += ['--save-profile', name]
         else:
             a += ['--device', dev]
-        if self.no_hacks.get():
-            a.append('--no-hacks')
-        if self.no_device_art.get():
+        if self.hacks_sent() != 'all' or self.device_profile():
+            a += ['--hacks', self.hacks_sent()]
+        if not self.send_art.get():
             a.append('--no-device-art')
         from . import export_rules as R
         c = self.dev_choice

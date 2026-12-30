@@ -128,7 +128,7 @@ class Here:
 
     def genre(self, g):
         name = os.path.splitext(g['Paths'][0].split('/')[-1])[0] if self.sys == 'ARCADE' else g['Name'] if '/' not in g['Name'] else ''
-        return G.text(G.of_system(self.sys).of(name, g['Game'], g.get('Genre') or ''))
+        return G.with_hack(G.text(G.of_system(self.sys).of(name, g['Game'], g.get('Genre') or '')), g.get('Type'))
 
     def rule(self, g):
         """Which of this computer's rules leaves the game out, or ''. Exceptions come first, as everywhere."""

@@ -73,7 +73,8 @@ hack whose game wasn't found. **Add ticked** adds them.
   (the same patch in another archive) is added once. Running it again skips
   hacks already added (`--replace` makes them again).
 - **The rest of the tools know them**: cover art gives a hack its base game's
-  picture, an export with **no hacks** leaves them out (MSU-1 folders too), and
+  picture, an export sends them along when
+  **Hacks I added** is ticked on the Devices tab (MSU-1 folders too), and
   a wipe removes them.
   RetroArch gets them as ordinary games (patched copies, not soft-patching), so
   they work in every core and on every device.

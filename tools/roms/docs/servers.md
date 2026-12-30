@@ -164,7 +164,7 @@ line: `--only NES,SNES`. From a ROM tools host, small games come 16 at a time an
 **Pulling by genre.** Press **Choose...** beside **Genres** in that window (or in **Pull from all...**), and tick the genres you like: a
 pull then only fetches games of those. Your rules, regions and systems still count, so a kind of game your Rules tab leaves out
 isn't fetched either. A game can have several genres, and one of them ticked is enough. **Unknown** is for games whose
-genre isn't known. The choice is kept until you close the program. (`remote pull NAME --genre "Puzzle,Role-playing"`.) The genres are: Action, Adventure, Beat 'em up, Board and card, Educational, Fighting, Horror, Music, Party, Pinball, Platform,
+genre isn't known. The choice is kept until you close the program. (`remote pull NAME --genre "Puzzle,Role-playing"`.) The genres are: Action, Adventure, Beat 'em up, Board and card, Educational, Fighting, Hacks, Horror, Music, Party, Pinball, Platform,
 Puzzle, Quiz, Racing, Role-playing, Shooter, Simulation, Sports, Strategy, Visual novel, Other and Unknown.
 
 **Choosing games yourself.** **Choose games...** (`remote games NAME`, then `remote pull NAME

@@ -7,6 +7,7 @@ Kept apart from the window so it can be tested on its own.
 import datetime as dt
 import os
 import re
+import unicodedata
 
 from . import common as C
 from .common import I
@@ -161,14 +162,35 @@ def save_exceptions(path, add, remove):
     C.replace(path + '.part', path)
 
 
+def plain(s):
+    """Only its words, in lower case and without accents, with a space before and after each: for searching."""
+    s = ''.join(c for c in unicodedata.normalize('NFKD', s.lower().replace('\u2019', "'").replace("'", '')) if not unicodedata.combining(c))
+    return ' ' + ' '.join(re.findall(r'\w+', s)) + ' '
+
+
+def search_words(text):
+    """What was typed in a search box, ready for matches and closeness."""
+    return plain(text).split()
+
+
 def matches(row, terms):
-    """True when every search word is in the row's game, region, type, name or reason."""
+    """True when every search word is in the row's game, region, type, name or reason. One or two letters are only a word's beginning,
+    in the game's name or region: nearly everything has a c somewhere."""
     if not terms:
         return True
-    hay = row.get('_hay')
-    if hay is None:
-        hay = row['_hay'] = ' '.join((row['Game'], row['Region'], row['Type'], row['Name'], row['Info'])).lower()
-    return all(t in hay for t in terms)
+    if '_hay' not in row:
+        row['_name'], row['_title'] = plain(row['Game']), plain(re.sub(r'[(\[].*', '', row['Game']) or row['Game'])
+        row['_hay'] = row['_name'] + plain(' '.join((row['Region'], row['Type'], row['Name'], row['Info'])))
+        row['_start'] = row['_name'] + plain(row['Region'])
+    return all(t in row['_hay'] if len(t) > 2 else ' ' + t in row['_start'] for t in terms)
+
+
+def closeness(row, terms):
+    """How near a row that matches is to the search, nearest first: the very title, titles that start with it, those with it further on, all the rest."""
+    said = ' ' + ' '.join(terms)
+    title, name = row['_title'], row['_name']
+    return (0 if title == said + ' ' else 1 if name.startswith(said + ' ') else 2 if name.startswith(said) else 3 if said + ' ' in name else 4 if said in name else
+            5 if all(t in name for t in terms) else 6)
 
 
 # ------------------------------------------------------------------ games to export
@@ -310,10 +332,11 @@ def load_export(folder, device=None):
     out = []
     for rel in export_files(folder):
         leaf = rel.rsplit('/', 1)[-1]
-        kind = 'Hack' if rel.split('/')[0] == 'Hacks' or rel.lower() in added else '32X' if re.search(r'\(32X\)', leaf, I) else \
+        mine = rel.lower() in added
+        kind = 'Hack' if rel.split('/')[0] == 'Hacks' or mine else '32X' if re.search(r'\(32X\)', leaf, I) else \
             'SuperGrafx' if re.search(r'\(SuperGrafx\)', leaf, I) else 'MSX2' if re.search(r'\(MSX2\)', leaf, I) else 'Game'
         out.append({'Key': rel.lower(), 'Game': os.path.splitext(leaf)[0], 'Region': regions.get(leaf.lower(), ''), 'Type': kind,
-                    'Name': rel, 'Info': '', 'Checked': picked(picks, rel)})
+                    'Name': rel, 'Info': '', 'Checked': picked(picks, rel), 'Hacks': ('added' if mine else 'folder') if kind == 'Hack' else ''})
     return out, (picks.get(LATER, True) if picks is not None else True)
 
 
