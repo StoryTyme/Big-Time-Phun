@@ -304,11 +304,13 @@ def load_export(folder, device=None):
         for r in C.read_csv(report):
             if r.get('Output'):
                 regions[os.path.basename(r['Output'].replace('\\', '/')).lower()] = r.get('Region') or ''
+    from .hacks import hack_files
+    added = hack_files(folder)   # the ROM hacks you added yourself: they are beside the games, not in Hacks
     picks = read_picks(folder, device)
     out = []
     for rel in export_files(folder):
         leaf = rel.rsplit('/', 1)[-1]
-        kind = 'Hack' if rel.split('/')[0] == 'Hacks' else '32X' if re.search(r'\(32X\)', leaf, I) else \
+        kind = 'Hack' if rel.split('/')[0] == 'Hacks' or rel.lower() in added else '32X' if re.search(r'\(32X\)', leaf, I) else \
             'SuperGrafx' if re.search(r'\(SuperGrafx\)', leaf, I) else 'MSX2' if re.search(r'\(MSX2\)', leaf, I) else 'Game'
         out.append({'Key': rel.lower(), 'Game': os.path.splitext(leaf)[0], 'Region': regions.get(leaf.lower(), ''), 'Type': kind,
                     'Name': rel, 'Info': '', 'Checked': picked(picks, rel)})
