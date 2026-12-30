@@ -27,7 +27,7 @@ What makes builds fast or slow, with measurements.
 - **Get the faster zip add-on** if you build disc games: **Get faster zipping...** on the Settings tab, or `fast-zip get`
   ([python-isal](https://pypi.org/project/isal/), 300 KB, checked against its checksum, kept in your own folder). A disc
   track is zipped about 8 times faster for a zip 1 to 2% bigger, and **Faster disc zips** then makes no difference. `fast-zip remove` takes it away.
-- **Leave Work on at once on Automatic.** It keeps one processor free so the
+- **Leave Games worked on at once on Automatic.** It keeps one processor free so the
   computer stays usable while it runs.
 
 <a name="faster-builds-python-only"></a>
@@ -39,7 +39,7 @@ sets for the next build.
 
 Measured on 2026-12-24: a full build (`--mode copy --drop-all`) of 17
 cartridge systems, 6 disc systems and arcade, from a fresh workspace and with
-no fingerprints saved, on a 20-processor PC with sets, workspace and target on
+no fingerprints saved, on a 20-processor PC with sets, workspace and collection on
 an NVMe SSD. Each way built the same games under the same names.
 
 | Build | One at a time | Automatic | Rebuild, unpacked sets kept |
@@ -65,7 +65,7 @@ one by one (a fifth). Now:
   needs room for its whole disc while it's made, so that's many Saturn or
   PlayStation games at once but only a few PlayStation 2 DVDs. Each zip is still made on its own, so the files are the
   same as one at a time. A disc's tracks are zipped straight from where they are (renamed inside the zip), so only
-  games unpacked from an archive, or converted from `.nrg`, `.mds`, `.ccd` or `.pbp`, take temporary space. **Work on at once** on the window's Settings tab, or
+  games unpacked from an archive, or converted from `.nrg`, `.mds`, `.ccd` or `.pbp`, take temporary space. **Games worked on at once** on the window's Settings tab, or
   `--threads` with any command (`ROM_THREADS` in the environment), changes it:
   - **Automatic** (`auto`, the default): as above, never more than your
     processors minus one, so the computer stays usable.
@@ -136,7 +136,7 @@ What it means:
   drive.
 - Repeat runs are fast wherever things are: the fingerprint cache and the kept
   unpacked folders mean a second dry run takes seconds.
-- Building the collection on the SD card itself (the target) is fine: it
+- Building the collection on the SD card itself (your collection) is fine: it
   writes each game once, and only new games on later runs.
 
 ## Fingerprints: faster repeat runs

@@ -558,13 +558,13 @@ def drive_text(path):
     return name + (f" '{label}'" if label else '') + (f' ({extra})' if extra else '')
 
 
-NO_TARGET = ("No collection folder chosen, so nothing was done. Choose one in the window (Collection tab: Target; it is "
+NO_TARGET = ("No collection folder chosen, so nothing was done. Choose one in the window (Collection tab: Your collection; it is "
              "remembered), or run update --target <folder>, or set ROM_TARGET. A folder, not a whole drive.")
 
 
 def require_target(target=None, announce=True):
     """The collection folder, or stop: there is no default drive. A whole drive is refused. Says once per run where
-    it is (\"Target: D:\\Curated ROMs on drive D: 'ROMS' (removable, ...)\") so a wrong pick shows."""
+    it is (\"Collection: D:\\Curated ROMs on drive D: 'ROMS' (removable, ...)\") so a wrong pick shows."""
     global CURATED_ROOT
     t = (target or CURATED_ROOT or '').strip()
     if not t:
@@ -576,7 +576,7 @@ def require_target(target=None, announce=True):
     CURATED_ROOT = t
     os.environ['ROM_TARGET'] = t
     if announce and not os.environ.get('ROMTOOLS_TARGET_SHOWN'):
-        say(f'Target: {t} on {drive_text(t)}')
+        say(f'Collection: {t} on {drive_text(t)}')
         os.environ['ROMTOOLS_TARGET_SHOWN'] = '1'   # the steps a run starts don't say it again
     return t
 ACQUIRED_COLUMN = 'Manually Acquired'
@@ -679,8 +679,8 @@ def add_keep_args(p):
                         'N-in-1 multicarts ("52-in-1", and games split out of them); official compilations stay.')
     p.add_argument('--drop-all', action='store_true', help='All of the category switches above.')
     p.add_argument('--keep-title', action='append', default=[], metavar='TITLE',
-                   help='Your own exceptions: games never left out for their kind. Added to your exceptions file.')
-    p.add_argument('--keep-title-file', help='Your exceptions file (default tools/roms/keep-titles.txt). Remembered.')
+                   help='Games to always keep, never left out for their kind. Added to your always-keep list.')
+    p.add_argument('--keep-title-file', help='The file with your always-keep list (default tools/roms/keep-titles.txt). Remembered.')
 
 
 def add_region_args(p):
@@ -690,7 +690,7 @@ def add_region_args(p):
 
 def add_only_regions_arg(p):
     p.add_argument('--only-regions', action='store_true', help="Leave out games released in none of the regions of your order (without it, a game that exists "
-                   'only elsewhere is kept). Your exceptions stay, and so do translations into English, hacks and games of no known region.')
+                   'only elsewhere is kept). Your always-keep list stays, and so do translations into English, hacks and games of no known region.')
 
 
 def split_list(values):
@@ -1456,14 +1456,14 @@ _not_board_re = re.compile(NOT_BOARD_WORDS, I)
 _WORD = r'(?<![^\W_])'      # not after a letter or digit
 _WORD_END = r'(?![^\W_])'   # not before one
 
-KEEP_TITLE_HEADER = """# Your exceptions: games the ROM scripts never leave out for their kind (board,
+KEEP_TITLE_HEADER = """# Your always-keep list: games the ROM tools never leave out for their kind (board,
 # card, puzzle, quiz, racing, educational, sports, multi-pack).
 #
 # One title per line, case ignored, matched as whole words anywhere in a game's
 # name: "Tetris" keeps Tetris, Tetris 2 and Tetris DX. With = in front it is the
 # whole title only: "=Tetris" keeps just Tetris. They hold against leaving out
 # prototypes, unlicensed games and homebrew too. Lines starting with # are
-# notes. Add to it here, or run any script with -KeepTitle "Name","Other name".
+# notes. Add to it here, or on the Rules tab, or with --keep-title "Name".
 #
 # This file is yours: it is listed in .gitignore and never committed.
 
@@ -1482,7 +1482,7 @@ def add_exceptions(titles):
         with open(O.keep_title_file, 'a', encoding='utf-8', newline='') as f:
             f.write(''.join(t + '\r\n' for t in new))
         O.keep_titles += new
-        say(f"Added to your exceptions: {', '.join(t[1:] for t in new)}")
+        say(f"Added to your always-keep list: {', '.join(t[1:] for t in new)}")
 
 
 def apply_keep_options(a):
@@ -1492,13 +1492,13 @@ def apply_keep_options(a):
         new = os.path.abspath(a.keep_title_file)
         if not same_path(new, O.keep_title_file):
             set_saved('ROM_KEEP_TITLES', new)
-            say(f'Exceptions are kept in {new} from now on (saved as ROM_KEEP_TITLES)')
+            say(f'Your always-keep list is in {new} from now on (saved as ROM_KEEP_TITLES)')
         O.keep_title_file = new
     if not os.path.exists(O.keep_title_file):
         mkdir(os.path.dirname(O.keep_title_file))
         with open(O.keep_title_file, 'w', encoding='utf-8', newline='\r\n') as f:
             f.write(KEEP_TITLE_HEADER)
-        say(f'Created your exceptions file: {O.keep_title_file}')
+        say(f'Made your always-keep list: {O.keep_title_file}')
     titles = []
     with open(O.keep_title_file, encoding='utf-8-sig') as f:
         for line in f:
@@ -1511,7 +1511,7 @@ def apply_keep_options(a):
         with open(O.keep_title_file, 'a', encoding='utf-8', newline='') as f:
             f.write(t + '\r\n')
         titles.append(t)
-        say(f'Added to your exceptions: {t}')
+        say(f'Added to your always-keep list: {t}')
     O.keep_titles = titles
     pat = NOT_BOARD_WORDS
     if titles:
@@ -1720,7 +1720,7 @@ def source_list():
 
 
 def write_source_list(entries):
-    lines = ['# Extra source folders for the ROM scripts, one per line: <system> <folder>',
+    lines = ['# Folders with your game sets, for the ROM tools, one per line: <system> <folder>',
              '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD GC. sort-sources adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
@@ -1741,7 +1741,7 @@ def extra_sources(system):
             out.append(w)
         elif (s, w) not in _missing_warned:
             _missing_warned.add((s, w))
-            warn(f'{s} source not found, skipped: {w} (on a drive that is not plugged in? Moved your sets? '
+            warn(f'{s} game set not found, skipped: {w} (on a drive that is not plugged in? Moved your sets? '
                  f'romtools sort-sources --path "<their new folder>" --reconnect; else correct or remove it in {SOURCES_FILE})')
     return out
 
@@ -1754,11 +1754,11 @@ def apply_acquired_option(a):
         return
     for p in new:   # only read, never made: a missing one is usually a drive that isn't attached
         if not os.path.isdir(p):
-            warn(f'Acquired folder not found (is the drive attached?): {p}')
+            warn(f'Folder with games you got not found (is the drive attached?): {p}')
     saved = split_paths(get_saved('ROM_ACQUIRED'))
     if [os.path.normcase(p) for p in saved] != [os.path.normcase(p) for p in new]:
         set_saved('ROM_ACQUIRED', ';'.join(new))
-        say(f"Acquired games are read from {', '.join(new)} from now on (saved as ROM_ACQUIRED)")
+        say(f"Games you got are read from {', '.join(new)} from now on (saved as ROM_ACQUIRED)")
     ACQUIRED_ROOTS, ACQUIRED_ROOT = new, new[0]
     os.environ['ROM_ACQUIRED'] = ';'.join(new)      # scripts run from this one use it too
 
@@ -1920,7 +1920,7 @@ def acquired_folders(folder_name):
 
 
 def acquired_where():
-    return ', '.join(ACQUIRED_ROOTS) or 'your acquired games folder (none chosen yet: --acquired-path, or the window)'
+    return ', '.join(ACQUIRED_ROOTS) or 'your folder for games you got (none chosen yet: --acquired-path, or the window)'
 
 
 _acquired_found = {}

@@ -8,7 +8,7 @@
 
 <a href="#-quick-start"><img src="tools/roms/docs/img/btn-start.svg" alt="Quick start"></a> <a href="tools/roms/README.md"><img src="tools/roms/docs/img/btn-guide.svg" alt="Guide"></a> <a href="tools/roms/CHANGELOG.md"><img src="tools/roms/docs/img/btn-new.svg" alt="What's new"></a> <a href="tools/roms/docs/roadmap.md"><img src="tools/roms/docs/img/btn-coming.svg" alt="What's coming"></a>
 
-<img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with the folders to scan, the target and the systems">
+<img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with your game sets, your collection and the systems">
 
 <a href="https://buymeacoffee.com/kid.boffo"><img src="tools/roms/docs/img/btn-coffee.svg" alt="Buy me a coffee"></a>
 
@@ -47,7 +47,7 @@ Every file is recognised by what's in it, not by its name. Your region first, la
 <td width="50%" valign="top">
 
 ### 🧹 Your rules
-Skip sports, quiz games, bootleg multicarts, prototypes, or nothing at all. Your exceptions always stay.
+Skip sports, quiz games, bootleg multicarts, prototypes, or nothing at all. What is on your always-keep list stays.
 
 </td>
 </tr>
@@ -75,7 +75,7 @@ A list per system of the released games you don't have yet, and box art for all 
 <td valign="top">
 
 ### 🛡️ Safe and fast
-Your originals are never changed, **Plan** shows everything first, and **Rewind** takes a run back. Several games are worked on at once.
+Your originals are never changed, **Preview** shows everything first, and **Rewind** takes a run back. Several games are worked on at once.
 
 </td>
 </tr>
@@ -190,7 +190,7 @@ Push and pull games between your computers over SFTP. Every computer can be a cl
 - **Knows what every file really is**, by checksum against the No-Intro, Redump and MAME databases, even when it's badly named, headered, byte-swapped, trimmed or inside an archive.
 - **One version per game**: your preferred region first, latest revision, verified dumps over bad ones. Fan hacks get their own folder, and English fan translations stand in for Japan-only games.
 - **Clean, consistent names**, like `The Legend of Zelda - A Link to the Past.zip`.
-- **Rules by kind**: leave out sports, board, quiz, racing, educational or light-gun games, unlicensed carts, bootleg multicarts, prototypes, or keep them all. An exceptions list keeps your favourites whatever the rules say.
+- **Rules by kind**: leave out sports, board, quiz, racing, educational or light-gun games, unlicensed carts, bootleg multicarts, prototypes, or keep them all. An always-keep list keeps your favourites whatever the rules say.
 - **Missing-games lists** for every system, and **box art** for everything you have.
 - **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
 - **Discs**: Dreamcast `.cdi` images as well as official discs, and English fan translations of disc games.
@@ -272,7 +272,7 @@ The tools identify and zip several games at once, always leaving one processor f
 1. **[Download](https://github.com/StoryTyme/Big-Time-Phun/releases/latest)** and unzip it anywhere. **Take the zip ending in `-windows` or `-linux`: batteries included, nothing to install.**
 2. **On macOS**, take the plain zip, and [install two things first](tools/roms/python/README.md#macos). (The `-lite` one is smaller, and fetches the game databases, about 100 MB, on its first run.)
 3. **Open the window**: double-click `Start ROM Utilities.cmd` on Windows (a small file that starts the Python app), or run `"./Start ROM Utilities.sh"` in a terminal on Linux and macOS.
-4. **Choose your game folders and a target folder**, press **Plan** for a dry run, then **Make it Boffo!** ✨
+4. **Choose your game folders and your collection's folder**, press **Preview** for a dry run, then **Make it Boffo!** ✨
 5. **New version out?** Press **Check for updates**. A copy from a zip updates itself: no git, no unzipping again, and your settings stay.
 
 <details>

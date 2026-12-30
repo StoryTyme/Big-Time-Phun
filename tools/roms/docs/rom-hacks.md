@@ -43,7 +43,7 @@ hack whose game wasn't found. **Add ticked** adds them.
   looks for the music beside it), `<hack>.msu` (an empty one when the download
   has none) and `<hack>-1.pcm`, `<hack>-2.pcm`... A music pack downloaded
   separately: put its `.pcm` files beside the patch before adding it.
-- **Finding the base**, in your collection first, then your acquired folders,
+- **Finding the base**, in your collection first, then your folders with games you got,
   then your game sets:
   - UPS and BPS patches hold the checksum of the game they were made for.
   - APS patches for the GBA hold its size and a checksum of every part they
@@ -81,13 +81,13 @@ hack whose game wasn't found. **Add ticked** adds them.
 
 | Option | What it does |
 |---|---|
-| `--plan` | Show what would be done and write the plan (`reports\hacks-plan.csv`). Change nothing. |
+| `--plan` | Show what would be done and write the list (`reports\hacks-plan.csv`). Change nothing. |
 | `--base` | The game the hack is for: a file (ROM or zip; for a disc game its zip, or `zip|entry` for one of its tracks), or a game's name in your collection. For one patch. |
 | `--system` | The base's system, when `--base` is a file outside your collection that the databases don't know. |
 | `--title`, `--title`, `--hack-version` | The hack's title and version. For one patch. |
 | `--no-zip` | Write the patched game as it is instead of zipping it (cartridge games; disc games are always zipped). |
 | `--replace` | Make a hack again when it is already in the collection. |
-| `--apply-plan` | Add the ticked rows (`Use` = 1) of a plan file, with their titles and bases (what the window does). |
+| `--apply-plan` | Add the ticked rows (`Use` = 1) of such a list, with their titles and bases (what the window does). |
 | plus | `--target`, `--acquired-path`, `--dat-path`, `--max-age-days`, `--refresh-dats`. |
 
 ---

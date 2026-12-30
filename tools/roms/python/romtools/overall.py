@@ -13,8 +13,8 @@ from . import common as C
 from . import slow
 
 FILE = 'run-times.json'   # {part: seconds}, and for pulls {rate: seconds for each MB or game}
-GUESS = {'Build': 40, 'Build disc': 300, 'Build ARCADE': 300, 'Add new discs': 5, 'Add new arcade games': 20, 'Add scanned games': 30, 'Delete games now left out': 10, 'Plan': 8,
-         'Free homebrew': 5, 'Cover art': 4, 'Missing games': 2, 'Acquired and missing games': 3, 'Export': 180, 'Push': 60, 'Cold storage': 60, 'Sort': 120}
+GUESS = {'Build': 40, 'Build disc': 300, 'Build ARCADE': 300, 'Add new discs': 5, 'Add new arcade games': 20, 'Add scanned games': 30, 'Delete games now left out': 10, 'Preview': 8,
+         'Free homebrew': 5, 'Cover art': 4, 'Missing games': 2, 'Games you got and missing games': 3, 'Export': 180, 'Push': 60, 'Cold storage': 60, 'Sort': 120}
 RATES = {'fetch': 0.1, 'pictures': 0.02, 'add': 0.04}   # seconds for each MB, picture and game of a pull, before the first one here
 VARIES = ('run export ', 'run remote push', 'run cold-storage', 'Export', 'Push', 'Cold storage')   # as long as what there is to copy this time: the last time says nothing
 STEP = re.compile(r'^#####\s+(.+)$')
@@ -61,7 +61,7 @@ def _of_update(args):
     if not has('--no-build'):
         carts, discs = [s for s in sys_ if s in U.CART], [s for s in sys_ if s in U.DISC]
         if has('--plan'):
-            out += [f'Plan|{s}' for s in carts + discs]
+            out += [f'Preview|{s}' for s in carts + discs]
         else:
             new = [s for s in carts if not there[s] and not os.path.exists(U.folder(s))]
             for s in new + [x for x in carts if x not in new] + discs:   # (new ones are built side by side, before the others)
@@ -75,7 +75,7 @@ def _of_update(args):
                 else:
                     out.append(f'Build|{s}')
         if 'ARCADE' in sys_:
-            out.append('Plan|ARCADE' if has('--plan') else 'Add new arcade games' if there['ARCADE'] else 'Build|ARCADE')
+            out.append('Preview|ARCADE' if has('--plan') else 'Add new arcade games' if there['ARCADE'] else 'Build|ARCADE')
     if not has('--no-homebrew') and not has('--drop-homebrew') and not has('--drop-all'):
         out += [f'Free homebrew|{s}' for s in sys_ if s in ('GB', 'GBC', 'GBA', 'NES')]
     if not has('--plan'):
@@ -83,7 +83,7 @@ def _of_update(args):
         if not has('--no-art'):
             out += [f'Cover art|{s}' for s in done]
         if not has('--no-missing'):
-            kind = 'Acquired and missing games' if has('--add-acquired') else 'Missing games'
+            kind = 'Games you got and missing games' if has('--add-acquired') else 'Missing games'
             out += [f'{kind}|{s}' for s in done if s != 'ARCADE' or has('--add-acquired')]
     if has('--export-to') or has('--device-profile'):
         out.append('Export')
@@ -94,7 +94,7 @@ def _of_update(args):
 
 def _of_top(args):
     out, sys_ = ['Ratings'], _only(args)
-    out += [f"{'Plan' if '--plan' in args else 'Build'}|{s}" for s in sys_]
+    out += [f"{'Preview' if '--plan' in args else 'Build'}|{s}" for s in sys_]
     return out + ([f'Cover art|{s}' for s in sys_] if '--plan' not in args else [])
 
 

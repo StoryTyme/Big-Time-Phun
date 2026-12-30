@@ -1243,7 +1243,7 @@ def add_parser(sub):
                    '50,discs=25 for every disc system. Systems without a number of their own get the first one.')
     p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL))
     p.add_argument('--plan', action='store_true', help='Show the rankings and what would be kept; write nothing in the folder.')
-    p.add_argument('--ignore-rules', action='store_true', help='The ratings alone decide: no category, multi-pack or exception rules.')
+    p.add_argument('--ignore-rules', action='store_true', help='The ratings alone decide: your Rules tab and always-keep list do not count.')
     p.add_argument('--include-hacks', action='store_true', help='Hacks can make the list (only when rated under their own name).')
     p.add_argument('--no-art', action='store_true', help='No cover art.')
     p.add_argument('--keys-help', action='store_true', help='How to get the optional IGDB and RAWG keys (free), and where to put them.')
@@ -1384,10 +1384,10 @@ def run(a):
         for kind, tool in ((CART, 'clean-roms'), (DISC, 'clean-discs')):
             systems = [s for s in selected if s in kind]
             if systems:
-                steps.run(f"Plan: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems), '--report-dir', rep])
+                steps.run(f"Preview: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems), '--report-dir', rep])
         if 'ARCADE' in selected:
-            steps.run('Plan: ARCADE', 'clean-arcade', ['--mode', 'plan', '--report-dir', rep])
-        say(f'\nPlan only: nothing was written in {t}. The plans are in {rep} ("kept" rows are the top games you have).')
+            steps.run('Preview: ARCADE', 'clean-arcade', ['--mode', 'plan', '--report-dir', rep])
+        say(f'\nPreview only: nothing was written in {t}. The lists are in {rep} ("kept" rows are the top games you have).')
         say(keys_blurb(k))
         return 1 if steps.failures else 0
 

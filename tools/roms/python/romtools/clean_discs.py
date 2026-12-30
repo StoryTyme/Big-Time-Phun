@@ -691,10 +691,10 @@ class Run:
         if a.delete_left_out and self.mode in ('plan', 'add') and os.path.exists(folder_report):
             self.delete_left_out(out, report, folder_report)
         if self.mode == 'plan':
-            say(f'  Plan: {plan_csv}')
+            say(f'  Preview list: {plan_csv}')
             return
         if self.mode == 'copy' and not kept:
-            say(f'  Nothing to copy: no games found in its sources, so {out} was not created')
+            say(f'  Nothing to copy: no games found for it in your game sets, so {out} was not created')
             return
         C.mkdir(out)
         todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
@@ -741,9 +741,9 @@ class Run:
                     outs = {(c['Output'], c['Entry']['Name']) for c in grp if c['Entry']['Name'] not in was}
                     for r in rows:
                         if (r['Output'], r['NoIntro']) in outs:
-                            r['Action'], r['Reason'] = 'dropped', "its game is in the collection, but the sources of the game's other discs are gone"
+                            r['Action'], r['Reason'] = 'dropped', "its game is in the collection, but the files its other discs came from are gone"
                     warn(f"{grp[0]['Game']}: another disc of it is here ({', '.join(sorted(now - was))}), but not those it was made of. "
-                         'Keep all its discs in your sets or acquired folder and add again.')
+                         'Keep all its discs in your game sets, or in the folder with games you got, and add again.')
             if not a.only_missing:
                 C.write_csv(plan_csv, sorted(rows, key=order), COLUMNS)   # (again, now with what became of each game)
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
@@ -1030,9 +1030,9 @@ def add_parser(sub):
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
     p.add_argument('--only', action='append', default=[], help='PS1, PS2, PSP, SAT, DC, PCECD, SCD, 3DO, NGCD and/or GC (default all).')
     p.add_argument('--source', action='append', default=[], help='Another folder to read, this run only (with --only and one system).')
-    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
-    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder.')
-    p.add_argument('--swap-better', action='store_true', help='With --mode add: an acquired game that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
+    p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folder with games you got.')
+    p.add_argument('--swap-better', action='store_true', help='With --mode add: a game you got that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
     p.add_argument('--fast-zip', action='store_true', help='Zip discs faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger. The window\'s Settings tab remembers this; ROM_FAST_DISC_ZIP=1 does the same.')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the collection that the rules now leave out. '
                    'With --mode plan: list them.')
@@ -1045,7 +1045,7 @@ def add_parser(sub):
     p.add_argument('--only-missing', action='store_true', help=argparse.SUPPRESS)   # accepted like clean-roms; always so for discs
     C.add_keep_args(p)
     C.add_region_args(p)
-    p.add_argument('--report-dir', help='Where to write the plan reports (default romtools/reports).')
+    p.add_argument('--report-dir', help='Where to write the preview reports (default romtools/reports).')
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p
@@ -1080,7 +1080,7 @@ def run(a):
                 raise SystemExit(f'--source not found: {src}')
         systems[0]['Sources'] += a.source
     if a.delete_left_out and a.quick_add:
-        raise SystemExit('--delete-left-out reads the full sets, so it cannot go with --quick-add')
+        raise SystemExit('--delete-left-out reads all your game sets, so it cannot go with --quick-add')
     if a.quick_add:
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')

@@ -11,8 +11,8 @@ WIDE, ROW = 640, 48
 def rows(app):
     """[(its name, what it is for, its box, how to pick one)]"""
     return [('Your collection', 'the finished games (Collection tab)', app.target, 'Where the finished collection goes'),
-            ('Game sets', 'your full sets', app.sets, 'Folder holding your game sets'),
-            ('Games you got', 'new ones to add; several with ;', app.acq, 'Folder with the games you acquired'),
+            ('Game sets', 'where your game sets are', app.sets, 'Folder holding your game sets'),
+            ('Games you got', 'new ones to add; several with ;', app.acq, 'Folder with the games you got'),
             ('ROM hacks', 'where Add ROM hacks... starts looking', app.hacks_from, 'Folder with your ROM hacks'),
             ('Cold storage', 'it gets a folder for each year', app.cold_home, 'Your cold storage folder'),
             ('Device', 'the card, or server:NAME/folder (Devices tab)', app.export_to, 'The SD card or drive to copy to'),

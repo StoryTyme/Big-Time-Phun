@@ -288,7 +288,7 @@ def offer():
         pass
     last = last if isinstance(last, dict) else {}
     if not C.ACQUIRED_ROOTS:
-        raise SystemExit('No acquired folder is chosen: --acquired-path, or the Add games tab')
+        raise SystemExit('No folder for games you got is chosen: --acquired-path, or the Add games tab')
     first, seven = os.path.abspath(C.ACQUIRED_ROOTS[0]), bool(C.seven_zip())
     return suggest(last.get('Archive') or '', os.path.dirname(first), pick_kind(last.get('Type'), seven), seven, folder=last.get('Folder') or '')
 
@@ -638,7 +638,7 @@ def run(a):
     C.require_target()
     C.apply_acquired_option(a)
     if not C.ACQUIRED_ROOTS:
-        raise SystemExit('No acquired folder is chosen: --acquired-path, or the Add games tab')
+        raise SystemExit('No folder for games you got is chosen: --acquired-path, or the Add games tab')
     archive = os.path.abspath(a.archive) if a.archive else ''
     if not archive and not a.plan:
         raise SystemExit('Which archive? --archive "D:\\Cold storage\\My games.zip" (or .7z, or .boffo)')
@@ -784,7 +784,7 @@ def run(a):
                 os.rmdir(d)   # (only when empty)
             except OSError:
                 pass
-        say(f"  Deleted {gone:,} originals from your acquired folder" + (f'; {changed} stay' if changed else ''))
+        say(f"  Deleted {gone:,} originals from your folder with games you got" + (f'; {changed} stay' if changed else ''))
     say(f'Done: {archive}')
     from .badges import add, earn
     earn('cold')
@@ -793,7 +793,7 @@ def run(a):
 
 
 def add_parser(sub):
-    p = sub.add_parser('cold-storage', help='Pack the games you acquired into a zip, 7z or .boffo once they are in your collection, then delete the originals.',
+    p = sub.add_parser('cold-storage', help='Pack the games you got into a zip, 7z or .boffo once they are in your collection, then delete the originals.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--archive', metavar='FILE', help='The .zip, .7z or .boffo: a new one, or one to add to.')
     p.add_argument('--unpack', metavar='FILE', help='Get the files out of a .boffo again, just as they were.')
@@ -801,8 +801,8 @@ def add_parser(sub):
     p.add_argument('--find', metavar='TEXT', help='With --unpack: only the games with this in their name.')
     p.add_argument('--everything', action='store_true', help="Also files whose game isn't in your collection (otherwise they stay in the folder).")
     p.add_argument('--repeats-once', action='store_true', help='Store a file that is there under several names once; a list in the archive tells the other names.')
-    p.add_argument('--delete-originals', action='store_true', help='Delete the packed files from the acquired folder, once all of them have been read back and match.')
-    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
+    p.add_argument('--delete-originals', action='store_true', help='Delete the packed files from the folder with games you got, once all of them have been read back and match.')
+    p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
     p.add_argument('--plan', action='store_true', help='Only show what would go in and what would stay.')
     p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '
                    'look with --plan first.')

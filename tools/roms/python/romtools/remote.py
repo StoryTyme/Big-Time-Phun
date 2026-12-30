@@ -1430,7 +1430,7 @@ def push(r, systems=None, plan=False, mirror=False):
     rclone = need_rclone()
     root = C.CURATED_ROOT
     if not root or not os.path.isdir(root):
-        raise SystemExit('No collection to push: choose your target first (the window, --target or ROM_TARGET).')
+        raise SystemExit('No collection to push: choose the folder of your collection first (the window, --target or ROM_TARGET).')
     folders = system_folders(systems or r.get('Systems') or [])
     if not folders:
         say(f"Nothing to push to {title(r)}: none of those systems is built in {root}.")
@@ -1543,7 +1543,7 @@ def push(r, systems=None, plan=False, mirror=False):
             elif not mirror_pw_set():
                 refused = True
                 warn('Nothing was deleted: deletes need a mirror password, and none is set yet (romtools remote mirror-password, '
-                     'or the window\'s "Mirror password..." button).')
+                     'or the window\'s Edit..., "Mirror password..." button).')
             else:
                 pw = os.environ.get('ROM_MIRROR_PASSWORD')
                 if not pw and can_ask():
@@ -1570,7 +1570,7 @@ def push(r, systems=None, plan=False, mirror=False):
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
     finished(r, 'Push to', f"{totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
-        + (f', {rejected} rejected' if rejected else '') + (' (plan only: nothing was sent).' if plan else '.'))
+        + (f', {rejected} rejected' if rejected else '') + (' (preview only: nothing was sent).' if plan else '.'))
     return 1 if refused else 0
 
 
@@ -1638,14 +1638,14 @@ def add_parser(sub):
     p.add_argument('--mirror', action='store_true', help='push: afterwards also delete there what the collection no longer has (in the '
                    'systems pushed); lists it and asks for your mirror password. Never saved, never automatic.')
     p.add_argument('--plan', action='store_true', help='push, pull: list what would be sent or fetched; change nothing.')
-    p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your exceptions. With --all: from every server that has some of them.')
+    p.add_argument('--pick', metavar='FILE', help='pull: just the games in this list (one a line: <system folder>/<file>), whatever the rules say; they go on your always-keep list. With --all: from every server that has some of them.')
     p.add_argument('--genre', action='append', default=[], metavar='GENRE', help='pull: only games of these genres, such as Puzzle or "Role-playing,Racing" (see docs/servers.md; '
                    'Unknown: games whose genre is not known). Your rules count as well.')
     p.add_argument('--split', action='store_true', help='pull (experimental): fetch from your other servers at the same time, the ones that have the same games; with --all, from every server at once.')
     p.add_argument('--no-art', action='store_true', help='pull: no cover art.')
     from .takein import add_rules
     add_rules(p)   # pull and games follow this computer's rules
-    p.add_argument('--target', help='Where the collection is (default: your chosen target).')
+    p.add_argument('--target', help='Where the collection is (default: the one you chose).')
     p.set_defaults(func=run)
     return p
 

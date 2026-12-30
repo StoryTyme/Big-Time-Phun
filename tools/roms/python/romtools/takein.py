@@ -331,7 +331,7 @@ def add_parser(sub):
     p.add_argument('--only-regions', action='store_true', help='Turn down games of regions that are not in the region order.')
     p.add_argument('--other-versions', action='store_true', help='Keep a version of a game the collection has in another version or region too, beside it.')
     p.add_argument('--no-art', action='store_true', help='No cover art.')
-    p.add_argument('--target', help='Where the collection is (default: your chosen target).')
+    p.add_argument('--target', help='Where the collection is (default: the one you chose).')
     add_rules(p)
     p.set_defaults(func=run)
     return p

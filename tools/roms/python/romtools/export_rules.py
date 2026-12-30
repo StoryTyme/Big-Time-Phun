@@ -183,7 +183,7 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, know
         if total and not quiet:
             say(f"  {sys_}: {total - len(why)} of {total} games for this device"
                 + (f" ({ruled} left out by its rules" + (f', {len(why) - ruled} not in its top {n_top}' if rated else '') + ')' if why else '')
-                + (f'; {len(ours)} kept as its exceptions' if ours else ''))
+                + (f'; {len(ours)} always kept' if ours else ''))
     if ranks:
         import shutil
         os.environ.pop('ROM_TOP_RANKS', None)

@@ -38,7 +38,7 @@ def mug(app, zoom, puff=0):
 
 class MugButton:
     """At the right end of the bottom line. It isn't there during a run: that line is the run's then."""
-    X, Y, WIDE, HIGH = 542, 571, 22, 22
+    X, Y, WIDE, HIGH = 608, 571, 22, 22
 
     def __init__(self, app):
         self.app, self.win = app, None

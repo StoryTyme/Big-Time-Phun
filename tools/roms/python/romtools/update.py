@@ -197,10 +197,10 @@ def add_parser(sub):
     p = sub.add_parser('update', help='Do everything in one go: build, homebrew, art, missing lists, export.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(ALL) + ' (MD = Mega Drive / Genesis)')
-    p.add_argument('--plan', action='store_true', help='Only plan: write the reports, change nothing.')
+    p.add_argument('--plan', action='store_true', help='Preview only: write the reports, change nothing.')
     p.add_argument('--target', help='Where the collection is (a folder, not a whole drive). Needed until you choose one in the window or set ROM_TARGET.')
     p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')
-    p.add_argument('--scan', action='append', default=[], help='Folders of games to sort into your sources first.')
+    p.add_argument('--scan', action='append', default=[], help='Folders of games to sort into your game sets first.')
     p.add_argument('--check-updates', action='store_true', help='Update these tools first (git pull), without asking.')
     p.add_argument('--no-update-check', action='store_true', help="Don't ask about updating these tools.")
     p.add_argument('--url', action='append', default=[], help='Links to games to download and add (yours to download).')
@@ -225,16 +225,16 @@ def add_parser(sub):
     p.add_argument('--device-leave-out', action='append', metavar='KINDS', help='Export: kinds of games the device does not get (see export --leave-out).')
     p.add_argument('--device-top', metavar='N', help='Export: only the best-rated N games of each system (0: all), or of some: PS1=50,SAT=25, or discs=50.')
     for step in ('build', 'homebrew', 'art', 'missing'):
-        p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games added from your acquired folder), '
+        p.add_argument(f'--no-{step}', action='store_true', help='No cover art at all: not fetched (also for games you got), '
                        'not copied to a device. Saves space.' if step == 'art' else f'Skip the {step} step.')
-    p.add_argument('--add-acquired', action='store_true', help='Only add the games you acquired, and update the missing lists.')
-    p.add_argument('--then-archive', nargs='?', const='auto', metavar='FILE', help='With --add-acquired: then archive the acquired games that are in the collection to cold storage, in this .zip, .7z or .boffo. '
+    p.add_argument('--add-acquired', action='store_true', help='Only add the games you got, and update the missing lists.')
+    p.add_argument('--then-archive', nargs='?', const='auto', metavar='FILE', help='With --add-acquired: then archive the games you got that are in the collection to cold storage, in this .zip, .7z or .boffo. '
                    'Without a name: the dated archive of the last month beside your last one, or a new one.')
     p.add_argument('--delete-originals', action='store_true', help='With --then-archive: delete the archived originals, once every file has been read back from the archive and matches.')
-    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
-    p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the acquired folder: search your full sets too.")
+    p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
+    p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the folder with games you got: search your game sets too.")
     p.add_argument('--from-device', metavar='CARD', help="Add the games on a device's card (with --device: Onion, Pocket...) that your collection doesn't have. server:NAME: a device over Wi-Fi, one of your saved servers. It is only read.")
-    p.add_argument('--no-swap', action='store_true', help='Acquired games that are better versions of games you have: leave yours as they are. Otherwise the '
+    p.add_argument('--no-swap', action='store_true', help='Games you got that are better versions of games you have: leave yours as they are. Otherwise the '
                    'better one takes its place and the old file is moved to "<collection> replaced".')
     C.add_region_args(p)
     C.add_only_regions_arg(p)
@@ -269,7 +269,7 @@ def run(a):
     C.apply_keep_options(a)
     C.apply_dat_options(a)
     if (a.then_archive or a.delete_originals) and (a.from_device or not a.add_acquired):
-        raise SystemExit('--then-archive goes with --add-acquired, for your acquired folder (not for a device)')
+        raise SystemExit('--then-archive goes with --add-acquired, for the folder with games you got (not for a device)')
     if a.delete_originals and not a.then_archive:
         raise SystemExit('--delete-originals goes with --then-archive')
     if a.then_archive and a.then_archive != 'auto' and not re.search(r'\.(zip|7z|boffo)$', a.then_archive, re.I):
@@ -283,13 +283,13 @@ def run(a):
     no_build, no_homebrew, no_art, no_missing = a.no_build, a.no_homebrew, a.no_art, a.no_missing
     if a.add_acquired:
         if a.plan:
-            raise SystemExit('--add-acquired adds games; there is no plan for it (try find-missing --no-add to just see the lists)')
+            raise SystemExit('--add-acquired adds games; there is no preview of it (try find-missing --no-add to just see the lists)')
         no_build = no_homebrew = no_art = True
         no_missing = False
         scan, url, url_file, export_to, device = [], [], None, None, ''
         a.device_profile = None
-        also = ' and, for games marked X, your full sets' if a.search_all_sources else ''
-        say(f'Adding the games you acquired (from {C.acquired_where()}{also}) and updating the missing lists')
+        also = ' and, for games marked X, your game sets' if a.search_all_sources else ''
+        say(f'Adding the games you got (from {C.acquired_where()}{also}) and updating the missing lists')
     if a.device_profile:
         from . import export_roms as E
         d = E.get_device(a.device_profile)
@@ -354,7 +354,7 @@ def run(a):
             if not systems:
                 continue
             if a.plan:
-                steps.run(f"Plan: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems)] + prune)
+                steps.run(f"Preview: {', '.join(systems)}", tool, ['--mode', 'plan', '--only', ','.join(systems)] + prune)
                 continue
             if kind is CART:
                 build_together(steps, [s for s in systems if not built(s) and not os.path.exists(folder(s))], a.systems_at_once)
@@ -375,7 +375,7 @@ def run(a):
                     steps.run(f'Build {s}', tool, ['--mode', 'copy', '--only', s])
         if 'ARCADE' in selected:
             if a.plan:
-                steps.run('Plan: ARCADE', 'clean-arcade', ['--mode', 'plan'] + prune)
+                steps.run('Preview: ARCADE', 'clean-arcade', ['--mode', 'plan'] + prune)
             elif built('ARCADE'):
                 steps.run('Add new arcade games', 'clean-arcade', ['--mode', 'add'] + prune)
             elif os.path.exists(folder('ARCADE')):
@@ -397,7 +397,7 @@ def run(a):
     # 5. Missing lists (and games marked X). Arcade has none; its acquired games are added in this step too
     listed = [s for s in done if s != 'ARCADE' or a.add_acquired]
     if not a.plan and not no_missing and listed:
-        steps.run(f"{'Acquired and missing games' if a.add_acquired else 'Missing games'}: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed)] + (['--search-all-sources'] if a.search_all_sources else [])
+        steps.run(f"{'Games you got and missing games' if a.add_acquired else 'Missing games'}: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed)] + (['--search-all-sources'] if a.search_all_sources else [])
                   + (['--no-art'] if a.no_art else []) + (['--no-swap'] if a.no_swap else []))
     # 6. Export
     if export_to:
@@ -460,5 +460,5 @@ def run(a):
         for f in steps.failures:
             say(f'  - {f}')
         return 1
-    say('All steps finished' + (' (plan only: nothing was changed).' if a.plan else '.'))
+    say('All steps finished' + (' (preview only: nothing was changed).' if a.plan else '.'))
     return 0

@@ -23,52 +23,49 @@ py romtools.py gui --create-shortcut   # a desktop shortcut (Windows) or menu en
 
 Background music (`assets\music.mp3`: "Famicom Connection" by Sabrepulse; swap
 in any mp3 of that name) plays on a loop while the window is open. Rest the
-mouse on the music button to see the track. **Mute** (top right) turns it off, and the
+mouse on the music button to see the track. **Music: on** (top right) turns it off, and the
 window remembers that next time. On Windows it uses Windows' own player;
 on macOS `afplay`, on Linux `ffplay`, `mpv`, `mpg123` or `cvlc` if one is
 installed, else it stays quiet.
 
 The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and the window takes its shape) is on the left, with the menu beside it. The tabs:
 
-- **Collection**: *Sources to scan* (folders of games of any systems; sorted
+- **Collection**: *Your game sets* (folders of games of any systems; sorted
   into `<first folder>\_rom-workspace` and remembered), with the folders of your
-  `sources.txt` listed below them in grey (red: not there now; **Sources
-  file...** opens it), *Target* (it tells you whether it found a collection
+  `sources.txt` listed below them in grey (red: not there now; **Edit list...** opens it), *Your collection* (it tells you whether it found a collection
   there to add to, or will build a new one), *What a run does* (build, homebrew,
   cover art, missing lists) and the *Systems* to do. **⏪ Rewind...** [takes back a run](rewind.md) that went wrong.
   **What should I play?** and **What should I get?** [pick a game for you](#what-should-i-play-next).
 - **Rules**: every `--drop-...` switch (rest the mouse on one for its command-line
-  name), **Also delete left-out games already in the target** (`--delete-left-out`, in red
-  because it removes files; off by default; a red **?!** says when [Rewind couldn't bring them all back](rewind.md#the-red--box)) and your `--keep-title` exceptions.
-  **Skipped games...** opens the [list window](#ticking-games-in-a-list) on the
-  games left out for their kind, to pick exceptions.
+  name), **Also delete them if they are in my collection already** (`--delete-left-out`, in red
+  because it removes files; off by default; a red **?!** says when [Rewind couldn't bring them all back](rewind.md#the-red--box)) and the games to always keep (`--keep-title`).
+  **Left-out games...** opens the [list window](#ticking-games-in-a-list) on the
+  games left out for their kind, to pick what to keep.
 - **Regions**: tick the regions you want; the ticked ones move to the top, where
   **Up** and **Down** order them. The first is preferred.
 - **Add games**: how many games each system has and misses. Click a system to see [what is missing](#ticking-games-in-a-list) there; a little
   crown means nothing is. **Missing games...** opens the same [list window](#ticking-games-in-a-list) on a
-  system's missing games. **Open a list as a file...** opens the CSV itself.
+  system's missing games. **Open as a spreadsheet...** opens the CSV itself.
   Below, for games you got (only for the systems ticked on the Collection tab; the *What a run does* boxes there don't matter
-  here): your acquired-games folder, **Add acquired games
-  now** (a quick run that only adds them; with **Swap in better versions of games
-  you have** ticked, it also [replaces older or unknown copies](building.md#better-versions-of-games-you-have))
+  here): your folder with games you got, **Add these games** (a quick run that only adds them; with **Swap in better versions of games I have** ticked, it also [replaces older or unknown copies](building.md#better-versions-of-games-you-have))
   and **Add ROM hacks...**, which scans a
   patch, an archive or a folder of them and shows what it found, to tick and add
-  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)). **Cold storage...** packs acquired games that are in your
+  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)). **Cold storage...** packs games you got that are in your
   collection into a zip, 7z or [.boffo](building.md#the-boffo-file) ([how it works](building.md#archiving-to-cold-storage)), or [tidies up an archive](building.md#tidying-up-a-cold-storage) you have.
 - **Devices**: copies your collection to a handheld's card or an emulator's
   folder (Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera, or Generic and your saved
   [Generic profiles](devices.md#any-other-card-or-front-end-generic)), and
-  [adds games from one](devices.md#adding-games-from-a-device) to your collection. **Plan export** shows what would be
+  [adds games from one](devices.md#adding-games-from-a-device) to your collection. **Preview export** shows what would be
   copied, **Export now** copies it without a full run, and a tick box does it at
   the end of every run. Your [saved devices](devices.md#saved-devices),
   **[Pick games...](devices.md#picking-the-games-for-a-device)**,
-  **[Systems and rules...](devices.md#systems-and-rules-for-a-device)** and
+  **[Device rules...](devices.md#device-rules)** and
   **[Over Wi-Fi...](devices.md#exporting-over-wi-fi)** are here too.
 - **Top games** (*experimental, needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
   cleared and rebuilt. Type one number for all of them, or press **Per
   system...** for a number for each, next to its rated games and, from the last
-  plan, how many were ranked and how many can be kept. **Leave out...** chooses what is never ranked
+  preview, how many were ranked and how many can be kept. **Leave out...** chooses what is never ranked
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
   them. See [Top games (experimental)](top-games.md#top-games-experimental).
@@ -79,7 +76,7 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   cartridge ROMs** (`--no-zip`), when to download the game databases again, the
   update question, and **Reset window settings...**, **Colours and lettering** (Chameleon, or the Original blue), **What's new...** and **Keep my settings with these tools
   (portable)**, for [a copy on a USB drive](getting-started.md#carrying-it-with-you). The Python window also has
-  **Work on at once**, **Keep unpacked sets** and **Faster disc zips** (see
+  **Games worked on at once**, **Keep unpacked sets** and **Faster disc zips** (see
   [Faster builds](speed.md#faster-builds)).
 - **Log**: the output of the run, with the exact command at the top. **Wrap lines** folds long
   lines in every log window; without it, scroll sideways with the bar at the bottom.
@@ -110,8 +107,8 @@ files`). Anything that takes longer than about 10 seconds shows how far it is as
 packing, checking, copying, converting or downloading. It says "still working" if a step has been quiet for a while. Short waits (the wipe preview, the update check)
 show a small Working window.
 
-On the Collection, Rules and Regions tabs, **Plan** is a dry run, **Make it Boffo!** (run) does it (asking about updates first, once a day at most), **Stop**
-stops it, **Wipe target...** removes only what these scripts made in the target
+On the Collection, Rules and Regions tabs, **Preview** is a dry run, **Make it Boffo!** (run) does it (asking about updates first, once a day at most), **Stop**
+stops it, **Wipe collection...** removes only what these scripts made in your collection
 after showing you what would go; a tick box there also removes the scan workspaces.
 The other tabs have their own buttons, and show **Stop** while something is running.
 The Devices, Top games and Servers tabs have buttons of their own, so only **Stop** stays there. **Check for updates** (top right) shows
@@ -182,10 +179,10 @@ list to tick:
 
 | Opened with | Shows | A tick means |
 | --- | --- | --- |
-| **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game becomes an exception of that device. See [What is on a device](devices.md#what-is-on-a-device). |
+| **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game is always sent to that device from then on. See [What is on a device](devices.md#what-is-on-a-device). |
 | **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). |
-| **Missing games...** (on every tab that changes your collection; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in an acquired folder (or, with the tick box on the Add games tab, in your full sets), **Add acquired games now** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
-| **Skipped games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: an exception doesn't override them. A game your exceptions keep that you don't have yet stays listed (*on your exceptions list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your exceptions file, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
+| **Missing games...** (on every tab that changes your collection; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in a folder with games you got (or, with the tick box on the Add games tab, in your game sets), **Add these games** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Left-out games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: your always-keep list doesn't override them. A game on your always-keep list that you don't have yet stays listed (*on your always-keep list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your always-keep list, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
   region, type and reason (`mario japan`), nearest first: `super c` puts
@@ -206,11 +203,11 @@ list to tick:
 - Nothing is written until you press **Save**. Switching system or closing
   with unsaved ticks asks first. If the file is open in a spreadsheet, close it
   there and save again.
-- Exceptions match whole words in any name, so ticking a game called
+- The always-keep list matches whole words in any name, so ticking a game called
   *Baseball* also keeps every other game with *Baseball* in its name. The
-  window tells you when a tick does that. A game kept by a wider exception
+  window tells you when a tick does that. A game kept by a wider entry
   you wrote yourself shows ticked and greyed out; change that one in the file
-  (**Open file** on the Rules tab).
+  (**Always-keep list** on the Rules tab).
 
 ---
 

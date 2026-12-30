@@ -276,7 +276,7 @@ def add_parser(sub):
 def run(a):
     C.require_target()
     if not C.ACQUIRED_ROOT or not os.path.isdir(C.ACQUIRED_ROOT):
-        raise SystemExit(f"Downloads are filed in your acquired games folder, and {C.acquired_where() if not C.ACQUIRED_ROOT else C.ACQUIRED_ROOT + ' is not there (is the drive attached?)'}. "
+        raise SystemExit(f"Downloads are filed in your folder for games you got, and {C.acquired_where() if not C.ACQUIRED_ROOT else C.ACQUIRED_ROOT + ' is not there (is the drive attached?)'}. "
                          'Choose an existing one in the window (Add games tab), or set ROM_ACQUIRED.')
     C.apply_keep_options(a)
     C.apply_dat_options(a)
@@ -362,7 +362,7 @@ def run(a):
     C.mkdir(os.path.dirname(log_path))
     C.write_csv(log_path, log, LOG_COLUMNS)
     if a.plan:
-        say(f'\n--plan: nothing moved or added. Downloads are in {staging}')
+        say(f'\nPreview only: nothing was moved or added. Downloads are in {staging}')
         return 0
 
     passed = [f'--{f.replace("_", "-")}' for f in ('drop_hacks', 'drop_translations', 'drop_prototypes', 'drop_unlicensed', 'drop_homebrew', 'no_zip') if getattr(a, f)]

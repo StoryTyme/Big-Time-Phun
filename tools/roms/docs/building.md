@@ -4,7 +4,7 @@
 
 What is kept and what is left out, and every way to get games in.
 
-**On this page:** [What counts as part of the collection](#what-counts-as-part-of-the-collection) · [Sorting any folder of games](#sorting-any-folder-of-games) · [Adding games you acquire](#adding-games-you-acquire) · [Importing from links](#importing-from-links) · [A golden set: unpack the big packs once](#a-golden-set-unpack-the-big-packs-once) · [How games are identified and named](#how-games-are-identified-and-named)
+**On this page:** [What counts as part of the collection](#what-counts-as-part-of-the-collection) · [Sorting any folder of games](#sorting-any-folder-of-games) · [Adding games you got](#adding-games-you-got) · [Importing from links](#importing-from-links) · [A golden set: unpack the big packs once](#a-golden-set-unpack-the-big-packs-once) · [How games are identified and named](#how-games-are-identified-and-named)
 
 ## What counts as part of the collection
 
@@ -27,14 +27,14 @@ one kind at a time, with the `--drop-...` switches below. They work in `clean-ro
 Always left out, whatever the switches: programs that are not games, such as
 cheat cartridges (Game Genie, Action Replay), utilities and test carts (No-Intro
 marks them `(Program)`; an older dump with the same title as one counts too), and
-BIOS files. Put a title in your exceptions (below) to keep one.
+BIOS files. Put a title in your always-keep list (below) to keep one.
 
 And to keep particular games whatever the switches:
 
 | Option | What it does |
 |---|---|
-| `--keep-title "A","B"` | Your own exceptions: these games are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your exceptions file, so it applies to every later run of every script. |
-| `--keep-title-file <path>` | Your exceptions file. One title per line, `#` for notes. Created on the first run; edit it by hand or with `--keep-title`. Default: `keep-titles.txt` in [your own files](getting-started.md#your-own-files). A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). |
+| `--keep-title "A","B"` | Games to always keep: they are never left out for their kind (including multi-packs and sports). Matched as whole words, case ignored, so `"Tetris"` also keeps Tetris 2. Each title is added to your always-keep list, so it applies to every later run of every script. |
+| `--keep-title-file <path>` | Your always-keep list. One title per line, `#` for notes. Created on the first run; edit it by hand or with `--keep-title`. Default: `keep-titles.txt` in [your own files](getting-started.md#your-own-files). A path you give is remembered (user environment variable `ROM_KEEP_TITLES`). |
 
 The genres come from the [libretro database](https://github.com/libretro/libretro-database), and those of disc games from the
 [LaunchBox Games Database](https://gamesdb.launchbox-app.com) ([how](systems.md)).
@@ -44,7 +44,7 @@ To keep a game the rules would drop, use `--keep-title` (above).
 
 ```sh
 py romtools.py sort-sources --path "E:\Old ROM dump" --plan   # which system is each file?
-py romtools.py sort-sources --path "E:\Old ROM dump"          # build the workspace, record it as a source
+py romtools.py sort-sources --path "E:\Old ROM dump"          # build the workspace, record it as a game set
 py romtools.py update --drop-all                              # build / update the collection from it
 ```
 
@@ -64,9 +64,9 @@ unpacked from a multi-game pack, so making it again means sorting (and
 unpacking) everything again: hours, for big packs. On NTFS most of it is hard
 links that take no extra space, but moving it to another drive turns the links
 into copies. Each sort leaves a `_READ ME.txt` in it saying what it is, and a
-`_sources.txt` with a copy of its lines of your sources file.
+`_sources.txt` with a copy of its lines of your list of game sets.
 
-**Moved it, or set up a fresh copy of the tools?** Your sources file still
+**Moved it, or set up a fresh copy of the tools?** Your list of game sets still
 points at the old place (or is gone), and the builds would quietly miss those
 games (they warn about each folder not found). Record the workspace again in
 seconds, without sorting anything:
@@ -75,19 +75,21 @@ seconds, without sorting anything:
 py romtools.py sort-sources --path "F:\ROM dump" --reconnect
 ```
 
-or pick the folder in *Sources to scan* and press **Reconnect**. It records the
+or pick the folder in *Your game sets* and press **Reconnect**. It records the
 workspace's system folders, and moves any other entries that pointed to the old
 place of that folder (`C:\Downloads\ROM dump\Nintendo DS` becomes
 `F:\ROM dump\Nintendo DS` when that exists).
 
-**After the first sort, you don't need to keep the folder in *Sources to scan*.**
+**After the first sort, you don't need to keep the folder in *Your game sets*.**
 Each run with it there sorts it again, which for big packs takes hours. Its
 workspace stays recorded, so the builds keep using it; add the folder back only
 when its contents change.
 
-## Adding games you acquire
+<a id="adding-games-you-acquire"></a>
 
-1. Put the game in your **acquired folder** (default `Acquired ROMs` in your game
+## Adding games you got
+
+1. Put the game in your **folder with games you got** (default `Acquired ROMs` in your game
    sets folder, if you have one; choose another with `--acquired-path` or on the
    window's **Add games** tab, and it is remembered). The tools only read it, so
    make the folder yourself. Games can be anywhere in it, in any subfolders and
@@ -112,24 +114,24 @@ when its contents change.
    - Of a whole drive only the top is searched: choose a folder on it.
 
    `find-missing --list-acquired` shows what
-   is there, by system, and adds nothing. **Add acquired games now** in the window
+   is there, by system, and adds nothing. **Add these games** in the window
    shows the same and asks before it adds anything.
 
-   **Several acquired folders** (another drive, a download folder) work too:
+   **More than one such folder** (another drive, a download folder) work too:
    repeat `--acquired-path`, or give one string separated by `;`. On the Add games tab,
    **Add folder...** adds one to the list. All of them are read; the first is
    where imported links go. A folder on a drive that
    isn't plugged in is skipped with a warning.
-2. Press **Add acquired games now** in the window, or run
+2. Press **Add these games** in the window, or run
    `py romtools.py update --drop-all --add-acquired` (only this, nothing else). Only
-   the acquired folder is read, not your full sets, so this takes seconds. Each
+   the folder with games you got is read, not your game sets, so this takes seconds. Each
    game you have no version of is identified by checksum and named and copied
    with the same rules (`clean-roms` / `clean-discs --mode add
    --quick-add`). Its cover art is fetched and it comes off the list. Your
-   acquired files stay where they are.
+   files in that folder stay where they are.
 
-   <a id="better-versions-of-games-you-have"></a>**Better versions of games you have**: when an
-   acquired file is a better version of a game in your collection, it takes that
+   <a id="better-versions-of-games-you-have"></a>**Better versions of games you have**: when a
+   file in it is a better version of a game in your collection, it takes that
    game's place. Better means what a full build would pick:
 
    - a copy the game database knows, over one it doesn't
@@ -147,27 +149,26 @@ when its contents change.
    `_missing games.csv` to say you're after it. **Marked on** records when. A
    marked game that isn't in the folder keeps its X and gets a warning;
    `--search-all-sources` (or the tick box on the Add games tab) also looks for it in
-   your full sets, which is slow.
+   your game sets, which is slow.
 
    That search also fills the list's **Where** column (cartridge systems), so
    you know which games you can add right away:
 
-   - **In your sets**: a version of the game is in your full sets but not in the
+   - **In your sets**: a version of the game is in your game sets but not in the
      folder (you deleted it, or the build left that version out).
      Mark it X and run the search again to add it.
-   - **Get a copy first**: none of your sets has it. Put a copy in your
-     acquired folder.
+   - **Get a copy first**: none of your sets has it. Put a copy in your folder with games you got.
 
    The games found go in `_found games.csv` in the system folder. The tags
    stay as they are until the next search. The window's **Where** filter
-   shows one kind at a time. Games already in the acquired folder never need
+   shows one kind at a time. Games already in the folder with games you got never need
    a tag, because they are added on every run.
 
 ### Archiving to cold storage
 
-Once the games you acquired are in your collection, you may not need the loose files any more.
-**Cold storage... > Archive acquired games...** on the **Add games** tab packs them into one zip, 7z or [.boffo](#the-boffo-file). The same window opens by itself
-after **Add acquired games now**, unless you untick **Ask this after every time I add acquired games**.
+Once the games you got are in your collection, you may not need the loose files any more.
+**Cold storage... > Pack games I got...** on the **Add games** tab packs them into one zip, 7z or [.boffo](#the-boffo-file). The same window opens by itself
+after **Add these games**, unless you untick **Ask this every time I add games**.
 
 - **What goes in**: the files whose game is in your collection, other versions and repeats of it included. The rest stay in
   the folder, and the window says why; tick a box to pack those too.
@@ -183,10 +184,10 @@ after **Add acquired games now**, unless you untick **Ask this after every time 
   ```
 
   It offers this month's archive, or a new one with today's date, and makes the folders by itself. **Cold storage... > Choose the folder...** says
-  where it all goes; without that it is beside your last archive, or beside your acquired folder. Any other name or folder is fine too: type it, or press
+  where it all goes; without that it is beside your last archive, or beside your folder with games you got. Any other name or folder is fine too: type it, or press
   **Browse...**. An archive without a date in its name is never offered by itself, so a big old one in the folder stays as it is.
-- **One folder in the archive**: your games go in the `Acquired ROMs` folder that is there, also when you have several acquired folders with
-  that name, or yours is called something else. No `Acquired ROMs (2)` beside it.
+- **One folder in the archive**: your games go in the `Acquired ROMs` folder that is there, also when you have several such folders,
+  or yours is called something else. No `Acquired ROMs (2)` beside it.
 - **Identical files once** (a tick box, on): a ROM that is there under several names is stored once. A list in the archive
   tells the other names.
 - **The originals are deleted last**: every file is read back from the archive and compared first. If one doesn't match, or you press
@@ -214,7 +215,7 @@ py romtools.py cold-storage --plan
 py romtools.py cold-storage --archive "D:\Cold storage\N64.zip" --repeats-once --delete-originals
 ```
 
-**Add and archive in one go**: tick **Then archive them to cold storage** on the **Add games** tab, and **Add acquired games now** does both,
+**Add and archive in one go**: tick **Then pack them into cold storage** on the **Add games** tab, and **Add these games** does both,
 without asking. The question before it starts names the archive. With **and delete the originals that are in it** ticked, they go once every
 file has been read back from the archive. Files whose game isn't in your collection stay in the folder. If adding a game fails, nothing is archived.
 
@@ -297,7 +298,7 @@ another game: the Redump database doesn't say that they are the same.
 
 Every run adds a line to `_missing games history.csv` in each
 system folder: these counts,
-skipped, marked, and acquired since the last run. Games that leave the list
+skipped, marked, and added since the last run. Games that leave the list
 because you now have them go into `_acquired games.csv` with the date. The run
 then says how far you've come, e.g. *+13 games since your first list on
 2026-12-10; 2 this run; still to find: 3 marked X, the oldest since
@@ -313,12 +314,12 @@ py romtools.py import-links --url-file my-links.txt --drop-all
 
 For files you have the right to download (your own backups, free homebrew). For
 each link it downloads the file, unpacks it, identifies each ROM by checksum
-(else by file type) and puts it in `<acquired folder>\<system>\Links <date>`. Your acquired folder must already exist (it is never created).
+(else by file type) and puts it in `<games you got>\<system>\Links <date>`. Your folder with games you got must already exist (it is never created).
 Then it adds the new games to the curated folder with `clean-roms` (or
 `clean-discs`), fetches their art and updates the missing list. Disc games stay
 whole (a zip of the game, or a `.chd`/`.iso`/`.gdi`); a disc image whose system
 can't be told needs `--only PS2`, `--only SAT`, `--only DC`, `--only PCECD`, `--only SCD`, `--only 3DO`, `--only NGCD` or `--only GC`. Files it can't place go to
-`<acquired folder>\_unsorted`. Links already imported are skipped (log:
+`<games you got>\_unsorted`. Links already imported are skipped (log:
 `reports\link-imports.csv`) unless you add `--force`. It takes the same rule
 switches as `clean-roms`.
 
@@ -346,19 +347,19 @@ everything else from.
    py romtools.py update --target "F:\Golden set" --scan "F:\ROM dump" --region-order USA,Japan,Europe --delete-left-out
    ```
 
-   (or in the window: add the folder of packs under *Sources to scan* on the
-   **Collection** tab, choose the target, leave every category on the Rules
+   (or in the window: add the folder of packs under *Your game sets* on the
+   **Collection** tab, choose the folder for the golden set, leave every category on the Rules
    tab unticked, and press **Make it Boffo!**). You still get one version per game, in your
    region order, with clean names, box art and missing-games lists.
 3. Let the first run take as long as it needs. It is the only slow one.
-4. From then on, add new games through your [acquired folder](#adding-games-you-acquire)
-   (**Add acquired games now**). That reads only the acquired folder, so it
+4. From then on, add new games through your [folder with games you got](#adding-games-you-got)
+   (**Add these games**). That reads only the folder with games you got, so it
    takes seconds, and works through your missing-games lists.
 5. Export to your devices from the golden set: in
-   the window, with the golden set as your target, use **Export now** on the
+   the window, with the golden set as your collection, use **Export now** on the
    **Devices** tab (`py romtools.py export --source "F:\Golden set"`). Choose what goes on each
    device with a [saved device](devices.md#saved-devices),
-   **[Systems and rules...](devices.md#systems-and-rules-for-a-device)** and
+   **[Device rules...](devices.md#device-rules)** and
    **[Pick games...](devices.md#picking-the-games-for-a-device)**, so the golden set
    stays complete. For a smaller "best of" folder, build
    [top games](top-games.md#top-games-experimental) from it.
@@ -384,7 +385,7 @@ Why it pays off:
   that game like any other version. Files without such a header are left out as
   "not a ROM file"; so are joined chip sets that No-Intro doesn't know, whose
   extra chips can be a co-processor's program.
-- Archive sources (zip, rar, 7z holding ROMs) are unpacked to a temporary
+- Sets in archives (zip, rar, 7z holding ROMs) are unpacked to a temporary
   folder with 7-Zip, which must be installed, and removed afterwards.
 - Box art comes from [libretro-thumbnails](https://github.com/libretro-thumbnails),
   the collection RetroArch uses.

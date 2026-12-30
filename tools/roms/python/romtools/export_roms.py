@@ -1304,7 +1304,7 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
             elif not i['Picked']:
                 why, reason = 'Unticked by you', 'Unticked by you'
             elif rule:
-                why, reason = ('Your exception: ' if i['Always'] else 'Left out: ') + rule, short[:1].upper() + short[1:]
+                why, reason = ('Always sent: ' if i['Always'] else 'Left out: ') + rule, short[:1].upper() + short[1:]
             else:
                 why, reason = '', ''
             on = j is not None and (done(j) or (j['Kind'] == 'copy' and there(j['To'])))
@@ -1514,7 +1514,7 @@ def generic_profile(a, dest, chdman, layout, look=None):
     if a.plan:
         return prof
     if not a.no_prompt and not a.save_profile:
-        need = 'A Generic export asks first: run it in a terminal, or add --no-prompt (go with the plan above) or --profile NAME.'
+        need = 'A Generic export asks first: run it in a terminal, or add --no-prompt (go with what is shown above) or --profile NAME.'
         if not sys.stdin.isatty():
             raise SystemExit(need)
         try:
@@ -1552,7 +1552,7 @@ def add_parser(sub):
                    'in the window) leaves some out.')
     C.add_region_args(p)
     p.add_argument('--leave-out', action='append', metavar='KINDS', help='Kinds of games this device does not get, whatever your collection holds: '
-                   + ', '.join(R.KINDS) + '; all: every category (not regions). regions: games released in none of your regions (--region-order, else those ticked in the window). Your exceptions stay. none: nothing left out, also when the saved device does.')
+                   + ', '.join(R.KINDS) + '; all: every category (not regions). regions: games released in none of your regions (--region-order, else those ticked in the window). Your always-keep list stays. none: nothing left out, also when the saved device does.')
     p.add_argument('--device-only', action='append', metavar='SYSTEMS', help="The systems this device gets, as --only names them (all: every one); "
                    'kept with --save-device, and used within --only.')
     p.add_argument('--top', metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all). For some systems only: PS1=50,SAT=25, or '
@@ -1617,7 +1617,7 @@ def run(a):
             say(f"Nothing to export: {a.device_profile or 'this device'} takes only {', '.join(a.device_systems)}.")
             return 0
     if not os.path.isdir(source):
-        raise SystemExit(f'Source not found: {source}')
+        raise SystemExit(f'Folder to copy from not found: {source}')
     srv = None
     if S.is_server(a.destination):
         srv = S.Server(a.destination)
@@ -1986,7 +1986,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     if a.plan:
         for n in notes:
             say(n)
-        say('  --plan: nothing copied.')
+        say('  Preview only: nothing was copied.')
         return 0
     if free is not None and need > free:
         raise SystemExit(f'Not enough space on {shown}: needs about {need / 2**30:,.1f} GB, {free / 2**30:,.1f} GB free. Use --only to copy fewer systems.')

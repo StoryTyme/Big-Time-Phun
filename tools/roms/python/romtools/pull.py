@@ -302,7 +302,7 @@ def pull(r, systems, a):
         _keep(rows, picks, a)
     if a.plan:
         _plan(todo)
-        RM.RESULTS[r['Name']] = f"{len(todo)} would be fetched, {counts['here']} already in your collection (plan only)."
+        RM.RESULTS[r['Name']] = f"{len(todo)} would be fetched, {counts['here']} already in your collection (preview only)."
         return 0
     if not todo:
         RM.RESULTS[r['Name']] = f"nothing new, {counts['here']} already in your collection."
@@ -377,7 +377,7 @@ def pull_all(remotes, a):
     say(f"\n  Together: {len(todo)} game(s) to fetch{f' ({total})' if todo else ''}.")
     for n, x in looks.items():
         mine = sum(1 for g in todo if g['From'] == n)
-        RM.RESULTS[n] = (f"{mine} would be fetched, {here[n]} already in your collection (plan only)." if a.plan else f'nothing new, {here[n]} already in your collection.') + (
+        RM.RESULTS[n] = (f"{mine} would be fetched, {here[n]} already in your collection (preview only)." if a.plan else f'nothing new, {here[n]} already in your collection.') + (
             f" {x[4]['again']} more also on another server." if x[4].get('again') else '')
     if a.plan:
         _plan(todo)
@@ -426,7 +426,7 @@ def _choose(r, rows, picks, only):
 def _plan(todo):
     for g in todo:
         say(f"    Would fetch: {g['System']}/{g['Game']} ({_size(g['Size'])})")
-    say('  Plan only: nothing was fetched.')
+    say('  Preview only: nothing was fetched.')
 
 
 def _usual(r, tools, games, stage):

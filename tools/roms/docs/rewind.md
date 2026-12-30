@@ -29,15 +29,14 @@ After a rewind:
 
 **Redo** puts all of it back again, until the next run changes the collection. You can go back and forth as often as you like.
 
-**Archived the originals after adding games?** Rewind still takes the added games back out of your collection. The archive and your
-acquired folder stay as they are: the originals are in the archive, and do not return to the acquired folder.
+**Archived the originals after adding games?** Rewind still takes the added games back out of your collection. The archive and your folder with games you got stay as they are: the originals are in the archive, and do not return to that folder.
 
 **Files you changed yourself are left alone.** If a game was changed, moved or deleted since the run, Rewind doesn't touch
 it, and the log names it.
 
 ## What it covers
 
-Builds, pulls, games your other devices sent you, acquired games and better versions swapped in, free homebrew, ROM hacks,
+Builds, pulls, games your other devices sent you, games you got and better versions swapped in, free homebrew, ROM hacks,
 imported links, cover art, and wipes. A big pull that comes in parts is one entry, and goes back as one.
 
 It doesn't cover what is outside the collection: your own ROM sets (the tools never change those anyway), the cards of your
@@ -63,7 +62,7 @@ you clear it. Untick it to really delete the files.
 ## The red ?! box
 
 **Also delete left-out games** (Rules tab) can delete more than Rewind has room for. While that is possible, a red **?!** box is
-shown next to it and next to the Rewind button. Click it for the details. Press **Plan** to find out: when everything the run
+shown next to it and next to the Rewind button. Click it for the details. Press **Preview** to find out: when everything the run
 would delete fits, the box goes away.
 
 If you run it anyway, what doesn't fit is really deleted. The log says so, and the run gets a **?!** in the Rewind window:

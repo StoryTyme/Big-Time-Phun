@@ -1,7 +1,7 @@
 """gui: the window for the ROM tools.
 
 Pick the folders to scan, the target for the finished collection, every rule and step with check
-boxes, then Plan (a dry run) or Run. It runs 'romtools update' (and 'romtools wipe') and shows their
+boxes, then Preview (a dry run) or Make it Boffo! (the run). It runs 'romtools update' (and 'romtools wipe') and shows their
 output; the Log tab shows the exact command. Your choices are saved in gui-settings.json, among
 your own files.
 
@@ -34,6 +34,7 @@ from . import __version__, read_version
 from . import askwin
 from . import awake
 from . import vouchwin
+from . import wintips
 from . import badges as BD
 from . import common as C
 from . import gems
@@ -71,10 +72,10 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
 EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': ['FBNEO', 'MAME']}
 # the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
-DEVICE_KINDS = {'board': ('Board, card, casino', ''), 'puzzle': ('Puzzle games', ''), 'quiz': ('Quiz and trivia', ''), 'racing': ('Racing games', 'Kart and combat racers stay.'),
-                'educational': ('Learning games', ''), 'sports': ('Sports games', 'Arcade and character sports stay.'),
+DEVICE_KINDS = {'board': ('Board, card, casino', 'Chess, mahjong, solitaire, slot machines and the like.'), 'puzzle': ('Puzzle games', 'Tetris and other block, match and logic games.'), 'quiz': ('Quiz and trivia', 'Question-and-answer games, and TV quizzes.'), 'racing': ('Racing games', 'Kart and combat racers stay.'),
+                'educational': ('Learning games', 'Games made to teach: maths, typing, reading.'), 'sports': ('Sports games', 'Arcade and character sports stay.'),
                 'hardware': ('Needs extra hardware', 'Light gun, Power Pad, R.O.B., microphone...'), 'multipacks': ('Multi-game carts', 'When you have each game, and bootleg N-in-1s.'),
-                'translations': ('Fan translations', ''), 'prototypes': ('Prototypes and betas', ''), 'unlicensed': ('Unlicensed games', ''), 'homebrew': ('Homebrew', ''),
+                'translations': ('Fan translations', 'Japanese games that fans put into English.'), 'prototypes': ('Prototypes and betas', 'Unfinished versions, also of games that never came out.'), 'unlicensed': ('Unlicensed games', "Games sold without the console maker's approval."), 'homebrew': ('Homebrew', "New games made by fans and small makers, mostly long after the console's time."),
                 'regions': ('Other regions', 'Games released in none of the regions ticked on the Regions tab.')}
 # shorter names for the Collection tab's columns of systems
 SYSTEM_SHORT = {'MD': 'Genesis / 32X', 'NGP': 'Neo Geo Pocket', 'PSP': 'PSP', 'ARCADE': 'Arcade', 'WSC': 'WonderSwan',
@@ -86,6 +87,15 @@ CATEGORY_SWITCHES = {'DropBoard': 'Board, card and casino games', 'DropPuzzle': 
 OTHER_SWITCHES = {'DropHacks': 'Fan hacks', 'DropTranslations': 'Fan translations (keep the original game)',
                   'DropPrototypes': 'Prototypes, betas, preproduction discs', 'DropUnlicensed': 'Unlicensed games',
                   'DropHomebrew': 'Homebrew (also skips homebrew downloads)'}
+RULE_TIPS = {'DropBoard': 'Chess, mahjong, solitaire, slot machines and the like.', 'DropPuzzle': 'Tetris and other block, match and logic games.',
+             'DropQuiz': 'Question-and-answer games, and TV quizzes.', 'DropRacing': 'Car, bike and boat racing. Kart racers and those where you fight stay in.',
+             'DropEducational': 'Games made to teach: maths, typing, reading.', 'DropSports': 'Football, golf, basketball and so on. Arcade-style and character sports stay in.',
+             'DropHardware': 'Games you can\'t play with a normal controller alone.',
+             'DropMultiPacks': 'Several games on one cartridge: left out when your collection has each of them on its own. Bootleg N-in-1 carts always.',
+             'DropHacks': 'Released games that fans changed: new levels, new graphics. Unticked, they go in a Hacks folder of their own.',
+             'DropTranslations': 'Japanese games that fans put into English. Ticked, you get the original instead.',
+             'DropPrototypes': 'Unfinished versions, also of games that never came out.', 'DropUnlicensed': 'Games sold without the console maker\'s approval.',
+             'DropHomebrew': 'New games made by fans and small makers, mostly long after the console\'s time.'}
 # colours, to match the poster
 # The music shipped with the tools (assets/music.mp3): credited on the music button's tooltip while it is the one there
 MUSIC_SIZE = 3976404
@@ -110,6 +120,7 @@ class Tooltip:
 
     def __init__(self, widget, text, above=False, wait=500):
         self.widget, self.text, self.above, self.wait, self.win, self.job = widget, text, above, wait, None, None
+        widget.has_tip = True   # (wintips.py leaves it alone)
         widget.bind('<Enter>', self.later, add='+')
         widget.bind('<Leave>', self.hide, add='+')
         widget.bind('<ButtonPress>', self.hide, add='+')
@@ -156,9 +167,11 @@ class Tooltip:
             self.win = None
 
 
-BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Plan and Run
-ROW = {'plan': (10, 521, 57, 40), 'run': (73, 521, 114, 40), 'stop': (193, 521, 57, 40), 'mine': (256, 521, 106, 40), 'wipe': (368, 521, 108, 40),
-       'open': (482, 521, 82, 40)}   # their buttons: x, y, width, height
+BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Preview and Run
+ROW = {'plan': (10, 521, 66, 40), 'run': (82, 521, 114, 40), 'stop': (202, 521, 72, 40), 'mine': (280, 521, 106, 40), 'open': (392, 521, 106, 40),
+       'wipe': (504, 521, 126, 40)}   # their buttons: x, y, width, height
+PANEL, PAGE = 640, 620   # how wide the part beside the picture is, and a tab in it
+DRAWN = 554   # the tabs are laid out for this width; App.widen spreads what is on them over PAGE
 MINE_TIP = 'The games your own collection (this computer) is missing, by system. Tick the ones to add.'
 THEME = dict(look.COLORS[look.NAMES[0]])   # (App puts the chosen look's colours in it, before anything is drawn)
 
@@ -340,6 +353,7 @@ class App:
         root.resizable(False, False)
         root.configure(bg=THEME['Back'])
         winfit.share_grabs(tk, root)
+        wintips.watch(root)
         self.logs, self.wrap_log = [], tk.BooleanVar(root, bool(self.settings.get('WrapLog')))
         self.thread_colors = None   # (threads.py)
         self.directs, self.direct_seen, self.direct_new = {}, None, {}   # direct messages (directwin.py): their windows; those looked through; those not read yet
@@ -367,14 +381,14 @@ class App:
                 pass
         # the picture keeps Kid's poster space, so a picked picture never moves the menu
         self.pic_w = pic_w = self.poster.width() if self.poster else 396
-        root.geometry(f'{pic_w + 574}x600')
+        root.geometry(f'{pic_w + PANEL}x600')
         self.pic_label = tk.Label(root, bd=0, bg='black')
         self.pic_label.place(x=0, y=0, width=pic_w, height=600)
         self.custom_picture = bool(self.get('CustomPicture', False))
         self.pic_img = None
         self.show_picture()
         self.panel = panel = tk.Frame(root, bg=THEME['Back'])
-        panel.place(x=pic_w, y=0, width=574, height=600)
+        panel.place(x=pic_w, y=0, width=PANEL, height=600)
         tk.Label(panel, text=TITLE, font=self.look.big(14), fg=THEME['Blue'], bg=THEME['Back'], **self.look.title).place(x=12, y=11 if self.look.pixels else 8)
         self.runner = None
         self.connection, self.host_folder = None, ''   # the window of the server this computer is connected to; the folder being hosted
@@ -506,18 +520,18 @@ class App:
     def build(self):
         tk, panel = self.tk, self.panel
         self.page_host = host = tk.Frame(panel, bg=THEME['Surface'])
-        host.place(x=10, y=78, width=554, height=438)
+        host.place(x=10, y=78, width=PAGE, height=438)
         self.pages, self.tab_buttons = {}, {}
         for i, name in enumerate(['Collection', 'Rules', 'Regions', 'Add games', 'Devices', 'Top games', 'Servers', 'Settings', 'Log']):
             f = tk.Frame(host, bg=THEME['Surface'])
-            f.place(x=0, y=0, width=554, relheight=1)
+            f.place(x=0, y=0, width=PAGE, relheight=1)
             self.pages[name] = f
             b = tk.Button(panel, text=name, relief='flat', bd=0, highlightthickness=0, cursor='hand2', command=lambda n=name: self.show(n))
             self.tab_buttons[name] = b
         from tkinter import font as tkfont
         m = tkfont.Font(font=self.look.tab(True))   # each tab as wide as its name needs
         names = list(self.pages)
-        room, x = (554 - sum(m.measure(n) for n in names) - 2 * (len(names) - 1)) / len(names), 10.0
+        room, x = (PAGE - sum(m.measure(n) for n in names) - 2 * (len(names) - 1)) / len(names), 10.0
         for n in names:
             wd = m.measure(n) + room
             self.tab_buttons[n].place(x=round(x), y=44, width=round(x + wd + 2) - round(x) - 2, height=30)
@@ -532,21 +546,27 @@ class App:
         self.build_servers(self.pages['Servers'])
         self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
         self.wrap_check(self.pages['Log'], 4, 457)
-        self.btn_plan = self.button(panel, 'Plan', *ROW['plan'], command=self.on_plan)
+        self.widen()
+        self.btn_plan = self.button(panel, 'Preview', *ROW['plan'], command=self.on_plan)
+        Tooltip(self.btn_plan, 'Shows what "Make it Boffo!" would do with these settings. Nothing is changed.')
         self.btn_run = gems.under(self, self.button(panel, 'Make it Boffo!', *ROW['run'], 'primary', command=self.on_run), '(run)')
-        tip = Tooltip(self.btn_run, 'Builds your collection, or brings it up to date, as you chose on these three tabs.\nPlan shows first what it would do.')
+        tip = Tooltip(self.btn_run, 'Builds your collection, or brings it up to date, as you chose on these three tabs.\nPreview shows first what it would do.')
         self.btn_run.below.bind('<Enter>', tip.later, add='+')
         self.btn_run.below.bind('<Leave>', tip.hide, add='+')
         self.btn_stop = self.button(panel, 'Stop', *ROW['stop'], command=self.on_stop)
         self.btn_stop.configure(state='disabled')
+        Tooltip(self.btn_stop, 'Stops what is running now. What is finished already stays.')
         self.btn_mine = self.button(panel, 'Missing games...', *ROW['mine'], command=lambda: self.open_list('missing'))
         Tooltip(self.btn_mine, MINE_TIP)
-        self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe target...', *ROW['wipe'], 'danger', command=self.on_wipe))
-        self.btn_open = self.button(panel, 'Open target', *ROW['open'], command=self.on_open_target)
-        self.btn_update = self.button(panel, 'Check for updates', 438, 10, 126, 28, command=self.on_check_updates)
-        self.btn_music = self.button(panel, '', 346, 10, 86, 28, command=self.on_music)
+        self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe collection...', *ROW['wipe'], 'danger', command=self.on_wipe))
+        Tooltip(self.btn_wipe, 'Deletes your collection, to start over: the systems ticked on the Collection tab. It shows what would go, and asks first.\nYour game sets, and files these tools did not make, are left alone.')
+        self.btn_open = self.button(panel, 'Open collection', *ROW['open'], command=self.on_open_target)
+        Tooltip(self.btn_open, f"Opens your collection's folder in {'File Explorer' if C.IS_WINDOWS else 'your file manager'}, to look at the games. Changes nothing.")
+        self.btn_update = self.button(panel, 'Check for updates', PANEL - 136, 10, 126, 28, command=self.on_check_updates)
+        self.btn_music = self.button(panel, '', PANEL - 228, 10, 86, 28, command=self.on_music)
         Tooltip(self.btn_music, music_tip())
-        self.button(panel, 'Report a bug', 252, 10, 88, 28, command=self.on_bug)
+        self.tips(panel, {'Check for updates': 'Looks for a newer version of these tools now, and offers to install it.'})
+        Tooltip(self.button(panel, 'Report a bug', PANEL - 322, 10, 88, 28, command=self.on_bug), 'Something wrong, or an idea? Makes a report you can read before it is sent.')
         self.show_music()
         # the picture's own button, in its corner (right-clicking the picture opens the same menu)
         self.btn_picture = self.button(self.root, '\u270e', self.pic_w - 34, 566, 26, 26, command=self.picture_menu)
@@ -558,8 +578,8 @@ class App:
         self.prog = tk.Frame(panel, bg=THEME['Border'])
         self.prog_fill = tk.Frame(self.prog, bg=THEME['Gold'])
         self.status = tk.Label(panel, text='Ready.', font=self.font, anchor='w', fg=THEME['Muted'], bg=THEME['Back'])
-        self.look.talks(self.status, 519)
-        self.status.place(x=12, y=574, width=526)   # (the mug is at its right end)
+        self.look.talks(self.status, PANEL - 55)
+        self.status.place(x=12, y=574, width=PANEL - 48)   # (the mug is at its right end)
         from tkinter import font as tkfont
         self.status_font = tkfont.Font(root=self.root, font=self.font)
         self.spinner = gems.Spinner(self, panel, 13, 577)
@@ -576,6 +596,36 @@ class App:
         self.hello = awake.Hello(self)
         self.door = vouchwin.Door(self)
         self.hover_tip(self.mug.canvas, coffee.TITLE)
+
+    def widen(self):
+        """Spreads what the tabs hold over their real width. What is placed on a tab later on goes through spread()."""
+        for pg in self.pages.values():
+            bars = {int(float(c.place_info()['x'])) for c in pg.winfo_children() if c.winfo_class() == 'TScrollbar' and c.place_info()}
+            for c in pg.winfo_children():
+                p = c.place_info()
+                if p:
+                    x, w = int(float(p['x'])), int(float(p['width'] or 0))
+                    end = self.across(x + w) if x + w in bars else self.across(x + w + 6) - 6   # (buttons in a row stay 6 apart)
+                    c.place(x=self.across(x), **({'width': end - self.across(x)} if w else {}))
+                if c.winfo_class() == 'Label' and int(str(c.cget('wraplength')) or 0):
+                    c.configure(wraplength=self.across(int(str(c.cget('wraplength')))))
+        self.host_spinner.at['x'] = self.across(self.host_spinner.at['x'])
+        self.host_gems.w = self.across(self.host_gems.w)
+        self.widened = True
+
+    @staticmethod
+    def across(x):
+        return round(x * PAGE / DRAWN)
+
+    def spread(self, x):
+        """For what may be placed both before and after widen: across, once the tabs are spread."""
+        return self.across(x) if getattr(self, 'widened', False) else x
+
+    def tips(self, parent, said):
+        """A note for each button or box in there, by its text."""
+        for c in parent.winfo_children():
+            if c.winfo_class() in ('Button', 'Checkbutton') and c.cget('text') in said:
+                Tooltip(c, said[c.cget('text')])
 
     def hover_tip(self, widget, text):
         """A note above the widget, right away."""
@@ -745,35 +795,38 @@ class App:
         if not own:
             self.btn_stop.place(**dict(zip(('x', 'y', 'width', 'height'), ROW['stop'])))
         elif busy:
-            self.btn_stop.place(x=484, y=565, width=80, height=28)
+            self.btn_stop.place(x=PANEL - 90, y=565, width=80, height=28)
         else:
             self.btn_stop.place_forget()
         room = 88 if own and busy else 0   # Stop is at the right end then: the text and the progress bar end before it
-        self.status.place(x=32 if busy else 12, width=532 - room if busy else 526)
+        self.status.place(x=32 if busy else 12, width=PANEL - 42 - room if busy else PANEL - 48)
         if getattr(self, 'mug', None):
             self.mug.show(not busy)
         if busy:
-            self.prog.place(x=12, y=565, width=552 - room, height=6)
+            self.prog.place(x=12, y=565, width=PANEL - 22 - room, height=6)
 
     def build_collection(self, pg):
-        self.label(pg, 'Sources to scan', 8, 1, 110, bold=True)
-        self.label(pg, 'Any systems, any layout. The dimmed ones are in your sources file.', 122, 1, 420)
+        self.label(pg, 'Your game sets', 8, 1, 110, bold=True)
+        self.label(pg, 'The folders games come from, in any layout. Your files stay as they are.', 122, 1, 420)
         self.lst_src = self.listbox(pg, 8, 22, 420, 88)
         Tooltip(self.lst_src, [('Text', 'Folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.'),
-                               ('Muted', 'Folders in your sources file, used by every run.'), ('Danger', 'Not there now.'),
-                               'Also read: the known sets in your game sets folder (Settings tab) and your acquired folders (Add games tab).'])
+                               ('Muted', 'Folders from your list file (Edit list...), used by every run.'), ('Danger', 'Not there now.'),
+                               'Also read: the known sets in your game sets folder (Settings tab), and the folders with games you got (Add games tab).'])
         self.sources = [s for s in self.get('Sources', []) if s]
         self.button(pg, 'Add folder...', 436, 22, 106, 19, command=self.on_add_source)
         self.button(pg, 'Remove', 436, 45, 106, 19, command=self.on_remove_source)
-        self.button(pg, 'Sources file...', 436, 68, 106, 19, command=self.on_sources_file)
+        self.button(pg, 'Edit list...', 436, 68, 106, 19, command=self.on_sources_file)
+        self.tips(pg, {'Add folder...': 'Choose a folder that holds games, in any layout. The games in it are not changed or moved.',
+                       'Remove': 'Takes the folder picked in the list off it. The folder and its games stay where they are.',
+                       'Edit list...': 'Opens sources.txt, your own list of folders, one per line: the dimmed ones. Handy for many folders at once.'})
         self.btn_reconnect = self.button(pg, 'Reconnect', 436, 91, 106, 19, command=self.on_reconnect)
-        Tooltip(self.btn_reconnect, 'A folder sorted before, now somewhere else (another drive) or with a fresh copy of these tools?\n'
-                                    'Records its _rom-workspace again in seconds, without sorting it again (sort-sources --reconnect).\n'
-                                    'Uses the folder picked in the list, else asks for one.')
-        self.label(pg, 'Target (the finished collection)', 8, 115, 420, bold=True)
+        Tooltip(self.btn_reconnect, 'For a folder that was sorted before and has moved, or that a fresh copy of these tools doesn\'t know yet:\n'
+                                    'takes it up again in seconds, without sorting it all again. Uses the folder picked in the list, else asks for one.')
+        self.label(pg, 'Your collection (the finished games go here)', 8, 115, 420, bold=True)
         self.target = self.entry(pg, self.get('Target', C.CURATED_ROOT), 8, 134, 420)   # no default drive: empty until chosen
         self.target.trace_add('write', lambda *_: self.update_target_status())
-        self.button(pg, 'Browse...', 436, 132, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes'))
+        Tooltip(self.button(pg, 'Browse...', 436, 132, 106, command=lambda: self._browse(self.target, 'Where the finished collection goes')),
+                'Chooses the folder your collection is in, or will be built in. To look inside it: Open collection, below.')
         self.lbl_target = self.label(pg, '', 8, 157, 534)
         self.lbl_target.configure(wraplength=520)
         self.look.talks(self.lbl_target, 0)
@@ -789,10 +842,10 @@ class App:
         steps = self.get('Steps', ['Build', 'Homebrew', 'Art', 'Missing'])
         ticks = []
         for i, (key, text, tip) in enumerate((
-                ('Build', 'Build systems, add new games', 'Builds the systems not built yet and adds new games to the others (clean-roms / clean-discs).'),
-                ('Homebrew', 'Download free homebrew', 'Games their authors share for free, from Homebrew Hub (GB, GBC, GBA, NES).'),
-                ('Art', 'Get cover art', 'Untick if your front end shows no box art, or to save space: none is downloaded, or copied to devices.'),
-                ('Missing', 'List missing games, add those marked X', 'Writes each system\'s missing-games list, and adds the games you marked (find-missing).'))):
+                ('Build', 'Build systems, add new games', 'Builds the systems you don\'t have yet, and adds new games to the others.\nUnticked, your collection only gets the other things ticked here.'),
+                ('Homebrew', 'Download free homebrew', 'New games their makers give away for free, from Homebrew Hub (GB, GBC, GBA, NES).'),
+                ('Art', 'Get cover art', 'Downloads a box picture for each game. Untick to save space, or when your front end shows none:\nthen none is copied to devices either.'),
+                ('Missing', 'List missing games, add those marked X', 'Works out which games each system is missing (Missing games... shows them), and adds the ones you ticked there\nas soon as their files are found.'))):
             ticks.append(self.check(pg, text, 8 + 189 * (i % 2), 210 + 19 * (i // 2), key in steps, 236 if i % 2 else 184))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
@@ -812,7 +865,7 @@ class App:
             rows = -(-len(SYSTEM_LIST) // cols)
             names = [SYSTEM_SHORT.get(k, n) for k, n in SYSTEM_LIST.items()]
             need = [max(map(wide, names[i:i + rows])) + 22 for i in range(0, len(names), rows)]
-            spare = (528 - sum(need)) // len(need)
+            spare = (self.across(534) - 6 - sum(need)) // len(need)
             if spare >= 0:
                 break
         across = [3 + sum(need[:i]) + spare * i for i in range(len(need))]
@@ -826,39 +879,43 @@ class App:
             v.trace_add('write', lambda *_: self.show_adds_to())
         self.button(pg, 'All', 396, 252, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
         self.button(pg, 'None', 472, 252, 70, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])
+        self.tips(pg, {'All': 'Ticks every system. The ticked ones are what runs, pulls and exports work on.', 'None': 'Unticks every system, to tick just the few you want.'})
 
     def build_rules(self, pg):
-        self.label(pg, 'Leave out these kinds of games (nothing is left out unless ticked)', 8, 8, bold=True)
+        self.label(pg, 'Leave out these kinds of games (ticked: not in your collection)', 8, 8, bold=True)
         saved = self.get('Switches', list(CATEGORY_SWITCHES))
         self.cat_vars, self.other_vars = {}, {}
         self.all_var = self.check(pg, 'All categories', 8, 30, False, 300)
-        Tooltip(pg.winfo_children()[-1], 'On the command line: --drop-all')
+        Tooltip(pg.winfo_children()[-1], 'Ticks or unticks the eight kinds below at once.\nOn the command line: --drop-all')
         y = 56
         for k, text in CATEGORY_SWITCHES.items():
             self.cat_vars[k] = self.check(pg, text, 24, y, k in saved)
-            Tooltip(pg.winfo_children()[-1], f'On the command line: {flag(k)}')
+            Tooltip(pg.winfo_children()[-1], f'{RULE_TIPS[k]}\nOn the command line: {flag(k)}')
             self.cat_vars[k].trace_add('write', lambda *_: self._sync_all(False))
             y += 20
         self.label(pg, 'Also leave out', 8, y + 4, bold=True)
         y += 24
         for k, text in OTHER_SWITCHES.items():
             self.other_vars[k] = self.check(pg, text, 24, y, k in saved)
-            Tooltip(pg.winfo_children()[-1], f'On the command line: {flag(k)}')
+            Tooltip(pg.winfo_children()[-1], f'{RULE_TIPS[k]}\nOn the command line: {flag(k)}')
             y += 20
         # off unless ticked: deletes files from the collection
-        self.delete_left_out = self.check(pg, 'Also delete left-out games in the target (removes files)', 8, y + 8, 'DeleteLeftOut' in saved, 360)
+        self.delete_left_out = self.check(pg, 'Also delete them if they are in my collection already', 8, y + 8, 'DeleteLeftOut' in saved, 360)
         c = pg.winfo_children()[-1]
         self.odd_boxes.append((RWW.odd_box(self, pg, 372, y + 9, lambda: RWW.explain(self)), 372, y + 9))
         self.delete_left_out.trace_add('write', lambda *_: self.show_odd())
         c.configure(fg=THEME['Danger'], activeforeground=THEME['Danger'])
         gems.burning(self, c, self.delete_left_out)
-        Tooltip(c, 'When these rules now leave out a game that is already in your collection, a run deletes it there (--delete-left-out).\n'
-                   'Unticked, games already there are never deleted. Rewind keeps what a run deletes, up to the space you give it.')
+        Tooltip(c, 'Ticked: a run deletes games from your collection that these rules leave out now (--delete-left-out).\n'
+                   'Unticked: games already there stay, and the rules only count for new ones. Rewind keeps what a run deletes, up to the space you give it.')
         y += 42
-        self.label(pg, 'Always keep these games (comma-separated; added to your exceptions file):', 8, y)
+        self.label(pg, 'Always keep these games, whatever is ticked above (names, with commas):', 8, y)
         self.keep = self.entry(pg, '', 8, y + 20, 300)
-        self.button(pg, 'Skipped games...', 314, y + 18, 116, command=lambda: self.open_list('skipped'))
-        self.button(pg, 'Open file', 436, y + 18, 106, command=self.on_keep_file)
+        Tooltip(pg.winfo_children()[-1], 'Part of a name is enough: Tetris keeps every Tetris. The next run adds them to your always-keep list.')
+        self.button(pg, 'Left-out games...', 314, y + 18, 116, command=lambda: self.open_list('skipped'))
+        self.button(pg, 'Always-keep list', 436, y + 18, 106, command=self.on_keep_file)
+        self.tips(pg, {'Left-out games...': 'Shows the games these rules left out. Tick the ones you want after all: they go on your always-keep list.',
+                       'Always-keep list': 'Opens the list itself (keep-titles.txt), one name per line, to change it by hand.'})
         self.all_var.set(all(v.get() for v in self.cat_vars.values()))
         self.all_var.trace_add('write', lambda *_: self._sync_all(True))
 
@@ -866,7 +923,7 @@ class App:
         """The red ?! boxes: there while a run may delete more than Rewind can keep."""
         on = self.delete_left_out.get() and RWW.fits(self)[0] is not True
         for b, x, y in self.odd_boxes:
-            b.place(x=x, y=y, width=24, height=19) if on else b.place_forget()
+            b.place(x=self.spread(x), y=y, width=24, height=19) if on else b.place_forget()
 
     def _sync_all(self, from_all):
         if self.syncing:
@@ -895,15 +952,17 @@ class App:
         self.lst_reg.bind('<space>', lambda e: self.toggle_region(self.lst_reg.index('active')))
         self.button(pg, 'Up', 318, 62, command=lambda: self.move_region(-1))
         self.button(pg, 'Down', 318, 94, command=lambda: self.move_region(1))
-        self.button(pg, 'Default', 318, 140, command=lambda: self.fill_regions(C.DEFAULT_REGION_ORDER))
+        self.button(pg, 'Start over', 318, 140, command=lambda: self.fill_regions(C.DEFAULT_REGION_ORDER))
+        self.tips(pg, {'Up': 'Moves the picked region up: its releases are preferred over those below it.', 'Down': 'Moves the picked region down.',
+                       'Start over': 'Back to the order it came with: ' + ', '.join(C.DEFAULT_REGION_ORDER[:3]) + '.'})
         l = self.label(pg, 'USA includes World and Canada; Europe (PAL) includes the European countries, but not Russia.', 318, 180, 220)
         l.configure(wraplength=220)
         l = self.label(pg, 'Ticking says which release you prefer: a game that came out only elsewhere is still kept, unless you tick the box below the list.', 318, 250, 220)
         l.configure(wraplength=220)
 
         self.only_regions = self.check(pg, "Leave out games from regions I didn't tick", 8, 416, 'OnlyRegions' in self.get('Switches', []), 400)
-        Tooltip(pg.winfo_children()[-1], 'Unticked, a game that came out in none of your regions is still kept.\nYour exceptions, hacks and translations into English stay. '
-                                         'On the command line: --only-regions.\nFor one device only: Systems and rules... on the Devices tab.')
+        Tooltip(pg.winfo_children()[-1], 'Unticked, a game that came out in none of your regions is still kept.\nYour always-keep list, hacks and translations into English stay. '
+                                         'On the command line: --only-regions.\nFor one device only: Device rules... on the Devices tab.')
 
     def fill_regions(self, order):
         self.lst_reg.delete(0, 'end')
@@ -943,17 +1002,17 @@ class App:
 
     def build_devices(self, pg):
         self.label(pg, 'Copy your collection to a device', 8, 8, bold=True)
-        self.label(pg, "Puts the games of your target on a handheld's card, or where an emulator looks for them, in the folders it expects. "
+        self.label(pg, "Puts the games of your collection on a handheld's card, or where an emulator looks for them, in the folders it expects. "
                        'Nothing on the device is deleted unless you choose to.', 8, 28, 534).configure(wraplength=530)
         # a saved device fills in the rows below, and has its own game picks
         self.label(pg, 'Saved device:', 8, 74, 110)
         self.saved_device = self.tk.StringVar(value=self.get('DeviceProfile', '') or NOT_SAVED)
         om = self.option_menu(pg, self.saved_device, 122, 74, 216)
         self.saved_menu = om['menu']
-        Tooltip(om, 'Picking one fills in the rows below. Each saved device has its own game picks.')
+        Tooltip(om, 'Picking one fills in everything below. What you change is kept with it, and it has its own picked games.')
         b = self.button(pg, 'Save as...', 344, 72, 94, command=self.on_save_device)
-        Tooltip(b, 'Saves the rows below as a device, under a name.')
-        self.button(pg, 'Delete', 444, 72, 98, command=self.on_delete_device)
+        Tooltip(b, 'Remembers everything below as a device, under a name you choose.')
+        Tooltip(self.button(pg, 'Forget', 444, 72, 98, command=self.on_delete_device), 'Forgets the saved device and the games picked for it. Nothing on the device itself is touched.')
         self.label(pg, 'Kind of device:', 8, 108, 110)
         self.device = self.tk.StringVar(value=self.get('Device', 'Onion') or 'Onion')
         om = self.option_menu(pg, self.device, 122, 108, 216)
@@ -963,13 +1022,13 @@ class App:
                     'BananaOS: the card itself (BANANA), not its roms folder. AmberELEC: the STORAGE card, which holds the system folders.\n'
                     'Knulli: the SHARE drive (or the second card), not its roms folder.\n'
                     'Android: Retroid, Konkr, AYN, Anbernic... or a phone; pick the SD card itself, not its ROMs folder.\n'
-                    'Generic: any other card or front end; it fits the folders already there and shows you the plan first.')
+                    'Generic: any other card or front end; it fits the folders already there and shows you first where everything goes.')
         self.refresh_devices()
         self.label(pg, 'Card or folder:', 8, 142, 110)
         self.export_to = self.entry(pg, self.get('ExportTo', ''), 122, 142, 216)
-        self.button(pg, 'Browse...', 344, 140, 94, command=self.on_export_browse)
+        Tooltip(self.button(pg, 'Browse...', 344, 140, 94, command=self.on_export_browse), 'Chooses the card, drive or folder the games are copied to.')
         b = self.button(pg, 'Over Wi-Fi...', 444, 140, 98, command=self.on_export_server)
-        Tooltip(b, 'Copies to one of your saved servers over SFTP: a handheld with SSH on (OnionOS), a phone, another computer.')
+        Tooltip(b, 'Instead of a card: copies over your network, to a handheld, a phone or a computer saved on the Servers tab.\nA handheld needs SSH turned on.')
         self.label(pg, 'Also send:', 8, 178, 110)
         from .export_roms import hacks_of
         hacks = hacks_of(self.settings) if 'Hacks' in self.settings or 'NoHacks' in self.settings else 'added'   # (never thousands nobody asked for)
@@ -978,31 +1037,32 @@ class App:
         self.send_folder = self.check(pg, 'The whole Hacks folder', 246, 177, hacks in ('all', 'folder'), 180)
         Tooltip(pg.winfo_children()[-1], "The fan hacks that came with your sets, in each system's Hacks folder. There can be thousands.")
         self.send_art = self.check(pg, 'Cover art', 442, 177, not self.get('NoDeviceArt', False), 100)
-        self.dont_ask = self.check(pg, 'Generic: go ahead without showing the plan first', 122, 202, self.get('GenericNoPrompt', False), 400)
-        self.button(pg, 'Pick games...', 122, 236, 90, command=lambda: self.open_list('export'))
-        Tooltip(pg.winfo_children()[-1], 'Tick the games of each system that go on it. Your collection is not changed.')
-        b = self.button(pg, 'Top games...', 218, 236, 84, command=self.on_device_choices)
-        Tooltip(b, 'Only the best-rated games, for the systems you choose: every cartridge game and the best 50 of each\ndisc system, for example. They are added to what is on the device already.')
-        b = self.button(pg, 'Systems and rules...', 308, 236, 128, command=self.on_device_choices)
-        Tooltip(b, 'Which systems this device gets, kinds of games it does not, and how many of the best-rated ones.\nYour collection is not changed.')
-        b = self.button(pg, 'On this device...', 442, 236, 100, command=self.on_device_list)
-        Tooltip(b, 'What is on it, what is not copied yet, and what was left out and why.\nTick a left-out game to make it an exception of this device. Nothing is copied yet.')
+        Tooltip(pg.winfo_children()[-1], 'The box pictures, where the device shows them.')
+        self.dont_ask = self.check(pg, "Generic: don't show me the folders it found first", 122, 202, self.get('GenericNoPrompt', False), 400)
+        Tooltip(pg.winfo_children()[-1], 'Only for the kind of device Generic: these tools look which folders are there and work out where each system goes.\nUnticked, you see that and can stop. Ticked, it copies right away.')
+        self.button(pg, 'Device rules...', 122, 236, 136, command=self.on_device_choices)
+        Tooltip(pg.winfo_children()[-1], 'In broad strokes: which systems it gets, only the top 50 (or any number) of a system, and kinds of games it does not get.\nOnly for this device: your collection stays as it is.')
+        self.button(pg, 'Pick games...', 264, 236, 136, command=lambda: self.open_list('export'))
+        Tooltip(pg.winfo_children()[-1], 'Game by game: tick the ones that may go on it. What Device rules... leaves out stays off, ticked or not.\nOnly for this device: your collection stays as it is.')
+        self.button(pg, 'On this device...', 406, 236, 136, command=self.on_device_list)
+        Tooltip(pg.winfo_children()[-1], 'Looks at the device: what is on it, what is still to be copied, and what stays off and why.\nTick a game that stays off to send it anyway. Nothing is copied until you press Export now.')
         self.dest_env = {}   # the password of the server exported to, for one run
         self.dev_choice = {'Systems': list(self.get('DeviceSystems', []) or []), 'LeaveOut': list(self.get('DeviceLeaveOut', []) or []), 'Top': int(self.get('DeviceTop', 0) or 0),
                            'TopBy': dict(self.get('DeviceTopBy', {}) or {})}
         self.dev_says = self.label(pg, '', 122, 268, 420)
         self.dev_says.configure(wraplength=416, height=2, anchor='nw', justify='left')
         self.show_device_choices()
-        self.btn_export_plan = self.button(pg, 'Plan export', 122, 312, 136, 34, command=lambda: self.on_export(True))
+        self.btn_export_plan = self.button(pg, 'Preview export', 122, 312, 136, 34, command=lambda: self.on_export(True))
         self.btn_export = self.button(pg, 'Export now', 264, 312, 136, 34, 'primary', command=lambda: self.on_export(False))
-        self.button(pg, 'Open folder', 406, 312, 136, 34, command=self.on_open_export)
-        Tooltip(self.btn_export_plan, 'Only shows what would be copied.')
-        Tooltip(self.btn_export, 'Copies what the device does not have yet: its own systems (Systems and rules...), else those ticked on the Collection tab.')
+        Tooltip(self.button(pg, 'Open folder', 406, 312, 136, 34, command=self.on_open_export), 'Opens the card or folder above, to look at what is on it. Changes nothing.')
+        Tooltip(self.btn_export_plan, 'Lists what Export now would copy. Nothing is copied.')
+        Tooltip(self.btn_export, 'Copies the games the device does not have yet: of the systems in Device rules..., else of those ticked on the Collection tab.')
         self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
+        Tooltip(pg.winfo_children()[-1], 'Every "Make it Boffo!" then ends with an export to this device, when it is there. It only adds games.')
         self.exact = self.check(pg, 'Exact copy: Export now first offers to remove games it no longer gets', 122, 384, self.get('Exact', False), 420)
         gems.burning(self, pg.winfo_children()[-1], self.exact)
-        Tooltip(pg.winfo_children()[-1], 'Shows the games on the device that you have since unticked or left out, before copying.\n'
-                                         'You tick what to remove; your collection keeps them. Runs never remove anything.')
+        Tooltip(pg.winfo_children()[-1], 'Unticked, an export only adds. Ticked, Export now first shows the games on the device that no longer go there,\n'
+                                         'and you tick which to remove. Your collection keeps them.')
         self.btn_from_device = self.button(pg, 'Add games from this device...', 122, 422, 216, 30, command=self.on_from_device)
         Tooltip(self.button(pg, 'Missing games...', 344, 422, 198, 30, command=lambda: self.open_list('missing')), MINE_TIP)
         Tooltip(self.btn_from_device, "The other way round: adds the games on the card (or on the device, over Wi-Fi) that your collection doesn't have, by your rules.\n"
@@ -1015,14 +1075,16 @@ class App:
         self.label(pg, 'Temporary folder for unpacking (blank = default):', 8, 28, 420)
         self.work = self.entry(pg, self.get('Workspace', ''), 8, 47, 420)
         Tooltip(self.button(pg, 'All folders...', 436, 6, 106, command=self.on_folders), 'Every folder these tools use, in one window.')
-        self.button(pg, 'Browse...', 436, 45, 106, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives'))
+        Tooltip(self.button(pg, 'Browse...', 436, 45, 106, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives')),
+                'Chooses where archives are unpacked while a run works on them. A fast drive with room is best.')
         # (--keep-unpacked: the next build skips unpacking; the sets take as much space there as unpacked)
         self.keep_unpacked = self.check(pg, 'Keep unpacked sets there (faster rebuilds)', 8, 74, self.get('KeepUnpacked', False), 400)
         Tooltip(pg.winfo_children()[-1], 'Unpacked sets stay in the temporary folder, so the next build skips unpacking them.\n'
                                          'They take as much disk space as your sets unpacked (--keep-unpacked).')
         self.label(pg, 'Folder holding your game sets (blank = ' + short_path(C.SETS_ROOT or 'none') + '):', 8, 102, 534)
         self.sets = self.entry(pg, self.get('SetsFolder', ''), 8, 121, 420)
-        self.button(pg, 'Browse...', 436, 119, 106, command=lambda: self._browse(self.sets, 'Folder holding your game sets'))
+        Tooltip(self.button(pg, 'Browse...', 436, 119, 106, command=lambda: self._browse(self.sets, 'Folder holding your game sets')),
+                'Chooses one folder that holds sets these tools know by name: they are found there by themselves.\nOther folders with games go in the list on the Collection tab.')
         self.label(pg, 'Building', 8, 158, bold=True)
         self.no_zip = self.check(pg, "Don't zip cartridge ROMs", 8, 178, 'NoZip' in self.get('Switches', []), 250)
         Tooltip(pg.winfo_children()[-1], 'Copies unzipped ROMs as they are (--no-zip). Disc games are always zipped.')
@@ -1058,6 +1120,7 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'For that run only (--refresh-dats).')
         self.label(pg, 'Updates to these tools', 8, 322, bold=True)
         self.ask_updates = self.check(pg, 'Ask before a run (once a day at most)', 8, 342, self.get('AskUpdates', True), 400)
+        Tooltip(pg.winfo_children()[-1], 'When a newer version is out, it asks whether you want it before a run starts. It never updates by itself.')
         self.update_asked = str(self.get('UpdateAsked', '') or '')   # the day a run last asked
         self.btn_news = self.button(pg, "What's new...", 422, 340, 120, 26, command=self.on_news)
         Tooltip(self.btn_news, 'What the last versions of these tools changed.')
@@ -1068,7 +1131,7 @@ class App:
         if SHORTCUT:
             Tooltip(self.button(pg, SHORTCUT, 422, 375, 120, 26, command=self.on_shortcut), 'A shortcut to this window, with the Kid on it. When you move the folder of these tools,\nadd it again.')
         self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 192, 400, PT.is_on(), 350)
-        Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, exceptions, saved devices, servers and lists go along in its folder,\n'
+        Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, saved devices, servers and lists go along in its folder,\n'
                                          'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
         self.portable.trace_add('write', lambda *_: self.on_portable())
         self.label(pg, 'Colours and lettering:', 8, 436, 130)
@@ -1082,7 +1145,7 @@ class App:
         om.place(x=142, y=434, width=130, height=24)
         Tooltip(om, "Chameleon: Kid's own colours, with 16-bit lettering.\nOriginal: the plain blue look of the versions before 2.0.0. Boring, but it's all yours.")
         Tooltip(b, 'Every choice in this window back to its default (a copy of your current ones is kept).\n'
-                   'Your sources file, exceptions, saved devices and Generic profiles stay as they are.')
+                   'Your list of game sets, always-keep list and saved devices stay as they are.')
 
     # ------------------------------------------------------------------ your servers (remote)
     def remote_password(self, r):
@@ -1376,7 +1439,7 @@ class App:
                 if self.split_big:
                     self.split_big[1].f.destroy()
                 self.split_big = (several, genrewin.split_box(self, pg))
-                self.split_big[1].f.place(x=8, y=283, height=26)
+                self.split_big[1].f.place(x=self.spread(8), y=283, height=26)
             show_gems()
 
         def show_gems():
@@ -1405,7 +1468,7 @@ class App:
                 show_gems()
             self.root.after(1000, gem_tick)
 
-        def picked(text='Pick a remote in the list first.'):
+        def picked(text='Pick a server in the list first.'):
             sel = lst.curselection()
             rs = RM.read_remotes()
             if not sel or sel[0] >= len(rs):
@@ -1480,7 +1543,7 @@ class App:
             if not r or not need_rclone():
                 return
             if not r.get('ToolsHost'):
-                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Key help..., Send my key.\n\nTo let a device in here, press Act Boffo (start hosting), then How to act Boffo..., Pair a device...', parent=w)
+                messagebox.showinfo('Pair', f'{RM.title(r)} is not a ROM tools host. For another server, press Edit..., Key help..., Send my key.\n\nTo let a device in here, press Act Boffo (start hosting), then How to act Boffo..., Pair a device...', parent=w)
                 return
             if self.busy:
                 messagebox.showinfo('Your servers', 'Something is running; wait for it to finish.', parent=w)
@@ -1506,7 +1569,7 @@ class App:
                 return
             if not usable(r, 'Push'):
                 return
-            run(['remote', 'push', r['Name']] + self.target_arg() + (['--plan'] if plan else []), f"{'Plan push' if plan else 'Push'} to {RM.title(r)}", r)
+            run(['remote', 'push', r['Name']] + self.target_arg() + (['--plan'] if plan else []), f"{'Preview push' if plan else 'Push'} to {RM.title(r)}", r)
 
         def mirror():
             r = picked()
@@ -1531,9 +1594,10 @@ class App:
             elif ans:
                 from . import askwin as simpledialog
                 if not RM.mirror_pw_set():
-                    messagebox.showinfo('Mirror', 'Deletes need a mirror password, and none is set yet: press "Mirror password..." first.', parent=w)
-                    return
-                pw = simpledialog.askstring('Mirror password (this computer)', f"Mirror password, to delete on {r['Name']}:", show='\u2022', parent=w)
+                    messagebox.showinfo('Mirror', 'Deleting needs a mirror password, so that it never happens by accident. None is set yet: choose one now.', parent=w)
+                    pw = mirror_pw()
+                else:
+                    pw = simpledialog.askstring('Mirror password (this computer)', f"Mirror password, to delete on {r['Name']}:", show='\u2022', parent=w)
                 if not pw:
                     return
                 if not RM.check_mirror_pw(pw):
@@ -1547,7 +1611,7 @@ class App:
             if env is None:
                 return
             env.update(extra)
-            self.start(['remote', 'push', r['Name'], '--mirror'] + self.target_arg() + ([] if ans else ['--plan']), f"{'Mirror' if ans else 'Plan mirror'} to {RM.title(r)}", env)
+            self.start(['remote', 'push', r['Name'], '--mirror'] + self.target_arg() + ([] if ans else ['--plan']), f"{'Mirror' if ans else 'Preview mirror'} to {RM.title(r)}", env)
 
         def missing():
             r = picked()
@@ -1568,7 +1632,7 @@ class App:
 
             def go(plan):
                 run(['remote', 'pull', r['Name'], '--only', ','.join(some)] + self.target_arg() + self.rule_args(True) + genrewin.args(self) + genrewin.split_args(self) + ([] if self.step_art.get() else ['--no-art'])
-                    + (['--plan'] if plan else []), f"{'Plan pull' if plan else 'Pull'} from {RM.title(r)}", r)
+                    + (['--plan'] if plan else []), f"{'Preview pull' if plan else 'Pull'} from {RM.title(r)}", r)
             self.pull_win = genrewin.PullWindow(self, RM.title(r), self.pull_rules(some), go)
 
         def ready(what):
@@ -1576,7 +1640,7 @@ class App:
             if not r or not need_rclone():
                 return None
             if not self.target.get().strip():
-                messagebox.showinfo(what, 'Choose your target folder first (Collection tab): that is where the games go.', parent=w)
+                messagebox.showinfo(what, 'Choose the folder of your collection first (Collection tab): that is where the games go.', parent=w)
                 return None
             if not usable(r, what):
                 return None
@@ -1587,7 +1651,7 @@ class App:
             if r:
                 self.server_games(r, None)
 
-        def mirror_pw():
+        def mirror_pw(w=w):
             from . import askwin as simpledialog
             sel, rs = lst.curselection(), RM.read_remotes()
             if sel and sel[0] < len(rs) and rs[sel[0]].get('ToolsHost'):   # (it has a password of its own)
@@ -1616,10 +1680,12 @@ class App:
                 messagebox.showerror('Mirror password (this computer)', str(e), parent=w)
                 return
             messagebox.showinfo('Mirror password (this computer)', 'Mirror password ' + ('changed.' if old else 'set.'), parent=w)
+            return new
+        self.mirror_password = mirror_pw   # (Edit... has its button)
 
         def remove():
             r = picked()
-            if r and messagebox.askyesno('Remove', f"Forget {RM.title(r)}? Nothing on it is touched.", parent=w):
+            if r and messagebox.askyesno('Forget', f"Forget {RM.title(r)}? Nothing on it is touched.", parent=w):
                 RM.delete_remote(r['Name'])
                 self.forget_passwords(r['Name'])
                 if r['Name'] in self.links:
@@ -1648,7 +1714,7 @@ class App:
             elif self.busy:
                 messagebox.showinfo(title, 'Something is running; wait for it to finish.', parent=w)
             elif not self.target.get().strip():
-                messagebox.showinfo(title, 'Choose your target folder first (Collection tab).', parent=w)
+                messagebox.showinfo(title, 'Choose the folder of your collection first (Collection tab).', parent=w)
             else:
                 from .allwin import AllServers
                 self.all_win = AllServers(self, action)
@@ -1662,27 +1728,24 @@ class App:
                     Tooltip(b, tip)
                 x += wd + 6
         buttons(128, [
-            ('Add...', 84, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer that acts Boffo (it hosts its collection with these tools).'),
-            ('Edit...', 84, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), ''),
-            ('Remove', 84, remove, ''),
-            ('Test', 84, test, "Checks the login, and shows the server's key fingerprint to trust."),
-            ('Pair...', 84, pair, 'For a computer that acts Boffo (hosts its collection): it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.'),
-            ('Key help...', 84, lambda: self.on_key_help(w), 'How to make an SSH key and add it to your server as an authorized key.')])
+            ('Add...', 102, lambda: self.remote_form(w, None, refresh), 'An SFTP server, NAS or handheld, or a computer that acts Boffo (it hosts its collection with these tools).'),
+            ('Edit...', 102, lambda: (lambda r: r and self.remote_form(w, r, refresh))(picked()), 'Changes how the picked server is reached: name, address, login and systems. Its mirror password is there too.'),
+            ('Forget', 102, remove, 'Takes the picked server off this list. Nothing on the server is touched.'),
+            ('Test', 102, test, 'Checks that the login works. The first time it also shows the fingerprint that tells the server is the real one.'),
+            ('Pair...', 102, pair, 'For a computer that acts Boffo (hosts its collection): it lets this computer in with its key,\nso no password is needed any more. Type the one-time code it shows, and approve it there. No test is needed first.')])
         buttons(160, [
-            ('Connect', 84, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
+            ('Connect', 129, connect, 'Stay connected without pushing or pulling anything: opens a window of its own with your devices that are\n'
                                      'connected now, and a message board they all share. Close it to disconnect.'),
-            ('Push now', 92, lambda: push(False), "Sends the games it doesn't have yet. Nothing there is overwritten or deleted."),
-            ('Plan push', 92, lambda: push(True), 'Only shows what a push would send.'),
-            ('Mirror...', 98, mirror, 'Push, then delete there what your collection no longer has (asks first).\n'
-                                      'Never saved and never automatic: only when you press it, with a password.'),
-            ('Mirror password...', 144, mirror_pw, 'The password deletes (Mirror) from this computer need: set or change it here.\nIt guards against deleting by accident. The server doesn\'t know it,\n'
-                                                   'so it doesn\'t protect the server from other programs or computers.\nOnly a salted hash is kept, in your own folder.')])
+            ('Preview push', 129, lambda: push(True), 'Lists what Push new games would send. Nothing is sent.'),
+            ('Push new games', 129, lambda: push(False), "Sends the picked server the games it doesn't have yet. Nothing there is overwritten or deleted."),
+            ('Mirror...', 129, mirror, 'Makes the server the same as your collection: sends what it lacks, then DELETES there what you no longer have.\n'
+                                       'It can show first what would go, and deletes only with a password. Never automatic.')])
         # (a package that brings rclone needs no button for it: the others share its place)
         brought = RM.brings_rclone()
-        more = (21, 22, 21, 22) if brought else (0, 0, 0, 0)
+        more = (19, 29, 35, 3) if brought else (0, 0, 0, 0)
         buttons(192, [
             ('Pull new games...', 110 + more[0], pull, 'Fetch the games your collection is missing, and add them: for the systems ticked on the Collection tab,\nas your own rules and regions want them. You can pull only the genres you like.'),
-            ('Choose games...', 100 + more[1], choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your exceptions, so they stay from then on.'),
+            ('Choose games...', 100 + more[1], choose, 'See every game on that server and tick the ones you want. Those are fetched whatever your rules say,\nand go on your always-keep list, so they stay from then on.'),
             ('Missing here...', 94 + more[2], lambda: self.open_list('missing'), MINE_TIP + '\nThe server picked above makes no difference to this list.'),
             ('Missing on server...', 126 + more[3], missing, "The games the server picked above doesn't have: what your collection has and it lacks,\n"
                                                'and, for a computer with these tools, what its own missing-games lists say.')] + ([] if brought else [
@@ -1706,7 +1769,7 @@ class App:
         self.host_target = self.entry(pg, self.get('HostTarget', ''), 122, 363, 238)
         self.host_target_box = pg.winfo_children()[-1]
         self.host_target_box.configure(disabledbackground=THEME['Surface'], disabledforeground=THEME['Muted'])
-        Tooltip(self.host_target_box, 'Blank: the target folder of the Collection tab. Another folder here is only for hosting: runs, pushes and pulls\n'
+        Tooltip(self.host_target_box, 'Blank: your collection, as on the Collection tab. Another folder here is only for hosting: runs, pushes and pulls\n'
                                       'on this computer keep using the Collection tab. Games your devices send go into the hosted collection.')
         self.host_same = self.label(pg, '', 126, 364, 230)
         self.host_same.configure(bg=THEME['Input'])
@@ -1715,8 +1778,9 @@ class App:
         self.host_target_box.bind('<FocusOut>', lambda e: self.show_host_target())
         self.host_target.trace_add('write', lambda *_: self.show_host_target())
         self.host_browse = self.button(pg, 'Browse...', 366, 362, 84, command=lambda: self._browse(self.host_target, 'The collection to host'))
-        self.host_clear = self.button(pg, 'Same', 456, 362, 86, command=lambda: self.host_target.set(''))
-        Tooltip(self.host_clear, 'Back to the target folder of the Collection tab.')
+        Tooltip(self.host_browse, 'Chooses another collection to host than your own.')
+        self.host_clear = self.button(pg, 'Use mine', 456, 362, 86, command=lambda: self.host_target.set(''))
+        Tooltip(self.host_clear, 'Hosts your own collection again, the one on the Collection tab.')
         self.btn_go = self.button(pg, 'Act Boffo (start hosting)', 8, 396, 204, 28, 'primary', command=lambda: self.host_toggle(self.root))
         Tooltip(self.btn_go, 'Makes this computer a host: your devices can pull games from the collection above and push new ones to it,\nuntil you press Stop hosting or close this program.')
         self.btn_host = self.button(pg, 'How to act Boffo...', 218, 396, 158, 28, command=self.on_host)
@@ -1739,7 +1803,7 @@ class App:
             self.host_same.place_forget()
         else:
             self.host_same.configure(text='Same as the Collection tab')
-            self.host_same.place(x=126, y=364, width=230)
+            self.host_same.place(x=self.spread(126), y=364, width=self.spread(230))
 
     def hosted(self):
         """The collection that is hosted, or would be: a folder of its own, else the target folder."""
@@ -1816,7 +1880,7 @@ class App:
         title = nextwin.GET if kind == 'get' else nextwin.PLAY
         t = self.target.get().strip()
         if not systems(t, 'games'):
-            self.message('No collection here yet: choose its folder at Target and press Make it Boffo! first.', title)
+            self.message('No collection here yet: choose its folder on the Collection tab and press Make it Boffo! first.', title)
             return
         if kind == 'get' and not systems(t, 'missing'):
             self.message('There is no list of missing games in this collection yet: press Make it Boffo! with List missing games ticked first.', title)
@@ -1858,7 +1922,7 @@ class App:
         finally:
             self.close_busy()
         if code:
-            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Missing games of', 'Games on '))]
+            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Collection: ', 'Target:', 'Missing games of', 'Games on '))]
             if REFUSED.search(text):
                 self.forget_passwords(r['Name'])
             messagebox.showerror(title, '\n'.join(lines[-6:]) or 'The list could not be fetched.', parent=parent)
@@ -1920,7 +1984,7 @@ class App:
                 return
             rs = [r for r in RM.read_remotes() if not r.get('ToolsHost') and (RM.sent_key(r) or not r.get('Key') and not r.get('Agent'))]
             if not rs:
-                messagebox.showinfo('Send my key', 'None of your remotes logs in with a password. Add the remote first (with its password), '
+                messagebox.showinfo('Send my key', 'None of your servers logs in with a password. Add the server first (with its password), '
                                     'press Test once, then send your key to it. (For a ROM tools host: press Pair... instead.)', parent=w)
                 return
             menu = tk.Menu(w, tearoff=0, bg=THEME['Input'], fg=THEME['Text'])
@@ -1960,8 +2024,8 @@ class App:
         self.button(w, 'Copy public key', 172, 516, 130, 30, command=copy)
         sb = self.button(w, 'Send my key to a server...', 308, 516, 194, 30)
         sb.configure(command=lambda: send(sb), fg=THEME['Gold'], highlightbackground=THEME['Gold'])
-        Tooltip(sb, 'Advanced, use with care. For a remote you log into with a password: adds your key to its ~/.ssh/authorized_keys,\n'
-                    'limited to file transfer, then switches the remote to the key. Send it again to change what it may do.')
+        Tooltip(sb, 'Advanced, use with care. For a server you log into with a password: adds your key to its ~/.ssh/authorized_keys,\n'
+                    'limited to file transfer, then switches the server to the key. Send it again to change what it may do.')
         Tooltip(self.button(w, 'Safety notes...', 508, 516, 104, 30, command=lambda: self.key_note(w)), 'What sending your key means, and how to do it safely.')
         self.button(w, 'Close', 618, 516, 90, 30, command=w.destroy)
         fill()
@@ -2046,7 +2110,7 @@ class App:
         tk = self.tk
         r = dict(r or {'Name': '', 'Host': '', 'Port': 22, 'User': '', 'Path': '', 'Key': '', 'Agent': False, 'AutoPush': False, 'Systems': []})
         w = tk.Toplevel(parent, bg=THEME['Surface'])
-        w.title('Edit remote' if r['Name'] else 'Add a remote')
+        w.title('Edit server' if r['Name'] else 'Add a server')
         winfit.soon(w)
         w.transient(parent)
         w.geometry(f'560x454+{parent.winfo_rootx() + 20}+{parent.winfo_rooty() + 20}')
@@ -2092,26 +2156,26 @@ class App:
             if th.get():
                 n.update(User='collection', Path='')
             if not n['Name'] or not n['Host'] or not n['User']:
-                messagebox.showinfo('Remote', 'Name, server and user are needed.', parent=w)
+                messagebox.showinfo('Server', 'Name, server and user are needed.', parent=w)
                 return
             try:
                 port = int(n['Port'] or (2022 if th.get() else 22))
             except ValueError:
-                messagebox.showinfo('Remote', 'The port is a number (usually 22).', parent=w)
+                messagebox.showinfo('Server', 'The port is a number (usually 22).', parent=w)
                 return
             sy = [x.strip().upper() for x in systems.get().split(',') if x.strip()]
             bad = [x for x in sy if x not in ALL]
             if bad:
-                messagebox.showinfo('Remote', f"Unknown system(s): {', '.join(bad)}.\nUse: {' '.join(ALL)}", parent=w)
+                messagebox.showinfo('Server', f"Unknown system(s): {', '.join(bad)}.\nUse: {' '.join(ALL)}", parent=w)
                 return
             k = key.get().strip() if login.get() == 'key' else ''
             if login.get() == 'key' and not os.path.isfile(k):
-                messagebox.showinfo('Remote', 'Pick your SSH private key file (Browse...).', parent=w)
+                messagebox.showinfo('Server', 'Pick your SSH private key file (Browse...).', parent=w)
                 return
             try:
                 nick = RM.clean_nickname(n['Nickname'], n['Name'], r['Name'])
             except SystemExit as e:
-                messagebox.showinfo('Remote', str(e), parent=w)
+                messagebox.showinfo('Server', str(e), parent=w)
                 return
             if r['Name'] and r['Name'].lower() != n['Name'].lower():
                 RM.delete_remote(r['Name'])
@@ -2120,6 +2184,10 @@ class App:
             w.destroy()
             done()
 
+        if r['Name'] and not r.get('ToolsHost'):
+            Tooltip(self.button(w, 'Mirror password...', 16, 410, 144, 28, command=lambda: self.mirror_password(w)),
+                    'Sets or changes the password Mirror... asks for before it deletes anything on a server like this one.\n'
+                    'It guards against deleting by accident; the server itself does not know it. The same for all such servers.')
         self.button(w, 'Save', 358, 410, 90, 28, 'primary', command=save)
         self.button(w, 'Cancel', 454, 410, 90, 28, command=w.destroy)
         return w
@@ -2140,7 +2208,7 @@ class App:
             return
         t = self.hosted()
         if not t or not os.path.isdir(t):
-            messagebox.showinfo(title, f'The collection to host is not there: {t}' if t else 'Choose your target folder first (Collection tab), or a collection to host (Servers tab).', parent=w)
+            messagebox.showinfo(title, f'The collection to host is not there: {t}' if t else 'Choose the folder of your collection first (Collection tab), or a collection to host (Servers tab).', parent=w)
             return
         if not RM.rclone_exe():
             messagebox.showinfo(title, 'rclone is needed first: press Get rclone on the Servers tab.', parent=w)
@@ -2537,6 +2605,11 @@ class App:
         for y, which in ((144, 'HomePassword'), (174, 'DeletePassword'), (234, 'OutsidePassword')):
             b = self.button(w, 'Set password...', 354, y, 110, 26, command=lambda x=which: password(x))
             c = self.button(w, 'Remove password', 470, y, 114, 26, command=lambda x=which: no_password(x))
+            Tooltip(b, {'HomePassword': 'A password that lets devices on your own network in without a key.',
+                        'DeletePassword': 'The password a device needs to delete games here (Mirror). Without one, nobody can.',
+                        'OutsidePassword': 'The password devices outside your network need, besides their key.'}[which] + ' Only a salted hash of it is kept.')
+            Tooltip(c, {'HomePassword': 'Then only devices with a key get in.', 'DeletePassword': 'Then nobody can delete games here.',
+                        'OutsidePassword': 'Then nobody gets in from the internet, unless a key alone is enough there (the tick below).'}[which])
             if which == 'OutsidePassword':
                 net_only += [b, c]
         self.button(w, 'Open arrivals', 354, 583, 110, 24, command=lambda: show_folder('arrivals'))
@@ -2775,7 +2848,7 @@ class App:
         winfit.soon(w)
         w.transient(parent)
         w.geometry(f'540x190+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 120}')
-        tk.Label(w, text='On the device: Servers tab, Key help..., Copy public key. Paste that line here, or pick its .pub file. '
+        tk.Label(w, text='On the device: Servers tab, Add..., Key help..., Copy public key. Paste that line here, or pick its .pub file. '
                          'Never a private key.', font=self.font, fg=THEME['Muted'], bg=THEME['Surface'], justify='left', anchor='nw',
                  wraplength=508).place(x=16, y=10, width=508, height=36)
         for i, t in enumerate(('Name', 'Public key')):
@@ -2808,7 +2881,7 @@ class App:
         if why or busy:
             self.message(why or 'Not while a run is going, or while you host or are connected. Try again after that.', 'Portable')
         elif messagebox.askokcancel('Portable', (
-                f'Keep your settings in this copy of the tools?\n\n{C.TOOLS_DIR}\n\nYour settings, exceptions, saved devices, servers and lists are copied there, and used from there on every '
+                f'Keep your settings in this copy of the tools?\n\n{C.TOOLS_DIR}\n\nYour settings, saved devices, servers and lists are copied there, and used from there on every '
                 'computer. This computer keeps its own copy, for other copies of the tools.\n\nLogin keys stay on each computer: pair or test a server once on a new one. '
                 'Whoever has the drive can read these settings, with your rating keys and the identity of your hosting. Passwords of servers are not in them.') if on else (
                 f'Use the settings of each computer again?\n\nWhat this copy holds stays in {C.TOOLS_DIR} (.portable.old). A computer that has no settings yet gets them.'), parent=self.root):
@@ -2876,7 +2949,7 @@ class App:
         bak = os.path.join(os.path.dirname(SETTINGS_PATH), 'gui-settings.bak.json')
         if not messagebox.askyesno('Reset window settings',
                                    'Put every choice in this window back to its default: folders, systems, rules, regions, steps, '
-                                   'settings and the rest?\n\nYour sources file, exceptions, saved devices and Generic profiles '
+                                   'settings and the rest?\n\nYour list of game sets, always-keep list and saved devices '
                                    f'stay as they are. Your current choices are kept as {bak}: to get them back, close the window and '
                                    'rename it gui-settings.json.\n\nThe window opens again with the defaults.', parent=self.root):
             return
@@ -2941,16 +3014,16 @@ class App:
         self.dev_says.configure(text=', '.join(what) + (f"; without {', '.join(DEVICE_KINDS[k][0].lower() for k in c['LeaveOut'])}" if c['LeaveOut'] else '') + '.')
 
     def on_device_choices(self):
-        """Systems and rules...: what this device gets of the collection."""
+        """Device rules...: what this device gets of the collection."""
         from . import export_rules as R
         tk, c = self.tk, self.dev_choice
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
-        w.title('Top games, systems and rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
+        w.title('Device rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
         winfit.soon(w)
         w.transient(self.root)
         rows = -(-len(SYSTEM_LIST) // 3)   # (three columns fit)
         y = 60 + 22 * rows + 8   # below them
-        w.geometry(f'708x{y + 250}+{self.panel.winfo_rootx() + 7}+{max(0, self.panel.winfo_rooty() - 14)}')
+        w.geometry(f'708x{y + 276}+{self.panel.winfo_rootx() + 7}+{max(0, self.panel.winfo_rooty() - 14)}')
         self.label(w, 'What this device gets. Your collection is not changed, and games already on the device stay there.', 16, 12, 640)
         self.label(w, 'Systems, and how many of their top games each gives (empty: every game)', 16, 34, 480, bold=True)
         ticks, best, had = {}, {}, R.Top(c['Top'], c['TopBy'])
@@ -2979,32 +3052,32 @@ class App:
             kinds[k] = self.check(w, name, 16 + 226 * (i // 5), y + 80 + 20 * (i % 5), k in c['LeaveOut'], 188)
             if tip:
                 Tooltip(w.winfo_children()[-1], tip)
-        hacks = {}   # (the two switches of the Devices tab, the other way round: ticked is left out)
-        for i, (v, name) in enumerate(((self.send_added, 'Hacks I added'), (self.send_folder, 'The whole Hacks folder')), len(DEVICE_KINDS)):
-            hacks[name] = v, self.check(w, name, 16 + 226 * (i // 5), y + 80 + 20 * (i % 5), not v.get(), 188)
-        self.label(w, 'Games on your exceptions list (Rules tab) always go along.', 16, y + 184, 568)
+        self.label(w, 'Also send:', 16, y + 188, 100, bold=True)   # (the two ticks of the Devices tab, and they mean the same here)
+        hacks = [(v, self.check(w, name, x, y + 188, v.get(), wide)) for v, name, x, wide in
+                 ((self.send_added, 'Hacks I added', 122, 116), (self.send_folder, 'The whole Hacks folder', 242, 188))]
+        self.label(w, 'Games on your always-keep list (Rules tab) always go along.', 16, y + 236, 480)
         def ok():
             some = [s for s, v in ticks.items() if v.get()]
             if not some:
-                self.message('Tick at least one system.', 'Systems and rules')
+                self.message('Tick at least one system.', 'Device rules')
                 return
             bad = next((s for s, v in best.items() if v.get().strip() and not v.get().strip().isdigit()), None)
             if bad:
-                self.message(f'{SYSTEM_LIST[bad]}: give the number of games as a number, or leave it empty for every game.', 'Systems and rules')
+                self.message(f'{SYSTEM_LIST[bad]}: give the number of games as a number, or leave it empty for every game.', 'Device rules')
                 return
             nums = {s: int(v.get().strip() or 0) for s, v in best.items()}
             same = {nums[s] for s in some}
             top = R.Top(same.pop()) if len(same) == 1 else R.Top(0, nums)
             self.dev_choice = {'Systems': [] if len(some) == len(ticks) else [x for s in some for x in EXPORT_NAMES.get(s, [s])],
                                'LeaveOut': [k for k in R.KINDS if kinds[k].get()], 'Top': top.base, 'TopBy': top.by}
-            for v, left in hacks.values():
-                v.set(not left.get())
+            for v, sent in hacks:
+                v.set(sent.get())
             w.destroy()
             self.show_device_choices()
             self.save_device_changes()
             self.save_settings()
-        self.button(w, 'OK', 506, y + 206, 88, 30, 'primary', command=ok)
-        self.button(w, 'Cancel', 600, y + 206, 88, 30, command=w.destroy)
+        self.button(w, 'OK', 506, y + 230, 88, 30, 'primary', command=ok)
+        self.button(w, 'Cancel', 600, y + 230, 88, 30, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         return w
@@ -3100,7 +3173,7 @@ class App:
             self.message('Choose where this device is first (Card or folder).', 'Save device', 'warning')
             return
         name = self.ask_text('Save device', 'A name for this device (for example "Handheld" or "Phone"). It keeps its kind, place, '
-                             'hacks and cover art settings, its systems and rules, and its own game picks (Pick games...).', self.device_profile() or '')
+                             'hacks and cover art settings, its Device rules..., and its own game picks (Pick games...).', self.device_profile() or '')
         if not name:
             return
         old = E.get_device(name)
@@ -3115,9 +3188,9 @@ class App:
         from . import export_roms as E
         name = self.device_profile()
         if not name:
-            self.message('Pick a saved device in the list first.', 'Delete device', 'warning')
+            self.message('Pick a saved device in the list first.', 'Forget device', 'warning')
             return
-        if not messagebox.askyesno('Delete device', f"Forget the device '{name}' and its game picks? The games on it and your "
+        if not messagebox.askyesno('Forget device', f"Forget the device '{name}' and its game picks? The games on it and your "
                                    'collection stay as they are.', parent=self.root):
             return
         E.delete_device(name)
@@ -3178,29 +3251,34 @@ class App:
         self.lbl_progress = self.label(pg, '', 8, 158, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
         Tooltip(self.button(pg, 'Missing games...', 8, 196, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
-        self.button(pg, 'Open a list as a file...', 184, 196, 160, 28, command=self.on_open_list)
-        Tooltip(self.button(pg, 'What should I get next?', 350, 196, 192, 28, command=lambda: self.on_next('get')),
+        Tooltip(self.button(pg, 'Open as a spreadsheet...', 184, 196, 160, 28, command=self.on_open_list),
+                "Opens a system's missing list (a .csv file) in the program you have for spreadsheets: to print, sort or share it.")
+        Tooltip(self.button(pg, 'What should I get?', 350, 196, 192, 28, command=lambda: self.on_next('get')),
                 'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.')
         self.label(pg, 'Add games you got', 8, 234, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
-        self.label(pg, 'Put them in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
-                       'is worked out from the file. Your full sets are not rescanned.', 8, 254, 534).configure(wraplength=530)
+        self.label(pg, 'Put new games in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
+                       'is worked out from the file. Then press Add these games.', 8, 254, 534).configure(wraplength=530)
         self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 300, 340)
-        self.button(pg, 'Add folder...', 354, 298, command=self.on_add_acquired_folder)
-        self.button(pg, 'Open', 450, 298, 92, command=self.on_open_acquired)
-        self.search_all = self.check(pg, "Also search the full sets: for games marked X, and to tag missing games they hold (slow)", 8, 330, self.get('SearchAll', False), 534)
-        self.swap_better = self.check(pg, 'Swap in better versions of games you have (the old files move to a "replaced" folder)', 8, 354, self.get('SwapBetter', True), 534)
-        self.btn_add_acq = self.button(pg, 'Add acquired games now', 8, 408, 170, 30, command=self.on_add_acquired)
+        Tooltip(self.button(pg, 'Add folder...', 354, 298, command=self.on_add_acquired_folder), 'Chooses one more folder where you put games you got.')
+        Tooltip(self.button(pg, 'Open folder', 450, 298, 92, command=self.on_open_acquired), 'Opens that folder, to drop games in. Changes nothing.')
+        self.search_all = self.check(pg, 'Look for missing games in my game sets too (slow)', 8, 330, self.get('SearchAll', False), 534)
+        Tooltip(pg.winfo_children()[-1], 'Searches all the folders on the Collection tab as well: adds the games you ticked in Missing games...,\nand marks which of the others your sets have.')
+        self.swap_better = self.check(pg, 'Swap in better versions of games I have', 8, 354, self.get('SwapBetter', True), 534)
+        Tooltip(pg.winfo_children()[-1], 'When a file here is a better version (a good dump, a later revision, a region you prefer), it takes the place of yours.\nThe old file is not deleted: it moves to a "replaced" folder.')
+        self.btn_add_acq = self.button(pg, 'Add these games', 8, 408, 170, 30, command=self.on_add_acquired)
+        Tooltip(self.btn_add_acq, 'Looks through the folder above and copies what your collection is missing into it, by your rules and regions.\nYour files stay in the folder.')
         self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 184, 408, 160, 30, command=self.on_add_hacks)
+        Tooltip(self.btn_add_hacks, 'For patch files (.ips, .bps, .xdelta...): finds the game each is for, makes the patched game and adds it.\nYour own game stays as it is.')
         saved = self.get('Cold', {})
         self.cold = saved if isinstance(saved, dict) else {}   # (the cold storage window's choices)
         self.hacks_from = self.tk.StringVar(value=self.get('HacksFrom', '') or '')   # (these two have no box on a tab, only in Folders...)
         self.cold_home = self.tk.StringVar(value=str(self.cold.get('Folder') or ''))
         self.cold_home.trace_add('write', lambda *_: self.cold.update(Folder=self.cold_home.get().strip()))
-        self.then_archive = self.check(pg, 'Then archive them to cold storage', 8, 378, self.cold.get('Auto', False), 244)
-        Tooltip(pg.winfo_children()[-1], 'Right after adding, in the same run: your acquired games that are in the collection go into your cold storage of this month\n'
-                                         '(or a new one), without asking. Which archive is said before it starts. Unticked, a window asks about it afterwards.')
+        self.then_archive = self.check(pg, 'Then pack them into cold storage', 8, 378, self.cold.get('Auto', False), 244)
+        Tooltip(pg.winfo_children()[-1], 'Right after adding: the files you got whose game is in your collection now go into one archive, this month\'s or a new one,\n'
+                                         'without asking. Unticked, a window asks about it afterwards.')
         self.then_delete = self.check(pg, 'and delete the originals that are in it', 262, 378, self.cold.get('AutoDelete', True), 280)
         chk_delete = pg.winfo_children()[-1]
         Tooltip(chk_delete, 'Only once every file has been read back from the archive and matches. Files whose game is not in your collection stay in the folder.')
@@ -3212,7 +3290,7 @@ class App:
             v.trace_add('write', archive_ticks)
         archive_ticks()
         self.btn_cold = self.button(pg, 'Cold storage...', 350, 408, 192, 30, command=self.on_cold_menu)
-        Tooltip(self.btn_cold, 'Pack acquired games that are in your collection into one archive, or tidy up an archive you have.')
+        Tooltip(self.btn_cold, 'One archive for the original files, once their games are in your collection: they take less room, and stay safe.\nAlso tidies up an archive you have.')
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -3223,7 +3301,7 @@ class App:
         if hasattr(self, 'lbl_adds_to'):
             t, n = self.target.get().strip(), len(self.selected_systems())
             which = 'all systems' if n == len(SYSTEM_LIST) else f"only the {n} system{'' if n == 1 else 's'} ticked"
-            text = 'Choose the collection to add to first (Collection tab: Target).' if not self.target_ok else 'Tick at least one system first (Collection tab: Systems).' if not n else \
+            text = 'Choose the folder of your collection first (Collection tab).' if not self.target_ok else 'Tick at least one system first (Collection tab: Systems).' if not n else \
                 f'Added to {t}, by your rules and regions, for {which} (change these on the Collection tab).'
             self.lbl_adds_to.configure(text=text, fg=THEME['Info'] if self.target_ok and n else THEME['Danger'])
 
@@ -3238,10 +3316,10 @@ class App:
                     self.enable(b, ok)
         if not t:
             self.lbl_target.configure(text='Choose where your collection goes (Browse...): a folder on the drive or card you want. '
-                                           'Plan and Run stay off until you do.', fg=THEME['Danger'])
+                                           'Preview and Make it Boffo! stay off until you do.', fg=THEME['Danger'])
             return
         if not ok:
-            self.lbl_target.configure(text=f"A whole drive can't be the target: choose or make a folder on it, such as "
+            self.lbl_target.configure(text=f"Your collection can't be a whole drive: choose or make a folder on it, such as "
                                            f"{os.path.join(t.rstrip(chr(92) + '/') + os.sep, 'Curated ROMs')}.", fg=THEME['Danger'])
             return
         where = ''
@@ -3284,7 +3362,7 @@ class App:
         tv = ttk.Treeview(parent, columns=cols, show='headings', style='Progress.Treeview', selectmode='none')
         for name, width, anchor in self.PROGRESS_COLUMNS:
             tv.heading(name, text=name, anchor=anchor)
-            tv.column(name, width=width, minwidth=width, anchor=anchor, stretch=False)
+            tv.column(name, width=width, minwidth=width, anchor=anchor, stretch=name == self.PROGRESS_COLUMNS[0][0])
         tv.tag_configure('odd', background=THEME['Surface'])
         tv.tag_configure('none', foreground=THEME['Muted'])
         tv.tag_configure('over', background=THEME['Border'], foreground=THEME['Gold'])
@@ -3356,7 +3434,7 @@ class App:
         if column == 'Gained' and self.first_list.get(name):
             return f'Since the first list, of {self.first_list[name]}.'
         if column == 'Got':
-            return 'Games added from your acquired folders.'
+            return 'Games added from the folders with games you got.'
         if column == 'Marked X':
             return 'Games you ticked in the list, still to be added.'
         if str(self.tbl_progress.set(name, 'Missing')) == 'next run':
@@ -3402,7 +3480,7 @@ class App:
             tags = self.row_tags[r[0]] = (['odd'] if i % 2 else []) + (['none'] if r[1] == '-' else [])
             tv.insert('', 'end', iid=r[0], values=r, tags=tags)
         if not found:
-            text = 'No collection in the target yet.'
+            text = 'No collection there yet.'
         else:
             text = 'Click a system to see what is missing there. Have and Missing count the licensed games from your regions.'
             text += ' ' + ' '.join(sorted(n + '.' for n in notes if ':' in n))
@@ -3426,7 +3504,8 @@ class App:
         self.label(pg, 'Folder for the top games', 8, 104, bold=True)
         self.top_target = self.entry(pg, self.get('TopTarget', ''), 8, 124, 420)
         self.top_target.trace_add('write', lambda *_: self.update_top_info())
-        self.button(pg, 'Browse...', 436, 122, 106, command=lambda: self._browse(self.top_target, 'A new or empty folder for the top games'))
+        Tooltip(self.button(pg, 'Browse...', 436, 122, 106, command=lambda: self._browse(self.top_target, 'A new or empty folder for the top games')),
+                'Chooses the folder the top games are built in. Each build clears it first.')
         self.lbl_top_target = self.label(pg, '', 8, 150)
         self.lbl_top_target.configure(wraplength=512, justify='left')
         self.label(pg, 'How many games of each system', 8, 186, bold=True)
@@ -3440,23 +3519,26 @@ class App:
         Tooltip(self.button(pg, 'Per system...', 8, 236, 120, command=self.on_top_known), 'A number of games for each system, next to how many rated games it has.')
         self.lbl_top_known = self.label(pg, '', 136, 238, 400)
         self.lbl_top_known.configure(wraplength=396, justify='left', fg=THEME['Muted'])
-        self.top_rules = self.check(pg, 'Apply my rules (Rules tab: categories, multi-packs, exceptions); off: the ratings alone decide',
-                                    8, 290, self.get('TopRules', True), 536)
-        self.top_hacks = self.check(pg, 'Include hacks (rated under their own name)', 8, 312, self.get('TopHacks', False), 300)
+        self.top_rules = self.check(pg, 'Follow my Rules tab here too', 8, 290, self.get('TopRules', True), 536)
+        Tooltip(pg.winfo_children()[-1], 'Kinds of games you leave out there stay out here, and your always-keep list counts. Unticked, the ratings alone decide.')
+        self.top_hacks = self.check(pg, 'Hacks may be top games too', 8, 312, self.get('TopHacks', False), 300)
+        Tooltip(pg.winfo_children()[-1], 'A hack then counts when it is rated under its own name.')
         # what is left out: chosen in the "Leave out..." window, summed up here
         kinds = self.get('TopLeaveOut', None)
         self.top_left = {'Kinds': set(T.DEFAULT_LEAVE_OUT if kinds is None else [x for x in str(kinds).split(',') if x in T.KINDS]),
                          'Homebrew': bool(self.get('TopHomebrew', False)), 'Unlicensed': bool(self.get('TopUnlicensed', False)),
                          'Fill': bool(self.get('TopFill', False)), 'MinVotes': str(self.get('TopMinVotes', '') or '')}
-        self.button(pg, 'Leave out...', 436, 310, 106, command=self.on_top_left)
+        Tooltip(self.button(pg, 'Leave out...', 436, 310, 106, command=self.on_top_left), 'Kinds of games that never count as top games, and how many votes a game needs.')
         self.lbl_top_left = self.label(pg, '', 8, 336, 420)
         self.lbl_top_left.configure(wraplength=416, justify='left', fg=THEME['Muted'])
         self.lbl_top_keys = self.label(pg, '', 8, 374, 420)
         self.lbl_top_keys.configure(wraplength=416, justify='left')
-        self.button(pg, 'Rating keys...', 436, 372, 106, command=self.on_top_keys)
-        self.btn_top_plan = self.button(pg, 'Plan top games', 8, 404, 130, 30, command=lambda: self.on_top(True))
+        Tooltip(self.button(pg, 'Rating keys...', 436, 372, 106, command=self.on_top_keys), 'Optional: free keys of three more rating sites, for better ratings. LaunchBox works without a key.')
+        self.btn_top_plan = self.button(pg, 'Preview top games', 8, 404, 130, 30, command=lambda: self.on_top(True))
         self.btn_top_run = self.button(pg, 'Build top games', 144, 404, 140, 30, 'primary', command=lambda: self.on_top(False))
-        self.button(pg, 'Open folder', 290, 404, 110, 30, command=self.on_top_open)
+        Tooltip(self.btn_top_plan, 'Lists which games would be chosen. Nothing is built or cleared.')
+        Tooltip(self.btn_top_run, 'CLEARS the folder above, then builds the top games in it.')
+        Tooltip(self.button(pg, 'Open folder', 290, 404, 110, 30, command=self.on_top_open), 'Opens the folder with the top games. Changes nothing.')
 
     def top_problem(self, t):
         """Why the folder can't hold the top games, or ''."""
@@ -3498,7 +3580,7 @@ class App:
         own = ', '.join(f'{n} of {s}' for s, n in top.by.items()) if k < 4 else f'{k} systems with their own number'
         self.lbl_top_by.configure(text='games of each system' + (f', except {own}.' if k else '.'))
         if counts is None:
-            self.lbl_top_known.configure(text='How many rated games each system has shows after the first plan or build '
+            self.lbl_top_known.configure(text='How many rated games each system has shows after the first preview or build '
                                               '(the ratings download is about 110 MB).')
         else:
             few = [s for s in self.selected_systems() if (self.top_known_row(s, counts)[3] or 0) < top.of(s) and self.top_known_row(s, counts)[3] is not None]
@@ -3600,7 +3682,7 @@ class App:
         for text, which in (('Disc systems', lambda s: s in R.DISCS), ('Cartridge systems', lambda s: s not in R.DISCS and s != 'ARCADE'), ('Every system', lambda s: True)):
             tk.Button(fill, text=text, command=lambda which=which: put(which), padx=10, **press).pack(side='left', padx=(0, 6))
         tk.Label(w, text='Rated games: rated by the LaunchBox Games Database (hacks ' + ('included' if self.top_hacks.get() else 'not counted') +
-                         '). Ranked and Can be kept come from the last plan or build ("-": not done yet): ranked games have enough '
+                         '). Ranked and Can be kept come from the last preview or build ("-": not done yet): ranked games have enough '
                          'votes; all but the bottom-rated third can be kept (all of them with "Fill" in Leave out...).',
                  font=self.font, fg=THEME['Muted'], bg=THEME['Surface'],
                  justify='left', anchor='w', wraplength=580).grid(row=last + 1, column=0, columnspan=6, sticky='w', padx=16, pady=(6, 2))
@@ -3761,12 +3843,10 @@ class App:
         order = self.region_order()
         if order:
             a += ['--region-order', ','.join(order)] + (['--only-regions'] if self.only_regions.get() and self.top_rules.get() else [])
-        self.start(a, 'Plan top games' if plan else 'Build top games')
+        self.start(a, 'Preview top games' if plan else 'Build top games')
 
     def on_top_open(self):
-        t = self.top_target.get().strip()
-        if t and os.path.isdir(t):
-            open_path(t)
+        self.open_folder(self.top_target.get().strip(), 'Choose a folder for the top games first (Browse...).')
 
     def on_top_keys(self):
         """How to get the IGDB and RAWG keys (links), and boxes to save them as user settings."""
@@ -3982,9 +4062,9 @@ class App:
             a.append('--plan')
         t = self.target.get().strip()
         if not t:
-            raise ValueError('Choose where your collection goes (Collection tab: Target).')
+            raise ValueError('Choose where your collection goes (Collection tab).')
         if C.is_drive_root(t):
-            raise ValueError(f"A whole drive ({t}) can't be the target: choose a folder on it (Collection tab: Target).")
+            raise ValueError(f"A whole drive ({t}) can't be your collection: choose a folder on it (Collection tab).")
         a += ['--target', t]
         if self.work.get().strip():
             a += ['--workspace', self.work.get().strip()]
@@ -4023,7 +4103,7 @@ class App:
         for b in (self.btn_update, self.btn_add_acq, self.btn_add_hacks, self.btn_cold, self.btn_from_device, self.btn_plan, self.btn_run, self.btn_wipe, self.btn_rewind, self.btn_top_plan, self.btn_top_run, self.btn_export_plan, self.btn_export):
             self.enable(b, not busy)
         if not busy:
-            self.update_target_status()   # Plan, Run, Wipe and Add stay off without a target
+            self.update_target_status()   # Preview, Run, Wipe and Add stay off without a target
         self.btn_stop.configure(state='normal' if busy else 'disabled', fg=THEME['Danger'] if busy else THEME['Muted'])
         self.spinner.show(busy)
         self.place_stop()
@@ -4127,7 +4207,7 @@ class App:
 
     def update_progress(self):
         p = self.progress
-        w = 552 - (0 if self.current in BUILD_TABS else 88)   # (as in place_stop)
+        w = PANEL - 22 - (0 if self.current in BUILD_TABS else 88)   # (as in place_stop)
         far, left = self.overall.at()   # (the whole run; without anything to go by yet, the piece that is counted now)
         if far is None and p['Total'] > 0 and p['Done'] >= 0:
             far = min(1.0, p['Done'] / p['Total'])
@@ -4186,7 +4266,7 @@ class App:
             self.update_target_status()
             self.update_missing_progress()
             self.case_button.look()
-            self.rewind_need = self.planned if self.run_what == 'Plan' and code == 0 and self.delete_left_out.get() else None
+            self.rewind_need = self.planned if self.run_what == 'Preview' and code == 0 and self.delete_left_out.get() else None
             self.show_odd()
             if self.stopped:   # (what it did until then is written down now, before anything else changes there)
                 self.finish_rewind()
@@ -4219,7 +4299,7 @@ class App:
             return
         f = tk.Toplevel(self.root, bg=THEME['Gold'], padx=1, pady=1)
         f.overrideredirect(True)
-        x = self.panel.winfo_rootx() + (574 - 380) // 2
+        x = self.panel.winfo_rootx() + (PANEL - 380) // 2
         y = self.panel.winfo_rooty() + (600 - 92) // 2
         f.geometry(f'380x92+{x}+{y}')
         inner = tk.Frame(f, bg=THEME['Surface'])
@@ -4511,13 +4591,13 @@ class App:
             var.set(os.path.normpath(f))
 
     def on_export(self, plan):
-        """Plan export, Export now: only the copy to the device, without a run."""
+        """Preview export, Export now: only the copy to the device, without a run."""
         if not plan and self.exact.get():
             self.on_exact()
             return
         a = self.export_command(plan)
         if a:
-            self.start(a + (['--plan', '--exact'] if plan and self.exact.get() else ['--plan'] if plan else ['--no-exact']), 'Plan export' if plan else 'Export', self.dest_env)
+            self.start(a + (['--plan', '--exact'] if plan and self.exact.get() else ['--plan'] if plan else ['--no-exact']), 'Preview export' if plan else 'Export', self.dest_env)
 
     def on_exact(self):
         """Export now to an exact copy: first the games on the device that no longer go there, if any."""
@@ -4579,7 +4659,7 @@ class App:
         if code is None:   # cancelled
             return False
         if code or '  List: ' not in text:
-            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Target:', 'Device '))]
+            lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('Log: ', 'The full log', 'Collection: ', 'Target:', 'Device '))]
             self.message('\n'.join(lines[-6:]) or 'The device could not be read.', title, 'error')
             return False
         return True
@@ -4588,7 +4668,7 @@ class App:
         """The export the Devices tab stands for, as a command; None (having said why) when something is missing."""
         t = self.target.get().strip()
         if not os.path.isdir(t):
-            self.message('There is no collection to copy yet: the target folder (Collection tab) is not there.', 'Export')
+            self.message('There is no collection to copy yet: its folder (Collection tab) is not there.', 'Export')
             return None
         systems = self.selected_systems()
         if not systems:
@@ -4649,7 +4729,7 @@ class App:
         if sel[0] < len(self.sources):
             del self.sources[sel[0]]
             self.fill_sources()
-        elif messagebox.askyesno('Remove', 'That folder is a line in your sources file. Open the file to take it out?', parent=self.root):
+        elif messagebox.askyesno('Remove', 'That folder is in your list file (Edit list...). Open the file to take it out?', parent=self.root):
             self.on_sources_file()
 
     def on_reconnect(self):
@@ -4664,7 +4744,7 @@ class App:
         f = os.path.normpath(f)
         if not os.path.isdir(os.path.join(f, '_rom-workspace')):
             self.message(f'{f} has no _rom-workspace folder, so there is nothing to reconnect.\n'
-                         'Add it to Sources to scan and press Make it Boffo! to sort it.', 'Reconnect')
+                         'Add it to Your game sets and press Make it Boffo! to sort it.', 'Reconnect')
             return
         self.start(['sort-sources', '--path', f, '--reconnect'], 'Reconnect')
 
@@ -4672,7 +4752,7 @@ class App:
         if os.path.exists(C.O.keep_title_file):
             open_path(C.O.keep_title_file)
         else:
-            self.message("Your exceptions file doesn't exist yet; it is created on the first run.", 'Exceptions')
+            self.message("There is no always-keep list yet. The first run makes it.", 'Always-keep list')
 
     def on_export_browse(self):
         f = self.pick_folder('The SD card or drive to copy to', self.export_to.get())
@@ -4680,24 +4760,34 @@ class App:
             self.export_to.set(os.path.normpath(f))
 
     def on_open_target(self):
-        t = self.target.get().strip()
+        self.open_folder(self.target.get().strip(), 'Choose where your collection goes first (Browse... on the Collection tab).', 'Open collection')
+
+    def open_folder(self, t, none, title='Open folder'):
+        """Shows a folder, or says why it can't."""
         if t and os.path.isdir(t):
             open_path(t)
+        else:
+            self.message(f'This folder is not there now:\n{t}\n\nIs its drive plugged in?' + (' A new collection gets its folder when it is built.' if title == 'Open collection' else '') if t else none, title)
 
     def on_add_acquired_folder(self):
         """Adds a folder to the acquired folders (they are separated by ;)."""
         have = C.split_paths(self.acq.get())
-        f = self.pick_folder('A folder where you put games you acquire', have[0] if have else '')
+        f = self.pick_folder('A folder where you put games you got', have[0] if have else '')
         if f and os.path.normcase(os.path.normpath(f)) not in [os.path.normcase(p) for p in have]:
             self.acq.set('; '.join(have + [os.path.normpath(f)]))
 
     def on_open_acquired(self):
         paths = C.split_paths(self.acq.get())
-        for i, f in enumerate(paths):
-            if i == 0:
-                os.makedirs(f, exist_ok=True)   # the first one is made if missing; the others must exist
-            if os.path.isdir(f):
-                open_path(f)
+        try:
+            if paths:
+                os.makedirs(paths[0], exist_ok=True)   # the first one is made if missing; the others must exist
+        except OSError:
+            pass   # (its drive is away)
+        there = [f for f in paths if os.path.isdir(f)]
+        for f in there:
+            open_path(f)
+        if not there:
+            self.open_folder('; '.join(paths), 'Choose the folder where you put games you got first (Add folder...).')
 
     def on_open_list(self):
         from tkinter import filedialog
@@ -4742,7 +4832,7 @@ class App:
         """Shows what is in the acquired folders (or on a device's card), by system, and asks before adding it."""
         from . import askwin as messagebox
         self.sync_env()
-        self.open_busy('Looking at the device over Wi-Fi...' if extra else 'Looking at the card...' if where else 'Looking in your acquired folders...')
+        self.open_busy('Looking at the device over Wi-Fi...' if extra else 'Looking at the card...' if where else 'Looking in the folders with games you got...')
         try:
             code, out = self.quiet(romtools_cmd() + ['find-missing', '--list-acquired', '--only', ','.join(systems)] + list(where), 600,
                                    env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip(), **(extra or {})))
@@ -4751,19 +4841,19 @@ class App:
         lines = out.splitlines()
         at = next((i for i, l in enumerate(lines) if l.startswith('In ') and l.endswith(':')), None)
         if code or at is None:
-            raise ValueError(f"Could not look {'at the device' if where else 'in your acquired folders'}:\n\n{out[-1500:]}")
+            raise ValueError(f"Could not look {'at the device' if where else 'in the folders with games you got'}:\n\n{out[-1500:]}")
         found = [l.strip() for l in lines[at + 1:] if l.startswith('  ')]
         if extra and found and found[0].startswith('Nothing new'):
             self.message(found[0], 'Add games from this device')
             return False
         if extra:
             found += ['', 'These are fetched first, then checked: games you turn out to have already are not added again.']
-        return messagebox.askyesno('Add games from this device' if where else 'Add acquired games', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?'] + ([''] + list(then) if then else [])))
+        return messagebox.askyesno('Add games from this device' if where else 'Add games I got', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?'] + ([''] + list(then) if then else [])))
 
     def on_add_acquired(self):
         try:
             if not self.acq.get().strip():
-                raise ValueError('Choose your acquired-games folder first.')
+                raise ValueError('Choose the folder with games you got first (Add games tab).')
             systems = self.selected_systems()
             args, then, archive = self.run_args(ask=False), [], ''
             if self.then_archive.get():
@@ -4773,10 +4863,10 @@ class App:
                                                                                                                       else '. The originals stay.')] if archive else []):
                 return
             self.save_settings()
-            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'] + then, 'Add acquired games')
+            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'] + then, 'Add games I got')
             self.after_run = lambda code: (self.cold_done(archive, code) if archive else None, self.offer_push(code, systems), None if archive else self.offer_cold(code))
         except ValueError as e:
-            self.message(str(e), 'Add acquired games')
+            self.message(str(e), 'Add games I got')
 
     # ------------------------------------------------------------------ cold storage
     def cold_offer(self, kind=''):
@@ -4833,7 +4923,7 @@ class App:
         from . import boffowin, tidywin
         m = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'],
                          activebackground=THEME['Border'], activeforeground=THEME['Text'])
-        m.add_command(label='Archive acquired games...', command=self.on_cold)
+        m.add_command(label='Pack games I got...', command=self.on_cold)
         m.add_command(label='Tidy up an archive...', command=lambda: tidywin.show(self))
         m.add_command(label='Wrap up a year...', command=lambda: tidywin.wrap(self))
         m.add_command(label='Get games out of a .boffo...', command=lambda: boffowin.show(self))
@@ -4847,10 +4937,10 @@ class App:
         """Looks at what could go in, then shows the window."""
         try:
             if not self.acq.get().strip():
-                raise ValueError('Choose your acquired-games folder first.')
+                raise ValueError('Choose the folder with games you got first (Add games tab).')
             self.save_settings()
             self.sync_env()
-            self.open_busy('Looking at your acquired games...')
+            self.open_busy('Looking at the games you got...')
             try:
                 code, out = self.quiet(romtools_cmd() + ['cold-storage', '--plan'], 600,
                                        env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip()))
@@ -4859,13 +4949,13 @@ class App:
             lines = out.splitlines()
             at = next((i for i, l in enumerate(lines) if re.match(r'^In .*: [\d,]+ files, ', l)), None)
             if code or at is None:
-                raise ValueError(f'Could not look at your acquired games:\n\n{out[-1200:]}')
+                raise ValueError(f'Could not look at the games you got:\n\n{out[-1200:]}')
             m = re.match(r'^\s*([\d,]+) are for games in your collection', lines[at + 1])
             ready, every = int(m.group(1).replace(',', '')) if m else 0, int(re.search(r': ([\d,]+) files, ', lines[at]).group(1).replace(',', ''))
             if after and not ready:
                 return
             if not every:
-                raise ValueError('There is nothing in your acquired-games folder.')
+                raise ValueError('There is nothing in the folder with games you got.')
             self.cold_box(lines[at:], ready, every, after)
         except ValueError as e:
             self.message(str(e), 'Cold storage')
@@ -4958,7 +5048,7 @@ class App:
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'600x520+{self.panel.winfo_rootx() - 13}+{self.panel.winfo_rooty() + 30}')
-        self.label(w, 'Packs your acquired games into one archive, checks every file in it, then deletes the unpacked originals.', 12, 10, 576)
+        self.label(w, 'Packs the games you got into one archive, checks every file in it, then deletes the unpacked originals.', 12, 10, 576)
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=8, pady=6, highlightthickness=1, highlightbackground=THEME['Border'])
         txt.place(x=12, y=34, width=576, height=122)
         txt.insert('1.0', '\n'.join(l.strip() for l in lines))
@@ -5032,7 +5122,7 @@ class App:
             w.winfo_children()[-1].configure(state='disabled')
         once = self.check(w, 'Store identical files once (a list in the archive tells their other names)', 12, 342, self.cold.get('Once', True), 576)
         delete = self.check(w, 'Delete the originals, once every file has been read back from the archive and matches', 12, 368, self.cold.get('Delete', True), 576)
-        ask = self.check(w, 'Ask this after every time I add acquired games', 12, 394, self.cold.get('Ask', True), 576)
+        ask = self.check(w, 'Ask this every time I add games', 12, 394, self.cold.get('Ask', True), 576)
         self.label(w, 'You can stop at any time: the originals are only deleted at the very end.', 12, 430, 576)
 
         def keep():
@@ -5118,7 +5208,7 @@ class App:
     def start_hacks(self, args, what, after=None):
         t = self.target.get().strip()
         if not t or C.is_drive_root(t):
-            self.message('Choose where your collection is first (Collection tab: Target).', what)
+            self.message('Choose where your collection is first (Collection tab).', what)
             return
         a = ['add-hacks'] + args + ['--target', t]
         if self.acq.get().strip():
@@ -5128,9 +5218,9 @@ class App:
 
     def on_plan(self):
         try:
-            self.start(self.run_args(plan=True) + ['--no-update-check'], 'Plan')
+            self.start(self.run_args(plan=True) + ['--no-update-check'], 'Preview')
         except ValueError as e:
-            self.message(str(e), 'Plan')
+            self.message(str(e), 'Preview')
 
     def on_run(self):
         from . import askwin as messagebox
@@ -5169,7 +5259,7 @@ class App:
         from . import askwin as messagebox
         t = self.target.get().strip()
         if not t or not os.path.isdir(t):
-            self.message('The target folder does not exist; there is nothing to wipe.', 'Wipe')
+            self.message('There is no collection there, so nothing to wipe.', 'Wipe')
             return
         sys_ = self.selected_systems()
         self.sync_env()
@@ -5187,7 +5277,7 @@ class App:
                     _, text = self.quiet(romtools_cmd() + ['wipe', '--target', t, '--plan'] + only + (['--workspaces'] if on else []), env=tool_env())
                 finally:
                     self.close_busy()
-                cache[on] = re.sub(r'\r?\n--plan: nothing was deleted\.|(?m:^(?:Log|Target): .*\r?\n)', '', text)
+                cache[on] = re.sub(r'\r?\nPreview only: nothing was deleted\.|(?m:^(?:Log|Collection): .*\r?\n)', '', text)
             self.set_text(box, cache[on])
             self.enable(go, 'Nothing to wipe' not in cache[on])
 
@@ -5202,7 +5292,7 @@ class App:
         tk.Label(w, text='This is what a wipe deletes', font=self.look.big(12), fg=THEME['Danger'], bg=THEME['Surface']).place(x=16, y=12)
         self.label(w, 'Only files these tools made; anything else stays.', 16, 40, 528)
         box = self.text(w, 16, 64, 528, 250)
-        ws = self.check(w, 'Also remove the scan workspaces, and forget them as sources', 16, 322, False, 528)
+        ws = self.check(w, 'Also remove the _rom-workspace folders in my game sets, and forget those sets', 16, 322, False, 528)
         Tooltip(w.winfo_children()[-1], 'The _rom-workspace folders: links to your files, not the files themselves.')
         ws.trace_add('write', lambda *_: preview())
         keep = self.check(w, 'Keep the games for Rewind, so this can be taken back (frees no space until you clear it)', 16, 344, True, 528)

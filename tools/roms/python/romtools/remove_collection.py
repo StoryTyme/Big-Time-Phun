@@ -126,7 +126,7 @@ def run(a):
     for w in ws_dirs:
         say(f'  Workspace (links to your files): {w}')
     if a.plan:
-        say('\n--plan: nothing was deleted.')
+        say('\nPreview only: nothing was deleted.')
         return 0
     if not a.force:
         try:

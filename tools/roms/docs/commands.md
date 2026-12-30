@@ -14,18 +14,18 @@ versions before 2.0.0, see the [legacy PowerShell guide](legacy-powershell.md).
 
 | Command | What it does |
 |---|---|
-| `gui` | **A window for all of it**: pick folders to scan, the target, every rule and step with check boxes, then Plan, Run or Wipe. See [The window](window.md#the-tabs). |
+| `gui` | **A window for all of it**: pick folders to scan, your collection, every rule and step with check boxes, then Preview, Make it Boffo! (run) or Wipe collection... See [The window](window.md#the-tabs). |
 | `update` | **Runs everything below in order** with the same rules: imports links (if given), builds every system not built yet, adds new discs, fetches free homebrew, cover art and missing lists, adds games you marked X, and copies to a device (if asked). Each command still works on its own. |
 | `clean-roms` | Copies each ROM set (NES, SNES, Game Boy, GBC, GBA, Mega Drive/Genesis/32X, Nintendo 64, TurboGrafx-16/SuperGrafx, WonderSwan Color, Nintendo DS, Nintendo 3DS, Atari Lynx, Atari 2600, Game Gear, Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Channel F, Pokemon Mini, Commodore 64, Atari 5200, Vectrex, MSX/MSX2) into `<target>\<system>` (the collection folder you choose): one version per game (USA, else Japan, else PAL), plain names, fan hacks in `Hacks`, ROMs zipped, and a `_cleanup report.csv` saying what happened to every file. Originals are never changed. |
 | `clean-discs` | The same for disc systems (PlayStation, PlayStation 2, PSP, Saturn, Dreamcast, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD, GameCube) into `<target>\PlayStation`, `PlayStation 2`, `PlayStation Portable`, `Saturn`, `Dreamcast`, `TurboGrafx-CD`, `Sega CD`, `3DO`, `Neo Geo CD` and `GameCube`: one `.zip` per game holding all its files and discs. See [Disc systems](systems.md#disc-systems-playstation-playstation-2-psp-saturn-dreamcast-turbografx-cd-sega-cd-3do-neo-geo-cd-gamecube). |
 | `clean-arcade` | Builds the arcade games from your MAME sets (any MAME version) into `<target>\Arcade\FBNeo` and `Arcade\MAME 2003-Plus`, for the two arcade emulators handhelds and RetroArch run, BIOS sets and sound samples included. See [Arcade](systems.md#arcade-finalburn-neo-and-mame-2003-plus). |
-| `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as sources. |
+| `sort-sources` | Sorts any folder of games (any systems, any layout) into `<folder>\_rom-workspace\<system>` with hard links (no extra space, your files untouched), and records those folders as game sets. |
 | `wipe` | Wipes a collection to start fresh: deletes only what these tools made (the games in each `_cleanup report.csv`, their art, our CSVs), shows what would go and asks first. |
 | `rewind` | Takes back what a run did to the collection, or redoes it. See [Rewind](rewind.md). |
 | `import-links` | Downloads the files at links you give (on the command line or in a file), works out which system each belongs to, and adds them with the same rules and naming. Only for files you have the right to download. |
 | `add-hacks` | Patches games with ROM hacks (`.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup`, `.bdf`, loose or in a `.zip`/`.7z`/`.rar`), cartridge and disc games alike, and puts each in its system's folder, named after the hack. Finds the game each hack was made for by itself. See [Adding ROM hacks](rom-hacks.md#adding-rom-hacks). |
 | `cover-art` | Downloads box art into `Cover Art` inside each curated folder, named like the game. Running it again fetches only what is missing. |
-| `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds games you mark as acquired. It downloads no games. |
+| `find-missing` | Writes `_missing games.csv` in each curated folder: released games you have no version of. Adds the games you marked X. It downloads no games. |
 | `free-homebrew` | Downloads missing homebrew (GB, GBC, GBA, NES) that its authors share for free on [Homebrew Hub](https://hh.gbdev.io): originals to `Homebrew Downloads\<system>` in your game sets folder, which `clean-roms` also reads, and a named copy into the curated folder. |
 | `export` | Copies the curated collection to a device's SD card in the folders that device expects (OnionOS, MustardOS or Analogue Pocket), or for RetroArch (with ready playlists and box art), RetroPie or Batocera, or fits whatever folders are already on a card or front end (Generic). |
 | `remote` | Pushes the collection to a server, NAS or handheld over SFTP (with [rclone](https://rclone.org)): sends only the games it doesn't have yet, lists the rest as "already on the server", and never deletes or overwrites there unless you mirror on purpose, with your mirror password. Also pulls the games you are missing, lets you choose games from its full list, can split a pull between several servers (`--split`, experimental), and connects to a host's message board. See [SFTP servers](servers.md#sftp-servers). |
@@ -48,7 +48,7 @@ The options of the other commands are on their own pages: [export](devices.md#ev
 | `--only <systems>` | Do these systems only, e.g. `--only NES,SNES`. Names: NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), N64, PCE (TurboGrafx-16 / PC Engine, SuperGrafx included), WSC (WonderSwan Color, WonderSwan included), NDS (Nintendo DS), 3DS (Nintendo 3DS), LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket and Color), A5200 (Atari 5200), VECTREX (Vectrex), MSX (MSX2 included), JAGUAR (Atari Jaguar) and AMIGA (Amiga, WHDLoad), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), 3DO and NGCD (Neo Geo CD), GC (GameCube) (`find-missing`, `cover-art`; built by `clean-discs`), ARCADE (`cover-art`; built by `clean-arcade`) (`free-homebrew`: GB, GBC, GBA, NES). Default: all. |
 | `--region <region>` | Your preferred region. Default: USA (World and Canada releases count as USA). Any No-Intro region works: `Japan`, `Europe` (or `PAL`), `Germany`, `France`, `Korea`... The rest follow USA, Japan, Europe (for a European country: Europe, USA, Japan). The region is left out of names when it is your first choice. |
 | `--region-order <list>` | The whole order, e.g. `--region-order Europe,USA,Japan`. With `--region`, the region given goes first and this list follows. |
-| `--only-regions` | Leave out games released in none of the regions of your order (window: **Leave out games from regions I didn't tick**, Regions tab). Off by default: the order only says which release you prefer, and a game that exists only elsewhere is kept. Games on your exceptions list stay, and so do hacks, translations into English and games of no known region. The games left out are in the missing-games (skipped) list, and with `--delete-left-out` a run also deletes those already in the collection. Arcade games are not affected. For one device only: `--leave-out regions`. |
+| `--only-regions` | Leave out games released in none of the regions of your order (window: **Leave out games from regions I didn't tick**, Regions tab). Off by default: the order only says which release you prefer, and a game that exists only elsewhere is kept. Games on your always-keep list stay, and so do hacks, translations into English and games of no known region. The games left out are in the missing-games (skipped) list, and with `--delete-left-out` a run also deletes those already in the collection. Arcade games are not affected. For one device only: `--leave-out regions`. |
 | `--extra-dat "SYS=link-or-path"` | Use another game database too (Logiqx XML `.dat`, or a zip of them), for a system named as in `--only`. Links are downloaded and refreshed like the others. Added to your extra-databases file, so it applies to every later run. They never override No-Intro or Redump; they only identify what those don't know. |
 | `--extra-dat-file <path>` | That file: one `SYS link-or-path` per line. Default: `extra-dats.txt` in [your own files](getting-started.md#your-own-files). A path you give is remembered (`ROM_EXTRA_DATS`). |
 | `--dat-path <folder>` | Where the downloaded game databases are kept (No-Intro, genres, Homebrew Hub index). Remembered for later runs of every command, as the user environment variable `ROM_DAT_PATH`. The first time, databases already downloaded are copied there. Default: the remembered folder, else `tools\roms\dat`. |
@@ -73,7 +73,7 @@ The options of the other commands are on their own pages: [export](devices.md#ev
 | `--drop-unlicensed` | Leave out unlicensed games. |
 | `--drop-homebrew` | Leave out homebrew, including the Homebrew Hub downloads. |
 | `--no-zip` | Copy unzipped ROMs as they are instead of zipping them. Messy zips (several files, chip dumps) are still rewritten as clean zips. |
-| `--delete-left-out` | With `--mode add`: also delete the games already in the folder that the rules now leave out (a category you ticked since, a new exception, a program), and swap a game for a better version of it when one turns up. Its cover art goes too, and the folder's report is updated. Off by default; `--mode plan` with it lists what would go (`would delete ...`). Games whose source files are gone are never deleted. `clean-discs`, `clean-arcade` and `update` take it too; in the window it is **Delete left-out games from the target** on the Rules tab. |
+| `--delete-left-out` | With `--mode add`: also delete the games already in the folder that the rules now leave out (a category you ticked since, a program), and swap a game for a better version of it when one turns up. Its cover art goes too, and the folder's report is updated. Off by default; `--mode plan` with it lists what would go (`would delete ...`). Games whose source files are gone are never deleted. `clean-discs`, `clean-arcade` and `update` take it too; in the window it is **Also delete them if they are in my collection already** (Rules tab) on the Rules tab. |
 | plus | `--only`, `--region`, `--region-order`, `--only-regions`, the `--drop-...` category switches, `--keep-title`, `--keep-title-file`, `--dat-path`, `--max-age-days`, `--refresh-dats`, `--extra-dat`, `--extra-dat-file`. |
 
 Which copy of a game is kept: one that No-Intro lists as it is always beats a
@@ -111,6 +111,21 @@ your region order decides.
 |---|---|
 | `--parallel <n>` | How many pictures to download at once. Default: 8. |
 | plus | `--only`, `--dat-path`, `--max-age-days`, `--refresh-dats`. |
+
+<a id="words"></a>
+
+## The words in the options
+
+The window speaks plainly; the options keep the names they always had, so your scripts go on working.
+
+| Option | In the window |
+| --- | --- |
+| `--target` | Your collection (its folder) |
+| `--source`, `sources.txt` | Your game sets |
+| `--acquired-path`, `--add-acquired` | Games you got |
+| `--plan`, `--mode plan` | Preview |
+| `--keep-title`, `keep-titles.txt` | Always-keep list |
+| `--delete-left-out` | Also delete them if they are in my collection already |
 
 ---
 

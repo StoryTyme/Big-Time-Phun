@@ -1059,7 +1059,7 @@ def start(port=None, stdin_guard=False, switches=()):
     rclone = os.path.abspath(RM.need_rclone())
     root = C.CURATED_ROOT
     if not root or not os.path.isdir(root):
-        raise SystemExit('No collection to host: choose your target first (the window, --target or ROM_TARGET).')
+        raise SystemExit('No collection to host: choose the folder of your collection first (the window, --target or ROM_TARGET).')
     s = read_settings()
     port = port or s['Port']
     if not 1 <= port <= 65535:
@@ -1304,7 +1304,7 @@ def add_parser(sub):
     p.add_argument('--open', choices=['on', 'off'], help='internet: open the port on your router by itself while hosting (UPnP or NAT-PMP), and close it afterwards.')
     p.add_argument('--look-up', action='store_true', help='internet: also ask a website (api.ipify.org) for your public address.')
     p.add_argument('--port', type=int, help=f'start: the port to listen on (default {PORT}; remembered).')
-    p.add_argument('--target', help='start, service: where the collection is (default: your chosen target).')
+    p.add_argument('--target', help='start, service: where the collection is (default: the one you chose).')
     p.add_argument('--stdin-guard', action='store_true', help=argparse.SUPPRESS)
     TI.add_rules(p)   # for the missing-games lists, renewed when games are added; what devices send is added whatever they say
     p.add_argument('--no-art', action='store_true', help='start: no cover art for the games devices send.')

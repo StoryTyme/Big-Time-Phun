@@ -100,7 +100,7 @@ def show(app):
     w.title('Report a bug')
     winfit.soon(w)
     w.transient(app.root)
-    x = app.panel.winfo_rootx() + (574 - 520) // 2
+    x = app.panel.winfo_rootx() + (app.panel.winfo_width() - 520) // 2
     y = app.panel.winfo_rooty() + 40
     w.geometry(f'520x430+{x}+{y}')
     tk.Label(w, text='Report a bug', font=app.look.big(12), fg=theme['Gold'], bg=theme['Surface']).place(x=16, y=12)

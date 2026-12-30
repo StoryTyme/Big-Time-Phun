@@ -54,20 +54,20 @@ window and go on. [Legacy PowerShell guide](legacy-powershell.md) has each scrip
 ## Your first run
 
 **First, choose where your collection goes.** The tools never assume a drive:
-until you choose a collection folder (the *target*), nothing is built and the
-window's **Plan** and **Make it Boffo!** (run) stay greyed out.
+until you choose a folder for your collection, nothing is built and the
+window's **Preview** and **Make it Boffo!** (run) stay greyed out.
 
-- In the window: **Collection** tab, **Target**, **Browse...**. It is remembered,
+- In the window: **Collection** tab, *Your collection*, **Browse...**. It is remembered,
   and the command line uses it too.
 - On the command line: `--target "E:\Curated ROMs"`, or set
-  the `ROM_TARGET` environment variable. A command that needs a target and has
+  the `ROM_TARGET` environment variable. A command that needs a collection and has
   none stops and says so, without creating anything.
 - Choose a **folder**, not a whole drive: `E:\` is refused, `E:\Curated ROMs` is fine.
 - Every run starts by saying where it writes and what that drive is, so a wrong
-  pick is easy to spot: `Target: E:\Curated ROMs on drive E: 'ROMS' (removable, 73 GB free of 120 GB)`.
-  The window shows the same under the Target box.
+  pick is easy to spot: `Collection: E:\Curated ROMs on drive E: 'ROMS' (removable, 73 GB free of 120 GB)`.
+  The window shows the same under that box.
 
-Your **game sets folder** and **acquired folder** (below) are only read: the
+Your **game sets folder** and **folder with games you got** (below) are only read: the
 tools never create them.
 
 The whole workflow in one command:
@@ -79,7 +79,7 @@ py romtools.py update --target "E:\Curated ROMs" --drop-all             # build 
 py romtools.py update --target "E:\Curated ROMs" --drop-all --export-to F:\ --device Onion
 ```
 
-Once the window has saved a target, `--target` can be left out.
+Once you have chosen it in the window, `--target` can be left out.
 
 Options: `--only` (any systems), `--url`/`--url-file` (import links first),
 `--export-to` with `--device Onion|Pocket|MustardOS|BananaOS|AmberELEC|Knulli|Android|RetroArch|RetroPie|Batocera|Generic` (and `--retroarch-path`; for Generic `--profile-name`,
@@ -97,9 +97,9 @@ the question in advance.
 `--target <folder>` says where the collection is (a folder already holding one
 is added to; a whole drive is refused), and
 `--scan <folders>` sorts folders of mixed games in first (`sort-sources`). The
-other commands use the target the window saved, or the `ROM_TARGET`
+other commands use the collection you chose in the window, or the `ROM_TARGET`
 environment variable, and stop if there is none. `ROM_WORKSPACE` (or the
-window's **Workspace** box) sets the temporary unpacking folder; by default it
+window's **Temporary folder** box on the Settings tab) sets the temporary unpacking folder; by default it
 is `romtools\workspace` in your own app data folder (`%LOCALAPPDATA%`; Linux and
 macOS: `~/.cache/romtools`), never another drive.
 
@@ -116,7 +116,7 @@ Or step by step, each command on its own:
 ```sh
 cd tools/roms/python
 py romtools.py clean-roms --drop-all                # dry run: writes the reports
-py romtools.py clean-roms --drop-all --mode copy    # builds the target (ROM_TARGET, or the window's)
+py romtools.py clean-roms --drop-all --mode copy    # builds the collection (ROM_TARGET, or the window's)
 py romtools.py free-homebrew --drop-all
 py romtools.py cover-art
 py romtools.py find-missing --drop-all
@@ -146,7 +146,7 @@ In it:
   `gui-settings.bak.json` (rename it back to undo).
 - `sources.txt`: the folders the builds read besides the built-in ones,
   including your [sorted folders](building.md#sorting-any-folder-of-games).
-- `keep-titles.txt` (your exceptions) and `extra-dats.txt` (extra databases).
+- `keep-titles.txt` (your always-keep list) and `extra-dats.txt` (extra databases).
 - `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
 - `custom-picture.png` (the window's picture, if you picked one).
 - `pull-art.txt` and `export-art.txt` (your own drawings [at the end of a pull or an export](window.md), if you made them) and `run-times.json` (how long each step took).
@@ -155,7 +155,7 @@ In it:
 - `remotes.json` (your [servers](servers.md#sftp-servers)), `known_hosts`
   (their keys), `mirror-password.json` (a salted hash of your mirror password,
   never the password) and `bin` (rclone, if the tools downloaded it).
-- `reports`: what each plan would do (`<system>.csv`), and the saved
+- `reports`: what each preview said (`<system>.csv`), and the saved
   [fingerprints](speed.md#fingerprints-faster-repeat-runs). On Linux they are beside the logs.
 - `logs` (see [Logs](help.md#logs)).
 
@@ -181,18 +181,18 @@ plug it into:
 
 1. Unzip the tools onto the drive, for example into `ROM tools`.
 2. Open the window from there, and on the **Settings** tab tick **Keep my settings with these tools (portable)**. It copies your settings,
-   exceptions, saved devices, servers and lists into that folder and opens again; from then on everything is kept there, reports
+   always-keep list, saved devices, servers and lists into that folder and opens again; from then on everything is kept there, reports
    and logs too, and nothing on the computers you use it on. This computer keeps its own copy, for other copies of the tools.
    Untick it to go back. (It is a file named `portable.txt` next to `START HERE.txt`.)
-3. Keep the collection on the same drive, and pick it as the target on the Collection tab.
+3. Keep the collection on the same drive, and pick it as your collection on the Collection tab.
 
 On another computer:
 
 - With the `-windows` zip, a Windows computer needs nothing else. Others can use the same folder, with Python and 7-Zip
   ([Install it](#install-it)). The game databases are on the drive too, so it works [without internet](#without-internet).
-- The drive may get another letter or path there. The collection, sources and other folders on it are found again by themselves.
+- The drive may get another letter or path there. The collection, game sets and other folders on it are found again by themselves.
   (Also in a normal copy on Windows: when a USB drive with your collection gets another letter, it is found by the drive itself.)
-- The temporary folder for unpacking is on that computer, unless you choose another one (Workspace).
+- The temporary folder for unpacking is on that computer, unless you choose another one (Settings tab).
 - Your servers' keys are files on the computer that made them. Pair each computer on its own, and don't carry a key around: a lost
   drive would then open your collection. For the same reason, keep the drive safe: your settings on it can be read, with your
   rating keys and the identity of your hosting (not your servers' passwords).
@@ -204,7 +204,7 @@ Use a drive that Windows, macOS and Linux can all write to (exFAT), and eject it
 You can share the tools' folder on your network and start the window from another
 PC, for example with a shortcut. The tools then run on that PC, with its own
 settings, saved devices, reports and logs; only the program and the databases are
-shared. Pick the target there by the path that PC sees (a network path or its own
+shared. Pick your collection there by the path that PC sees (a network path or its own
 drive letter).
 
 Only one PC at a time changes a collection. While a run does, a small file named
@@ -212,7 +212,7 @@ Only one PC at a time changes a collection. While a run does, a small file named
 stops and says which PC is working on it. Games clients send to a hosted
 collection wait their turn. The file goes away by itself when the run ends, also
 when it is stopped or the PC is switched off (a network drive may take a few
-minutes to notice). Both PCs need version 1.20.0 or newer. Plans and exports change
+minutes to notice). Both PCs need version 1.20.0 or newer. Previews and exports change
 nothing in the collection, so they never wait.
 
 ## Without internet
@@ -242,7 +242,7 @@ downloads anything, so a push never waits on a website.
 ## Starting fresh
 
 ```sh
-py romtools.py wipe --plan            # what a wipe of the target would delete
+py romtools.py wipe --plan            # what a wipe of your collection would delete
 py romtools.py wipe --only N64,PCE    # wipe two systems (asks first)
 ```
 

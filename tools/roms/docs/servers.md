@@ -29,15 +29,15 @@ cleaned up and named by your rules (they come from your collection). Games it
 has are listed as **already on the server** and left as they are, even if the copy there
 differs (it says so). **A push never deletes or overwrites anything on the
 server**: removing games there is something you do on the server yourself.
-`--plan` (**Plan push**) shows what would be sent.
+`--plan` (**Preview push**) shows what would be sent.
 
 **Mirror** (on purpose only). **Mirror...** (`--mirror`) also
 deletes on the server the games your collection no longer has, in the systems
 pushed. It is never saved with a remote and never runs by itself. It lists every
 file it would delete, and deletes only after you give your **mirror password**,
-which you set once with **Mirror password...** (`remote mirror-password`). Only a salted hash of it is kept (in
+which you set once with **Mirror password...** in the server's **Edit...** (`remote mirror-password`). Only a salted hash of it is kept (in
 `mirror-password.json` in your own folder), and changing it needs the old one.
-With no mirror password set, Mirror deletes nothing. Mirror with plan only lists.
+With no mirror password set, Mirror deletes nothing. A preview only lists.
 
 The mirror password guards against **deleting by accident from this computer**.
 It is not security for the server: it is set and checked here, and the server
@@ -54,7 +54,7 @@ program. To prevent that, limit what the account may do on the server itself.
   never saved, and it is masked in the logs. Use a password only on your home
   network; over the internet, use a key (a ROM tools host also asks for its [internet password](#hosting-your-collection), unless that is turned off there).
 
-**Making a key.** **Key help...** (on the **Servers** tab and next to the key
+**Making a key.** **Key help...** (in the server's **Add...** or **Edit...** window, next to the key
 box) walks through it. **Make a key for me** (`remote make-key`) makes `romtools_ed25519` and `romtools_ed25519.pub`
 in your `.ssh` folder (an existing one is kept, never overwritten), with no
 passphrase, so nothing is asked when it logs in. The file without `.pub` is your
@@ -155,7 +155,7 @@ those are included; for any other, you see what your collection has and it lacks
 
 **Pulling.** **Pull new games...** (`remote pull NAME`)
 fetches the games on the server that your collection is missing, as **this computer's own**
-rules, regions and exceptions want them, and adds them like a build does: named, cleaned
+rules, regions and always-keep list want them, and adds them like a build does: named, cleaned
 up and in the right system folder. The window fetches for the systems ticked on its Collection tab (of
 those, the server's own, if you saved it for some systems only), and asks first, naming the systems,
 regions and rules it goes by; **Only show what would be fetched** just lists it (`--plan`). On the command
@@ -172,7 +172,7 @@ Puzzle, Quiz, Racing, Role-playing, Shooter, Simulation, Sports, Strategy, Visua
 server has, whatever your rules say, with a search and filters for system, region, genre, type and
 what your rules think of each game. Click a heading to sort by it: **Region** puts your own regions
 first, in your order. **Get ticked games** fetches those no matter what your
-rules say, and puts them on your exceptions (`keep-titles.txt`, as `=Title`: only the game with
+rules say, and puts them on your always-keep list (`keep-titles.txt`, as `=Title`: only the game with
 exactly that name), so later runs keep them.
 
 **Which servers are online.** Each saved server on the Servers tab has a gem: green when it
@@ -317,7 +317,7 @@ until you start it, goes on when you close the box, and stops when the main
 window closes. It needs rclone, which the `-windows` and `-linux` downloads bring (else **Get rclone** on the same tab).
 If Windows asks whether rclone may use the network, allow private networks.
 
-**Which collection.** The target folder of the Collection tab, unless you pick another
+**Which collection.** Your own, as on the Collection tab, unless you pick another
 folder at **Collection to host** (`--target`). That one is only for hosting, so you
 can host your finished collection while runs, pushes and pulls on this computer work on
 another. Games clients send go into the hosted one. It can't be changed while hosting is on.
@@ -369,7 +369,7 @@ written while it was away. Beside **To:** you can pick one client instead of Eve
 
 - **A client with a key**, on the local network. **Pair a device...** lets one in (below), or
   **Add device...** takes its public key by hand (on the client: **Servers**
-  tab, **Key help...**, **Copy public key**). **Kick** disconnects a client now and turns it away for five minutes; it keeps its key and can
+  tab, **Add...**, **Key help...**, **Copy public key**). **Kick** disconnects a client now and turns it away for five minutes; it keeps its key and can
   then connect again (`host kick NAME`). **Revoke** takes the key away and cuts
   its open connection.
 - **The home password**: for any client, on the local network only. Only a

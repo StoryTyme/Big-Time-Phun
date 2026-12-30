@@ -777,7 +777,7 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
     C.write_csv(list_path, found, ['Source', 'Action', 'Reason', 'Output'])
 
     swapped = sum(1 for r in done if r.get('_was'))
-    say(f"  {len(done) + failed + len(had) + len(not_swapped) + len(cannot)} games in your acquired sets: {len(done) - swapped} added, {swapped} better version{'' if swapped == 1 else 's'} swapped in, "
+    say(f"  {len(done) + failed + len(had) + len(not_swapped) + len(cannot)} arcade games you got: {len(done) - swapped} added, {swapped} better version{'' if swapped == 1 else 's'} swapped in, "
         f"{len(had) + len(not_swapped)} you have already, {len(cannot)} can't be used")
     for r, (emu, old) in not_swapped:
         say(f"  {r['Title']} ({r['Set']}.zip) is better than {os.path.basename(old)}, but not swapped in")
@@ -802,7 +802,7 @@ def add_parser(sub):
                        description=__doc__, formatter_class=__import__('argparse').RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
     p.add_argument('--source', action='append', default=[], help='Another folder or archive of MAME sets to read.')
-    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire. Remembered.')
+    p.add_argument('--acquired-path', action='append', help='Where you put games you got. Remembered.')
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
     p.add_argument('--drop-translations', action='store_true', help=__import__('argparse').SUPPRESS)
     p.add_argument('--drop-prototypes', action='store_true', help='Leave out prototypes.')
@@ -810,10 +810,10 @@ def add_parser(sub):
     p.add_argument('--drop-homebrew', action='store_true', help='Leave out homebrew.')
     C.add_keep_args(p)
     C.add_region_args(p)
-    p.add_argument('--report-dir', help='Where to write the plan report (default romtools/reports).')
+    p.add_argument('--report-dir', help='Where to write the preview report (default romtools/reports).')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the folder that the rules now leave out, '
                    'or that moved to the other emulator. With --mode plan: list them.')
-    p.add_argument('--quick-add', action='store_true', help='With --mode add: read your acquired folders only, not your full sets. Seconds instead of minutes.')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folders with games you got, not your game sets. Seconds instead of minutes.')
     p.add_argument('--swap-better', action='store_true', help='With --quick-add: a better version of a game you have takes its place; the old file is moved to "<collection> replaced".')
     C.add_dat_args(p)
     p.set_defaults(func=run)
@@ -848,7 +848,7 @@ def run(a):
         if not os.path.exists(s):
             raise SystemExit(f'--source not found: {s}')
     if not roots:
-        raise SystemExit('No arcade sources: add a line such as "ARCADE E:\\MAME" to your sources file, or use --source.')
+        raise SystemExit('No arcade game sets: add a line such as "ARCADE E:\\MAME" to your list of folders (sources.txt; Edit list... in the window), or use --source.')
     sizes = {r[1] for games in (mame, fbneo) for g in games.values() for r in g.roms}
     idx = pack = read_sources(roots, sizes)
     target = os.path.join(C.CURATED_ROOT, FOLDER)

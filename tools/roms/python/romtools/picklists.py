@@ -132,7 +132,7 @@ def load_skipped(folder, exceptions):
             if not title:
                 continue
             if title.lower() in lower or covered_by(title, exceptions):
-                add(title, r.get('Region'), False, 'on your exceptions list: get a copy to add it')
+                add(title, r.get('Region'), False, 'on your always-keep list: get a copy to add it')
     for r in by.values():
         r['Region'] = ', '.join(r.pop('Regions'))
         r['Type'] = C.WHERE_SETS if r.pop('Have') else C.WHERE_GET
@@ -140,7 +140,7 @@ def load_skipped(folder, exceptions):
         if not r['Checked']:
             e = covered_by(r['Game'], exceptions)
             if e:
-                r['Checked'], r['Info'] = True, f"kept by your exception '{e}' from the next run"
+                r['Checked'], r['Info'] = True, f"kept by '{e}' on your always-keep list from the next run"
         out.append(r)
     return sorted(out, key=lambda r: (r['Game'].upper(), r['Key']))
 

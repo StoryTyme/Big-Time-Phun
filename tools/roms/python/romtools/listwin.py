@@ -14,22 +14,22 @@ MODES = {
     'missing': {
         'title': 'Missing here: your own collection',
         'head': 'YOUR missing games, on this computer',   # (its folder follows)
-        'help': ("Tick the games you want added. A ticked game is marked X in the system's missing list. When its file is in one of your acquired folders "
-                 "(or, with the option on the Add games tab, in your full sets), 'Add acquired games now' adds it. Where: 'In your "
-                 "sets' when the last search of your full sets found a version of it; 'Get a copy first' when you need to find one."),
+        'help': ("Tick the games you want added. A ticked game is marked X in the system's missing list. When its file is in one of the folders with games you got "
+                 "(or, with the option on the Add games tab, in your game sets), 'Add these games' adds it. Where: 'In your "
+                 "sets' when the last search of your game sets found a version of it; 'Get a copy first' when you need to find one."),
         'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew'],
         'info': 'No-Intro name',
         'none': "No missing lists in this collection yet: run with List missing games ticked first.",
     },
     'skipped': {
-        'title': 'Skipped games: choose exceptions',
-        'head': 'Tick the games you want kept after all',
+        'title': 'Left-out games: choose what to keep after all',
+        'head': 'Tick the games you want after all',
         'help': ("Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked "
-                 "game goes on your exceptions list, which applies to every system, and is kept from the next run: "
+                 "game goes on your always-keep list, which applies to every system, and is kept from the next run: "
                  "added to the folder if it is in your sets, listed as missing if not."),
         'filters': ['Everything', 'In your sets', 'Get a copy first'],
         'info': 'Why it was skipped',
-        'none': "No collection built in this target yet: run a build first.",
+        'none': "No collection there yet: press Make it Boffo! first.",
     },
     'export': {
         'title': 'Games to export: choose what goes on the device',
@@ -39,7 +39,7 @@ MODES = {
                  "goes back to exporting all.",
         'filters': ['All kinds', 'Game', 'Hack', '32X', 'SuperGrafx', 'MSX2'],
         'info': 'File',
-        'none': "No collection built in this target yet: run a build first.",
+        'none': "No collection there yet: press Make it Boffo! first.",
     },
 }
 MODES['server'] = {   # a server's missing games (remote missing NAME): only to look at
@@ -54,7 +54,7 @@ MODES['server'] = {   # a server's missing games (remote missing NAME): only to 
 MODES['games'] = {    # every game of a server (remote games NAME): tick the ones to get
     'title': 'Games on a server',
     'head': 'Tick the games you want from this server',
-    'help': ('Everything it has, whatever your rules say. Ticked games are fetched and added, and go on your exceptions, so your rules keep '
+    'help': ('Everything it has, whatever your rules say. Ticked games are fetched and added, and go on your always-keep list, so your rules keep '
              'them from then on. The grey ones are in your collection already.'),
     'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack', 'Arcade'],
     'info': 'Your rules',
@@ -63,7 +63,7 @@ MODES['games'] = {    # every game of a server (remote games NAME): tick the one
 MODES['device'] = {   # every game for a device (export --games-list): what is on it, and what it doesn't get
     'title': 'On this device',
     'head': 'What is on this device, and what it does not get',
-    'help': ("Tick a game that was left out, and the next export copies it: it becomes an exception of this device only. Untick a game, and exports "
+    'help': ("Tick a game that was left out, and the next export copies it: only on this device, and until you untick it. Untick a game, and exports "
              "skip it from then on; if it is on the device already, it stays there until you use Remove games... Grey games can't be ticked."),
     'filters': ['Everything', 'On the device', 'Not copied yet', 'Left out', 'Only on the device'],
     'info': 'Why',
@@ -666,14 +666,14 @@ class ListWindow:
         if locked and self.mode == 'device' and locked == len(iids):
             self.status.configure(text=self.by_iid[iids[0]]['Why'] + ": can't be ticked")
         elif locked and self.mode not in ('games', 'device'):
-            self.status.configure(text=self.status.cget('text') + f'   ({locked} kept by a wider exception: edit your exceptions file to change)')
+            self.status.configure(text=self.status.cget('text') + f'   ({locked} kept by a wider name on your always-keep list: change it there)')
         elif self.mode == 'skipped' and on:
             # exceptions match whole words: ticking 'Baseball' keeps every game with Baseball in its name
             picked = [self.by_iid[i]['Game'] for i in iids]
             also = [r['Game'] for r in self.rows if not self.state[r['Key']] and P.covered_by(r['Game'], picked)]
             if also:
                 more = f' and {len(also) - 3} more' if len(also) > 3 else ''
-                self.status.configure(text=f"Note: this also keeps {', '.join(also[:3])}{more} (exceptions match whole words in any name)",
+                self.status.configure(text=f"Note: this also keeps {', '.join(also[:3])}{more} (a name on the list keeps every game with those words)",
                                       fg=self.app.theme['Info'])
         if self.show.get() != 'Ticked or not':
             self.schedule()
@@ -774,11 +774,11 @@ class ListWindow:
             msg = (f'Saved: all {ticked} games are exported.' if ticked == len(self.rows) and self.later_on() and not home
                    else f'Saved: {ticked - home} of {len(self.rows)} games go to the device.')
         else:
-            msg = f"Saved: {ticked} ticked, {'marked X in the missing list' if self.mode == 'missing' else 'on your exceptions list'}."
+            msg = f"Saved: {ticked} ticked, {'marked X in the missing list' if self.mode == 'missing' else 'on your always-keep list'}."
         self.status.configure(text=msg, fg=self.app.theme['Good'])
         if self.mode == 'missing' and newly and not (self.app.runner and self.app.runner.running) and self.app.acq.get().strip():
             from . import askwin as messagebox
-            if messagebox.askyesno(self.m['title'], f'Add the games you ticked from your acquired folders now?\n\n'
+            if messagebox.askyesno(self.m['title'], f'Add the games you ticked from the folders with games you got now?\n\n'
                                    'Only games whose files are there are added; the rest stay ticked for later.', parent=self.w):
                 self.close()
                 self.app.on_add_acquired()

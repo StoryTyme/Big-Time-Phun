@@ -237,13 +237,13 @@ def fits(app):
 
 def explain(app):
     ok, need, top = fits(app)
-    text = ('"Also delete left-out games" is ticked on the Rules tab, so the next run deletes the games your rules now leave out.\n\n'
+    text = ('"Also delete them if they are in my collection already" is ticked on the Rules tab, so the next run deletes the games your rules now leave out.\n\n'
             'Rewind keeps what a run deletes, next to your collection, so you can take the run back. But it only keeps as much as you allow it: '
             f'{RW.read_space()}{" of the free space on the drive" if RW.read_space().endswith("%") else ""}.\n\n')
     if ok is False:
-        text += (f'Your last plan would delete {RW.size_text(need)}, and Rewind may keep {RW.size_text(top)}. The rest would be really deleted: rewinding this run would then bring back '
+        text += (f'Your last preview would delete {RW.size_text(need)}, and Rewind may keep {RW.size_text(top)}. The rest would be really deleted: rewinding this run would then bring back '
                  'everything except those games.\n\nTo be able to go all the way back, raise the limit (Collection tab, Rewind..., "Keep up to"), or untick the option.')
     else:
-        text += ('How much this run would delete isn\'t known yet. Press Plan to find out: this box goes away when it all fits.\n\nIf it doesn\'t fit, the rest is really deleted, and rewinding '
+        text += ('How much this run would delete isn\'t known yet. Press Preview to find out: this box goes away when it all fits.\n\nIf it doesn\'t fit, the rest is really deleted, and rewinding '
                  'the run brings back everything except those games.')
     note(app, app.root, "What Rewind can't promise", text)

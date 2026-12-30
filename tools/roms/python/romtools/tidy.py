@@ -471,7 +471,7 @@ def choose(units):
     for name in sorted(sets, key=lambda n: (-n.count('\\'), -len(n), n)):
         attempt(sets[name])
     if any(count[x] < 1 for x in wanted):
-        raise RuntimeError('the plan would lose something; nothing was changed')
+        raise RuntimeError('this would lose something; nothing was changed')
     return [u for i, u in enumerate(units) if i not in gone], [u for i, u in enumerate(units) if i in gone]
 
 

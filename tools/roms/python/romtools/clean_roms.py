@@ -1085,12 +1085,12 @@ class Run:
             wanted = C.acquired_names(os.path.join(out_dir, '_missing games.csv'))
             has_acq = C.has_acquired_files(system['Folder'], loose=a.quick_add or C.adding_acquired())   # (a build never reads loose files)
             if not wanted and not self.add_roots and not has_acq and not a.delete_left_out and not (a.list_found and not a.quick_add):
-                say(f'  Nothing marked as acquired, nothing in {acq_folder}')
+                say(f'  No games you got to add: none marked, nothing in {acq_folder}')
                 return
             if a.quick_add:
-                say(f'  Looking only in {C.acquired_where()} (not the full sets)')
+                say(f'  Looking only in {C.acquired_where()} (not in your game sets)')
             if wanted:
-                say(f'  {len(wanted)} marked as acquired; searching the sources')
+                say(f'  {len(wanted)} marked to add; searching your game sets')
             if self.add_roots:
                 say(f"  Adding what is in: {', '.join(a.add_source)}")
         db = read_dats(system['Dats'], C.extra_dat_files(system['Name']))
@@ -1426,7 +1426,7 @@ class Run:
             sum(r['Action'] == 'dropped' for r in report), sum(1 for c in cands if c['Match']), len(cands)))
 
         if self.mode == 'copy' and not kept:
-            say(f'  Nothing to copy: no games found in its sources, so {out_dir} was not created')
+            say(f'  Nothing to copy: no games found for it in your game sets, so {out_dir} was not created')
             return
         if self.mode == 'copy':
             # zipped a few at a time (each zip is made on its own, so the files are the same as one at a time)
@@ -1690,9 +1690,9 @@ class Run:
             if why:
                 warn(f"Found but left out by the rules: {n} ({why['Reason']})")
             elif a.quick_add:
-                warn(f'Not in {acq_folder} yet: {n}. Put it there (or loose in {C.acquired_where()}), or search your full sets with find-missing --search-all-sources.')
+                warn(f'Not in {acq_folder} yet: {n}. Put it there (or loose in {C.acquired_where()}), or search your game sets with find-missing --search-all-sources.')
             else:
-                warn(f'Not found in the sources yet: {n}. Put the ROM in {acq_folder}')
+                warn(f'Not found in your game sets yet: {n}. Put the ROM in {acq_folder}')
 
 
 def with_twice(gone, out_dir):
@@ -1778,9 +1778,9 @@ def add_parser(sub):
     p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--source', action='append', default=[], help='Another folder or archive to read (with --only and one system).')
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
-    p.add_argument('--acquired-path', action='append', help='Where you put games you acquire (default: Acquired ROMs in your game sets folder, ROM_SETS, if you have one; only read, never created); several: repeat it, or separate with ;. Remembered.')
-    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the acquired folder, not the full sets.')
-    p.add_argument('--swap-better', action='store_true', help='With --mode add: an acquired game that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
+    p.add_argument('--acquired-path', action='append', help='Where you put games you got (default: the folder Acquired ROMs in your game sets folder, ROM_SETS, if you have one; only read, never created); several: repeat it, or separate with ;. Remembered.')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folder with games you got, not your game sets.')
+    p.add_argument('--swap-better', action='store_true', help='With --mode add: a game you got that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
     p.add_argument('--list-found', action='store_true', help="With --mode add (not --quick-add): list the games your sets have that the folder "
                    "doesn't, in its '_found games.csv', even when nothing is marked (find-missing shows them as 'In your sets').")
     p.add_argument('--delete-left-out', action='store_true', help="With --mode add: also delete games in the collection that the rules now leave out "
@@ -1797,7 +1797,7 @@ def add_parser(sub):
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
     p.add_argument('--keep-unpacked', action='store_true', help='Keep the unpacked sets in the workspace after a build, so the next build skips unpacking them (they take as much space as the sets unpacked). The window\'s Settings tab remembers this; ROM_KEEP_UNPACKED=1 does the same.')
     p.add_argument('--no-cache', action='store_true', help="Read every file again instead of using the fingerprints saved by earlier runs (they are saved afresh).")
-    p.add_argument('--report-dir', help='Where to write the plan reports (default romtools/reports).')
+    p.add_argument('--report-dir', help='Where to write the preview reports (default romtools/reports).')
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p
@@ -1841,7 +1841,7 @@ def run(a):
             if not any(C.under(root, s) for s in systems[0]['Sources']):
                 systems[0]['Sources'].append(root)
     if a.delete_left_out and a.quick_add:
-        raise SystemExit('--delete-left-out reads the full sets, so it cannot go with --quick-add')
+        raise SystemExit('--delete-left-out reads all your game sets, so it cannot go with --quick-add')
     if a.quick_add:
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')

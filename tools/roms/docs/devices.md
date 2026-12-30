@@ -4,7 +4,7 @@
 
 Copy your collection to a handheld, an SD card or an emulator, with the games each one should get.
 
-**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Systems and rules for a device](#systems-and-rules-for-a-device) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
+**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Device rules](#device-rules) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
 
 | Device | Give it | Box art | Good to know |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Copy your collection to a handheld, an SD card or an emulator, with the games ea
 | **Batocera** | the `userdata` share | use its scraper | |
 | **Anything else** | the card or folder | if it has a place for it | [Generic](#any-other-card-or-front-end-generic) fits the folders already there |
 
-**In the window:** on the **Devices** tab, pick the kind of device and its card or folder, press **Plan export** to see what
+**In the window:** on the **Devices** tab, pick the kind of device and its card or folder, press **Preview export** to see what
 would be copied, then **Export now**. Games already there are skipped, and nothing on the device is deleted unless you ask for an
 [exact copy](#an-exact-copy).
 
@@ -49,15 +49,17 @@ too, or stay off until you tick them.
   [An exact copy](#an-exact-copy).
 - `--all-games` ignores the picks for one export.
 
-## Systems and rules for a device
+<a id="systems-and-rules-for-a-device"></a>
 
-**Systems and rules...** (or **Top games...**, the same box) on the Devices tab decides what a device gets without ticking games one by
+## Device rules
+
+**Device rules...** on the Devices tab decides what a device gets without ticking games one by
 one:
 
 - **Systems**: only the ones ticked go there, whatever is ticked for runs on the Collection tab.
 - **Leave out these kinds of games**: the same kinds as on the Rules tab, for this device only, and
   **Other regions**: games released in none of the regions ticked on the Regions tab. Games
-  on your exceptions list and arcade BIOS files always go along.
+  on your always-keep list and arcade BIOS files always go along.
 - **Only the best-rated games**: a number per system, out of the games you have. Type it next to a system, or fill them in at once with
   **Only the top 50 of: Disc systems**. Empty: every game. A system without ratings goes along whole, with a
   warning. So a handheld can take every cartridge game and the best 50 of each disc system, in one export or as an
@@ -77,8 +79,8 @@ device stay there, unless you want [an exact copy](#an-exact-copy). On the comma
 - **The whole Hacks folder**: the fan hacks that came with your sets. There can be thousands.
 - **Cover art.**
 
-The same two hack switches are in **Pick games...**, for a system that has hacks, and in **Systems and rules...** (there, ticked is
-left out). A hack you tick in Pick games only goes along while its switch is on: until then it is grey, and the window says how many
+The same two hack switches are in **Pick games...**, for a system that has hacks, and in **Device rules...**, and
+mean the same everywhere: ticked is sent. A hack you tick in Pick games only goes along while its switch is on: until then it is grey, and the window says how many
 stay home. For just a few hacks out of thousands, leave the switch off and tick them in
 [On this device...](#what-is-on-a-device) instead. In a terminal: `--hacks added`, `folder`, `all` or `none`.
 
@@ -93,13 +95,13 @@ for that device, with a word on each:
 - **Left out**, with the reason: a rule of the device, not among its best-rated, a hack, or unticked by you.
 - **Only on the device**: a game there that your collection doesn't have.
 
-Search, or filter by system, status and reason. **Tick a left-out game** and press Save: it becomes an exception of
-that device, and the next export copies it. Your collection's rules and your other devices don't change. Untick a game
+Search, or filter by system, status and reason. **Tick a left-out game** and press Save: it is always sent to
+that device from then on, and the next export copies it. Your collection's rules and your other devices don't change. Untick a game
 and exports skip it from then on; if it is on the device already, it stays there until you use **Remove games...** (see
 [An exact copy](#an-exact-copy)). Grey games can't be ticked (the
 device can't run them, or your collection doesn't have them).
 
-The exceptions are saved per system in its folder: `_export always (<device>).csv` for a saved device, else
+Those games are saved per system in its folder: `_export always (<device>).csv` for a saved device, else
 `_export always.csv`. In a terminal, `--games-list` makes the same list, in `device games.csv`
 among [your own files](getting-started.md#your-own-files).
 
@@ -108,7 +110,7 @@ among [your own files](getting-started.md#your-own-files).
 **Add games from this device...** on the Devices tab goes the other way: it adds the games on a card that your
 collection doesn't have. Choose the kind of device and the card itself (not a folder on it). It shows how many files each
 system has there, and asks first. Your rules, regions and **Swap in better versions** count as they do for
-[games you acquire](building.md#adding-games-you-acquire), and only systems your collection already has are added to. The card is only
+[games you got](building.md#adding-games-you-got), and only systems your collection already has are added to. The card is only
 read; nothing on it is changed or deleted.
 
 **Over Wi-Fi** it works without taking the card out: press **Over Wi-Fi...** and choose the device, as for
@@ -151,7 +153,7 @@ An export can go straight to a device on your network over SFTP, in the same fol
    well; on a phone, an SFTP server app does it.
 2. Add it on the **Servers** tab (see [SFTP servers](servers.md#sftp-servers)) and press **Test**.
 3. On the **Devices** tab pick the **Kind of device**, press **Over Wi-Fi...** and choose the server.
-   **Plan export** shows what would go.
+   **Preview export** shows what would go.
 
 ```sh
 py romtools.py export --destination server:miyoo --device onion --leave-out sports,quiz --top 100 --save-device "Miyoo"
@@ -177,7 +179,7 @@ which hacks and cover art are [sent along](#hacks-on-a-device), the RetroArch pa
 - **In the window** (Devices tab): fill in **Kind of device**, **Card or folder** and the ticks, then
   **Save as...** and give it a name. Next time, pick it in the list under
   **Saved device** and everything is filled in. Changes you make with a device
-  picked are saved to it when you press Export now or Run. **Delete** forgets the device and
+  picked are saved to it when you press Export now or Run. **Forget** forgets the device and
   its picks (the games on it stay).
 - **On the command line**:
 
@@ -309,7 +311,7 @@ is formatted as exFAT; with ext4, copy over Wi-Fi.
   each zip to find them, which takes a while for thousands of games.
 - **Systems your handheld can't run**: Knulli makes a folder for each system it has an emulator for, and
   smaller handhelds have none for PlayStation 2, GameCube or 3DS, for example. The export names the systems without
-  a folder; untick them under **Systems and rules...** to save space.
+  a folder; untick them under **Device rules...** to save space.
 - **BIOS files** go in `bios`: `disksys.rom` for Famicom Disk System, `syscard3.pce` for TurboGrafx-CD,
   `bios_CD_U.bin` (`_E`, `_J`) for Sega CD, `panafz1.bin` for 3DO,
   `lynxboot.img`, `exec.bin` and `grom.bin` for Intellivision, `sl31253.bin` and `sl31254.bin` for Channel F,
@@ -337,7 +339,7 @@ of the front end [ES-DE](https://es-de.org). Another launcher, such as Daijisho 
 - **MAME** games are for MAME 2003-Plus: choose it in ES-DE under **Other settings > Alternative emulators**.
 - **BIOS files** are up to you: each emulator app has a place of its own for them, which a computer often can't reach. Add them in the app.
 - **Strong or not**: GameCube, PlayStation 2, Nintendo 3DS and Saturn need a strong handheld. Untick what yours can't run under
-  **Systems and rules...** to save space.
+  **Device rules...** to save space.
 
 ## Any other card or front end (Generic)
 
@@ -361,7 +363,7 @@ under a name you can change, in `export-profiles.json` in
 [your own files](getting-started.md#your-own-files). Later exports to the same place use the profile without
 asking, and in the window each profile is in the device list as
 **Generic: <name>**. `--no-prompt` (the window's **Generic: don't ask**) skips
-the question and goes with the best guess. If the plan says the card looks
+the question and goes with the best guess. If the preview says the card looks
 like Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or a Pocket, that device's own
 option fits it exactly and is the better choice.
 
@@ -392,9 +394,9 @@ add, and none is copied to the device.
 | `--profile-name <name>` | Generic: export with this saved profile, without asking. |
 | `--save-profile <name>` | Generic: don't ask; save what it finds under this name. |
 | `--no-prompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
-| `--source <path>` | The collection to copy. Default: your target (the window's choice, or `ROM_TARGET`). |
+| `--source <path>` | The collection to copy. Default: your collection (the window's choice, or `ROM_TARGET`). |
 | `--only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200), VECTREX, MSX, MSX2, JAGUAR (Atari Jaguar), AMIGA, FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), 3DO, NGCD (Neo Geo CD), GC (GameCube). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade, Neo Geo CD and Amiga; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, 3DO, Neo Geo CD, Atari Jaguar, Amiga, MSX, Channel F, SuperGrafx and MAME 2003-Plus). |
-| `--leave-out <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `--region-order`, else those ticked in the window), or `all` (every category and multi-packs). Games on your exceptions list stay. `none`: nothing left out, also when the saved device does. |
+| `--leave-out <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `--region-order`, else those ticked in the window), or `all` (every category and multi-packs). Games on your always-keep list stay. `none`: nothing left out, also when the saved device does. |
 | `--top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Numbers per system work too: `--top "PS1=50,SAT=25"`, or `--top discs=50` for every disc system. |
 | `--device-only <systems>` | The systems this device gets, as `--only` names them; kept with `--save-device`. `all`: every one. |
 | `--hacks <which>` | The hacks that go along: `added` (the [ROM hacks you added](rom-hacks.md#adding-rom-hacks), listed in each folder's `_hacks.csv`), `folder` (those in the `Hacks` folders), `all` (both, the default) or `none`. Kept with `--save-device`. |

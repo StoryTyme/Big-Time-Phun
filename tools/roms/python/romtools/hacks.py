@@ -1099,7 +1099,7 @@ class Finder:
                     for r, _, fs in os.walk(d):
                         for f in fs:
                             if f.lower().endswith('.zip') or R.ZIP_EXT.search(f):
-                                self._acq += self._entries(s['Name'], os.path.join(r, f), 'your acquired games')
+                                self._acq += self._entries(s['Name'], os.path.join(r, f), 'games you got')
         return self._acq
 
     def sets(self, sysname):
@@ -1526,9 +1526,9 @@ def find_base(fmt, info, text, finder):
     if hit:
         return hit + (None, 'the check in the patch', '')
     if named:
-        return None, '', None, named, how, f"needs {named['Name']} (named by {how}; not in your collection, acquired folders or sets)"
+        return None, '', None, named, how, f"needs {named['Name']} (named by {how}; not in your collection, games you got or game sets)"
     if fmt == 'xdelta':
-        st = (f"needs {info['SrcName']} (the file it was made from; no game of that name in your collection, acquired folders, sets or "
+        st = (f"needs {info['SrcName']} (the file it was made from; no game of that name in your collection, games you got, game sets or "
               'databases: choose its base)' if info.get('SrcName') else 'choose its base: this xdelta patch names no game this tool knows')
     elif fmt == 'APS':
         st = f"needs the game it was made for: a {info['SrcSize']:,}-byte Game Boy Advance game, which none of your folders has (choose its base)"
@@ -1595,7 +1595,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         how = 'the checksum in the patch'
         if not cand:
             miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
-                    f"needs {dat['Name']} (not in your collection, acquired folders or sets)" if dat else
+                    f"needs {dat['Name']} (not in your collection, games you got or game sets)" if dat else
                     f"needs the game it was made for: a {info['SrcSize']:,}-byte ROM with CRC32 {info['SrcCrc']:08X}, which none of your "
                     "folders has (choose its base)")
     elif fmt == 'RUP':
@@ -1604,7 +1604,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         if not cand:
             f = info['Files'][0]
             miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
-                    f"needs {dat['Name']} (not in your collection, acquired folders or sets)" if dat else
+                    f"needs {dat['Name']} (not in your collection, games you got or game sets)" if dat else
                     f"needs the game it was made for: a {f['SrcSize']:,}-byte ROM with MD5 {f['SrcMd5']}, which none of your "
                     "folders has (choose its base)")
     elif fmt not in ('IPS', 'IPS32'):
@@ -1615,7 +1615,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         cand, form, data, dat, how = finder.find_readme(text)
         if not cand:
             miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
-                    f"needs {dat['Name']} (named by {how}; not in your collection, acquired folders or sets)" if dat else
+                    f"needs {dat['Name']} (named by {how}; not in your collection, games you got or game sets)" if dat else
                     'choose its base: an IPS patch holds no checksums and its readme names no game this tool knows')
     if miss:
         # not a cartridge game you have: a disc game?
@@ -2040,16 +2040,16 @@ def add_parser(sub):
     p = sub.add_parser('add-hacks', help='Patch your own copies of games with ROM hacks (IPS, BPS, xdelta, PPF...) and add them to the collection.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('path', nargs='*', help='Patches, archives holding them (.zip, .7z, .rar) or folders of them.')
-    p.add_argument('--plan', action='store_true', help='Only show what would be done (and write the plan file).')
+    p.add_argument('--plan', action='store_true', help='Only show what would be done (and write the list of it).')
     p.add_argument('--plan-file', help='Where --plan writes its list (default romtools/reports/hacks-plan.csv).')
-    p.add_argument('--apply-plan', metavar='FILE', help="Do what a plan file says: its ticked rows (Use = 1), with their titles and bases.")
+    p.add_argument('--apply-plan', metavar='FILE', help="Do what such a list says: its ticked rows (Use = 1), with their titles and bases.")
     p.add_argument('--base', help='The game the hack is for: a file (zip or ROM), or a game name in your collection. For one patch.')
     p.add_argument('--system', type=str.upper, choices=sorted(SYSTEMS) + sorted(DISCS), help='The base\'s system, when --base is a file outside your collection.')
     p.add_argument('--title', help="The hack's title (default: from its notes, readme or file name). For one patch.")
     p.add_argument('--hack-version', dest='hack_version', help="The hack's version (default: from its readme or file name). For one patch.")
     p.add_argument('--no-zip', action='store_true', help='Write the patched game as it is instead of zipping it.')
     p.add_argument('--replace', action='store_true', help='Make a hack again when it is already in the collection.')
-    p.add_argument('--acquired-path', action='append', help='Your acquired-games folders (default: as saved).')
+    p.add_argument('--acquired-path', action='append', help='The folders with games you got (default: as saved).')
     p.add_argument('--target', help='Where the collection is (default: as chosen in the window, or ROM_TARGET).')
     C.add_dat_args(p)
     p.set_defaults(func=run)
@@ -2101,7 +2101,7 @@ def run(a):
     if a.plan:
         show(rows)
         say(f'\nPlan: {plan_file}' + ('' if any(r['Use'] == '1' for r in rows) else ''))
-        say(f"{sum(r['Use'] == '1' for r in rows)} of {len(rows)} can be added. Nothing was changed (--plan).")
+        say(f"{sum(r['Use'] == '1' for r in rows)} of {len(rows)} can be added. Preview only: nothing was changed.")
         return 0
     return finish_rows(rows, a)
 
@@ -2140,7 +2140,7 @@ def apply_plan(a, finder):
         r['Id'] = p.get('Id', '')
         rows.append(r)
     if not rows:
-        say('Nothing ticked in the plan.')
+        say('Nothing ticked in the list.')
         return 0
     dedupe(rows)
     return finish_rows(rows, a)

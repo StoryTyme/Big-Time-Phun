@@ -19,7 +19,7 @@ system, from the sets you already have. It never downloads games; it downloads
 
 **In the window:** the **Top games** tab. Choose a new or empty folder, type
 how many games of each system, choose whether your rules apply, and press
-**Plan top games** (changes nothing) or **Build top games**. The systems are
+**Preview top games** (changes nothing) or **Build top games**. The systems are
 the ones ticked on the **Collection** tab.
 
 **Per system...** takes a number for each system, such as 100 for the SNES and
@@ -29,7 +29,7 @@ system; systems without a number of their own get the first one.
 
 For a handheld you don't need this separate collection: the **Devices** tab
 takes only the best-rated games along, with [your own number for each
-system](devices.md#systems-and-rules-for-a-device).
+system](devices.md#device-rules).
 
 **On the command line:**
 
@@ -231,8 +231,8 @@ own: never put them in the tools folder or share them.
 | `--target` | The folder for the top games (see above). The window remembers its choice. |
 | `--top` | How many games of each system. Default 50. Numbers per system: `--top 50,PS1=25`, or `--top 100,discs=25` for every disc system. |
 | `--only` | These systems only. |
-| `--plan` | Show the rankings and what would be kept; write nothing in the folder (the plans go to `reports\top games plan`). |
-| `--ignore-rules` | No category, multi-pack or exception rules: the ratings alone decide. |
+| `--plan` | Show the rankings and what would be kept; write nothing in the folder (the lists go to `reports\top games plan`). |
+| `--ignore-rules` | No category, multi-pack or always-keep rules: the ratings alone decide. |
 | `--include-hacks` | Hacks rated under their own name can make the list. |
 | `--drop-unlicensed` | Leave out unlicensed games (bootlegs, unofficial carts): neither ranked nor kept. |
 | `--drop-homebrew` | Leave out homebrew (games made by fans or small makers, often long after the system): neither ranked nor kept. |

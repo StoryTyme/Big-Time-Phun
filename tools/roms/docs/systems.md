@@ -214,11 +214,11 @@ folders. Their curated folders are `<target>\Nintendo 64` and
 `<target>\TurboGrafx-16` (SuperGrafx games go there too, tagged
 "(SuperGrafx)").
 
-1. Tell the tools where your sets are: add the folder under *Sources to scan* on the **Collection** tab, or a line such as
+1. Tell the tools where your sets are: add the folder under *Your game sets* on the **Collection** tab, or a line such as
    `N64 E:\N64 set` in `sources.txt` (in [your own files](getting-started.md#your-own-files)). Loose ROMs, zips, or
    one big zip/7z/rar archive all work. N64 ROMs in any byte order (`.z64`,
    `.v64`, `.n64`) and PC Engine ROMs with copier headers are recognised.
-2. Check the plan, then build:
+2. Check the preview, then build:
    ```sh
    py romtools.py clean-roms --only N64 --drop-all                # dry run: reports/N64.csv
    py romtools.py clean-roms --only N64 --drop-all --mode copy
@@ -246,7 +246,7 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
    for an `.iso`) tells a Saturn disc by the `SEGA SEGASATURN` mark at its start,
    even when it is not in Redump; a PSP `.iso` by its `PSP GAME` header; a
    TurboGrafx-CD by the `PC Engine CD-ROM SYSTEM` mark on its data track.
-2. Check the plan, then build:
+2. Check the preview, then build:
    ```sh
    py romtools.py clean-discs --only PS2 --drop-all                # dry run: reports/PS2.csv
    py romtools.py clean-discs --only PS2 --drop-all --mode copy
@@ -319,7 +319,7 @@ RetroArch run well:
 | `<target>\Arcade\MAME 2003-Plus` | MAME 2003-Plus (with its sound samples in `samples`) |
 
 ```sh
-py romtools.py clean-arcade --drop-all                # plan: reports/ARCADE.csv says what would be built and why
+py romtools.py clean-arcade --drop-all                # preview: reports/ARCADE.csv says what would be built and why
 py romtools.py clean-arcade --drop-all --mode copy    # build the Arcade folder
 py romtools.py clean-arcade --drop-all --mode add     # add games from sets you added since
 ```
@@ -339,15 +339,14 @@ py romtools.py clean-arcade --drop-all --mode add     # add games from sets you 
   electromechanical machines), and what your rules leave out. Genres come
   from MAME 2003-Plus's `catver.ini`: casino and mahjong count as Board; light
   gun, whac-a-mole, dance and drum cabinets as Hardware.
-- **Sources**: lines starting `ARCADE` in `sources.txt` (folders of zips, or a
+- **Where it looks**: lines starting `ARCADE` in `sources.txt` (folders of zips, or a
   `.rar`/`.7z`/`.iso` of them, unpacked to the workspace once), for example
-  `ARCADE E:\Mame.rar`; `--source` for one run; and the arcade folders in your
-  acquired folders. There is no default set folder for arcade. The zips already in your collection count too, so a game stays when the
+  `ARCADE E:\Mame.rar`; `--source` for one run; and the arcade folders in your folders with games you got. There is no default set folder for arcade. The zips already in your collection count too, so a game stays when the
   set it came from is gone.
 
 ### Adding arcade sets
 
-Put the sets in your [acquired folder](building.md#adding-games-you-acquire) and press **Add acquired games now** (or run
+Put the sets in your [folder with games you got](building.md#adding-games-you-got) and press **Add these games** (or run
 `find-missing --only ARCADE`). Only those sets are read, not your full ones, so it takes seconds to a minute.
 
 - **Folders** called `Arcade`, `CPS1`, `CPS2`, `CPS3`, `NeoGeo`, `FBNeo`, `MAME`, `PGM` and the like are arcade. Loose `.zip` and `.7z` sets are

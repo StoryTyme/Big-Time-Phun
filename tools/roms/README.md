@@ -3,7 +3,7 @@
 One clean, well-named copy of each game you own, copied to every device you play on. This is the full guide; the
 [front page](../../README.md) is the short version.
 
-> **New here?** [Install it and do a first run](docs/getting-started.md). It takes a few minutes, and **Plan** shows what
+> **New here?** [Install it and do a first run](docs/getting-started.md). It takes a few minutes, and **Preview** shows what
 > would happen before anything does.
 
 ## Find your page
@@ -30,10 +30,10 @@ One clean, well-named copy of each game you own, copied to every device you play
 | I want to... | Read |
 |---|---|
 | tidy a folder of mixed games | [Sorting any folder of games](docs/building.md#sorting-any-folder-of-games) |
-| add a few games I just got | [Adding games you acquire](docs/building.md#adding-games-you-acquire) |
+| add a few games I just got | [Adding games you got](docs/building.md#adding-games-you-acquire) |
 | keep a game the rules leave out | [What counts as part of the collection](docs/building.md#what-counts-as-part-of-the-collection) |
 | choose what goes on my handheld | [Picking the games for a device](docs/devices.md#picking-the-games-for-a-device) |
-| fit big disc systems on a small card | [Systems and rules for a device](docs/devices.md#systems-and-rules-for-a-device) |
+| fit big disc systems on a small card | [Device rules](docs/devices.md#device-rules) |
 | see what is on my device, and what isn't | [What is on a device](docs/devices.md#what-is-on-a-device) |
 | copy to my handheld without taking the card out | [Exporting over Wi-Fi](docs/devices.md#exporting-over-wi-fi) |
 | use one collection on two computers | [Hosting your collection](docs/servers.md#hosting-your-collection) |
@@ -54,13 +54,13 @@ docs/           this guide
 assets/ dat/ dat-seed/   pictures and music, and the game databases
 ```
 
-Your own files (settings, exceptions, saved devices, reports, logs) are kept in your user profile, not here: see
+Your own files (settings, always-keep list, saved devices, reports, logs) are kept in your user profile, not here: see
 [Your own files](docs/getting-started.md#your-own-files). What each version changed is in the [changelog](CHANGELOG.md).
 
 ## No warranty
 
 These tools are shared free, as they are, in the hope that they are useful, but with no warranty of any kind. They are
-careful by design: they never change your original files, and **Plan** shows what would happen before anything does. Still,
+careful by design: they never change your original files, and **Preview** shows what would happen before anything does. Still,
 nobody can promise software is bug-free, so keep a backup of anything you would hate to lose. Using them is up to you, at
 your own risk. Found a problem? [Tell us](docs/help.md).
 

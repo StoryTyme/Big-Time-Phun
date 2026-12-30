@@ -6,6 +6,27 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.25.0 (2026-12-30)
+
+- **Plainer words everywhere**: in the window, its messages, the log, the guides and the command line's help. The options themselves keep their names, so your own scripts go on working ([which is which](docs/commands.md#the-words-in-the-options)).
+
+  | Was | Now |
+  | --- | --- |
+  | Target | Your collection |
+  | Sources, full sets | Your game sets |
+  | Acquired games | Games you got |
+  | Plan | Preview |
+  | Exceptions | Always-keep list |
+  | Skipped games... | Left-out games... |
+  | Open target, Wipe target... | Open collection, Wipe collection... |
+  | Top games... and Systems and rules... (Devices tab) | Device rules... |
+  | Delete (a saved device), Remove (a server) | Forget |
+- **A note on the buttons and ticks**, in the other windows too. Rest the mouse on one and it says what it does, and what it leaves alone.
+- **Hacks: a tick means the same everywhere.** In the device's rules a ticked hack switch meant *left out*, on the Devices tab *sent*. Now ticked is sent in both.
+- **Fewer buttons on the Servers tab**: **Key help...** and **Mirror password...** are in the server's own window (**Add...**, **Edit...**).
+- **Open collection** and the **Open folder** buttons say so when the folder isn't there. They did nothing then.
+- The window is a little wider, so the buttons have more room.
+
 ## 2.24.0 (2026-12-29)
 
 - **Hacks on a handheld, the right way round.** The Devices tab said "Leave out: Hacks", where a tick meant they were *not* sent, and it was all or nothing. It now says **Also send:**, with a tick each for **Hacks I added**, **The whole Hacks folder** and **Cover art**. So the hacks you patched yourself can go along without the thousands that came with your sets. Handhelds you saved before keep sending what they did; on a new install the Hacks folder starts unticked.

@@ -572,7 +572,7 @@ def title_of(a, argv=()):
     only = [x.upper() for x in C.split_list(getattr(a, 'only', None) or [])]
     what = '' if not only else ': ' + (', '.join(only) if len(only) <= 6 else f'{len(only)} systems')
     if c == 'update':
-        return ('Games added from a device' if getattr(a, 'from_device', None) else 'Acquired games added' if a.add_acquired else 'Run') + what
+        return ('Games added from a device' if getattr(a, 'from_device', None) else 'Games you got added' if a.add_acquired else 'Run') + what
     return {'clean-roms': 'Build', 'clean-discs': 'Build', 'clean-arcade': 'Build: ARCADE', 'find-missing': 'Missing games', 'free-homebrew': 'Free homebrew',
             'import-links': 'Imported links', 'add-hacks': 'Hacks added', 'take-in': 'Games added', 'wipe': 'Wipe', 'cover-art': 'Cover art'}.get(c, c) + ('' if c == 'clean-arcade' else what)
 
@@ -667,7 +667,7 @@ def run(a):
     if n:
         say(f'  {n:,} file(s) were not kept because there was no room, and cannot be put back.')
     if a.plan:
-        say('--plan: nothing was changed.')
+        say('Preview only: nothing was changed.')
         return 0
     if not _yes(a, 'Go on?'):
         return 0

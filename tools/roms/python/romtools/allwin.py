@@ -123,4 +123,4 @@ class AllServers:
             env = dict(genrewin.split_env(self.app), **env)
             args += ['--only', ','.join(some)] + self.app.rule_args(True) + genrewin.args(self.app) + genrewin.split_args(self.app) + ([] if self.app.step_art.get() else ['--no-art'])
         self.w.destroy()
-        self.app.start(args + (['--plan'] if plan else []), ('Plan: ' if plan else '') + self.title, env)
+        self.app.start(args + (['--plan'] if plan else []), ('Preview: ' if plan else '') + self.title, env)

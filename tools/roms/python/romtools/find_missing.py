@@ -128,7 +128,7 @@ def system(sys_, a, add_args, today):
         from .clean_discs import COLUMNS as DISCS
         C.mkdir(folder)
         C.write_csv(report, [], DISCS if sys_.get('Tool') else ROMS)
-        say('  New in your collection: starting with the games you acquired')
+        say('  New in your collection: starting with the games you got')
     elif not os.path.exists(report):
         say(f"  Not built yet: run romtools {sys_.get('Tool', 'clean-roms')} --mode copy --only {sys_['Name']} first")
         return
@@ -269,7 +269,7 @@ def system(sys_, a, add_args, today):
     C.write_csv(list_path, missing, STANDARD + [WHERE] + user_cols, delimiter=delim)
     still = [r for r in missing if X.match(r[C.ACQUIRED_COLUMN])]
     if still:
-        say(f'  {len(still)} marked as acquired but not in the folder yet (see the warnings above)')
+        say(f'  {len(still)} marked to add but not in the folder yet (see the warnings above)')
     skip_path = os.path.join(folder, '_missing games (skipped).csv')
     if skipped:
         C.write_csv(skip_path, sorted(skipped, key=lambda r: (sort_key(r['Reason']), sort_key(r['Game']), sort_key(r['No-Intro name']))), STANDARD + ['Reason'])
@@ -310,7 +310,7 @@ def system(sys_, a, add_args, today):
         total = len(C.read_csv(acq_log)) if os.path.exists(acq_log) else 0
         sign = f'+{gained}' if gained > 0 else str(gained)
         say(f"  Progress: {sign} games since your first list on {first['Date'][:10]} ({now - gained:,} then, {now:,} now); "
-            f'{total} acquired in all, {len(got_now)} this run')
+            f'{total} added in all, {len(got_now)} this run')
         for g in got_now[:5]:
             say(f"    Got {g['Game']}")
         if len(got_now) > 5:
@@ -352,17 +352,17 @@ def add_parser(sub):
     C.add_keep_args(p)
     C.add_region_args(p)
     C.add_only_regions_arg(p)
-    p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked as acquired.')
-    p.add_argument('--from-device', metavar='CARD', help="Read a device's card (or server:NAME, a device over Wi-Fi) instead of your acquired folder (with --device). It is only read.")
+    p.add_argument('--no-add', action='store_true', help='Only rebuild the lists; do not add games marked X.')
+    p.add_argument('--from-device', metavar='CARD', help="Read a device's card (or server:NAME, a device over Wi-Fi) instead of the folder with games you got (with --device). It is only read.")
     p.add_argument('--device', type=lambda s: __import__('romtools.export_roms', fromlist=['x']).device_name(s), help='The kind of device --from-device is.')
-    p.add_argument('--no-swap', action='store_true', help='When an acquired game is a better version of one you have (recognised, a region you prefer, a newer revision), leave '
+    p.add_argument('--no-swap', action='store_true', help='When a game you got is a better version of one you have (recognised, a region you prefer, a newer revision), leave '
                    'yours as it is. Otherwise the better one takes its place and the old file is moved to "<collection> replaced".')
     p.add_argument('--no-art', action='store_true', help="Don't fetch cover art for the games added (saves space).")
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
-    p.add_argument('--acquired-path', action='append', help='Your acquired folder(s): repeat it, or separate several with ; (remembered).')
-    p.add_argument('--list-acquired', action='store_true', help='Only show what is in your acquired folder(s), by system; nothing is added.')
+    p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
+    p.add_argument('--list-acquired', action='store_true', help='Only show what is in the folder(s) with games you got, by system; nothing is added.')
     p.add_argument('--search-all-sources', action='store_true',
-                   help="Games marked X that aren't in the acquired folder: look for them in your full sets too (slow), and tag the "
+                   help="Games marked X that aren't in the folder with games you got: look for them in your game sets too (slow), and tag the "
                         "missing games your sets hold 'In your sets' (the tags stay until the next search).")
     C.add_dat_args(p)
     p.set_defaults(func=run)

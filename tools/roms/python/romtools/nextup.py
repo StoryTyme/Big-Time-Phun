@@ -380,7 +380,7 @@ def run(a):
             say(f"    {w['Game']} ({w['System']})" + (f" - {r.get('Nickname') or r['Name']} has it" if r else ''))
         return 0
     if not a.target or not os.path.isdir(a.target):
-        raise SystemExit('No collection: give --target, or set ROM_TARGET.')
+        raise SystemExit('No collection chosen: give its folder with --target, or set ROM_TARGET.')
     only = _systems(a.only, a.action, a.target)
     if a.action == 'get' and not folders(a.target, 'get'):
         raise SystemExit('No lists of missing games in this collection yet: run romtools find-missing first.')

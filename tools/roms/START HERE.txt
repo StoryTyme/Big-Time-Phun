@@ -3,7 +3,7 @@ Kid-Boffo's ROM Utilities
 
 No warranty: these tools are shared free, as they are, in the hope that they
 are useful, but with no warranty of any kind. They are careful by design: they
-never change your original files, and Plan shows what would happen before
+never change your original files, and Preview shows what would happen before
 anything does. Still, nobody can promise software is bug-free, so keep a backup
 of anything you would hate to lose. Using them is up to you, at your own risk.
 
@@ -35,12 +35,12 @@ ROMs you already have.
    Settings tab, Add to desktop.
 
    Pick the folders holding your games, then choose where your collection
-   goes: Collection tab, Target, Browse. Nothing is assumed: Plan and Run
-   stay greyed out until you choose. Pick a folder on the drive or SD card
+   goes: Collection tab, Your collection, Browse. Nothing is assumed: Preview and
+   Make it Boffo! stay greyed out until you choose. Pick a folder on the drive or SD card
    you want (E:\Curated ROMs, not just E:\). Check the drive shown under
-   the Target box, press Plan (a dry run that changes nothing), then Run.
+   that box, press Preview (a dry run that changes nothing), then Make it Boffo!
 
-Your choices (the window's settings, your sources, exceptions and saved devices)
+Your choices (the window's settings, your list of game sets, always-keep list and saved devices)
 are kept in your user profile, not in this folder: on Windows in
 %LOCALAPPDATA%\romtools. So you can unzip a newer version into a new folder
 and everything is still there. (A copy on a USB drive: tick "Keep my settings
