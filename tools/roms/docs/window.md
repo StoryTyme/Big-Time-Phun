@@ -191,7 +191,8 @@ list to tick:
   you search. The row you were on stays selected, and clearing the search
   (**x** or Esc) brings you back to it in the full list.
 - **Genre** shows the games of one genre, in every list. A game can have several: a fan hack has its
-  game's own and **Hacks**.
+  game's own and **Hacks**. Only genres that are in the list are offered. Lists of missing games never have
+  **Hacks**: they come from the game databases, and those don't list fan hacks.
 - The list of missing games also has the **year** and the **rating**, best first (click a heading to sort by it). Pick games in it and press **Add to wish list** to put them on your wish list (a star marks
   them; press it again to take them off), or **Ask my servers** to see which ones your own servers have. The button then pulls them.
   **Your regions**, at Region, leaves out games from the regions you didn't tick.
