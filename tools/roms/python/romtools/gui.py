@@ -4245,8 +4245,8 @@ class App:
         except queue.Empty:
             pass
         for l in lines:
-            self.read_progress(l)
-            self.overall.line(l)
+            self.progress_step(self.read_progress, l)
+            self.progress_step(self.overall.line, l)
             self.password_refused(l)
         if lines:
             self.set_text(self.log, '\n'.join(lines) + '\n', append=True)
@@ -4273,8 +4273,18 @@ class App:
             if after:
                 after(code)
             return
-        self.update_progress()
+        self.progress_step(self.update_progress)
         self.root.after(200, self.tick)
+
+    def progress_step(self, f, *args):
+        """The bar and the line under it only tell about a run: a mistake there must never keep the window from following it to its end."""
+        try:
+            f(*args)
+        except Exception:
+            if not self.progress.get('Odd'):   # (once in a run)
+                self.progress['Odd'] = True
+                import traceback
+                self.set_text(self.log, '\n[The progress bar made a mistake; the run goes on. Please report this.]\n' + traceback.format_exc() + '\n', append=True)
 
     def password_refused(self, line):
         """A run's log says a server refused the login: its password is asked for again the next time."""

@@ -6,6 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.25.2 (2026-12-30)
+
+- **The window no longer looks stuck when disc games are added or built.** At the first disc game after the files were identified, the progress bar and the log could stop for good, although the run went on and finished. The window then never said that it was done, and **Check for updates** stayed grey. A mistake in the progress bar can't stop the window from following a run any more.
+
 ## 2.25.1 (2026-12-30)
 
 - **Arcade works again.** MAME 2003-Plus put its game list in a zip on December 30, 2026, so building or adding arcade games stopped with "No MAME 2003-Plus game list" for everyone without a recent copy. The tools now read the zip, and look for an older list if the newest one can't be used.

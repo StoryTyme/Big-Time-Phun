@@ -335,7 +335,7 @@ class Overall:
         here, p, sure = now - self.since, self.parts[self.i], 0.0
         if p['Done']:
             all_ = p['At'] / p['Done']   # (by its last count, which can be a while ago)
-            began, first = p['First']
+            began, first = p.get('First') or (p['At'], p['Done'])   # (None: another count has just begun, at nothing done yet)
             if p['What'] in ('Copying', 'transfer') and p['At'] - began >= 20 and p['Done'] > first:
                 # (by its own speed: what came before it, such as choosing the games, doesn't count)
                 all_ = p['At'] + (p['At'] - began) / (p['Done'] - first) * (1 - p['Done'])
