@@ -50,7 +50,8 @@ FOLDER = 'Arcade'
 EMULATORS = {'FBNeo': 'FBNeo', 'MAME': 'MAME 2003-Plus'}
 MAME_REPO = 'libretro/mame2003-plus-libretro'
 MAME_PATH = 'metadata/mame2003-plus.xml'
-MAME_URL = f'https://raw.githubusercontent.com/{MAME_REPO}/{{ref}}/{MAME_PATH}'
+MAME_ZIP_PATH = 'metadata/mame2003-plus-roms.zip'
+MAME_URL = f'https://raw.githubusercontent.com/{MAME_REPO}/{{ref}}/{{path}}'
 CATVER_URL = f'https://raw.githubusercontent.com/{MAME_REPO}/master/metadata/catver.ini'
 FBNEO_URL = 'https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalBurn%20Neo%20(ClrMame%20Pro%20XML,%20Arcade%20only).dat'
 
@@ -97,31 +98,64 @@ def _complete_xml(path):
         return b'</mame>' in f.read()
 
 
+def _mame_copies():
+    """Where the MAME 2003-Plus list may be, newest first: (its address, the commit, or master). Since 2026-12-30 it is in a zip."""
+    for path in (MAME_ZIP_PATH, MAME_PATH):
+        yield MAME_URL.format(ref='master', path=path), 'master'
+    for path in (MAME_ZIP_PATH, MAME_PATH):
+        req = urllib.request.Request(f'https://api.github.com/repos/{MAME_REPO}/commits?path={path}&per_page=15', headers={'User-Agent': 'rom-tools/1.0'})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                refs = [c['sha'] for c in json.load(r)][1:]   # (the first is what master has now, or the commit that took it away)
+        except (OSError, ValueError):
+            continue
+        for ref in refs:
+            yield MAME_URL.format(ref=ref, path=path), ref
+
+
+def _unzip_list(path):
+    """Puts the list inside a downloaded zip in the zip's place; False when the zip is damaged or holds no list."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            name = next((n for n in z.namelist() if n.lower().endswith('.xml')), None)
+            if not name:
+                return False
+            with z.open(name) as src, open(path + '.xml', 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+        os.replace(path + '.xml', path)
+        return True
+    except (zipfile.BadZipFile, EOFError, zlib.error):
+        return False
+    finally:
+        if os.path.exists(path + '.xml'):
+            os.remove(path + '.xml')
+
+
 def mame_xml(folder):
-    """MAME 2003-Plus's own game list. Some uploads of it are cut short: then the newest complete one in its history."""
+    """MAME 2003-Plus's own game list. Some uploads of it are cut short, and it has moved before: then the newest complete one in
+    its history."""
     to = os.path.join(folder, 'mame2003-plus.xml')
     if os.path.exists(to) and _complete_xml(to) and not C.stale(to, C.O.max_age_days) and not C.O.refresh_dats:
         return to
     say('  Downloading the MAME 2003-Plus game list')
+    part = to + '.part'
     try:
-        refs = ['master']
-        req = urllib.request.Request(f'https://api.github.com/repos/{MAME_REPO}/commits?path={MAME_PATH}&per_page=15',
-                                     headers={'User-Agent': 'rom-tools/1.0'})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                refs += [c['sha'] for c in json.load(r)][1:]
-        except (OSError, ValueError):
-            pass
-        for ref in refs:
-            C.download(MAME_URL.format(ref=ref), to + '.part')
-            if _complete_xml(to + '.part'):
-                os.replace(to + '.part', to)
+        why = 'every recent copy is cut short'
+        for url, ref in _mame_copies():
+            try:
+                C.download(url, part)
+            except urllib.error.HTTPError as e:   # (not there any more: the next one may be)
+                why = e
+                continue
+            if (not url.endswith('.zip') or _unzip_list(part)) and _complete_xml(part):
+                os.replace(part, to)
                 if ref != 'master':
-                    say(f'    (the newest upload is cut short; using the complete one from commit {ref[:10]})')
+                    say(f'    (the newest one could not be used; using the complete one from commit {ref[:10]})')
                 return to
-        os.remove(to + '.part')
-        raise OSError('every recent copy is cut short')
+        raise OSError(why)
     except OSError as e:
+        if os.path.exists(part):
+            os.remove(part)
         if os.path.exists(to) and _complete_xml(to):
             warn(f'  Could not download the MAME 2003-Plus game list ({e}); using the copy from before')
             return to

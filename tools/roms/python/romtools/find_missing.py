@@ -15,9 +15,10 @@ import os
 import re
 
 from . import common as C
-from .common import I, say
+from .common import I, say, warn
 from .clean_roms import sort_key, stem
 
+FAILED = []   # the systems whose games could not be added in this run
 MARKED_COLUMN = 'Marked on'
 STANDARD = ['Game', 'Region', 'Type', 'No-Intro name']
 WHERE = 'Where'   # 'In your sets' (a search of the full sets found it: tick it to add it) or 'Get a copy first'
@@ -151,7 +152,8 @@ def system(sys_, a, add_args, today):
     # system's add takes every new disc, so nothing it finds is left over)
     listing = a.search_all_sources and not sys_.get('Tool')
     if not a.no_add and (marked or in_folder or listing):
-        C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []), under=sys_['Name'])
+        if C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []), under=sys_['Name']):
+            FAILED.append(sys_['Name'])
         if not a.no_art and (not started or added()):
             C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args(), under=sys_['Name'])
 
@@ -337,7 +339,8 @@ def arcade(a, add_args):
     takes = accepted_options('clean-arcade')
     say('')
     before = zips_here(folder)[0]
-    C.run_tool(['clean-arcade', '--mode', 'add', '--quick-add'] + [x for x in add_args if x != '--quick-add' and (not x.startswith('--') or x in takes)])
+    if C.run_tool(['clean-arcade', '--mode', 'add', '--quick-add'] + [x for x in add_args if x != '--quick-add' and (not x.startswith('--') or x in takes)]):
+        FAILED.append('ARCADE')
     if not a.no_art and zips_here(folder)[0] != before:
         C.run_tool(['cover-art', '--only', 'FBNEO,MAME'] + dat_args())
 
@@ -419,4 +422,8 @@ def run(a):
         system(s, a, add_args, today)
     if not a.no_add and C.ACQUIRED_ROOTS and (not only or 'ARCADE' in only):
         arcade(a, add_args)
+    if FAILED:
+        say('')
+        warn(f"Adding games failed for {', '.join(FAILED)}: see the message{'' if len(FAILED) == 1 else 's'} there. The other systems are done.")
+        return 1
     return 0

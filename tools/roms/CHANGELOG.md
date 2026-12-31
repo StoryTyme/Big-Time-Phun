@@ -6,8 +6,12 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
-## Next
+## 2.25.1 (2026-12-30)
 
+- **Arcade works again.** MAME 2003-Plus put its game list in a zip on December 30, 2026, so building or adding arcade games stopped with "No MAME 2003-Plus game list" for everyone without a recent copy. The tools now read the zip, and look for an older list if the newest one can't be used.
+- **Manuals are no longer added as games.** A PDF named after a game on your always-keep list ("Bomberman-manual.pdf") went into the collection. Documents, pictures, music and saves are now never taken for a cartridge game. Neither are the TurboGrafx-16's `syscard` BIOS files.
+- **Fewer games twice when you add games you got.** A copy the game database doesn't know is left out when you have the game under the same title, also when only "2" and "II", "The" or the punctuation differ: *Casino Kid 2* and *Casino Kid II*. When it only looks like a game you have (*Moonwalker* and *Michael Jackson's Moonwalker*), it is added, and the log names both so you can check.
+- **A failed system is no longer hidden.** When adding games failed for one system, the run still ended with "All steps finished". It now says which system failed.
 - **Missing games...** is no longer on the Devices tab. It lists what your *collection* is missing, not the device, and it's still on the Collection, Rules, Regions and Add games tabs. For what a device doesn't have yet, press **On this device...**.
 
 ## 2.25.0 (2026-12-30)

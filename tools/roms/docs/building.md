@@ -103,6 +103,8 @@ when its contents change.
      Genesis`..., at any depth) holds that system's games. Those are also added
      when no database knows them (translations, homebrew, prototypes), by your
      rules. Use one for a disc of an unusual kind too.
+     A game no database knows is left out when you have one with the same title (*Casino Kid 2* is your *Casino Kid II*). When the
+     name is only partly the same, it is added, and the log says which game of yours it may be.
    - A **`.chd`** is told by the disc inside it. It has no checksum to compare, so outside a system's folder it is added only
      when its name is exactly the one in the database, such as `Gex (USA).chd`.
    - **A system you don't have yet** starts with the games found for it, if it is ticked and you have no sets listed for it. With sets

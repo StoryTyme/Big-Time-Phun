@@ -130,6 +130,8 @@ SYSTEMS = [
 ]
 
 ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2|j64|jag|cof|abs|3ds|cci|lha)$', I)
+# Never a cartridge game, whatever its name: a manual or a picture named after a game on the always-keep list is still not one
+NOT_A_ROM = re.compile(r'^\.(pdf|docx?|rtf|epub|cbz|cbr|jpe?g|gif|bmp|webp|svg|xml|json|csv|log|mp3|mp4|avi|mkv|ogg|wav|srm|sav|state\d*)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
 DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds', 'jaguar': '.j64', 'whdload': '.lha'}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
@@ -210,6 +212,35 @@ def split_camel(t):
 
 def crc_hex(data):
     return format(zlib.crc32(data) & 0xFFFFFFFF, '08x')
+
+
+# ------------------------------------------------------------------ the same game under another name
+# (no X or I: Mega Man X is not Mega Man 10)
+ROMAN = {'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9', 'xi': '11', 'xii': '12', 'xiii': '13'}
+
+
+def title_words(name):
+    """The words of a game's title, for comparing dumps by name only: without tags, articles and punctuation, and II is 2."""
+    t = re.sub(r'\s*[(\[].*$', '', name.replace('_', ' ')).replace('&', ' and ')
+    t = re.sub(r"['.\u2019]", '', C.move_article(t.strip(' ,'))).lower()
+    return [ROMAN.get(w, w) for w in re.findall(r'\w+', t) if w not in ('the', 'a', 'an')]
+
+
+def same_title(name):
+    """title_words as one key; 32X and MSX2 games are games of their own."""
+    return ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + 'same|' + ''.join(title_words(name))
+
+
+def maybe_same(new, old):
+    """One title begins or ends with the other ('Moonwalker', 'Michael Jackson's Moonwalker'); not when a number is what is more: that is a
+    sequel. A game of one word you have ('Tennis') says nothing about a new one that ends with it."""
+    a, b = sorted((new, old), key=len)
+    if len(old) == 1 and len(new) > 1 and new[0] != old[0]:
+        return False
+    if not a or len(a) == len(b) or len(''.join(a)) < 5:
+        return False
+    more = b[len(a):] if b[:len(a)] == a else b[:-len(a)] if b[-len(a):] == a else None
+    return bool(more) and not more[0].isdigit() and not more[-1].isdigit()
 
 
 # ------------------------------------------------------------------ zips
@@ -1191,12 +1222,15 @@ class Run:
             if c.get('NotLha'):
                 drop(c, 'not an .lha archive (damaged, or another kind of file)')
                 continue
+            if not c['Match'] and NOT_A_ROM.match(ext_of(inner)):
+                drop(c, 'not a ROM file')
+                continue
             # (kept anyway: a chip dump with a real ROM header, and a file named in your exceptions list)
             if not c['Match'] and not ZIP_EXT.search(inner) and not c.get('RomHeader') and not c.get('Installable') and not C.keep_title(stem(c['Source'])):
                 drop(c, 'not a ROM file')
                 continue
             if (c['Match'] and c['Match']['Name'].startswith('[BIOS]')) or (not c['Match'] and re.match(
-                    r'^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card)', g['Title'], I)):
+                    r'^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card|syscard ?\d)', g['Title'], I)):
                 drop(c, 'BIOS, not a game')
                 continue
             # (an unmatched dump with the title of a matched program, e.g. an older Game Genie, is one too)
@@ -1452,9 +1486,10 @@ class Run:
         """Acquired games the collection has in another version: {id(row): (the collection's row, why ours is better or '')}."""
         olds = [r for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')) if r.get('Output') and r.get('Action') in ('kept', 'kept (translation)')
                 and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir)))]
-        by_group, by_title = {}, {}
+        by_group, by_title, by_same = {}, {}, {}
         title = lambda name: ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', name))
         for r in olds:
+            by_same.setdefault(same_title(stem(r['Output'])), r)
             m = by_name.get(r.get('NoIntro') or '')
             if m:
                 own = (m['Unl'] or m['Pirate']) and C.to_key(m['Title']) != m['ParentKey']
@@ -1468,10 +1503,32 @@ class Run:
                 continue
             same = by_group.get(str(c['Group']).lower()) or by_title.get(title(stem(r['Output'])))
             if not same:
+                # (a dump No-Intro doesn't know, told by its title only: 'Casino Kid 2' is the Casino Kid II you have)
+                twin = by_same.get(same_title(stem(r['Output']))) if not c['Match'] and not c['Unl'] and not c['Good']['PD'] else None
+                if twin:
+                    out[id(r)] = (twin, '')
                 continue
             whys = [SW.why_better(c, o, by_name) for o in same]
             out[id(r)] = (same[0], whys[0] if all(whys) else '')   # (better than every copy there)
         return out
+
+    def tell_twins(self, out_dir, new):
+        """Names the games just added that No-Intro doesn't know and whose name is part of the name of a game you had: maybe the same one."""
+        olds = [leaf(r['Output']) for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')) if r.get('Output') and r.get('Action') in ('kept', 'kept (translation)')
+                and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir)))] if new else []
+        olds = [(title_words(os.path.splitext(n)[0]), n) for n in olds]
+        maybe = []
+        for r in new:
+            if r['Action'] != 'kept' or r['NoIntro']:
+                continue
+            mine = title_words(stem(r['Output']))
+            twin = min((x for x in olds if maybe_same(mine, x[0])), key=lambda x: abs(len(x[0]) - len(mine)), default=(0, None))[1]   # (the closest one)
+            if twin:
+                maybe.append((leaf(r['Output']), twin))
+        if maybe:
+            say(f"  {len(maybe)} of the games added {'is' if len(maybe) == 1 else 'are'} not in the game database, and may be {'one' if len(maybe) == 1 else 'games'} you have under another name:")
+            for n, twin in maybe:
+                say(f'    {n}: maybe {twin}')
 
     def swap_in(self, system, out_dir, todo):
         """Puts better versions in the place of the old ones: [(row, old row, why)]. Returns those that worked, and the rows that didn't."""
@@ -1559,7 +1616,7 @@ class Run:
                     if p:
                         have_parents.add(p)
                 if a.only_missing and r.get('Action', '') in ('kept', 'kept (translation)') and r.get('Output'):
-                    have_keys.add(out_key(r))
+                    have_keys |= {out_key(r), same_title(stem(r['Output']))}
 
         def mine(r):
             src = os.path.normcase(r['Source'])
@@ -1572,7 +1629,7 @@ class Run:
             if not mine(r) or id(r) in had:
                 return False
             p = parent_of(r['NoIntro'])
-            if a.only_missing and not p and r['Action'] != 'kept (hack)' and out_key(r) in have_keys:
+            if a.only_missing and not p and r['Action'] != 'kept (hack)' and (out_key(r) in have_keys or same_title(stem(r['Output'])) in have_keys):
                 return False   # (not in No-Intro: told by its title)
             return not (p and p in have_parents)
 
@@ -1616,6 +1673,7 @@ class Run:
             return r
         for r in SL.each(C.pmap(add_one, new, copiers(new, system)), len(new), 'Adding', 'games'):
             say(f"  Added {r['Output']}")
+        self.tell_twins(out_dir, new)
         swapped = []
         todo = []
         for r in kept:
