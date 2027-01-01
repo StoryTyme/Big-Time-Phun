@@ -152,7 +152,7 @@ def system(sys_, a, add_args, today):
     if had_list:
         rows, delim = C.read_any_csv(list_path)
         if rows:
-            user_cols = list(dict.fromkeys(user_cols + [k for k in rows[0].keys() if k not in STANDARD and k != WHERE]))
+            user_cols = list(dict.fromkeys(user_cols + [k for k in rows[0].keys() if k not in STANDARD and k not in (WHERE, C.NOT_YOURS)]))
         for r in rows:
             user_values[(r.get('No-Intro name') or '').lower()] = r
     # Games you acquired (in the acquired folder, or marked X): add them to the folder
@@ -197,11 +197,13 @@ def system(sys_, a, add_args, today):
         name_bad_ones(sys_, folder)
     # Games you have: identified ones by name, the rest (translations etc.) by title
     have = set()
+    mine = {}   # {the game: the name of the version you have}
     for r in C.read_csv(report):
         if r.get('Action') not in ('kept', 'kept (translation)'):
             continue
         n = (r.get('NoIntro') or '').lower()
         if n and n in parent_of:
+            mine.setdefault(parent_of[n], r['NoIntro'])
             have.add(parent_of[n])
             continue
         key = C.to_key(re.sub(r'\s*\(.*$', '', stem(r.get('Output') or '')))
@@ -269,6 +271,9 @@ def system(sys_, a, add_args, today):
     found = {parent_of[n] for n in C.read_found(folder) if n in parent_of}
     for row in missing:
         row[WHERE] = C.WHERE_SETS if parent_of.get(row['No-Intro name'].lower()) in found else C.WHERE_GET
+        # (another game can have the same name: Bomberman 64 (Japan) isn't the Bomberman 64 of the USA)
+        row[C.NOT_YOURS] = next((mine[i] for i in sorted(by_key.get(C.to_key(C.format_title(row['Game'])), set()) | by_key.get(C.to_key(re.sub(r'\s*\(.*$', '', row['No-Intro name'])), set()))
+                                 if i in mine and i != row['Ident']), '')
     for row in missing:
         old = user_values.get(row['No-Intro name'].lower())
         for c in user_cols:
@@ -291,7 +296,7 @@ def system(sys_, a, add_args, today):
     acq_log = os.path.join(folder, '_acquired games.csv')
     if got_now:
         C.write_csv(acq_log, sorted(got_now, key=lambda r: (sort_key(r['Game']), sort_key(r['No-Intro name']))), ['Date', 'Game', 'Region', 'Type', 'No-Intro name', 'How'], append=True)
-    C.write_csv(list_path, missing, STANDARD + [WHERE] + user_cols, delimiter=delim)
+    C.write_csv(list_path, missing, STANDARD + [WHERE, C.NOT_YOURS] + user_cols, delimiter=delim)
     still = [r for r in missing if X.match(r[C.ACQUIRED_COLUMN])]
     if still:
         say(f'  {len(still)} marked to add but not in the folder yet (see the warnings above)')
@@ -305,6 +310,10 @@ def system(sys_, a, add_args, today):
         say(f'  Licensed games from your regions: {first}')
     if rest:
         say(f"  {'Also' if first else 'Games'}: {rest}")
+    other = [r for r in missing if r[C.NOT_YOURS]]
+    if other:
+        say(f"  {len(other)} {'has' if len(other) == 1 else 'have'} the same name as a game you have, but {'is a different game' if len(other) == 1 else 'are different games'}: "
+            + ', '.join(f"{r['No-Intro name']} (you have {r[C.NOT_YOURS]})" for r in other[:3]) + (f' and {len(other) - 3} more' if len(other) > 3 else ''))
     in_sets = sum(1 for r in missing if r[WHERE] == C.WHERE_SETS)
     if in_sets:
         say(f"  {in_sets} of them are in your folders: tick them (or mark X) to add them")

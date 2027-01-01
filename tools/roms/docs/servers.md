@@ -19,6 +19,8 @@ downloads the current rclone from rclone.org into your own folder and checks it
 against rclone's published checksums. An rclone you installed yourself is used
 too. Your own rclone setup is never read or changed.
 
+For a handheld, [Find handhelds...](devices.md#find-handhelds) fills all of this in.
+
 In the window: the **Servers** tab. **Add...** a remote (a name,
 the server, its SSH port, your user, the folder there, how you log in, and
 optionally which systems), press **Test**, then **Push now**.

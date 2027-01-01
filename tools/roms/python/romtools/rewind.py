@@ -244,6 +244,10 @@ def begin(root, title, group='', pinned=False):
         now = time.time()
         before = listing(root)
         used = _tidy(root, before)
+        from .swap import let_go
+        gone, size = let_go(root, {g[3] for p in points(root) for g in p['Gone'] if g[3]})
+        if gone:
+            say(f"  {C.many(gone, 'old version')} that a better one replaced more than {DAYS} days ago {'is' if gone == 1 else 'are'} deleted now ({size_text(size)})")
         name = time.strftime('%Y-%m-%d %H%M%S', time.localtime(now))
         n = 1
         while os.path.exists(os.path.join(h, name + (f' {n}' if n > 1 else ''))):
@@ -587,6 +591,7 @@ def add_parser(sub):
     p.add_argument('--redo', action='store_true', help='Put back what the last rewind took back.')
     p.add_argument('--clear', action='store_true', help='Delete everything kept for a rewind: the runs so far can then no longer be taken back.')
     p.add_argument('--space', type=space_arg, metavar='SPACE', help='How much may be kept: a share of the free space on the drive (10%%) or a size (50GB). Remembered.')
+    p.add_argument('--keep-replaced', choices=('yes', 'no'), help=f'Keep the old versions that better ones replaced (the folder "<collection> replaced") for good: yes, or no: {DAYS} days. Remembered.')
     p.add_argument('--plan', action='store_true', help='Only say what would be done.')
     p.add_argument('--force', action='store_true', help="Don't ask.")
     p.add_argument('--finish', action='store_true', help=argparse.SUPPRESS)   # the window: a run was stopped, so compare now
@@ -622,6 +627,12 @@ def show(root):
 def run(a):
     if a.space:
         say(f'Rewind may now keep up to {save_space(a.space)}' + (' of the free space.' if a.space.endswith('%') else '.'))
+        if not (a.last or a.to or a.redo or a.clear):
+            return 0
+    if a.keep_replaced:
+        from .swap import keep_all
+        keep_all(a.keep_replaced == 'yes')
+        say('Old versions that better ones replaced ' + ('stay for good.' if a.keep_replaced == 'yes' else f'are deleted after {DAYS} days.'))
         if not (a.last or a.to or a.redo or a.clear):
             return 0
     root = C.require_target(a.target)

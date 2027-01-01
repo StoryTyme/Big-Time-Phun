@@ -16,6 +16,9 @@ def not_ready(r, outside=None):
     """Why this server can't be used yet, or ''. outside: is it outside your network (looked up when not given)."""
     if RM.needs_pairing(r) and (not RM.known_keys(r) or (RM.is_outside(r) if outside is None else outside)):
         return 'not paired yet'
+    from .handhelds import kind_of
+    if kind_of(r) not in ('', 'Generic'):
+        return 'a handheld: its games go by the Devices tab'
     return '' if RM.known_keys(r) else 'not tested yet'
 
 

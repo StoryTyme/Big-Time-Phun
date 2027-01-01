@@ -110,17 +110,62 @@ def get(url, timeout=60, tries=3):
             time.sleep(3 * (i + 1))
 
 
+LISTS = 'cover-lists'   # {what each repository of pictures has}: in your own files, for a day, as GitHub answers 60 questions an hour
+DAY = 86400
+_again = 0   # GitHub said: not before this time
+
+
+def _pictures(repo):
+    """The names of the box art a repository has. Asked once a day; when GitHub can't be asked now, an older list does too."""
+    global _again
+    path = os.path.join(C.USER_DIR, LISTS, repo + '.txt')
+    try:
+        age = time.time() - os.path.getmtime(path)
+        with open(path, encoding='utf-8') as f:
+            kept = f.read().splitlines()
+    except (OSError, ValueError):
+        age, kept = None, []
+    if kept and 0 <= age < DAY:
+        return kept
+    try:
+        if time.time() < _again:
+            raise RuntimeError(_wait())
+        tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master?recursive=1'))
+    except (OSError, ValueError, RuntimeError) as e:
+        if isinstance(e, urllib.error.HTTPError) and e.code in (403, 429):   # (not "forbidden": too many questions from this address)
+            try:
+                _again = float(e.headers.get('X-RateLimit-Reset') or 0) or time.time() + float(e.headers.get('Retry-After') or 3600)
+            except (AttributeError, ValueError):
+                _again = time.time() + 3600
+            e = RuntimeError(_wait())
+        if kept:
+            say(f'  The list of pictures is from {time.strftime("%Y-%m-%d", time.localtime(time.time() - age))}: {e}')
+            return kept
+        raise e
+    names = [m.group(1) for m in (re.match(r'^Named_Boxarts/(.+)\.png$', x.get('path', '')) for x in tree.get('tree', [])) if m]
+    if names:
+        try:
+            C.mkdir(os.path.dirname(path))
+            part = f'{path}.{os.getpid()}.part'
+            with open(part, 'w', encoding='utf-8', newline='\n') as f:
+                f.write('\n'.join(names) + '\n')
+            C.replace(part, path)
+        except (OSError, ValueError):
+            pass   # (it is only asked again next time)
+    return names
+
+
+def _wait():
+    return f"GitHub needs a break: it answers a limited number of questions an hour. Try again after {time.strftime('%I:%M %p', time.localtime(_again + 60)).lstrip('0')}"
+
+
 def art_index(repos):
     """What libretro-thumbnails has for a system: names by exact name and by title."""
     exact, by_key = {}, {}
     for repo in repos:
         tag = ' (msx2)' if repo.endswith('_MSX2') else ''   # (as its games are called in the database: common.parse_dat)
-        tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master?recursive=1'))
-        for item in tree.get('tree', []):
-            m = re.match(r'^Named_Boxarts/(.+)\.png$', item.get('path', ''))
-            if not m:
-                continue
-            ref = {'Repo': repo, 'Name': m.group(1)}
+        for name in _pictures(repo):
+            ref = {'Repo': repo, 'Name': name}
             exact.setdefault(ref['Name'].lower() + tag, ref)
             by_key.setdefault(C.to_key(re.sub(r'\s*\(.*$', '', ref['Name'])), []).append(ref)
     return {'Exact': exact, 'ByKey': by_key}

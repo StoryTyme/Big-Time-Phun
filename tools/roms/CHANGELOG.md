@@ -6,6 +6,18 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.27.0 (2027-01-01)
+
+- **Find handhelds...** looks on your own network for handhelds that let games in over Wi-Fi, and fills in what each needs: address, port, user and folder. It is in **Over Wi-Fi...** on the Devices tab and in **Add...** on the Servers tab. It also finds a handheld of yours that got another address from your router, by its key. It only looks when you press it, only on your own network, and never logs in.
+- **The first copy over Wi-Fi goes in one go.** If the handheld is new to this computer, its key is shown for you to agree to, and its folder is filled in, right when you press **Export now**. Before, you had to add, test and set it up on the Servers tab first.
+- **See how far a copy over Wi-Fi is**: how much was sent, how many files, and about how long it still takes, on one line of the log.
+- **A push to a handheld goes the right way.** Pushing from the Servers tab made your collection's own folders there, which the handheld's menu may not show. It now offers to export instead, with the rules of your saved device. **Push to all...** leaves handhelds out.
+- **Make an archive Boffo...** (Add games tab, **Cold storage...**) makes a [.boffo](docs/building.md#the-boffo-file) of a zip or 7z you already have, of several, or of a whole cold storage folder. It tells you first whether that is worth it. The old one is kept unless you tick otherwise, and then goes only once every file has been read back.
+- **Replaced versions no longer pile up.** When a better version takes the place of a game, the old one moves to `<collection> replaced`. It is deleted there after 30 days now, as with Rewind. What is there already stays for 30 days from your first run with this version. Rather keep them all? Tick **Keep replaced versions for good** on the Settings tab.
+- **Small box art on Knulli**: its theme draws box art small to leave room for a description. The export and the [guide](docs/devices.md#knulli) now tell which setting makes it bigger. Box art also shows when the theme's artwork is set to *Boxart*.
+- **Different games with the same name** are pointed out on your missing list. *Bomberman 64 (Japan)* is on it although you have *Bomberman 64 (USA)*, because it is another game: the list and the log now say so.
+- **Fewer questions to GitHub for cover art.** The list of covers is kept for a day, so several runs in a row no longer end with "too many requests". If it still happens, the log says when to try again.
+
 ## 2.26.0 (2027-01-01)
 
 - **What changed, at a glance.** Every run that adds, replaces, packs or sends games now ends with one box: how many games were added, replaced and put in cold storage, for each system, with their names, and anything that needs a look. It is always the last thing in the log.

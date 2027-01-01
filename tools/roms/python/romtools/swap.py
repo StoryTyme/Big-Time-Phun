@@ -2,11 +2,13 @@
 
 A copy is better when a full build would have picked it over the one in the collection: one the game database recognises over one
 it doesn't, a released game over a prototype, your regions in their order, then the newest revision. The old file is never
-deleted: it is moved to a folder next to the collection, "<collection> replaced", where it stays until you empty it.
+deleted right away: it is moved to a folder next to the collection, "<collection> replaced", for 30 days (or for good: --keep-replaced).
 """
+import json
 import os
 import re
 import shutil
+import time
 
 from . import common as C
 from . import rewind as RW
@@ -16,6 +18,87 @@ from .common import I
 def replaced_folder():
     from .host import beside
     return beside(C.CURATED_ROOT, 'replaced')
+
+
+# ------------------------------------------------------------------ how long the old ones stay
+SEEN = '_when.json'   # in the replaced folder: {file: [size, time, the day it was first seen there]}
+KEEP_FILE = os.path.join(C.USER_DIR, 'replaced.json')
+
+
+def keeps_all():
+    """Whether old versions stay for good (the Settings tab, rewind --keep-replaced)."""
+    try:
+        with open(KEEP_FILE, encoding='utf-8-sig') as f:
+            return json.load(f).get('Keep') is True
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, AttributeError):
+        return True   # (what was chosen can't be read: nothing goes)
+
+
+def keep_all(on):
+    C.mkdir(C.USER_DIR)
+    with open(KEEP_FILE + '.part', 'w', encoding='utf-8') as f:
+        json.dump({'Keep': bool(on)}, f)
+    C.replace(KEEP_FILE + '.part', KEEP_FILE)
+
+
+def _seen(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        return {k: v for k, v in d.items() if isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def let_go(root, in_use=(), now=None):
+    """Deletes what has been in the replaced folder for 30 days, counted from the first run that saw it there. in_use: files (within the
+    folder the collection is in) that a run can still be taken back with. Returns (files, bytes) deleted."""
+    from .host import beside
+    top, now = beside(root, 'replaced'), time.time() if now is None else now
+    if not os.path.isdir(top) or os.path.islink(top) or keeps_all():
+        return 0, 0
+    book = os.path.join(top, SEEN)
+    old, new, gone, size, dirs = _seen(book), {}, 0, 0, []
+    used = {x.lower() for x in in_use}
+    for d, ds, fs in os.walk(top):
+        ds[:] = [x for x in ds if not x.startswith('.new-') and os.path.realpath(os.path.join(d, x)) == os.path.join(os.path.realpath(d), x)]   # (never through a link)
+        dirs += [os.path.join(d, x) for x in ds]
+        for f in fs:
+            p = os.path.join(d, f)
+            rel = os.path.relpath(p, top).replace(os.sep, '/')
+            if rel == SEEN or rel == SEEN + '.part':
+                continue
+            try:
+                st = os.stat(p)
+                was = old.get(rel)
+                first = was[2] if was and was[:2] == [st.st_size, st.st_mtime_ns] else now
+                if first > now:   # (the clock was wrong then)
+                    first = now
+                new[rel] = [st.st_size, st.st_mtime_ns, first]
+                if now - first > RW.DAYS * 86400 and os.path.relpath(p, os.path.dirname(top)).replace(os.sep, '/').lower() not in used:
+                    os.remove(p)
+                    del new[rel]
+                    gone, size = gone + 1, size + st.st_size
+            except OSError:
+                continue
+    for d in sorted(dirs, key=len, reverse=True) if gone else []:
+        try:
+            os.rmdir(d)   # (only when empty)
+        except OSError:
+            pass
+    try:
+        if new:
+            with open(book + '.part', 'w', encoding='utf-8') as f:
+                json.dump(new, f, ensure_ascii=False, indent=0)
+            C.replace(book + '.part', book)
+        elif os.path.exists(book):
+            os.remove(book)
+            os.rmdir(top)
+    except OSError:
+        pass
+    return gone, size
 
 
 def new_folder(out_dir):

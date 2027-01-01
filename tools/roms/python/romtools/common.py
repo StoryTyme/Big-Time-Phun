@@ -2323,6 +2323,7 @@ def write_csv(path, rows, columns, delimiter=',', append=False):
 # Where a missing game can come from, shown in the missing list's Where column
 FOUND_FILE = '_found games.csv'
 WHERE_SETS, WHERE_GET = 'In your folders', 'Get a copy first'
+NOT_YOURS = 'Not the same as'   # (in a missing list: the game of that name you do have)
 WHERE_OLD = 'In your s' + 'ets'   # (what lists from before 2.26.0 say for the first)
 
 

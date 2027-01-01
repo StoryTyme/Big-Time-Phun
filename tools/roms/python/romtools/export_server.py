@@ -8,13 +8,47 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 from . import common as C
 from . import remote as RM
 from .common import say, warn
+from .overall import STATS, _mb
 
 PREFIX = 'server:'
 BATCH = 2 * 1024 ** 3
+
+
+class Count:
+    """One row that says how far the sending is, for all of an export: "Sending 59 of 484 MB (676 of 853 files), about 2 min left". It
+    reads rclone's own rows. The window lets each row take the place of the one before it, and its bar goes by them (slow.LINE)."""
+    EVERY = 2   # seconds
+
+    def __init__(self, server, files, size, last):
+        self.s, self.files, self.size, self.only, self.ends = server, files, size / 2 ** 20, last and not server.sent, last
+        self.began, self.last, self.said, self.whole = time.monotonic(), 0.0, None, 0
+
+    def line(self, text):
+        m = STATS.match(text.strip())
+        if not m:
+            say('  ' + text)
+            return
+        now, done = time.monotonic(), min(self.size, _mb(m.group(1), m.group(2)))
+        row = self.row(done, re.search(r'xfr#(\d+)/', text), now)
+        if row != self.said and now - self.last >= self.EVERY * (1 if now - self.began < 300 else 5):   # (a long one fills the log file else)
+            self.last, self.said = now, row
+            say(row)
+
+    def row(self, done, files, now):
+        before, spent = self.s.sent_mb, self.s.spent + now - self.began
+        all_ = before + self.size if self.ends else max(self.s.total / 2 ** 20, before + self.size)   # (the whole export's is a guess: disc games get smaller)
+        self.whole = max(self.whole, int(files.group(1)) if files else 0)   # (not in every row of rclone's)
+        there, n, left = before + done, self.s.sent + self.whole, ''
+        if spent >= 5 and 0 < there < all_:
+            m = spent / there * (all_ - there) / 60
+            left = f', about {round(m)} min left' if m >= 1.5 else ', about a minute left' if m >= 0.5 else ''
+        many = f'{n} of {self.files}' if self.only else str(n)   # (how many files there will be is only known when all go at once)
+        return f'  Sending {int(there)} of {max(1, round(all_))} MB ({many} files){left}'
 
 
 def is_server(dest):
@@ -35,12 +69,13 @@ class Server:
         self.label = f"{RM.title(self.r)} ({self.r['Host']}:{self.path or '~'})"
         self.rclone = RM.need_rclone()
         if not RM.known_keys(self.r):
-            raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {self.r['Name']} first (or the Test button on the Servers tab).")
+            raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {self.r['Name']} first (or press Test on the Servers tab).")
         if not RM.trust(self.r, accept=False):
             raise SystemExit(f'{self.label}: not connected.')
         self.env = dict(RM.rclone_env(self.r, self.rclone), RCLONE_SFTP_SET_MODTIME='false')
         self.stage = tempfile.mkdtemp(prefix='romtools-send-')
         self.have, self.waiting, self.sent = {}, 0, 0   # {path there, lower case: size}; bytes waiting in stage; files sent
+        self.total, self.sent_mb, self.spent = 0, 0.0, 0.0   # bytes the whole export has; MB sent, and the seconds that took
 
     def _at(self, sub=''):
         return RM.remote_path(dict(self.r, Path=self.path), sub)
@@ -130,10 +165,11 @@ class Server:
         self.waiting = sum(os.path.getsize(f) for f in files)
         if not files or (self.waiting < BATCH and not last):
             return
-        say(f'  Sending {len(files)} files ({self.waiting / 2**30:,.2f} GB) to {RM.title(self.r)}...')
+        say(f"  To {RM.title(self.r)}: {C.many(len(files), 'file')}, {self.waiting / 2**30:,.2f} GB")
         for attempt in (1, 2):
+            count = Count(self, len(files), self.waiting, last)
             code, hint = RM.run_rclone(self.rclone, ['copy', self.stage, self._at(), '--ignore-times', '--exclude', '*.part', '--transfers', '2',
-                                                     '--stats', '20s', '--stats-one-line', '--stats-log-level', 'NOTICE'], self.env)
+                                                     '--stats', '1s', '--stats-one-line', '--stats-log-level', 'NOTICE'], self.env, count.line)
             if not code:
                 break
             if attempt == 1:
@@ -144,6 +180,8 @@ class Server:
             self.have[self.rel(f).lower()] = os.path.getsize(f)
             os.remove(f)
         self.sent += len(files)
+        self.sent_mb += self.waiting / 2 ** 20
+        self.spent += time.monotonic() - count.began
         self.waiting = 0
 
     def close(self):

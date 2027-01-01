@@ -1022,9 +1022,10 @@ def xml_escape(text):
     return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
-def add_gamelist_art(path, pics):
+def add_gamelist_art(path, pics, box=False):
     """Adds pictures (game -> picture, both from the folder) to an EmulationStation gamelist.xml. Everything already in it stays; a game
-    that has a picture there keeps it. True when the file changed; None when it isn't a game list (then it is left alone)."""
+    that has a picture there keeps it. box: also as its <thumbnail>, which Knulli's theme shows when Game Artwork is set to Boxart
+    (<image> then counts for nothing). True when the file changed; None when it isn't a game list (then it is left alone)."""
     text = ''
     if os.path.exists(path):
         with open(path, 'rb') as f:
@@ -1043,13 +1044,15 @@ def add_gamelist_art(path, pics):
         if key.startswith('/') and folder in key:   # (a full path there: /storage/roms/nes/Game.zip)
             key = './' + key.split(folder, 1)[1]
         g = left.pop(key, None)
-        if not g or re.search(r'<image>[^<]*[^<\s]', m.group(0)):
-            return m.group(0)
-        body = re.sub(r'[ \t]*<image>\s*</image>\r?\n?|[ \t]*<image\s*/>\r?\n?', '', m.group(0))
-        return body[:-len('</game>')].rstrip() + f'\n\t\t<image>./{xml_escape(g[1])}</image>\n\t</game>'
+        body = m.group(0)
+        for tag in ('image', 'thumbnail') if g and box else ('image',) if g else ():
+            if not re.search(rf'<{tag}>[^<]*[^<\s]', body):
+                body = re.sub(rf'[ \t]*<{tag}>\s*</{tag}>\r?\n?|[ \t]*<{tag}\s*/>\r?\n?', '', body)
+                body = body[:-len('</game>')].rstrip() + f'\n\t\t<{tag}>./{xml_escape(g[1])}</{tag}>\n\t</game>'
+        return body
 
     new = re.sub(r'<game(?:\s[^>]*)?>.*?</game>', entry, text, flags=re.S)
-    more = ''.join(f'\t<game>\n\t\t<path>./{xml_escape(g)}</path>\n\t\t<image>./{xml_escape(p)}</image>\n\t</game>\n'
+    more = ''.join(f'\t<game>\n\t\t<path>./{xml_escape(g)}</path>\n\t\t<image>./{xml_escape(p)}</image>\n' + (f'\t\t<thumbnail>./{xml_escape(p)}</thumbnail>\n' if box else '') + '\t</game>\n'
                    for _, (g, p) in sorted(left.items()))
     at = new.rindex('</gameList>')
     new = new[:at] + more + new[at:]
@@ -1413,6 +1416,8 @@ def games_card_notes(device, layout, jobs, bios, split, dest, srv):
                    '  Games on several discs: AmberELEC also lists each disc. Start the entry without a disc number to be able to swap discs. Saturn games are listed only by disc.')
     if device in ('AmberELEC', 'Knulli') and any(j['Kind'] == 'art' for j in jobs):
         out.append(f'  Box art: {device} shows it after a restart, or after Update gamelists in its game settings.')
+        if device == 'Knulli':
+            out.append('  Small box art there? User Interface Settings > Theme Configuration > Game Metadata: Off makes it much bigger.')
     return out
 
 
@@ -1992,7 +1997,9 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         raise SystemExit(f'Not enough space on {shown}: needs about {need / 2**30:,.1f} GB, {free / 2**30:,.1f} GB free. Use --only to copy fewer systems.')
 
     ok = failed = 0
-    whole = SL.Slow('Copying', sum(j['Size'] for j in todo), eta=True)
+    whole = SL.Slow('Preparing' if srv else 'Copying', need, eta=not srv)   # (over Wi-Fi the sending is what takes long, and it has a count of its own)
+    if srv:
+        srv.total = need
     for j in todo:
         upto = whole.done + j['Size']
         try:
@@ -2064,7 +2071,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                 srv.fetch(path)
             C.mkdir(d)
             try:
-                changed = add_gamelist_art(path, pics)
+                changed = add_gamelist_art(path, pics, a.device == 'Knulli')
             except (OSError, UnicodeDecodeError) as e:
                 changed = None
                 warn(f'{srv.rel(path) if srv else path}: {e}')

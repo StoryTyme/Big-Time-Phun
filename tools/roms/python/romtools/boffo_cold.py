@@ -114,7 +114,7 @@ def _open_up(f, stage, seven, used):
     while any(u == folder.lower() or u.startswith(folder.lower() + '/') for u in used):
         k += 1
         folder = f'{base} ({k})'
-    tmp = os.path.join(stage, 'open', str(len(os.listdir(os.path.join(stage, 'open')))))
+    tmp = os.path.join(stage, '_boffo-open', str(len(os.listdir(os.path.join(stage, '_boffo-open')))))
     said = tidy.unpack(f['Path'], tmp, seven)
     out = []
     for n, crc, size in inside:
@@ -139,7 +139,7 @@ def prepare(files, stage, seven, used, ours=False):
     plain, lines, opens, tight, before, after = [], [], [], 0, 0, 0
     images = [f for f in files if f['Size'] >= B.LEAST and B.IMAGES.search(f['Name']) or OPENED.search(f['Name']) and not tidy.VOLUME.match(f['Name'])]
     prog = CS.Progress('Slimming', sum(f['Size'] for f in images))
-    os.makedirs(os.path.join(stage, 'open'), exist_ok=True)
+    os.makedirs(os.path.join(stage, '_boffo-open'), exist_ok=True)
 
     def one(f):
         """The line for the recipe, or None."""
@@ -294,7 +294,7 @@ def pack_stage(archive, files, stage, seven, used):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             os.replace(f['Path'], p)
             f.update(Path=p, Name=f['Name'].replace('/', os.sep))
-    shutil.rmtree(lp(os.path.join(stage, 'open')), ignore_errors=True)
+    shutil.rmtree(lp(os.path.join(stage, '_boffo-open')), ignore_errors=True)
     return plain, lines, opens
 
 

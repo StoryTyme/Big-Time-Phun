@@ -1094,9 +1094,14 @@ class App:
         Tooltip(self.button(pg, 'Browse...', 436, 45, 106, command=lambda: self._browse(self.work, 'Temporary folder for unpacking archives')),
                 'Chooses where archives are unpacked while a run works on them. A fast drive with room is best.')
         # (--keep-unpacked: the next build skips unpacking; the sets take as much space there as unpacked)
-        self.keep_unpacked = self.check(pg, 'Keep unpacked sets there (faster rebuilds)', 8, 74, self.get('KeepUnpacked', False), 400)
+        self.keep_unpacked = self.check(pg, 'Keep unpacked sets there (faster rebuilds)', 8, 74, self.get('KeepUnpacked', False), 256)
         Tooltip(pg.winfo_children()[-1], 'Unpacked sets stay in the temporary folder, so the next build skips unpacking them.\n'
                                          'They take as much disk space as your games unpacked (--keep-unpacked).')
+        from . import swap
+        self.keep_replaced = self.check(pg, 'Keep replaced versions for good', 270, 74, swap.keeps_all(), 272)
+        Tooltip(pg.winfo_children()[-1], 'When a better version takes the place of a game of yours, the old one moves to a folder beside your collection,\n'
+                                         'with "replaced" after its name. Unticked, it is deleted from there after 30 days.')
+        self.keep_replaced.trace_add('write', lambda *_: swap.keep_all(self.keep_replaced.get()))
         self.label(pg, 'Main folder to build from (blank = ' + short_path(C.SETS_ROOT or 'none') + '):', 8, 102, 534)
         self.sets = self.entry(pg, self.get('SetsFolder', ''), 8, 121, 420)
         Tooltip(self.button(pg, 'Browse...', 436, 119, 106, command=lambda: self._browse(self.sets, 'Main folder to build from')),
@@ -1698,7 +1703,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not usable(r, 'Push'):
+            if self.push_to_handheld(r, plan) or not usable(r, 'Push'):
                 return
             run(['remote', 'push', r['Name']] + self.target_arg() + (['--plan'] if plan else []), f"{'Preview push' if plan else 'Push'} to {RM.title(r)}", r)
 
@@ -1706,7 +1711,7 @@ class App:
             r = picked()
             if not r or not need_rclone():
                 return
-            if not usable(r, 'Mirror'):
+            if self.push_to_handheld(r, None) or not usable(r, 'Mirror'):
                 return
             ans = messagebox.askyesnocancel('Mirror', f"Push to {RM.title(r)}, then DELETE there the games your collection no longer has "
                                             f"({', '.join(r.get('Systems') or []) or 'all systems'}).\n\n"
@@ -2312,7 +2317,7 @@ class App:
             if r['Name'] and r['Name'].lower() != n['Name'].lower():
                 RM.delete_remote(r['Name'])
             RM.save_remote({'Name': n['Name'], 'Nickname': nick, 'Host': n['Host'], 'Port': port, 'User': n['User'], 'Path': n['Path'], 'Key': k,
-                            'Agent': login.get() == 'agent', 'AutoPush': bool(r.get('AutoPush')), 'Systems': sy, 'ToolsHost': th.get()})
+                            'Agent': login.get() == 'agent', 'AutoPush': bool(r.get('AutoPush')), 'Systems': sy, 'ToolsHost': th.get(), 'Device': '' if th.get() else r.get('Device') or ''})
             w.destroy()
             done()
 
@@ -2320,6 +2325,16 @@ class App:
             Tooltip(self.button(w, 'Mirror password...', 16, 410, 144, 28, command=lambda: self.mirror_password(w)),
                     'Sets or changes the password Mirror... asks for before it deletes anything on a server like this one.\n'
                     'It guards against deleting by accident; the server itself does not know it. The same for all such servers.')
+        if not r['Name']:
+            def found(_):
+                w.destroy()
+                done()
+
+            def find():
+                from . import findwin
+                self.find_win = findwin.show(self, w, found)
+            Tooltip(self.button(w, 'Find handhelds...', 16, 410, 144, 28, command=find),
+                    'Looks on your own network for handhelds that let games in over Wi-Fi, and fills all of this in for you.')
         self.button(w, 'Save', 358, 410, 90, 28, 'primary', command=save)
         self.button(w, 'Cancel', 454, 410, 90, 28, command=w.destroy)
         return w
@@ -3273,6 +3288,7 @@ class App:
 
     def on_export_server(self):
         """Over Wi-Fi...: one of the saved servers as the place to copy to."""
+        from . import handhelds
         from . import remote as RM
         tk = self.tk
         w = tk.Toplevel(self.root, bg=THEME['Surface'])
@@ -3285,18 +3301,24 @@ class App:
         lst = tk.Listbox(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], selectbackground=THEME['Border'], selectforeground=THEME['Text'], relief='flat',
                          highlightthickness=1, highlightbackground=THEME['Border'], activestyle='none', exportselection=False)
         lst.place(x=16, y=72, width=488, height=90)
-        found = [r for r in RM.read_remotes() if not r.get('ToolsHost')]
-        for r in found:
-            lst.insert('end', f"{RM.title(r)}: {r['User']}@{r['Host']}, folder {r.get('Path') or '(where the login starts)'}")
+        found = []
         now = self.export_to.get().strip()
         cur = re.split(r'[\\/]', now[7:], maxsplit=1) if now.lower().startswith('server:') else ['', '']
-        at = next((i for i, r in enumerate(found) if r['Name'].lower() == cur[0].lower()), 0)
-        if found:
-            lst.selection_set(at)
+
+        def fill(name):
+            found[:] = [r for r in RM.read_remotes() if not r.get('ToolsHost')]
+            lst.delete(0, 'end')
+            for r in found:
+                lst.insert('end', f"{RM.title(r)}: {r['User']}@{r['Host']}, folder {r.get('Path') or '(where the login starts)'}")
+            at = next((i for i, r in enumerate(found) if r['Name'].lower() == name.lower()), 0)
+            if found:
+                lst.selection_set(at)
+                lst.see(at)
+        fill(cur[0])
         self.label(w, 'Folder in it (blank: the server\'s own folder):', 16, 172, 300)
         sub = self.entry(w, cur[1] if len(cur) > 1 else '', 16, 192, 488)
-        self.label(w, 'Not in the list? Add the device on the Servers tab and press Test. A handheld with OnionOS: turn on SSH there (Apps, Tweaks, Network), '
-                      'user and password onion, folder usually /mnt/SDCARD.', 16, 226, 488).configure(wraplength=484)
+        self.label(w, 'Not in the list, or does it not answer any more? Switch on SSH on the handheld, keep it awake, and press Find handhelds... '
+                      'A NAS or another computer: add it on the Servers tab.', 16, 226, 488).configure(wraplength=484)
 
         def ok():
             sel = lst.curselection()
@@ -3304,9 +3326,19 @@ class App:
                 self.message('Pick a server first. Add one on the Servers tab.', 'Copy over Wi-Fi')
                 return
             s = sub.get().strip().replace('\\', '/').strip('/')
-            self.export_to.set('server:' + found[sel[0]]['Name'] + ('/' + s if s else ''))
+            r = found[sel[0]]
+            self.export_to.set('server:' + r['Name'] + ('/' + s if s else ''))
+            kind = handhelds.kind_of(r)
+            if handhelds.of(kind) and not self.device_profile():   # (a saved device says itself what it is)
+                self.device.set(kind)
             w.destroy()
-        self.button(w, 'Servers tab', 16, 284, 110, 30, command=lambda: (w.destroy(), self.show('Servers')))
+
+        def find():
+            from . import findwin
+            self.find_win = findwin.show(self, w, lambda r: (fill(r['Name']), sub.set('')))
+        Tooltip(self.button(w, 'Find handhelds...', 16, 284, 140, 30, command=find), 'Looks on your own network for handhelds that let games in over Wi-Fi.\n'
+                'Also finds one of yours that has another address now.')
+        self.button(w, 'Servers tab', 162, 284, 100, 30, command=lambda: (w.destroy(), self.show('Servers')))
         self.button(w, 'OK', 322, 284, 88, 30, 'primary', command=ok)
         self.button(w, 'Cancel', 416, 284, 88, 30, command=w.destroy)
         lst.bind('<Double-Button-1>', lambda e: ok())
@@ -3325,7 +3357,72 @@ class App:
             r = RM.get_remote(re.split(r'[\\/]', dest[len(S.PREFIX):], maxsplit=1)[0].strip())
         except SystemExit as e:
             raise ValueError(str(e))
+        if not self.first_time_there(r, re.split(r'[\\/]', dest[len(S.PREFIX):], maxsplit=1)[1:]):
+            raise ValueError('')
         return self.remote_env([r])
+
+    def push_to_handheld(self, r, plan):
+        """Push new games, Preview push or Mirror... (plan None) for a handheld: it gets its games by the Devices tab, as its menu only shows
+        what is in its own folders. True: that is dealt with; False: push to it as to any server."""
+        from . import askwin as messagebox
+        from . import handhelds
+        from . import remote as RM
+        kind = handhelds.kind_of(r)
+        if kind in ('', 'Generic'):
+            return False
+        d = handhelds.profile_of(r)
+        what = 'Mirror' if plan is None else 'Push'
+        go = 'Go to Devices' if plan is None or not d else 'Preview export' if plan else 'Export now'
+        said = messagebox.ask_which(what, f"{RM.title(r)} is a handheld ({kind}). It looks for games in folders of its own, so they go there from the Devices tab"
+                                    + (f", with the rules of your saved device {d['Name']}" if d else '') + '.\n\nA push makes the folders of your collection there instead, and its menu may not show those.',
+                                    go, f'{what} anyway', parent=self.root)
+        if said != go:
+            return not said
+        if d:
+            self.saved_device.set(d['Name'])   # (fills in the tab)
+        else:
+            self.saved_device.set(NOT_SAVED)
+            self.device.set(kind)
+            self.export_to.set('server:' + r['Name'])
+        self.show('Devices')
+        if go != 'Go to Devices':
+            self.on_export(plan)
+        return True
+
+    def first_time_there(self, r, folder):
+        """Before something goes to a device over Wi-Fi: its key is trusted, and the folder that holds its games is known. What is missing is
+        asked here and now, so the copy can go on. False: no."""
+        from . import handhelds
+        from . import askwin as messagebox
+        from . import remote as RM
+        if r.get('ToolsHost'):
+            return True   # (the export says what to do with one)
+        if not RM.rclone_exe():
+            self.message('rclone is needed to copy over Wi-Fi: press Get rclone on the Servers tab first.', 'Over Wi-Fi')
+            return False
+        if not RM.known_keys(r):
+            self.open_busy(f"Looking for {RM.title(r)}...")
+            try:
+                keys = RM.scan_keys(r)
+            except SystemExit as e:
+                self.close_busy()
+                self.message(f"{e}\n\nIs it switched on and awake, with Wi-Fi and SSH on?", 'Over Wi-Fi', 'error')
+                return False
+            finally:
+                self.close_busy()
+            fps = '\n'.join(f'{t}  {RM.fingerprint(b)}' for t, b in keys)
+            if not messagebox.askyesno('Over Wi-Fi', f"This is the first time you copy to {RM.title(r)} ({r['Host']}). Is that your device, on your own network?\n\nIts key:\n{fps}\n\n"
+                            'With Yes this key is remembered. If another device ever answers at that address, nothing is sent.', parent=self.root):
+                return False
+            RM.remember_keys(r, keys)
+        f = handhelds.of(self.device.get())
+        if f and not r.get('Path') and not any(x.strip('\\/ ') for x in folder):
+            if messagebox.askyesno('Over Wi-Fi', f"{RM.title(r)} has no folder yet. On {f.device} the games are in {f.folders[0]}. Use that one?\n\nIt is saved with the server. "
+                        'To choose another, press No, then Edit... on the Servers tab.', parent=self.root):
+                RM._write_remotes([dict(x, Path=f.folders[0]) if x['Name'] == r['Name'] else x for x in RM.read_remotes()])
+            else:
+                return False
+        return True
 
     def on_pick_device(self):
         """A saved device was picked: fill in its kind, place and settings."""
@@ -3447,7 +3544,7 @@ class App:
         self.full_scan = self.check(pg, 'Full scan', 262, 354, False, 280)   # (for one run: never saved)
         Tooltip(pg.winfo_children()[-1], 'Looks at every file again. Unticked, a system is skipped when nothing changed since the last time:\nno new or changed files, the same rules and databases, and the same games in your collection.')
         self.swap_better = self.check(pg, 'Swap in better versions of games I have', 8, 354, self.get('SwapBetter', True), 248)
-        Tooltip(pg.winfo_children()[-1], 'When a file here is a better version (a good dump, a later revision, a region you prefer), it takes the place of yours.\nThe old file is not deleted: it moves to a "replaced" folder.')
+        Tooltip(pg.winfo_children()[-1], 'When a file here is a better version (a good dump, a later revision, a region you prefer), it takes the place of yours.\nThe old file moves to a "replaced" folder, and is deleted there after 30 days (Settings tab: keep them for good).')
         self.btn_add_acq = self.button(pg, 'Add these games', 8, 408, 170, 30, command=self.on_add_acquired)
         Tooltip(self.btn_add_acq, 'Looks through the folder above and copies what your collection is missing into it, by your rules and regions.\nYour files stay in the folder.')
         self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 184, 408, 160, 30, command=self.on_add_hacks)
@@ -5163,11 +5260,12 @@ class App:
         self.on_cold(after=True)
 
     def on_cold_menu(self):
-        from . import boffowin, tidywin
+        from . import boffowin, makewin, tidywin
         m = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'],
                          activebackground=THEME['Border'], activeforeground=THEME['Text'])
         m.add_command(label='Pack games I got...', command=self.on_cold)
         m.add_command(label='Tidy up an archive...', command=lambda: tidywin.show(self))
+        m.add_command(label='Make an archive Boffo...', command=lambda: makewin.show(self))
         m.add_command(label='Wrap up a year...', command=lambda: tidywin.wrap(self))
         m.add_command(label='Get games out of a .boffo...', command=lambda: boffowin.show(self))
         m.add_separator()

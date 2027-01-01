@@ -426,7 +426,7 @@ def _paired():
 
 def _replaced():
     from .swap import replaced_folder
-    n = sum(len(files) for _, _, files in os.walk(replaced_folder()))
+    n = sum(len([f for f in files if f != '_when.json']) for _, _, files in os.walk(replaced_folder()))
     return {x for x, need in (('upgrade', 1), ('polish', 50)) if n >= need}
 
 

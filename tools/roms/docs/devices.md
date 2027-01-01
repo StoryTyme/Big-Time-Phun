@@ -151,9 +151,10 @@ An export can go straight to a device on your network over SFTP, in the same fol
 1. Turn on SSH on the device. OnionOS: Apps, Tweaks, Network, SSH (user and password `onion`; the card
    is usually `/mnt/SDCARD`). For the others, see [MustardOS](#mustardos-muos), [BananaOS](#bananaos), [AmberELEC](#amberelec) and [Knulli](#knulli). ROCKNIX, Batocera and RetroPie have a setting for it as
    well; on a phone, an SFTP server app does it.
-2. Add it on the **Servers** tab (see [SFTP servers](servers.md#sftp-servers)) and press **Test**.
-3. On the **Devices** tab pick the **Kind of device**, press **Over Wi-Fi...** and choose the server.
-   **Preview export** shows what would go.
+2. On the **Devices** tab press **Over Wi-Fi...**, then **Find handhelds...** Pick yours in the list and press **Add it**: its
+   port, user and folder are filled in. Not in the list? [See below](#find-handhelds).
+3. Press **OK**, then **Export now** (**Preview export** shows what would go). The first time it shows the handheld's key and asks whether that is your
+   device, and it asks for the password.
 
 ```sh
 py romtools.py export --destination server:miyoo --device onion --leave-out sports,quiz --top 100 --save-device "Miyoo"
@@ -165,7 +166,22 @@ py romtools.py export --destination server:miyoo --device onion --leave-out spor
   export again: what arrived whole is skipped.
 - Wi-Fi on handhelds is slow: for a first big copy, a card
   reader is much faster.
+- The log says how much was sent, and about how long the rest takes.
 - A ROM tools host isn't a device: send games to it with a push.
+- **Push new games** on the Servers tab notices that a server is a handheld, and offers to export to it instead: a push makes the folders
+  of your collection there, which the handheld's menu may not show.
+
+### Find handhelds
+
+**Find handhelds...** knocks at every address of your own network (up to 254), at the three ports handhelds use: 22, 2022 and 1234. It only sees who answers,
+sends nothing and never logs in, and it only looks when you press the button. What a device is gets guessed from its name; if the guess is wrong, choose the
+right one under **What is it?**
+
+- **Nothing found?** Keep the handheld awake with its screen on, check that SSH (or its file sharing) is on, and that it is on the same Wi-Fi as
+  this computer. Devices on a *guest* network can't be seen, and some routers keep all Wi-Fi devices apart ("client isolation").
+- **It worked before, and doesn't answer now?** Your router may have given it another address. Find handhelds knows it by its key, and **Use it** saves the new
+  address.
+- A NAS, a computer or your router can be in the list too. By hand works as well: **Servers** tab, **Add...** (see [SFTP servers](servers.md#sftp-servers)).
 
 ## Saved devices
 
@@ -306,6 +322,9 @@ is formatted as exFAT; with ext4, copy over Wi-Fi.
 - **Box art** needs an entry in each system's `gamelist.xml`, so the export adds one for every game with a
   picture. Everything already in that file stays, and a game that has a picture there keeps it. Restart
   Knulli to see the art, or choose **Game settings > Update gamelists**.
+- **Box art looks small?** Knulli's own theme (Art Book Next) keeps the lower half of the screen free for a description. Set **User
+  Interface Settings > Theme Configuration > Game Metadata** to **Off**, and the art gets about two and a half times as big. The pictures
+  themselves are large enough.
 - **Famicom Disk System**, **WonderSwan** and **Neo Geo Pocket** games that aren't Color go to `fds`,
   `wswan` and `ngp`, as Knulli keeps them apart from `nes`, `wswanc` and `ngpc`. The export looks inside
   each zip to find them, which takes a while for thousands of games.

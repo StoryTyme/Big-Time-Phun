@@ -351,7 +351,7 @@ Put the sets in your [folder with games you got](building.md#adding-games-you-go
 
 - **Folders** called `Arcade`, `CPS1`, `CPS2`, `CPS3`, `NeoGeo`, `FBNeo`, `MAME`, `PGM` and the like are arcade. Loose `.zip` and `.7z` sets are
   recognised by their files. A Neo Geo folder with disc images in it is Neo Geo CD.
-- **Better versions** take the place of what you have, as with other systems; the old zip moves to `<collection> replaced`.
+- **Better versions** take the place of what you have, as with other systems; the old zip moves to `<collection> replaced`, for 30 days.
 - **What can't be used is named**, with what it lacks. `reports/ARCADE acquired.csv` says what became of each file.
 - **CPS-2 games that only lack a `.key` file** come from a set that is too old: the emulators of today need that small file in the zip. A CPS-2
   set made for a current FinalBurn Neo has it.

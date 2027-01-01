@@ -9,6 +9,7 @@ then deletes the unpacked originals.
                                                                        everything once, in a folder for each system, others merged in
   cold-storage --tidy --archive "D:\\Old mess.7z" --into "D:\\Cold storage\\2026-12"     sorted into one archive for each system
   cold-storage --wrap-up "D:\\Cold-Storage\\Cold-Storage-2026"          the months of a year together, one archive for each system
+  cold-storage --make-boffo "D:\\Cold storage\\Discs.7z"                     a .boffo of an archive you have, beside it (or a whole folder)
   cold-storage --unpack "D:\\Cold storage\\Discs.boffo" --to "D:\\Games" --find "Shenmue"     games out of a .boffo again
   cold-storage --tidy --archive "D:\\Old mess.7z" --into "D:\\Cold storage\\All.zip"   tidied up, and added to one you have
 
@@ -330,7 +331,7 @@ def by_system(folder):
     out, known = {}, {f.lower(): f for _, f, _ in C.ACQUIRED_NAMES}
     known[OTHER.lower()] = OTHER
     try:
-        for f in sorted(os.listdir(folder)):
+        for f in sorted(os.listdir(folder), key=lambda f: (not f.lower().endswith('.boffo'), f)):   # (made Boffo, and the old one kept: the .boffo counts)
             base, ext = os.path.splitext(f)
             if base.lower() in known and KINDS.search(f) and os.path.isfile(os.path.join(folder, f)):
                 out.setdefault(known[base.lower()], os.path.join(folder, f))
@@ -714,6 +715,10 @@ def run(a):
         from . import tidy
         return tidy.run(a)
     from . import boffo_cold as BC
+    if a.make_boffo:
+        from . import make_boffo
+        C.apply_acquired_option(a)
+        return make_boffo.run(a)
     if a.unpack:
         p = os.path.abspath(a.unpack)
         return BC.unpack(p, os.path.abspath(a.to or os.path.splitext(p)[0]), a.find or '')
@@ -932,6 +937,8 @@ def add_parser(sub):
     p.add_argument('--archive', metavar='FILE', help='The .zip, .7z or .boffo: a new one, or one to add to. Or a folder: it gets an archive for each system (SNES.7z).')
     p.add_argument('--type', choices=('7z', 'zip', 'boffo'), help='With a folder: the kind of its new archives (otherwise 7z, or zip without 7-Zip).')
     p.add_argument('--wrap-up', metavar='FOLDER', help="The folder of a year (Cold-Storage-2026): its months are put together in one archive for each system. They are kept, unless --delete-old is given.")
+    p.add_argument('--make-boffo', action='append', metavar='FILE', help='Make a .boffo of an archive you have (.zip or .7z), beside it, with the same name and the same files. Repeat it for more, '
+                   'or give a folder: all archives in it. They are kept, unless --delete-old is given. --plan says what it would do.')
     p.add_argument('--unpack', metavar='FILE', help='Get the files out of a .boffo again, just as they were.')
     p.add_argument('--to', metavar='FOLDER', help='With --unpack: where to (otherwise a folder beside it, with its name). Nothing there is replaced.')
     p.add_argument('--find', metavar='TEXT', help='With --unpack: only the games with this in their name.')
@@ -945,7 +952,7 @@ def add_parser(sub):
     p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip, .7z or .boffo whose games go in too (repeat it for more).')
     p.add_argument('--into', metavar='FILE', help="With --tidy: where the result goes. A cold storage that is there gets only what isn't in it yet; another name makes a new archive; a folder gets an archive for each system (otherwise the tidy one takes the old one's place).")
     p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
-    p.add_argument('--work', metavar='FOLDER', help='With --tidy: where to unpack (otherwise a drive with enough room is chosen).')
-    p.add_argument('--delete-old', action='store_true', help='With --tidy: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')
+    p.add_argument('--work', metavar='FOLDER', help='With --tidy or --make-boffo: where to unpack (otherwise a drive with enough room is chosen).')
+    p.add_argument('--delete-old', action='store_true', help='With --tidy or --make-boffo: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')
     p.set_defaults(func=run)
     return p

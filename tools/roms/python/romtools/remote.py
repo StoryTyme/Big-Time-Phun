@@ -76,7 +76,7 @@ MIRROR_PW_FILE = os.path.join(C.USER_DIR, 'mirror-password.json')
 PW_ITERATIONS = 200000
 BUNDLED = os.path.join(C.TOOLS_DIR, 'runtime', 'rclone')
 RCLONE_SITE = 'https://downloads.rclone.org/'
-REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost', 'Nickname']
+REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost', 'Nickname', 'Device']   # (Device: a handheld, by the kinds of the Devices tab: handhelds.py)
 
 
 # ------------------------------------------------------------------ rclone
@@ -820,12 +820,17 @@ def trust(r, accept=None):
     if not accept:
         say(f"  Not trusted; nothing was sent. To trust it: romtools remote test {r['Name']} --trust")
         return False
-    C.mkdir(os.path.dirname(KNOWN_HOSTS))
-    with open(KNOWN_HOSTS, 'a', encoding='utf-8', newline='\n') as f:
-        for t, b in scanned:
-            f.write(f'{_host_token(r)} {t} {b}\n')
+    remember_keys(r, scanned)
     say('  Trusted and remembered.')
     return True
+
+
+def remember_keys(r, keys):
+    """These are this server's keys from now on: somebody said yes to them."""
+    C.mkdir(os.path.dirname(KNOWN_HOSTS))
+    with open(KNOWN_HOSTS, 'a', encoding='utf-8', newline='\n') as f:
+        for t, b in keys:
+            f.write(f'{_host_token(r)} {t} {b}\n')
 
 
 # ------------------------------------------------------------------ running rclone
@@ -1455,6 +1460,10 @@ def push(r, systems=None, plan=False, mirror=False):
         RESULTS[r['Name']] = 'nothing to push: none of its systems is in your collection.'
         return 0
     say(f"Push to {describe(r)}")
+    from .handhelds import kind_of
+    if kind_of(r) not in ('', 'Generic'):
+        warn(f"{title(r)} is a handheld ({kind_of(r)}). A push makes your collection's own folders there, and its menu may not show those: an export puts the games where it looks for them "
+             f"(the Devices tab, or romtools export --device {kind_of(r)} --destination server:{r['Name']}).")
     say(f"  From {root}: {', '.join(s for s, _ in folders)}")
     if not known_keys(r):
         raise SystemExit(f"The server's key is not trusted yet: run romtools remote test {r['Name']} first (or the window's Test button).")

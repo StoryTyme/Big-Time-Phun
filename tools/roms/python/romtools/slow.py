@@ -15,7 +15,7 @@ import zlib
 
 from .common import IS_WINDOWS, say
 
-LINE = re.compile(r'^\s*([A-Z][a-z]+ing) (\d+) of (\d+) (MB|%|files|games|pictures)(, about .+? left)?(: .+)?$')
+LINE = re.compile(r'^\s*([A-Z][a-z]+ing) (\d+) of (\d+) (MB|%|files|games|pictures)(?: \([\d,]+(?: of [\d,]+)? files\))?(, about .+? left)?(: .+)?$')
 
 FIRST = float(os.environ.get('ROM_SLOW_AFTER') or 10)   # (the tests don't wait that long)
 BIG = 32 * 1024 ** 2   # smaller files are not worth watching

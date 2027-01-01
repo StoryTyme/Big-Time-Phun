@@ -403,7 +403,7 @@ class ListWindow:
             return (r['Game'], r['System'], r['Region'], r['Kind'], self.size(r['Size']), r['Type'], r['Why'])
         if self.mode == 'missing':
             return (('\u2605 ' if r['Wish'] in self.wishes else '') + r['Game'], r['Region'], r['Genre'], r['Year'], r['Rated'], r['Type'],
-                    f"{self.there[r['Wish']]} has it" if r['Wish'] in self.there else r['Where'], r['Name'])
+                    f"{self.there[r['Wish']]} has it" if r['Wish'] in self.there else r['Where'], r['Name'] + (f" - a different game from your {r['Other']}" if r.get('Other') else ''))
         return (r['Game'], r['Region'], r['Genre'], r['Type'], r['Info'] if self.mode == 'skipped' else r['Name'])
 
     # ------------------------------------------------------------------ missing games: how good they are, the wish list, your servers

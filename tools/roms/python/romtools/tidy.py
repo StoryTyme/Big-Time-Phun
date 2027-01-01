@@ -580,8 +580,9 @@ def write(archive, files, stage, seven, note, once=False):
     if archive.lower().endswith('.zip.new'):
         CS.write_zip(archive, files, [note])
         return
-    with open(os.path.join(stage, note[0]), 'w', encoding='utf-8') as f:
-        f.write(note[1])
+    if note:
+        with open(os.path.join(stage, note[0]), 'w', encoding='utf-8') as f:
+            f.write(note[1])
     gb = CS._memory() >> 30
     if BC.is_boffo(archive):
         old, used = {'Files': [], 'Opened': []}, set()
@@ -593,7 +594,7 @@ def write(archive, files, stage, seven, note, once=False):
     hard = [f['Name'] for f in files if CS.STORED.search(f['Name']) or VOLUME.match(f['Name'])]
     if once:
         soft, hard = soft + hard, []
-    for what, names, how in (('Packing', soft + [note[0]], ['-mx=9', f"-md={'256m' if gb >= 15 else '64m'}", '-ms=4g', '-mmt=4' if gb >= 15 else '-mmt=2']),
+    for what, names, how in (('Packing', soft + ([note[0]] if note else []), ['-mx=9', f"-md={'256m' if gb >= 15 else '64m'}", '-ms=4g', '-mmt=4' if gb >= 15 else '-mmt=2']),
                              ('Storing', hard, ['-mx=0'])):   # (packed already: they don't get smaller)
         if not names:
             continue

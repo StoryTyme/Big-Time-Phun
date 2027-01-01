@@ -24,7 +24,7 @@ FETCH = re.compile(r'^(?:Together: )?(\d+) game(?:s|\(s\))? to fetch \(([\d.,]+)
 PART = re.compile(r'^Part (\d+) of (\d+): (\d+) game(?:s|\(s\))?, ([\d.,]+) ([KMGT]?B)$')
 SERVER = re.compile(r'^(?:Push to|Pull from|Mirror to|.+?) .+ \((\d+) of (\d+)\)$')
 # a count of the whole part takes this much of what is left of it: after identifying, the games are still to be added
-SHARE = {'identified': 0.6, 'Reading': 0.3, 'Packing': 0.8, 'Checking': 0.9, 'transfer': 1, 'Fetching MB': 1, 'Copying': 1, 'Fetching pictures': 1, 'Downloading': 1}
+SHARE = {'identified': 0.6, 'Reading': 0.3, 'Packing': 0.8, 'Checking': 0.9, 'transfer': 1, 'Fetching MB': 1, 'Copying': 1, 'Sending': 1, 'Fetching pictures': 1, 'Downloading': 1}
 
 
 def _mb(n, unit):
@@ -215,7 +215,7 @@ class Overall:
         m = slow.LINE.match(line)
         if m:
             what, done, total, unit, _, name = m.groups()
-            if not name and not (self.pull and self.kind == 'add'):   # (with a name it is about that one game)
+            if not name and what != 'Preparing' and not (self.pull and self.kind == 'add'):   # (with a name it is about that one game)
                 self.count(f'{what} {unit}' if what == 'Fetching' else what, int(done), int(total))
             return
         if self.pull:
@@ -336,7 +336,7 @@ class Overall:
         if p['Done']:
             all_ = p['At'] / p['Done']   # (by its last count, which can be a while ago)
             began, first = p.get('First') or (p['At'], p['Done'])   # (None: another count has just begun, at nothing done yet)
-            if p['What'] in ('Copying', 'transfer') and p['At'] - began >= 20 and p['Done'] > first:
+            if p['What'] in ('Copying', 'Sending', 'transfer') and p['At'] - began >= 20 and p['Done'] > first:
                 # (by its own speed: what came before it, such as choosing the games, doesn't count)
                 all_ = p['At'] + (p['At'] - began) / (p['Done'] - first) * (1 - p['Done'])
             left = max(all_ - here, 0.05 * all_)

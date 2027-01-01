@@ -340,7 +340,7 @@ class Play(Window):
     def choices(self, names):
         self.last = UFO_END
         self.pick('From:', 16, 40, self.only, names, 176)
-        self.pick('Lean towards:', 248, 100, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
+        self.pick('Lean towards:', 240, 108, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
 
     def buttons(self):
         self.no = self.app.button(self.room, 'Never this one', 16, 456, 134, 28, command=self.on_never)
@@ -480,7 +480,7 @@ class Get(Window):
 
     def choices(self, names):
         self.pick('From:', 16, 40, self.only, names, 176)
-        self.pick('Lean towards:', 248, 100, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
+        self.pick('Lean towards:', 240, 108, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
         self.pick('How many:', 480, 70, self.count, COUNTS, 60)
 
     def buttons(self):

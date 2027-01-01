@@ -143,7 +143,7 @@ when its contents change.
    - an English translation, over a game that is only in another language
 
    The old file isn't deleted: it moves to a folder next to your collection
-   (`Curated ROMs replaced`), and stays there until you delete it. The new file
+   (`Curated ROMs replaced`), and is deleted there after 30 days; tick **Keep replaced versions for good** on the Settings tab to keep them all. The new file
    is made and checked before the old one is moved. Hacks, versions kept on
    purpose, and disc games with fewer discs than you have now are left alone. To add only new games, untick **Swap in better versions of games you
    have** on the Add games tab, or use `--no-swap`.
@@ -152,6 +152,9 @@ when its contents change.
    marked game that isn't in the folder keeps its X and gets a warning;
    `--search-all-sources` (or the tick box on the Add games tab) also looks for it in
    the folders you build from, which is slow.
+
+   A game can be on the list although you have one of that name: *Bomberman 64 (Japan)* is another game than *Bomberman 64 (USA)*. The
+   column **Not the same as** then names the one you have, and so does the list in the window.
 
    That search also fills the list's **Where** column (cartridge systems), so
    you know which games you can add right away:
@@ -254,11 +257,16 @@ archive a name that ends in `.boffo`.
   smaller. A list in the archive names them. The packed file itself is not kept.
 - **It takes longer** than a 7z, and needs free space to work in: about as much as the disc games take unpacked.
 
+**Of an archive you have already**: **Cold storage... > Make an archive Boffo...** Choose one or more zips or 7z files, or a whole cold storage folder. It tells
+first whether it is worth it: only disc images get much smaller. The .boffo gets the same name and the same files, beside the old one. The old one is kept,
+or deleted once every file has been read back, if you tick that. One that wouldn't get smaller is left as it is.
+
 **Getting games out**: **Cold storage... > Get games out of a .boffo...** Type a part of a name, or leave it empty for all of them. The files come out
 just as they were, each one checked, and nothing that is there is replaced.
 
 ```sh
 py romtools.py cold-storage --archive "D:\Cold storage\Discs.boffo" --delete-originals
+py romtools.py cold-storage --make-boffo "D:\Cold storage" --plan
 py romtools.py cold-storage --unpack "D:\Cold storage\Discs.boffo" --to "D:\Games" --find "Crazy Taxi"
 ```
 

@@ -94,7 +94,7 @@ def name_of(command):
     if c == 'find-missing':
         return ('Look at the games I got', True) if '--list-acquired' in more else ('Missing lists', False)
     if c == 'cold-storage':
-        return ('Look at what can be packed', True) if plan else ('Cold storage', False)
+        return ('Look at what can be packed', True) if plan else ('Make an archive Boffo', False) if '--make-boffo' in more else ('Cold storage', False)
     if c == 'remote':
         act = more[0] if more else ''
         words = {'push': 'Push to', 'pull': 'Pull from', 'test': 'Test', 'connect': 'Connected to', 'pair': 'Pair with', 'missing': 'Missing on', 'games': 'Games on'}

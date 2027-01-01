@@ -53,7 +53,7 @@ def load_missing(folder):
         if not name:
             continue
         out.append({'Key': name.lower(), 'Game': r.get('Game', ''), 'Region': r.get('Region', ''), 'Type': r.get('Type', ''),
-                    'Where': C.WHERE_SETS if r.get('Where') == C.WHERE_OLD else r.get('Where') or C.WHERE_GET, 'Name': name, 'Info': '', 'Checked': bool(X.match(r.get(C.ACQUIRED_COLUMN) or ''))})
+                    'Where': C.WHERE_SETS if r.get('Where') == C.WHERE_OLD else r.get('Where') or C.WHERE_GET, 'Name': name, 'Other': r.get(C.NOT_YOURS) or '', 'Info': '', 'Checked': bool(X.match(r.get(C.ACQUIRED_COLUMN) or ''))})
     return out
 
 
