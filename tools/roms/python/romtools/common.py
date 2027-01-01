@@ -1263,6 +1263,11 @@ def own_name():
     return clean_name(n) or platform.node() or 'This computer'
 
 
+def readable(name):
+    """A name as it can be shown: Linux also lets a file have one that isn't proper text (from an old zip, say)."""
+    return name.encode('utf-8', 'surrogateescape').decode('utf-8', 'replace') if any('\ud800' <= c <= '\udfff' for c in name) and not IS_WINDOWS else name
+
+
 def clean_name(n):
     """A name as it can be shown and used for a folder."""
     return ' '.join(re.sub(r'[\x00-\x1f\x7f<>:"/\\|?*()]', ' ', str(n or '')).split())[:40].strip(' .')
@@ -2195,7 +2200,7 @@ def _who_holds(path):
         return None
 
 
-def _hold_folder(root, wait):
+def _hold_folder(root, wait, now=False):
     """The same for other computers: a file in the collection's folder, gone when this program ends. A run on another computer has it:
     stops (wait: waits). A folder that takes no such file (read-only...) is used without."""
     import json
@@ -2245,7 +2250,9 @@ def _hold_folder(root, wait):
             time.sleep(0.2)
             continue
         who = _who_holds(path)
-        if who and who[0].lower() != me.lower() and not wait:
+        if now and not who:
+            raise SystemExit('A run is busy with this collection, so nothing was changed. Try again when it has finished.')
+        if who and (who[0].lower() != me.lower() or now) and not wait:
             raise SystemExit(f'{who[0]} is working on this collection now (since {who[1]}), so nothing was changed here. Run this again when it has finished.')
         if not said:
             said = True
@@ -2253,9 +2260,9 @@ def _hold_folder(root, wait):
         time.sleep(1)
 
 
-def hold_collection(target=None, wait=False):
+def hold_collection(target=None, wait=False, now=False):
     """Waits until no other run on this computer is changing the collection, then keeps others out until this program ends (however it
-    ends). A run on another computer stops this one (wait: is waited for). The steps a run starts are part of it."""
+    ends). A run on another computer stops this one (wait: is waited for). The steps a run starts are part of it. now: never waits, but stops."""
     if os.environ.get('ROM_HOLDS_COLLECTION') or _held:
         return
     path = user_file('collection.lock')
@@ -2281,13 +2288,15 @@ def hold_collection(target=None, wait=False):
                 _held.append(f)
             break
         except BlockingIOError:
+            if now:
+                raise SystemExit('A run is busy with your collection, so nothing was changed. Try again when it has finished.')
             if not said:
                 said = True
                 say('Waiting for another run to finish with the collection...')
             time.sleep(1)
     root = (target or CURATED_ROOT or '').strip()
     if root:
-        _hold_folder(os.path.abspath(root), wait)
+        _hold_folder(os.path.abspath(root), wait, now)
     os.environ['ROM_HOLDS_COLLECTION'] = '1'
 
 

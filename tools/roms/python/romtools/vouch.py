@@ -4,6 +4,8 @@ On the host, once:       romtools host vouch NAME            NAME may vouch for 
 On that computer (NAME): romtools vouch make HOST [HOST...]  makes one code for these hosts, waits for the new device, and asks you
 On the new device:       romtools vouch use ADDRESS CODE     knocks at one of them; once you say yes, it is let in at all of them
 Also:                    romtools vouch list | yes NAME | no NAME | cancel NAME
+Two hosts that should
+pull from each other:    romtools vouch link HOST HOST   (also: links, unlink HOST HOST; each has to allow it: host add-servers NAME)
 
 A code that isn't used runs out after 24 hours. That is no limit on a connection: a device that was let in stays, until you revoke it on the
 host. Nobody gets in with the code alone: the computer that made it has to say yes. A device from outside a host's network still needs that
@@ -232,10 +234,7 @@ class Invites:
             except SystemExit:
                 return
             had = next((d['Name'] for d in s['Devices'] if d['Key'] == blob), None)
-            name, n, names = H.device_name(q.get('Name') or x['Name']), 2, {d['Name'].lower() for d in s['Devices']}
-            first = name
-            while name.lower() in names:
-                name, n = f'{first[:36]} {n}', n + 1
+            name = H.free_name(q.get('Name') or x['Name'], s['Devices'])
             pull = bool(a.get('PullOnly') or q.get(PULL_ONLY))   # (one that may only pull can't bring in one that may push)
             if not had:
                 H.add_device(name, f'{kind} {blob}', dict({'VouchedBy': a['Name'], 'VouchedKey': a['Key']}, **({'PullOnly': True} if pull else {})))
@@ -360,11 +359,15 @@ def change(i, fn):
 
 
 def _save(vs):
-    C.mkdir(os.path.dirname(MINE))
-    part = f'{MINE}.{os.getpid()}.part'
+    _write_mine(MINE, {'Vouches': vs})
+
+
+def _write_mine(path, data):
+    C.mkdir(os.path.dirname(path))
+    part = f'{path}.{os.getpid()}.part'
     with open(part, 'w', encoding='utf-8') as f:
-        json.dump({'Vouches': vs}, f, indent=2)
-    C.replace(part, MINE)
+        json.dump(data, f, indent=2)
+    C.replace(part, path)
 
 
 def host_key(r):
@@ -582,6 +585,38 @@ def stands(v):
     return f'waiting; the code works for another {left // 3600}:{left // 60 % 60:02} hours'
 
 
+# ------------------------------------------------------------------ a host somebody trusted told about, among this computer's servers
+def server_at(h):
+    """The server this computer has at that address, or None."""
+    from . import remote as RM
+    return next((r for r in RM.read_remotes() if r.get('ToolsHost') and r['Host'].lower() == h['Host'].lower() and int(r.get('Port') or 22) == h['Port']), None)
+
+
+def new_server(h):
+    """A server to save for it, under a name that is still free."""
+    from . import remote as RM
+    base = re.sub(r'[^\w-]+', '-', h['Name']).strip('-').lower()[:30] or 'host'
+    name, n, names = base, 2, {x for r in RM.read_remotes() for x in (r['Name'].lower(), (r.get('Nickname') or '').lower())}
+    while name in names:
+        name, n = f'{base}-{n}', n + 1
+    nick = h['Name'] if h['Name'].lower() != name and h['Name'].lower() not in names else ''
+    return {'Name': name, 'Nickname': nick, 'Host': h['Host'], 'Port': h['Port'], 'User': 'collection', 'Path': '', 'AutoPush': False, 'Systems': [], 'ToolsHost': True}
+
+
+def trust_key(h, known):
+    """Remembers its key, when none is known for it. False: that is no key."""
+    import base64
+    from . import remote as RM
+    if known:
+        return True
+    b = base64.b64decode(h['Key'])
+    kind = h.get('Kind') or b[4:4 + int.from_bytes(b[:4], 'big')].decode('ascii', 'replace')
+    if not re.fullmatch(r'[a-z0-9-]+', kind):
+        return False
+    RM.remember_keys(h, [(kind, h['Key'])])
+    return True
+
+
 # ------------------------------------------------------------------ C's side
 class Knock:
     """The new device: go() knocks, then look() until it returns something else than 'wait'."""
@@ -660,28 +695,14 @@ class Knock:
         """Adds the hosts to this computer's servers. One it has already gets the key only."""
         from . import remote as RM
         for h in hosts:
-            rs = RM.read_remotes()
-            r = next((r for r in rs if r.get('ToolsHost') and r['Host'].lower() == h['Host'].lower() and int(r.get('Port') or 22) == h['Port']), None)
+            r = server_at(h)
             known = RM.known_keys(h)
             if known and h['Key'] not in [b for _, b in known]:
                 self.saved.append((h['Name'], 'left alone: another key is remembered for its address'))
                 continue
-            if not r:
-                base = re.sub(r'[^\w-]+', '-', h['Name']).strip('-').lower()[:30] or 'host'
-                name, n, names = base, 2, {x for r in rs for x in (r['Name'].lower(), (r.get('Nickname') or '').lower())}
-                while name in names:
-                    name, n = f'{base}-{n}', n + 1
-                nick = h['Name'] if h['Name'].lower() != name and h['Name'].lower() not in names else ''
-                r = {'Name': name, 'Nickname': nick, 'Host': h['Host'], 'Port': h['Port'], 'User': 'collection', 'Path': '', 'AutoPush': False, 'Systems': [], 'ToolsHost': True}
-            if not known:
-                import base64
-                b = base64.b64decode(h['Key'])
-                kind = h.get('Kind') or b[4:4 + int.from_bytes(b[:4], 'big')].decode('ascii', 'replace')
-                if not re.fullmatch(r'[a-z0-9-]+', kind):
-                    continue
-                C.mkdir(os.path.dirname(RM.KNOWN_HOSTS))
-                with open(RM.KNOWN_HOSTS, 'a', encoding='utf-8', newline='\n') as f:
-                    f.write(f"{RM._host_token(h)} {kind} {h['Key']}\n")
+            r = r or new_server(h)
+            if not trust_key(h, known):
+                continue
             RM.save_remote(dict(r, Key=self.mine, Agent=False))
             self.saved.append((RM.title(r), ''))
         from .badges import earn
@@ -785,10 +806,10 @@ def use_cmd(a):
 
 def add_parser(sub):
     p = sub.add_parser('vouch', help='Let a new device of yours in at your hosts, from a computer they trust.', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('action', choices=['make', 'use', 'list', 'yes', 'no', 'cancel'])
-    p.add_argument('names', nargs='*', metavar='NAME', help='make: the hosts. use: the address and the code. yes, no, cancel: which one (none: the only one).')
+    p.add_argument('action', choices=['make', 'use', 'list', 'yes', 'no', 'cancel', 'link', 'links', 'unlink'])
+    p.add_argument('names', nargs='*', metavar='NAME', help='make: the hosts. use: the address and the code. yes, no, cancel: which one (none: the only one). link, unlink: two hosts.')
     p.add_argument('--name', default='', help='make, yes: what the hosts call the new device.')
-    p.add_argument('--at', action='append', default=[], metavar='HOST=ADDRESS', help='make: where the new device finds this host, when it is not where this computer does (address or address:port).')
+    p.add_argument('--at', action='append', default=[], metavar='HOST=ADDRESS', help='make, link: where the new device (or the other host) finds this host, when it is not where this computer does (address or address:port).')
     p.add_argument('--pull-only', action='store_true', help='yes, and make when it waits: the new device may copy from these hosts, and send or delete nothing.')
     p.add_argument('--no-wait', action='store_true', help='make: only makes the code.')
     p.set_defaults(func=run)
@@ -800,6 +821,9 @@ def run(a):
         return make_cmd(a)
     if a.action == 'use':
         return use_cmd(a)
+    if a.action in ('link', 'links', 'unlink'):
+        from .link import run as links
+        return links(a)
     if a.action == 'list':
         vs = mine()
         for v in vs:

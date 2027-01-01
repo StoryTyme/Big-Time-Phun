@@ -183,7 +183,7 @@ class HackWindow:
         self.fill()
 
     def on_base(self):
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         r = self.current()
         if r is None:
             return

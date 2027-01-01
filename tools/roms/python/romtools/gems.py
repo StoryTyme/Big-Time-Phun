@@ -40,6 +40,33 @@ def boffo(canvas, x, y, state):
         shades(canvas, x + 17, y + 3)
 
 
+# a key with a gem for its head, for a device that may vouch here: it opens the door for others. e, l, b, d: the gem; g, h, o: the gold
+KEY = ('..eee...........',
+       '.elllbe.........',
+       'ellbbbdegggggggg',
+       'ebbbbbdehhhhhhhh',
+       'ebbbbddeo.oogoog',
+       '.ebbdde...gg..g.',
+       '..eeee....gg..g.')
+KEY_ON = {'e': '#d9a6ff', 'l': '#f3dcff', 'b': '#a24dff', 'd': '#6a1fc4', 'g': '#ffd23f', 'h': '#fff3b0', 'o': '#c98a12'}
+KEY_OFF = {'e': '#e0605a', 'l': '#4a2a5e', 'b': '#332045', 'd': '#2a1a3a', 'g': '#8a6a3a', 'h': '#a88850', 'o': '#6a5028'}
+
+
+def device(canvas, x, y, state):
+    """The gem of a device that may log in here, and its key when it may vouch. state: (its gem, whether it may)."""
+    draw(canvas, x, y, state[0])
+    if state[1]:
+        key(canvas, x + 16, y + 2, state[0] % CROWN != OFF)
+
+
+def key(canvas, x, y, lit=True):
+    fill = KEY_ON if lit else KEY_OFF
+    for j, row in enumerate(KEY):
+        for i, p in enumerate(row):
+            if p != '.':
+                canvas.create_rectangle(x + i, y + j, x + 1 + i, y + 1 + j, fill=fill[p], width=0)
+
+
 def shades(canvas, x, y):
     for j, row in enumerate(SHADES):
         for i, p in enumerate(row):
@@ -48,9 +75,11 @@ def shades(canvas, x, y):
 
 
 def sign(canvas, what, theme):
-    """What stands before a line of a tooltip: a gem or crown (its state), 'shades', or a little square in a colour of the look."""
+    """What stands before a line of a tooltip: a gem or crown (its state), 'shades', 'key', or a little square in a colour of the look."""
     if what == 'shades':
         shades(canvas, 0, 4)
+    elif what == 'key':
+        key(canvas, 0, 3)
     elif isinstance(what, str):
         canvas.create_rectangle(2, 2, 11, 11, fill=theme[what], outline=theme['Border'])
     else:

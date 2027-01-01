@@ -140,10 +140,10 @@ def _rows():
     return rows, names, when
 
 
-def _why_not(r, names, depth=0):
+def _why_not(r, names, depth=0, root=''):
     """'' when the game of a report row is in the collection; else why not."""
     from .clean_roms import rel_out
-    out = os.path.join(C.CURATED_ROOT, r['Folder'])
+    out = os.path.join(root or C.CURATED_ROOT, r['Folder'])
     there = lambda f: any(os.path.isfile(os.path.join(out, x)) for x in (f, os.path.join('Hacks', f)))
     action, reason = r.get('Action') or '', r.get('Reason') or ''
     if action.startswith('kept'):
@@ -154,7 +154,7 @@ def _why_not(r, names, depth=0):
     m = re.match(r'^(?:other version of|identical copy of|another copy of) (.+)$', reason)
     if m and depth < 5:
         nxt = names.get((r['Folder'], m.group(1).lower()))
-        return _why_not(nxt, names, depth + 1) if nxt and nxt is not r else LOST
+        return _why_not(nxt, names, depth + 1, root) if nxt and nxt is not r else LOST
     if reason == 'you have another version of this game':
         return ''
     return reason or 'not in the collection'

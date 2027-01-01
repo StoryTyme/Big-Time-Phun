@@ -161,7 +161,7 @@ def _stat(path):
 # ------------------------------------------------------------------ the runs recorded
 def _write(p):
     path = os.path.join(p['_dir'], 'point.json')
-    with open(path + '.part', 'w', encoding='utf-8') as f:
+    with open(path + '.part', 'w', encoding='utf-8', errors='surrogatepass') as f:   # (Linux: a file's name need not be proper text)
         json.dump({k: v for k, v in p.items() if not k.startswith('_')}, f, ensure_ascii=False)
     for n in range(20):
         try:
@@ -177,7 +177,7 @@ def points(root):
     h, out = home(root), []
     for n in os.listdir(h) if os.path.isdir(h) else []:
         try:
-            with open(os.path.join(h, n, 'point.json'), encoding='utf-8') as f:
+            with open(os.path.join(h, n, 'point.json'), encoding='utf-8', errors='surrogatepass') as f:
                 p = json.load(f)
             p['_dir'] = os.path.join(h, n)
             p['New'], p['Gone'], p['Left'] = p.get('New') or [], p.get('Gone') or [], p.get('Left') or []
@@ -324,11 +324,19 @@ def moved(src, dst):
             _note(point, os.path.relpath(src, root).replace(os.sep, '/'), _where(root, dst))
 
 
-def remove(path):
-    """Instead of os.remove, for a file of the collection: moved aside while the run is recorded and there is room, else deleted."""
+def renamed(src, dst):
+    """A file of the collection is about to get another name, or another place in it."""
+    point, root = os.environ.get('ROM_REWIND'), os.environ.get('ROM_REWIND_ROOT')
+    if point and C.under(src, root) and C.under(dst, root):
+        with _lock:
+            _note(point, os.path.relpath(src, root).replace(os.sep, '/'), '>' + os.path.relpath(dst, root).replace(os.sep, '/'))
+
+
+def remove(path, other=os.remove):
+    """Instead of os.remove, for a file of the collection: moved aside while the run is recorded and there is room, else deleted (by other)."""
     point, root = os.environ.get('ROM_REWIND'), os.environ.get('ROM_REWIND_ROOT')
     if not point or not C.under(path, root) or not os.path.isfile(path):
-        return os.remove(path)
+        return other(path)
     rel = os.path.relpath(path, root).replace(os.sep, '/')
     dst, size = os.path.join(point, 'aside0', *rel.split('/')), os.path.getsize(path)
     with _lock:
@@ -340,7 +348,7 @@ def remove(path):
                 n = 0
             _room[point] = float('inf') if n < 0 else n - _used(os.path.join(point, 'aside0'))
         if os.path.exists(dst):   # (what was there before the run is kept already)
-            return os.remove(path)
+            return other(path)
         fits = size <= _room[point] or _is_list(rel)
         if fits:
             _room[point] -= size
@@ -349,12 +357,12 @@ def remove(path):
             _room['said'] = 1
             warn(f'Rewind has no room left for everything this run deletes (the limit is {os.environ.get("ROM_REWIND_SPACE") or read_space()}): what does not fit is really deleted.')
     if not fits:
-        return os.remove(path)
+        return other(path)
     try:
         C.mkdir(os.path.dirname(dst))
         os.rename(path, dst)
     except OSError:
-        os.remove(path)
+        other(path)
 
 
 def remove_tree(folder):
@@ -398,8 +406,12 @@ def finish(root, p):
         if now.get(rel) == st:
             continue
         where = places.get(rel, '')
-        if not where or _stat(_abs(root, where)) != st:
+        if where.startswith('>'):   # (named by what renamed it)
+            if now.get(where[1:]) != st or before.get(where[1:]) == st:
+                where = ''
+        elif not where or _stat(_abs(root, where)) != st:
             where = ''
+        if not where:
             if _is_list(rel) and os.path.isfile(os.path.join(home(root), 'files', _key(rel, st))):
                 where = _where(root, os.path.join(home(root), 'files', _key(rel, st)))
             elif st in by_stat and len(by_stat[st]) == 1 and st[0] > 0:   # renamed: a rewind gives it its old name again

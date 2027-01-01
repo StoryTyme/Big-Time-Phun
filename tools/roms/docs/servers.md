@@ -414,8 +414,8 @@ the host. Ten wrong codes end the pairing. Closing the box does too.
 Pairing needs somebody at the host. **Vouch** doesn't: a computer you trust lets new ones in, at one host or at all of them, from where it is.
 Handy for hosts without a screen, or miles away. It is for your own computers and devices. All of them need version 2.17.0 or newer.
 
-1. **Once, on each host:** in **How to act Boffo...**, pick the computer you trust in the list and press **May vouch**
-   (`host vouch NAME`). It has to be paired with that host already.
+1. **Once, on each host:** in **How to act Boffo...**, pick the computer you trust in the list, press **May vouch...**
+   and tick the first line (`host vouch NAME`). A small key beside its gem shows that it may. It has to be paired with that host already.
 2. **On that computer:** **Servers** tab, **Vouch...** Tick the hosts, give the new computer a name, and press **Make a code**.
 3. **On the new computer:** **Vouch...** there too. At the bottom, type the address of *one* of those hosts and the code, and press **Knock**.
    (Or add the host as usual and type the code after **Pair...**)
@@ -445,6 +445,35 @@ py romtools.py vouch make pc attic             # on Laptop: a code for these two
 py romtools.py vouch use 192.168.1.20 K7QM-3XWP-9RTA    # on the new computer
 py romtools.py vouch list                      # on Laptop: how it stands (also: vouch yes, no, cancel)
 py romtools.py vouch yes --pull-only           # it may copy games from there, and nothing else
+```
+
+### Link two hosts, from a third computer
+
+You have two hosts that don't know each other, and a computer that both of them trust. From that computer you can **link** them: each gets the other
+among its servers, and may copy games from it. Nobody has to be at either host, and no code is needed. Both hosts and the computer need version 2.29.0 or newer.
+
+1. **Once, on each of the two hosts:** in **How to act Boffo...**, pick the computer you trust, press **May vouch...** and tick both lines. The second one,
+   **May add servers here**, is off until you tick it (`host add-servers NAME`).
+2. **On that computer:** **Servers** tab, **Vouch...**, **Link two hosts...** Tick the two and press **Link them**.
+
+Good to know:
+
+- **Nothing is copied by itself.** The link only makes it possible to pull, both ways. Neither can push to the other, or delete anything there.
+- **You can allow more later.** To let the other host push too: on the host that gets the games, **How to act Boffo...**, pick the other one and press **Pull only**, which
+  turns that limit off (`host pull-only NAME --remove`). Each host decides this for itself, so for both ways do it on both. It can't be done from the third computer.
+- **Nothing of yours is changed.** If a host has the other one among its servers already, that stays as it is. If another key is remembered for that address,
+  nothing is linked and you are told.
+- **You see whether they reach each other.** An address like 192.168.1.20 only works at home: for a host somewhere else, **Address for it...** gives the one from the internet.
+- **From outside its network** a host still wants its internet password. Type that once at the other host.
+- **Take back** undoes both halves: each goes off the list of the other, and can't log in there any more. A host that is off at that moment follows when it is back, while
+  the window on your computer is open.
+
+```sh
+py romtools.py host vouch Laptop               # on both hosts, once
+py romtools.py host add-servers Laptop         # on both hosts, once (--remove: no more)
+py romtools.py vouch link pc attic             # on Laptop
+py romtools.py vouch links                     # how they stand
+py romtools.py vouch unlink pc attic           # take it back
 ```
 
 **Deleting.** Off until you set a **delete password** on the host. A client that

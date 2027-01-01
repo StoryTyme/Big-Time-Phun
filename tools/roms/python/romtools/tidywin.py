@@ -47,7 +47,7 @@ def ask_wrap(app, year, d):
 
 def show(app, some=(), to=''):
     """some: the archives to begin with; to: where the tidy one goes."""
-    from tkinter import filedialog
+    from . import pickwin as filedialog
     from . import askwin as messagebox
     from .gui import THEME, Tooltip
     tk = app.tk

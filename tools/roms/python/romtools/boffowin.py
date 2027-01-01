@@ -9,7 +9,7 @@ from . import winfit
 
 
 def show(app):
-    from tkinter import filedialog
+    from . import pickwin as filedialog
 
     from .gui import THEME
     tk = app.tk

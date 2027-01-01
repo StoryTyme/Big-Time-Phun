@@ -6,12 +6,12 @@ import sys
 import traceback
 
 from . import common as C
-from . import (__version__, badges, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, find_missing, free_homebrew, gui,
+from . import (__version__, badges, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, filework, find_missing, free_homebrew, gui,
                hacks, host, import_links, nextup, remote, remove_collection, rewind, rollup, runlog, sort_sources, takein, top_games, update, vouch)
 
 # in the order they are usually wanted
 COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks,
-            cold_storage, export_roms, remote, host, vouch, takein, top_games, nextup, rewind, remove_collection, fastzip, dat_seed, badges, gui]
+            cold_storage, export_roms, remote, host, vouch, takein, top_games, nextup, rewind, remove_collection, fastzip, dat_seed, badges, filework, gui]
 # those that write to the collection's folders and reports
 CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
            'remove-collection', 'wipe', 'take-in', 'cold-storage', 'cover-art'}
@@ -59,6 +59,8 @@ def main(argv=None):
             os.environ.pop('ROM_THREADS', None)
         else:
             os.environ['ROM_THREADS'] = a.threads   # the steps a command starts use it too
+    if a.command == 'files':   # (a small job of the Files window: no log, and nothing to celebrate)
+        return a.func(a)
     runlog.start(sys.argv[1:] if argv is None else list(argv), a.command)
     code, point, tells = 1, None, rollup.begin(a)
     only = ', '.join(C.split_list(getattr(a, 'only', None) or [])[:3]) if isinstance(getattr(a, 'only', None), list) else ''

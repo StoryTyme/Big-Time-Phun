@@ -28,9 +28,9 @@ def missing(text):
 
 class Folders:
     def __init__(self, app):
-        from .gui import THEME, Tooltip, open_path
+        from .gui import THEME, Tooltip, show_folder
         tk = app.tk
-        self.app, self.open_path = app, open_path
+        self.app, self.open_path = app, lambda p: show_folder(app, p)
         self.w = w = tk.Toplevel(app.root, bg=THEME['Surface'])
         w.title(TITLE)
         w.transient(app.root)

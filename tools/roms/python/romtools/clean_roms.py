@@ -879,11 +879,13 @@ def get_candidate(system, db, path):
     if learned and FP:
         FP.put(rec)
     kin = None
-    if kind == 'whdload' and not c['Match'] and re.search(r'\.lha$', c.get('Inner', name), I):   # (another version of the installer than the list has)
+    lha = re.search(r'\.lha$', c.get('Inner', name), I)
+    if kind == 'whdload' and not c['Match'] and (lha or not FLOPPY.search(c.get('Inner', name)) and not NOT_A_ROM.match(ext_of(c.get('Inner', name)))):
         with (_ZipEntry(path, index) if index >= 0 else open(path, 'rb')) as f:
-            whole = W.is_lha(f.read(32))
-        c['NotLha'] = not whole
-        if whole:
+            start = f.read(32)
+        whole = W.is_lha(start)
+        c['NotLha'], c['Floppy'] = not whole, not whole and W.is_floppy(start, entry_size)
+        if whole and lha:   # (another version of the installer than the list has)
             c['Match'], kin = W.by_file(db, c.get('Inner', name))
             c['Match'] = c['Match'] or db['ByName'].get(stem(c.get('Inner', name)))
     c['RawSize'] = entry_size if raw_crc else int(rec[5] or size)
@@ -1305,7 +1307,7 @@ class Run:
                 if c.get('Unusable'):
                     drop(c, c['Unusable'])
                     continue
-            if system['Kind'] == 'whdload' and not c['Match'] and FLOPPY.search(inner):
+            if system['Kind'] == 'whdload' and not c['Match'] and (FLOPPY.search(inner) or c.get('Floppy')):
                 drop(c, NO_FLOPPIES)
                 continue
             if c.get('NotLha'):

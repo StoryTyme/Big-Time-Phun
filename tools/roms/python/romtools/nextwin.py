@@ -4,7 +4,6 @@ the sounds in nextsound.py."""
 import math
 import os
 import random
-import subprocess
 import threading
 import time
 
@@ -375,11 +374,8 @@ class Play(Window):
             return
         path = os.path.join(self.target, self.rows[0]['System'], *self.rows[0]['Path'].split('/'))
         try:
-            if C.IS_WINDOWS and os.path.exists(path):
-                subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')   # the folder, with the game picked out
-                return
-            from .gui import open_path
-            open_path(os.path.dirname(path))
+            from .gui import show_folder
+            show_folder(self.app, os.path.dirname(path), os.path.basename(path))   # the folder, with the game picked out
         except OSError as e:
             self.app.message(f'That folder could not be opened: {e}', self.TITLE, 'error')
 

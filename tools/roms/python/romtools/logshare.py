@@ -228,7 +228,7 @@ class LogView:
         self.said.configure(text='It is on your clipboard.')
 
     def on_save(self):
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         p = filedialog.asksaveasfilename(parent=self.w, title='Save the log', initialfile=self.name, defaultextension='.log', filetypes=[('Logs', '*.log'), ('All files', '*.*')])
         if p:
             try:

@@ -6,6 +6,26 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.29.0 (2027-01-01)
+
+- **Link two hosts from a third computer.** Two of your hosts can now pull from each other without anybody going there: **Link two hosts...** in the **Vouch...** window puts each on the
+  other's list of servers and lets it in, pull only. Nothing is copied by itself, servers you added are never changed, and **Take back** undoes both halves. Each host has to allow it first, with
+  **May add servers here**, which is off until you tick it. [How it works](docs/servers.md#link-two-hosts-from-a-third-computer).
+- **A Files window.** Every **Open folder** now opens one of the tools' own, in your look. Pick a game and you see its box art, region, genre, year and rating, which of your devices have it,
+  and which cold storage archive it is in. In your folder with games you got, it says for each file whether it is in your collection, and if not, why. On a card, it says which games you
+  have at home. **Open in Windows** is always a button away. [More about it](docs/window.md#the-files-window).
+- **Copy, move, rename and delete** in the Files window, with buttons, the right mouse button, or Ctrl+C, Ctrl+X, Ctrl+V, F2 and Del. What you change in your collection can be taken back with
+  **Rewind...**. Elsewhere, what you delete goes to the Recycle Bin. A card has none: then it says that it will be gone for good, and asks. Nothing is overwritten unless you choose so, and your
+  collection can't be changed there while a run is going on.
+- **Amiga floppy images no longer pass as games.** One in a zip, under a name that didn't say so, was added as a WHDLoad game (`.lha`) that can't start. What a file is, is now read from
+  the file itself. Look for games in your `Amiga` folder of exactly 880 KB (901,120 bytes): those are floppy images, and can go.
+- **A new way to choose a folder or a file.** Every **Browse...** now opens a window of the tools' own, in your look. On the left: your collection and the other folders these tools use, your
+  devices, folders you pinned, and your drives. It tells you what a folder is, for example that it holds a collection, and how much room is free. Rather have the one you know?
+  **Windows' own...** (**System's own...** on Linux and a Mac) opens it. [More about it](docs/window.md#choosing-a-folder-or-a-file).
+- **A key beside the gem** shows which devices may vouch at your host. **May vouch...** now opens a small window that explains what you allow.
+- **A host could stop by itself** with "Permission denied" when its settings were saved at the very moment it read them. It tries again now.
+- **Rewind on Linux** could not note down a run with a file whose name isn't proper text, as some old zips leave behind. It can now.
+
 ## 2.28.0 (2027-01-01)
 
 - **Steam Deck.** Two new kinds of device on the Devices tab: **EmuDeck** and **RetroDECK**. Games, box art and disc games go where ES-DE looks for them, over Wi-Fi, with the card in the Deck. Its folder is found for you, on the card or on the Deck itself. The [guide](docs/devices.md#steam-deck-emudeck-and-retrodeck) has the few steps to do on the Deck once. Not tried on a real Deck yet: press **Preview export** first, and tell us how it went.

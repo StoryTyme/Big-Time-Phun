@@ -12,7 +12,7 @@ from . import winfit
 
 def show(app, some=()):
     """some: the archives or folders to begin with."""
-    from tkinter import filedialog
+    from . import pickwin as filedialog
 
     from .gui import THEME
     tk = app.tk

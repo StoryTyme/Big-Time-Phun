@@ -213,3 +213,43 @@ list to tick:
 ---
 
 ← [Getting started](getting-started.md) · [Guide](../README.md) · [Building and growing your collection](building.md) →
+
+## The Files window
+
+**Open folder**, **Open collection** and the other buttons that show a folder open this window.
+
+- **The list on the left** has your collection, your other folders, the saved devices that are plugged in, folders you pinned, and your drives. It works like
+  [the window to choose a folder](#choosing-a-folder-or-a-file), and so do the path at the top and **Find in this folder...**
+- **The last column** depends on where you are:
+  - In your collection: which of your devices have the game. Only devices that are plugged in now can be looked at, so not those over Wi-Fi.
+  - On a card: whether the game is in your collection.
+  - In your folder with games you got: whether the last run put it in your collection, and if not, why.
+- **Below the list** is what is known of the game you picked: its box art, system, region, genre, year and rating, its name in the database, your devices that have it, the archive in
+  your cold storage that has it, where it came from, and what is in the zip. You can select this text and copy it.
+- **Cold storage** says *looking...* the first time, when all your archives are read. That can take a minute. After that, only archives that changed are read again.
+- **A double click** opens a folder, or a file with the program your computer has for it. Programs and shortcuts are not started from here.
+- **Open in Windows** (**Open in Finder** on a Mac) shows the same folder in your system's own window, with the same file picked.
+- **Copy, move, rename and delete** what you picked with the buttons at the bottom, or press the right mouse button. Hold Ctrl or Shift to pick more than one. Ctrl+C, Ctrl+X, Ctrl+V, F2
+  and Del work too. A line below the list says how far a copy is, and **Stop** ends it: nothing half-done is left behind.
+- **In your collection**, Rewind keeps what you delete or replace, and remembers what you rename or move: **Rewind...** on the Collection tab takes it back. The box art goes along with its
+  game. If Rewind has no room left, it goes to the Recycle Bin. While a run is going on, nothing in your collection can be changed here.
+- **Elsewhere**, what you delete or replace goes to the Recycle Bin. A card, a stick and a network folder have none: you are told that it will be gone for good, and asked first.
+- **When a name is there already**, you choose: keep both, replace, or skip.
+- **Some things stay as they are**: whole drives, your collection as a whole and whole systems in it, the lists these tools need, and the folders of Windows and its programs.
+- **Games put in your collection by hand** are not checked, renamed or listed. [Add games](building.md) does all that, so you are asked first.
+- **F5** looks again. The window also does that by itself when you come back to it and something has changed.
+
+## Choosing a folder or a file
+
+Every **Browse...** opens the same window. What it does for you:
+
+- **On the left** are the places you use most: your collection, the folder for games you got and the others the tools know, your saved devices, the folders you pinned, and your
+  drives with the cards in them. **Pin** keeps the folder you are in on that list.
+- **At the top** you see where you are. Press a part of it to go there, or press the empty space beside it (or Ctrl+L) to type or paste a folder.
+- **Find...** shortens the list to what has those letters in its name.
+- **Under the list** is what the tools make of the folder, such as that it holds a collection, and how much room is free.
+- **Use this folder** takes the folder you are in. When you have picked one in the list, the button says **Use picked folder** and takes that one. A double click opens a folder.
+- **When you choose a file**, only the kind that fits is shown. Tick **All files** to see the rest.
+- **Windows' own...** (**System's own...** on Linux and a Mac) opens the window of your system instead, in the same folder.
+
+It changes nothing on your disk, except when you press **New folder**.

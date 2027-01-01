@@ -200,7 +200,7 @@ def shown(lines, view):
 
 class PastRuns:
     def __init__(self, app, path=''):
-        from .gui import THEME, Tooltip, open_path
+        from .gui import THEME, Tooltip, show_folder
         tk, T = app.tk, THEME
         self.app, self.lines, self.runs, self.at = app, [], [], ''
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
@@ -240,7 +240,7 @@ class PastRuns:
         e.pack(side='right', padx=6, ipady=3)
         e.bind('<Return>', lambda _: self.next())
         tk.Label(row, text='Find:', font=app.font, bg=T['Surface'], fg=T['Muted']).pack(side='right')
-        for text, cmd, tip in (('Close', w.destroy, ''), ('Open folder', lambda: open_path(runlog.LOG_DIR), 'The folder with these logs. The newest 30 runs are kept.'),
+        for text, cmd, tip in (('Close', w.destroy, ''), ('Open folder', lambda: show_folder(app, runlog.LOG_DIR), 'The folder with these logs. The newest 30 runs are kept.'),
                                ('Copy', self.copy, 'Copies what is selected, or else all of the text above, to paste it somewhere.')):
             b = tk.Button(bottom, text=text, command=cmd, **self.style(T, app))
             b.pack(side='right', padx=(6, 0), ipadx=8)

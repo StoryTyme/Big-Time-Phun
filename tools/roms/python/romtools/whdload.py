@@ -26,6 +26,11 @@ def is_lha(start):
     return len(start) > 20 and re.match(rb'-l[hz][0-9sdx]-', start[2:7]) is not None
 
 
+def is_floppy(start, size):
+    """Whether a file is the image of an Amiga floppy disk, whatever it is called: by how it begins, or by its size (880 KB, or 1.76 MB)."""
+    return start[:3] == b'DOS' or start[:4] in (b'CAPS', b'DMS!', b'UAE-') or size in (901120, 1802240)
+
+
 def file_key(name):
     """((the game, what it is for), the main version of its installer) of a WHDLoad file name; None for other names."""
     m = _FILE.match(name)

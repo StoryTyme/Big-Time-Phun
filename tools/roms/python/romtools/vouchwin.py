@@ -1,11 +1,12 @@
 """The Vouch window (vouch.py): a code for a new computer, made here for the hosts that trust this one; and, on the new computer, the place to
-type it. Door asks "Let it in?" when somebody knocks, also when the Vouch window is closed."""
+type it. Door asks "Let it in?" when somebody knocks, also when the Vouch window is closed. Link (link.py): two hosts that are to pull from each other.
+May: what a device may do at this host."""
 import threading
 import time
 
-from . import gems, marquee, remote as RM, vouch as V, winfit
+from . import gems, link as LK, marquee, remote as RM, vouch as V, winfit
 
-WIDE, HIGH, EVERY = 600, 592, 10   # EVERY: seconds between two looks while a code is out
+WIDE, HIGH, EVERY = 600, 640, 10   # EVERY: seconds between two looks while a code is out
 
 
 def address(h, p):
@@ -17,12 +18,13 @@ class Door:
     def __init__(self, app):
         self.app, self.next, self.busy, self.rung, self.bell, self.changed = app, 0, False, set(), None, 0
         self.visitor = None   # this computer knocking elsewhere (Visitor)
+        self.links_next = 0   # (when hosts that were off are tried again)
         RM.given, RM.in_window = app.internet, True   # (the same passwords, in memory only)
         app.root.after(5000, self.tick)
 
     def tick(self):
         try:
-            if not self.busy and time.time() >= self.next and any(not V.over(v) for v in V.mine()):
+            if not self.busy and time.time() >= self.next and (any(not V.over(v) for v in V.mine()) or time.time() >= self.links_next and any(LK.waiting(x) for x in LK.mine())):
                 self.look()
             self.ring()
         finally:
@@ -37,6 +39,9 @@ class Door:
             for v in V.mine():
                 if not V.over(v):
                     V.look(v)
+            if time.time() >= self.links_next:
+                self.links_next = time.time() + 60
+                LK.work()
         except (Exception, SystemExit):
             pass   # (looked at again)
         self.next, self.busy = time.time() + EVERY, False
@@ -196,6 +201,10 @@ class Vouch:
         self.said = app.label(w, 'One host is enough: the others come along with the yes. It is asked for on the computer that made the code.', 16, 460, 568)
         self.said.configure(wraplength=568, anchor='nw')
         self.said.place(height=70)
+        app.label(w, 'Two hosts that should pull from each other', 16, HIGH - 98, 420, bold=True)
+        app.label(w, 'Both trust this computer already? Then link them from here, without a code.', 16, HIGH - 76, 430)
+        b = app.button(w, 'Link two hosts...', 446, HIGH - 92, 138, 28, command=lambda: Link(app, w))
+        app.tip(b, 'Each gets the other among its servers, and may copy from it. Nothing is copied by itself.')
         app.button(w, 'Close', 494, HIGH - 42, 90, 28, command=w.destroy)
         app.label(w, 'A code works once, within 24 hours. Who was let in stays, until you revoke it.', 16, HIGH - 39, 470)
         w.bind('<Escape>', lambda e: w.destroy())
@@ -390,3 +399,221 @@ class Vouch:
             messagebox.showinfo('Vouch', str(e), parent=self.w)
             return
         self.typed.set('')
+
+
+class May:
+    """What one device may do at this host, besides copying from it: let others in, and link the host with another one."""
+    def __init__(self, app, parent, d, done):
+        from . import askwin as messagebox, host as H
+        tk, T = app.tk, app.theme
+        self.w = w = tk.Toplevel(parent, bg=T['Surface'])
+        w.title('May vouch')
+        winfit.soon(w)
+        w.transient(parent)
+        w.geometry(f'520x274+{parent.winfo_rootx() + 30}+{parent.winfo_rooty() + 200}')
+
+        def lab(text, y, h, color='Muted', x=36, font=None):
+            tk.Label(w, text=text, font=font or app.look.voice(text, app.font), fg=T[color], bg=T['Surface'], justify='left', anchor='nw', wraplength=504 - x).place(x=x, y=y, width=504 - x, height=h)
+        lab(f"What may {d['Name']} do here?", 12, 22, 'Gold', 16, app.head)
+        self.vouch = app.check(w, 'May vouch: let new devices in', 16, 44, bool(d.get('MayVouch')), 480)
+        lab('It can let others in here from wherever it is, without anybody at this computer.', 66, 36)
+        self.add = app.check(w, 'May add servers here: link this host with another one', 16, 110, bool(d.get('MayVouch') and d.get('MayAddServers')), 480)
+        box = w.winfo_children()[-1]
+        box.configure(disabledforeground=T['Muted'])
+        lab('It can put another host on the list of servers of this computer, and let that one copy from here. Nothing is copied by itself, and servers you added are never changed.', 132, 52)
+        lab('Whoever uses that computer can do this, so give it only to one you trust.', 194, 20, 'Text', 16)
+
+        def follow(*_):
+            if not self.vouch.get():
+                self.add.set(False)
+            box.configure(state='normal' if self.vouch.get() else 'disabled')
+        self.vouch.trace_add('write', follow)
+        follow()
+
+        def save():
+            try:
+                if bool(self.vouch.get()) != bool(d.get('MayVouch')):   # (a running host follows by itself)
+                    H.set_may_vouch(d['Name'], bool(self.vouch.get()))
+                if self.vouch.get() and bool(self.add.get()) != bool(d.get('MayAddServers')):
+                    H.set_may_add(d['Name'], bool(self.add.get()))
+            except (SystemExit, OSError) as e:
+                messagebox.showerror('May vouch', str(e), parent=w)
+            w.destroy()
+            done()
+        self.save = app.button(w, 'Save', 316, 232, 90, 28, 'primary', command=save)
+        app.button(w, 'Cancel', 412, 232, 92, 28, command=w.destroy)
+        w.bind('<Escape>', lambda e: w.destroy())
+
+
+class Link:
+    """Two hosts that this computer may vouch at are made to know each other (link.py)."""
+    def __init__(self, app, parent):
+        tk, T = app.tk, app.theme
+        self.app, self.busy, self.at, self.on, self.out, self.ls = app, False, {}, [], {}, []
+        self.w = w = tk.Toplevel(parent, bg=T['Surface'])
+        w.title('Link two hosts')
+        winfit.soon(w)
+        w.transient(parent)
+        w.geometry(f'{WIDE}x452+{parent.winfo_rootx() + 16}+{max(0, parent.winfo_rooty() + 40)}')
+        self.remotes = [r for r in RM.read_remotes() if r.get('ToolsHost')]
+        self.why = {r['Name']: V.cannot(r) or None for r in self.remotes}   # None: being looked at; '': it may
+        app.label(w, 'Two hosts that pull from each other', 16, 10, 568, bold=True)
+        about = app.label(w, 'Tick two. Each gets the other among its servers and may copy from it, no more than that. Nothing is copied by itself. On each host, this computer '
+                             'needs both ticks under May vouch...', 16, 32, 568)
+        about.configure(wraplength=568)
+        about.place(height=52)
+        self.list = app.listbox(w, 16, 90, 568, 120)
+        self.ticks = gems.GemColumn(app, self.list, mark=gems.tick, high=13, click=self.toggle)
+        self.list.bind('<ButtonRelease-1>', lambda e: self.list.size() and self.toggle(self.list.nearest(e.y)))
+        self.list.bind('<space>', lambda e: self.list.curselection() and self.toggle(self.list.curselection()[0]))
+        b = app.button(w, 'Address for it...', 308, 218, 132, 28, command=self.address)
+        app.tip(b, 'Where the other host finds the one picked in the list, when that is another address than this computer uses:\nfor example the one from the internet, instead of 192.168...')
+        self.go = app.button(w, 'Link them', 446, 218, 138, 28, 'primary', command=self.make)
+        self.said = app.label(w, '', 16, 222, 284)
+        app.label(w, 'Linked from this computer', 16, 262, 400, bold=True)
+        self.open = app.listbox(w, 16, 284, 446, 84)
+        self.more = app.button(w, 'Look again', 470, 284, 114, 24, command=self.again)
+        app.tip(self.more, 'Asks both hosts how it stands, and whether they reach each other.')
+        self.back = app.button(w, 'Take back', 470, 314, 114, 24, 'danger', command=self.take_back)
+        app.tip(self.back, 'Each goes off the list of servers of the other, and can not log in there any more.\nOnly what the link added goes. A host that is off follows when it is back.')
+        self.full = app.label(w, '', 16, 374, 568)
+        self.full.configure(wraplength=568, anchor='nw')
+        self.full.place(height=36)
+        app.button(w, 'Close', 494, 412, 90, 28, command=w.destroy)
+        self.open.bind('<<ListboxSelect>>', lambda e: self.tell())
+        w.bind('<Escape>', lambda e: w.destroy())
+        self.show()
+        self.show_links()
+        self.seen = app.door.changed
+        threading.Thread(target=self.ready, daemon=True).start()
+        self.tick()
+
+    def ready(self):
+        self.out['ready'] = V._each([r for r in self.remotes if self.why[r['Name']] is None], LK.may)
+
+    def tick(self):
+        if not self.w.winfo_exists():
+            return
+        if 'ready' in self.out:
+            self.why.update(self.out.pop('ready'))
+            good = [r['Name'] for r in self.remotes if self.why[r['Name']] == '']
+            if len(good) == 2:
+                self.on = good
+            self.show()
+        if 'it' in self.out:
+            self.busy = False
+            self.finished(self.out.pop('it'))
+        if self.seen != self.app.door.changed:
+            self.seen = self.app.door.changed
+            self.show_links()
+        self.w.after(200, self.tick)
+
+    def where(self, r):
+        return self.at.get(r['Name']) or (r['Host'], int(r.get('Port') or 22))
+
+    def toggle(self, i):
+        """Two at most: a third takes the place of the first."""
+        if 0 <= i < len(self.remotes) and self.why[self.remotes[i]['Name']] == '' and not self.busy:
+            n = self.remotes[i]['Name']
+            self.on = [x for x in self.on if x != n] if n in self.on else (self.on + [n])[-2:]
+            self.show()
+
+    def show(self):
+        at, top = self.list.curselection(), self.list.yview()[0]
+        self.list.delete(0, 'end')
+        for r in self.remotes:
+            why = self.why[r['Name']]
+            self.list.insert('end', f"{RM.title(r)}   " + ('looking...' if why is None else why or f'at {address(*self.where(r))}'))
+            if why != '':
+                self.list.itemconfigure('end', foreground=self.app.theme['Muted'])
+        if not self.remotes:
+            self.list.insert('end', 'No hosts among your servers yet.')
+        if at:
+            self.list.selection_set(at[0])
+        self.list.yview_moveto(top)
+        self.ticks.set([r['Name'] in self.on for r in self.remotes])
+        for b, ok in ((self.go, len(self.on) == 2), (self.more, bool(self.ls)), (self.back, bool(self.ls))):
+            self.app.enable(b, ok and not self.busy)
+        self.said.configure(text='Asking the hosts...' if self.busy else '')
+
+    def show_links(self):
+        at = self.open.curselection()
+        self.ls = LK.mine()
+        self.open.delete(0, 'end')
+        for x in self.ls:
+            self.open.insert('end', f'{LK.title(x)}: {LK.stands(x)}')
+        if not self.ls:
+            self.open.insert('end', 'None yet.')
+        elif at and at[0] < len(self.ls):
+            self.open.selection_set(at[0])
+        self.tell()
+        self.show()
+
+    def tell(self):
+        """The line that is picked in full: it can be longer than the list is wide."""
+        sel = self.open.curselection()
+        self.full.configure(text=LK.stands(self.ls[sel[0]]).capitalize() + '.' if sel and sel[0] < len(self.ls) else '')
+
+    def picked(self):
+        from . import askwin as messagebox
+        sel = self.open.curselection()
+        x = self.ls[sel[0]] if sel and sel[0] < len(self.ls) else self.ls[0] if len(self.ls) == 1 else None
+        if not x:
+            messagebox.showinfo('Link', 'Pick a link in the list first.', parent=self.w)
+        return x
+
+    def address(self):
+        from . import askwin as messagebox, askwin as simpledialog
+        sel = self.list.curselection()
+        r = self.remotes[sel[0]] if sel and sel[0] < len(self.remotes) else None
+        if not r:
+            messagebox.showinfo('Link', 'Pick a host in the list first.', parent=self.w)
+            return
+        t = simpledialog.askstring('Link', f'Where does the other host find {RM.title(r)}?\nAn address, with :port when it is not 2022:', initialvalue=address(*self.where(r)), parent=self.w)
+        if (t or '').strip():
+            try:
+                self.at[r['Name']] = V.split_address(t)
+            except SystemExit as e:
+                messagebox.showerror('Link', str(e), parent=self.w)
+            self.show()
+
+    def work(self, names, act):
+        """act() in the background, once the internet passwords are there that it needs."""
+        rs = {r['Name']: r for r in RM.read_remotes()}
+        if self.busy or self.app.remote_env([rs[n] for n in names if n in rs]) is None:
+            return
+        self.busy = True
+        self.show()
+
+        def go():
+            try:
+                self.out['it'] = act()
+            except (Exception, SystemExit) as e:
+                self.out['it'] = None, {'': str(e)}
+        threading.Thread(target=go, daemon=True).start()
+
+    def finished(self, it):
+        from . import askwin as messagebox
+        x, bad = it
+        self.app.door.changed += 1
+        self.show_links()
+        titles = {r['Name']: RM.title(r) for r in self.remotes}
+        if bad:
+            messagebox.showwarning('Link', 'Nothing was linked.\n' + '\n'.join(f'{titles.get(n, n)}: {why}' if n else why for n, why in bad.items()), parent=self.w)
+        elif x:
+            messagebox.showinfo('Link', f'{LK.title(x)}: {LK.stands(x)}.', parent=self.w)
+
+    def make(self):
+        two = [next(r for r in self.remotes if r['Name'] == n) for n in self.on]
+        self.work(self.on, lambda: LK.make(*two, dict(self.at)))
+
+    def again(self):
+        x = self.picked()
+        if x:
+            self.work(list(x['Sides']), lambda: (LK.look(x, True), {}))
+
+    def take_back(self):
+        from . import askwin as messagebox
+        x = self.picked()
+        if x and messagebox.askyesno('Link', f'Take the link between {LK.title(x)} back? They can not copy from each other any more.', parent=self.w):
+            self.work(list(x['Sides']), lambda: (LK.take_back(x), {}))

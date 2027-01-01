@@ -38,10 +38,12 @@ One clean, well-named copy of each game you own, copied to every device you play
 | copy to my handheld without taking the card out | [Exporting over Wi-Fi](docs/devices.md#exporting-over-wi-fi) |
 | use one collection on two computers | [Hosting your collection](docs/servers.md#hosting-your-collection) |
 | reach my collection from outside my home | [Hosting over the internet](docs/servers.md#hosting-over-the-internet) |
+| let two of my hosts pull from each other | [Link two hosts](docs/servers.md#link-two-hosts-from-a-third-computer) |
 | run it on a home server | [Hosting without a window](docs/servers.md#hosting-without-a-window) |
 | make a slow first build faster | [Tips for speed](docs/speed.md#tips-for-speed) |
 | find out what to play tonight | [What should I play next?](docs/window.md#what-should-i-play-next) |
 | find games worth adding, and keep a wish list | [What should I get next?](docs/window.md#what-should-i-get-next) |
+| look through my games and move files about | [The Files window](docs/window.md#the-files-window) |
 | undo a bad pull or a bad build | [Rewind](docs/rewind.md#going-back) |
 | start over | [Starting fresh](docs/getting-started.md#starting-fresh) |
 
@@ -60,7 +62,7 @@ Your own files (settings, always-keep list, saved devices, reports, logs) are ke
 ## No warranty
 
 These tools are shared free, as they are, in the hope that they are useful, but with no warranty of any kind. They are
-careful by design: they never change your original files, and **Preview** shows what would happen before anything does. Still,
+careful by design: they never change your original files by themselves, and **Preview** shows what would happen before anything does. Still,
 nobody can promise software is bug-free, so keep a backup of anything you would hate to lose. Using them is up to you, at
 your own risk. Found a problem? [Tell us](docs/help.md).
 

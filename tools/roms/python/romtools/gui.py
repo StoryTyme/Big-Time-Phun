@@ -215,6 +215,12 @@ def open_path(path):
         subprocess.Popen(['xdg-open', path])
 
 
+def show_folder(app, path, pick=''):
+    """A folder in the Files window, with one thing in it picked out."""
+    from . import fileswin
+    fileswin.show(app, path, pick)
+
+
 SHORTCUT = '' if sys.platform == 'darwin' else 'Add to desktop' if C.IS_WINDOWS else 'Add to menu'   # (its button; '': can't be made there)
 
 
@@ -407,6 +413,7 @@ class App:
         self.log_path = ''
         self.split_big = None   # (its box on the Servers tab)
         self.split_pulls = tk.BooleanVar(value=bool(self.get('SplitPulls', False)))
+        self.files_win, self.files_job, self.files_clip = None, None, None   # the Files window; what it is doing now; what was copied or cut there
         self.passwords, self.internet, self.run_servers, self.env_servers = {}, {}, [], []   # of your servers: only in memory, until you disconnect
         self.after_run = None   # called with the exit code when a run ends (the ROM hacks scan opens its window)
         self.syncing = False
@@ -523,8 +530,12 @@ class App:
         t.xview_moveto(x)
 
     def pick_folder(self, title, start=''):
-        from tkinter import filedialog
-        return filedialog.askdirectory(title=title, initialdir=start if start and os.path.isdir(start) else None, parent=self.root) or None
+        from . import pickwin
+        try:
+            over = self.root.focus_get() or self.root   # (the window that asks)
+        except KeyError:
+            over = self.root
+        return pickwin.askdirectory(title=title, initialdir=start if start and os.path.isdir(start) else None, parent=over.winfo_toplevel()) or None
 
     def message(self, text, title=TITLE, kind='info'):
         from . import askwin as messagebox
@@ -736,7 +747,7 @@ class App:
             return False
 
     def on_choose_picture(self):
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         f = filedialog.askopenfilename(parent=self.root, title='A picture for the window',
                                        filetypes=[('Pictures', '*.png *.jpg *.jpeg *.gif *.bmp *.webp *.tif *.tiff'), ('All files', '*.*')])
         if not f:
@@ -2241,7 +2252,7 @@ class App:
 
     def remote_form(self, parent, r, done):
         """Add or change a remote."""
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         from . import askwin as messagebox
         from . import remote as RM
         from .update import ALL
@@ -2283,7 +2294,7 @@ class App:
         key = self.entry(w, r.get('Key') or '', 150, y + 28, 300)
         b = self.button(w, 'Key help...', 16, y + 26, 100, 26, command=lambda: self.on_key_help(w, key, login))
         Tooltip(b, 'How to make an SSH key and add it to your server (can make one for you).')
-        self.button(w, 'Browse...', 456, y + 26, 88, 26, command=lambda: key.set(filedialog.askopenfilename(parent=w, title='Your SSH private key') or key.get()))
+        self.button(w, 'Browse...', 456, y + 26, 88, 26, command=lambda: key.set(filedialog.askopenfilename(parent=w, title='Your SSH private key', initialdir=next((p for p in (os.path.dirname(key.get().strip()), os.path.expanduser('~/.ssh')) if p and os.path.isdir(p)), None)) or key.get()))
         tk.Label(w, text='Systems (blank = all)', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 62, width=134)
         systems = self.entry(w, ','.join(r.get('Systems') or []), 150, y + 60, 394)
         tk.Label(w, text='A push never deletes or overwrites anything there (only Mirror... deletes, with a password).', font=self.font,
@@ -2318,7 +2329,7 @@ class App:
             if r['Name'] and r['Name'].lower() != n['Name'].lower():
                 RM.delete_remote(r['Name'])
             RM.save_remote({'Name': n['Name'], 'Nickname': nick, 'Host': n['Host'], 'Port': port, 'User': n['User'], 'Path': n['Path'], 'Key': k,
-                            'Agent': login.get() == 'agent', 'AutoPush': bool(r.get('AutoPush')), 'Systems': sy, 'ToolsHost': th.get(), 'Device': '' if th.get() else r.get('Device') or ''})
+                            'Agent': login.get() == 'agent', 'AutoPush': bool(r.get('AutoPush')), 'Systems': sy, 'ToolsHost': th.get(), 'Device': '' if th.get() else r.get('Device') or '', 'AddedBy': r.get('AddedBy')})
             w.destroy()
             done()
 
@@ -2610,12 +2621,12 @@ class App:
                                         'Off: a key is enough, from anywhere. On your own network a key is always enough.')
         lab('Devices with a key', 16, 412, 400, bold=True, color=THEME['Gold'])
         lst = self.listbox(w, 16, 432, 448, 140)
-        column = gems.GemColumn(self, lst)
-        Tooltip(column.canvas, gems.TOLD + [(gems.UNKNOWN, 'Hosting is off.'), (gems.ON + gems.CROWN, 'A full trophy case.')])
+        column = gems.GemColumn(self, lst, gems.device, wide=43)
+        Tooltip(column.canvas, gems.TOLD + [(gems.UNKNOWN, 'Hosting is off.'), (gems.ON + gems.CROWN, 'A full trophy case.'), ('key', 'It may vouch: let others in here.')])
         lab('Who connected, and what arrived', 16, 585, 220, bold=True, color=THEME['Gold'])
         self.wrap_check(w, 244, 585)
         act = self.text(w, 16, 612, 568, 88)
-        shown, names, versions = {}, [], {}
+        shown, names, versions, voucher = {}, [], {}, set()
         net_only = []   # what only matters with the internet let in
 
         def settings():
@@ -2636,6 +2647,8 @@ class App:
             at, top = lst.curselection(), lst.yview()[0]
             lst.delete(0, 'end')
             names[:] = [d['Name'] for d in s['Devices']]
+            voucher.clear()
+            voucher.update(d['Name'] for d in s['Devices'] if d.get('MayVouch'))
             versions.clear()
             versions.update(B.known_versions())
             for d in s['Devices']:
@@ -2654,7 +2667,7 @@ class App:
             rest = [l.strip() for l in self.host_log if l.strip() and not l.startswith(('  Address: ', '  Fingerprint: ', 'Log: '))]
             now = dict(self.host_devices()) if up else {}
             crowns = {} if up else B.read(B.CROWNS)
-            column.set([now.get(n, gems.OFF) if up else gems.crowned(gems.UNKNOWN, B.crown_level(crowns.get(H.L.safe_name(n)))) for n in names])
+            column.set([(now.get(n, gems.OFF) if up else gems.crowned(gems.UNKNOWN, B.crown_level(crowns.get(H.L.safe_name(n)))), n in voucher) for n in names])
             if up and versions != B.known_versions():
                 refresh_who()
             for box, lines in ((info, top or ['The address and key fingerprint for your devices show here once it is on.']), (act, rest)):
@@ -2742,7 +2755,7 @@ class App:
             t = self.hosted()
             d = H.beside(t, what) if t else ''
             if d and os.path.isdir(d):
-                open_path(d)
+                show_folder(self, d)
             else:
                 messagebox.showinfo(title, 'Nothing is waiting: the arrivals folder is made when a device sends a game, and goes once it is empty.'
                                     if what == 'arrivals' else f'There is no {what} folder yet.', parent=w)
@@ -2782,16 +2795,11 @@ class App:
             if not sel or sel[0] >= len(ds):
                 messagebox.showinfo('May vouch', 'Pick a device in the list first.', parent=w)
                 return
-            d = ds[sel[0]]
-            if not d.get('MayVouch') and not messagebox.askyesno('May vouch', f"Let {d['Name']} vouch for new devices?\n\nIt can then let others in here, without anybody at this computer. "
-                                                                 'Whoever uses it can do that, so give this only to a computer you trust.', parent=w):
-                return
-            try:
-                H.set_may_vouch(d['Name'], not d.get('MayVouch'))   # (a running host follows by itself)
-            except (SystemExit, OSError) as e:
-                messagebox.showerror('May vouch', str(e), parent=w)
-            refresh_who()
-            lst.selection_set(sel[0])
+
+            def done():
+                refresh_who()
+                lst.selection_set(sel[0])
+            vouchwin.May(self, w, ds[sel[0]], done)
 
         def closed(e):
             if e.widget is w:
@@ -2813,9 +2821,9 @@ class App:
         self.button(w, 'Add device...', 470, 461, 114, 24, command=lambda: self.host_device_form(w, refresh_who))
         b = self.button(w, 'Pull only', 470, 490, 114, 24, command=pull_only)
         Tooltip(b, 'For the device picked in the list: it can copy games from here, and send or delete nothing.\nPress again to let it push. The other devices are not affected.')
-        b = self.button(w, 'May vouch', 470, 519, 114, 24, command=may_vouch)
-        Tooltip(b, 'For the device picked in the list: it may let new devices of yours in here, from wherever it is (Vouch... on its Servers tab).\n'
-                   'You say yes there, not here. Press again to take it back. Give it to one or two computers you trust, not to all.')
+        b = self.button(w, 'May vouch...', 470, 519, 114, 24, command=may_vouch)
+        Tooltip(b, 'For the device picked in the list: whether it may let new devices of yours in here, from wherever it is (Vouch... on its Servers tab),\n'
+                   'and link this host with another one. Give it to one or two computers you trust, not to all.')
         b = self.button(w, 'Kick', 470, 548, 50, 24, command=lambda: (lambda sel, ds: self.host_kick(ds[sel[0]]['Name'] if sel and sel[0] < len(ds) else '', w))(lst.curselection(), settings()['Devices']))
         Tooltip(b, 'Disconnects the device picked in the list, now. It keeps its key: after five minutes it can connect again.')
         b = self.button(w, 'Revoke', 526, 548, 58, 24, 'danger', command=revoke)
@@ -3033,7 +3041,7 @@ class App:
 
     def host_device_form(self, parent, done):
         """Let a device in with its public key."""
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         from . import askwin as messagebox
         from . import host as H
         tk = self.tk
@@ -5009,7 +5017,7 @@ class App:
         if t.lower().startswith('server:'):
             self.message('This device is on your network: there is no folder on this computer to open.', 'Open folder')
         elif t and os.path.isdir(t):
-            open_path(t)
+            show_folder(self, t)
         else:
             self.message('That folder is not there. Is the card or drive plugged in?' if t else 'Choose the card or folder first.', 'Open folder')
 
@@ -5090,7 +5098,7 @@ class App:
     def open_folder(self, t, none, title='Open folder'):
         """Shows a folder, or says why it can't."""
         if t and os.path.isdir(t):
-            open_path(t)
+            show_folder(self, t)
         else:
             self.message(f'This folder is not there now:\n{t}\n\nIs its drive plugged in?' + (' A new collection gets its folder when it is built.' if title == 'Open collection' else '') if t else none, title)
 
@@ -5109,13 +5117,13 @@ class App:
         except OSError:
             pass   # (its drive is away)
         there = [f for f in paths if os.path.isdir(f)]
-        for f in there:
-            open_path(f)
-        if not there:
+        if there:   # (the others are in the list on its left)
+            show_folder(self, there[0])
+        else:
             self.open_folder('; '.join(paths), 'Choose the folder where you put games you got first (Add folder...).')
 
     def on_open_list(self):
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         t = self.target.get().strip()
         f = filedialog.askopenfilename(title='Open a missing-games list', initialdir=t if t and os.path.isdir(t) else None, parent=self.root,
                                        filetypes=[('Missing-games lists', '_missing games.csv'), ('All CSV files', '*.csv')])
@@ -5395,7 +5403,7 @@ class App:
 
     def cold_box(self, lines, ready, every, after=False):
         """The cold storage window: what goes in, zip, 7z or .boffo, which file, and whether the originals go."""
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         from . import askwin as messagebox
         from . import cold_storage as CS
         tk = self.tk
@@ -5550,7 +5558,7 @@ class App:
         m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
 
     def scan_hacks(self, folder):
-        from tkinter import filedialog
+        from . import pickwin as filedialog
         last = self.hacks_from.get().strip()
         start = last if last and os.path.isdir(last) else os.path.join(os.path.expanduser('~'), 'Downloads')
         if folder:
@@ -5680,6 +5688,11 @@ class App:
             if not messagebox.askyesno('Close', 'A run is still going. Stop it and close?', parent=self.root):
                 return
             self.runner.kill()
+        if self.files_job:
+            if not messagebox.askyesno('Close', 'Files are still being copied or moved. Stop that and close?', parent=self.root):
+                return
+            if self.files_job:
+                self.files_job.stop(8)
         if self.host_on():
             if not messagebox.askyesno('Close', 'Hosting is on. Stop it and close? Your devices are cut off.', parent=self.root):
                 return

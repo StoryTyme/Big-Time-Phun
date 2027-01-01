@@ -76,7 +76,7 @@ MIRROR_PW_FILE = os.path.join(C.USER_DIR, 'mirror-password.json')
 PW_ITERATIONS = 200000
 BUNDLED = os.path.join(C.TOOLS_DIR, 'runtime', 'rclone')
 RCLONE_SITE = 'https://downloads.rclone.org/'
-REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost', 'Nickname', 'Device']   # (Device: a handheld, by the kinds of the Devices tab: handhelds.py)
+REMOTE_KEYS = ['Name', 'Host', 'Port', 'User', 'Key', 'Agent', 'Path', 'AutoPush', 'Systems', 'ToolsHost', 'Nickname', 'Device', 'AddedBy']   # (Device: a handheld, by the kinds of the Devices tab: handhelds.py)
 
 
 # ------------------------------------------------------------------ rclone
@@ -318,7 +318,7 @@ def details(r):
     if not r.get('ToolsHost'):
         out.append(('Folder', r.get('Path') or '.'))
     out += [('Login', login_kind(r)), ('Systems', ', '.join(r.get('Systems') or []) or 'all systems')]
-    return out + ([('Auto-push', 'on')] if r.get('AutoPush') else [])
+    return out + ([('Auto-push', 'on')] if r.get('AutoPush') else []) + ([('Added by', r['AddedBy'])] if r.get('AddedBy') else [])
 
 
 given = {}          # a remote's name in small letters -> its internet password: the window's own, in memory only
@@ -387,7 +387,7 @@ def make_key():
     C.mkdir(os.path.dirname(key))
     if os.path.exists(key):
         raise SystemExit(f'{key} exists without its .pub file; not overwritten. Move it away, or pick it as your key.')
-    res = subprocess.run([exe, '-t', 'ed25519', '-f', key, '-N', '', '-C', 'romtools'], capture_output=True, text=True)
+    res = subprocess.run([exe, '-t', 'ed25519', '-f', key, '-N', '', '-C', 'romtools'], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if res.returncode or not os.path.isfile(key + '.pub'):
         raise SystemExit(f"ssh-keygen could not make the key: {(res.stderr or res.stdout).strip()}")
     return key, True
@@ -771,7 +771,7 @@ def scan_keys(r):
 
     def scan(kinds):
         res = subprocess.run([exe, '-T', '10', '-t', ','.join(kinds), '-p', str(int(r.get('Port') or 22)), r['Host']],
-                             capture_output=True, text=True)
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True)
         keys = [tuple(line.split()[1:3]) for line in res.stdout.splitlines() if len(line.split()) >= 3 and not line.startswith('#')]
         why = [x.strip() for x in res.stderr.splitlines() if x.strip() and not x.startswith('#')]
         return keys, 'SSH-' in res.stdout + res.stderr, why[-1] if why else 'no answer'
