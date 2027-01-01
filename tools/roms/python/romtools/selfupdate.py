@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -48,6 +49,22 @@ def from_git(root=ROOT):
         root = up
 
 
+def rest(e):
+    """GitHub answers a limited number of questions an hour from one address. When that is what went wrong: the time to ask again, else 0."""
+    if not isinstance(e, urllib.error.HTTPError) or e.code not in (403, 429):
+        return 0
+    try:
+        if e.headers.get('Retry-After'):
+            return time.time() + float(e.headers['Retry-After'])
+        return float(e.headers.get('X-RateLimit-Reset') or 0) or time.time() + 3600
+    except (AttributeError, TypeError, ValueError):
+        return time.time() + 3600
+
+
+def rest_text(until):
+    return f"GitHub needs a break: it answers a limited number of questions an hour. Try again after {time.strftime('%I:%M %p', time.localtime(until + 60)).lstrip('0')}"
+
+
 def package(version, which):
     """(address, size, sha256) of the zip of that version."""
     name = f'Kid-Boffos-ROM-Utilities-{version}{which}.zip'
@@ -58,8 +75,8 @@ def package(version, which):
         if a is None:
             raise Problem(f'{name} is not on the download page')
         url, size, digest = a['browser_download_url'], int(a['size']), str(a.get('digest') or '')
-    except (OSError, ValueError, KeyError, TypeError):
-        raise Problem('GitHub did not answer') from None
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Problem(rest_text(rest(e)) if rest(e) else 'GitHub did not answer') from None
     if not url.startswith(FROM) or not re.fullmatch('sha256:[0-9a-f]{64}', digest):
         raise Problem('GitHub gives no checksum for the download, so it can\'t be checked')
     return url, size, digest[7:]

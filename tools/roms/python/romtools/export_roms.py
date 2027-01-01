@@ -220,6 +220,7 @@ LAYOUT = [
      'Playlist': 'Sega - Naomi 2', 'RetroPie': 'arcade', 'Batocera': 'naomi2'},
 
 ]
+LAYOUT.sort(key=lambda s: C.system_rank(s['Name']))
 DEVICES = ['Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'Android', 'EmuDeck', 'RetroDECK', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
 # MustardOS (muOS), from its own system list (share/info/manifest/core.json): its folder in ROMS, muOS's name for the system (its folder
 # in MUOS/info/catalogue, for box art), and other folder names muOS knows it by, used when the card has one. PS2: no emulator there.

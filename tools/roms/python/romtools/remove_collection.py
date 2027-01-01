@@ -58,7 +58,7 @@ def run(a):
             seen.add(os.path.normcase(path))
             delete.append(path)
 
-    for name in sorted(os.listdir(target), key=str.upper):
+    for name in sorted(os.listdir(target), key=C.system_rank):
         d = os.path.join(target, name)
         report = os.path.join(d, '_cleanup report.csv')
         if not os.path.isdir(d) or not os.path.exists(report):

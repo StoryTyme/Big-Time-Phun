@@ -864,7 +864,7 @@ def run_split(a, archives, folder):
     try:
         if run(one) or a.plan:
             return 0
-        for s, p in sorted(CS.by_system(sorting).items()):
+        for s, p in sorted(CS.by_system(sorting).items(), key=lambda x: C.system_rank(x[0])):
             there = CS.by_system(folder).get(s)
             if not there:
                 os.rename(p, os.path.join(folder, os.path.basename(p)))
@@ -907,7 +907,7 @@ def write_split(a, archives, r, work, files, to, old, units, look, note, unread)
     for s in sorted(groups):   # (a name that is no system's: in Other)
         if s not in known and s != OTHER:
             groups[OTHER] += groups.pop(s)
-    for i, (s, ns) in enumerate(sorted(groups.items())):
+    for i, (s, ns) in enumerate(sorted(groups.items(), key=lambda x: C.system_rank(x[0]))):
         fresh, stage, zipped, out = os.path.join(sorting, s + kind) + '.new', os.path.join(work, f'new{i}'), kind.lower() == '.zip', []
         say(f'\n  ---- {s}: {len(ns):,} files ({CS.size(sum(files[n][2] for n in ns))})')
         os.makedirs(stage)

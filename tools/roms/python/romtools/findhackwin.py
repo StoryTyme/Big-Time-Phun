@@ -157,7 +157,7 @@ class FindHacks:
         want, system, kind, words = FOR[self.fits.get()], self.system.get(), self.kind.get(), self.search.get().lower().split()
         got = [r for r in self.rows if r['Fits'] in want and system in (ALL_SYSTEMS, r['System']) and kind in (ALL_KINDS, r['Kind']) and (self.other.get() or H.in_english(r)) and all(x in r['Words'] for x in words)]
         if self.sort[0]:
-            got.sort(key=lambda r: (r[self.sort[0]].upper(), r['Title'].upper()), reverse=self.sort[1])
+            got.sort(key=lambda r: (C.system_rank(r['System']) if self.sort[0] == 'System' else r[self.sort[0]].upper(), r['Title'].upper()), reverse=self.sort[1])
         tv, was = self.tree, (self.now() or {}).get('Id')
         tv.delete(*tv.get_children())
         self.shown = {str(i): r for i, r in enumerate(got[:MOST])}

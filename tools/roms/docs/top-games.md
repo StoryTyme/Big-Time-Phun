@@ -4,11 +4,13 @@
 
 A separate collection of only the best-rated games.
 
-**On this page:** [Top games (experimental)](#top-games-experimental) · [Rating keys (optional)](#rating-keys-optional)
+**On this page:** [Building a top games collection](#building-a-top-games-collection) · [Rating keys (optional)](#rating-keys-optional)
 
-## Top games (experimental)
+<a name="top-games-experimental"></a>
 
-> **Experimental. Needs internet.** Use it **only on a folder you don't mind
+## Building a top games collection
+
+> **Needs internet.** Use it **only on a folder you don't mind
 > having cleared completely and built again**: never your main collection, not a
 > micro SD card you play from, and not a collection you have put work into.
 > Every top-games build deletes what the previous one wrote in its folder.

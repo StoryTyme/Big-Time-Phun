@@ -70,6 +70,7 @@ SYSTEMS = [
     {'Name': 'GC', 'Folder': 'GameCube', 'Dats': ['Nintendo - GameCube (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
     {'Name': 'DC', 'Folder': 'Dreamcast', 'Dats': ['Dreamcast (Redump)'], 'Genres': [], 'Tool': 'clean-discs'},
 ]
+SYSTEMS.sort(key=lambda s: C.system_rank(s['Name']))
 
 NOT_A_GAME = re.compile(r'\((Proto|Beta|Demo|Sample|Possible Proto|Program|Test|Kiosk|Debug|Promo|Virtual Console|Switch Online|Classic Mini|GameCube|'
                         r'Wii|3DS|Evercade|Retro-Bit|Collection|Genesis Mini|Mega Drive Mini|Steam|LodgeNet|e-Reader|Enhancement Chip|Tech Demo|Auto Demo)'

@@ -63,6 +63,12 @@ def made_by_us(name):
     return MADE.get(low) or ('Made by these tools.' if re.match(r'^_(export|cleanup|missing|romtools|acquired|boffo)', low) else '')
 
 
+def arcade_title(row):
+    """'Metal Slug 6', for a row of the arcade report."""
+    from .picklists import title_of
+    return C.move_article(title_of((row.get('Game') or '') + '.x'))
+
+
 def regions(name):
     """The regions a file name tells: 'Ristar (USA, Europe).zip' -> 'USA, Europe'."""
     known = {r.lower(): r for r in C.KNOWN_REGIONS}
@@ -203,6 +209,19 @@ class Known:
             return ''
         why = self.once(('why', os.path.normcase(path)), lambda: S._why_not(r, names, root=self.target))
         return 'Not added yet' if why == S.ADD_FIRST else 'Not in: ' + why if why else 'In your collection'
+
+    def titles(self, d, names):
+        """{name: the game's title} of the arcade games in a folder of the collection or a device: their files have short names ('mslug6.zip')."""
+        system, rest = self.system(d)
+        if system:
+            rows = self.report(system)
+            got = {n: rows.get(os.path.join(rest, n).lower()) for n in names}
+        else:
+            system = self.on_device(d)[1] if self.target else ''
+            by = {os.path.basename(k): r for k, r in self.report(system).items()} if system else {}
+            got = {n: by.get(n.lower()) for n in names}
+        out = {n: arcade_title(r) for n, r in got.items() if r and 'Set' in r}
+        return {n: t for n, t in out.items() if t and t.lower() != stem(n).lower()}
 
     # ---- for a whole list
     def where(self, d, names):

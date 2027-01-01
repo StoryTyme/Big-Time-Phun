@@ -1,6 +1,6 @@
-"""top-games (EXPERIMENTAL): builds a separate collection of only the best-rated games of each system, from your folders.
+"""top-games: builds a separate collection of only the best-rated games of each system, from your folders.
 
-*** Experimental. Needs internet. Use it only on a folder you don't mind having cleared completely and built
+*** Needs internet. Use it only on a folder you don't mind having cleared completely and built
 *** again: never your main collection, and not a micro SD card or a collection you have put work into.
 
 How it works:
@@ -1156,7 +1156,7 @@ def write_marker(t, names, top):
     """top: the numbers in words (export_rules.Top.words)."""
     C.mkdir(t)
     with open(os.path.join(t, MARKER), 'w', encoding='utf-8') as f:
-        f.write('Made by top-games (EXPERIMENTAL) of Kid-Boffo\'s ROM Utilities: '
+        f.write('Made by top-games of Kid-Boffo\'s ROM Utilities: '
                 f'{top}. Every top-games build deletes what is listed below first,\n'
                 'so put nothing of your own in those folders.\n\nWritten here:\n')
         for n in names:
@@ -1235,7 +1235,7 @@ def write_list(t, sys_, ranking, top, ranks_dir):
 
 # ------------------------------------------------------------------ the command
 def add_parser(sub):
-    p = sub.add_parser('top-games', help='EXPERIMENTAL: a separate collection of the best-rated games (needs internet).',
+    p = sub.add_parser('top-games', help='A separate collection of the best-rated games (needs internet).',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--target', help='The folder for the top games: new, empty, or made by top-games before (it is cleared on every build). '
                    'Never your main collection. Default: the window\'s choice (ROM_TOP_TARGET).')
@@ -1330,7 +1330,7 @@ def run(a):
     C.apply_keep_options(a)
     C.apply_dat_options(a)
     order = C.apply_region_options(a)
-    say('*** top-games is EXPERIMENTAL and needs internet. Use it only on a folder you don\'t mind having cleared and built again.')
+    say('*** top-games needs internet. Use it only on a folder you don\'t mind having cleared and built again.')
     say(f'Top games: {t} on {C.drive_text(t)}; {top.words()}'
         + ('; ratings only (--ignore-rules)' if a.ignore_rules else '; your rules apply')
         + ('; hacks can make the list' if a.include_hacks else ''))

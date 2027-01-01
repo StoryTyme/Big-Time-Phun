@@ -394,7 +394,7 @@ everything else from.
    **[Device rules...](devices.md#device-rules)** and
    **[Pick games...](devices.md#picking-the-games-for-a-device)**, so the golden set
    stays complete. For a smaller "best of" folder, build
-   [top games](top-games.md#top-games-experimental) from it.
+   [top games](top-games.md#building-a-top-games-collection) from it.
 
 Why it pays off:
 

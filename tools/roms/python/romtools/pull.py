@@ -197,7 +197,7 @@ def listed(r, systems, quiet=False):
     out = []
     with tempfile.TemporaryDirectory() as tmp:
         _reports(rclone, r, env, [n for n in names if REPORT in there.get(n, {})], tmp, quiet)
-        for n in sorted(there, key=str.upper):
+        for n in sorted(there, key=C.system_rank):
             info = {}
             report = os.path.join(tmp, 'got', n, REPORT)
             for x in C.read_csv(report) if os.path.exists(report) else []:
@@ -374,7 +374,7 @@ def pull_all(remotes, a):
         counts['again'] = len(some) - len(new)
         seen.update(*(g['Keys'] for g in new))
     here = {n: x[4]['here'] for n, x in looks.items()}
-    todo.sort(key=lambda g: g['System'].upper())
+    todo.sort(key=lambda g: C.system_rank(g['System']))
     total = _size(sum(g['Size'] for g in todo))
     say(f"\n  Together: {C.many(len(todo), 'game', sep='')} to fetch{f' ({total})' if todo else ''}.")
     for n, x in looks.items():

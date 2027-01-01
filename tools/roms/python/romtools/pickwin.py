@@ -206,7 +206,7 @@ class Pick:
         self.app, self.mode, self.title, self.ext, self.overwrite, self.types = app, mode, title, ext, overwrite, [(n, p.split() if isinstance(p, str) else list(p)) for n, p in types]
         self.answer, self.here, self.behind, self.ahead, self.all, self.shown, self.job, self.out = None, None, [], [], [], [], 0, {}
         self.sort, self.down, self.system, self.sides, self.disks, self.later, self.pending = 'Name', False, False, [], [], None, None
-        self.more, self.counts, self.called = {}, {}, {}   # (for the Files window: what its last column says, how many things are in a folder, and headings)
+        self.more, self.counts, self.called, self.titles = {}, {}, {}, {}   # (for the Files window: what its last column says, how many things are in a folder, and headings)
         over = (parent or app.root).winfo_toplevel()
         self.w = w = tk.Toplevel(over, bg=T['Surface'])
         w.withdraw()
@@ -523,9 +523,9 @@ class Pick:
         if len(at) == 1 and not self.pending and self.here:
             self.pending = os.path.basename(at[0][1])
         find, hidden = self.find.get().strip().lower(), self.hidden.get()
-        rows = [x for x in self.all if (hidden or not x[4]) and (not find or find in x[1].lower()) and (x[0] or self.mode == 'folder' or self.fits(x[1]))]
+        rows = [x for x in self.all if (hidden or not x[4]) and (not find or find in x[1].lower() or find in self.titles.get(x[1], '').lower()) and (x[0] or self.mode == 'folder' or self.fits(x[1]))]
         rows.sort(key=lambda x: natural(x[1]))   # (those that are the same stay by name)
-        rows.sort(key={'Name': lambda x: natural(x[1]), 'Size': lambda x: 0 if x[0] else x[2], 'Changed': lambda x: x[3], 'Where': lambda x: self.more.get(x[1], '').lower()}[self.sort], reverse=self.down)
+        rows.sort(key={'Name': lambda x: natural(self.titles.get(x[1]) or x[1]), 'Size': lambda x: 0 if x[0] else x[2], 'Changed': lambda x: x[3], 'Where': lambda x: self.more.get(x[1], '').lower()}[self.sort], reverse=self.down)
         rows.sort(key=lambda x: not x[0])
         for c, n, *_ in self.columns:
             self.table.heading(c, text=self.called.get(c, n) + ((' \u25be' if self.down else ' \u25b4') if c.replace('#0', 'Name') == self.sort else ''))
@@ -551,6 +551,8 @@ class Pick:
             folder, name, size, changed, _ = rows[i]
             when = time.strftime('%Y-%m-%d', time.localtime(changed)) if changed > 0 else ''
             text, room = drive.get(name, (name, ''))
+            if name in self.titles:
+                text = f'{self.titles[name]} ({name})'
             plain = folder or self.mode != 'folder'
             self.table.insert('', 'end', iid=str(i), text=' ' + C.readable(text), image=self.icons['drive' if self.here == COMPUTER else 'folder' if folder else 'file' if plain else 'other'],
                               values=(room if self.here == COMPUTER else self.counts.get(name, '') if folder else size_text(size), when, self.more.get(name, '')), tags=() if plain and not self.dull(name) else ('other',))
@@ -601,7 +603,7 @@ class Pick:
         self.letters = (self.letters if now - getattr(self, 'jumped', 0) < .8 else '') + e.char.lower()
         self.jumped = now
         have = self.table.get_children()
-        at = next((i for i in have if self.shown[int(i)][1].lower().startswith(self.letters)), None)
+        at = next((i for i in have if (self.titles.get(self.shown[int(i)][1]) or self.shown[int(i)][1]).lower().startswith(self.letters)), None)
         if at:
             self.table.selection_set(at)
             self.table.focus(at)

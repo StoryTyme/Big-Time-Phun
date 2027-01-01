@@ -166,7 +166,7 @@ class Files(P.Pick):
             return
         if self.told and d != self.here:   # (what was done is said until you go on)
             self.say_done('')
-        self.more, self.counts, self.called, self.seen = {}, {}, {}, None
+        self.more, self.counts, self.called, self.titles, self.seen = {}, {}, {}, {}, None
         if self.sort == 'Where':
             self.sort, self.down = 'Name', False
         super().go(d, note)
@@ -214,6 +214,11 @@ class Files(P.Pick):
                 threading.Thread(target=self.look_more, args=(self.job, self.here, list(o['list'][1])), daemon=True).start()
             if 'anew' in o and o.pop('anew') == self.job:
                 self.again()
+            if 'titles' in o:
+                job, titles = o.pop('titles')
+                if job == self.job:
+                    self.titles = titles
+                    self.fill()
             if 'more' in o:
                 job, head, more = o.pop('more')
                 if job == self.job:
@@ -237,7 +242,13 @@ class Files(P.Pick):
     doing = None
 
     def look_more(self, job, d, rows):
-        """Beside the window: where else each game is, and how much is in each folder."""
+        """Beside the window: what arcade games are called, where else each game is, and how much is in each folder."""
+        try:
+            titles = self.known.titles(d, [x[1] for x in rows if not x[0]]) if d else {}
+            if titles and job == self.job:
+                self.out['titles'] = job, titles
+        except (Exception, SystemExit):   # (a report that can't be read: the files have their own names)
+            pass
         try:
             head, more = self.known.where(d, [x[1] for x in rows if not x[0] or d and self.known.system(d)[0]])
             if job == self.job:

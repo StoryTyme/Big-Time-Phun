@@ -217,9 +217,9 @@ nothing in the collection, so they never wait.
 
 ## Without internet
 
-**Top games (experimental)** still needs internet to build (cover art) and
+**Top games** still needs internet to build (cover art) and
 for the IGDB and RAWG ratings, but its LaunchBox ratings ship in `dat-seed`
-too. See [Top games (experimental)](top-games.md#top-games-experimental).
+too. See [Top games](top-games.md#building-a-top-games-collection).
 
 The scripts download their game databases (No-Intro, Redump, genres) and
 refresh them every 30 days. A copy ships with the tools in `dat-seed`, so a

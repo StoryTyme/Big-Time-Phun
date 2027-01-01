@@ -229,7 +229,7 @@ Transfers use SFTP through [rclone](https://rclone.org), which the Windows and L
 </details>
 
 <details>
-<summary><b>🏅 Top games</b>: a "best of" collection, by ratings <i>(experimental)</i></summary>
+<summary><b>🏅 Top games</b>: a "best of" collection, by ratings</summary>
 <br>
 
 The best-rated games of each system, two ways:
@@ -257,11 +257,18 @@ The tools identify and zip several games at once, always leaving one processor f
 <summary><b>🎮 All the systems</b>: cartridge, disc and arcade</summary>
 <br>
 
-| | Systems |
+| | Systems, the oldest first |
 |---|---|
-| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 5200 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Vectrex · Channel F · Pokémon Mini · Commodore 64 · MSX / MSX2 · Atari Jaguar · Amiga (WHDLoad) · PICO-8 · TIC-80 |
-| **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD · Sega CD / Mega-CD · 3DO · Neo Geo CD · GameCube |
-| **Arcade** | FinalBurn Neo · MAME 2003-Plus · Atomiswave · Naomi · Naomi 2 (built from your MAME sets, BIOS and samples included) |
+| **Nintendo** | NES / Famicom · Game Boy · Super Nintendo · Virtual Boy · Nintendo 64 · Game Boy Color · Game Boy Advance · GameCube · Pokémon Mini · Nintendo DS · Nintendo 3DS |
+| **Sega** | SG-1000 · Master System · Genesis / Mega Drive · 32X · Game Gear · Sega CD / Mega-CD · Saturn · Dreamcast |
+| **Sony** | PlayStation · PlayStation 2 · PSP |
+| **Atari** | Atari 2600 · Atari 5200 · Atari 7800 · Atari Lynx · Atari Jaguar |
+| **NEC** | TurboGrafx-16 / PC Engine · SuperGrafx · TurboGrafx-CD |
+| **SNK** | Neo Geo CD · Neo Geo Pocket (Color) |
+| **Other consoles** | Channel F · Intellivision · ColecoVision · Vectrex · 3DO · WonderSwan (Color) |
+| **Computers** | Commodore 64 · MSX / MSX2 · Amiga (WHDLoad) |
+| **Made up** | PICO-8 · TIC-80 |
+| **Arcade** | FinalBurn Neo · MAME 2003-Plus · Naomi · Naomi 2 · Atomiswave (built from your MAME sets, BIOS and samples included) |
 
 [More about each system](tools/roms/docs/systems.md)
 

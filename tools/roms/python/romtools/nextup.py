@@ -375,7 +375,7 @@ def run(a):
         rows = read_wishes()
         say(f'  Your wish list: {len(rows)} games.' + ('' if rows else ' Add some with: romtools next get --wish'))
         there = {w['Key']: r for r, has in servers_with([dict(w, Key=key_of(w['System'], w['Game'])) for w in rows]) for w, _ in has}
-        for w in sorted(rows, key=lambda w: (w['System'].upper(), w['Game'].upper())):
+        for w in sorted(rows, key=lambda w: (C.system_rank(w['System']), w['Game'].upper())):
             r = there.get(key_of(w['System'], w['Game']))
             say(f"    {w['Game']} ({w['System']})" + (f" - {r.get('Nickname') or r['Name']} has it" if r else ''))
         return 0

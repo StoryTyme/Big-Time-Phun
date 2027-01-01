@@ -137,6 +137,7 @@ SYSTEMS = [
     {'Name': 'NGP', 'Kind': 'plain', 'Ext': '.ngc', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Folder': 'Neo Geo Pocket',
      'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket'], 'Sources': []},
 ]
+SYSTEMS.sort(key=lambda s: C.system_rank(s['Name']))
 
 ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|rom|min|chf|crt|vb|ngp|ngc|npc|mx1|mx2|j64|jag|cof|abs|3ds|cci|lha)$', I)
 # Never a cartridge game, whatever its name: a manual or a picture named after a game on the always-keep list is still not one
@@ -1544,7 +1545,7 @@ class Run:
                     left.append(item)
             plan = left
 
-        # A top-games run (experimental): only the best-rated games are kept. A hack is known only by its own name.
+        # A top-games run: only the best-rated games are kept. A hack is known only by its own name.
         def top_names(item):
             c = item['C']
             if item['Hack']:

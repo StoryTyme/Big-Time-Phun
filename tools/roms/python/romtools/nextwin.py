@@ -144,11 +144,7 @@ class Window:
         self.rows, self.job, self.f, self.moving, self.loading, self.last = [], None, None, False, False, 0
         self.target = app.target.get().strip()
         style = app.ttk.Style(w)
-        style.configure('Pick.TCombobox', fieldbackground=T['Input'], background=T['Surface'], foreground=T['Text'], arrowcolor=T['Muted'], bordercolor=T['Border'],
-                        selectbackground=T['Input'], selectforeground=T['Text'], lightcolor=T['Border'], darkcolor=T['Border'])
-        style.map('Pick.TCombobox', bordercolor=[('focus', T['Gold'])], lightcolor=[('focus', T['Border'])], fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
-        for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
-            w.option_add('*TCombobox*Listbox.' + k, v)
+        app.pick_style(w)
         self.font = app.look.press if app.look.pixels else app.font   # (all of it in pixels, like the pictures)
         w.option_add('*TCombobox*Listbox.font', self.font)
         names = [N.ALL] + N.folders(self.target, self.KIND)
@@ -717,7 +713,7 @@ class WishList:
 
     def fill(self):
         from . import remote as RM
-        self.rows = [dict(r, Key=N.key_of(r['System'], r['Game'])) for r in sorted(N.read_wishes(), key=lambda r: (r['System'].upper(), r['Game'].upper()))]
+        self.rows = [dict(r, Key=N.key_of(r['System'], r['Game'])) for r in sorted(N.read_wishes(), key=lambda r: (C.system_rank(r['System']), r['Game'].upper()))]
         self.there = {}
         for r, games in N.servers_with(self.rows):
             for g, _ in games:

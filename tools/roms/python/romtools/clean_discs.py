@@ -54,6 +54,7 @@ SYSTEMS = [
     {'Name': 'NGCD', 'Dat': 'SNK - Neo Geo CD (Redump)', 'Folder': 'Neo Geo CD', 'Sources': []},
     {'Name': 'GC', 'Dat': 'Nintendo - GameCube (Redump)', 'Folder': 'GameCube', 'Sources': []},
 ]
+SYSTEMS.sort(key=lambda s: C.system_rank(s['Name']))
 
 
 def safe_name(name):
@@ -650,7 +651,7 @@ class Run:
                 seen_disc[d] = c['Unit']['Path']
                 kept.append(c)
 
-        # A top-games run (experimental): only the best-rated games are kept (all discs of a game together)
+        # A top-games run: only the best-rated games are kept (all discs of a game together)
         if C.top_ranks(system['Name']) is not None:
             by_game = {}
             for c in kept:

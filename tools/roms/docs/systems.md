@@ -8,18 +8,28 @@ Cartridge, disc and arcade systems, one by one: folders, formats and quirks.
 
 ## Cartridge systems and computers
 
-WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Atari 5200, Game Gear,
-Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channel F,
-Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD and GameCube. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+Here are the systems that don't have a part of their own below, by maker and the oldest first: Nintendo, Sega, Sony, Atari, NEC, SNK, other consoles, and computers.
+The tools list your systems in this order too. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
-- **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
-  `Bandai - WonderSwan Color [95 ROMs]` in your main folder to build from. Original (black and white)
-  WonderSwan games belong in the same folder, as the Color plays them; they
-  count in its missing list too. No-Intro's WonderWitch titles (programs made
-  with Bandai's own homebrew kit) count as homebrew, so `--drop-homebrew` leaves
-  them out. Exports to Onion's `Roms\WS` and the Pocket's
-  `Assets\wonderswan\common` (which also needs the `bw.rom` and `color.rom`
-  BIOS files).
+- **Virtual Boy** (`VB`, folder `Virtual Boy`): identified against No-Intro's
+  Virtual Boy set; games are `.vb` files. No set is listed yet: add a line such
+  as `VB E:\Virtual Boy` to `sources.txt`, or use `--source` with `--only VB`.
+  Exports to Onion's `Roms\VB`, RetroArch, RetroPie and Batocera
+  (`virtualboy`), and the Pocket's `Assets\virtualboy\common`.
+- **GameCube** (`GC`, folder `GameCube`): a disc system, built by `clean-discs` against Redump's GameCube database. A game is an
+  `.iso` or `.gcm`, which goes in a zip like other discs, or an `.rvz`, `.gcz`, `.ciso` or `.wia`, which stays as it is: emulators read
+  those, and they are much smaller. They have no checksum to compare, so they are told by the ID, disc number and revision at
+  the start of every GameCube disc, whatever the file is called (`identified by disc ID` in the report). A shrunken `.nkit.iso` is told by the
+  original's checksum inside it. A game on two discs gets an `.m3u`. Wii discs are left out. Exports to `gamecube` on Batocera and Knulli, `gc` on RetroPie, Android and the Steam Deck, and
+  to RetroArch. It takes a strong device: Onion, the Pocket, MustardOS, BananaOS and AmberELEC have no emulator for it, and on Knulli
+  only the strongest handhelds do. Batocera and Knulli don't list `.wia`; on RetroPie, `.rvz` needs the standalone Dolphin. No BIOS is needed.
+- **Pokemon Mini** (`POKEMINI`, folder `Pokemon Mini`): No-Intro's set
+  (`.min`). No genre list exists for it, so the genre rules only catch it by
+  title words. Exports to Onion's `Roms\POKE`, the Pocket's
+  `Assets\poke_mini\common`, RetroArch, RetroPie and Batocera (`pokemini`).
+- None of these seven has a set listed by default: add a line such as
+  `COLECO E:\ColecoVision` to `sources.txt`, use `--source` with `--only`, or
+  let `sort-sources` find them.
 - **Nintendo DS** (`NDS`, folder `Nintendo DS`): identified against No-Intro's
   decrypted DS set, the usual dump format (encrypted dumps are kept by name).
   No set is listed yet: add a line such as `NDS E:\DS` to `sources.txt`,
@@ -43,44 +53,6 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx
   too; the report says which. Exports go to RetroArch (`Nintendo - Nintendo 3DS` playlist), RetroPie
   and Batocera (`3ds`); Onion and the Pocket have no 3DS emulator. Add ROM
   hacks does not patch 3DS games yet.
-- **PSP** (`PSP`, folder `PlayStation Portable`): a disc system, built by
-  `clean-discs` against Redump's PSP database. A game can be an `.iso` (or a
-  zip/7z/rar holding one), identified by checksum; or a `.cso` (compressed),
-  identified by name and kept as `.cso`. `sort-sources` and `import-links` also
-  recognise a PSP `.iso` by its disc header, and any `.cso`. No set is listed
-  yet: add a line such as `PSP E:\PSP` to `sources.txt`, or use `--source` with
-  `--only PSP`. Each game is one zip holding its `.iso`; PPSSPP (the PSP
-  emulator) needs the `.iso` unzipped. Neither device runs PSP.
-- **Atari Lynx** (`LYNX`, folder `Atari Lynx`): identified against No-Intro's
-  headerless LYX set, which lists the commercial games, then its LNX set
-  (mostly aftermarket games). A `.lnx` file, which carries a 64-byte `LYNX`
-  header, is also checked without the header, so `.lnx` and `.lyx` copies of a
-  game both match; each keeps its own extension. No set is listed yet: add a
-  line such as `LYNX E:\Lynx` to `sources.txt`, use `--source` with
-  `--only LYNX`, or let `sort-sources` find them (by `.lnx`/`.lyx`). Exports to
-  Onion's `Roms\LYNX`, RetroArch, RetroPie (`atarilynx`) and Batocera
-  (`lynx`), and the Pocket's `Assets\lynx\common` (the community Lynx core);
-  most Lynx emulators, the Pocket's included, need the `lynxboot.img` BIOS.
-- **Atari 2600** (`A2600`, folder `Atari 2600`): identified against No-Intro's
-  Atari 2600 set; games are `.a26` files (zipped like the rest). Besides the
-  usual rules, tech demos (titles with "Demo") and single chips of a cartridge
-  dumped in pieces (`(Chip 1 of 2)`) are left out, as neither plays as a game.
-  No set is listed yet: add a line such as `A2600 E:\2600` to `sources.txt`
-  (a `.zip` or `.rar` of the set works too), or use `--source` with
-  `--only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
-  Batocera (`atari2600`), and the Pocket's `Assets\2600\common` (the
-  community 2600 core works out the cartridge type itself).
-- **Game Gear** (`GG`, folder `Game Gear`): identified against No-Intro's Game
-  Gear set; games are `.gg` files. Reads `gg_20240312\GG.zip` in your folders
-  folder (add others to `sources.txt` as `GG <folder>`). Exports to Onion's
-  `Roms\GG`, the Pocket's `Assets\gg\common`, RetroArch, RetroPie and
-  Batocera (`gamegear`).
-- **Master System** (`SMS`, folder `Master System`): identified against
-  No-Intro's Master System / Mark III set; games are `.sms` files. No set is
-  listed yet: add a line such as `SMS E:\Master System` to `sources.txt`, use
-  `--source` with `--only SMS`, or let `sort-sources` find them. Exports to Onion's
-  `Roms\MS`, the Pocket's `Assets\sms\common`, RetroArch, RetroPie and
-  Batocera (`mastersystem`).
 - **SG-1000** (`SG1000`, folder `SG-1000`): identified against No-Intro's
   SG-1000 / SC-3000 set; games are `.sg` files, and the SC-3000 computer's
   cartridges `.sc` (each keeps its extension). No set is listed yet: add a line
@@ -91,6 +63,43 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx
   programs, left out like other programs unless you keep them; Onion's and the
   Pocket's SG-1000 emulators can't load `.sc`, so the export leaves them out
   there and says which.
+- **Master System** (`SMS`, folder `Master System`): identified against
+  No-Intro's Master System / Mark III set; games are `.sms` files. No set is
+  listed yet: add a line such as `SMS E:\Master System` to `sources.txt`, use
+  `--source` with `--only SMS`, or let `sort-sources` find them. Exports to Onion's
+  `Roms\MS`, the Pocket's `Assets\sms\common`, RetroArch, RetroPie and
+  Batocera (`mastersystem`).
+- **Game Gear** (`GG`, folder `Game Gear`): identified against No-Intro's Game
+  Gear set; games are `.gg` files. Reads `gg_20240312\GG.zip` in your folders
+  folder (add others to `sources.txt` as `GG <folder>`). Exports to Onion's
+  `Roms\GG`, the Pocket's `Assets\gg\common`, RetroArch, RetroPie and
+  Batocera (`gamegear`).
+- **Sega CD / Mega-CD** (`SCD`, folder `Sega CD`): a disc system, built by `clean-discs` against
+  Redump's Mega CD database. A game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc
+  Redump doesn't list is told by the `SEGADISCSYSTEM` mark at its start. Games made for the Sega CD and the 32X
+  together (Night Trap, Slam City...) are kept beside the plain version, tagged `(32X)`; they need the PicoDrive
+  emulator. Exports to Onion's `Roms\SEGACD`, the Pocket's `Assets\megacd\common`, `megacd` on BananaOS and `segacd`
+  elsewhere. Emulators need `bios_CD_U.bin`, and `bios_CD_E.bin` and `bios_CD_J.bin` for European and Japanese games.
+- **PSP** (`PSP`, folder `PlayStation Portable`): a disc system, built by
+  `clean-discs` against Redump's PSP database. A game can be an `.iso` (or a
+  zip/7z/rar holding one), identified by checksum; or a `.cso` (compressed),
+  identified by name and kept as `.cso`. `sort-sources` and `import-links` also
+  recognise a PSP `.iso` by its disc header, and any `.cso`. No set is listed
+  yet: add a line such as `PSP E:\PSP` to `sources.txt`, or use `--source` with
+  `--only PSP`. Each game is one zip holding its `.iso`; PPSSPP (the PSP
+  emulator) needs the `.iso` unzipped. Neither device runs PSP.
+- **Atari 2600** (`A2600`, folder `Atari 2600`): identified against No-Intro's
+  Atari 2600 set; games are `.a26` files (zipped like the rest). Besides the
+  usual rules, tech demos (titles with "Demo") and single chips of a cartridge
+  dumped in pieces (`(Chip 1 of 2)`) are left out, as neither plays as a game.
+  No set is listed yet: add a line such as `A2600 E:\2600` to `sources.txt`
+  (a `.zip` or `.rar` of the set works too), or use `--source` with
+  `--only A2600`. Exports to Onion's `Roms\ATARI`, RetroArch, RetroPie and
+  Batocera (`atari2600`), and the Pocket's `Assets\2600\common` (the
+  community 2600 core works out the cartridge type itself).
+- **Atari 5200** (`A5200`, folder `Atari 5200`): No-Intro's set (`.a52`).
+  Exports to Onion's `Roms\FIFTYTWOHUNDRED`, the Pocket's `Assets\5200\common` (danmorelle's core, which
+  needs `5200.rom`), RetroArch, RetroPie, Batocera and Knulli (`atari5200`), MustardOS, BananaOS and AmberELEC.
 - **Atari 7800** (`A7800`, folder `Atari 7800`): identified against No-Intro's
   headerless 7800 set (`.bin`, every game), then its headered `.a78` set. A
   file with the 128-byte `ATARI7800` header is also checked without it, so
@@ -100,33 +109,75 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx
   nothing else.
   Exports to Onion's `Roms\SEVENTYEIGHTHUNDRED`, the Pocket's
   `Assets\7800\common`, RetroArch, RetroPie and Batocera (`atari7800`).
-- **ColecoVision** (`COLECO`, folder `ColecoVision`): No-Intro's set (`.col`).
-  Exports to Onion's `Roms\COLECO`, the Pocket's `Assets\coleco\common`,
-  RetroArch, RetroPie (`coleco`) and Batocera (`colecovision`). Every
-  ColecoVision emulator needs the `coleco.bin` BIOS (the Pocket's in
-  `Assets\coleco\Spiritualized.Coleco`).
+- **Atari Lynx** (`LYNX`, folder `Atari Lynx`): identified against No-Intro's
+  headerless LYX set, which lists the commercial games, then its LNX set
+  (mostly aftermarket games). A `.lnx` file, which carries a 64-byte `LYNX`
+  header, is also checked without the header, so `.lnx` and `.lyx` copies of a
+  game both match; each keeps its own extension. No set is listed yet: add a
+  line such as `LYNX E:\Lynx` to `sources.txt`, use `--source` with
+  `--only LYNX`, or let `sort-sources` find them (by `.lnx`/`.lyx`). Exports to
+  Onion's `Roms\LYNX`, RetroArch, RetroPie (`atarilynx`) and Batocera
+  (`lynx`), and the Pocket's `Assets\lynx\common` (the community Lynx core);
+  most Lynx emulators, the Pocket's included, need the `lynxboot.img` BIOS.
+- **Atari Jaguar** (`JAGUAR`, folder `Atari Jaguar`): cartridges, built against No-Intro's databases: `.j64`, `.rom`, `.jag`, `.cof` and
+  `.abs`. A whole cartridge is stored as `.j64`, whatever it was called, because some emulators list nothing else; of a game you have
+  both ways, the `.j64` is kept rather than the `.rom` without its header. Jaguar CD is not supported. Exports to Onion's `Roms\JAGUAR` (its
+  emulator is one of the Expert apps), the Pocket's `Assets\jaguar\common` (`.j64` only; the core needs `jagboot.rom` there),
+  `atarijaguar` on AmberELEC and RetroPie, and `jaguar` elsewhere. BananaOS has no Jaguar. It is hard to emulate: expect small handhelds to struggle.
+- **TurboGrafx-CD / PC Engine CD** (`PCECD`, folder `TurboGrafx-CD`): a disc
+  system, built by `clean-discs` against Redump's PC Engine CD database. A game is
+  a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`.
+  `sort-sources` tells one by the `PC Engine CD-ROM SYSTEM` mark on its data
+  track (usually the second, after an audio warning), even when Redump doesn't
+  list it. No set is listed yet: add a line such as `PCECD E:\PCE CD` to
+  `sources.txt`, or use `--source` with `--only PCECD`. Exports unpacked (see
+  [Disc games on a device](devices.md#disc-games-on-a-device)) to Onion's `Roms\PCECD`,
+  RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
+  needs the `syscard3.pce` BIOS. The Pocket's `Assets\pcecd\common` gets them
+  too: see [Disc games on the Analogue Pocket](devices.md#disc-games-on-the-analogue-pocket).
+- **Neo Geo CD** (`NGCD`, folder `Neo Geo CD`): a disc system, built by `clean-discs` against Redump's Neo Geo CD database. A
+  game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc Redump doesn't list is told by its
+  start-up list, `IPL.TXT`. Most of these games also came out as arcade games, so you may have them under [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)
+  already, with shorter loading. Exports to Onion's `Roms\NEOCD` (install **Neo Geo CD (NeoCD)** from Onion's Package Manager), `ROMS\NEOCD`
+  on MustardOS, `neocd` on AmberELEC, `neogeo` on RetroPie and `neogeocd` on Knulli and Batocera. The Pocket and BananaOS have
+  no emulator for it. NeoCD needs two files in a folder `neocd` in the device's BIOS folder: a Neo Geo CD BIOS, such as `neocd_z.rom`, and `ng-lo.rom` (or `000-lo.lo`).
+- **Neo Geo Pocket and Pocket Color** (`NGP`, folder `Neo Geo Pocket`):
+  identified against No-Intro's Neo Geo Pocket Color set, then the original
+  Pocket's; games are `.ngc` and `.ngp` files (the Color plays both). No set is
+  listed yet: add a line such as `NGP E:\Neo Geo Pocket` to `sources.txt`, or
+  use `--source` with `--only NGP`. Exports to Onion's `Roms\NGP`, RetroArch,
+  RetroPie and Batocera (`ngpc`), and the Pocket's `Assets\ngpc\common`
+  (`boot0.rom` and `boot1.rom` are optional there).
+- **Channel F** (`CHANF`, folder `Channel F`): No-Intro's set (`.bin`).
+  Exports to Onion's `Roms\FAIRCHILD`, the Pocket's `Assets\channel_f\common`
+  (needs `cfbios.bin`), RetroArch, RetroPie and Batocera (`channelf`).
 - **Intellivision** (`INTV`, folder `Intellivision`): No-Intro's set (mostly
   `.int`, some `.bin` and `.rom`; each keeps its extension). Exports to Onion's
   `Roms\INTELLIVISION`, the Pocket's `Assets\intv\common` (Miasmark's core,
   which needs `exec.bin` and `grom.bin`; the older Spiritualized core only
   loads `.intv` files), RetroArch,
   RetroPie and Batocera (`intellivision`).
+- **ColecoVision** (`COLECO`, folder `ColecoVision`): No-Intro's set (`.col`).
+  Exports to Onion's `Roms\COLECO`, the Pocket's `Assets\coleco\common`,
+  RetroArch, RetroPie (`coleco`) and Batocera (`colecovision`). Every
+  ColecoVision emulator needs the `coleco.bin` BIOS (the Pocket's in
+  `Assets\coleco\Spiritualized.Coleco`).
 - **Vectrex** (`VECTREX`, folder `Vectrex`): No-Intro's set (`.vec`).
   Exports to Onion's `Roms\VECTREX`, the Pocket's `Assets\vectrex\common` (obsidian's core, which needs
   `vectrex.bin`), RetroArch, RetroPie, Batocera and Knulli (`vectrex`), MustardOS, BananaOS and AmberELEC.
-- **Atari 5200** (`A5200`, folder `Atari 5200`): No-Intro's set (`.a52`).
-  Exports to Onion's `Roms\FIFTYTWOHUNDRED`, the Pocket's `Assets\5200\common` (danmorelle's core, which
-  needs `5200.rom`), RetroArch, RetroPie, Batocera and Knulli (`atari5200`), MustardOS, BananaOS and AmberELEC.
-- **Channel F** (`CHANF`, folder `Channel F`): No-Intro's set (`.bin`).
-  Exports to Onion's `Roms\FAIRCHILD`, the Pocket's `Assets\channel_f\common`
-  (needs `cfbios.bin`), RetroArch, RetroPie and Batocera (`channelf`).
-- **Pokemon Mini** (`POKEMINI`, folder `Pokemon Mini`): No-Intro's set
-  (`.min`). No genre list exists for it, so the genre rules only catch it by
-  title words. Exports to Onion's `Roms\POKE`, the Pocket's
-  `Assets\poke_mini\common`, RetroArch, RetroPie and Batocera (`pokemini`).
-- None of these seven has a set listed by default: add a line such as
-  `COLECO E:\ColecoVision` to `sources.txt`, use `--source` with `--only`, or
-  let `sort-sources` find them.
+- **3DO** (`3DO`, folder `3DO`): a disc system, built by `clean-discs` against Redump's 3DO database. A game is a `.cue` with
+  its track, an `.iso` or a `.chd` (or a zip/7z/rar holding one). A disc Redump doesn't list is told by the 3DO's own mark at its start.
+  No set is listed yet: add a line such as `3DO E:\3DO` to `sources.txt`, or use `--source` with `--only 3DO`. Exports
+  to Onion's `Roms\PANASONIC` (install **3DO (Opera)** from Onion's Package Manager), the Pocket's `Assets\3do\common`, and `3do` elsewhere. BananaOS has no 3DO.
+  The emulator Opera needs a 3DO BIOS, such as `panafz1.bin`. It asks a lot of a small handheld, so try one game before you copy them all.
+- **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
+  `Bandai - WonderSwan Color [95 ROMs]` in your main folder to build from. Original (black and white)
+  WonderSwan games belong in the same folder, as the Color plays them; they
+  count in its missing list too. No-Intro's WonderWitch titles (programs made
+  with Bandai's own homebrew kit) count as homebrew, so `--drop-homebrew` leaves
+  them out. Exports to Onion's `Roms\WS` and the Pocket's
+  `Assets\wonderswan\common` (which also needs the `bw.rom` and `color.rom`
+  BIOS files).
 - **Commodore 64** (`C64`, folder `Commodore 64`): cartridge games (`.crt`),
   identified against No-Intro's Commodore 64 set. Reads
   `commodore-64-romset-us` in your main folder to build from. Programs (utilities, freezer
@@ -142,64 +193,6 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx
   their own. If the Pocket has only the MSX2 core, which plays both, all of them go to its folder. BananaOS has no MSX.
   The Pocket's cores start games without a BIOS. Elsewhere the emulator blueMSX needs its `Machines` and `Databases` folders (Knulli
   brings them), and fMSX needs `MSX.ROM`, `MSX2.ROM` and `MSX2EXT.ROM`. Disk and tape images (`.dsk`, `.cas`) are not read yet.
-- **Virtual Boy** (`VB`, folder `Virtual Boy`): identified against No-Intro's
-  Virtual Boy set; games are `.vb` files. No set is listed yet: add a line such
-  as `VB E:\Virtual Boy` to `sources.txt`, or use `--source` with `--only VB`.
-  Exports to Onion's `Roms\VB`, RetroArch, RetroPie and Batocera
-  (`virtualboy`), and the Pocket's `Assets\virtualboy\common`.
-- **Neo Geo Pocket and Pocket Color** (`NGP`, folder `Neo Geo Pocket`):
-  identified against No-Intro's Neo Geo Pocket Color set, then the original
-  Pocket's; games are `.ngc` and `.ngp` files (the Color plays both). No set is
-  listed yet: add a line such as `NGP E:\Neo Geo Pocket` to `sources.txt`, or
-  use `--source` with `--only NGP`. Exports to Onion's `Roms\NGP`, RetroArch,
-  RetroPie and Batocera (`ngpc`), and the Pocket's `Assets\ngpc\common`
-  (`boot0.rom` and `boot1.rom` are optional there).
-- **Neo Geo** (the arcade and home console, MVS and AES): built with the arcade
-  games by `clean-arcade` (see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)).
-  Games are rebuilt by checksum, so sets renamed with long names
-  (`artoffighting1.zip`) are found too and come out under FinalBurn Neo's
-  names (`aof.zip`), with `neogeo.zip` beside them. Add their folder as an
-  `ARCADE` line in `sources.txt`.
-- **TurboGrafx-CD / PC Engine CD** (`PCECD`, folder `TurboGrafx-CD`): a disc
-  system, built by `clean-discs` against Redump's PC Engine CD database. A game is
-  a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`.
-  `sort-sources` tells one by the `PC Engine CD-ROM SYSTEM` mark on its data
-  track (usually the second, after an audio warning), even when Redump doesn't
-  list it. No set is listed yet: add a line such as `PCECD E:\PCE CD` to
-  `sources.txt`, or use `--source` with `--only PCECD`. Exports unpacked (see
-  [Disc games on a device](devices.md#disc-games-on-a-device)) to Onion's `Roms\PCECD`,
-  RetroArch, RetroPie (`pcengine`) and Batocera (`pcenginecd`); every emulator
-  needs the `syscard3.pce` BIOS. The Pocket's `Assets\pcecd\common` gets them
-  too: see [Disc games on the Analogue Pocket](devices.md#disc-games-on-the-analogue-pocket).
-- **Sega CD / Mega-CD** (`SCD`, folder `Sega CD`): a disc system, built by `clean-discs` against
-  Redump's Mega CD database. A game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc
-  Redump doesn't list is told by the `SEGADISCSYSTEM` mark at its start. Games made for the Sega CD and the 32X
-  together (Night Trap, Slam City...) are kept beside the plain version, tagged `(32X)`; they need the PicoDrive
-  emulator. Exports to Onion's `Roms\SEGACD`, the Pocket's `Assets\megacd\common`, `megacd` on BananaOS and `segacd`
-  elsewhere. Emulators need `bios_CD_U.bin`, and `bios_CD_E.bin` and `bios_CD_J.bin` for European and Japanese games.
-- **3DO** (`3DO`, folder `3DO`): a disc system, built by `clean-discs` against Redump's 3DO database. A game is a `.cue` with
-  its track, an `.iso` or a `.chd` (or a zip/7z/rar holding one). A disc Redump doesn't list is told by the 3DO's own mark at its start.
-  No set is listed yet: add a line such as `3DO E:\3DO` to `sources.txt`, or use `--source` with `--only 3DO`. Exports
-  to Onion's `Roms\PANASONIC` (install **3DO (Opera)** from Onion's Package Manager), the Pocket's `Assets\3do\common`, and `3do` elsewhere. BananaOS has no 3DO.
-  The emulator Opera needs a 3DO BIOS, such as `panafz1.bin`. It asks a lot of a small handheld, so try one game before you copy them all.
-- **Neo Geo CD** (`NGCD`, folder `Neo Geo CD`): a disc system, built by `clean-discs` against Redump's Neo Geo CD database. A
-  game is a `.cue` with its tracks (or a zip/7z/rar holding them), or a `.chd`. A disc Redump doesn't list is told by its
-  start-up list, `IPL.TXT`. Most of these games also came out as arcade games, so you may have them under [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)
-  already, with shorter loading. Exports to Onion's `Roms\NEOCD` (install **Neo Geo CD (NeoCD)** from Onion's Package Manager), `ROMS\NEOCD`
-  on MustardOS, `neocd` on AmberELEC, `neogeo` on RetroPie and `neogeocd` on Knulli and Batocera. The Pocket and BananaOS have
-  no emulator for it. NeoCD needs two files in a folder `neocd` in the device's BIOS folder: a Neo Geo CD BIOS, such as `neocd_z.rom`, and `ng-lo.rom` (or `000-lo.lo`).
-- **GameCube** (`GC`, folder `GameCube`): a disc system, built by `clean-discs` against Redump's GameCube database. A game is an
-  `.iso` or `.gcm`, which goes in a zip like other discs, or an `.rvz`, `.gcz`, `.ciso` or `.wia`, which stays as it is: emulators read
-  those, and they are much smaller. They have no checksum to compare, so they are told by the ID, disc number and revision at
-  the start of every GameCube disc, whatever the file is called (`identified by disc ID` in the report). A shrunken `.nkit.iso` is told by the
-  original's checksum inside it. A game on two discs gets an `.m3u`. Wii discs are left out. Exports to `gamecube` on Batocera and Knulli, `gc` on RetroPie, Android and the Steam Deck, and
-  to RetroArch. It takes a strong device: Onion, the Pocket, MustardOS, BananaOS and AmberELEC have no emulator for it, and on Knulli
-  only the strongest handhelds do. Batocera and Knulli don't list `.wia`; on RetroPie, `.rvz` needs the standalone Dolphin. No BIOS is needed.
-- **Atari Jaguar** (`JAGUAR`, folder `Atari Jaguar`): cartridges, built against No-Intro's databases: `.j64`, `.rom`, `.jag`, `.cof` and
-  `.abs`. A whole cartridge is stored as `.j64`, whatever it was called, because some emulators list nothing else; of a game you have
-  both ways, the `.j64` is kept rather than the `.rom` without its header. Jaguar CD is not supported. Exports to Onion's `Roms\JAGUAR` (its
-  emulator is one of the Expert apps), the Pocket's `Assets\jaguar\common` (`.j64` only; the core needs `jagboot.rom` there),
-  `atarijaguar` on AmberELEC and RetroPie, and `jaguar` elsewhere. BananaOS has no Jaguar. It is hard to emulate: expect small handhelds to struggle.
 - **Amiga** (`AMIGA`, folder `Amiga`): games installed with WHDLoad, as `.lha` archives (or zips holding one), which need no disk swapping.
   They are told by checksum, or by WHDLoad's usual file name (`AlienBreed3D_v1.9_AGA_0624.lha`), against the list RetroArch uses. Of
   each game you get one edition: the plain one before AGA, CD32, CDTV and low-memory ones, and the newest installer. Floppy
@@ -217,6 +210,12 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx
     BananaOS and AmberELEC, `pico8` and `tic80` on Knulli, Batocera, RetroPie, Android and a Steam Deck. ES-DE starts Lexaloffle's own PICO-8, a program you buy; without it, choose
     **Retro8** (on Android **Fake-08**) under **Other settings > Alternative emulators**. The Pocket has a first test version of a PICO-8 core, and none for TIC-80.
   - The tools never download PICO-8 games: get them at [lexaloffle.com](https://www.lexaloffle.com/pico-8.php).
+- **Neo Geo** (the arcade and home console, MVS and AES): built with the arcade
+  games by `clean-arcade` (see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus)).
+  Games are rebuilt by checksum, so sets renamed with long names
+  (`artoffighting1.zip`) are found too and come out under FinalBurn Neo's
+  names (`aof.zip`), with `neogeo.zip` beside them. Add their folder as an
+  `ARCADE` line in `sources.txt`.
 
 ## Nintendo 64 and TurboGrafx-16
 

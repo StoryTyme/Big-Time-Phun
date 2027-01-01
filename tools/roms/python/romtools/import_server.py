@@ -87,7 +87,7 @@ def read(dest, device, only=None, plan=False):
                              'check it (Servers tab, Edit), and the kind of device.')
         # (as with a card: arcade games are added by a normal run, and only systems the collection has are added to)
         built = {k for k in folders if k != 'Arcade' and os.path.exists(os.path.join(C.CURATED_ROOT, k, '_cleanup report.csv'))}
-        skipped = [k for k in sorted(folders) if k not in built and (only is None or k in only)]
+        skipped = [k for k in sorted(folders, key=C.system_rank) if k not in built and (only is None or k in only)]
         folders = {k: v for k, v in folders.items() if k in built}
         got = new_files(names, folders, only)
         size = {k: sum(max(0, s.have.get(p.lower(), 0)) for p in v) for k, v in got.items()}

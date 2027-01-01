@@ -33,6 +33,7 @@ CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color',
         'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'PICO8': 'PICO-8', 'TIC80': 'TIC-80', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
 DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'GC': 'GameCube'}
 ARC = {'ARCADE': 'Arcade'}   # built by clean-arcade: Arcade/FBNeo, Arcade/MAME 2003-Plus and Arcade/Atomiswave
+CART, DISC = (dict(sorted(x.items(), key=lambda i: C.system_rank(i[0]))) for x in (CART, DISC))   # (the order they are built and told in)
 ALL = list(CART) + list(DISC) + list(ARC)
 
 

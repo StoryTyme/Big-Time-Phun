@@ -121,7 +121,7 @@ def games(files, titles):
             if not name:   # (a BIOS or sound samples: needed by a game, not one itself)
                 continue
         out.setdefault(system, {})[name] = 1
-    return {s: sorted(ns, key=str.lower) for s, ns in sorted(out.items(), key=lambda x: x[0].lower())}
+    return {s: sorted(ns, key=str.lower) for s, ns in sorted(out.items(), key=lambda x: C.system_rank(x[0]))}
 
 
 def count(n, one, many=''):
@@ -175,7 +175,7 @@ def gather(notes, root, code=0):
     elif not head and not of('sent') and of('changed') + of('had') + of('tally'):
         lines.insert(0, 'No new games this time.')
     systems = [(s, [f'{len(d[s]):,} {w}' for d, w in ((added, 'added'), (swaps, 'replaced'), (out, 'taken out')) if d.get(s)])
-               for s in sorted({*added, *swaps, *out}, key=str.lower)]
+               for s in sorted({*added, *swaps, *out}, key=C.system_rank)]
     looks, cold = [n['Text'] for n in of('look')], []
     for n in of('cold'):
         cold += n['Lines']
@@ -194,8 +194,8 @@ def gather(notes, root, code=0):
     warned = len(of('warned'))
     if warned and not looks:
         looks.append(f"{count(warned, 'warning')} on the way: see the messages above")
-    return {'Head': lines, 'Sent': [(s, [f'{g:,} sent'] * bool(g) + [count(p, 'picture')] * bool(p)) for s, (g, p) in sorted(sent.items(), key=lambda x: x[0].lower())],
-            'Went': {s: sorted({DISC.sub('', x): 1 for x in went[s]}, key=str.lower) for s in sorted(went, key=str.lower) if went[s]}, 'Systems': systems, 'Added': added, 'Replaced': {s: [f'{x} -> {y}' if x != y else x for x, y in sorted(v)] for s, v in swaps.items()}, 'Out': out,
+    return {'Head': lines, 'Sent': [(s, [f'{g:,} sent'] * bool(g) + [count(p, 'picture')] * bool(p)) for s, (g, p) in sorted(sent.items(), key=lambda x: C.system_rank(x[0]))],
+            'Went': {s: sorted({DISC.sub('', x): 1 for x in went[s]}, key=str.lower) for s in sorted(went, key=C.system_rank) if went[s]}, 'Systems': systems, 'Added': added, 'Replaced': {s: [f'{x} -> {y}' if x != y else x for x, y in sorted(v)] for s, v in swaps.items()}, 'Out': out,
             'Look': list(dict.fromkeys(looks)), 'Cold': cold}
 
 

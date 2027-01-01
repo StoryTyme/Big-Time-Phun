@@ -556,7 +556,7 @@ class Plan:
         return self
 
     def keep_top(self):
-        """A top-games run (experimental): only the best-rated games are kept; BIOS sets and samples only for those."""
+        """A top-games run: only the best-rated games are kept; BIOS sets and samples only for those."""
         def names(r):
             g = r['_game']
             if r.get('_bios') is not None and r['_bios'].name in C.MULTI_MACHINES:

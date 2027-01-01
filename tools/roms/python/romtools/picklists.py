@@ -26,7 +26,7 @@ def systems(target, kind):
     if not target or not os.path.isdir(target):
         return []
     out = []
-    for name in sorted(os.listdir(target), key=str.upper):
+    for name in sorted(os.listdir(target), key=C.system_rank):
         d = os.path.join(target, name)
         if not os.path.exists(os.path.join(d, REPORT_FILE)):
             continue

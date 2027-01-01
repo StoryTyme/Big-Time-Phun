@@ -72,11 +72,12 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
                'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
                'C64': 'Commodore 64', 'MSX': 'MSX / MSX2', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'PICO8': 'PICO-8', 'TIC80': 'TIC-80', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'GC': 'GameCube', 'ARCADE': 'Arcade (FBNeo / MAME)'}
+SYSTEM_LIST = dict(sorted(SYSTEM_LIST.items(), key=lambda x: C.system_rank(x[0])))   # (by maker, the oldest first)
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
 EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': list(C.ARCADE_PARTS)}
 # The same for a device, where the Atomiswave and the Naomi are systems of their own: small handhelds that run the other arcade games can't run it
 RATED_LIST = {s: n for s, n in SYSTEM_LIST.items() if s not in C.NO_RATINGS}   # the systems that can have a top 50
-DEVICE_LIST = {**SYSTEM_LIST, 'ATOMISWAVE': 'Atomiswave (arcade)', 'NAOMI': 'Naomi (arcade)', 'NAOMI2': 'Naomi 2 (arcade)'}
+DEVICE_LIST = {**SYSTEM_LIST, 'NAOMI': 'Naomi (arcade)', 'NAOMI2': 'Naomi 2 (arcade)', 'ATOMISWAVE': 'Atomiswave (arcade)'}
 DEVICE_NAMES = {**EXPORT_NAMES, 'ARCADE': ['FBNEO', 'MAME'], 'ATOMISWAVE': ['ATOMISWAVE'], 'NAOMI': ['NAOMI'], 'NAOMI2': ['NAOMI2']}
 # the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
 DEVICE_KINDS = {'board': ('Board, card, casino', 'Chess, mahjong, solitaire, slot machines and the like.'), 'puzzle': ('Puzzle games', 'Tetris and other block, match and logic games.'), 'quiz': ('Quiz and trivia', 'Question-and-answer games, and TV quizzes.'), 'racing': ('Racing games', 'Kart and combat racers stay.'),
@@ -284,14 +285,21 @@ def version_number(v):
     return tuple(int(x) for x in re.findall(r'\d+', v)[:3])
 
 
+release_rest = 0
+
+
 def newest_release():
-    """The newest published version of these tools (1.15.0), or '' when GitHub can't be asked."""
+    """The newest published version of these tools (1.15.0), or '' when GitHub can't be asked (release_rest: when it is over its hourly limit,
+    the time to ask again)."""
+    global release_rest
+    release_rest = 0
     try:
         q = urllib.request.Request(RELEASES_API, headers={'User-Agent': 'romtools', 'Accept': 'application/vnd.github+json'})
         with urllib.request.urlopen(q, timeout=15) as f:
             tags = [r['tag_name'][6:] for r in json.load(f) if r['tag_name'].startswith('roms-v') and not r['draft'] and not r['prerelease']]
         return max(tags, key=version_number, default='')
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        release_rest = SU.rest(e)
         return ''
 
 
@@ -668,6 +676,17 @@ class App:
             if c.winfo_class() in ('Button', 'Checkbutton') and c.cget('text') in said:
                 Tooltip(c, said[c.cget('text')])
 
+    def pick_style(self, w):
+        """How a dropdown in one of the other windows looks (Pick.TCombobox)."""
+        style, T = self.ttk.Style(w), THEME
+        if 'clam' in style.theme_names():
+            style.theme_use('clam')
+        style.configure('Pick.TCombobox', fieldbackground=T['Input'], background=T['Surface'], foreground=T['Text'], arrowcolor=T['Muted'], bordercolor=T['Border'],
+                        selectbackground=T['Input'], selectforeground=T['Text'], lightcolor=T['Border'], darkcolor=T['Border'])
+        style.map('Pick.TCombobox', bordercolor=[('focus', T['Gold'])], lightcolor=[('focus', T['Border'])], fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
+        for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
+            w.option_add('*TCombobox*Listbox.' + k, v)
+
     def hover_tip(self, widget, text):
         """A note above the widget, right away."""
         Tooltip(widget, text, True, 1)
@@ -890,10 +909,11 @@ class App:
             ticks.append(self.check(pg, text, 8 + 189 * (i % 2), 210 + 19 * (i // 2), key in steps, 236 if i % 2 else 184))
             Tooltip(pg.winfo_children()[-1], tip)
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
-        self.label(pg, 'Systems', 8, 252, 60, bold=True)
-        for text, kind, x, tip in (('What should I play?', 'play', 84, 'A game from your own collection, brought to you by a friendly flying saucer.'),
-                                   ('What should I get?', 'get', 240, 'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.')):
-            b = self.button(pg, text, x, 252, 150, 20, command=lambda kind=kind: self.on_next(kind))
+        self.label(pg, 'Systems', 8, 252, 52, bold=True)
+        for text, kind, x, wide, tip in (('What should I play?', 'play', 66, 134, 'A game from your own collection, brought to you by a friendly flying saucer.'),
+                                   ('What should I get?', 'get', 206, 128, 'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.'),
+                                   ('Cover wall...', 'wall', 340, 98, 'Your collection by its box art: shelves as in a video shop, and a wall of boxes for each system.')):
+            b = self.button(pg, text, x, 252, wide, 20, command=lambda kind=kind: self.on_cover_wall() if kind == 'wall' else self.on_next(kind))
             b.configure(fg=THEME['Blue'])
             Tooltip(b, tip)
         saved = self.get('Systems', list(SYSTEM_LIST))
@@ -921,8 +941,8 @@ class App:
                                 highlightthickness=0).place(x=across[i // rows], y=(158 - step * rows) // 2 + step * (i % rows), width=need[i // rows] + min(spare, 8), height=step - 1)
             self.sys_vars[k] = v
             v.trace_add('write', lambda *_: self.show_adds_to())
-        self.button(pg, 'All', 396, 252, 70, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
-        self.button(pg, 'None', 472, 252, 70, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])
+        self.button(pg, 'All', 444, 252, 46, 20, command=lambda: [v.set(True) for v in self.sys_vars.values()])
+        self.button(pg, 'None', 496, 252, 46, 20, command=lambda: [v.set(False) for v in self.sys_vars.values()])
         self.tips(pg, {'All': 'Ticks every system. The ticked ones are what runs, pulls and exports work on.', 'None': 'Unticks every system, to tick just the few you want.'})
 
     def build_rules(self, pg):
@@ -2049,6 +2069,13 @@ class App:
             if r['Name'] not in names:
                 args += ['--except', r['Name']]
         self.start(args + self.target_arg() + self.rule_args(True) + split + ([] if self.step_art.get() else ['--no-art']), f'Get games from {len(some)} servers', env)
+
+    def on_cover_wall(self):
+        from . import coverwall
+        t = self.target.get().strip()
+        if not t or not os.path.isdir(t):
+            return self.message('Choose where your collection is first: it shows the boxes of your own games.', 'Cover wall')
+        coverwall.show(self)
 
     def on_next(self, kind):
         """What should I play next, or get next?"""
@@ -3808,7 +3835,7 @@ class App:
         self.lists, self.first_list, self.row_tags, self.full = {}, {}, {}, set()
         found = False
         if t and os.path.isdir(t):
-            for name in sorted(os.listdir(t), key=str.upper):
+            for name in sorted(os.listdir(t), key=C.system_rank):
                 d = os.path.join(t, name)
                 if not os.path.exists(os.path.join(d, '_cleanup report.csv')):
                     continue
@@ -3852,10 +3879,10 @@ class App:
         self.show_crowns()
         self.lbl_progress.configure(text=text)
 
-    # ------------------------------------------------------------------ top games (experimental)
+    # ------------------------------------------------------------------ top games
     def build_top(self, pg):
         from . import top_games as T
-        self.label(pg, 'Top games  (EXPERIMENTAL, needs internet)', 8, 6, 370, bold=True).configure(fg=THEME['Danger'])
+        self.label(pg, 'Top games  (needs internet)', 8, 6, 370, bold=True)
 
         def on_device():
             self.show('Devices')
@@ -4188,10 +4215,10 @@ class App:
             from . import askwin as messagebox
             if not self.key_tip():
                 return
-            if not messagebox.askokcancel('Build top games (experimental)',
+            if not messagebox.askokcancel('Build top games',
                                           f'Build a collection of {top.words()} in\n\n{t}\n\n'
-                                          'Everything the last top-games build wrote there is deleted first. This is an '
-                                          'experimental feature: use a folder you don\'t mind clearing.', parent=self.root):
+                                          'Everything the last top-games build wrote there is deleted first. '
+                                          'Use a folder you don\'t mind clearing.', parent=self.root):
                 return
         a = ['top-games', '--target', t, '--top', str(top)]
         if len(sys_) < len(SYSTEM_LIST):
@@ -4818,7 +4845,7 @@ class App:
         self.close_busy()
         new = got.get('new')
         if not new:
-            return warn(f'GitHub did not answer. You have {have}; every version is on {RELEASES_URL}')
+            return warn(f'{SU.rest_text(release_rest) if release_rest else "GitHub did not answer"}. You have {have}; every version is on {RELEASES_URL}')
         if version_number(new) <= version_number(have):
             self.status.configure(text='Up to date.')
             messagebox.showinfo('Check for updates', f'You already have the newest version ({have}).', parent=self.root)

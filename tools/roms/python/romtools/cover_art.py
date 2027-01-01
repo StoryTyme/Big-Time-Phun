@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 from . import common as C
+from . import selfupdate as SU
 from . import slow as SL
 from .common import say, warn
 from .clean_roms import sort_key, stem
@@ -73,6 +74,7 @@ SYSTEMS = [
     {'Name': 'NAOMI', 'Folder': 'Arcade/Naomi', 'Repos': ['Sega_-_Naomi', 'MAME'], 'Dats': [], 'Arcade': 'Naomi'},
     {'Name': 'NAOMI2', 'Folder': 'Arcade/Naomi 2', 'Repos': ['Sega_-_Naomi_2', 'MAME'], 'Dats': [], 'Arcade': 'Naomi 2'},
 ]
+SYSTEMS.sort(key=lambda s: C.system_rank(s['Name']))
 UA = 'rom-cover-art/1.0'
 
 
@@ -135,15 +137,12 @@ def _pictures(repo):
         return kept
     try:
         if time.time() < _again:
-            raise RuntimeError(_wait())
+            raise RuntimeError(SU.rest_text(_again))
         tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/HEAD?recursive=1'))
     except (OSError, ValueError, RuntimeError) as e:
-        if isinstance(e, urllib.error.HTTPError) and e.code in (403, 429):   # (not "forbidden": too many questions from this address)
-            try:
-                _again = float(e.headers.get('X-RateLimit-Reset') or 0) or time.time() + float(e.headers.get('Retry-After') or 3600)
-            except (AttributeError, ValueError):
-                _again = time.time() + 3600
-            e = RuntimeError(_wait())
+        if SU.rest(e):   # (not "forbidden": too many questions from this address)
+            _again = SU.rest(e)
+            e = RuntimeError(SU.rest_text(_again))
         if kept:
             say(f'  The list of pictures is from {time.strftime("%Y-%m-%d", time.localtime(time.time() - age))}: {e}')
             return kept
@@ -159,10 +158,6 @@ def _pictures(repo):
         except (OSError, ValueError):
             pass   # (it is only asked again next time)
     return names
-
-
-def _wait():
-    return f"GitHub needs a break: it answers a limited number of questions an hour. Try again after {time.strftime('%I:%M %p', time.localtime(_again + 60)).lstrip('0')}"
 
 
 def art_index(repos):

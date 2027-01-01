@@ -6,6 +6,19 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.31.0 (2027-01-01)
+
+- **A cover wall.** **Cover wall...** on the Collection tab shows your collection by its box art: wooden shelves as in a video shop, one for each system or genre. Press a shelf's
+  number of games to see all of them as a wall of boxes. Choose the best rated, the oldest or by name, make the boxes bigger or smaller, or let it pick a game for you. Games without
+  box art are shown as a cartridge with their name on it. [More about it](docs/window.md#the-cover-wall).
+- **Systems are in one order everywhere**: by maker, the oldest first. Nintendo, Sega, Sony, Atari, NEC, SNK, other consoles, computers, and arcade last. Before, most lists were in the order
+  the systems were added to these tools, and some went by alphabet. This goes for the windows, the lists, the log, a run, an export and the guides.
+- **Sharper pictures in the Windows and Linux downloads.** They now come with Pillow, a small free library for pictures, so box art is shown smoothly and at the right size. You can also pick a
+  JPG or WebP as the window's own picture.
+- **Arcade games by their full title in the Files window**, in your collection and on a card: *Metal Slug 6 (mslug6.zip)*. Find looks at both, and the list goes by title.
+- **Top games is no longer called experimental.** It still builds in a folder of its own, which it clears each time.
+- **Check for updates says when to try again** if GitHub has had too many questions from you this hour. It only said that GitHub did not answer.
+
 ## 2.30.0 (2027-01-01)
 
 - **Arcade games are counted in the table on the Add games tab.** It only said "no list yet", as if there were none. There is no missing list for arcade,

@@ -61,14 +61,14 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   **[Pick games...](devices.md#picking-the-games-for-a-device)**,
   **[Device rules...](devices.md#device-rules)** and
   **[Over Wi-Fi...](devices.md#exporting-over-wi-fi)** are here too.
-- **Top games** (*experimental, needs internet*): a separate collection of
+- **Top games** (*needs internet*): a separate collection of
   only the best-rated games of each system, in a folder you don't mind having
   cleared and rebuilt. Type one number for all of them, or press **Per
   system...** for a number for each, next to its rated games and, from the last
   preview, how many were ranked and how many can be kept. **Leave out...** chooses what is never ranked
   (educational and casino games, homebrew...) and the vote minimum.
   **Rating keys...** explains the optional free keys (with links) and saves
-  them. See [Top games (experimental)](top-games.md#top-games-experimental).
+  them. See [Top games](top-games.md#building-a-top-games-collection).
 - **Servers**: push to, pull from and connect to SFTP servers, and host your
   collection for clients.
 - **Settings**: **All folders...** (every folder these tools use in one window, with **Browse...** and **Open**; one that isn't there now is red),
@@ -96,10 +96,10 @@ picture...** takes a PNG, JPG, GIF, BMP or TIFF, fitted to the poster's space
 with its own shape kept, so the menu never moves. A copy is kept as
 `custom-picture.png` in [your own files](getting-started.md#your-own-files), so moving or
 deleting the original doesn't matter. **Kid-Boffo's poster (default)** brings
-the kid back. The window's icon is always the kid. The Python window reads
-PNG and GIF on its own (on Windows also JPG and BMP, converted for it), and
-fits them in whole steps; with Pillow (`pip install pillow`) it reads every
-format and fits them exactly.
+the kid back. The window's icon is always the kid. The Windows and
+Linux downloads read every usual format and fit it exactly. Other copies do so
+with Pillow (`pip install pillow`); without it they read PNG and GIF (on Windows
+also JPG and BMP), and fit them in whole steps.
 
 While something runs, a bar and the line under the buttons show the elapsed
 time, the step and what it is doing (for example `GBA: identified 400 of 946
@@ -220,6 +220,7 @@ list to tick:
 
 - **The list on the left** has your collection, your other folders, the saved devices that are plugged in, folders you pinned, and your drives. It works like
   [the window to choose a folder](#choosing-a-folder-or-a-file), and so do the path at the top and **Find in this folder...**
+- **Arcade games** have short file names, such as `mslug6.zip`, so their full title stands in front: *Metal Slug 6 (mslug6.zip)*. You can search for either, and the list goes by title.
 - **The last column** depends on where you are:
   - In your collection: which of your devices have the game. Only devices that are plugged in now can be looked at, so not those over Wi-Fi.
   - On a card: whether the game is in your collection.
@@ -238,6 +239,21 @@ list to tick:
 - **Some things stay as they are**: whole drives, your collection as a whole and whole systems in it, the lists these tools need, and the folders of Windows and its programs.
 - **Games put in your collection by hand** are not checked, renamed or listed. [Add games](building.md) does all that, so you are asked first.
 - **F5** looks again. The window also does that by itself when you come back to it and something has changed.
+
+## The cover wall
+
+**Cover wall...** on the Collection tab shows your games by their box art. It only looks: nothing is downloaded or changed.
+
+- **Shelves by system** and **Shelves by genre** are rows of boxes, as in a video shop. The arrow at the end of a shelf shows more of it, and so does the mouse wheel with Shift held down.
+- **Press the label above a shelf** to see all of it as a wall of boxes. **Back to the shelves** or Esc takes you back.
+- **Choose what you see** at the top: one system, one genre, the best rated first, the oldest first, or by name. **Find a game...** looks in the titles. **Size** makes the boxes bigger or
+  smaller, and so does the mouse wheel with Ctrl held down.
+- **Press a box** to read about the game: its region, genre, year, rating, and which of your devices that are plugged in have it. The arrow keys walk along the boxes.
+- **Press a box twice**, or **Show the file**, to open its folder in [the Files window](#the-files-window).
+- **Pick one for me** takes one of the boxes you see, most likely one that is rated well.
+- **A cartridge with a name on it** is a game without box art. **Only with box art** leaves those out. **Get cover art** on the Collection tab fetches what can be found.
+
+The first time takes a little longer, as the size of every picture is looked up. That is remembered.
 
 ## Choosing a folder or a file
 

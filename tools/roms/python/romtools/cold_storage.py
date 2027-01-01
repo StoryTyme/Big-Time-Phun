@@ -772,8 +772,8 @@ def run(a):
     there, groups, went, failed = by_system(archive), {}, [], []
     for f in go:
         groups.setdefault(f['System'], []).append(f)
-    say(f"One archive for each system in {archive}: {', '.join(sorted(groups))}")
-    for s, some in sorted(groups.items()):
+    say(f"One archive for each system in {archive}: {', '.join(sorted(groups, key=C.system_rank))}")
+    for s, some in sorted(groups.items(), key=lambda x: C.system_rank(x[0])):
         say(f'\n  ---- {s}')
         target = there.get(s) or os.path.join(archive, f'{s}.{kind}')
         try:

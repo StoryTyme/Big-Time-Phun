@@ -130,7 +130,7 @@ class ListWindow:
                     self.all_rows.append(dict(r, Info=r['System'] + ' ' + r['Where'], Key=f"{r['System']}/{r['Name']}".lower(), Checked=False))
             if mode in ('server', 'device'):
                 G.add_to(self.all_rows)
-            names = sorted({r['System'] for r in self.all_rows}, key=str.upper)
+            names = sorted({r['System'] for r in self.all_rows}, key=C.system_rank)
             self.folders = names if now and len(names) == 1 else [ALL_SYSTEMS] + names if names else []
         else:
             self.folders = P.systems(self.target, mode)
@@ -203,11 +203,7 @@ class ListWindow:
             style.theme_use('clam')
         row = tk.Frame(w, bg=T['Back'])
         row.pack(fill='x', padx=12, pady=(0, 4))
-        style.configure('Pick.TCombobox', fieldbackground=T['Input'], background=T['Surface'], foreground=T['Text'], arrowcolor=T['Muted'], bordercolor=T['Border'],
-                        selectbackground=T['Input'], selectforeground=T['Text'], lightcolor=T['Border'], darkcolor=T['Border'])
-        style.map('Pick.TCombobox', bordercolor=[('focus', T['Gold'])], lightcolor=[('focus', T['Border'])], fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
-        for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
-            w.option_add('*TCombobox*Listbox.' + k, v)
+        self.app.pick_style(w)
         self.region = tk.StringVar(value=ALL_REGIONS)
         tk.Label(row, text='Region', font=f, fg=T['Text'], bg=T['Back']).pack(side='left')
         self.region_box = ttk.Combobox(row, textvariable=self.region, state='readonly', style='Pick.TCombobox', font=f, width=16, height=20)
@@ -652,7 +648,7 @@ class ListWindow:
         else:
             field = {'game': 'Game', 'system': 'System', 'region': 'Region', 'type': 'Type', 'where': 'Where', 'genre': 'Genre', 'year': 'Year', 'size': 'Size', 'kind': 'Kind',
                      'info': 'Info' if self.mode == 'skipped' else 'Rule' if self.mode == 'games' else 'Why' if self.mode in ('device', 'remove') else 'Name'}[col]
-            key = lambda iid: (int(self.by_iid[iid][field] or 0) if col == 'size' else self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
+            key = lambda iid: (int(self.by_iid[iid][field] or 0) if col == 'size' else C.system_rank(self.by_iid[iid][field]) if col == 'system' else self.by_iid[iid][field].upper(), self.by_iid[iid]['Game'].upper())
         rev = self.sort == (col, False)
         self.sort = (col, rev)
         self.order.sort(key=key, reverse=rev)

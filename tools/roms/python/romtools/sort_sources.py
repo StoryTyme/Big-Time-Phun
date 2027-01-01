@@ -424,7 +424,7 @@ def run(a):
         s.folder(root, '')
 
     say('')
-    for name in sorted({p['System'] for p in s.placements}):
+    for name in sorted({p['System'] for p in s.placements}, key=C.system_rank):
         g = [p for p in s.placements if p['System'] == name]
         hows = {}
         for p in g:
@@ -466,7 +466,7 @@ def run(a):
             copied += 1
     # links to files that are gone, in the system folders this run looked at
     removed = 0
-    for name in sorted({p['System'] for p in s.placements}):
+    for name in sorted({p['System'] for p in s.placements}, key=C.system_rank):
         d = os.path.join(workspace, SYS[name]['Folder'])
         for r, _, fs in os.walk(d):
             for f in fs:
@@ -479,7 +479,7 @@ def run(a):
     say(f'  {linked} linked, {copied} copied (no hard links on this drive, or unpacked from a mixed archive), {already} already there, {removed} old links removed')
     # record the system folders as sources
     lst = C.source_list()
-    for name in sorted({p['System'] for p in s.placements}):
+    for name in sorted({p['System'] for p in s.placements}, key=C.system_rank):
         d = os.path.join(workspace, SYS[name]['Folder'])
         if not any(sy == name and w == d for sy, w in lst):
             lst.append((name, d))

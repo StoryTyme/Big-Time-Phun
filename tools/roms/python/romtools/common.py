@@ -1322,7 +1322,7 @@ def to_key(title):
 
 
 
-# ------------------------------------------------------------------ top games (experimental)
+# ------------------------------------------------------------------ top games
 # top-games writes one ranking per system to the folder in ROM_TOP_RANKS and runs the build steps with it: they then
 # keep only the best-rated games they find (top_pick). Without ROM_TOP_RANKS nothing changes.
 def top_key(title):
@@ -1921,6 +1921,29 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
      'capcomplaysystemi capcomplaysystemii capcomplaysystemiii neogeo neogeomvs neogeoaes mvs aes fbneo finalburnneo fba fbalpha finalburnalpha mame mame2003 mame2003plus '
      'arcadefbneo arcademame atomiswave sammyatomiswave segaatomiswave naomi naomi1 naomi2 naomigd naomigdrom seganaomi seganaomi2 seganaomigd arcadenaomi arcadenaomi2 pgm igspgm polygamemaster'),
 ]
+
+# How systems are listed, in every window and list: by who made them, the oldest first.
+SYSTEM_ORDER = [
+    ('Nintendo', ['NES', 'GB', 'SNES', 'VB', 'N64', 'GBC', 'GBA', 'GC', 'POKEMINI', 'NDS', '3DS']),   # 1983, 89, 90, 95, 96, 98, 2001, 01, 01, 04, 11
+    ('Sega', ['SG1000', 'SMS', 'MD', 'GG', 'SCD', 'SAT', 'DC']),   # 1983, 85, 88, 90, 91, 94, 98
+    ('Sony', ['PS1', 'PS2', 'PSP']),   # 1994, 2000, 04
+    ('Atari', ['A2600', 'A5200', 'A7800', 'LYNX', 'JAGUAR']),   # 1977, 82, 86, 89, 93
+    ('NEC', ['PCE', 'PCECD']),   # 1987, 88
+    ('SNK', ['NGCD', 'NGP']),   # 1994, 98
+    ('Other consoles', ['CHANF', 'INTV', 'COLECO', 'VECTREX', '3DO', 'WSC']),   # 1976, 79, 82, 82, 93, 99
+    ('Computers', ['C64', 'MSX', 'AMIGA']),   # 1982, 83, 85
+    ('Made up', ['PICO8', 'TIC80']),   # (consoles that never existed)
+    ('Arcade', ['ARCADE', 'FBNEO', 'MAME', 'NAOMI', 'NAOMI2', 'ATOMISWAVE'])]
+_RANK = {s: i for i, s in enumerate(s for _, them in SYSTEM_ORDER for s in them)}
+_RANK.update({f.upper(): _RANK[s] for s, f, _ in ACQUIRED_NAMES})
+_RANK.update({'32X': _RANK['MD'] + .5, 'SGX': _RANK['PCE'] + .5, 'MSX2': _RANK['MSX'] + .5})
+
+
+def system_rank(name):
+    """To sort systems by, whether they are called 'MD' or 'Mega Drive'. Any other name comes after them, by alphabet."""
+    n = str(name).upper()
+    return _RANK.get(n, len(_RANK)), n
+
 
 _MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild|microsoft|panasonic)[\s_-]+', I)
 _EXTRA_WORD = re.compile(r'[\s_-]+(roms?|games?|isos?|romset|set|collection)$', I)
