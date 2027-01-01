@@ -6,6 +6,7 @@ import os
 import re
 
 from . import common as C
+from . import coverart_view as CV
 from . import genres as G
 from . import genrewin
 from . import picklists as P
@@ -78,20 +79,23 @@ MODES['remove'] = {   # games on a device that no longer go there (export --exac
     'info': 'Why',
     'none': 'Nothing to remove: every game on this device goes there.',
 }
+NOW_HELP = ("Ticked games go along in this export. Left out: by the device's rules, or unticked by you before; tick it to send it after all. "
+            'Games you untick are not removed from the device. OK takes you back to the systems.')
 ALL_REASONS = 'Any reason'
 ALL_SYSTEMS, ALL_GENRES, ALL_REGIONS = 'All systems', 'All genres', 'All regions'
 MY_REGIONS = 'Your regions'
-ARCADE_FOLDERS = ('FBNeo', 'MAME 2003-Plus')   # (what an arcade set shows as its region)
+ARCADE_FOLDERS = tuple(C.ARCADE_PARTS.values())   # (what an arcade set shows as its region)
 LATER_CHOICES = ['Go to the device too', 'Stay off the device']
 RULE_FILTERS = ['Whatever your rules say', 'Your rules take it', 'Your rules leave it out']
 WHERE_FILTERS = ['Anywhere', C.WHERE_SETS, C.WHERE_GET]
 
 
 class ListWindow:
-    def __init__(self, app, mode, server=None, note='', parent=None, copy=False, system=''):
+    def __init__(self, app, mode, server=None, note='', parent=None, copy=False, system='', now=None):
+        """now: (the window before an export, one of its systems): only that system's games, and what is ticked counts for that export."""
         self.app, self.mode, self.m = app, mode, MODES[mode]
         self.server, self.parent, self.view_only = server, parent, mode == 'server'
-        self.copy = copy   # (remove: the export follows)
+        self.copy, self.now = copy, now   # (copy: with remove, the export follows)
         self.remote, self.ticks = mode in ('server', 'games', 'device', 'remove'), set()   # (one list of every system, read from a file)
         # export picks: the saved device picked on the Devices tab has its own; else the shared ones
         self.device = app.device_profile() if mode in ('export', 'device', 'remove') and hasattr(app, 'device_profile') else None
@@ -102,7 +106,7 @@ class ListWindow:
             from . import remote as RM
             from .export_roms import GAMES_LIST, left_there, ON
             self.all_rows = []
-            for r in C.read_csv(GAMES_LIST if mode in ('device', 'remove') else PL.games_file(server) if mode == 'games' else RM.missing_file(server)):
+            for r in now[0].c.of(now[1]) if now else C.read_csv(GAMES_LIST if mode in ('device', 'remove') else PL.games_file(server) if mode == 'games' else RM.missing_file(server)):
                 if mode == 'remove':
                     if not r['There'] or r['Ticked']:
                         continue
@@ -113,7 +117,7 @@ class ListWindow:
                     if r['Checked']:
                         self.ticks.add(r['Key'])
                 elif mode == 'device':
-                    r = dict(r, Name=r['File'], Kind=r['Type'], Type=r['Status'], Info=' '.join((r['System'], r['Type'], r['Why'])), Checked=bool(r['Ticked']),
+                    r = dict(r, Name=r['File'], Kind=r['Type'], Type=r['Status'], Info=' '.join((r['System'], r['Type'], r['Why'])), Checked=r['Key'] in now[0].c.ticks if now else bool(r['Ticked']),
                              Key=f"{r['System']}/{r['File']}".lower())
                     self.all_rows.append(r)
                     if r['Checked']:
@@ -127,7 +131,7 @@ class ListWindow:
             if mode in ('server', 'device'):
                 G.add_to(self.all_rows)
             names = sorted({r['System'] for r in self.all_rows}, key=str.upper)
-            self.folders = [ALL_SYSTEMS] + names if names else []
+            self.folders = names if now and len(names) == 1 else [ALL_SYSTEMS] + names if names else []
         else:
             self.folders = P.systems(self.target, mode)
         if not self.folders:
@@ -136,16 +140,22 @@ class ListWindow:
         self.rows, self.state, self.orig, self.locked, self.sort = [], {}, {}, set(), ('', False)
         self.folder = None
         self.pending = None
+        self.off = False   # the system shown is turned off for this device, and stays so
         self.by_hand, self.searched = False, []   # a heading was clicked; the words last searched for
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
         w.title(self.m['title'] + (f': {self.device}' if self.device else '') if mode in ('device', 'remove') else
                 f"{'Games on' if mode == 'games' else 'Missing on the server'} {RM.title(server)}" if self.remote else self.m['title'] + (f' ({self.device})' if self.device else ''))
-        w.transient(app.root)
-        w.geometry('980x620' if mode in ('device', 'remove') else '900x620')
+        w.transient(parent if now else app.root)
+        if now:
+            w.title(f'{now[0].names.get(now[1], now[1])}: what goes to {now[0].who}')
+        # (the lists of your own games show the cover of the one you click, where the screen has room for it)
+        covers, wide = mode in ('export', 'device', 'remove'), 980 if mode in ('device', 'remove') else 900
+        with_cover = wide + CV.Side.WIDE - 20
+        w.geometry(f'{with_cover}x680' if covers and w.winfo_screenwidth() >= with_cover + 20 and w.winfo_screenheight() >= 760 else f'{wide}x620')
         w.minsize(700, 420)
         f = app.font
-        tk.Label(w, text=self.m['head'] + (f': {self.target}' if mode == 'missing' else f': {RM.title(server)}' if mode == 'server' else ''), font=app.look.big(11), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
-        tk.Label(w, text=self.m['help'] + (f' {note}' if note else ''), font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
+        tk.Label(w, text='Tick the games to send this time' if now else self.m['head'] + (f': {self.target}' if mode == 'missing' else f': {RM.title(server)}' if mode == 'server' else ''), font=app.look.big(11), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
+        tk.Label(w, text=NOW_HELP if now else self.m['help'] + (f' {note}' if note else ''), font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=870).pack(fill='x', padx=12)
         self.later = tk.StringVar(value=LATER_CHOICES[0])
         self.later_orig = True
         if mode == 'export':
@@ -228,6 +238,7 @@ class ListWindow:
 
         mid = tk.Frame(w, bg=T['Back'])
         mid.pack(fill='both', expand=True, padx=12)
+        self.cover = CV.Side(app, w, mid, with_cover - 60) if covers else None
         self.img_on, self.img_off = self.box(True), self.box(False)
         spec = [('game', 'Game', 280, True), ('region', 'Region', 100, False), ('genre', 'Genre', 165, False),
                 ('type', 'You have it?' if mode == 'skipped' else 'Type', 100, False), ('info', self.m['info'], 220, True)]
@@ -260,7 +271,8 @@ class ListWindow:
             tv.heading(c, text=text, anchor='w', command=lambda c=c: self.sort_by(c, True))
             tv.column(c, width=width, stretch=stretch, anchor='w')
         sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
-        tv.configure(yscrollcommand=sb.set)
+        from .gridlines import Grid
+        self.grid = Grid(app, tv, sb.set)
         sb.pack(side='right', fill='y')   # (first: the list must not push it out)
         tv.pack(side='left', fill='both', expand=True)
         tv.tag_configure('on', foreground=T['Good'])
@@ -271,11 +283,13 @@ class ListWindow:
         self.status = tk.Label(foot, text='', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
         self.status.pack(side='left', fill='x', expand=True)
         app.look.talks(self.status)
+        if now:
+            buttons = (('Cancel', self.close, ''), ('OK', self.on_ok, 'primary'), ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), ''))
         if mode == 'remove':
             buttons = ((('Cancel', self.on_close, ''), ('Remove and copy', lambda: self.remove(True), 'primary'), ('Copy without removing', lambda: self.remove(False), '')) if copy else
                        (('Close', self.on_close, ''), ('Remove ticked', lambda: self.remove(True), 'primary')))
             buttons += (('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), ''))
-        for text, cmd, kind in buttons if mode == 'remove' else (('Close', self.on_close, ''), ('Get ticked games', self.get_ticked, 'primary'), ('Fetch again', self.fetch_again, ''), ('Untick shown', lambda: self.set_shown(False), ''),
+        for text, cmd, kind in buttons if mode == 'remove' or now else (('Close', self.on_close, ''), ('Get ticked games', self.get_ticked, 'primary'), ('Fetch again', self.fetch_again, ''), ('Untick shown', lambda: self.set_shown(False), ''),
                                 ('Tick shown', lambda: self.set_shown(True), '')) if mode == 'games' else (('Close', self.on_close, ''), ('Fetch again', self.fetch_again, '')) if self.view_only else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), ''), ('Remove games...', self.remove_games, ''), ('Look again', self.look_again, '')) if mode == 'device' else (('Close', self.on_close, ''), ('Save', self.on_save, 'primary'),
                                 ('Untick shown', lambda: self.set_shown(False), ''), ('Tick shown', lambda: self.set_shown(True), '')):
@@ -306,8 +320,19 @@ class ListWindow:
                     self.region.set(MY_REGIONS)
             self.sort_by('rated')
             tv.bind('<<TreeviewSelect>>', lambda e: self.tell_servers())
+        if self.cover:
+            tv.bind('<<TreeviewSelect>>', lambda e: self.show_cover())
         self.search_box.focus_set()
         w.grab_set()
+
+    def show_cover(self):
+        """The cover of the game that was picked last."""
+        got, r = self.tree.selection(), self.by_iid.get(self.tree.focus())
+        if not got or not r or self.tree.focus() not in got:
+            return self.cover.clear()
+        folder, rel = (r['Folder'], r['File']) if self.remote else (os.path.basename(self.folder), r['Name'])
+        none = self.remote and not r.get('Folder')
+        self.cover.show(lambda: '' if none else CV.find(self.target, folder, rel), r['Game'], r['Key'])
 
     # ------------------------------------------------------------------ widgets
     def menu(self, parent, var, values, command):
@@ -528,6 +553,11 @@ class ListWindow:
             return len(self.device_changes())
         return len(self.changes()) + (1 if self.mode == 'export' and self.later_on() != self.later_orig else 0)
 
+    def on_ok(self):
+        """Back to the window before an export, with these ticks."""
+        self.now[0].take(self.now[1], self.ticks, {r['Key'] for r in self.all_rows})
+        self.close()
+
     def device_changes(self):
         """The rows ticked or unticked, of every system."""
         return [r for r in self.all_rows if (r['Key'] in self.ticks) != r['Checked']]
@@ -587,6 +617,8 @@ class ListWindow:
             tv.see(keep)
         elif visible:
             tv.yview_moveto(0)
+        if getattr(self, 'cover', None):
+            self.show_cover()   # (the one that was picked may be hidden now)
         self.update_status()
 
     def clear_search(self):
@@ -700,7 +732,7 @@ class ListWindow:
             there = sum(1 for r in self.rows if r['Type'] == 'On the device')
             s = f'Showing {len(self.visible)} of {len(self.rows)}   |   {there} on the device'
         if changed:
-            s += f'   |   {changed} change{"s" if changed != 1 else ""} not saved'
+            s += f'   |   {changed} change{"s" if changed != 1 else ""}' + ('' if self.now else ' not saved')
         self.status.configure(text=s, fg=self.app.theme['Gold'] if changed else self.app.theme['Muted'])
 
     # ------------------------------------------------------------------ saving
@@ -735,13 +767,42 @@ class ListWindow:
         earn('handpicked' if self.mode == 'device' or self.mode == 'export' and self.device else 'picky')
         self.orig = dict(self.state)
         self.update_status()
+        if self.mode == 'export':
+            self.ask_turn_on()
         return True
+
+    def ask_turn_on(self):
+        """Games were ticked of a system this device doesn't get (Device rules...): none of them would go. Turn it on?"""
+        from . import export_roms as E
+        from .gui import DEVICE_NAMES
+        on, kind, folder = self.app.dev_choice['Systems'], self.app.device.get(), os.path.basename(self.folder)
+        self.off = False
+        if not on:   # (it gets the systems ticked for runs)
+            return
+        off = E.picked_but_off(self.target, self.device, on, lambda s: kind.startswith('Generic') or kind not in E.DEVICES or E.target_of(s, kind, None), folder,
+                               [r['Name'] for r in self.rows if self.state[r['Key']]])
+        if not off:
+            return
+        from . import askwin as messagebox
+        n, who = sum(x for _, x in off), self.device or 'this device'
+        if messagebox.askyesno(self.m['title'], f"{folder} is turned off for {who}, so {'the game' if n == 1 else f'none of the {n:,} games'} you ticked {'does not go' if n == 1 else 'go'} there.\n\n"
+                               f'Turn {folder} on for {who}? (You find this under Device rules..., on the Devices tab.)', parent=self.w):
+            add = {x for name, _ in off for x in next((g for g in DEVICE_NAMES.values() if name in g), [name])}
+            self.app.turn_on_systems([s['Name'] for s in E.LAYOUT if s['Name'] in on or s['Name'] in add])
+        else:
+            self.off = True
 
     def ask_save(self):
         """True to go on (saved or not wanted), False to stay."""
         if not self.dirty():
             return True
         from . import askwin as messagebox
+        if self.now:
+            ans = messagebox.askyesnocancel(self.m['title'], 'Use the changes you made here for this export?', parent=self.w)
+            if ans:
+                self.on_ok()
+                return False   # (closed already)
+            return ans is not None
         ans = messagebox.askyesnocancel(self.m['title'], f"Save your changes to {(self.device or 'this device') if self.mode == 'device' else os.path.basename(self.folder)} first?", parent=self.w)
         if ans is None:
             return False
@@ -771,11 +832,12 @@ class ListWindow:
         ticked = sum(1 for v in self.state.values() if v)
         if self.mode == 'export':
             home = sum(1 for r in self.rows if self.state[r['Key']] and self.stays_home(r))
-            msg = (f'Saved: all {ticked} games are exported.' if ticked == len(self.rows) and self.later_on() and not home
+            msg = (f'Saved, but {os.path.basename(self.folder)} is off for this device, so none of it goes there.' if self.off else
+                   f'Saved: all {ticked} games are exported.' if ticked == len(self.rows) and self.later_on() and not home
                    else f'Saved: {ticked - home} of {len(self.rows)} games go to the device.')
         else:
             msg = f"Saved: {ticked} ticked, {'marked X in the missing list' if self.mode == 'missing' else 'on your always-keep list'}."
-        self.status.configure(text=msg, fg=self.app.theme['Good'])
+        self.status.configure(text=msg, fg=self.app.theme['Gold' if self.off else 'Good'])
         if self.mode == 'missing' and newly and not (self.app.runner and self.app.runner.running) and self.app.acq.get().strip():
             from . import askwin as messagebox
             if messagebox.askyesno(self.m['title'], f'Add the games you ticked from the folders with games you got now?\n\n'
@@ -836,3 +898,6 @@ class ListWindow:
             self.app.settings['ListSystem'] = self.sys_var.get()
         self.w.grab_release()
         self.w.destroy()
+        if self.now and self.now[0].w.winfo_exists():
+            self.now[0].w.grab_set()
+            self.now[0].w.lift()

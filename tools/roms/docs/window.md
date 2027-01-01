@@ -48,9 +48,9 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
   system's missing games. **Open as a spreadsheet...** opens the CSV itself.
   Below, for games you got (only for the systems ticked on the Collection tab; the *What a run does* boxes there don't matter
   here): your folder with games you got, **Add these games** (a quick run that only adds them; with **Swap in better versions of games I have** ticked, it also [replaces older or unknown copies](building.md#better-versions-of-games-you-have))
-  and **Add ROM hacks...**, which scans a
+  and **Patch my games...**, which scans a
   patch, an archive or a folder of them and shows what it found, to tick and add
-  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)). **Cold storage...** packs games you got that are in your
+  (see [Adding ROM hacks](rom-hacks.md#adding-rom-hacks)), or [finds hacks for the games you have](rom-hacks.md#finding-hacks-for-your-games). **Cold storage...** packs games you got that are in your
   collection into a zip, 7z or [.boffo](building.md#the-boffo-file) ([how it works](building.md#archiving-to-cold-storage)), or [tidies up an archive](building.md#tidying-up-a-cold-storage) you have.
 - **Devices**: copies your collection to a handheld's card or an emulator's
   folder (Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, Android, EmuDeck, RetroDECK, RetroArch, RetroPie, Batocera, or Generic and your saved
@@ -122,7 +122,7 @@ puts them all back to the defaults (keeping a copy).
 
 ## What should I play next?
 
-**What should I play?**, on the Collection tab, picks a game from your own collection. Your cartridges roll by, and a flying saucer beams one up.
+**What should I play?**, on the Collection tab, picks a game from your own collection. Your cartridges roll by, and a flying saucer beams one up. Its box art shows beside it.
 
 ![A flying saucer beams a cartridge up from the shelf: R-Type](img/play-next.gif)
 
@@ -180,7 +180,7 @@ list to tick:
 | Opened with | Shows | A tick means |
 | --- | --- | --- |
 | **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game is always sent to that device from then on. See [What is on a device](devices.md#what-is-on-a-device). |
-| **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). |
+| **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). Click a game to see its box art. |
 | **Missing games...** (on the Collection, Rules, Regions and Add games tabs; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in a folder with games you got (or, with the tick box on the Add games tab, in the folders you build from), **Add these games** adds it. The **Where** column says whether your folders have it (*In your folders*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
 | **Left-out games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your folders (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your folders* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: your always-keep list doesn't override them. A game on your always-keep list that you don't have yet stays listed (*on your always-keep list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your always-keep list, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your folders, listed as missing if not. Unticking takes the title back out. |
 

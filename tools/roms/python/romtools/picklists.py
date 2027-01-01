@@ -294,6 +294,8 @@ def export_files(folder):
             continue
         dirs.sort(key=str.upper)
         out += [os.path.relpath(os.path.join(r, f), folder).replace(os.sep, '/') for f in sorted(fs, key=str.upper) if not f.startswith('_')]
+    if os.path.basename(os.path.normpath(folder)).lower() == 'arcade':   # (a Naomi game's disc is part of its zip)
+        out = [f for f in out if not f.lower().endswith('.chd')]
     return out
 
 
@@ -315,6 +317,15 @@ def picked(picks, rel):
         return True
     rel = rel.replace('\\', '/').lower()
     return picks[rel] if rel in picks else picks.get(LATER, True)
+
+
+def ticked(folder, device=None):
+    """The games ticked in a system's picks file, as paths there; only those that are still in the folder. Without the file: none."""
+    path = os.path.join(folder, picks_file(device))
+    if not os.path.exists(path):
+        return []
+    rows = [(r.get('File') or '').replace('\\', '/').strip() for r in C.read_any_csv(path)[0] if X.match(r.get('Export') or '')]
+    return [f for f in rows if f and f != LATER and os.path.exists(os.path.join(folder, *f.split('/')))]
 
 
 def load_export(folder, device=None):

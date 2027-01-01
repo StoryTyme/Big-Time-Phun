@@ -48,6 +48,9 @@ SYSTEMS = [
     {'Name': 'CHANF', 'Folder': 'Channel F', 'Repos': ['Fairchild_-_Channel_F'], 'Dats': ['Fairchild - Channel F (Parent']},
     {'Name': 'POKEMINI', 'Folder': 'Pokemon Mini', 'Repos': ['Nintendo_-_Pokemon_Mini'], 'Dats': ['Nintendo - Pokemon Mini (Parent']},
     {'Name': 'JAGUAR', 'Folder': 'Atari Jaguar', 'Repos': ['Atari_-_Jaguar'], 'Dats': [f'Atari - Atari Jaguar ({x}) (Parent' for x in ('J64', 'ROM', 'JAG', 'COF', 'ABS')]},
+    # (a PICO-8 game brings its own picture: clean_roms.copy_cart)
+    {'Name': 'PICO8', 'Folder': 'PICO-8', 'Repos': [], 'Dats': []},
+    {'Name': 'TIC80', 'Folder': 'TIC-80', 'Repos': ['TIC-80'], 'Dats': ['TIC-80 (libretro)']},
     {'Name': 'AMIGA', 'Folder': 'Amiga', 'Repos': ['Commodore_-_Amiga'], 'Dats': ['Commodore - Amiga (WHDLoad)']},
     {'Name': 'VB', 'Folder': 'Virtual Boy', 'Repos': ['Nintendo_-_Virtual_Boy'], 'Dats': ['Nintendo - Virtual Boy (Parent']},
     {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Repos': ['SNK_-_Neo_Geo_Pocket_Color', 'SNK_-_Neo_Geo_Pocket'], 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent']},
@@ -66,6 +69,9 @@ SYSTEMS = [
     # arcade: built by clean-arcade, one folder per emulator; art found by each game's full title
     {'Name': 'FBNEO', 'Folder': 'Arcade/FBNeo', 'Repos': ['FBNeo_-_Arcade_Games', 'MAME'], 'Dats': [], 'Arcade': 'FBNeo'},
     {'Name': 'MAME', 'Folder': 'Arcade/MAME 2003-Plus', 'Repos': ['MAME', 'FBNeo_-_Arcade_Games'], 'Dats': [], 'Arcade': 'MAME 2003-Plus'},
+    {'Name': 'ATOMISWAVE', 'Folder': 'Arcade/Atomiswave', 'Repos': ['Atomiswave', 'MAME'], 'Dats': [], 'Arcade': 'Atomiswave'},
+    {'Name': 'NAOMI', 'Folder': 'Arcade/Naomi', 'Repos': ['Sega_-_Naomi', 'MAME'], 'Dats': [], 'Arcade': 'Naomi'},
+    {'Name': 'NAOMI2', 'Folder': 'Arcade/Naomi 2', 'Repos': ['Sega_-_Naomi_2', 'MAME'], 'Dats': [], 'Arcade': 'Naomi 2'},
 ]
 UA = 'rom-cover-art/1.0'
 
@@ -130,7 +136,7 @@ def _pictures(repo):
     try:
         if time.time() < _again:
             raise RuntimeError(_wait())
-        tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/master?recursive=1'))
+        tree = json.loads(get(f'https://api.github.com/repos/libretro-thumbnails/{repo}/git/trees/HEAD?recursive=1'))
     except (OSError, ValueError, RuntimeError) as e:
         if isinstance(e, urllib.error.HTTPError) and e.code in (403, 429):   # (not "forbidden": too many questions from this address)
             try:
@@ -223,7 +229,8 @@ def system(sys_, parallel):
             f"{'' if sys_.get('Arcade') else ' --only ' + sys_['Name']} first")
         return
     index = art_index(sys_['Repos'])
-    say(f"  {len(index['Exact'])} pictures available")
+    if sys_['Repos']:
+        say(f"  {len(index['Exact'])} pictures available")
 
     # Every name of each game, so a retitled version (Rockman / Mega Man) still finds art
     family, parent_of = {}, {}
@@ -241,7 +248,7 @@ def system(sys_, parallel):
     # The games: from the cleanup report, or the files themselves
     report_path = os.path.join(folder, '_cleanup report.csv')
     if sys_.get('Arcade'):
-        # the arcade report (in the Arcade folder) lists both emulators' games, with their full titles
+        # the arcade report (in the Arcade folder) lists all emulators' games, with their full titles
         report_path = os.path.join(os.path.dirname(folder), '_cleanup report.csv')
         games = [{'Rom': r['Output'], 'NoIntro': r.get('Title', '')} for r in C.read_csv(report_path)
                  if r.get('Action') == 'kept' and r.get('Emulator') == sys_['Arcade'] and r.get('Genre') not in ('BIOS', 'Samples')] \
@@ -287,16 +294,19 @@ def system(sys_, parallel):
                                 key=lambda n: (region_order(n), bool(re.search(r'\((Proto|Beta|Demo|Sample)', n, re.I)), len(n)))
         plain = re.sub(r'\s*\(.*$', '', stem(rom)).strip()
         titles = ([re.sub(r'\s*\(.*$', '', g['NoIntro']).strip()] if g['NoIntro'] else []) + [plain]
+        if sys_.get('Arcade'):   # (one game under two names: Samurai Shodown VI / Samurai Spirits Tenkaichi Kenkakuden)
+            titles += [x for t in titles for x in t.split(' / ') if ' / ' in t]
         ref, how = find_art(index, names, titles)
         row = {'Game': rel, 'Art': '', 'How': '', 'Picture': ''}
         rows.append(row)
         if not ref:
-            row['How'] = 'not found'
+            own = not sys_['Repos'] and os.path.exists(dest)
+            row.update(How='its own' if own else 'not found', Picture=dest if own else '')
             continue
         row.update(Art=f"{ref['Repo']}/{ref['Name']}", How=how, Picture=dest)
         if os.path.exists(dest) and is_image_file(dest):
             continue
-        jobs.append((f"https://raw.githubusercontent.com/libretro-thumbnails/{ref['Repo']}/master/Named_Boxarts/"
+        jobs.append((f"https://raw.githubusercontent.com/libretro-thumbnails/{ref['Repo']}/HEAD/Named_Boxarts/"
                      f"{urllib.parse.quote(ref['Name'], safe='')}.png", dest, row))
 
     say(f"  {sum(1 for r in rows if r['Picture'])} of {len(rows)} games have art; downloading {len(jobs)}")
@@ -330,7 +340,10 @@ def add_parser(sub):
 def run(a):
     C.require_target()
     C.apply_dat_options(a)
-    only = [x.upper() for x in C.split_list(a.only)]
+    only = [n for x in C.split_list(a.only) for n in (C.ARCADE_PARTS if x.upper() == 'ARCADE' else [x.upper()])]
+    wrong = [n for n in only if n not in {s['Name'] for s in SYSTEMS}]
+    if wrong:
+        raise SystemExit(f"--only: {', '.join(wrong)} unknown. Use ARCADE or {' '.join(s['Name'] for s in SYSTEMS)}")
     failed = []
     for s in SYSTEMS:
         if not only or s['Name'] in only:

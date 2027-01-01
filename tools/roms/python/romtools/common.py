@@ -116,10 +116,15 @@ PICTURES = {
 }
 
 
+# The parts of the Arcade folder: its name in an export and for cover art -> its folder there, one for each emulator
+NO_RATINGS = ('PICO8', 'TIC80')   # nobody rates these games in numbers that say something: "only the top 50" leaves these systems whole
+ARCADE_PARTS = {'FBNEO': 'FBNeo', 'MAME': 'MAME 2003-Plus', 'ATOMISWAVE': 'Atomiswave', 'NAOMI': 'Naomi', 'NAOMI2': 'Naomi 2'}
+
+
 def picture(name):
     """Which picture goes with a system."""
     for kind, names in (('disc', 'PS1 PS2 SAT DC PCECD SCD 3DO NGCD GC'), ('handheld', 'GB GBC GBA WSC NDS 3DS LYNX GG POKEMINI NGP PSP'), ('computer', 'C64 MSX MSX2 AMIGA'),
-                        ('arcade', 'ARCADE FBNEO MAME')):
+                        ('arcade', 'ARCADE FBNEO MAME ATOMISWAVE NAOMI NAOMI2')):
         if name in names.split():
             return kind
     return 'cartridge'
@@ -413,7 +418,7 @@ def setting(name, default):
 
 
 # ------------------------------------------------------------------ folders on a drive that has another letter now
-PATH_SETTINGS = ('Target', 'HostTarget', 'Sources', 'Acquired', 'Workspace', 'SetsFolder', 'TopTarget')
+PATH_SETTINGS = ('Target', 'HostTarget', 'Sources', 'Acquired', 'Workspace', 'SetsFolder', 'TopTarget', 'ThemesFrom', 'ManualsFrom')
 _places = None
 
 
@@ -943,10 +948,11 @@ def update_dats():
     restore_seed_dats()
     update_redump_dats()
     update_whdload_dat()
+    update_cart_dats()
     if 'nointro' in _refreshed:
         return
     have = [os.path.join(O.dat_dir, n) for n in os.listdir(O.dat_dir)
-            if n.lower().startswith('pc - ') and n.lower().endswith('.dat') and not re.search(r'\((Redump|WHDLoad)\)\.dat$', n, I)]
+            if n.lower().startswith('pc - ') and n.lower().endswith('.dat') and not re.search(r'\((Redump|WHDLoad|libretro)\)\.dat$', n, I)]
     limit = _dt.datetime.now() - _dt.timedelta(days=O.max_age_days)
     fresh = (not O.refresh_dats and len(have) >= len(DAT_NAMES)
              and not [h for h in have if _dt.datetime.fromtimestamp(os.path.getmtime(h)) < limit])
@@ -1031,6 +1037,33 @@ def update_whdload_dat():
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+
+
+def update_cart_dats():
+    """The games for PICO-8 and TIC-80 (carts.py)."""
+    from . import carts as K
+    for system, name in K.DATS.items():
+        path, url = os.path.join(O.dat_dir, f'pc - {name}.dat'), K.URL.format('PICO-8' if system == 'PICO8' else 'TIC-80')
+        if not stale(path, O.max_age_days) or host_down(url) and os.path.exists(path):
+            continue
+        say(f"Downloading the database for {name.split(' (')[0]}...")
+        tmp = os.path.join(O.dat_dir, f'{system}-download.dat')
+        try:
+            download(url, tmp)
+            with open(tmp, encoding='utf-8', errors='replace') as f:
+                n, text = K.convert(f.read(), system)
+            if n < 1000:
+                raise ValueError('it is not the list it was')
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(text)
+            _refreshed.add(path)
+        except Exception as e:
+            set_host_down(url)
+            kept = f' Carrying on with the copy from {file_date(path)}.' if os.path.exists(path) else ''
+            warn(f"Could not download the database for {name.split(' (')[0]}: {e}.{kept}")
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
 
 
 def find_dat(name_start):
@@ -1129,9 +1162,9 @@ def iso_system(path):
 
 
 # ------------------------------------------------------------------ your extra databases
-EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'MSX', 'JAGUAR', 'AMIGA', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD', '3DO', 'NGCD', 'GC']
+EXTRA_SYSTEMS = ['NES', 'SNES', 'GB', 'GBC', 'GBA', 'MD', 'N64', 'PCE', 'WSC', 'NDS', '3DS', 'LYNX', 'A2600', 'A5200', 'GG', 'SMS', 'SG1000', 'A7800', 'COLECO', 'INTV', 'VECTREX', 'CHANF', 'POKEMINI', 'C64', 'MSX', 'JAGUAR', 'AMIGA', 'PICO8', 'TIC80', 'VB', 'NGP', 'PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD', '3DO', 'NGCD', 'GC']
 EXTRA_DAT_HEADER = """# Your extra game databases, used besides No-Intro to identify and name games.
-# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD GC.
+# One per line: <system> <link or path>. Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA PICO8 TIC80 VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD GC.
 # Logiqx XML DATs (.dat or .xml, or a .zip holding them), e.g. from DAT-o-matic,
 # Redump, TOSEC or a translation group. Links are downloaded to
 # <DatPath>\\extra\\<system> and refreshed like the other databases (-MaxAgeDays).
@@ -1595,9 +1628,15 @@ def apply_keep_options(a):
     O.drop_multipacks = drop_all or bool(getattr(a, 'drop_multipacks', False))
 
 
+_keep_re = ([], None)
+
+
 def keep_title(title):
     """True when a title is on your exceptions list."""
-    return any(re.search(_exception(t), title or '', I) for t in O.keep_titles)
+    global _keep_re
+    if _keep_re[0] != O.keep_titles:   # (all of them in one pattern: this is asked of every game)
+        _keep_re = (list(O.keep_titles), re.compile('|'.join(f'(?:{_exception(t)})' for t in O.keep_titles), I) if O.keep_titles else None)
+    return bool(_keep_re[1] and _keep_re[1].search(title or ''))
 
 
 _MULTICART = re.compile(r'\b\d+\s*-?\s*in\s*-?\s*(1|one)\b', I)
@@ -1794,7 +1833,7 @@ def source_list():
 
 def write_source_list(entries):
     lines = ['# Folders to build from, for the ROM tools, one per line: <system> <folder>',
-             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD GC. sort-sources adds its workspaces here.']
+             '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA PICO8 TIC80 VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD GC. sort-sources adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1864,6 +1903,8 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('MSX', 'MSX', 'msx msx1 msx2 msxmsx2 msxandmsx2'),
     ('JAGUAR', 'Atari Jaguar', 'jaguar atarijaguar jag'),
     ('AMIGA', 'Amiga', 'amiga commodoreamiga amigawhdload whdload amiga500 amiga1200'),
+    ('PICO8', 'PICO-8', 'pico pico8 lexalofflepico8'),
+    ('TIC80', 'TIC-80', 'tic tic80'),
     ('VB', 'Virtual Boy', 'vb virtualboy'),
     ('NGP', 'Neo Geo Pocket', 'ngp ngpc neogeopocket neogeopocketcolor neogeopocketcolour'),
     ('PS1', 'PlayStation', 'ps ps1 psx psone playstation playstation1'),
@@ -1878,20 +1919,27 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('GC', 'GameCube', 'gc gamecube ngc gcn nintendogc'),
     ('ARCADE', 'Arcade', 'arcade cps cps1 cps2 cps3 capcomcps1 capcomcps2 capcomcps3 capcomplaysystem capcomplaysystem1 capcomplaysystem2 capcomplaysystem3 cpsi cpsii cpsiii '
      'capcomplaysystemi capcomplaysystemii capcomplaysystemiii neogeo neogeomvs neogeoaes mvs aes fbneo finalburnneo fba fbalpha finalburnalpha mame mame2003 mame2003plus '
-     'arcadefbneo arcademame pgm igspgm polygamemaster'),
+     'arcadefbneo arcademame atomiswave sammyatomiswave segaatomiswave naomi naomi1 naomi2 naomigd naomigdrom seganaomi seganaomi2 seganaomigd arcadenaomi arcadenaomi2 pgm igspgm polygamemaster'),
 ]
 
 _MAKER = re.compile(r'^(nintendo|sega|sony|atari|nec|snk|bandai|commodore|coleco|mattel|fairchild|microsoft|panasonic)[\s_-]+', I)
 _EXTRA_WORD = re.compile(r'[\s_-]+(roms?|games?|isos?|romset|set|collection)$', I)
 _NOT_GAME_FILES = re.compile(r'^\.(txt|nfo|csv|url|ini|jpe?g|png|pdf|html?|md)$', I)
-_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|cia|cxi|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|rom|mx1|mx2|j64|jag|cof|abs|lha|bin|zip|7z|rar|cue|pbp|gdi|iso|gcm|rvz|wia|gcz|ciso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
+_GAME_FILES = re.compile(r'^\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|agb|md|gen|smd|32x|z64|v64|n64|pce|sgx|ws|wsc|nds|3ds|cci|cia|cxi|lnx|lyx|a26|a52|gg|sms|sg|sc|a78|col|int|itv|vec|gam|chf|min|vb|ngp|ngc|npc|crt|rom|mx1|mx2|j64|jag|cof|abs|lha|p8|p8\.png|tic|bin|zip|7z|rar|cue|pbp|gdi|iso|gcm|rvz|wia|gcz|ciso|img|chd|cso|cdi|nrg|mds|ccd)$', I)
 _NOT_SEARCHED = re.compile(r'^([.$].*|_rom-workspace|System Volume Information)$', I)
+
+
+def game_ext(name):
+    """A file's type; for a PICO-8 game in a picture that is .p8.png, not .png."""
+    return name[-7:] if name.lower().endswith('.p8.png') else os.path.splitext(name)[1]
 
 
 def acquired_system(name):
     """The system folder a folder's name stands for ('PSX', 'Sega - Mega Drive - Genesis (Parent-Clone)', 'SNES ROMs'), or ''."""
     n = re.sub(r'\s*[(\[][^)\]]*[)\]]', '', name).strip()
     n = _EXTRA_WORD.sub('', n)
+    if re.match(r'sega\W*pico$', n, I):   # (Sega's console for children, not PICO-8)
+        return ''
     for x in (n, _MAKER.sub('', n)):
         x = re.sub(r'[^a-z0-9]', '', x.replace('&', 'and').lower())
         for _, folder, names in ACQUIRED_NAMES:
@@ -1973,7 +2021,7 @@ def scan_acquired():
                             todo.append(p)
                     elif not own and norm not in seen:
                         seen.add(norm)
-                        ext = os.path.splitext(e.name)[1]
+                        ext = game_ext(e.name)
                         if _GAME_FILES.match(ext):
                             files.append(p)
                         elif not _NOT_GAME_FILES.match(ext):
@@ -2125,7 +2173,7 @@ def acquired_lines(only=()):
         more = sum(map(counts, found['Own'].get(folder, [])))
         n = more
         for f in (f for d in scan['Folders'].get(folder, []) for f in _walk_files(d)):
-            ext = os.path.splitext(f)[1]
+            ext = game_ext(f)
             if _GAME_FILES.match(ext):
                 n += counts(f)
             elif not _NOT_GAME_FILES.match(ext):

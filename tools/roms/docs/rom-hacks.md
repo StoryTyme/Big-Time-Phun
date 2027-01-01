@@ -2,7 +2,32 @@
 
 # ROM hacks
 
-Patch games with hacks and translations.
+Find hacks and translations for the games you have, and patch your games with them.
+
+## Finding hacks for your games
+
+**Patch my games...** > **Find hacks for my games...** lists the hacks, translations and improvements made for games in your
+collection: SNES, Nintendo 64 and Game Boy Advance so far. A hack only works on the exact version it was made for, so the
+tools compare checksums, and by default you see only those that fit the version you have.
+
+Pick one to see what is known about it, beside the box art of your own game. **Open page** opens its page in your browser.
+**Open patch page** opens the place where RetroAchievements keeps its patch, for the hacks that are there. Get the patch
+yourself, then press **Patch my games...** to make the game. The tools download no hacks and no patches.
+
+You can search by name, game, maker or tag, and choose a system or a kind. Translations into other languages than English
+show when you tick their box. Hacks marked as for adults are left out.
+
+```sh
+py romtools.py find-hacks                    # the first 50 that fit your games
+py romtools.py find-hacks zelda --only SNES  # with a word in the name, game, makers or tags
+py romtools.py find-hacks --all --most 0     # every hack, also for games you don't have
+```
+
+The list is the work of others: the open
+[romhack-catalogue](https://github.com/adamPlusPlus/romhack-catalogue) (CC BY-SA 4.0), put together from SMW Central,
+Romhacking.com, RetroAchievements and the libretro database. The tools look for a newer one when you open the window, at
+most once a day, and use the one they have when there is no internet. It doesn't know every hack, and it can be wrong: the
+hack's own page is the one to trust.
 
 ## Adding ROM hacks
 
@@ -16,8 +41,9 @@ py romtools.py add-hacks ~/Downloads/Hacks                  # a folder of them
 py romtools.py add-hacks mystery.ips --base "Super Mario World (USA)" --title "My Hack"
 ```
 
-In the window: **Add ROM hacks...** on the **Add games** tab, then a patch or
-archive, or a folder. A table shows every patch found: tick the ones to add,
+In the window: **Patch my games...** on the **Add games** tab, then a patch or
+archive, or a folder. The folder is remembered: next time **My patches folder** looks through it again, and
+hacks you added before are not ticked. A table shows every patch found, and how many fit your games: tick the ones to add,
 double-click a title or version to change it, and **Choose base ROM...** for a
 hack whose game wasn't found. **Add ticked** adds them.
 

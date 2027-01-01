@@ -2035,6 +2035,40 @@ def dedupe(rows):
                 r['Status'] = f"not used: another copy of {best['Patch']} (the same hack)"
 
 
+def mark_added(rows):
+    """Hacks that are in your collection already: unticked. Known by what the patch makes, whatever title it was given; else by the name it would get."""
+    books = {}
+    for r in rows:
+        s = (SYSTEMS.get(r['System']) or DISCS.get(r['System'])) if r['Use'] == '1' else None
+        if not s:
+            continue
+        folder = os.path.join(C.CURATED_ROOT, s['Folder'])
+        if folder not in books:
+            books[folder] = [h for h in read_hacks(folder) if h.get('File') and os.path.exists(os.path.join(folder, h['File']))]
+        makes, stem = r['_crc'] if '_crc' in r else r['_disc']['Info'].get('DstCrc') if r.get('_disc') else None, R.stem(r['Output']).lower()
+        # (the checksum of a whole BPS or UPS patch says nothing: it ends with its own, which makes it the same number for all of them)
+        patch = None if r['Format'] in ('BPS', 'UPS') else format(r['_patchcrc'], '08x')
+        same = next((h for h in books[folder] if makes is not None and format(makes, '08x') in (h.get('Crc') or '').split() or patch and patch in (h.get('PatchCrc') or '').split()), None)
+        named = next((h for h in books[folder] if R.stem(R.leaf(h['File'].replace('/', os.sep))).lower() == stem), None)
+        if same or named:
+            r['Use'] = '0'
+            r['Status'] = (f"already added: {R.stem(R.leaf(same['File'].replace('/', os.sep)))}" if same else
+                           'already added under this name, from another patch: give this one another title or version, or tick it to replace the old one')
+
+
+def found(rows):
+    """What a scan came to, in a line: '12 patches: 9 fit your games, 3 need a game you don't have'."""
+    n = {}
+    for r in rows:
+        s = r.get('Status') or ''
+        k = ('fit' if s.startswith(('ready', 'base you chose')) else 'added' if s.startswith('already') else 'choose' if s.startswith('choose its base') else 'need' if s.startswith('needs ') else
+             'copy' if s.startswith('not used: another copy') else 'not')
+        n[k] = n.get(k, 0) + 1
+    say_it = (('fit', 'fits a game you have', 'fit games you have'), ('added', 'is added already', 'are added already'), ('need', "needs a game you don't have", "need games you don't have"),
+              ('choose', "doesn't say which game it is for", "don't say which game they are for"), ('copy', 'is a second copy', 'are second copies'), ('not', "can't be used", "can't be used"))
+    return f"{C.many(len(rows), 'patch', 'patches')}: " + ', '.join(f'{n[k]:,} {one if n[k] == 1 else more}' for k, one, more in say_it if k in n)
+
+
 # ------------------------------------------------------------------ the command
 def add_parser(sub):
     p = sub.add_parser('add-hacks', help='Patch your own copies of games with ROM hacks (IPS, BPS, xdelta, PPF...) and add them to the collection.',
@@ -2096,11 +2130,14 @@ def run(a):
         r['Id'] = str(n)
         rows.append(r)
     dedupe(rows)
+    if not a.replace:
+        mark_added(rows)
     C.mkdir(os.path.dirname(plan_file))
     C.write_csv(plan_file, rows, PLAN_COLUMNS)
     if a.plan:
         show(rows)
-        say(f'\nPlan: {plan_file}' + ('' if any(r['Use'] == '1' for r in rows) else ''))
+        say(f'\n{found(rows)}')
+        say(f'Plan: {plan_file}')
         say(f"{sum(r['Use'] == '1' for r in rows)} of {len(rows)} can be added. Preview only: nothing was changed.")
         return 0
     return finish_rows(rows, a)

@@ -55,7 +55,7 @@ def show(app, some=(), to=''):
     w.title('Tidy up a cold storage')
     winfit.soon(w)
     w.transient(app.root)
-    w.geometry(f'600x594+{app.panel.winfo_rootx() - 13}+{app.panel.winfo_rooty() + 20}')
+    w.geometry(f'600x646+{app.panel.winfo_rootx() - 13}+{app.panel.winfo_rooty() + 20}')
     app.label(w, 'Stores everything once and sorts it into a folder for each system. No game is lost by it.', 12, 10, 576)
     app.label(w, 'Archive to tidy up', 12, 38, 300, bold=True)
     last = app.cold.get('Tidy') or app.cold.get('Archive') or ''
@@ -71,12 +71,14 @@ def show(app, some=(), to=''):
     app.label(w, 'Unpack in (empty: a drive with enough room is chosen)', 12, 374, 460, bold=True)
     work = app.entry(w, '', 12, 396, 470)
     sort = app.check(w, 'Sort it into a folder for each system', 12, 430, True, 576)
-    Tooltip(w.winfo_children()[-1], 'A folder that is all of one system stays together, under that system. What belongs to none goes in "Other".')
+    Tooltip(w.winfo_children()[-1], 'A folder that is all of one system stays together, under that system. What belongs to none goes in "Other".\nEmulators, manuals, pictures and notes go in "Not games", when it is certain that they are no part of a game.')
     drop = app.check(w, DELETE[0], 12, 456, False, 576)
     drop_box = w.winfo_children()[-1]
     Tooltip(w.winfo_children()[-1], 'Unticked, they are kept (one that is tidied up in its own place gets "(before tidying up)" in its name). Better, when you have the room: look around in the new one first.')
-    app.label(w, 'You can stop at any time: your archives stay as they were until the new one is ready.', 12, 490, 576)
-    app.label(w, 'Keep the computer awake and the drives plugged in while it works.', 12, 510, 576)
+    junk = app.check(w, 'Leave out junk: Thumbs.db and the like, web links, temporary files', 12, 482, False, 576)
+    Tooltip(w.winfo_children()[-1], 'The list of where everything went names each file that was left out. Nothing else is ever left out, apart from second copies.')
+    app.label(w, 'You can stop at any time: your archives stay as they were until the new one is ready.', 12, 516, 576)
+    app.label(w, 'Keep the computer awake and the drives plugged in while it works.', 12, 536, 576)
     state = {'Asked': None, 'Outlook': None, 'Goal': to}
 
     def archives():
@@ -195,13 +197,13 @@ def show(app, some=(), to=''):
         if not sort.get() and into.get().strip() and not CS.KINDS.search(into.get().strip()):
             messagebox.showerror('Tidy up', 'For a folder with an archive for each system, tick "Sort it into a folder for each system" too.', parent=w)
             return
-        args += ([] if sort.get() else ['--keep-folders']) + (['--delete-old'] if drop.get() else [])
+        args += ([] if sort.get() else ['--keep-folders']) + (['--delete-old'] if drop.get() else []) + (['--leave-junk'] if junk.get() else [])
         w.destroy()
         app.start(args, 'Tidy up')
         app.after_run = lambda code: code and threading.Thread(target=tidy.recover, daemon=True).start()   # (stopped: what it unpacked goes)
-    app.button(w, 'Good habits...', 12, 550, 130, 32, command=lambda: habits(app, w))
-    app.button(w, 'Cancel', 498, 550, 90, 32, command=w.destroy)
-    app.button(w, 'Tidy up', 382, 550, 110, 32, 'primary', command=go)
+    app.button(w, 'Good habits...', 12, 602, 130, 32, command=lambda: habits(app, w))
+    app.button(w, 'Cancel', 498, 602, 90, 32, command=w.destroy)
+    app.button(w, 'Tidy up', 382, 602, 110, 32, 'primary', command=go)
     w.bind('<Escape>', lambda e: w.destroy())
     fill()
     look()

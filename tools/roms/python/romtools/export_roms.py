@@ -20,7 +20,7 @@ folder, in the layout it expects.
          its game files, which the core's plugin for Pocket Sync or pupdate makes. The export says which BIOS files are missing.
 Nintendo DS goes to Onion's Roms/NDS (DraStic) (Nintendo 3DS games, kept unzipped, only to RetroArch and front ends), Atari Lynx to Roms/LYNX, Atari 2600 to Roms/ATARI, Atari 5200 to Roms/FIFTYTWOHUNDRED, Game Gear to Roms/GG,
 Master System to Roms/MS, SG-1000 to Roms/SEGASGONE, Atari 7800 to Roms/SEVENTYEIGHTHUNDRED, ColecoVision to Roms/COLECO,
-Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, MSX to Roms/MSX, 3DO to Roms/PANASONIC, Neo Geo CD to Roms/NEOCD, Atari Jaguar to Roms/JAGUAR (its emulator is one of Onion's Expert apps), Amiga to Roms/AMIGA, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
+Intellivision to Roms/INTELLIVISION, Vectrex to Roms/VECTREX, Channel F to Roms/FAIRCHILD, Pokemon Mini to Roms/POKE, Commodore 64 cartridges to Roms/COMMODORE, MSX to Roms/MSX, 3DO to Roms/PANASONIC, Neo Geo CD to Roms/NEOCD, Atari Jaguar to Roms/JAGUAR (its emulator is one of Onion's Expert apps), Amiga to Roms/AMIGA, PICO-8 to Roms/PICO, TIC-80 to Roms/TIC, Virtual Boy to Roms/VB, Neo Geo Pocket to Roms/NGP and TurboGrafx-CD to Roms/PCECD;
 the Pocket takes Game Gear, Master System, SG-1000, 32X, Lynx, Atari 2600, 5200 and 7800, ColecoVision, Intellivision, Vectrex, Channel F, Pokemon Mini,
 Commodore 64 cartridges, Atari Jaguar, Virtual Boy and Neo Geo Pocket in
 Assets/<gg, sms, sg1000, 32x, lynx, 2600, 5200, 7800, coleco, intv, vectrex, channel_f, poke_mini, c64, virtualboy, ngpc>/common; neither device runs PSP, PS2, GameCube, Saturn, Dreamcast or (Onion) N64, and the Pocket no Neo Geo CD or Amiga (its core takes no .lha).
@@ -178,6 +178,10 @@ LAYOUT = [
     # (WHDLoad's .lha archives, always as they are; amiga1200, as it runs the AGA games too)
     {'Name': 'AMIGA', 'Source': 'Amiga', 'Onion': 'Roms/AMIGA', 'Pocket': None,
      'Playlist': 'Commodore - Amiga', 'RetroPie': 'amiga', 'Batocera': 'amiga1200'},
+    {'Name': 'PICO8', 'Source': 'PICO-8', 'Onion': 'Roms/PICO', 'Pocket': 'Assets/pico8/common/cards',
+     'Playlist': 'PICO-8', 'RetroPie': 'pico8', 'Batocera': 'pico8'},
+    {'Name': 'TIC80', 'Source': 'TIC-80', 'Onion': 'Roms/TIC', 'Pocket': None,
+     'Playlist': 'TIC-80', 'RetroPie': 'tic80', 'Batocera': 'tic80'},
     {'Name': 'VB', 'Source': 'Virtual Boy', 'Onion': 'Roms/VB', 'Pocket': 'Assets/virtualboy/common',
      'Playlist': 'Nintendo - Virtual Boy', 'RetroPie': 'virtualboy', 'Batocera': 'virtualboy'},
     {'Name': 'NGP', 'Source': 'Neo Geo Pocket', 'Onion': 'Roms/NGP', 'Pocket': 'Assets/ngpc/common',
@@ -207,6 +211,13 @@ LAYOUT = [
      'Playlist': 'FBNeo - Arcade Games', 'RetroPie': 'fba', 'Batocera': 'fbneo'},
     {'Name': 'MAME', 'Source': 'Arcade/MAME 2003-Plus', 'Onion': 'Roms/ARCADE', 'Pocket': None, 'Arcade': True,
      'Samples': 'mame2003-plus', 'Playlist': 'MAME 2003-Plus', 'RetroPie': 'mame-libretro', 'Batocera': 'mame'},
+    # (on Flycast, which also finds its BIOS, awbios.zip, beside the games)
+    {'Name': 'ATOMISWAVE', 'Source': 'Arcade/Atomiswave', 'Onion': None, 'Pocket': None, 'Arcade': True,
+     'Playlist': 'Atomiswave', 'RetroPie': 'arcade', 'Batocera': 'atomiswave'},
+    {'Name': 'NAOMI', 'Source': 'Arcade/Naomi', 'Onion': None, 'Pocket': None, 'Arcade': True,
+     'Playlist': 'Sega - Naomi', 'RetroPie': 'arcade', 'Batocera': 'naomi'},
+    {'Name': 'NAOMI2', 'Source': 'Arcade/Naomi 2', 'Onion': None, 'Pocket': None, 'Arcade': True,
+     'Playlist': 'Sega - Naomi 2', 'RetroPie': 'arcade', 'Batocera': 'naomi2'},
 
 ]
 DEVICES = ['Onion', 'Pocket', 'MustardOS', 'BananaOS', 'AmberELEC', 'Knulli', 'Android', 'EmuDeck', 'RetroDECK', 'RetroArch', 'RetroPie', 'Batocera', 'Generic']
@@ -253,8 +264,13 @@ MUOS = {
     'NGCD': ('NEOCD', 'SNK Neo Geo CD', 'snkngcd snkneogeocd ngcd neogeocd neocdz arcneogeocd arcadeneogeocd'),
     'JAGUAR': ('JAGUAR', 'Atari Jaguar', 'atarijaguar'),
     'AMIGA': ('AMIGA', 'Commodore Amiga', 'commodoreamiga amiga500'),
+    'PICO8': ('PICO8', 'PICO-8', 'pico'),
+    'TIC80': ('TIC80', 'TIC-80', 't80'),
     'FBNEO': ('FBNEO', 'Arcade', 'fba'),
     'MAME': ('MAME', 'Arcade', ''),
+    'ATOMISWAVE': ('ATOMISWAVE', 'Sega Atomiswave Naomi', 'aw segaatomiswave arcatomiswave arcsegaatomiswave arcadeatomiswave arcadesegaatomiswave'),
+    'NAOMI': ('NAOMI', 'Sega Atomiswave Naomi', 'seganaomi arcnaomi arcseganaomi arcadenaomi arcadeseganaomi'),
+    'NAOMI2': ('NAOMI', 'Sega Atomiswave Naomi', 'seganaomi arcnaomi arcseganaomi arcadenaomi arcadeseganaomi'),   # (muOS knows no folder named Naomi 2)
 }
 for _s in LAYOUT:
     _s['MustardOS'] = 'ROMS/' + MUOS[_s['Name']][0] if _s['Name'] in MUOS else None
@@ -278,9 +294,9 @@ BANANA = {
     'NES': 'nes', 'SNES': 'snes', 'GB': 'gb', 'GBC': 'gbc', 'GBA': 'gba', 'MD': 'megadrive', '32X': 'sega32x', 'N64': 'n64', 'PCE': 'pcengine',
     'WSC': 'wonderswancolor', 'NDS': 'nds', 'LYNX': 'atarilynx', 'A2600': 'atari2600', 'A5200': 'atari5200', 'GG': 'gamegear', 'SMS': 'mastersystem', 'SG1000': 'sg-1000',
     'A7800': 'atari7800', 'COLECO': 'coleco', 'INTV': 'intellivision', 'VECTREX': 'vectrex', 'POKEMINI': 'pokemini', 'C64': 'c64', 'VB': 'virtualboy', 'NGP': 'ngpc',
-    'PS1': 'psx', 'PSP': 'psp', 'DC': 'dreamcast', 'PCECD': 'pcenginecd', 'SCD': 'megacd', 'FBNEO': 'arcade',
+    'PS1': 'psx', 'PSP': 'psp', 'DC': 'dreamcast', 'PCECD': 'pcenginecd', 'SCD': 'megacd', 'FBNEO': 'arcade', 'PICO8': 'pico-8', 'TIC80': 'tic-80',
 }
-AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', MSX='msx', MSX2='msx2', SAT='saturn', FBNEO='fbneo', MAME='mame', NGCD='neocd', JAGUAR='atarijaguar', AMIGA='amiga', **{'3DO': '3do'})
+AMBER = dict(BANANA, SCD='segacd', SGX='sgfx', CHANF='channelf', MSX='msx', MSX2='msx2', SAT='saturn', FBNEO='fbneo', MAME='mame', ATOMISWAVE='atomiswave', NAOMI='naomi', NGCD='neocd', JAGUAR='atarijaguar', AMIGA='amiga', **{'3DO': '3do'})
 # ES-DE (its es_systems.xml, the same names for Android and the Steam Deck), where its names are not Batocera's
 ESDE = {'SGX': 'supergrafx', 'WSC': 'wonderswancolor', '3DS': 'n3ds', 'LYNX': 'atarilynx', 'SG1000': 'sg-1000', 'MSX': 'msx', 'JAGUAR': 'atarijaguar', 'AMIGA': 'amiga', 'GC': 'gc'}
 for _s in LAYOUT:
@@ -462,7 +478,7 @@ def device_folders(card, device):
     prof = profile_for(None, card) if device == 'Generic' else None
     kinds = [device] if device != 'Generic' or prof else [d for d in DEVICES if d != 'Generic']
     for s in LAYOUT:
-        name = {'32X': 'MD', 'SGX': 'PCE', 'MSX2': 'MSX', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}.get(s['Name'], s['Name'])
+        name = {'32X': 'MD', 'SGX': 'PCE', 'MSX2': 'MSX', **dict.fromkeys(C.ARCADE_PARTS, 'ARCADE')}.get(s['Name'], s['Name'])
         for d in kinds:
             t = target_of(s, d, prof)
             p = os.path.join(card, *t.split('/')) if t else ''
@@ -538,12 +554,17 @@ ALIASES = {
     '3DO': ['3do', 'panasonic', 'panasonic 3do', '3do interactive multiplayer', 'opera'],
     'NGCD': ['neocd', 'neogeocd', 'neo geo cd', 'ngcd', 'neocdz', 'snk neo geo cd'], 'GC': ['gc', 'gamecube', 'nintendo gamecube', 'ngc', 'gcn'], 'JAGUAR': ['jaguar', 'atari jaguar'],
     'AMIGA': ['amiga', 'commodore amiga', 'amiga1200', 'amiga500', 'amiga whdload'],
+    'PICO8': ['pico8', 'pico 8', 'pico'], 'TIC80': ['tic80', 'tic 80', 'tic', 't80'],
     'FBNEO': ['fbneo', 'fba', 'fbalpha', 'finalburn', 'finalburn neo', 'final burn neo'],
+    'ATOMISWAVE': ['atomiswave', 'sammy atomiswave', 'sega atomiswave', 'aw'],
+    'NAOMI': ['naomi', 'sega naomi'],
+    'NAOMI2': ['naomi2', 'sega naomi 2'],
     'MAME': ['mame', 'arcade', 'mame2003', 'mame 2003 plus', 'mame2003plus', 'mame libretro'],
 }
 # Where each device's emulators look for MAME 2003-Plus's sound samples (under -Destination)
 SAMPLES_DIR = {'EmuDeck': 'bios', 'RetroDECK': 'bios', 'Onion': 'BIOS', 'MustardOS': 'MUOS/bios', 'AmberELEC': 'bios', 'Knulli': 'bios', 'RetroArch': 'system', 'RetroPie': 'BIOS', 'Batocera': 'bios'}
 STYLES = ['Batocera', 'RetroPie', 'Onion', 'RetroArch']
+NOT_GAMES = ('art', 'manual', 'extra')   # the kinds of job that are no game
 ART_DIRS = ['Imgs', 'boxart', 'covers', 'images', 'media', 'box2dfront']
 # folders that are never a system's games
 NOT_SYSTEMS = {'imgs', 'images', 'media', 'thumbnails', 'bios', 'saves', 'states', 'screenshots', 'cores', 'system volume information'}
@@ -658,7 +679,7 @@ def detect(dest, chdman):
                 zips += 1
             elif low.endswith('.chd'):
                 chd += 1
-            elif ROM_EXT.search(low) or low.endswith(('.a26', '.nds', '.lnx', '.lha')):
+            elif ROM_EXT.search(low) or low.endswith(('.a26', '.nds', '.lnx', '.lha', '.p8', '.tic')):
                 raw += 1
             elif low.endswith(('.cue', '.gdi', '.cdi')):
                 cue += 1
@@ -696,7 +717,7 @@ def profile_for(name=None, dest=None):
 # tools/roms/devices.json: one entry per device you copy to (an OnionOS handheld, a Pocket, RetroArch on a phone...): its kind,
 # where it is, hacks and cover art on or off. Its game picks are its own ('_export picks (<name>).csv').
 DEVICES_FILE = C.user_file('devices.json')
-DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'Hacks', 'NoArt', 'Exact', 'Systems', 'LeaveOut', 'Top', 'TopBy']
+DEVICE_KEYS = ['Name', 'Device', 'Layout', 'Destination', 'RetroArchPath', 'NoHacks', 'Hacks', 'NoArt', 'Themes', 'Manuals', 'Exact', 'Systems', 'LeaveOut', 'Top', 'TopBy']
 DEVICE_BLANK = {'NoHacks': False, 'NoArt': False, 'Exact': False, 'Systems': [], 'LeaveOut': [], 'Top': 0, 'TopBy': {}}   # TopBy: a system's own number, else Top
 
 
@@ -761,6 +782,8 @@ def apply_device(a):
     a.retroarch_path = a.retroarch_path or d.get('RetroArchPath') or None
     a.hacks = a.hacks or hacks_of(d)
     a.no_art = a.no_art or bool(d.get('NoArt'))
+    a.themes = a.themes if a.themes is not None else d.get('Themes') or None
+    a.manuals = a.manuals if a.manuals is not None else d.get('Manuals') or None
     a.exact = bool(d.get('Exact')) if a.exact is None else a.exact
     a.device_systems = [s.upper() for s in d.get('Systems') or []]
     a.leave_out = a.leave_out if a.leave_out is not None else list(d.get('LeaveOut') or [])
@@ -858,6 +881,11 @@ def in_zip(f):
     """The files in a zip: ((name without folders, size)...)."""
     with zipfile.ZipFile(f) as z:
         return tuple((leaf(e.filename), e.file_size) for e in z.infolist() if not e.is_dir())
+
+
+def disc_size(f, mode, zipped):
+    """About how much room a curated disc game takes on the device. A .chd is about as large as the zip; otherwise it is there unpacked."""
+    return zipped if mode == 'chd' else sum(size for _, size in in_zip(f))
 
 
 def disc_plan(f, out_dir, chdman):
@@ -1044,10 +1072,15 @@ def xml_escape(text):
     return text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
-def add_gamelist_art(path, pics, box=False):
+def add_gamelist_art(path, pics, box=False, books=None):
     """Adds pictures (game -> picture, both from the folder) to an EmulationStation gamelist.xml. Everything already in it stays; a game
     that has a picture there keeps it. box: also as its <thumbnail>, which Knulli's theme shows when Game Artwork is set to Boxart
-    (<image> then counts for nothing). True when the file changed; None when it isn't a game list (then it is left alone)."""
+    (<image> then counts for nothing). books: its manuals, the same way. True when the file changed; None when it isn't a game list (then it is left alone)."""
+    tags = {}   # game -> [(tag, file)]
+    for g, p in pics.items():
+        tags.setdefault(g, []).extend([('image', p)] + [('thumbnail', p)] * bool(box))
+    for g, p in (books or {}).items():
+        tags.setdefault(g, []).append(('manual', p))
     text = ''
     if os.path.exists(path):
         with open(path, 'rb') as f:
@@ -1057,7 +1090,7 @@ def add_gamelist_art(path, pics, box=False):
     text = re.sub(r'<gameList\s*/>', lambda m: '<gameList>\n</gameList>', text)
     if '</gameList>' not in text:
         return None
-    left = {('./' + g).lower(): (g, p) for g, p in pics.items()}
+    left = {('./' + g).lower(): (g, mine) for g, mine in tags.items()}
     folder = '/' + leaf(os.path.dirname(path)).lower() + '/'
 
     def entry(m):
@@ -1067,15 +1100,15 @@ def add_gamelist_art(path, pics, box=False):
             key = './' + key.split(folder, 1)[1]
         g = left.pop(key, None)
         body = m.group(0)
-        for tag in ('image', 'thumbnail') if g and box else ('image',) if g else ():
+        for tag, file in g[1] if g else ():
             if not re.search(rf'<{tag}>[^<]*[^<\s]', body):
                 body = re.sub(rf'[ \t]*<{tag}>\s*</{tag}>\r?\n?|[ \t]*<{tag}\s*/>\r?\n?', '', body)
-                body = body[:-len('</game>')].rstrip() + f'\n\t\t<{tag}>./{xml_escape(g[1])}</{tag}>\n\t</game>'
+                body = body[:-len('</game>')].rstrip() + f'\n\t\t<{tag}>./{xml_escape(file)}</{tag}>\n\t</game>'
         return body
 
     new = re.sub(r'<game(?:\s[^>]*)?>.*?</game>', entry, text, flags=re.S)
-    more = ''.join(f'\t<game>\n\t\t<path>./{xml_escape(g)}</path>\n\t\t<image>./{xml_escape(p)}</image>\n' + (f'\t\t<thumbnail>./{xml_escape(p)}</thumbnail>\n' if box else '') + '\t</game>\n'
-                   for _, (g, p) in sorted(left.items()))
+    more = ''.join(f'\t<game>\n\t\t<path>./{xml_escape(g)}</path>\n' + ''.join(f'\t\t<{tag}>./{xml_escape(p)}</{tag}>\n' for tag, p in mine) + '\t</game>\n'
+                   for _, (g, mine) in sorted(left.items()))
     at = new.rindex('</gameList>')
     new = new[:at] + more + new[at:]
     if new == text and os.path.exists(path):
@@ -1087,9 +1120,11 @@ def add_gamelist_art(path, pics, box=False):
 
 
 GAMES_LIST = C.user_file('device games.csv')
-LIST_COLUMNS = ['System', 'Game', 'Region', 'Type', 'Size', 'Status', 'Why', 'Reason', 'Rule', 'Ticked', 'Locked', 'Folder', 'File', 'There', 'Same', 'Base']
+GAMES_ABOUT = C.user_file('device games.json')   # what else the window wants to know of that device (written with the list)
+SEND_LIST = C.user_file('device send.json')      # the window: exactly these games, this time
+LIST_COLUMNS = ['System', 'Game', 'Region', 'Type', 'Size', 'Status', 'Why', 'Reason', 'Rule', 'Ticked', 'Locked', 'Folder', 'File', 'There', 'Same', 'Base', 'Name', 'Room', 'Art', 'Manual']
 ON, NOT_YET, LEFT_OUT, ONLY_THERE = 'On the device', 'Not copied yet', 'Left out', 'Only on the device'
-GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|gcm|rvz|wia|gcz|ciso|cso|pbp|m3u|3ds|cci|cia|dsi|lha)$', re.I)
+GAME_FILE = re.compile(ROM_EXT.pattern + r'|\.(zip|7z|chd|cue|gdi|cdi|iso|gcm|rvz|wia|gcz|ciso|cso|pbp|m3u|3ds|cci|cia|dsi|lha|p8|tic)$', re.I)
 
 
 def no_disc(name):
@@ -1117,7 +1152,8 @@ def device_files(j, size_at, names_at):
     size_at(path): a file's size there, or None; names_at(folder): the names there."""
     if j['Kind'] == 'copy':
         size = size_at(j['To'])
-        return ([], False) if size is None else ([j['To']], size == size_at(j['From'], True))
+        discs = [(to, size_at(to), size_at(p, True)) for p, to in j.get('Discs', ())]
+        return ([], False) if size is None else ([j['To']] + [to for to, got, _ in discs if got is not None], size == size_at(j['From'], True) and all(got in (None, want) for _, got, want in discs))
     if j['Kind'] == 'unzip':
         d, stem = os.path.split(j['To'])
         got = [os.path.join(d, n) for n in names_at(d) if ROM_EXT.search(n) and os.path.splitext(n)[0].lower() == stem.lower()]
@@ -1150,6 +1186,7 @@ def find_removable(a, export_again):
     """The games on the device that don't go there any more: looks again, as On this device... does. Every row of that list that could go."""
     b = copy.copy(a)
     b.games_list, b.save_device, b.save_profile, b.no_prompt, b.force, b.exact, b.remove_list = True, None, None, True, False, False, None
+    b.send_list = None   # (what an exact copy removes goes by the device's own rules and picks, not by what you ticked just for now)
     said = io.StringIO()   # (the copy says it all again)
     try:
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
@@ -1287,10 +1324,10 @@ def exact_copy(a, dest, srv, export_again):
     return gone
 
 
-def games_list(a, source, layout, prof, jobs, everything, info, done, there, listing, sizes, on_device, claimed):
+def games_list(a, source, layout, prof, jobs, everything, info, done, there, listing, sizes, on_device, claimed, room_for, about):
     """--games-list: a file with every game of the collection for this device, and those only on it. everything: {system: (folder, files)};
     info: file -> dict(Picked, Rule, Always, Cant); on_device(job): its files there; claimed: the paths there of games that stay."""
-    rows, by_file = [], {j['From']: j for j in jobs if j['Kind'] not in ('art', 'extra')}
+    rows, by_file = [], {j['From']: j for j in jobs if j['Kind'] not in NOT_GAMES}
     say('')
     seen_dirs, same_dir = set(), {}
     for s in LAYOUT:   # (also the systems not asked for, where several share a folder there)
@@ -1335,8 +1372,9 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
             on = j is not None and (done(j) or (j['Kind'] == 'copy' and there(j['To'])))
             kind = 'Arcade' if s.get('Arcade') else 'Hack' if i['Hack'] else '32X' if s['Name'] == '32X' else 'SuperGrafx' if s['Name'] == 'SGX' else 'MSX2' if s['Name'] == 'MSX2' else 'Game'
             paths, same = on_device(s, j) if on and not goes else ([], False)
-            row(name, ON if on else NOT_YET if goes else LEFT_OUT, why, reason, There='|'.join(paths), Same='X' if same else '', Region=regions.get(leaf(f).lower(), ''), Type=kind, Size=sizes.of(f) or 0,
-                Rule=rule, Ticked='X' if goes else '', Locked='X' if i['Cant'] or j is None else '', File=prefix + rel)
+            room, pic, book = room_for(s, j) if j is not None else (0, False, False)
+            row(name, ON if on else NOT_YET if goes else LEFT_OUT, why, reason, There='|'.join(paths), Same='X' if same else '', Region=regions.get(leaf(f).lower(), ''), Type=kind, Size=(sizes.of(f) or 0) + sum(sizes.of(p) or 0 for p in naomi_discs(s, f)),
+                Rule=rule, Ticked='X' if goes else '', Locked='X' if i['Cant'] or j is None else '', File=prefix + rel, Name=s['Name'], Room=room, Art='X' if pic else '', Manual='X' if book else '')
         for t in sorted(dirs):
             if t.lower() in seen_dirs:
                 continue
@@ -1354,6 +1392,10 @@ def games_list(a, source, layout, prof, jobs, everything, info, done, there, lis
         say(f"  {s['Name']:<8} " + ', '.join(f'{count[k]} {k[:1].lower() + k[1:]}' for k in (ON, NOT_YET, LEFT_OUT, ONLY_THERE)))
     C.write_csv(GAMES_LIST + '.part', rows, LIST_COLUMNS)
     C.replace(GAMES_LIST + '.part', GAMES_LIST)
+    about['Discs'] = sorted({j['System'] for j in jobs if j['Kind'] == 'disc' and j['Mode'] == 'folder' and re.search(r'\.(cue|gdi|m3u)$', j['To'], re.I)}) if a.device != 'Pocket' else []
+    with open(GAMES_ABOUT + '.part', 'w', encoding='utf-8') as f:
+        json.dump(about, f)
+    C.replace(GAMES_ABOUT + '.part', GAMES_ABOUT)
     say(f'  List: {GAMES_LIST}')
     say('  --games-list: nothing copied.')
     return 0
@@ -1453,13 +1495,13 @@ TABLE = 79   # letters: what fits in the Log tab, and in a plain screen of 80
 def table(layout, jobs, todo, all_of, folder):
     """What goes to the device, one line for each system: how many games it had, how many are new, both together, the new
     pictures, and how many stay off."""
-    is_game, rows = lambda j: j['Kind'] not in ('art', 'extra'), []
+    is_game, rows = lambda j: j['Kind'] not in NOT_GAMES, []
     for s in layout:
         g = [j for j in jobs if j['System'] == s['Name']]
         new = [j for j in todo if j['System'] == s['Name']]
         if g:
             games, fresh = sum(map(is_game, g)), sum(map(is_game, new))
-            rows.append([s['Name'], games - fresh, fresh, games, len(new) - fresh, max(0, all_of.get(s['Name'], games) - games), folder(s)])
+            rows.append([s['Name'], games - fresh, fresh, games, sum(j['Kind'] in ('art', 'extra') and not j.get('Disc') for j in new), max(0, all_of.get(s['Name'], games) - games), folder(s)])
     if not rows:
         return []
     heads, last = ['System', 'Had', 'New Games', 'Total', 'Art', 'Left', 'Location'], []
@@ -1519,6 +1561,50 @@ def write_playlist(path, name, items, ours):
     C.replace(path + '.part', path)
 
 
+def picked_but_off(source, device, on, gets=lambda s: True, folder='', ticked=None):
+    """[(system, how many games are ticked for the device)] of the systems it doesn't get (on: those it does), though games were picked there.
+    gets(system): whether that kind of device has a place for it; folder: only the systems kept in that folder; ticked: its picks, when they
+    are known already."""
+    out, read = [], {}
+    for s in LAYOUT:
+        if s['Name'] in on or folder and s['Source'].split('/')[0].lower() != folder.lower() or not gets(s):
+            continue
+        d, prefix = P.device_folder(source, s['Source'])
+        if d not in read:
+            read[d] = P.ticked(d, device) if ticked is None else ticked
+        n = sum(f.lower().startswith(prefix.lower()) and (not s.get('Filter') or bool(s['Filter'](leaf(f)))) for f in read[d])
+        if n:
+            out.append((s['Name'], n))
+    return out
+
+
+# The arcade machines Flycast runs: each name in an export, and in words
+FLYCAST = {'ATOMISWAVE': 'Atomiswave', 'NAOMI': 'Naomi', 'NAOMI2': 'Naomi 2'}
+
+
+def is_flycast_bios(name):
+    from . import naomi_sets as NS
+    return name.lower().endswith('.zip') and name[:-4].lower() in {'awbios', *NS.BIOS}
+
+
+def bios_of_sets(sets):
+    """{BIOS set: how many of these arcade sets need it}, for Flycast's machines."""
+    from . import flycast_sets as FS
+    from . import naomi_sets as NS
+    out = {}
+    for bios in [FS.BIOS[0] for x in FS.ATOMISWAVE if x[0] in sets] + [x[6] for x in NS.NAOMI + NS.NAOMI2 if x[0] in sets]:
+        out[bios] = out.get(bios, 0) + 1
+    return out
+
+
+def naomi_discs(s, f):
+    """The disc of an arcade game, in the folder with its zip's name (Naomi GD-ROM games), or []."""
+    if not s.get('Arcade') or not s['Name'].startswith('NAOMI'):
+        return []
+    from .clean_arcade import discs_of
+    return discs_of(f)
+
+
 def arcade_titles(source):
     """Arcade set name -> (full title, genre), from the Arcade folder's report (empty when there is none)."""
     out = {}
@@ -1536,9 +1622,9 @@ def label_of(s, path, titles):
     return titles.get(base.lower(), (base, ''))[0] if s.get('Arcade') else base
 
 
-def write_onion_gamelist(folder, jobs, titles, there=os.path.exists, gone=()):
+def write_onion_gamelist(folder, jobs, titles, there=os.path.exists, gone=(), others=()):
     """Onion's miyoogamelist.xml for an arcade folder: full names for our sets; other entries already there are kept, but not those of
-    games removed (gone: './name.zip', lower case)."""
+    games removed (gone: './name.zip', lower case). others: games of your own there, which would not show if the list left them out."""
     from xml.sax.saxutils import escape
     path = os.path.join(folder, 'miyoogamelist.xml')
     ours = {}
@@ -1546,7 +1632,7 @@ def write_onion_gamelist(folder, jobs, titles, there=os.path.exists, gone=()):
         base = os.path.splitext(leaf(j['To']))[0]
         title, genre = titles.get(base.lower(), (base, ''))
         if genre != 'BIOS':
-            ours['./' + leaf(j['To'])] = (re.sub(r'\s*\([^)]*\)\s*$', '', title) or title, base)
+            ours['./' + leaf(j['To'])] = (title if j['System'] == 'PICO8' else re.sub(r'\s*\([^)]*\)\s*$', '', title) or title, base)
     keep = []
     if os.path.exists(path):
         with open(path, encoding='utf-8', errors='replace') as f:
@@ -1555,6 +1641,8 @@ def write_onion_gamelist(folder, jobs, titles, there=os.path.exists, gone=()):
                 if p and p.group(1) not in ours and html.unescape(p.group(1)).lower() not in gone:
                     keep.append(m.group(0))
     lines = ['<?xml version="1.0"?>', '<gameList>'] + ['\t' + k for k in keep]
+    listed = {html.unescape(re.search(r'<path>(.*?)</path>', k).group(1)).lower() for k in keep} | {p.lower() for p in ours} | set(gone)
+    ours.update({'./' + n: (os.path.splitext(n)[0], os.path.splitext(n)[0]) for n in others if f'./{n}'.lower() not in listed})
     for p, (name, base) in sorted(ours.items(), key=lambda x: x[1][0].upper()):
         img = f'\n\t\t<image>./Imgs/{escape(base)}.png</image>' if there(os.path.join(folder, 'Imgs', base + '.png')) else ''
         lines.append(f'\t<game>\n\t\t<path>{escape(p)}</path>\n\t\t<name>{escape(name)}</name>{img}\n\t</game>')
@@ -1633,6 +1721,10 @@ def add_parser(sub):
     p.add_argument('--top', metavar='N', help='Only the best-rated N games of each system you have (needs internet; 0: all). For some systems only: PS1=50,SAT=25, or '
                    'discs=50 (every disc system); the others go whole, or give them a number too: 200,discs=50.')
     p.add_argument('--no-art', action='store_true', help='Leave out box art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, EmuDeck, RetroDECK, RetroArch, Generic).')
+    p.add_argument('--themes', metavar='FOLDER', help="Also send the themes you downloaded into this folder that fit the device (Onion, MustardOS, BananaOS, AmberELEC, Knulli, "
+                   'Batocera, EmuDeck, RetroDECK). None that is there is replaced. none: no themes, also when the saved device has a folder. Kept with --save-device.')
+    p.add_argument('--manuals', metavar='FOLDER', help="Also send your own instruction manuals in this folder (.pdf, and what else the device opens), each with the game it is for (Onion, MustardOS, "
+                   'AmberELEC, Knulli, Batocera, Android with ES-DE, EmuDeck, RetroDECK). None that is there is replaced. See romtools manuals. none: no manuals, also when the saved device has a folder. Kept with --save-device.')
     p.add_argument('--profile', '--profile-name', dest='profile', help='Generic: use this saved export profile.')
     p.add_argument('--save-profile', metavar='NAME', help="Generic: don't ask; save what it finds as a profile with this name.")
     p.add_argument('--no-prompt', action='store_true', help="Generic: don't ask; go with the best guess (saved as a profile for next time).")
@@ -1643,6 +1735,7 @@ def add_parser(sub):
     p.add_argument('--no-exact', dest='exact', action='store_false', help='Removes nothing, also when the saved device is an exact copy.')
     p.add_argument('--yes', action='store_true', help="--exact: don't ask, remove them.")
     p.add_argument('--remove-list', help=argparse.SUPPRESS)   # the window: the games ticked there
+    p.add_argument('--send-list', help=argparse.SUPPRESS)   # the window: exactly the games ticked there, whatever the rules and picks say
     p.add_argument('--no-copy', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('--force', action='store_true', help='Copy everything again, even files already there.')
     p.add_argument('--plan', action='store_true', help='Only show what would be copied.')
@@ -1659,12 +1752,14 @@ def run(a):
             t = R.Top(d.get('Top'), d.get('TopBy'))
             layout = f" ({d['Layout']})" if d.get('Layout') else ''
             say(f"  {d['Name']}: {d['Device']}{layout} at {d['Destination']}" + {'all': '', 'none': ', no hacks', 'added': ', only the hacks you added', 'folder': ', only the hacks of the Hacks folders'}[hacks_of(d)]
-                + (', no cover art' if d.get('NoArt') else '') + (', exact copy' if d.get('Exact') else '') + (f"; only {', '.join(d['Systems'])}" if d.get('Systems') else '')
+                + (', no cover art' if d.get('NoArt') else '') + (', with themes' if d.get('Themes') else '') + (', with manuals' if d.get('Manuals') else '') + (', exact copy' if d.get('Exact') else '') + (f"; only {', '.join(d['Systems'])}" if d.get('Systems') else '')
                 + (f"; leaves out {', '.join(d['LeaveOut'])}" if d.get('LeaveOut') else '') + (f'; {t.words()}' if t else ''))
         return 0
     a.device_systems = []
     if apply_device(a):
         say(f"Device '{a.device_profile}': {a.device} at {a.destination}")
+    a.themes = None if not a.themes or a.themes.lower() == 'none' else os.path.abspath(a.themes)
+    a.manuals = None if not a.manuals or a.manuals.lower() == 'none' else os.path.abspath(a.manuals)
     if not a.destination or not a.device:
         raise SystemExit('Say where to copy to: --destination and --device, or --device-profile NAME (a saved device).')
     if a.device_only is not None:
@@ -1722,8 +1817,8 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     given = layout
     dest = srv.stage if srv else os.path.abspath(a.destination)
     shown = srv.label if srv else dest
-    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    chdman = shutil.which('chdman') or next((p for p in (os.path.join(here, 'bin', 'chdman.exe'), os.path.join(here, 'bin', 'chdman')) if os.path.exists(p)), None)
+    from .chdman import find
+    chdman = find()
     prof = None
     if ready:
         prof = ready
@@ -1746,7 +1841,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     if a.save_device:
         layout_name = (prof or {}).get('Name', '') if a.device == 'Generic' else ''
         d = save_device({'Name': a.save_device, 'Device': a.device, 'Layout': layout_name, 'Destination': a.destination if srv else dest,
-                         'RetroArchPath': a.retroarch_path or '', 'Hacks': a.hacks or 'all', 'NoArt': bool(a.no_art), 'Exact': bool(a.exact),
+                         'RetroArchPath': a.retroarch_path or '', 'Hacks': a.hacks or 'all', 'NoArt': bool(a.no_art), 'Themes': a.themes or '', 'Manuals': a.manuals or '', 'Exact': bool(a.exact),
                          'Systems': a.device_systems or ([s['Name'] for s in layout] if C.split_list(a.only) else []), 'LeaveOut': kinds, 'Top': top.base, 'TopBy': top.by})
         a.device_profile = d['Name']
         say(f"Saved as device '{d['Name']}' ({DEVICES_FILE}): later, --device-profile \"{d['Name']}\" exports the same way, "
@@ -1785,6 +1880,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     card_bios, split = games_card(a.device, dest, srv) if a.device in CARD_BIOS else None, set()
     apart = []   # what goes to a second folder of its system
     lists = {}   # AmberELEC, Knulli: a system's folder -> its games with a picture, for its gamelist.xml
+    tagged = {}   # the same of their manuals (Batocera's too)
     titles = arcade_titles(source)
     # One job per file: Kind = copy | unzip | disc | art; From; To; Size (estimate)
     jobs, chosen = [], {}
@@ -1792,6 +1888,10 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     types = RomTypes(sizes)
     none = []   # not in the collection
     told, unticked, all_of = {}, 0, {}   # what was left out, for the table below; the games of each system before that
+    exactly = None
+    if a.send_list and not a.games_list:
+        with open(a.send_list, encoding='utf-8') as f:
+            exactly = {x.lower() for x in json.load(f)['Files']}
     everything, info, always = {}, {}, set()   # --games-list: what is known of each file; the files this device always gets
     for s in layout:
         target = target_of(s, a.device, prof)
@@ -1817,6 +1917,8 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             if r == src_dir:
                 own = {f.split('/')[0] for f in patched if '/' in f}
             here = [os.path.join(r, f) for f in sorted(fs, key=str.upper) if not f.startswith('_')]
+            if s.get('Arcade'):   # (a Naomi game's disc goes with its zip)
+                here = [f for f in here if not f.lower().endswith('.chd')]
             files += here
             for f in here:
                 kind = 'added' if first.lower() in own or leaf(f).lower() in patched else 'folder' if first.lower() == 'hacks' else ''
@@ -1835,9 +1937,13 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             for f in files:
                 info[f] = {'Hack': f in hacks, 'Picked': True, 'Rule': 'hack' if f in unsent else '', 'Always': f in mine, 'Cant': ''}
             whole = files
-        if unsent:
-            files = [f for f in files if f not in unsent or f in mine]
         all_of[s['Name']] = len(files)
+        if exactly is not None:
+            whole_dir = os.path.basename(pick_dir)
+            files = [f for f in files if f"{whole_dir}/{prefix}{os.path.relpath(f, src_dir)}".replace(os.sep, '/').lower() in exactly]
+        elif unsent:
+            files = [f for f in files if f not in unsent or f in mine]
+            all_of[s['Name']] = len(files)
         takes = s.get('Takes', {}).get(a.device)
         if takes:
             files, cant = split_takes(files, takes, types.of(files, s['Name']))
@@ -1858,7 +1964,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             if cant:
                 warn(f"{s['Name']}: {len(cant)} games left out for Pocket, as its cores load only .cue and .bin (not .chd): "
                      f"{', '.join(cant[:10])}" + (f' and {len(cant) - 10} more' if len(cant) > 10 else ''))
-        picks = None if a.all_games else P.read_picks(pick_dir, a.device_profile)
+        picks = None if a.all_games or exactly is not None else P.read_picks(pick_dir, a.device_profile)
         if picks is not None:
             before = len(files)
             files = [f for f in files if P.picked(picks, prefix + os.path.relpath(f, src_dir))]
@@ -1883,7 +1989,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         for f, why in reasons.items():
             info[f]['Rule'] = info[f]['Rule'] or why
         chosen = everything
-    else:
+    elif exactly is None:
         say('  Looking which games this device gets...')
         chosen = R.choose(source, chosen, kinds, top, always, told=told)
 
@@ -1891,16 +1997,37 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     art_dir = 'Imgs' if a.device == 'Onion' else (prof or {}).get('Art')
     has_art = bool(art_dir) or a.device in ('RetroArch', 'MustardOS', 'Android') or a.device in CARD_BIOS or a.device in DK.KINDS
 
-    def art_to(s, j):
-        """Where a game's picture goes."""
+    def beside(s, j, kind, ext):
+        """Where MustardOS and ES-DE keep a picture or manual of a game: in a folder for that kind."""
         if a.device == 'MustardOS':   # by the name muOS lists: the file's, or the game's own folder's
             shows = leaf(j['To'] if j['Kind'] == 'copy' or j['Mode'] != 'folder' else os.path.dirname(j['To']) + '.x')
-            return os.path.join(dest, 'MUOS', 'info', 'catalogue', MUOS[s['Name']][1], 'box', os.path.splitext(shows)[0] + '.png')
-        if a.device == 'Android' or a.device in DK.KINDS:   # by the file listed, in a folder of its own that has the systems' names
-            roms, media = ('roms', DK.MEDIA[a.device]) if a.device in DK.KINDS else ('ROMs', 'ES-DE/downloaded_media')
-            folder, below = os.path.relpath(j['Dir'], os.path.join(dest, roms)), os.path.relpath(os.path.dirname(j['To']), j['Dir'])
-            name = leaf(j['To']) if j['Kind'] == 'unzip' else os.path.splitext(leaf(j['To']))[0]
-            return os.path.normpath(os.path.join(dest, *media.split('/'), folder, 'covers', below, name + '.png'))
+            return os.path.join(dest, 'MUOS', 'info', 'catalogue', MUOS[s['Name']][1], kind, os.path.splitext(shows)[0] + ext)
+        # ES-DE: by the file listed, in a folder of its own that has the systems' names
+        roms, media = ('roms', DK.MEDIA[a.device]) if a.device in DK.KINDS else ('ROMs', 'ES-DE/downloaded_media')
+        folder, below = os.path.relpath(j['Dir'], os.path.join(dest, roms)), os.path.relpath(os.path.dirname(j['To']), j['Dir'])
+        return os.path.normpath(os.path.join(dest, *media.split('/'), folder, kind, below, stem_of(j) + ext))
+
+    def stem_of(j):
+        return leaf(j['To']) if j['Kind'] == 'unzip' else os.path.splitext(leaf(j['To']))[0]
+
+    def manual_to(s, j, book):
+        """Where a game's manual goes."""
+        ext = os.path.splitext(book)[1].lower()
+        if a.device == 'Onion':
+            return os.path.join(j['Dir'], 'Manuals', stem_of(j) + ext)
+        if a.device in ('AmberELEC', 'Knulli', 'Batocera'):   # (as its own scraper names them; the game list points to it)
+            return os.path.join(j['Dir'], 'manuals', stem_of(j) + '-manual' + ext)
+        return beside(s, j, 'manual' if a.device == 'MustardOS' else 'manuals', ext)
+
+    books = None
+    if a.manuals:
+        from .manuals import Going
+        books = Going(a.manuals, a.device, source)
+
+    def art_to(s, j):
+        """Where a game's picture goes."""
+        if a.device in ('MustardOS', 'Android') or a.device in DK.KINDS:
+            return beside(s, j, 'box' if a.device == 'MustardOS' else 'covers', '.png')
         if a.device in CARD_BIOS:   # by the name of the file listed, in the system's folder (also for games deeper in it)
             return os.path.join(j['Dir'], *(('media', 'box') if a.device == 'BananaOS' else ('images',)), os.path.splitext(leaf(j['To']))[0] + '.png')
         return (os.path.join(j['Dir'], art_dir, leaf(j['Pic'])) if art_dir else
@@ -1924,6 +2051,9 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                 try:
                     out = os.path.join(out_dir, os.path.dirname(rel))
                     to, mode = pocket_disc_plan(f, out) if a.device == 'Pocket' else disc_plan(f, out, chdman)
+                    room = disc_size(f, mode, size)
+                    other = None if a.device == 'Pocket' or mode not in ('chd', 'folder') or not any(re.search(r'\.(cue|gdi)$', n, re.I) for n, _ in in_zip(f)) \
+                        else disc_plan(f, out, None if mode == 'chd' else 'chdman')
                 except (OSError, ValueError, zipfile.BadZipFile) as e:
                     if a.games_list:
                         info[f]['Cant'] = str(e)[:1].upper() + str(e)[1:]
@@ -1931,7 +2061,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                         warn(f'{f}: {e}')
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
-                             'Mode': mode, 'Size': size * 3})
+                             'Mode': mode, 'Size': room, 'Other': other})
             elif not s.get('Arcade') and f.lower().endswith('.zip') and (a.device == 'Pocket' or s['Name'] in UNZIPS.get(a.device, ()) or (prof and prof['Unzip'])):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
@@ -1940,6 +2070,12 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             else:
                 jobs.append({'System': s['Name'], 'Kind': 'copy', 'From': f, 'To': os.path.join(out_dir, rel), 'Size': size})
             jobs[-1].update(Pic=os.path.join(src_dir, 'Cover Art', os.path.splitext(rel)[0] + '.png'), Dir=out_dir)
+            discs = naomi_discs(s, f)
+            if discs:   # (in a folder with the zip's name, beside it: where the emulator looks for it)
+                game = jobs[-1]
+                game['Discs'] = [(p, os.path.join(os.path.splitext(game['To'])[0], leaf(p))) for p in discs]
+                # (before the zip: a zip that is there is a game that is there)
+                jobs[-1:] = [{'System': s['Name'], 'Kind': 'extra', 'From': p, 'To': to, 'Size': sizes.of(p) or 0, 'Disc': True} for p, to in game['Discs']] + [game]
             if has_art and not a.no_art and not a.games_list and os.path.exists(jobs[-1]['Pic']):
                 j = jobs[-1]
                 to = art_to(s, j)
@@ -1947,7 +2083,16 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                     art_seen.add(to.lower())
                     if a.device in ('AmberELEC', 'Knulli'):
                         lists.setdefault(out_dir, []).append((j['To'], to))
-                    jobs.append({'System': s['Name'], 'Kind': 'art', 'From': j['Pic'], 'To': to, 'Size': os.path.getsize(j['Pic'])})
+                    jobs.append({'System': s['Name'], 'Kind': 'art', 'From': j['Pic'], 'To': to, 'Size': os.path.getsize(j['Pic']), 'Of': j, 'Sys': s})
+            j = jobs[-1]['Of'] if jobs[-1]['Kind'] == 'art' else jobs[-1]
+            j['Book'] = books.of(f) if books else None
+            if j['Book'] and not a.games_list:
+                to = manual_to(s, j, j['Book'])
+                if to.lower() not in art_seen:
+                    art_seen.add(to.lower())
+                    if a.device in ('AmberELEC', 'Knulli', 'Batocera'):
+                        tagged.setdefault(out_dir, []).append((j['To'], to))
+                    jobs.append({'System': s['Name'], 'Kind': 'manual', 'From': j['Book'], 'To': to, 'Size': os.path.getsize(j['Book']), 'Of': j, 'Sys': s})
         for t, count in moved.items():
             split.add(t)
             apart.append(f"{s['Name']}: {C.many(count, SPLIT_NAMES[t] + ' game')} in {by_type[t]}")
@@ -1964,18 +2109,44 @@ def export(a, source, layout, srv, kinds, top, ready=None):
 
     types.save()
 
+    # Flycast looks for the BIOS of these in the dc folder of the device's BIOS folder, then beside the games. EmuDeck starts Naomi games with
+    # the Flycast program instead, which looks only in its own folder: EmuDeck has a link to that one among its BIOS folders
+    on_flycast = [n for n in FLYCAST if any(j['System'] == n and j['Kind'] == 'copy' for j in jobs)]
+    dc_dir = os.path.join(dest, *SAMPLES_DIR[a.device].split('/'), 'dc') if a.device in SAMPLES_DIR and on_flycast else None
+    fly_dir = os.path.join(dest, 'bios', 'flycast', 'bios') if a.device == 'EmuDeck' and {'NAOMI', 'NAOMI2'} & set(on_flycast) else None
+
     # Already there? (for unzipped Pocket ROMs, any file with that name and a ROM extension)
     listed = {}
     if srv:
         say(f'  Looking at what is on {shown}...')
-        paths = list(srv.look({'/'.join(srv.rel(j['To']).split('/')[:-1]) for j in jobs} | {srv.rel(d) for d in lists} | ({'playlists'} if a.device == 'RetroArch' else set())
+        paths = list(srv.look({'/'.join(srv.rel(p).split('/')[:-1]) for j in jobs for p in [j['To']] + ([j['Other'][0]] if j.get('Other') else [])} | {srv.rel(d) for d in [*lists, *tagged]} | {srv.rel(p) for p in (dc_dir, fly_dir) if p} | ({'playlists'} if a.device == 'RetroArch' else set())
                       | ({d for s in layout for d in POCKET_BIOS.get(s['Pocket'], ([],))[0]} if a.device == 'Pocket' else set())
                               | ({target_of(s, a.device, prof) for s in layout if s['Name'] in everything} | set().union(*(
                                   BY_TYPE.get(a.device, {}).get(n, {}).values() for n in everything)) if everything else set())
-                              | ({srv.rel(os.path.dirname(art_to(s, j))) for s in layout for j in jobs if j['System'] == s['Name'] and 'Pic' in j} if a.games_list and has_art else set())))
+                              | ({srv.rel(os.path.dirname(art_to(s, j))) for s in layout for j in jobs if j['System'] == s['Name'] and 'Pic' in j} if a.games_list and has_art else set())
+                              | ({srv.rel(os.path.dirname(manual_to(s, j, j['Book']))) for s in layout for j in jobs if j['System'] == s['Name'] and j.get('Book')} if a.games_list else set())))
 
     def there(path):
         return srv.size(path) is not None if srv else sizes.of(path) is not None if a.games_list else os.path.exists(path)
+
+    flycast_bios = lambda j: j['Kind'] == 'copy' and j['System'] in FLYCAST and is_flycast_bios(leaf(j['To']))
+    fly_there = bool(fly_dir) and (any(p.startswith(srv.rel(fly_dir).lower() + '/') for p in srv.have) if srv else os.path.isdir(fly_dir))
+    if fly_there and not a.games_list:
+        jobs += [{'System': j['System'], 'Kind': 'extra', 'From': j['From'], 'To': os.path.join(fly_dir, leaf(j['To'])), 'Size': j['Size'], 'Disc': True}
+                 for j in jobs if flycast_bios(j) and j['System'] != 'ATOMISWAVE']
+
+    # A disc game that is there already, but unpacked where it would now be a .chd (or the other way round): it isn't copied a second time
+    swapped = {}
+    for j in jobs:
+        if j.get('Other') and not a.force and not there(j['To']) and there(j['Other'][0]):
+            swapped[j['To']] = j['Other'][0]
+            j['To'], j['Mode'] = j['Other']
+    if swapped:
+        for j in jobs:
+            if j['Kind'] in ('art', 'manual') and j['Of']['To'] in swapped.values():
+                was, j['To'] = j['To'], art_to(j['Sys'], j['Of']) if j['Kind'] == 'art' else manual_to(j['Sys'], j['Of'], j['From'])
+                for items in (lists if j['Kind'] == 'art' else tagged).values():
+                    items[:] = [(swapped.get(g, g), j['To'] if p == was else p) for g, p in items]
 
     def size_at(path, ours=False):
         """A file's size on the device (ours: in the collection), or None."""
@@ -1988,6 +2159,8 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         return [srv.rel(p) if srv else os.path.relpath(p, dest).replace(os.sep, '/') for p in paths]
 
     def done(j):
+        if j['Kind'] == 'manual':   # (one that is there is never replaced: it may be another, or a better one)
+            return there(j['To'])
         if a.force:
             return False
         if j['Kind'] == 'unzip':
@@ -2027,11 +2200,18 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             for j in [j for j in jobs if j['System'] == s['Name'] and j['Kind'] in ('copy', 'unzip', 'disc')]:
                 i = info[j['From']]
                 if i['Picked'] and (not i['Rule'] or i['Always']) and not i['Cant']:
-                    mine = [j['To']] if j['Kind'] == 'copy' else device_files(j, size_at, names_at)[0] if done(j) else []
-                    claimed |= {p.lower() for p in inside(mine + ([art_to(s, j)] if has_art else []))}
+                    mine = [j['To'], *(to for _, to in j.get('Discs', ()))] if j['Kind'] == 'copy' else device_files(j, size_at, names_at)[0] if done(j) else []
+                    claimed |= {p.lower() for p in inside(mine + ([art_to(s, j)] if has_art else []) + ([manual_to(s, j, j['Book'])] if j.get('Book') else []))}
+
+        def room_for(s, j):
+            """(what copying it takes there, whether its picture goes along, whether its manual does)"""
+            pic = has_art and not a.no_art and os.path.exists(j['Pic']) and size_at(art_to(s, j)) is None
+            book = bool(j.get('Book')) and size_at(manual_to(s, j, j['Book'])) is None
+            discs = sum(sizes.of(p) or 0 for p, to in j.get('Discs', ()) if size_at(to) != sizes.of(p))
+            return (0 if done(j) else j['Size']) + discs + (sizes.of(j['Pic']) or 0 if pic else 0) + (os.path.getsize(j['Book']) if book else 0), pic, book
 
         def on_device(s, j):
-            """The files there of a game that no longer goes there (its picture too, when it is ours), and whether they are ours."""
+            """The files there of a game that no longer goes there (its picture and manual too, when they are ours), and whether they are ours."""
             try:
                 mine, same = device_files(j, size_at, names_at)
             except (OSError, ValueError, zipfile.BadZipFile):
@@ -2039,15 +2219,33 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             pic = art_to(s, j) if has_art and mine else None
             if pic and size_at(pic) is not None and size_at(pic) == sizes.of(j['Pic']):
                 mine = mine + [pic]
+            book = manual_to(s, j, j['Book']) if j.get('Book') and mine else None
+            if book and size_at(book) is not None and size_at(book) == os.path.getsize(j['Book']):
+                mine = mine + [book]
             paths = [p for p in inside(mine) if p.lower() not in claimed]
             return ([], False) if not paths or inside(mine[:1])[0].lower() in claimed else (paths, same)
 
-        return games_list(a, source, layout, prof, jobs, everything, info, done, there, listing, sizes, on_device, claimed)
+        about = {'Free': srv.free() if srv else shutil.disk_usage(dest).free, 'Chdman': bool(chdman), 'Shown': shown, 'Themes': [], 'ThemeRoom': 0, 'Manuals': books.about() if books else None}
+        if a.themes:
+            from .themes import Sending
+            t = Sending(a.themes, a.device, dest, srv)
+            about.update(Themes=t.lines(), ThemeRoom=t.need if t.at and t.at.same else 0)
+        return games_list(a, source, layout, prof, jobs, everything, info, done, there, listing, sizes, on_device, claimed, room_for, about)
 
+    themes = None
+    if a.themes and not a.no_copy:
+        from .themes import Sending
+        themes = Sending(a.themes, a.device, dest, srv)
     todo = [] if a.no_copy else [j for j in jobs if not done(j)]
     need = sum(j['Size'] for j in todo)
     free = srv.free() if srv else shutil.disk_usage(dest).free
+    of_books = sum(j['Size'] for j in todo if j['Kind'] == 'manual')
+    no_room = free is not None and need > free >= need - of_books
+    if no_room:
+        todo, need = [j for j in todo if j['Kind'] != 'manual'], need - of_books
     say(f"\n{prof['Name'] + ' (Generic)' if prof and prof.get('Name') else a.device} layout on {shown} (from {source})")
+    if exactly is not None:
+        say('  The games you ticked in the window, whatever the rules of this device say')
     for line in table(layout, jobs, todo, all_of, lambda s: target_of(s, a.device, prof)):
         say(line)
     for line in apart:
@@ -2057,9 +2255,23 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         say(f"  {C.many(told['Always'], 'game')} that the rules leave out always kept, as you chose")
     if off:
         say('  Left out: ' + ', '.join(off) + '. Which and why: On this device... in the window (--games-list)')
+    if a.device_systems and not a.all_games and exactly is None:
+        asked = [x.upper() for x in C.split_list(a.only)]   # (a run for some systems says nothing of the others)
+        for name, n in picked_but_off(source, a.device_profile, a.device_systems, lambda s: target_of(s, a.device, prof) and (not asked or s['Name'] in asked)):
+            say(f"  {name}: {C.many(n, 'picked game')} {'stays' if n == 1 else 'stay'} home, as the system is off for this device (Device rules...)")
     say(f'  Needs about {need / 2**30:,.1f} GB; ' + (f'{free / 2**30:,.1f} GB free' if free is not None else "the server doesn't say how much is free"))
+    if books and not a.no_copy:
+        for line in books.lines([j for j in jobs if j['Kind'] == 'manual'], [j for j in todo if j['Kind'] == 'manual']):
+            say(line)
+        if no_room:
+            say(f'  Manuals: the games fit, but not the manuals as well ({in_words(of_books)}), so none are sent')
+    if themes:
+        for line in themes.lines():
+            say(line)
+        if themes.go and themes.at.same and free is not None and need <= free < need + themes.need:
+            say('  Themes: the games fit, but not the themes as well')
     if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
-        say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, install chdman (mame-tools) or put it in tools/roms/bin.')
+        say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, get chdman (romtools get-chdman, or the window that opens before an export).')
     if a.device == 'RetroArch':
         say(f"  Playlists: {'playlists' if srv else os.path.join(dest, 'playlists')}, games listed as {ra_path(ra_root, 'roms/...')}")
 
@@ -2072,6 +2284,26 @@ def export(a, source, layout, srv, kinds, top, ready=None):
              games_card_notes(a.device, layout, jobs, card_bios, split, dest, srv) if a.device in CARD_BIOS else
              DK.notes(a.device, layout, jobs, deck_bios, split, DECK_BIOS) if a.device in DK.KINDS else
              android_notes(jobs) if a.device == 'Android' else [])
+    if any(j['System'] == 'PICO8' for j in jobs):
+        if a.device in ('Android', *DK.KINDS):
+            notes.append(f"  PICO-8: ES-DE starts Lexaloffle's own PICO-8 for these, a program you buy. Without it, choose {'Fake-08' if a.device == 'Android' else 'Retro8'} for this system under "
+                         'Other settings > Alternative emulators.')
+        if a.device == 'Pocket':
+            notes.append("  PICO-8: the Pocket's core for it (zenibako.pico8) is a first test version. Try one game before you copy them all.")
+    if a.device == 'RetroPie' and on_flycast:
+        them = ' and '.join(', '.join(FLYCAST[n] for n in on_flycast).rsplit(', ', 1))
+        notes.append(f'  {them}: install lr-flycast, and pick it for these games in the arcade folder (press a key while a game starts).')
+    for n in on_flycast:
+        mine = [leaf(j['To']).lower() for j in jobs if j['System'] == n and j['Kind'] == 'copy']
+        need_bios = bios_of_sets({x[:-4] for x in mine})
+        for b in sorted(x for x in need_bios if x + '.zip' not in mine and not (dc_dir and there(os.path.join(dc_dir, x + '.zip')))):
+            k = need_bios[b]
+            them = 'None of them starts' if k == sum(need_bios.values()) else f"{C.many(k, 'game')} {'does' if k == 1 else 'do'} not start"
+            notes.append(f"  {FLYCAST[n]}: its emulator also needs {b}.zip in {target_of(next(s for s in layout if s['Name'] == n), a.device, prof)}, beside the games. {them} without it. "
+                         'Put it with the games you got: it is added to your collection, and sent along.')
+    if fly_dir and not fly_there:
+        notes.append('  Naomi: on EmuDeck these start in the Flycast program, which looks for naomi.zip and naomi2.zip in its own folder. Install Flycast in EmuDeck and start it '
+                     'once, then export again: they are put there too.')
     if a.plan:
         for n in notes:
             say(n)
@@ -2081,7 +2313,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         raise SystemExit(f'Not enough space on {shown}: needs about {need / 2**30:,.1f} GB, {free / 2**30:,.1f} GB free. Use --only to copy fewer systems.')
 
     ok = failed = 0
-    sent, pics = {}, {}   # {system: [its games that went]}, {system: how many pictures}
+    sent, pics, read = {}, {}, {}   # {system: [its games that went]}, {system: how many pictures}, {system: how many manuals}
     whole = SL.Slow('Preparing' if srv else 'Copying', need, eta=not srv)   # (over Wi-Fi the sending is what takes long, and it has a count of its own)
     if srv:
         srv.total = need
@@ -2089,7 +2321,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         """A system is done: what is still waiting of it goes (Wi-Fi), and what came of it is said."""
         if srv:
             srv.send(now=True)
-        words = [C.many(sent_now[0], 'game')] * bool(sent_now[0]) + [C.many(pics.get(name, 0), 'picture')] * bool(pics.get(name)) + [C.many(sent_now[1], 'sound sample')] * bool(sent_now[1])
+        words = [C.many(sent_now[0], 'game')] * bool(sent_now[0]) + [C.many(pics.get(name, 0), 'picture')] * bool(pics.get(name)) + [C.many(read.get(name, 0), 'manual')] * bool(read.get(name)) + [C.many(sent_now[1], 'sound sample')] * bool(sent_now[1])
         if words:
             say('  Added ' + ', '.join(words))
 
@@ -2105,7 +2337,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         upto = whole.done + j['Size']
         try:
             C.mkdir(os.path.dirname(j['To']))
-            if j['Kind'] in ('copy', 'art', 'extra'):
+            if j['Kind'] in ('copy', 'art', 'manual', 'extra'):
                 SL.copy(j['From'], j['To'], into=whole, size=j['Size'])
             elif j['Kind'] == 'unzip':
                 part = j['To'] + '.part'   # a temporary name first, so an interrupted run leaves no half file
@@ -2134,8 +2366,10 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             ok += 1
             if j['Kind'] == 'art':
                 pics[at] = pics.get(at, 0) + 1
+            elif j['Kind'] == 'manual':
+                read[at] = read.get(at, 0) + 1
             elif j['Kind'] == 'extra':
-                sent_now[1] += 1
+                sent_now[1] += not j.get('Disc')
             else:
                 sent_now[0] += 1
                 sent.setdefault(at, []).append(j['From'])
@@ -2155,7 +2389,9 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         srv.send(last=True)
     say(f'  Copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
     from .rollup import count, note
-    there_now = sum(1 for j in jobs if j['Kind'] not in ('art', 'extra')) - sum(1 for j in todo if j['Kind'] not in ('art', 'extra'))
+    with_themes, bad = themes.send() if themes else (0, 0)
+    failed += bad
+    there_now = sum(1 for j in jobs if j['Kind'] not in NOT_GAMES) - sum(1 for j in todo if j['Kind'] not in NOT_GAMES)
     source_of = {s['Name']: 'Arcade' if s.get('Arcade') else s['Source'] for s in layout}
     rows, names = {}, {}
     for s in [s['Name'] for s in layout if s['Name'] in sent or s['Name'] in pics]:
@@ -2165,12 +2401,13 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         mine = [titles.get(os.path.splitext(leaf(f))[0].lower(), (os.path.splitext(leaf(f))[0], '')) for f in sent.get(s, ())] if source_of[s] == 'Arcade' else [(os.path.splitext(leaf(f))[0], '') for f in sent.get(s, ())]
         names.setdefault(source_of[s], []).extend(n for n, kind in mine if kind != 'BIOS')
     games, art = sum(r[0] for r in rows.values()), sum(r[1] for r in rows.values())
-    what = ' and '.join([count(games, 'game')] * bool(games) + [count(art, 'picture')] * bool(art)) or (count(ok, 'file') if ok else '')
+    what = ', '.join([count(games, 'game')] * bool(games) + [count(art, 'picture')] * bool(art) + [count(sum(read.values()), 'manual')] * bool(read) + [count(with_themes, 'theme')] * bool(with_themes))
+    what = ' and '.join(what.rsplit(', ', 1)) or (count(ok, 'file') if ok else '')
     to = RM.title(srv.r) if srv else a.device_profile or f'the {a.device} card or folder'
     note('sent', Text=(f'Sent {what} to {to}' if what else f'Nothing new for {to}') + (f'; {count(there_now, "game")} there already' if there_now else ''), Systems=rows, Names=names if games <= 24 else {})
     for n in notes:   # (a BIOS that is missing, for a system that just got games)
         m = re.match(r'\s*(.+?): its (?:emulator|core) also needs (.+?) in \S+[,.]', n)
-        if m and (m[1] in rows or m[1] == 'Famicom Disk System' and 'NES' in rows):
+        if m and (m[1] in rows or m[1] == 'Famicom Disk System' and 'NES' in rows or m[1] in FLYCAST.values() and 'Arcade' in rows):
             note('look', Text=f'{m[1]}: needs {m[2]}')
     if failed:
         note('look', Text=f"{count(failed, 'file')} could not be copied to the device")
@@ -2181,7 +2418,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         root = ra_root
         for s in layout:
             items = [(ra_path(root, os.path.relpath(j['To'], dest)), label_of(s, j['From'], titles))
-                     for j in jobs if j['System'] == s['Name'] and j['Kind'] not in ('art', 'extra') and there(j['To'])
+                     for j in jobs if j['System'] == s['Name'] and j['Kind'] not in NOT_GAMES and there(j['To'])
                      and not (s.get('Arcade') and titles.get(os.path.splitext(leaf(j['From']))[0].lower(), ('', ''))[1] == 'BIOS')]
             if items or any(p.startswith(f"roms/{s['Playlist']}/".lower()) for p in gone):
                 if srv:
@@ -2189,36 +2426,37 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                 write_playlist(os.path.join(dest, 'playlists', s['Playlist'] + '.lpl'), s['Playlist'], sorted(items, key=lambda i: i[1].upper()),
                                ra_path(root, 'roms/' + s['Playlist']))
                 say(f"  Playlist: {s['Playlist']}.lpl ({len(items)} games)")
-    # AmberELEC and Knulli find box art by each folder's gamelist.xml
-    for d, items in lists.items():
-        pics = {os.path.relpath(g, d).replace(os.sep, '/'): os.path.relpath(p, d).replace(os.sep, '/') for g, p in items if there(g) and there(p)}
-        if pics:
+    # AmberELEC and Knulli find box art by each folder's gamelist.xml, and these and Batocera the manuals
+    for d in dict.fromkeys([*lists, *tagged]):
+        pics, mine = ({os.path.relpath(g, d).replace(os.sep, '/'): os.path.relpath(p, d).replace(os.sep, '/') for g, p in items.get(d, ()) if there(g) and there(p)} for items in (lists, tagged))
+        if pics or mine:
             path = os.path.join(d, 'gamelist.xml')
             if srv:
                 srv.fetch(path)
             C.mkdir(d)
             try:
-                changed = add_gamelist_art(path, pics, a.device == 'Knulli')
+                changed = add_gamelist_art(path, pics, a.device == 'Knulli', mine)
             except (OSError, UnicodeDecodeError) as e:
                 changed = None
                 warn(f'{srv.rel(path) if srv else path}: {e}')
             if changed is None:
-                warn(f'{srv.rel(path) if srv else path} could not be read as a game list, so it is left as it is: the box art of that system will not show')
+                warn(f'{srv.rel(path) if srv else path} could not be read as a game list, so it is left as it is: {"its manuals" if not pics else "the box art and manuals" if mine else "the box art"} of that system will not show')
             if srv and not changed and os.path.exists(path):
                 os.remove(path)   # (only fetched to look at)
-    # Onion shows arcade games by their short names (sf2) unless a miyoogamelist.xml gives the full ones
+    # Onion shows arcade games by their short names (sf2) unless a miyoogamelist.xml gives the full ones; and for PICO-8 it looks for
+    # pictures among the games, where each would be listed as a game too, unless the list says where they are
     if a.device == 'Onion':
         for s in layout:
-            if s.get('Arcade'):
+            t = target_of(s, a.device, prof)
+            if (s.get('Arcade') or s['Name'] == 'PICO8') and t:   # (Onion has no Atomiswave)
                 g = [j for j in jobs if j['System'] == s['Name'] and j['Kind'] == 'copy' and there(j['To'])]
-                t = target_of(s, a.device, prof)
                 left = {'./' + leaf(p) for p in gone if p.startswith(t.lower() + '/')}
                 if g or left:
                     d = os.path.join(dest, *t.split('/'))
                     if srv:
                         srv.fetch(os.path.join(d, 'miyoogamelist.xml'))
                     C.mkdir(d)
-                    write_onion_gamelist(d, g, titles, there, left)
+                    write_onion_gamelist(d, g, titles, there, left, [n for n in names_in(t) if re.search(r'\.(p8|png)$', n, re.I)] if s['Name'] == 'PICO8' else ())
     if srv:
         srv.send(last=True)
         say(f'  Sent to {shown}: {srv.sent} files')
@@ -2235,7 +2473,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             say('  RetroArch: install the FinalBurn Neo and MAME 2003-Plus cores; each playlist asks for its core on the first game.')
     if ok and not failed:
         from . import handheld
-        handheld.show(ok, len(jobs) - len(todo), sum(1 for j in jobs if j['Kind'] not in ('art', 'extra')), kind='export')
+        handheld.show(ok, len(jobs) - len(todo), sum(1 for j in jobs if j['Kind'] not in NOT_GAMES), kind='export')
     if jobs and not failed:
         from .badges import earn
         earn('export', *(['wifi'] if srv else []))

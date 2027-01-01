@@ -31,6 +31,14 @@ class Left(Exception):
     """Why one thing was left as it is."""
 
 
+def discs_beside(p):
+    """The disc of a Naomi game in the collection, in the folder with its zip's name."""
+    if not p.lower().endswith('.zip') or os.path.basename(os.path.dirname(os.path.dirname(p))).lower() != 'arcade':
+        return []
+    from .clean_arcade import discs_of
+    return discs_of(p)
+
+
 class Stopped(Exception):
     pass
 
@@ -377,11 +385,16 @@ class Work:
                     self.away(os.path.join(base, f))
                 os.rmdir(base)
             return
-        pic = art_of(p, self.target) if self.covered(p) else ''
+        more = [x for x in [art_of(p, self.target)] if x] + discs_beside(p) if self.covered(p) else []
         self.away(p)
-        if pic:
-            self.away(pic)
-            self.kept['Rewind'] -= 1   # (the game counts, not its picture)
+        for x in more:
+            self.away(x)
+            self.kept['Rewind'] -= 1   # (the game counts, not its picture or disc)
+        if any(x.lower().endswith('.chd') for x in more):
+            try:
+                os.rmdir(p[:-4])
+            except OSError:
+                pass
 
     # ---- copying and moving
     def copy_file(self, src, dst):

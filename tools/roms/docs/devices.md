@@ -4,7 +4,7 @@
 
 Copy your collection to a handheld, an SD card or an emulator, with the games each one should get.
 
-**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Device rules](#device-rules) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Steam Deck](#steam-deck-emudeck-and-retrodeck) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
+**On this page:** [The window before an export](#the-window-before-an-export) · [Picking the games for a device](#picking-the-games-for-a-device) · [Device rules](#device-rules) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Steam Deck](#steam-deck-emudeck-and-retrodeck) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
 
 | Device | Give it | Box art | Good to know |
 |---|---|---|---|
@@ -21,9 +21,23 @@ Copy your collection to a handheld, an SD card or an emulator, with the games ea
 | **Batocera** | the `userdata` share | use its scraper | |
 | **Anything else** | the card or folder | if it has a place for it | [Generic](#any-other-card-or-front-end-generic) fits the folders already there |
 
-**In the window:** on the **Devices** tab, pick the kind of device and its card or folder, press **Preview export** to see what
-would be copied, then **Export now**. Games already there are skipped, and nothing on the device is deleted unless you ask for an
+**In the window:** on the **Devices** tab, pick the kind of device and its card or folder, and press **Preview export** or **Export now**. A
+[window](#the-window-before-an-export) first shows what would go, and lets you change it. Games already there are skipped, and nothing on the device is deleted unless you ask for an
 [exact copy](#an-exact-copy).
+
+## The window before an export
+
+**Preview export** and **Export now** first look at your collection and the device, then show a table: every system you have, how many games the device had, how many are new, how many
+stay off, and the room they take. Nothing is copied until you press **Export now** there.
+
+- **Untick a system** to leave it out, or tick one that was off. If you picked games of a system that is off, a line in gold says so.
+- **Show...** opens that system's games. Tick or untick any of them; the last column says why a game stays off.
+- **What you change counts for this export only.** Tick **Also save these choices for...** to keep it for that device: then it also changes its
+  [device rules](#device-rules) and [picked games](#picking-the-games-for-a-device).
+- The export copies exactly what the window showed. Games you untick are not removed from the device.
+- **Preview in the log** writes the plan in the log, with what the device still needs (BIOS files, for example).
+- **Show this window every time**, unticked: **Export now** goes right away, and only **Preview export** shows the window.
+- Exports at the end of a run don't ask anything: they go by the device's rules and your picks.
 
 ## Picking the games for a device
 
@@ -46,6 +60,8 @@ too, or stay off until you tick them.
   with no picks of its own yet starts from the shared ones. Ticking everything
   again (with new games going to the device) goes back to exporting the
   system in full.
+- Ticks count only while the system itself goes to the device. When it is turned off under
+  [Device rules](#device-rules), saving your ticks asks whether to turn it on, and **Preview export** says how many picked games stay home.
 - Unticking a game already on the card doesn't delete it there by itself: see
   [An exact copy](#an-exact-copy).
 - `--all-games` ignores the picks for one export.
@@ -86,6 +102,51 @@ stay home. For just a few hacks out of thousands, leave the switch off and tick 
 [On this device...](#what-is-on-a-device) instead. In a terminal: `--hacks added`, `folder`, `all` or `none`.
 
 A handheld saved before version 2.24 keeps sending what it did.
+
+## Themes
+
+A theme is a look for a device's own menu. Put the ones you download in one folder, tick **Themes** under **Also send:** on the Devices tab, and choose that folder. An export then also
+sends the themes that fit the device. The tools don't download themes and don't change any setting on the device: you pick the theme there.
+
+| Device | Kind of theme | Where it goes | Where you pick it |
+|---|---|---|---|
+| OnionOS | a `.zip` or folder with a `config.json` | `Themes` | the Themes app |
+| MustardOS | `.muxthm` | `ARCHIVE` | install it with Archive Manager, then Theme Picker |
+| BananaOS (two screens only) | a `.json`, with its folder | `banana/themes` | Settings > Look & sound > Theme |
+| Knulli, Batocera | with a `theme.xml` | `themes`, beside `roms` | Main menu > User interface settings |
+| AmberELEC | with a `theme.xml` | its own storage, so only over Wi-Fi | Main menu > UI settings |
+| EmuDeck, RetroDECK | with a `capabilities.xml` | ES-DE's `themes` folder on the Deck | ES-DE: Main menu > UI settings |
+
+- A theme can be a folder or a `.zip`, as it was downloaded. Unpack other kinds of archives yourself first.
+- A theme that is already on the device is never replaced. For a newer version, delete the old one there first.
+- **Preview export** lists the themes that go, and says why others stay home.
+- Themes for Knulli, Batocera and AmberELEC look the same from the inside. If you have more than one of these, make a folder named `Knulli`, `Batocera` or `AmberELEC` in your themes folder:
+  what is in it goes only to that device. It works with the name of any device in the table.
+- A saved device remembers whether it gets themes. The folder can be changed in **All folders...** on the Settings tab.
+
+## Manuals
+
+If you have instruction manuals of your games, they can go along, to read on the device. Put them in one folder, best with a folder for each system (`NES`, `Mega Drive`...), tick
+**Manuals** under **Also send:** on the Devices tab, and choose that folder. The tools don't download manuals: these are your own files, and they stay as they are. Only the copy on the
+device gets the name of the game, as that is how a device finds it.
+
+| Device | Opens | Where it goes | Where you read it |
+|---|---|---|---|
+| OnionOS | `.pdf` | `Roms/<system>/Manuals` | the menu of a game in the list; needs Onion's PDF Reader |
+| MustardOS (2612 or later) | `.pdf`, `.epub`, `.cbz`, `.txt` | `MUOS/info/catalogue/<system>/manual` | the menu while a game runs |
+| Knulli, AmberELEC | `.pdf` | `manuals`, in the system's folder | the options of a game |
+| Batocera | `.pdf`, `.cbz` | `manuals`, in the system's folder | the options of a game |
+| Android with ES-DE, EmuDeck, RetroDECK | `.pdf` | ES-DE's `downloaded_media/<system>/manuals` | ES-DE's media viewer: the X button on a game |
+
+- A manual is matched by its name. Case, accents, tags such as `(USA)`, a leading or trailing "The", and a word such as `manual` at the end make no difference: `Jungle Book, The-manual.pdf`
+  is for `The Jungle Book`. All versions of a game you have get it.
+- **Not sure?** When a name could be for several games, or only looks like one of yours, the window before an export says so. Press **Choose...** there and pick the game, or **None of my
+  games**. You are asked once; to change an answer, run `romtools manuals --folder FOLDER --match "FILE" ask`.
+- A manual that isn't matched at all stays home. Name it like the game and it goes along next time. `romtools manuals --folder FOLDER` lists what each is for.
+- They take room: about 2 MB each, often more. The window shows it with the games. When the games fit on the device and the manuals don't, only the games go.
+- A manual that is already on the device is never replaced. In the game lists of Knulli, AmberELEC and Batocera, everything that is there stays. Restart the device once to see new manuals.
+- A game that an exact copy removes from the device takes its manual along, when it is one you sent.
+- A saved device remembers whether it gets manuals. The folder can be changed in **All folders...** on the Settings tab.
 
 ## What is on a device
 
@@ -225,6 +286,10 @@ RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli, Android and the Stea
   the `.m3u`).
 - PS2, PSP and GameCube `.iso` files are copied out as they are.
 
+**Getting chdman.** When disc games are about to go on unpacked, the [window before an export](#the-window-before-an-export) has a **Get chdman...** button (on Windows; or use
+`romtools get-chdman`). chdman is part of [MAME](https://www.mamedev.org): its official download (88 MB) is checked against the checksum MAME publishes, and only chdman (3 MB) is kept. On
+Linux, install the package `mame-tools`; on a Mac, `brew install rom-tools`. Disc games that are on a device unpacked already stay as they are.
+
 ## Disc games on the Analogue Pocket
 
 The Pocket's cores read plain `.cue` and `.bin` files, so every disc gets a folder
@@ -285,7 +350,7 @@ card works too: games go to its own `roms` folder.
   export names the ones missing.
 - **Games on several discs** are listed once as the game and once per disc. Start the one without a disc
   number.
-- BananaOS runs arcade games with FinalBurn Neo only, so MAME 2003-Plus games are left out.
+- BananaOS runs arcade games with FinalBurn Neo only, so MAME 2003-Plus, Atomiswave and Naomi games are left out.
 - **Over Wi-Fi**: turn on **Settings > Network > File sharing** with a name and a password. Add the handheld
   on the **Servers** tab with port `22`, that name and password (`banana` and `linux` unless you changed
   them), and as its folder `/banana` (the first card) or `/sd2` (the second).
@@ -437,7 +502,7 @@ add, and none is copied to the device.
 | `--device Pocket` | Analogue Pocket. Writes `Assets\nes`, `snes`, `gb`, `gbc`, `gba`, `genesis`, `32x`, `pce` (agg23's PC Engine core), `wonderswan` (agg23's WonderSwan core), `gg`, `sms`, `sg1000`, `lynx`, `2600`, `5200`, `7800`, `coleco`, `intv`, `vectrex`, `channel_f`, `poke_mini`, `c64` (cartridges), `msx`, `msx2`, `jaguar`, `virtualboy`, `ngpc`, `n64`, `nds`, `pcecd` (TurboGrafx-CD), `megacd` (Sega CD), `3do` and `playstation`, each `\common`, the folders the community cores read. ROMs are unzipped, because the cores load plain files. Mega Drive `.smd` dumps are converted to `.bin`, PC Engine copier headers are removed, and SuperGrafx games get the `.sgx` extension the core needs. Nintendo 64 games are written in the `.z64` byte order. PlayStation, TurboGrafx-CD, Sega CD and 3DO: see [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket). Nintendo 3DS, PlayStation 2, PSP, Saturn, Dreamcast, Neo Geo CD, Amiga, arcade games and cover art are skipped. Install the cores and their BIOS files yourself: the GBA core's `gba_bios.bin` (in `Assets\gba\common`), the WonderSwan core's `bw.rom` and `color.rom` (in `Assets\wonderswan\common`; it needs both) the Lynx core's `lynxboot.img` (in `Assets\lynx\common`), the Intellivision core's `exec.bin` and `grom.bin` (in `Assets\intv\common`), the Channel F core's `cfbios.bin` (in `Assets\channel_f\common`) and the ColecoVision core's `coleco.bin` (in `Assets\coleco\Spiritualized.Coleco`). The Atari 5200 core needs `5200.rom` (in `Assets\5200\common`), the Vectrex core `vectrex.bin` (in `Assets\vectrex\common`), the Atari Jaguar core `jagboot.rom` (in `Assets\jaguar\common`). Nintendo DS needs `bios9.bin`, `bios7.bin` and `firmware.bin` (in `Assets\nds\common`). The export says which files of the DS, Atari 5200, Vectrex, Atari Jaguar, PlayStation, TurboGrafx-CD and Sega CD cores are missing. The 7800 core's `7800bios.bin`, the Neo Geo Pocket core's `boot0.rom`/`boot1.rom`, the 32X core's `32X_G_BIOS.BIN`, `32X_M_BIOS.BIN`, `32X_S_BIOS.BIN` and the 2600 core's `supercharger.bin` are optional. Games a device's emulator can't load (Jaguar games that aren't `.j64`, for the Pocket; SC-3000 `.sc` files, for the Pocket, Onion and MustardOS) are left out for it, with a warning naming them. |
 | `--device RetroArch` | RetroArch on any computer, phone or handheld. `--destination` is RetroArch's own folder (the one holding `playlists` and `thumbnails`). Games go to `roms\<system>`, named as RetroArch names its playlists (`roms\Nintendo - Game Boy`), with a ready playlist per system in `playlists`, so there is nothing to scan, and box art in `thumbnails\<system>\Named_Boxarts`. Each game's core is picked the first time it starts; to skip that, set a default core per playlist in **Settings → Playlists → Manage Playlists**. Entries you added to those playlists yourself are kept. ROMs stay zipped (RetroArch unzips for cores that need it); disc games are unpacked. |
 | `--retroarch-path <path>` | With RetroArch: the folder as RetroArch will see it, when that differs from `--destination`, because playlists hold full paths. For example, filling an Android phone's card from this PC: `--destination F:\RetroArch --retroarch-path /storage/emulated/0/RetroArch`. Default: `--destination`. |
-| `--device RetroPie` | RetroPie: `--destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `3ds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `msx` (MSX2 too), `virtualboy`, `ngpc`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn`, `segacd`, `3do`, `atarijaguar`, `amiga`, `neogeo` (Neo Geo CD) and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
+| `--device RetroPie` | RetroPie: `--destination` is the folder holding `roms` (the Pi's home folder, or its `\\retropie` share). Games go to `roms\nes`, `snes`, `gb`, `gbc`, `gba`, `megadrive`, `sega32x`, `n64`, `pcengine` (SuperGrafx too), `wonderswancolor`, `nds`, `3ds`, `atarilynx`, `atari2600`, `gamegear`, `c64`, `msx` (MSX2 too), `virtualboy`, `ngpc`, `fba` (FinalBurn Neo), `mame-libretro` (MAME 2003-Plus), `psx`, `ps2`, `psp`, `saturn`, `segacd`, `3do`, `atarijaguar`, `amiga`, `neogeo` (Neo Geo CD), `arcade` (Atomiswave, Naomi and Naomi 2) and `dreamcast` (TurboGrafx-CD games go into `pcengine` with the HuCards, as RetroPie wants); RetroPie finds them on its next start. No art: use its scraper. |
 | `--device Batocera` | Batocera: `--destination` is the `userdata` share or partition. Games go to `roms\nes` ... as for RetroPie, with `supergrafx`, `wswanc`, `lynx`, `fbneo`, `mame`, `msx1`, `msx2`, `jaguar`, `amiga1200`, `neogeocd` and `pcenginecd` for SuperGrafx, WonderSwan Color, Atari Lynx, FinalBurn Neo, MAME 2003-Plus, MSX, MSX2, Atari Jaguar, Amiga, Neo Geo CD and TurboGrafx-CD. No art: use its scraper. |
 | `--device MustardOS` | [MustardOS](https://muos.dev) (muOS): `--destination` is the card itself, the drive with `ROMS` on it. Games go to `ROMS\NES`, `SFC`, `GB`, `GBA`, `MD`, `PS` and so on, names muOS knows, so it picks the emulator by itself; if the card already has a folder it knows for a system (`ROMS\Super Nintendo`), that one is used. ROMs stay zipped; disc games are unpacked. Box art goes to `MUOS\info\catalogue\<system>\box`, where muOS shows it. See [MustardOS](#mustardos-muos). |
 | `--device BananaOS` | [BananaOS](https://github.com/Bananalinux/BananaLinux): `--destination` is the card itself, the `BANANA` drive with `roms` on it. Games go to `roms\nes`, `snes`, `gba`, `megadrive`, `psx` and so on, arcade (FinalBurn Neo) games to `roms\arcade`. ROMs stay zipped; disc games are unpacked. Box art goes to `roms\<system>\media\box`, where BananaOS shows it. See [BananaOS](#bananaos). |
@@ -453,12 +518,14 @@ add, and none is copied to the device.
 | `--save-profile <name>` | Generic: don't ask; save what it finds under this name. |
 | `--no-prompt` | Generic: don't ask; go ahead with the best guess (or the profile saved for this destination), and save it. |
 | `--source <path>` | The collection to copy. Default: your collection (the window's choice, or `ROM_TARGET`). |
-| `--only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200), VECTREX, MSX, MSX2, JAGUAR (Atari Jaguar), AMIGA, FBNEO and MAME (the two halves of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), 3DO, NGCD (Neo Geo CD), GC (GameCube). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64, the Pocket also arcade, Neo Geo CD and Amiga; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, 3DO, Neo Geo CD, Atari Jaguar, Amiga, MSX, Channel F, SuperGrafx and MAME 2003-Plus). |
+| `--only <systems>` | NES, SNES, GB, GBC, GBA, MD (Mega Drive / Genesis), 32X, N64, PCE, SGX (SuperGrafx), WSC, NDS, 3DS, LYNX (Atari Lynx), A2600 (Atari 2600), GG (Game Gear), SMS (Master System), SG1000 (SG-1000), A7800 (Atari 7800), COLECO (ColecoVision), INTV (Intellivision), CHANF (Channel F), POKEMINI (Pokemon Mini), C64 (Commodore 64), VB (Virtual Boy), NGP (Neo Geo Pocket), A5200 (Atari 5200), VECTREX, MSX, MSX2, JAGUAR (Atari Jaguar), AMIGA, PICO8, TIC80, FBNEO, MAME and ATOMISWAVE, NAOMI, NAOMI2 (the parts of Arcade), PS1, PS2, PSP, SAT (Saturn), DC, PCECD (TurboGrafx-CD), SCD (Sega CD), 3DO, NGCD (Neo Geo CD), GC (GameCube). Default: all. Systems not built yet are skipped, and so are those a device can't run (Onion and the Pocket: Nintendo 3DS, PS2, PSP, Saturn and Dreamcast; Onion also Nintendo 64 and Atomiswave, the Pocket also TIC-80, arcade, Neo Geo CD and Amiga; MustardOS: PS2; AmberELEC: Nintendo 3DS and PS2; BananaOS: those two, Saturn, 3DO, Neo Geo CD, Atari Jaguar, Amiga, MSX, Channel F, SuperGrafx, MAME 2003-Plus and Atomiswave). |
 | `--leave-out <kinds>` | Kinds of games this device doesn't get, whatever your collection holds: `board`, `puzzle`, `quiz`, `racing`, `educational`, `sports`, `hardware`, `multipacks`, `translations`, `prototypes`, `unlicensed`, `homebrew`, `regions` (games released in none of your regions: `--region-order`, else those ticked in the window), or `all` (every category and multi-packs). Games on your always-keep list stay. `none`: nothing left out, also when the saved device does. |
 | `--top <n>` | Only the best-rated n games of each system you have, by the ratings of [Top games](top-games.md#top-games-experimental) (needs internet; the first time can take a few minutes). `0`: all. Numbers per system work too: `--top "PS1=50,SAT=25"`, or `--top discs=50` for every disc system. |
 | `--device-only <systems>` | The systems this device gets, as `--only` names them; kept with `--save-device`. `all`: every one. |
 | `--hacks <which>` | The hacks that go along: `added` (the [ROM hacks you added](rom-hacks.md#adding-rom-hacks), listed in each folder's `_hacks.csv`), `folder` (those in the `Hacks` folders), `all` (both, the default) or `none`. Kept with `--save-device`. |
 | `--no-hacks` | The same as `--hacks none`. |
+| `--manuals <folder>` | Also send your own [manuals](#manuals) in this folder, each with its game. `none`: no manuals, also when the saved device has a folder. |
+| `--themes <folder>` | Also send the [themes](#themes) in this folder that fit the device. `none`: no themes, also when the saved device has a folder. |
 | `--no-art` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, EmuDeck, RetroDECK, RetroArch, Generic). |
 | `--all-games` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `--games-list` | Copies nothing: lists what is [on the device](#what-is-on-a-device), not copied yet, left out and why, and only there. |

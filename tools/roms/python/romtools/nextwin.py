@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import common as C
+from . import coverart_view as CV
 from . import nextsound as S
 from . import nextup as N
 from . import genrewin, marquee, winfit
@@ -16,6 +17,7 @@ PLAY, GET = 'What should I play next?', 'What should I get next?'
 PER, CATCH = S.PER, S.CATCH
 UFO_END = 103            # the last picture of the saucer
 COUNTS = ['1', '3', '5']
+COVER = (150, 196)        # the most room for the box art of the game that was beamed up
 PILOT = ('We come in peace. We brought you a game.', 'We come in peace. We brought you a game.', 'Take this to your leader. Then play it.', 'Our scanners say you will like this one.',
          'We borrowed it from your own shelf.')
 SNAPSHOT = 'ROMGUI_SNAPSHOT'
@@ -218,6 +220,10 @@ class Window:
         def work():
             try:
                 box['rows'] = N.suggest(self.target, self.KIND, only, lean, count)
+                if box['rows'] and self.KIND == 'play':
+                    g = box['rows'][0]
+                    p = CV.find(self.target, g['System'], g['Path'])
+                    g['Cover'] = CV.load(self.app, p, COVER) if p else None
                 if box['rows']:
                     box['wav'] = S.made('ufo' if self.KIND == 'play' else 'claw', len(box['rows']) if self.KIND == 'get' else 0, not self.moves())
             except Exception as e:   # (a drive that went away, a list that is being written: said, never a frozen window)
@@ -355,6 +361,9 @@ class Play(Window):
             self.app.enable(b, False)
 
     def found(self):
+        self.cover = None
+        if self.rows:   # (found and read beside the window: see start)
+            self.cover = CV.photo(self.app, self.w, self.rows[0].get('Cover'), COVER)
         self.pilot = random.choice(PILOT)
         self.kind = KINDS.get(self.rows[0]['Genre'], 'ship') if self.rows else 'ship'
 
@@ -433,6 +442,13 @@ class Play(Window):
         for i in range(7):
             r(x0 - 40 + i * 13, 28 + y0, 4, 3, (p.gold, p.green, p.pink, p.sky)[(i + f // 3) % 4])
 
+    def show_cover(self):
+        """The box of the game, as a poster at the right of the saucer."""
+        if self.cover:
+            x, y, w, h = self.WIDE - 24 - COVER[0] // 2, 128, self.cover.width() // 2 + 5, self.cover.height() // 2 + 5
+            self.c.create_rectangle(x - w - 2, y - h - 2, x + w + 2, y + h + 2, fill=self.p.back, outline=self.p.gold, width=2, tags='now')
+            self.c.create_image(x, y, image=self.cover, tags='now')
+
     def waiting(self, f):
         return int((time.perf_counter() - self.t0) * PER)
 
@@ -454,6 +470,7 @@ class Play(Window):
         self.text(mid, 290 if self.measure(font, 'X') > 14 else 296, name[:1 + (f - 78) // 2] if f < self.last else name, font, T['Good'], 'n')
         if f >= 92:
             self.text(mid, 336, N.line(g), anchor='n')
+            self.show_cover()
         if f >= 98:
             self.say(mid, 360, 'Never again. Changed your mind? Bring it back.' if self.never else self.pilot, anchor='n')
 

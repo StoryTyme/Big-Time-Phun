@@ -50,6 +50,8 @@ SYSTEMS = {
     'POKEMINI': {'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Ext': r'^\.min$'},
     'JAGUAR': {'Folder': 'Atari Jaguar', 'Dats': [f'Atari - Atari Jaguar ({x}) (Parent' for x in ('J64', 'ROM', 'JAG', 'COF', 'ABS')], 'Ext': r'^\.(j64|jag|cof|abs)$'},
     'AMIGA': {'Folder': 'Amiga', 'Dats': ['Commodore - Amiga (WHDLoad)'], 'Ext': r'^\.lha$'},
+    'PICO8': {'Folder': 'PICO-8', 'Dats': ['PICO-8 (libretro)'], 'Ext': r'^\.p8$'},
+    'TIC80': {'Folder': 'TIC-80', 'Dats': ['TIC-80 (libretro)'], 'Ext': r'^\.tic$'},
     'VB': {'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Ext': r'^\.vb$'},
     'NGP': {'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Ext': r'^\.(ngp|ngc|npc)$'},
     'C64': {'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Ext': r'^\.crt$'},

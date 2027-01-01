@@ -12,6 +12,7 @@ import threading
 
 from . import askwin
 from . import common as C
+from . import coverart_view as CV
 from . import filework as W
 from . import known as K
 from . import pickwin as P
@@ -43,7 +44,7 @@ def show(app, folder, pick=''):
 
 class Files(P.Pick):
     wide, high, least = 920, 620, (880, 500)
-    columns = (('#0', 'Name', 330, 'w'), ('Size', 'Size', 84, 'e'), ('Changed', 'Changed', 104, 'center'), ('Where', 'Where else', 170, 'w'))
+    columns = (('#0', 'Name', 330, 'w'), ('Size', 'Size', 84, 'center'), ('Changed', 'Changed', 104, 'center'), ('Where', 'Where else', 170, 'w'))
 
     def __init__(self, app, folder='', pick=''):
         from .gui import Tooltip
@@ -298,7 +299,7 @@ class Files(P.Pick):
                 facts = self.about_folder(p) if folder else self.known.about(p)
             except (Exception, SystemExit) as e:
                 facts = {'Title': os.path.basename(p), 'Rows': [('', f'Nothing more could be found out: {e}', '')], 'Picture': ''}
-            facts['Loaded'] = self.load(facts['Picture']) if facts['Picture'] else None
+            facts['Loaded'] = CV.load(self.app, facts['Picture'], PICTURE) if facts['Picture'] else None
             if n == self.asked:   # (a late answer must not take the place of the newer one)
                 self.out['facts'] = n, facts
         threading.Thread(target=work, daemon=True).start()
@@ -331,31 +332,9 @@ class Files(P.Pick):
                                                    f'{len(plain):,} file' + 's' * (len(plain) != 1) + f' ({P.size_text(sum(x[2] for x in plain))})' if plain else '') if x) or 'nothing', ''))
         return {'Title': os.path.basename(p.rstrip('\\/')) or p, 'Rows': rows, 'Picture': ''}
 
-    def load(self, path):
-        """The picture at the size there is, when Pillow is there; else its path, for Tk."""
-        Image, _ = self.app.pillow()
-        if not Image:
-            return path
-        try:
-            with Image.open(path) as im:
-                im.thumbnail((PICTURE[0] * 2, PICTURE[1] * 2))   # (a quick first step for big ones)
-                im = im.convert('RGBA')
-                im.thumbnail(PICTURE, Image.LANCZOS)
-                return im
-        except Exception:   # (not a picture after all)
-            return None
-
     def show_facts(self, facts):
         T, f, im = self.app.theme, self.facts, facts.get('Loaded')
-        self.image = None
-        try:
-            if isinstance(im, str):   # (Tk reads PNG and GIF, and makes them smaller by whole steps)
-                x = self.app.tk.PhotoImage(master=self.w, file=im)
-                self.image = x.subsample(max(1, -(-x.width() // PICTURE[0]), -(-x.height() // PICTURE[1])))
-            elif im is not None:
-                self.image = self.app.pillow()[1].PhotoImage(im, master=self.w)
-        except Exception:
-            pass
+        self.image = CV.photo(self.app, self.w, im, PICTURE)
         got = self.chosen()
         none = bool(got and not got[0][0] and any(x[0] == 'System' for x in facts['Rows']))   # (a game without one: that is worth seeing)
         self.pic.configure(image=self.image or '', text='' if self.image else 'No box art')

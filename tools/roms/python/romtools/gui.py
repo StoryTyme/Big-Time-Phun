@@ -70,10 +70,14 @@ SYSTEM_LIST = {'NES': 'NES / Famicom', 'SNES': 'Super Nintendo', 'GB': 'Game Boy
                'GBA': 'Game Boy Advance', 'MD': 'Genesis / Mega Drive / 32X', 'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16',
                'WSC': 'WonderSwan (Color)', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200', 'GG': 'Game Gear',
                'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini',
-               'C64': 'Commodore 64', 'MSX': 'MSX / MSX2', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
+               'C64': 'Commodore 64', 'MSX': 'MSX / MSX2', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'PICO8': 'PICO-8', 'TIC80': 'TIC-80', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket (Color)', 'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn',
                'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD / Mega-CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'GC': 'GameCube', 'ARCADE': 'Arcade (FBNeo / MAME)'}
 # a system's names in an export, where they are not its own (export_roms.LAYOUT)
-EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': ['FBNEO', 'MAME']}
+EXPORT_NAMES = {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': list(C.ARCADE_PARTS)}
+# The same for a device, where the Atomiswave and the Naomi are systems of their own: small handhelds that run the other arcade games can't run it
+RATED_LIST = {s: n for s, n in SYSTEM_LIST.items() if s not in C.NO_RATINGS}   # the systems that can have a top 50
+DEVICE_LIST = {**SYSTEM_LIST, 'ATOMISWAVE': 'Atomiswave (arcade)', 'NAOMI': 'Naomi (arcade)', 'NAOMI2': 'Naomi 2 (arcade)'}
+DEVICE_NAMES = {**EXPORT_NAMES, 'ARCADE': ['FBNEO', 'MAME'], 'ATOMISWAVE': ['ATOMISWAVE'], 'NAOMI': ['NAOMI'], 'NAOMI2': ['NAOMI2']}
 # the kinds of games a device can be spared (export_rules.KINDS): name, tooltip
 DEVICE_KINDS = {'board': ('Board, card, casino', 'Chess, mahjong, solitaire, slot machines and the like.'), 'puzzle': ('Puzzle games', 'Tetris and other block, match and logic games.'), 'quiz': ('Quiz and trivia', 'Question-and-answer games, and TV quizzes.'), 'racing': ('Racing games', 'Kart and combat racers stay.'),
                 'educational': ('Learning games', 'Games made to teach: maths, typing, reading.'), 'sports': ('Sports games', 'Arcade and character sports stay.'),
@@ -333,6 +337,15 @@ class Runner:
                 os.killpg(self.p.pid, signal.SIGTERM)
             except OSError:
                 self.p.kill()
+
+
+def arcade_count(folder):
+    """How many arcade games are in the Arcade folder: its zips, without the files that only help others start."""
+    try:
+        helpers = {os.path.normcase(os.path.basename(r.get('Output') or '')) for r in C.read_csv(os.path.join(folder, '_cleanup report.csv')) if (r.get('Genre') or '').upper() == 'BIOS'}
+        return sum(f.lower().endswith('.zip') and os.path.normcase(f) not in helpers for e in os.scandir(folder) if e.is_dir() for f in os.listdir(e.path))
+    except (OSError, ValueError, KeyError):
+        return 0
 
 
 class App:
@@ -884,6 +897,9 @@ class App:
             b.configure(fg=THEME['Blue'])
             Tooltip(b, tip)
         saved = self.get('Systems', list(SYSTEM_LIST))
+        known = self.get('SystemsKnown', [s for s in SYSTEM_LIST if s not in ('PICO8', 'TIC80')])   # (those were new in 2.30.0)
+        if set(known) <= set(saved):   # every system was ticked: a new one is too
+            saved = list(SYSTEM_LIST)
         self.sys_vars = {}
         box = self.tk.Frame(pg, bg=THEME['Input'], highlightthickness=1, highlightbackground=THEME['Border'])
         box.place(x=8, y=275, width=534, height=160)
@@ -1053,6 +1069,8 @@ class App:
                     'EmuDeck, RetroDECK: a Steam Deck. Easiest with Over Wi-Fi...: its folder is then found for you, also on the card.\n'
                     'Generic: any other card or front end; it fits the folders already there and shows you first where everything goes.')
         self.refresh_devices()
+        self.dont_ask = self.check(pg, "Generic: don't ask first", 350, 108, self.get('GenericNoPrompt', False), 192)
+        Tooltip(pg.winfo_children()[-1], 'Only for the kind of device Generic: these tools look which folders are there and work out where each system goes.\nUnticked, you see that and can stop. Ticked, it copies right away.')
         self.label(pg, 'Card or folder:', 8, 142, 110)
         self.export_to = self.entry(pg, self.get('ExportTo', ''), 122, 142, 216)
         Tooltip(self.button(pg, 'Browse...', 344, 140, 94, command=self.on_export_browse), 'Chooses the card, drive or folder the games are copied to.')
@@ -1062,13 +1080,23 @@ class App:
         from .export_roms import hacks_of
         hacks = hacks_of(self.settings) if 'Hacks' in self.settings or 'NoHacks' in self.settings else 'added'   # (never thousands nobody asked for)
         self.send_added = self.check(pg, 'Hacks I added', 122, 177, hacks in ('all', 'added'), 118)
-        Tooltip(pg.winfo_children()[-1], 'The ROM hacks you patched yourself with Add ROM hacks...')
+        Tooltip(pg.winfo_children()[-1], 'The ROM hacks you patched yourself with Patch my games...')
         self.send_folder = self.check(pg, 'The whole Hacks folder', 264, 177, hacks in ('all', 'folder'), 138)
         Tooltip(pg.winfo_children()[-1], "The fan hacks that came in the folders you build from, in each system's Hacks folder. There can be thousands.")
         self.send_art = self.check(pg, 'Cover art', 406, 177, not self.get('NoDeviceArt', False), 136)
         Tooltip(pg.winfo_children()[-1], 'The box pictures, where the device shows them.')
-        self.dont_ask = self.check(pg, "Generic: don't show me the folders it found first", 122, 202, self.get('GenericNoPrompt', False), 400)
-        Tooltip(pg.winfo_children()[-1], 'Only for the kind of device Generic: these tools look which folders are there and work out where each system goes.\nUnticked, you see that and can stop. Ticked, it copies right away.')
+        self.themes_from = self.tk.StringVar(value=self.get('ThemesFrom', '') or '')
+        self.send_themes = self.check(pg, 'Themes', 122, 202, bool(self.get('SendThemes', False) and self.themes_from.get()), 118)
+        pg.winfo_children()[-1].configure(command=self.on_send_themes)
+        Tooltip(pg.winfo_children()[-1], "The looks you downloaded for the device's own menu: those in your themes folder that fit it. None there is replaced, and you pick one on the device.\n"
+                                         'For Onion, MustardOS, BananaOS, AmberELEC, Knulli, Batocera and a Steam Deck. The folder can be changed in All folders... (Settings tab).')
+        self.themes_from.trace_add('write', lambda *_: self.themes_from.get().strip() or self.send_themes.set(False))
+        self.manuals_from = self.tk.StringVar(value=self.get('ManualsFrom', '') or '')
+        self.send_manuals = self.check(pg, 'Manuals', 264, 202, bool(self.get('SendManuals', False) and self.manuals_from.get()), 138)
+        pg.winfo_children()[-1].configure(command=self.on_send_manuals)
+        Tooltip(pg.winfo_children()[-1], 'Your own instruction manuals (.pdf), each with the game it is for, so that you can read them on the device. Your files stay as they are; none there is replaced.\n'
+                                         'For Onion, MustardOS, AmberELEC, Knulli, Batocera, Android with ES-DE, and a Steam Deck. The folder can be changed in All folders... (Settings tab).')
+        self.manuals_from.trace_add('write', lambda *_: self.manuals_from.get().strip() or self.send_manuals.set(False))
         self.button(pg, 'Device rules...', 122, 236, 136, command=self.on_device_choices)
         Tooltip(pg.winfo_children()[-1], 'In broad strokes: which systems it gets, only the top 50 (or any number) of a system, and kinds of games it does not get.\nOnly for this device: your collection stays as it is.')
         self.button(pg, 'Pick games...', 264, 236, 136, command=lambda: self.open_list('export'))
@@ -1084,7 +1112,7 @@ class App:
         self.btn_export_plan = self.button(pg, 'Preview export', 122, 312, 136, 34, command=lambda: self.on_export(True))
         self.btn_export = self.button(pg, 'Export now', 264, 312, 136, 34, 'primary', command=lambda: self.on_export(False))
         Tooltip(self.button(pg, 'Open device', 406, 312, 136, 34, command=self.on_open_export), 'Opens the card or folder above, to look at what is on it. Changes nothing.')
-        Tooltip(self.btn_export_plan, 'Lists what Export now would copy. Nothing is copied.')
+        Tooltip(self.btn_export_plan, 'Shows what would go, system by system. Change what you like there, and export from it. Nothing is copied before that.')
         Tooltip(self.btn_export, 'Copies the games the device does not have yet: of the systems in Device rules..., else of those ticked on the Collection tab.')
         self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
         Tooltip(pg.winfo_children()[-1], 'Every "Make it Boffo!" then ends with an export to this device, when it is there. It only adds games.')
@@ -2499,7 +2527,7 @@ class App:
         """The direct messages with that one were looked at in their own window."""
         ids = self.direct_new.pop((key, other), set())
         if self.seen_ids is not None:
-            self.seen_ids |= ids & self.unread
+            self.seen_ids |= ids if not key else ids & self.unread   # (on the own board also one that came so lately that it was not counted yet)
             self.unread -= ids
 
     def unread_tick(self):
@@ -3198,19 +3226,38 @@ class App:
         """The Devices tab's two hack switches, as --hacks takes them."""
         return {(True, True): 'all', (True, False): 'added', (False, True): 'folder'}.get((bool(self.send_added.get()), bool(self.send_folder.get())), 'none')
 
+    def on_send_themes(self):
+        """Themes was clicked: the first time, it asks where yours are."""
+        if self.send_themes.get() and not os.path.isdir(self.themes_from.get().strip()):
+            d = self.pick_folder('Folder with the themes you downloaded', '')
+            if d:
+                self.themes_from.set(os.path.normpath(d))
+            else:
+                self.send_themes.set(False)
+
+    def on_send_manuals(self):
+        """Manuals was clicked: the first time, it asks where yours are."""
+        if self.send_manuals.get() and not os.path.isdir(self.manuals_from.get().strip()):
+            d = self.pick_folder('Folder with your manuals', '')
+            if d:
+                self.manuals_from.set(os.path.normpath(d))
+            else:
+                self.send_manuals.set(False)
+
     def device_fields(self, name):
         """The Devices tab's rows, as a saved device named name."""
         dev = self.device.get()
         return {'Name': name, 'Device': 'Generic' if dev.startswith('Generic') else dev,
                 'Layout': dev[len('Generic: '):] if dev.startswith('Generic: ') else '', 'Destination': self.export_to.get().strip(),
-                'RetroArchPath': '', 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoArt': not self.send_art.get(), 'Exact': self.exact.get(), **self.dev_choice}
+                'RetroArchPath': '', 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoArt': not self.send_art.get(),
+                'Themes': self.themes_from.get().strip() if self.send_themes.get() else '',
+                'Manuals': self.manuals_from.get().strip() if self.send_manuals.get() else '', 'Exact': self.exact.get(), **self.dev_choice}
 
     def show_device_choices(self):
         """What the device gets, in words under its buttons."""
         from . import export_rules as R
         c = self.dev_choice
-        full = [x for s in SYSTEM_LIST for x in EXPORT_NAMES.get(s, [s])]
-        n = len({R.PART_OF.get(x, x) for x in c['Systems'] if x in full})
+        n = sum(any(x in c['Systems'] for x in DEVICE_NAMES.get(s, [s])) for s in DEVICE_LIST)
         what = [f"{n} system{'s' if n != 1 else ''}" if c['Systems'] else 'The systems ticked on the Collection tab',
                 R.Top(c['Top'], c['TopBy']).words()]
         self.dev_says.configure(text=', '.join(what) + (f"; without {', '.join(DEVICE_KINDS[k][0].lower() for k in c['LeaveOut'])}" if c['LeaveOut'] else '') + '.')
@@ -3223,20 +3270,29 @@ class App:
         w.title('Device rules' + (f': {self.device_profile()}' if self.device_profile() else ''))
         winfit.soon(w)
         w.transient(self.root)
-        rows = -(-len(SYSTEM_LIST) // 3)   # (three columns fit)
+        rows = -(-len(DEVICE_LIST) // 3)   # (three columns fit)
         y = 60 + 22 * rows + 8   # below them
         w.geometry(f'708x{y + 276}+{self.panel.winfo_rootx() + 7}+{max(0, self.panel.winfo_rooty() - 14)}')
         self.label(w, 'What this device gets. Your collection is not changed, and games already on the device stay there.', 16, 12, 640)
         self.label(w, 'Systems, and how many of their top games each gives (empty: every game)', 16, 34, 480, bold=True)
         ticks, best, had = {}, {}, R.Top(c['Top'], c['TopBy'])
-        for i, (s, name) in enumerate(SYSTEM_LIST.items()):
-            on = not c['Systems'] or any(x in c['Systems'] for x in EXPORT_NAMES.get(s, [s]))
+        for i, (s, name) in enumerate(DEVICE_LIST.items()):
+            on = not c['Systems'] or any(x in c['Systems'] for x in DEVICE_NAMES.get(s, [s]))
             ticks[s] = self.check(w, name, 16 + 226 * (i // rows), 60 + 22 * (i % rows), on, 172)
+            if s in C.NO_RATINGS:
+                Tooltip(w.winfo_children()[-1], 'These games have no ratings, so there is no top of them: the device gets them all.')
+                continue
+            if s not in SYSTEM_LIST:   # (its number is that of the whole Arcade folder)
+                Tooltip(w.winfo_children()[-1], {'ATOMISWAVE': "The Atomiswave's games: Metal Slug 6, The King of Fighters XI... For devices strong enough for Dreamcast games.",
+                                                 'NAOMI': "The games of Sega's Naomi: Marvel vs. Capcom 2, Ikaruga, Crazy Taxi... For devices strong enough for Dreamcast games.",
+                                                 'NAOMI2': "The games of Sega's Naomi 2: Virtua Fighter 4, Initial D... They ask for a stronger device than the Naomi's do."}[s]
+                        + '\nA number of top games at Arcade counts for these too.')
+                continue
             best[s] = self.entry(w, str(had.of(s) or ''), 190 + 226 * (i // rows), 60 + 22 * (i % rows), 44)
         self.button(w, 'All', 506, 34, 88, 22, command=lambda: [v.set(True) for v in ticks.values()])
         self.button(w, 'None', 600, 34, 88, 22, command=lambda: [v.set(False) for v in ticks.values()])
         self.label(w, 'Only the top', 16, y + 2, 82)
-        num = self.entry(w, str(next((n for n in map(had.of, R.DISCS + list(SYSTEM_LIST)) if n), 50)), 100, y + 1, 44)
+        num = self.entry(w, str(next((n for n in map(had.of, R.DISCS + list(RATED_LIST)) if n), 50)), 100, y + 1, 44)
         self.label(w, 'of:', 150, y + 2, 20)
 
         def fill(which):
@@ -3268,9 +3324,9 @@ class App:
                 self.message(f'{SYSTEM_LIST[bad]}: give the number of games as a number, or leave it empty for every game.', 'Device rules')
                 return
             nums = {s: int(v.get().strip() or 0) for s, v in best.items()}
-            same = {nums[s] for s in some}
+            same = {nums[s] for s in some if s in nums}
             top = R.Top(same.pop()) if len(same) == 1 else R.Top(0, nums)
-            self.dev_choice = {'Systems': [] if len(some) == len(ticks) else [x for s in some for x in EXPORT_NAMES.get(s, [s])],
+            self.dev_choice = {'Systems': [] if len(some) == len(ticks) else [x for s in some for x in DEVICE_NAMES.get(s, [s])],
                                'LeaveOut': [k for k in R.KINDS if kinds[k].get()], 'Top': top.base, 'TopBy': top.by}
             for v, sent in hacks:
                 v.set(sent.get())
@@ -3283,6 +3339,13 @@ class App:
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         return w
+
+    def turn_on_systems(self, names):
+        """The device gets these systems from now on, as if they were ticked under Device rules..."""
+        self.dev_choice = dict(self.dev_choice, Systems=names)
+        self.show_device_choices()
+        self.save_device_changes()
+        self.save_settings()
 
     def save_device_changes(self):
         """The saved device picked keeps what its rows say now."""
@@ -3447,6 +3510,12 @@ class App:
         self.send_added.set(hacks in ('all', 'added'))
         self.send_folder.set(hacks in ('all', 'folder'))
         self.send_art.set(not d.get('NoArt'))
+        if d.get('Themes') and not os.path.isdir(self.themes_from.get().strip()):
+            self.themes_from.set(d['Themes'])
+        self.send_themes.set(bool(d.get('Themes')))
+        if d.get('Manuals') and not os.path.isdir(self.manuals_from.get().strip()):
+            self.manuals_from.set(d['Manuals'])
+        self.send_manuals.set(bool(d.get('Manuals')))
         self.exact.set(bool(d.get('Exact')))
         self.dev_choice = {'Systems': list(d.get('Systems') or []), 'LeaveOut': list(d.get('LeaveOut') or []), 'Top': int(d.get('Top') or 0),
                            'TopBy': dict(d.get('TopBy') or {})}
@@ -3557,8 +3626,8 @@ class App:
         Tooltip(pg.winfo_children()[-1], 'When a file here is a better version (a good dump, a later revision, a region you prefer), it takes the place of yours.\nThe old file moves to a "replaced" folder, and is deleted there after 30 days (Settings tab: keep them for good).')
         self.btn_add_acq = self.button(pg, 'Add these games', 8, 408, 170, 30, command=self.on_add_acquired)
         Tooltip(self.btn_add_acq, 'Looks through the folder above and copies what your collection is missing into it, by your rules and regions.\nYour files stay in the folder.')
-        self.btn_add_hacks = self.button(pg, 'Add ROM hacks...', 184, 408, 160, 30, command=self.on_add_hacks)
-        Tooltip(self.btn_add_hacks, 'For patch files (.ips, .bps, .xdelta...): finds the game each is for, makes the patched game and adds it.\nYour own game stays as it is.')
+        self.btn_add_hacks = self.button(pg, 'Patch my games...', 184, 408, 160, 30, command=self.on_add_hacks)
+        Tooltip(self.btn_add_hacks, 'ROM hacks and translations come as patch files (.ips, .bps, .xdelta...). This finds the game each is for, makes the patched game and adds it.\nYour own game stays as it is. It can also show you which hacks there are for your games.')
         saved = self.get('Cold', {})
         self.cold = saved if isinstance(saved, dict) else {}   # (the cold storage window's choices)
         self.hacks_from = self.tk.StringVar(value=self.get('HacksFrom', '') or '')   # (these two have no box on a tab, only in Folders...)
@@ -3631,8 +3700,8 @@ class App:
         else:
             self.lbl_target.configure(text='No collection made by these tools here yet: one will be built (other files are left alone).' + where, fg=THEME['Good'])
 
-    PROGRESS_COLUMNS = (('System', 118, 'w'), ('Have', 92, 'e'), ('%', 36, 'e'), ('Missing', 76, 'center'), ('Gained', 60, 'e'),
-                        ('Got', 50, 'e'), ('Marked X', 90, 'e'))
+    PROGRESS_COLUMNS = (('System', 118, 'w'), ('Have', 92, 'center'), ('%', 36, 'center'), ('Missing', 76, 'center'), ('Gained', 60, 'center'),
+                        ('Got', 50, 'center'), ('Marked X', 90, 'center'))
 
     def progress_table(self, parent, x, y, w, h):
         """The Add games tab's progress table: one row per system."""
@@ -3709,7 +3778,8 @@ class App:
         tv.bind('<MouseWheel>', lambda e: over(), add='+')
         tv.bind('<ButtonRelease-1>', click)
         sb = self.ttk.Scrollbar(parent, command=tv.yview)
-        tv.configure(yscrollcommand=lambda *a: (sb.set(*a), crowns()))
+        from .gridlines import Grid
+        self.progress_grid = Grid(self, tv, lambda *a: (sb.set(*a), crowns()))
         tv.place(x=x, y=y, width=w - 14, height=h)
         sb.place(x=x + w - 14, y=y, width=14, height=h)
         return tv
@@ -3717,6 +3787,8 @@ class App:
     def progress_tip(self, name, column):
         if name in self.full and column == 'Missing':
             return f'Nothing is missing from {name}: you have every licensed game from your regions.'
+        if name == 'Arcade' and not self.lists.get(name):
+            return ('The arcade games you have.' if column == 'Have' else 'Not applicable: nobody keeps a list of every arcade game that was released, so there is nothing to compare yours with.')
         if not self.lists.get(name):
             return f'No list for {name} yet. Run with List missing games ticked, on the Collection tab.'
         if column == 'Gained' and self.first_list.get(name):
@@ -3742,6 +3814,11 @@ class App:
                     continue
                 found = True
                 hp = os.path.join(d, '_missing games history.csv')
+                if name == 'Arcade' and not os.path.exists(hp):   # (there is no list of all arcade games to compare with)
+                    n = arcade_count(d)
+                    if n:
+                        rows.append((name, f'{n:,}', *['N/A'] * 5))
+                        continue
                 if not os.path.exists(hp):
                     self.lists[name] = has_list = os.path.exists(os.path.join(d, '_missing games.csv'))
                     rows.append((name, '-', '-', 'next run' if has_list else 'no list yet', '-', '-', '-'))
@@ -3936,7 +4013,7 @@ class App:
             short = can is not None and n.isdigit() and int(n) > can
             says[s].configure(text='' if can is None or not n.isdigit() else f'only {can:,}' if short else 'full',
                               fg=THEME['Danger'] if short and s in picked else THEME['Muted'])
-        for r, s in enumerate(SYSTEM_LIST, 2):
+        for r, s in enumerate(RATED_LIST, 2):
             rated, ranked, above, can = self.top_known_row(s, counts)
             fg = THEME['Text'] if s in picked else THEME['Muted']
             vals = (f'{SYSTEM_LIST[s]} ({s})', f'{rated:,}' if counts is not None else '-', '-' if ranked is None else f'{ranked:,}',
@@ -3953,7 +4030,7 @@ class App:
             says[s].grid(row=r, column=5, sticky='nswe', padx=(0, 16))
             nums[s].trace_add('write', lambda *_, s=s, can=can: judge(s, can))
             judge(s, can)
-        last = len(SYSTEM_LIST) + 2
+        last = len(RATED_LIST) + 2
         fill = tk.Frame(w, bg=THEME['Surface'])
         fill.grid(row=last, column=0, columnspan=6, sticky='w', padx=16, pady=(8, 0))
         num = tk.StringVar(value=str(top.base))
@@ -4237,11 +4314,11 @@ class App:
             max_age = int(self.max_age.get())
         except ValueError:
             max_age = 30
-        o = {'Sources': list(self.sources), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'Switches': sw,
+        o = {'Sources': list(self.sources), 'Target': self.target.get().strip(), 'HostTarget': self.host_target.get().strip(), 'Systems': self.selected_systems(), 'SystemsKnown': list(SYSTEM_LIST), 'Switches': sw,
              'RegionOrder': self.region_order(), 'Steps': steps, 'Export': self.export.get(), 'Device': self.device.get(),
-             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoDeviceArt': not self.send_art.get(), 'Exact': self.exact.get(),
+             'ExportTo': self.export_to.get().strip(), 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoDeviceArt': not self.send_art.get(), 'SendThemes': self.send_themes.get(), 'ThemesFrom': self.themes_from.get().strip(), 'SendManuals': self.send_manuals.get(), 'ManualsFrom': self.manuals_from.get().strip(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
-             'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
+             'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'ExportWindow': bool(self.settings.get('ExportWindow', True)), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'ServersOpen': sorted(self.servers_open), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'NextSound': self.next_sound.get(), 'NextMoves': self.next_moves.get(),
              'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
@@ -4345,6 +4422,10 @@ class App:
             a += ['--hacks', self.hacks_sent()]
         if not self.send_art.get():
             a.append('--no-device-art')
+        if self.send_themes.get() or self.device_profile():
+            a += ['--device-themes', self.themes_from.get().strip() if self.send_themes.get() else 'none']
+        if self.send_manuals.get() or self.device_profile():
+            a += ['--device-manuals', self.manuals_from.get().strip() if self.send_manuals.get() else 'none']
         from . import export_rules as R
         c = self.dev_choice
         top = R.Top(c['Top'], c['TopBy'])
@@ -4915,12 +4996,87 @@ class App:
 
     def on_export(self, plan):
         """Preview export, Export now: only the copy to the device, without a run."""
-        if not plan and self.exact.get():
+        if plan or self.get('ExportWindow', True):
+            self.open_send()
+            return
+        if self.exact.get():
             self.on_exact()
             return
         a = self.export_command(plan)
         if a:
             self.start(a + (['--plan', '--exact'] if plan and self.exact.get() else ['--plan'] if plan else ['--no-exact']), 'Preview export' if plan else 'Export', self.dest_env)
+
+    def open_send(self, before=None):
+        """The window before an export. before: one that was open, whose choices are kept."""
+        from . import export_roms as E
+        from . import sendwin as W
+        if not self.look_at_device('Export', every=True):
+            return None
+        with open(E.GAMES_ABOUT, encoding='utf-8') as f:
+            about = json.load(f)
+        groups = {s: DEVICE_NAMES.get(s, [s]) for s in DEVICE_LIST}
+        on = self.dev_choice['Systems'] or [x for s in self.selected_systems() for x in EXPORT_NAMES.get(s, [s])]
+        c = W.Choice(C.read_csv(E.GAMES_LIST), groups, on)
+        if not c.systems:
+            self.message('Your collection has no games this kind of device can take.', 'Export')
+            return None
+        if before:
+            keys = {r['Key'] for r in c.rows}
+            c.on, c.ticks = before.on, (before.ticks & keys) | (c.ticks - {r['Key'] for r in before.rows})
+        picks = {}
+        for name, n in E.picked_but_off(self.target.get().strip(), self.device_profile(), c.was_on):
+            g = next((g for g in groups if name in groups[g]), name)
+            picks[g] = picks.get(g, 0) + n
+        self.send_window = W.SendWindow(self, c, about, DEVICE_LIST, picks)
+        return self.send_window
+
+    def look_again_send(self, window):
+        """The same window once more, as something has changed that it goes by."""
+        c, keep = window.c, window.keep.get()
+        window.close()
+        new = self.open_send(c)
+        if new:
+            new.keep.set(keep)
+
+    def get_chdman(self):
+        """Fetches chdman; True when it is there."""
+        from . import chdman
+        self.sync_env()
+        self.open_busy('Getting chdman...', cancel=True)
+        try:
+            code, out = self.quiet(romtools_cmd() + ['get-chdman'], env=tool_env(), encoding='utf-8', timeout=1800, step=lambda t: None)
+        finally:
+            self.close_busy()
+        if code:
+            self.message('\n'.join([x for x in out.splitlines() if x.strip() and not x.startswith(('Log: ', 'The full log', 'Downloading'))][-3:]) or 'chdman could not be fetched.', 'Get chdman', 'error')
+        return code == 0 and bool(chdman.find())
+
+    def keep_send(self, c):
+        """What was ticked in the window before an export, kept for this device: its systems (Device rules...) and games (Pick games...)."""
+        from . import export_roms as E
+        from . import picklists as P
+        if c.on != c.was_on:
+            self.turn_on_systems([s['Name'] for s in E.LAYOUT if s['Name'] in c.on])
+        P.save_device_choices(self.target.get().strip(), self.device_profile(), [(r['Folder'], r['File'], r['Key'] in c.ticks, bool(r['Rule'])) for r in c.changed()])
+
+    def send_now(self, c, plan):
+        """The export of what the window before it showed."""
+        from . import export_roms as E
+        from . import sendwin as W
+        a = self.export_command(False)
+        if not a:
+            return
+        sent = ['--send-list', E.SEND_LIST]
+        names = ','.join(s['Name'] for s in E.LAYOUT if s['Name'] in c.on)
+        if plan or not self.exact.get():
+            self.start(W.with_systems(a, names) + sent + (['--plan'] if plan else []) + ['--no-exact'], 'Preview export' if plan else 'Export', self.dest_env)
+            return
+        # an exact copy: what goes off the device is asked by its own rules, never for what was only unticked for now, nor for what is sent now
+        mine = {s['Source'] for s in E.LAYOUT if s['Name'] in c.was_on}
+        rows = [r for r in C.read_csv(E.GAMES_LIST) if r['System'] in mine and (not r['Name'] or r['Name'] in c.was_on and f"{r['System']}/{r['File']}".lower() not in c.ticks)]
+        C.write_csv(E.GAMES_LIST, rows, E.LIST_COLUMNS)
+        self.exact_args = W.with_systems(a, ','.join(s['Name'] for s in E.LAYOUT if s['Name'] in c.on | c.was_on)) + sent
+        self.ask_exact()
 
     def on_exact(self):
         """Export now to an exact copy: first the games on the device that no longer go there, if any."""
@@ -4930,6 +5086,10 @@ class App:
         self.exact_args = self.export_command(False)   # (settled now: a Generic card is asked about once)
         if not self.exact_args or not self.look_at_device('Export'):
             return
+        self.ask_exact()
+
+    def ask_exact(self):
+        """Offers to remove what the device no longer gets, then copies."""
         from . import export_roms as E
         if any(r['There'] and not r['Ticked'] and E.left_there(r) for r in C.read_csv(E.GAMES_LIST)):
             from .listwin import ListWindow
@@ -4964,14 +5124,18 @@ class App:
             self.list_window = ListWindow(self, 'device', note='' if self.device_profile() else
                                           'No saved device is picked, so your ticks count for every device without picks of its own.')
 
-    def look_at_device(self, title):
-        """Writes the list of what is on the device and what it doesn't get (export --games-list); True when it is there."""
+    def look_at_device(self, title, every=False):
+        """Writes the list of what is on the device and what it doesn't get (export --games-list); True when it is there.
+        every: of all systems, also those the device doesn't get."""
         if self.busy:
             self.message('Something is running; wait for it to finish.', title)
             return False
         a = self.export_command(True)
         if not a:
             return False
+        if every:
+            from .sendwin import with_systems
+            a = with_systems(a, 'all')
         self.sync_env()
         self.open_busy('Looking at your collection and the device...', cancel=True)
         try:
@@ -5005,7 +5169,7 @@ class App:
             return None
         if 'regions' in self.dev_choice['LeaveOut'] and self.region_order():
             a += ['--region-order', ','.join(self.region_order())]
-        a = [{'--export-to': '--destination', '--no-device-art': '--no-art', '--device-leave-out': '--leave-out', '--device-top': '--top'}.get(x, x) for x in a]
+        a = [{'--export-to': '--destination', '--no-device-art': '--no-art', '--device-themes': '--themes', '--device-manuals': '--manuals', '--device-leave-out': '--leave-out', '--device-top': '--top'}.get(x, x) for x in a]
         if not self.step_art.get() and '--no-art' not in a:
             a.append('--no-art')
         if len(systems) < len(SYSTEM_LIST) and not self.dev_choice['Systems']:   # (the device's own systems, whatever is ticked for runs)
@@ -5389,7 +5553,8 @@ class App:
             tree.heading(c, text=t, anchor='w')
             tree.column(c, width=wide, minwidth=80, anchor='w')
         bar = ttk.Scrollbar(mid, orient='vertical', command=tree.yview)
-        tree.configure(yscrollcommand=bar.set)
+        from .gridlines import Grid
+        tree.grid_lines = Grid(self, tree, bar.set)
         bar.pack(side='right', fill='y')
         tree.pack(side='left', fill='both', expand=True)
         for r in sorted(rows, key=lambda r: (r['Why'].lower(), os.path.basename(r['File']).lower())):
@@ -5548,21 +5713,38 @@ class App:
             self.save_settings()
 
     # ------------------------------------------------------------------ ROM hacks
-    def on_add_hacks(self):
-        """Add ROM hacks...: a patch or archive, or a folder of them; scanned first (add-hacks --plan), then the hacks window."""
+    def on_find_hacks(self):
+        t = self.target.get().strip()
+        if not t or not os.path.isdir(t):
+            return self.message('Choose where your collection is first (Collection tab): it shows the hacks made for your games.', 'Find hacks')
+        from .findhackwin import FindHacks
+        FindHacks(self)
+
+    def on_add_hacks(self, under=None):
+        """Patch my games...: a patch or archive, or a folder of them; scanned first (add-hacks --plan), then the hacks window. under: the button it was pressed on."""
         m = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'],
                          activebackground=THEME['Border'], activeforeground=THEME['Text'])
+        mine = self.hacks_from.get().strip()
+        if mine and os.path.isdir(mine):   # (the one chosen the last time, or in Folders...)
+            short = mine if len(mine) <= 44 else '...' + mine[-41:]
+            m.add_command(label=f'My patches folder ({short})', command=lambda: self.scan_hacks(True, mine))
         m.add_command(label='A patch or archive...', command=lambda: self.scan_hacks(False))
-        m.add_command(label='A folder of hacks...', command=lambda: self.scan_hacks(True))
-        b = self.btn_add_hacks
+        m.add_command(label='Another folder of patches...' if mine and os.path.isdir(mine) else 'A folder of patches...', command=lambda: self.scan_hacks(True))
+        if not under:
+            m.add_separator()
+            m.add_command(label='Find hacks for my games...', command=self.on_find_hacks)
+        b = under or self.btn_add_hacks
         m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
 
-    def scan_hacks(self, folder):
+    def scan_hacks(self, folder, known=None):
+        """known: this folder, without asking."""
         from . import pickwin as filedialog
         last = self.hacks_from.get().strip()
         start = last if last and os.path.isdir(last) else os.path.join(os.path.expanduser('~'), 'Downloads')
-        if folder:
-            p = self.pick_folder('A folder of ROM hacks (patches, or archives holding them)', start)
+        if known:
+            p = known
+        elif folder:
+            p = self.pick_folder('Your folder with patches: ROM hacks (patches, or archives holding them)', start)
         else:
             p = filedialog.askopenfilename(title='A ROM hack: its patch, or the archive it came in', parent=self.root,
                                            initialdir=start if os.path.isdir(start) else None,
@@ -5570,7 +5752,8 @@ class App:
         if not p:
             return
         p = os.path.normpath(p)
-        self.hacks_from.set(p if folder else os.path.dirname(p))
+        if folder or not last:   # (one patch from somewhere else doesn't change which folder is yours)
+            self.hacks_from.set(p if folder else os.path.dirname(p))
         plan = os.path.join(C.REPORT_DIR, 'hacks-plan.csv')
         if os.path.exists(plan):
             os.remove(plan)   # (a scan that finds nothing leaves none)

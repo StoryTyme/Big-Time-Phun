@@ -17,7 +17,7 @@ from .common import say
 
 FOLDERS = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
            'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200',
-           'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket',
+           'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'PICO8': 'PICO-8', 'TIC80': 'TIC-80', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket',
            'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'GC': 'GameCube',
            'ARCADE': 'Arcade'}
 OUR_FILES = ['_cleanup report.csv', '_missing games.csv', '_missing games (skipped).csv', '_missing games history.csv', '_acquired games.csv', '_export picks.csv', '_export always.csv',
@@ -86,6 +86,10 @@ def run(a):
             add(os.path.join(d, rel))
             base = os.path.splitext(os.path.basename(rel))[0]
             sub = os.path.dirname(rel)
+            if name.lower() == 'arcade' and rel.lower().endswith('.zip') and os.path.isdir(os.path.join(d, rel[:-4])):   # (a Naomi game's disc)
+                for f in os.listdir(os.path.join(d, rel[:-4])):
+                    if f.lower().endswith('.chd'):
+                        add(os.path.join(d, rel[:-4], f))
             for n in dict.fromkeys([base, re.sub(r'\s*\(Disc \d+\)', '', base)]):
                 add(os.path.join(d, 'Cover Art', sub, n + '.png'))
                 add(os.path.join(d, n + '.m3u'))
@@ -102,7 +106,7 @@ def run(a):
         for f in OUR_FILES + [f for f in os.listdir(d) if re.match(r'_export (picks|always) \(.+\)\.csv$', f, re.I)]:   # each device's picks too
             add(os.path.join(d, f))
         add(os.path.join(d, 'Cover Art', '_cover art report.csv'))
-        for sub in ('FBNeo', 'MAME 2003-Plus'):
+        for sub in C.ARCADE_PARTS.values():
             add(os.path.join(d, sub, 'Cover Art', '_cover art report.csv'))
 
     ws_dirs = []

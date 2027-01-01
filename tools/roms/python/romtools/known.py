@@ -257,10 +257,8 @@ class Known:
         return out
 
     def art(self, system, rel):
-        p = os.path.join(self.target, system, 'Cover Art', stem(rel) + '.png')
-        q = os.path.join(self.target, system, 'Cover Art', stem(os.path.basename(rel)) + '.png')
-        own = os.path.join(self.target, system, os.path.dirname(rel), 'Cover Art', stem(os.path.basename(rel)) + '.png')   # (an arcade set's own folder)
-        return next((x for x in (p, q, own) if os.path.isfile(x)), '')
+        from .coverart_view import find
+        return find(self.target, system, rel)
 
     def game(self, system, rel, path, out, add):
         from . import genres as G, nextup as N, picklists as P

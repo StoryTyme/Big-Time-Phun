@@ -6,6 +6,49 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.30.0 (2027-01-01)
+
+- **Arcade games are counted in the table on the Add games tab.** It only said "no list yet", as if there were none. There is no missing list for arcade,
+  as nobody keeps a list of every arcade game that was released; the table now says so.
+- **Games you picked for a device no longer stay home without a word** when their system is turned off for it. Saving your ticks in **Pick games...** now asks
+  whether to turn the system on for that device, and **Preview export** names every system that is off but has picked games.
+- **A window before every export.** **Preview export** and **Export now** now show a table of your systems: what the device has, what is new, what stays off, and the room it takes.
+  Untick a system, tick one that was off, or press **Show...** to choose its games, right there. What you change counts for that export only, unless you tick **Also save these choices**.
+  [More about it](docs/devices.md#the-window-before-an-export).
+- **Smaller disc games.** That window offers to get `chdman`, a small free program from MAME that packs each disc into one `.chd` file. Disc games already on a device unpacked are not copied
+  again. New command: `get-chdman`.
+- **Looking at a device is much faster**, and so is anything else that checks many games against your always-keep list.
+- **Send themes along.** Tick **Themes** on the Devices tab and choose the folder with the themes you downloaded: an export then also sends those that fit the device's own menu, for OnionOS,
+  MustardOS, BananaOS, Knulli, Batocera, AmberELEC and a Steam Deck. A theme that is there is never replaced. [How it works](docs/devices.md#themes).
+- **Send your manuals along.** Tick **Manuals** on the Devices tab and choose the folder with your own instruction manuals (`.pdf`): each goes with the game it is for, named the way the device
+  looks for it, so you can read it there. For OnionOS, MustardOS, Knulli, Batocera, AmberELEC, Android with ES-DE, and a Steam Deck. When the tools are not sure which game one is for, they ask
+  once. Nothing is downloaded, and your files stay as they are. New command: `manuals`. [How it works](docs/devices.md#manuals).
+- **New system: Atomiswave.** Metal Slug 6, The King of Fighters XI, Dolphin Blue and the other games of this arcade system are now built from your MAME sets, with cover art, into
+  `Arcade\Atomiswave`. They go to MustardOS, Knulli, AmberELEC, Batocera, Android, a Steam Deck, RetroArch and RetroPie. On a device they have a row of their own, so a small handheld can do
+  without. They need `awbios.zip`. [More about it](docs/systems.md#atomiswave).
+- **New systems: Naomi and Naomi 2.** Marvel vs. Capcom 2, Ikaruga, Crazy Taxi, Virtua Fighter 4 and about 160 other arcade games by Sega and its friends, built from your MAME sets with cover art.
+  Games that came on a disc work too: the disc goes wherever its game goes. They need `naomi.zip` and `naomi2.zip`, and a device strong enough for Dreamcast games.
+  [More about them](docs/systems.md#naomi-and-naomi-2).
+- **New systems: PICO-8 and TIC-80.** Small games by their own players, for two consoles that never existed. Put your `.p8`, `.p8.png` and `.tic` files with the games you got. A PICO-8 game
+  hidden in a picture is taken out of it, and the picture becomes its cover art. Games that no list knows are added too. They go to every kind of device (TIC-80 not to the Pocket), and have
+  no missing list or top 50. [More about them](docs/systems.md#cartridge-systems-and-computers).
+- **Find hacks for the games you have.** **Patch my games...** > **Find hacks for my games...** lists thousands of ROM hacks, translations and improvements for SNES, Nintendo 64 and Game Boy
+  Advance, and shows the ones made for the exact version in your collection. **Open page** takes you to the hack's own page. The tools download no hacks. New command: `find-hacks`. The list is
+  the open [romhack-catalogue](https://github.com/adamPlusPlus/romhack-catalogue). [How it works](docs/rom-hacks.md#finding-hacks-for-your-games).
+- **Tidy up sorts out what isn't a game.** When you tidy up a cold storage archive, its emulators, manuals, pictures and notes now go in a folder `Not games`, so the folders of your systems hold
+  games. What the tools aren't sure about stays where it is. New tick, off by default: **Leave out junk** (`Thumbs.db`, web links, temporary files).
+  [How it works](docs/building.md#tidying-up-a-cold-storage).
+- **Add ROM hacks... is now called Patch my games...**, which says better what it does. It remembers the folder with your patches: put new ones there and press **My patches folder**. The table now
+  says how many patches fit your games and shows those first. Hacks you added before are no longer ticked, also when you gave them another title.
+- **Lines around the cells** of every table, like a spreadsheet, and numbers stand in the middle of their column.
+- **See the box art of the game you click** in **Pick games...**, **On this device...**, **Remove games...** and the window before an export. **What should I play?** shows the box of the game
+  it picked. Widen a window if you don't see it.
+- **A missing arcade BIOS is no longer easy to miss.** You are told which BIOS file is in none of your folders and which games can't start without it. One that you add later, on its own, is
+  now added; before, it was skipped as not needed.
+- A direct message that you read the moment it came is no longer counted as unread on the **Message board** button.
+- `cover-art --only ARCADE` fetches the arcade games' art again, as the guide says. It did nothing, without a word.
+- **The size of an export with disc games is right now.** It was guessed at three times the size of the zips, which could say "Not enough space" for games that fit.
+
 ## 2.29.0 (2027-01-01)
 
 - **Link two hosts from a third computer.** Two of your hosts can now pull from each other without anybody going there: **Link two hosts...** in the **Vouch...** window puts each on the

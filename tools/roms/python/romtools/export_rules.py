@@ -14,7 +14,7 @@ KINDS = {**{c.lower(): f'drop_{c.lower()}' for c in C.CATEGORIES}, 'multipacks':
          'prototypes': 'drop_prototypes', 'unlicensed': 'drop_unlicensed', 'homebrew': 'drop_homebrew',
          'regions': 'only_regions'}   # regions: games of none of the regions in the order (--region-order)
 # a system of the export's list -> the collection's system it is part of
-PART_OF = {'32X': 'MD', 'SGX': 'PCE', 'MSX2': 'MSX', 'FBNEO': 'ARCADE', 'MAME': 'ARCADE'}
+PART_OF = {'32X': 'MD', 'SGX': 'PCE', 'MSX2': 'MSX', **dict.fromkeys(C.ARCADE_PARTS, 'ARCADE')}
 RATINGS_DAYS = 30
 DISCS = ['PS1', 'PS2', 'PSP', 'SAT', 'DC', 'PCECD', 'SCD', '3DO', 'NGCD', 'GC']
 
@@ -27,7 +27,7 @@ class Top:
         self.by = {k: int(n) for k, n in (by or {}).items() if int(n) != self.base}
 
     def of(self, sys_):
-        return self.by.get(sys_, self.base)
+        return 0 if sys_ in C.NO_RATINGS else self.by.get(sys_, self.base)
 
     def __bool__(self):
         return bool(self.base or any(self.by.values()))
@@ -151,8 +151,9 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, know
         why = {}
         if kinds and total:
             here = known[sys_]['Here'] = known[sys_].get('Here') or Here(sys_, a)
+            said = known[sys_].setdefault('Said', {})
             for g in (g for n in names for g in games[n] if g['Type'] not in ('BIOS', 'Samples')):
-                r = here.rule(g)
+                r = said[g['File']] if g['File'] in said else said.setdefault(g['File'], here.rule(g))
                 if r:
                     why[g['File']] = r
         ruled = len(why)

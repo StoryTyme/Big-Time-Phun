@@ -1310,7 +1310,9 @@ def run(a):
     for o in only:
         if o not in ALL:
             raise SystemExit(f"--only: unknown system '{o}'. Use: {', '.join(ALL)}")
-    selected = [s for s in ALL if s in only] if only else ALL
+    selected = [s for s in ALL if (not only or s in only) and s not in C.NO_RATINGS]
+    if not selected:
+        raise SystemExit(f"{' and '.join(only)}: there are no ratings for these games, so there is no top of them.")
     if top.by:
         top.by = {s: n for s, n in top.by.items() if s in selected}
     leave_out = DEFAULT_LEAVE_OUT if a.leave_out is None else tuple(x.lower() for x in C.split_list([a.leave_out]) if x.lower() != 'none')
@@ -1402,7 +1404,7 @@ def run(a):
     if 'ARCADE' in selected:
         steps.run('Build: ARCADE', 'clean-arcade', ['--mode', 'copy', '--report-dir', rep])
     if not a.no_art:
-        art = [x for s in selected if os.path.isdir(os.path.join(t, folder_of(s))) for x in (['FBNEO', 'MAME'] if s == 'ARCADE' else [s])]
+        art = [x for s in selected if os.path.isdir(os.path.join(t, folder_of(s))) for x in (C.ARCADE_PARTS if s == 'ARCADE' else [s])]
         if art:
             steps.run('Cover art', 'cover-art', ['--only', ','.join(art)])
 

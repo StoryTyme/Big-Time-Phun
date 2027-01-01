@@ -52,6 +52,9 @@ SYSTEMS = [
     {'Name': 'POKEMINI', 'Folder': 'Pokemon Mini', 'Dats': ['Nintendo - Pokemon Mini (Parent'], 'Genres': []},
     {'Name': 'JAGUAR', 'Folder': 'Atari Jaguar', 'Dats': ['Atari - Atari Jaguar (J64) (Parent'], 'Genres': ['Atari - Jaguar']},
     {'Name': 'AMIGA', 'Folder': 'Amiga', 'Dats': ['Commodore - Amiga (WHDLoad)'], 'Genres': []},
+    # (their lists are thousands of little things people made, demos too: nobody is missing those)
+    {'Name': 'PICO8', 'Folder': 'PICO-8', 'Dats': ['PICO-8 (libretro)'], 'Genres': [], 'NoList': True},
+    {'Name': 'TIC80', 'Folder': 'TIC-80', 'Dats': ['TIC-80 (libretro)'], 'Genres': [], 'NoList': True},
     {'Name': 'VB', 'Folder': 'Virtual Boy', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Genres': ['Nintendo - Virtual Boy']},
     {'Name': 'NGP', 'Folder': 'Neo Geo Pocket', 'Dats': ['SNK - NeoGeo Pocket Color (Parent', 'SNK - NeoGeo Pocket (Parent'], 'Genres': ['SNK - Neo Geo Pocket Color', 'SNK - Neo Geo Pocket']},
     {'Name': 'C64', 'Folder': 'Commodore 64', 'Dats': ['Commodore - Commodore 64 (Parent'], 'Genres': []},
@@ -160,7 +163,7 @@ def system(sys_, a, add_args, today):
     in_folder = C.has_acquired_files(sys_['Folder'], loose=True)
     # a search of the full sets also lists what they hold that the folder doesn't (cartridge systems: a disc
     # system's add takes every new disc, so nothing it finds is left over)
-    listing = a.search_all_sources and not sys_.get('Tool')
+    listing = a.search_all_sources and not sys_.get('Tool') and not sys_.get('NoList')
     bad = 0
     if same:
         say('  ' + same)
@@ -183,6 +186,9 @@ def system(sys_, a, add_args, today):
         return
     if look and not same and not bad:
         look.save()
+    if sys_.get('NoList'):
+        say('  No missing-games list: anyone can make games for it, so there is no list of all of them')
+        return
 
     groups, parent_of, by_key = {}, {}, {}
     for d in sys_['Dats']:
@@ -384,7 +390,7 @@ def arcade(a, add_args):
     elif look:
         look.save()
     if not a.no_art and zips_here(folder)[0] != before:
-        C.run_tool(['cover-art', '--only', 'FBNEO,MAME'] + dat_args())
+        C.run_tool(['cover-art', '--only', ','.join(C.ARCADE_PARTS)] + dat_args())
 
 
 def add_parser(sub):

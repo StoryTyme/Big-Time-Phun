@@ -215,6 +215,8 @@ def listed(r, systems, quiet=False):
                 else:
                     game = re.sub(r'\s*\(Disc \d+[^)]*\)', '', os.path.splitext(parts[-1])[0], flags=I)
                     key = '/'.join(parts[:-1] + [game])
+                    if names[n] == 'ARCADE' and len(parts) == 3 and rel.lower().endswith('.chd'):   # (a Naomi game's disc, in a folder with its zip's name)
+                        game, key = parts[1], '/'.join(parts[:2])
                 g = games.setdefault(key.lower(), {'System': n, 'Sys': names[n], 'Game': game, 'Region': '', 'Type': '', 'Name': '', 'Size': 0, 'Paths': [], 'Sizes': [], 'Genre': ''})
                 g['Paths'].append(rel)
                 g['Sizes'].append(max(size, 0))

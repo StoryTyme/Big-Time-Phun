@@ -30,9 +30,9 @@ from .export_roms import device_name
 
 CART = {'NES': 'NES', 'SNES': 'SNES', 'GB': 'Game Boy', 'GBC': 'Game Boy Color', 'GBA': 'Game Boy Advance', 'MD': 'Mega Drive',
         'N64': 'Nintendo 64', 'PCE': 'TurboGrafx-16', 'WSC': 'WonderSwan Color', 'NDS': 'Nintendo DS', '3DS': 'Nintendo 3DS', 'LYNX': 'Atari Lynx', 'A2600': 'Atari 2600', 'A5200': 'Atari 5200',
-        'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
+        'GG': 'Game Gear', 'SMS': 'Master System', 'SG1000': 'SG-1000', 'A7800': 'Atari 7800', 'COLECO': 'ColecoVision', 'INTV': 'Intellivision', 'VECTREX': 'Vectrex', 'CHANF': 'Channel F', 'POKEMINI': 'Pokemon Mini', 'C64': 'Commodore 64', 'MSX': 'MSX', 'JAGUAR': 'Atari Jaguar', 'AMIGA': 'Amiga', 'PICO8': 'PICO-8', 'TIC80': 'TIC-80', 'VB': 'Virtual Boy', 'NGP': 'Neo Geo Pocket'}
 DISC = {'PS1': 'PlayStation', 'PS2': 'PlayStation 2', 'PSP': 'PlayStation Portable', 'SAT': 'Saturn', 'DC': 'Dreamcast', 'PCECD': 'TurboGrafx-CD', 'SCD': 'Sega CD', '3DO': '3DO', 'NGCD': 'Neo Geo CD', 'GC': 'GameCube'}
-ARC = {'ARCADE': 'Arcade'}   # built by clean-arcade: Arcade/FBNeo and Arcade/MAME 2003-Plus
+ARC = {'ARCADE': 'Arcade'}   # built by clean-arcade: Arcade/FBNeo, Arcade/MAME 2003-Plus and Arcade/Atomiswave
 ALL = list(CART) + list(DISC) + list(ARC)
 
 
@@ -221,6 +221,8 @@ def add_parser(sub):
     p.add_argument('--push', action='append', default=[], metavar='NAME', help='At the end, push the systems done to this saved remote '
                    '(romtools remote); remotes saved with auto-push are offered anyway, and wait for your yes.')
     p.add_argument('--no-push', action='store_true', help="Don't push to remotes this run, not even the auto-push ones.")
+    p.add_argument('--device-themes', metavar='FOLDER', help='Export: also send the themes in this folder that fit the device (see export --themes; none: no themes).')
+    p.add_argument('--device-manuals', metavar='FOLDER', help='Export: also send your own manuals in this folder, each with its game (see export --manuals; none: no manuals).')
     p.add_argument('--no-device-art', action='store_true', help='Export: copy no cover art to the device (it is still fetched for the collection).')
     p.add_argument('--device-only', action='append', metavar='SYSTEMS', help='Export: the systems the device gets (all: every one built).')
     p.add_argument('--device-leave-out', action='append', metavar='KINDS', help='Export: kinds of games the device does not get (see export --leave-out).')
@@ -395,7 +397,7 @@ def run(a):
 
     done = [s for s in selected if built(s) or (a.add_acquired and C.can_start(s, os.path.basename(folder(s))))]
     # 4. Art
-    art = [x for s in done for x in (['FBNEO', 'MAME'] if s == 'ARCADE' else [s])]
+    art = [x for s in done for x in (C.ARCADE_PARTS if s == 'ARCADE' else [s])]
     if not a.plan and not no_art and art:
         steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(art)])
     # 5. Missing lists (and games marked X). Arcade has none; its acquired games are added in this step too
@@ -407,7 +409,7 @@ def run(a):
     if export_to:
         ex = []
         for s in done:
-            ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': ['FBNEO', 'MAME']}.get(s, [s])
+            ex += {'MD': ['MD', '32X'], 'PCE': ['PCE', 'SGX'], 'MSX': ['MSX', 'MSX2'], 'ARCADE': list(C.ARCADE_PARTS)}.get(s, [s])
         if ex:
             args = ['--destination', export_to, '--device', device, '--only', ','.join(ex), '--region-order', ','.join(order)] \
                 + (['--device-profile', a.device_profile] if a.device_profile else [])
@@ -417,6 +419,10 @@ def run(a):
                 args += ['--hacks', a.hacks]
             if no_art or a.no_device_art:
                 args.append('--no-art')
+            if a.device_themes:
+                args += ['--themes', a.device_themes]
+            if a.device_manuals:
+                args += ['--manuals', a.device_manuals]
             for flag, v in (('--device-only', a.device_only), ('--leave-out', a.device_leave_out)):
                 args += [flag, ','.join(C.split_list(v))] if v else []
             args += ['--top', a.device_top] if a.device_top is not None else []

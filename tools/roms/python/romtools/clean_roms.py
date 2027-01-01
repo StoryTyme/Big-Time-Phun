@@ -30,6 +30,7 @@ from . import runlog
 from . import swap as SW
 from . import tally as TL
 from . import whdload as W
+from . import carts as K
 from .common import I, say, warn
 
 
@@ -127,6 +128,9 @@ SYSTEMS = [
     # open it, not a zip around it. Floppies (.adf, .ipf) and hard disks (.hdf) are not read yet
     {'Name': 'AMIGA', 'Kind': 'whdload', 'Ext': '.lha', 'Dats': ['Commodore - Amiga (WHDLoad)'], 'Folder': 'Amiga', 'Genres': [], 'Sources': [], 'NoZip': True},
     # Virtual Boy: No-Intro's set (.vb)
+    # PICO-8 and TIC-80 (carts.py): kept as they are, each game one small file. No list has them all, so any cart that is one is a game
+    {'Name': 'PICO8', 'Kind': 'cart', 'Ext': '.p8', 'Dats': [K.DATS['PICO8']], 'Folder': 'PICO-8', 'Genres': [], 'Sources': [], 'NoZip': True},
+    {'Name': 'TIC80', 'Kind': 'cart', 'Ext': '.tic', 'Dats': [K.DATS['TIC80']], 'Folder': 'TIC-80', 'Genres': [], 'Sources': [], 'NoZip': True},
     {'Name': 'VB', 'Kind': 'plain', 'Ext': '.vb', 'Dats': ['Nintendo - Virtual Boy (Parent'], 'Folder': 'Virtual Boy', 'Genres': ['Nintendo - Virtual Boy'],
      'Sources': []},
     # Neo Geo Pocket: No-Intro's Color set, then the original's (.ngc / .ngp); the Color plays both
@@ -138,7 +142,7 @@ ZIP_EXT = re.compile(r'\.(nes|fds|gb|gbc|gba|sfc|smc|md|smd|gen|bin|32x|z64|v64|
 # Never a cartridge game, whatever its name: a manual or a picture named after a game on the always-keep list is still not one
 NOT_A_ROM = re.compile(r'^\.(pdf|docx?|rtf|epub|cbz|cbr|jpe?g|gif|bmp|webp|svg|xml|json|csv|log|mp3|mp4|avi|mkv|ogg|wav|srm|sav|state\d*)$', I)
 TEXT_EXT = re.compile(r'^\.(txt|nfo|diz|sfv|png|jpg|htm|html|url|exe|dll|hlp|ini|cfg|conf|bml|ext|done)$', I)
-DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds', 'jaguar': '.j64', 'whdload': '.lha'}
+DEFAULT_EXT = {'snes': '.sfc', 'nes': '.nes', 'md': '.bin', 'n64': '.z64', 'pce': '.pce', 'lynx': '', 'a7800': '', 'plain': '', '3ds': '.3ds', 'jaguar': '.j64', 'whdload': '.lha', 'cart': ''}
 PD_NOT_A_GAME = re.compile(r'\b(demo|test|samples?|slide ?show|artshow|sound|rips?|music|mml|player|generator|adjuster|viewer|pal edit|paint|logo|intro|'
                            r'tutorial|plotter|print(ing)?|scroll(ing)?|collision|fade-in|fibonacci|fractal|echo|resolution|palette|pixel|speech|procedures|'
                            r'clear water|rotating|remix|clock|display|kernel)\b', I)
@@ -785,7 +789,57 @@ def known_entries(path, size, ticks):
     return out
 
 
+def cart_candidate(system, db, path):
+    """get_candidate for PICO-8 and TIC-80: told by what is in the file, whatever the list knows."""
+    name, index, inner = leaf(path), None, None
+    size = os.path.getsize(path)
+    c = {'Source': path, 'Ext': ext_of(name).lower(), 'Size': size, 'Folder': os.path.dirname(path), 'Match': None, 'Crc': '', 'Kind': 'cart', 'Probe': None,
+         'Encrypted': False, 'Installable': False, 'Unusable': '', 'RomHeader': False, 'Regions': [], 'Proto': False, 'Pirate': False, 'Unl': False, 'Rerelease': False}
+    if c['Ext'] == '.zip':
+        have = [x for x in K.inside(path) if K.kind_of(x[1]) == system['Name']]
+        if not have:
+            return None
+        index, inner, size, _ = have[0]
+        c.update(Inner=inner, Entry=index, EntryCount=len(have))
+    elif K.kind_of(name) != system['Name']:
+        return None   # (pictures and notes beside the games)
+    cart = inner or name
+    ticks = mtime_ticks(path) if FP else 0
+    rec = FP.get(path, c['Size'], ticks, 'cart') if FP else None
+    try:
+        crc, seen = rec[4], json.loads(rec[5])
+    except (TypeError, IndexError, ValueError):
+        data = K.read(path, index)
+        crc = crc_hex(data)
+        try:
+            seen = {k: v for k, v in K.look(data, cart).items() if k != 'P8'} if len(data) <= K.BIG else {'Why': 'far too big for such a game'}
+        except (K.NotACart, IndexError, ValueError, zlib.error) as e:
+            seen = {'Why': str(e) if isinstance(e, K.NotACart) else 'damaged'}
+        if FP:
+            FP.put([path, str(c['Size']), str(ticks), 'cart', crc, json.dumps(seen)] + [''] * (FP_FIELDS - 6))
+            FP.count('read')
+    else:
+        FP.count('known')
+    m = c['Match'] = find_match(db, crc, size)
+    if m and system['Name'] == 'TIC80':
+        seen.pop('Why', '')   # (the console takes more than the checks here do)
+    title = m['Title'] if m else K.title_of(cart, seen) if 'Title' in seen else K.stem(cart)
+    c.update(Crc=crc, RawSize=size, Why=seen.get('Why', ''), Needs=[leaf(n).lower() for n in seen.get('Needs', [])], Sure=not seen.get('Why'), Title=title,
+             Good=dict(read_good_name('x', ''), Title=title), Revision=m['Revision'] if m else revision(name) or float((re.search(r'-(\d{1,2})$', K.stem(cart)) or [0, 0])[1]))
+    if m:
+        c.update(Group=m['Parent'], Proto=m['Proto'])
+    else:
+        # (two makers' games of one name are two games)
+        key = C.to_key(title)
+        parents = list(db['ByKey'].get(key, {}))
+        c['Group'] = parents[0] if len(parents) == 1 else f"title|{key}|{C.to_key(seen.get('Author', ''))}"
+    c['Rank'], c['Class'] = C.region_index([]), region_class([])
+    return c
+
+
 def get_candidate(system, db, path):
+    if system['Kind'] == 'cart':
+        return cart_candidate(system, db, path)
     name = leaf(path)
     ext = ext_of(name).lower()
     if not ext or TEXT_EXT.match(ext):
@@ -1127,6 +1181,9 @@ class Run:
         """Copies one kept game to its place in the curated folder."""
         C.mkdir(os.path.dirname(r['Output']))
         out_stem = stem(r['Output'])
+        if system['Kind'] == 'cart':
+            self.copy_cart(r)
+            return
         if system.get('NoZip'):
             # kept unzipped (3DS): out of its zip a piece at a time, or copied
             if os.path.exists(r['Output']):
@@ -1170,6 +1227,28 @@ class Run:
                 raise FileExistsError(r['Output'])
             SL.copy(r['Source'], r['Output'], True)
 
+    @staticmethod
+    def copy_cart(r):
+        """A PICO-8 or TIC-80 game: a cart that is a picture becomes a plain .p8, and the picture its cover art."""
+        if os.path.exists(r['Output']):
+            raise FileExistsError(r['Output'])
+        index = int(r['Entry']) if str(r['Entry']) != '' else None
+        data, name = K.read(r['Source'], index), entry_name(r['Source'], index) if index is not None else leaf(r['Source'])
+        p8 = data if K.kind_of(name) == 'TIC80' else K.look(data, name)['P8']
+        with open(r['Output'] + '.part', 'wb') as f:
+            f.write(p8)
+        os.replace(r['Output'] + '.part', r['Output'])
+        art = os.path.join(os.path.dirname(r['Output']), 'Cover Art', stem(r['Output']) + '.png')
+        try:
+            picture = None if os.path.exists(art) else K.picture_for(r['Source'], data)
+            if picture:
+                C.mkdir(os.path.dirname(art))
+                with open(art + '.part', 'wb') as f:
+                    f.write(picture)
+                os.replace(art + '.part', art)
+        except OSError as e:
+            warn(f'{leaf(art)}: the cover art could not be saved ({e})')
+
     def system(self, system):
         a = self.a
         out_dir = system['Out']
@@ -1204,7 +1283,7 @@ class Run:
             is_acq = not loose and self.mode == 'add' and any(C.same_path(src, f) for f in acq_folders)
             for f in lst:
                 # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
-                if re.search(r'\.(7z|rar)$', f, I):
+                if re.search(r'\.(7z|rar)$', f, I) or system['Kind'] == 'cart' and f.lower().endswith('.zip') and zipfile.is_zipfile(f) and len(K.inside(f)) > 1:
                     m = re.search(r'\.part0*(\d+)\.rar$', leaf(f), I)
                     if m and int(m.group(1)) != 1:
                         continue
@@ -1293,9 +1372,20 @@ class Run:
                     programs.add(alias_key(c))
         enc_db = read_dats(system['Encrypted']) if system.get('Encrypted') else None
         kept_cands = []
+        # (games made of several carts: each of them, and what it starts)
+        together = {(c['Folder'].lower(), n) for c in cands if c.get('Needs') for n in c['Needs'] + [leaf(c['Source']).lower()]}
         for c in cands:
             inner = c.get('Inner', c['Source'])
             g = c['Good']
+            if system['Kind'] == 'cart':
+                mine = (c['Folder'].lower(), leaf(c['Source']).lower())
+                if c['Why']:
+                    drop(c, c['Why'])
+                elif mine in together or (mine[0], mine[1] + '.png') in together or (mine[0], re.sub(r'\.png$', '', mine[1])) in together:
+                    drop(c, K.MULTI)
+                else:
+                    kept_cands.append(c)
+                continue
             if system['Kind'] == '3ds' and not c['Match']:
                 enc = find_match(enc_db, c['Crc'], c['RawSize']) if enc_db and c['Crc'] else None
                 if not enc and enc_db and c.get('Probe'):
@@ -1490,6 +1580,8 @@ class Run:
                 r = region_tag(c)
                 if r:
                     tags.append(r)
+                if system['Kind'] == 'cart' and c['Match']:   # (which of several it is: a changed one, another maker's...)
+                    tags += [t for t in re.findall(r'\(([^()]*)\)', c['Match']['Name']) if not K.ONLY_VERSION.match(t)]
                 if system['Kind'] == 'whdload':   # (emulators read it: which Amiga to be)
                     tags += re.findall(r'\((AGA|CD32|CDTV)\)', c['Match']['Name'] if c['Match'] else title)[:1]
                 if c['Proto']:
@@ -1748,7 +1840,7 @@ class Run:
 
         def mine(r):
             src = os.path.normcase(r['Source'])
-            return src in from_acq or (src in from_loose and bool(r['NoIntro']))
+            return src in from_acq or (src in from_loose and bool(r['NoIntro'] or (self.picks.get(id(r)) or {}).get('Sure')))
 
         had = {} if a.only_missing or not os.path.exists(folder_rows) else self.better_ones(out_dir, kept, mine, by_name)
         to_swap = {k: v for k, v in had.items() if v[1]} if a.swap_better else {}
@@ -1827,7 +1919,7 @@ class Run:
             r['Action'], r['Reason'] = 'not added', (f"better than {leaf(old['Output'])} ({why}), but not swapped in" if why else
                                                      f"you have it already: {leaf(old['Output'] if old else r['Output'])}")
         theirs = lambda r: os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose
-        unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new)]
+        unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new) and not (self.picks.get(id(r)) or {}).get('Sure')]
         inside = None
         for r in unknown:
             c = self.picks.get(id(r))

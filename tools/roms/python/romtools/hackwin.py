@@ -3,7 +3,7 @@
 import os
 
 from . import common as C
-from .hacks import PLAN_COLUMNS
+from .hacks import PLAN_COLUMNS, found
 
 HELP = ("Each patch and the game it was made for (its base). A ticked hack is patched onto a copy of its base (your files are "
         "never changed) and put in that system's folder, named after the hack. Double-click a title or version to change it. "
@@ -28,6 +28,9 @@ class HackWindow:
         if not self.rows:
             app.message('No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .ppf, .aps, .rup or .bdf files, often inside a .zip or .7z.', 'ROM hacks')
             return
+        # (what can be added comes first: a whole folder of patches is long)
+        self.rows.sort(key=lambda r: 0 if r.get('Use') == '1' else 1 if r.get('Status', '').startswith('choose its base') else 2 if r.get('Status', '').startswith('needs ') else
+                       3 if r.get('Status', '').startswith('already') else 4)
         self.added = False
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])
         w.title('ROM hacks: choose what to add')
@@ -37,6 +40,8 @@ class HackWindow:
         f = app.font
         tk.Label(w, text='Tick the hacks you want added to your collection', font=app.look.big(11), fg=T['Gold'], bg=T['Back'],
                  anchor='w').pack(fill='x', padx=12, pady=(10, 0))
+        self.sum = tk.Label(w, text=found(self.rows), font=f, fg=T['Text'], bg=T['Back'], anchor='w')
+        self.sum.pack(fill='x', padx=12, pady=(2, 2))
         tk.Label(w, text=HELP, font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=970).pack(fill='x', padx=12)
 
         style = ttk.Style(w)
@@ -58,10 +63,11 @@ class HackWindow:
         self.tree = tv = ttk.Treeview(mid, columns=tuple(s[0] for s in spec), show='tree headings', style='Pick.Treeview', selectmode='browse')
         tv.column('#0', width=36, minwidth=36, stretch=False)
         for c, text, width, stretch in spec:
-            tv.heading(c, text=text)
+            tv.heading(c, text=text, anchor='w')
             tv.column(c, width=width, stretch=stretch, anchor='w')
         sb = ttk.Scrollbar(mid, orient='vertical', command=tv.yview, style='Pick.Vertical.TScrollbar')
-        tv.configure(yscrollcommand=sb.set)
+        from .gridlines import Grid
+        self.grid = Grid(app, tv, sb.set)
         tv.pack(side='left', fill='both', expand=True)
         sb.pack(side='right', fill='y')
         tv.tag_configure('on', foreground=T['Good'])
@@ -113,6 +119,7 @@ class HackWindow:
         if sel and tv.exists(sel):
             tv.focus(sel)
             tv.selection_set(sel)
+        self.sum.configure(text=found(self.rows))
         self.update_status()
         self.show_detail()
 
@@ -145,7 +152,12 @@ class HackWindow:
                                   ('' if r.get('Status', '').startswith('not supported') else ' (Choose base ROM gives it one)'))
             return
         r['Use'] = '0' if r.get('Use') == '1' else '1'
+        again = r['Use'] == '1' and r.get('Status', '').startswith('already') and not self.replace.get()
+        if again:   # (else it would be skipped: it is there)
+            self.replace.set(True)
         self.fill()
+        if again:
+            self.status.configure(text=self.status.cget('text') + ' (that one is made again)')
 
     def on_click(self, e):
         tv = self.tree
@@ -215,7 +227,7 @@ class HackWindow:
         opts = ([] if self.zip_it.get() else ['--no-zip']) + (['--replace'] if self.replace.get() else [])
         self.added = True
         self.close()
-        self.app.start_hacks(['--apply-plan', out] + opts, 'Add ROM hacks')
+        self.app.start_hacks(['--apply-plan', out] + opts, 'Patch my games')
 
     def close(self):
         try:

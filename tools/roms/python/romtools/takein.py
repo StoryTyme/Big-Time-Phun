@@ -116,7 +116,7 @@ class TakeIn:
         if self.genres is None:
             from .clean_arcade import genre_list
             self.genres = genre_list()
-        name = os.path.splitext(rel.split('/')[-1])[0]
+        name = rel.split('/')[-2] if rel.lower().endswith('.chd') else os.path.splitext(rel.split('/')[-1])[0]   # (a disc goes by its game)
         return C.board_reason(self.genres, [name], name) or ''
 
     def another_version(self, rel, row, name, sys_dir):
@@ -173,10 +173,10 @@ class TakeIn:
             C.mkdir(os.path.dirname(dst))
             SL.copy(self.path(rel), dst + '.part')
             C.replace(dst + '.part', dst)
-            if arcade:
+            if arcade and dst.lower().endswith('.zip'):
                 rows.append({'Game': os.path.splitext(inside[-1])[0], 'Set': os.path.splitext(inside[-1])[0], 'Emulator': inside[0], 'Action': 'kept',
                              'Reason': 'from another device', 'Output': dst})
-            elif not SIDE.search(rel):
+            elif not arcade and not SIDE.search(rel):
                 rows.append({'Action': 'kept (hack)', 'Reason': 'from another device', 'Source': self.path(rel), 'Output': dst})
             self.done(rel, 'Added', sys_dir, '/'.join([name] + inside))
         if rows:
@@ -201,7 +201,8 @@ class TakeIn:
             if sys_ != 'ARCADE':
                 C.write_csv(report, [], clean_roms.COLUMNS)
         if sys_ == 'ARCADE':
-            ok = [f for f in games if len(f.split('/')) > 2 and f.split('/')[1] in ('FBNeo', 'MAME 2003-Plus') and f.lower().endswith('.zip')]
+            from .clean_arcade import naomi_disc
+            ok = [f for f in games if len(f.split('/')) > 2 and f.split('/')[1] in C.ARCADE_PARTS.values() and (f.lower().endswith('.zip') or naomi_disc(f) and len(f.split('/')) == 4)]
             for f in games:
                 if f not in ok:
                     self.result(f, 'Left out', why='not an arcade set')
@@ -386,7 +387,7 @@ def run(a):
     if lists:
         Steps(rules, False).run('Missing games', 'find-missing', ['--only', ','.join(lists), '--no-add'])
     if added and not a.no_art:
-        art = [x for s in added for x in (['FBNEO', 'MAME'] if s == 'ARCADE' else [s])]
+        art = [x for s in added for x in (C.ARCADE_PARTS if s == 'ARCADE' else [s])]
         Steps(rules, False).run('Cover art', 'cover-art', ['--only', ','.join(art)])
     if a.results:
         with open(a.results + '.part', 'w', encoding='utf-8') as f:

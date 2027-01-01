@@ -263,6 +263,7 @@ DATED = re.compile(r'^(.*?)[ _-]*(\d{4}-\d\d-\d\d)$')
 YEAR = re.compile(r'^(?:cold[ _-]*storage[ _-]*)?(\d{4})$', I)
 MONTH = re.compile(r'^\d{4}-\d\d( .*)?$')   # a month's folder, with an archive for each system
 OTHER = 'Other'
+APART = 'Not games'   # (emulators, manuals, notes: notgames.py)
 NAME = 'Cold-Storage'
 KINDS = re.compile(r'\.(zip|7z|boffo)$', I)
 PLAIN = re.compile(r'^(?!.*\.[a-z0-9]{1,5}$).+$', I | re.S)   # no name of a file: a folder that gets an archive for each system
@@ -329,7 +330,7 @@ def suggest(last, beside, today=None, folder=''):
 def by_system(folder):
     """The archives in a folder that holds one for each system: {system: path}."""
     out, known = {}, {f.lower(): f for _, f, _ in C.ACQUIRED_NAMES}
-    known[OTHER.lower()] = OTHER
+    known[OTHER.lower()], known[APART.lower()] = OTHER, APART
     try:
         for f in sorted(os.listdir(folder), key=lambda f: (not f.lower().endswith('.boffo'), f)):   # (made Boffo, and the old one kept: the .boffo counts)
             base, ext = os.path.splitext(f)
@@ -951,6 +952,7 @@ def add_parser(sub):
                    'look with --plan first.')
     p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip, .7z or .boffo whose games go in too (repeat it for more).')
     p.add_argument('--into', metavar='FILE', help="With --tidy: where the result goes. A cold storage that is there gets only what isn't in it yet; another name makes a new archive; a folder gets an archive for each system (otherwise the tidy one takes the old one's place).")
+    p.add_argument('--leave-junk', action='store_true', help='With --tidy: leave out junk (Thumbs.db and the like, links to web pages, temporary files). The list of where everything went names each one.')
     p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
     p.add_argument('--work', metavar='FOLDER', help='With --tidy or --make-boffo: where to unpack (otherwise a drive with enough room is chosen).')
     p.add_argument('--delete-old', action='store_true', help='With --tidy or --make-boffo: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')

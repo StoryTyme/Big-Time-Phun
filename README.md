@@ -61,7 +61,7 @@ Right folders, box art and disc formats for OnionOS, muOS, Knulli, Android, Stea
 <td valign="top">
 
 ### 🩹 ROM hacks made easy
-Drop in a patch. It finds the right game, patches a copy and files it under the hack's own name.
+Drop in a patch. It finds the right game, patches a copy and files it under the hack's own name. Nothing to patch yet? See which hacks there are for the games you have.
 
 </td>
 </tr>
@@ -259,9 +259,9 @@ The tools identify and zip several games at once, always leaving one processor f
 
 | | Systems |
 |---|---|
-| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 5200 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Vectrex · Channel F · Pokémon Mini · Commodore 64 · MSX / MSX2 · Atari Jaguar · Amiga (WHDLoad) |
+| **Cartridge** | NES / Famicom · Super Nintendo · Game Boy · Game Boy Color · Game Boy Advance · Nintendo 64 · Nintendo DS · Nintendo 3DS · Virtual Boy · Genesis / Mega Drive · 32X · Game Gear · Master System · SG-1000 · TurboGrafx-16 / PC Engine · SuperGrafx · WonderSwan (Color) · Neo Geo Pocket (Color) · Atari 2600 · Atari 5200 · Atari 7800 · Atari Lynx · ColecoVision · Intellivision · Vectrex · Channel F · Pokémon Mini · Commodore 64 · MSX / MSX2 · Atari Jaguar · Amiga (WHDLoad) · PICO-8 · TIC-80 |
 | **Disc** | PlayStation · PlayStation 2 · PSP · Saturn · Dreamcast · TurboGrafx-CD · Sega CD / Mega-CD · 3DO · Neo Geo CD · GameCube |
-| **Arcade** | FinalBurn Neo · MAME 2003-Plus (built from your MAME sets, BIOS and samples included) |
+| **Arcade** | FinalBurn Neo · MAME 2003-Plus · Atomiswave · Naomi · Naomi 2 (built from your MAME sets, BIOS and samples included) |
 
 [More about each system](tools/roms/docs/systems.md)
 
@@ -331,7 +331,7 @@ You don't need to write code. Trying things out and telling us how it went helps
 - The code is released under the **[MIT License](LICENSE)**.
 - 🎵 Music: **"Famicom Connection" by [Sabrepulse](https://sabrepulse.bandcamp.com/album/famicom-connection)** (2005), used under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Not covered by the MIT License.
 - 🖼️ The picture of the Kid isn't ours and isn't covered by the MIT License. If it's yours and you'd like it gone, [open an issue](https://github.com/StoryTyme/Big-Time-Phun/issues/new) and it will be replaced.
-- 🗃️ Game databases from [No-Intro](https://no-intro.org), [Redump](http://redump.org), the [libretro database](https://github.com/libretro/libretro-database) and the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), under their own terms. Box art from [libretro-thumbnails](https://github.com/libretro-thumbnails).
+- 🗃️ Game databases from [No-Intro](https://no-intro.org), [Redump](http://redump.org), the [libretro database](https://github.com/libretro/libretro-database) and the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), under their own terms. Box art from [libretro-thumbnails](https://github.com/libretro-thumbnails). The list of ROM hacks is [romhack-catalogue](https://github.com/adamPlusPlus/romhack-catalogue) (CC BY-SA 4.0), with data of SMW Central, Romhacking.com, RetroAchievements and libretro.
 - 🏅 Top games ratings and popularity from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com), [IGDB](https://www.igdb.com), [RAWG](https://rawg.io), [Progetto-SNAPS](https://www.progettosnaps.net/bestgames/), [RetroAchievements](https://retroachievements.org), [speedrun.com](https://www.speedrun.com) (CC BY-NC) and [Wikipedia](https://en.wikipedia.org) page views via [Wikidata](https://www.wikidata.org), under their own terms. Only the LaunchBox ratings ship with the tools; the rest are downloaded on your computer when you run it.
 
 </details>

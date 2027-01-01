@@ -5,6 +5,7 @@ Nothing big is read whole: the step that adds the games checks them fully."""
 import os
 import re
 
+from . import carts as K
 from . import chd_files as CHD
 from . import common as C
 from . import disc_images as DI
@@ -107,6 +108,10 @@ def identify(files):
                 m = re.search(r'\.part0*(\d+)\.rar$', f, re.I)
                 if m and int(m.group(1)) != 1:
                     continue
+                carts = {K.kind_of(x[1]) for x in K.inside(f)} if ext == '.zip' else set()
+                if len(carts) == 1:
+                    put(carts.pop(), f)
+                    continue
                 found = s.archive_systems(f, by_name=False)
                 system = next(iter(found)) if len(found) == 1 and '?' not in found and 'archive' not in found else None
                 if not system and ext != '.rar' and found and 'archive' not in found:
@@ -128,7 +133,11 @@ def identify(files):
             elif GC.PACKED.search(f):
                 put('GC' if (GC.look(f) or {}).get('Id') else None, f)
             elif ext == '.chd':
-                put(disc_header(f), f)
+                from .clean_arcade import FOLDER, naomi_disc
+                if naomi_disc(f):   # (its contents look like a Dreamcast's)
+                    own.setdefault(FOLDER, []).append(f)
+                else:
+                    put(disc_header(f), f)
             elif ext in ('.cue', '.gdi', '.ccd', '.mds', '.nrg'):
                 put(None, f)
             else:

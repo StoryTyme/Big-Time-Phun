@@ -194,7 +194,7 @@ class Overall:
             if not name:
                 return
             if self.planned and self.kind:
-                s = 'ARCADE' if name in ('FBNEO', 'MAME') else name
+                s = 'ARCADE' if name in C.ARCADE_PARTS else name
                 self.go(f'{self.kind}|{s}')
             elif self.pull and self.seen:   # (its lists and art: one system after the other)
                 self.count('systems', self.kept, self.seen, 1)

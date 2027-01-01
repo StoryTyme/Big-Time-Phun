@@ -10,7 +10,7 @@ Cartridge, disc and arcade systems, one by one: folders, formats and quirks.
 
 WonderSwan Color, Nintendo DS, Nintendo 3DS, PSP, Atari Lynx, Atari 2600, Atari 5200, Game Gear,
 Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channel F,
-Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD and GameCube. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
+Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, PICO-8, TIC-80, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD and GameCube. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
   `Bandai - WonderSwan Color [95 ROMs]` in your main folder to build from. Original (black and white)
@@ -206,6 +206,17 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3D
   images (`.adf`, `.ipf`), hard disk images and CD32 discs are left out. The games stay `.lha`, not zipped. Exports to Onion's `Roms\AMIGA` (install
   **Amiga (PUAE 2021)** from the Package Manager), `amiga` on MustardOS, AmberELEC and RetroPie, and `amiga1200` on Knulli and Batocera. The Pocket's core
   takes no `.lha`, and BananaOS has no Amiga. The emulator needs the Kickstart files `kick40068.A1200` and, for many games, `kick34005.A500` in the device's BIOS folder (Knulli and Batocera: in `amiga` in it).
+- **PICO-8** (`PICO8`, folder `PICO-8`) and **TIC-80** (`TIC80`, folder `TIC-80`): small games by their own players, for consoles that never existed. Put your `.p8`, `.p8.png` and `.tic`
+  files in a folder called `PICO-8` or `TIC-80` (or loose) with the games you got. They are named by the lists RetroArch uses. A game that is on no list is added all the same, as people
+  make new ones every day: it is named after its file, or after the title in it when the file has only a number.
+  - **A `.p8.png` is a game hidden in a picture.** Most tools and menus take it for a picture, so your collection keeps the game as a `.p8`, which every emulator and PICO-8 itself read, and
+    the picture as its cover art. A picture with the same name beside a `.p8`, or in a folder `Imgs` there, is taken as cover art too. TIC-80 art is downloaded.
+  - **Games made of several carts** that start each other are left out for now, and the report says which. Copy those to your device yourself.
+  - **No missing list and no top 50**: there is no list of every game, and nobody rates them. "Only the top 50" leaves these two systems whole.
+  - **Where they go**: `Roms\PICO` and `Roms\TIC` on OnionOS (with a game list, as Onion can't show the pictures without one), `PICO8` and `TIC80` on MustardOS, `pico-8` and `tic-80` on
+    BananaOS and AmberELEC, `pico8` and `tic80` on Knulli, Batocera, RetroPie, Android and a Steam Deck. ES-DE starts Lexaloffle's own PICO-8, a program you buy; without it, choose
+    **Retro8** (on Android **Fake-08**) under **Other settings > Alternative emulators**. The Pocket has a first test version of a PICO-8 core, and none for TIC-80.
+  - The tools never download PICO-8 games: get them at [lexaloffle.com](https://www.lexaloffle.com/pico-8.php).
 
 ## Nintendo 64 and TurboGrafx-16
 
@@ -310,13 +321,15 @@ options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGraf
 
 Arcade games only run on the emulator version their files were made for. So
 `clean-arcade` rebuilds them by checksum from whatever MAME
-sets you have, of any version, for the two arcade emulators that handhelds and
+sets you have, of any version, for the arcade emulators that handhelds and
 RetroArch run well:
 
 | Folder | Emulator |
 |---|---|
 | `<target>\Arcade\FBNeo` | FinalBurn Neo |
 | `<target>\Arcade\MAME 2003-Plus` | MAME 2003-Plus (with its sound samples in `samples`) |
+| `<target>\Arcade\Atomiswave` | Flycast, for the games of the [Atomiswave](#atomiswave) |
+| `<target>\Arcade\Naomi`, `<target>\Arcade\Naomi 2` | Flycast, for the games of the [Naomi and the Naomi 2](#naomi-and-naomi-2) |
 
 ```sh
 py romtools.py clean-arcade --drop-all                # preview: reports/ARCADE.csv says what would be built and why
@@ -324,7 +337,7 @@ py romtools.py clean-arcade --drop-all --mode copy    # build the Arcade folder
 py romtools.py clean-arcade --drop-all --mode add     # add games from sets you added since
 ```
 
-- **One emulator per game, never both.** FinalBurn Neo when it runs the game
+- **One emulator per game, never two.** FinalBurn Neo when it runs the game
   and every file it needs was found; else MAME 2003-Plus. Vector games, and
   games FinalBurn Neo marks imperfect or without sound, prefer MAME 2003-Plus.
 - **One version per game**: the official release in your best region.
@@ -332,10 +345,11 @@ py romtools.py clean-arcade --drop-all --mode add     # add games from sets you 
   them all out).
 - **Short names stay** (`sf2.zip`): the emulators and front ends need them.
   Export shows the full titles in RetroArch playlists and Onion's game list.
-- **BIOS sets** (`neogeo.zip`, `pgm.zip`...) are built next to the games that
-  need them.
-- **Left out**: games neither emulator runs well, games missing files (the
-  report says which), games that need a CHD disk image, non-games (utilities,
+- **BIOS sets** (`neogeo.zip`, `pgm.zip`, `awbios.zip`, `naomi.zip`...) are built next to the games that
+  need them. When one is in none of your folders, you are told which games can't start without it. Put it with the
+  games you got later, and it is added.
+- **Left out**: games none of these emulators runs well, games missing files (the
+  report says which), games that need a CHD disk image (the Naomi's are fine), non-games (utilities,
   electromechanical machines), and what your rules leave out. Genres come
   from MAME 2003-Plus's `catver.ini`: casino and mahjong count as Board; light
   gun, whac-a-mole, dance and drum cabinets as Hardware.
@@ -349,7 +363,7 @@ py romtools.py clean-arcade --drop-all --mode add     # add games from sets you 
 Put the sets in your [folder with games you got](building.md#adding-games-you-got) and press **Add these games** (or run
 `find-missing --only ARCADE`). Only those sets are read, not your full ones, so it takes seconds to a minute.
 
-- **Folders** called `Arcade`, `CPS1`, `CPS2`, `CPS3`, `NeoGeo`, `FBNeo`, `MAME`, `PGM` and the like are arcade. Loose `.zip` and `.7z` sets are
+- **Folders** called `Arcade`, `CPS1`, `CPS2`, `CPS3`, `NeoGeo`, `FBNeo`, `MAME`, `PGM`, `Atomiswave`, `Naomi` and the like are arcade. Loose `.zip` and `.7z` sets are
   recognised by their files. A Neo Geo folder with disc images in it is Neo Geo CD.
 - **Better versions** take the place of what you have, as with other systems; the old zip moves to `<collection> replaced`, for 30 days.
 - **What can't be used is named**, with what it lacks. `reports/ARCADE acquired.csv` says what became of each file.
@@ -366,6 +380,39 @@ Put the sets in your [folder with games you got](building.md#adding-games-you-go
   folder (`mame2003-plus\samples`). Zips are never unpacked. Batocera's `mame`
   and RetroPie's `mame-libretro` start a different MAME by default: Export
   prints how to switch them to MAME 2003-Plus once.
+
+### Atomiswave
+
+Sammy's arcade system of 2003, close to a Dreamcast inside: *Metal Slug 6*, *The King of Fighters XI*, *Dolphin Blue*, *Guilty Gear Isuka* and some two dozen more. MAME sets hold its
+games too, so there is nothing extra to do: they are found in the same folders, and go to `Arcade\Atomiswave`. The list of these games comes with the tools.
+
+- **They need `awbios.zip`**, the system's BIOS. It is in every full MAME set. Without it none of the games starts, and the tools tell you so.
+- **They run on Flycast**, the Dreamcast emulator, and ask about as much of a device as Dreamcast games do. So a device has a row of its own for them, **Atomiswave (arcade)**, in
+  **Device rules...** and in the window before an export: untick it for a small handheld, and the other arcade games still go. A device you saved earlier with its own choice of systems
+  doesn't get them until you tick it.
+- **Where they go**: `atomiswave` in the folder with your games on Batocera, Knulli, AmberELEC, Android, EmuDeck and RetroDECK, `ROMS/ATOMISWAVE` on MustardOS, `roms/Atomiswave` with a playlist
+  for RetroArch, and `roms/arcade` on RetroPie, where you choose `lr-flycast` for them. OnionOS, BananaOS and the Analogue Pocket can't run them. Flycast finds the BIOS beside the games.
+- **On their own**: `--only ATOMISWAVE` works for `export` and `cover-art`.
+
+### Naomi and Naomi 2
+
+Sega's arcade systems of 1998 and 2001, relatives of the Dreamcast: *Marvel vs. Capcom 2*, *Ikaruga*, *Crazy Taxi*, *Guilty Gear XX*, *Virtua Fighter 4*, *Initial D* and about 160 more. They are
+found in your MAME sets like the other arcade games, and go to `Arcade\Naomi` and `Arcade\Naomi 2`. The list of these games comes with the tools.
+
+- **They need a BIOS**: `naomi.zip` for the Naomi, `naomi2.zip` for the Naomi 2. A few games have one of their own: `hod2bios.zip` (*The House of the Dead 2*), `f355bios.zip`
+  (*Ferrari F355 Challenge*) and `airlbios.zip` (*Airline Pilots*). You are told which one is missing.
+- **Some games came on a disc**, a GD-ROM. Such a game is a small zip and a big `.chd` file, for example `ikaruga.zip` and `gdl-0010.chd`. Put both with the games you got, in any folder there, the
+  `.chd` with its own name and not inside an archive. In your collection the disc is in a folder with the zip's name (`ikaruga\gdl-0010.chd`), where the emulator looks for it, and it goes along
+  wherever the game goes. A game without its disc is left out, and the report says which disc it lacks.
+- **A game that exists on a cartridge and on a disc** (*Virtua Tennis*, *Slashout*...) is one game: the cartridge is used when you have it, as it is smaller.
+- **They run on Flycast**, and ask about as much of a device as Dreamcast games do; the Naomi 2 asks for more. On a device each has a row of its own, **Naomi (arcade)** and **Naomi 2 (arcade)**,
+  which works as the [Atomiswave's](#atomiswave) does.
+- **Where they go**: `naomi` and `naomi2` in the folder with your games on Batocera, Knulli, Android, EmuDeck and RetroDECK, `roms/Sega - Naomi` and `roms/Sega - Naomi 2` with playlists for
+  RetroArch, `ROMS/NAOMI` for both on MustardOS, and `roms/arcade` on RetroPie, where you choose `lr-flycast` for them. AmberELEC runs the Naomi's only. OnionOS, BananaOS and the Analogue Pocket
+  can't run them.
+- **On EmuDeck** they start in the Flycast program, which looks for the BIOS in its own folder. Start Flycast once before you export: the BIOS files are then put there too.
+- **Left out**: games for two or more machines linked together, such as *Star Horse*.
+- **On their own**: `--only NAOMI` and `--only NAOMI2` work for `export` and `cover-art`.
 
 ---
 

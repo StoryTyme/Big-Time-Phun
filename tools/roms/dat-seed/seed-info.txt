@@ -70,6 +70,7 @@
 2026-12-27T15:40:19Z	pc - Nintendo - Super Nintendo Entertainment System (Parent-Clone) (20261225-232519).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Virtual Boy (Parent-Clone) (20260804-192036).dat
 2026-12-27T14:00:19Z	pc - Panasonic - 3DO Interactive Multiplayer (Redump).dat
+2027-01-01T16:26:00Z	pc - PICO-8 (libretro).dat
 2026-12-27T15:40:19Z	pc - Sega - 32X (Parent-Clone) (20261010-152927).dat
 2026-12-19T18:33:47Z	pc - Sega - Dreamcast (Redump).dat
 2026-12-27T15:40:19Z	pc - Sega - Game Gear (Parent-Clone) (20261201-111354).dat
@@ -84,4 +85,5 @@
 2026-12-19T19:31:06Z	pc - Sony - PlayStation (Redump).dat
 2026-12-19T18:33:45Z	pc - Sony - PlayStation 2 (Redump).dat
 2026-12-20T04:04:37Z	pc - Sony - PlayStation Portable (Redump).dat
+2027-01-01T16:26:00Z	pc - TIC-80 (libretro).dat
 2026-12-27T18:27:33Z	ratings\launchbox-ratings-5.tsv

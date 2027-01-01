@@ -8,6 +8,7 @@ What stays whole:
   - a disc game of several files (a .cue or .gdi and its tracks) and a program with its files: all of it goes, or none
   - an arcade zip: its name and make-up matter, so it only goes when the same zip is there
   - a set (a folder named so: "Complete", "1G1R", "[95 ROMs]"): no holes are made in it
+  - what isn't a game goes in a folder of its own, "Not games", when that is certain (notgames.py)
   - an archive that can't be read, needs a password or doesn't unpack in full
 """
 import collections
@@ -27,6 +28,7 @@ import zlib
 from . import boffo_cold as BC
 from . import cold_storage as CS
 from . import common as C
+from . import notgames as NG
 from .common import I, say, warn
 from .rewind import _alive
 
@@ -35,7 +37,7 @@ VOLUME = re.compile(r'^(.*)\.(?:part(\d+)\.rar|(r|s)(\d\d)|(7z|zip)\.(\d{3}))$',
 SHEET = re.compile(r'\.(cue|gdi|ccd|mds)$', I)   # says which files a disc game is made of
 WHOLE = re.compile(r'\.(cue|gdi|ccd|mds|exe|dll)$', I)   # in an archive: it only goes when one other place has all of it
 PROGRAM = re.compile(r'\.(exe|dll)$', I)
-ARCADE = re.compile(r'mame|fb ?neo|fb ?a(lpha)?\b|arcade|cps.?\d|neo.?geo(?!.*(pocket|cd))|darksoft|final ?burn|naomi|taito', I)
+ARCADE = re.compile(r'mame|fb ?neo|fb ?a(lpha)?\b|arcade|cps.?\d|neo.?geo(?!.*(pocket|cd))|darksoft|final ?burn|naomi|atomis ?wave|taito', I)
 MIXED = re.compile(r'rom ?pack|emulator', I)
 SET = re.compile(r'\bcomplete\b|\b1g1r\b|no-?intro|redump|\brom ?set\b|\[\d[\d,. ]* ?(roms?|games?|files)\]', I)
 LEFT = re.compile(r'_unpacked|_rom-workspace|\b(copy|copies|duplicates?|unsorted|temp)\b', I)   # these copies go first
@@ -43,7 +45,7 @@ NOTE = re.compile(r'^_[^\\/]*\.txt$', I)   # our own lists, at the top of an arc
 GAME = {'NES': 'nes unf unif fds', 'SNES': 'sfc smc swc fig', 'Game Boy': 'gb', 'Game Boy Color': 'gbc', 'Game Boy Advance': 'gba agb', 'Mega Drive': 'md gen smd 32x',
         'Nintendo 64': 'z64 v64 n64', 'TurboGrafx-16': 'pce sgx', 'WonderSwan Color': 'ws wsc', 'Nintendo DS': 'nds', 'Nintendo 3DS': '3ds cci cia cxi', 'Atari Lynx': 'lnx lyx',
         'Atari 2600': 'a26', 'Atari 5200': 'a52', 'Game Gear': 'gg', 'Master System': 'sms', 'SG-1000': 'sg', 'Atari 7800': 'a78', 'ColecoVision': 'col', 'Vectrex': 'vec',
-        'Channel F': 'chf', 'Pokemon Mini': 'min', 'Commodore 64': 'd64 t64 prg crt', 'Atari Jaguar': 'j64', 'Amiga': 'adf', 'Virtual Boy': 'vb', 'Neo Geo Pocket': 'ngp ngc',
+        'Channel F': 'chf', 'Pokemon Mini': 'min', 'Commodore 64': 'd64 t64 prg crt', 'Atari Jaguar': 'j64', 'Amiga': 'adf', 'PICO-8': 'p8', 'TIC-80': 'tic', 'Virtual Boy': 'vb', 'Neo Geo Pocket': 'ngp ngc',
         'PlayStation Portable': 'cso', 'Dreamcast': 'gdi cdi', 'GameCube': 'gcm rvz gcz'}
 SYSTEM_OF = {'.' + e: s for s, v in GAME.items() for e in v.split()}
 OTHER = CS.OTHER
@@ -573,6 +575,23 @@ def _place(names, system):
     return out
 
 
+def placed(mine, files, units, inside):
+    """{name: its new path} of one archive's files: what isn't a game in "Not games", the games sorted by system."""
+    was = {n: NG.sorted_before(rel, CS.HOME) for n, rel in mine.items()}
+    was = {n: w for n, w in was.items() if w}   # (there already, from the last time)
+    rest = {n: rel for n, rel in mine.items() if n not in was and not NOTE.match(rel)}
+    kinds = NG.sort({n: (rel, files[n][2]) for n, rel in rest.items()}, SYSTEM_OF, CS.HOME, lambda n: [x for x, _, _ in inside.get(files[n][1]) or ()] or None,
+                    {n for u in units if u.set for n in u.files}, one_thing, lambda f: named(f)[1])
+    for u in units:   # (files that belong together: all of them, or none)
+        if len({kinds.get(n) for n in u.files}) > 1:
+            for n in u.files:
+                kinds.pop(n, None)
+    out = layout({n: rel for n, rel in mine.items() if n not in was and n not in kinds}, lambda n: file_system(n, files[n][1], inside))
+    out.update({n: NG.place(mine[n], k, CS.HOME) for n, k in kinds.items()})
+    out.update(was)
+    return out
+
+
 # ------------------------------------------------------------------ the command
 def write(archive, files, stage, seven, note, once=False):
     """files: [{'Path', 'Name', 'Size', 'Crc'}]; for a 7z they are in stage already, under their names. once: in one
@@ -671,7 +690,7 @@ def run(a):
 
 def tidy(a, archives, r, work):
     seven, began = C.seven_zip(), time.time()
-    files, unread, source, old = {}, [], {}, {}
+    files, unread, source, old, junk = {}, [], {}, {}, []
     for i, x in enumerate(archives):
         d = os.path.join(work, f'in{i}')
         said = unpack(x, d, seven, 'Unpacking')
@@ -692,14 +711,19 @@ def tidy(a, archives, r, work):
             if v is None or want[v[1], v[2]] < 1:   # (not what the archive's list says)
                 continue
             want[v[1], v[2]] -= 1
+            if getattr(a, 'leave_junk', False) and NG.junk(rel, v[2], p):
+                junk.append((i, rel))
+                continue
             name = f'{i}\\{rel}'
             files[name], source[name], old[name] = (p, v[0], v[2]), rel, v
         missing = +want
         if missing:
             names = [n for n, crc, z in r['Lists'][i].values() if (crc, z) in missing]
             unread += [(x, n) for n in names[:sum(missing.values())]]
+    if junk:
+        say(f"  Junk, left out as you asked: {C.many(len(junk), 'file')} (each is named in the list of where everything went)")
     if not files:
-        raise SystemExit('There is nothing in it.')
+        raise SystemExit('There is nothing in it.' if not junk else 'There is nothing but junk in it. Nothing was changed.')
     look = Look(os.path.join(work, 'inside'), seven)
     os.makedirs(look.tmp)
     for n, v in old.items():
@@ -740,7 +764,7 @@ def tidy(a, archives, r, work):
     home = next((t for t in (parts(n[0])[0] for n in theirs.values()) if t.lower() == CS.HOME.lower()), CS.HOME)
     for i, x in enumerate(archives):
         mine = {n: source[n] for n in files if n.startswith(f'{i}\\')}
-        where = layout(mine, lambda n: file_system(n, files[n][1], look.inside)) if not a.keep_folders else dict(mine)
+        where = placed(mine, files, [u for u in units if u.files[0] in mine], look.inside) if not a.keep_folders else dict(mine)
         stem = os.path.splitext(os.path.basename(x))[0]
         for u in (u for u in keep if u.files[0] in mine):
             first = parts(where[u.files[0]])[0]
@@ -750,7 +774,8 @@ def tidy(a, archives, r, work):
                 for n, w in new.items():
                     q = parts(w)
                     if k > 1:   # (another file has that name: this one goes in a folder that says where it is from, all its files together)
-                        q = q[:1] + [f"From {stem}{f' ({k - 1})' if k > 2 else ''}"] + q[1:] if len(q) > 1 else [f"{os.path.splitext(q[0])[0]} ({k}){os.path.splitext(q[0])[1]}"]
+                        at = 2 if q[0] == NG.FOLDER and len(q) > 2 else 1
+                        q = q[:at] + [f"From {stem}{f' ({k - 1})' if k > 2 else ''}"] + q[at:] if len(q) > 1 else [f"{os.path.splitext(q[0])[0]} ({k}){os.path.splitext(q[0])[1]}"]
                     w = '\\'.join(q)
                     put[n] = w if a.keep_folders or NOTE.match(w) else home + '\\' + w
                 if not any(w.lower() in used for w in put.values()):
@@ -763,7 +788,7 @@ def tidy(a, archives, r, work):
     title, k = f'_Where everything went {dt.datetime.now():%Y-%m-%d %H%M%S}', 1
     while f"{title}{f' ({k})' if k > 1 else ''}.txt".lower() in used:
         k += 1
-    note = f"{title}{f' ({k})' if k > 1 else ''}.txt", went(archives, files, source, to, units, look.inside)
+    note = f"{title}{f' ({k})' if k > 1 else ''}.txt", went(archives, files, source, to, units, look.inside, junk)
     if into:
         return add_into(a, archives, r, work, files, to, old, units, look, note, unread, began)
     n_gone, z_gone = sum(len(u.files) for u in gone), sum(files[n][2] for u in gone for n in u.files)
@@ -878,7 +903,7 @@ def write_split(a, archives, r, work, files, to, old, units, look, note, unread)
     os.makedirs(sorting)
     with open(os.path.join(sorting, MARK), 'w', encoding='utf-8') as f:
         f.write('Cold storage is being sorted here. This folder can be removed when no run is going on.\n')
-    known = {f for _, f, _ in C.ACQUIRED_NAMES}
+    known = {f for _, f, _ in C.ACQUIRED_NAMES} | {NG.FOLDER}
     for s in sorted(groups):   # (a name that is no system's: in Other)
         if s not in known and s != OTHER:
             groups[OTHER] += groups.pop(s)
@@ -1116,7 +1141,7 @@ def missing_now(files, to, inside, units):
     return [u.files[0] for u in units if not all(there(files[n][1]) for n in u.files) and not (VOLUME.match(u.files[0]) and there(files[u.files[0]][1]))]
 
 
-def went(archives, files, source, to, units, inside):
+def went(archives, files, source, to, units, inside, junk=()):
     """The list that tells where each file of the old archives is now."""
     at, queue = {}, collections.deque((files[n][1], w) for n, w in sorted(to.items(), key=lambda x: (PACKED.search(x[0]) is not None, x[1])))
     while queue:
@@ -1140,6 +1165,7 @@ def went(archives, files, source, to, units, inside):
                     all_ = sorted({at[x].split(' > ')[0] for x in u.need if x in at})
                     w = 'all that is in it: ' + '; '.join(all_[:4]) + (f' and {len(all_) - 4} more' if len(all_) > 4 else '')
                 some.append(f'{source[n]}\t{w}')
+        some += [f'{rel}\tLEFT OUT: junk' for j, rel in junk if j == i]
         lines += sorted(some, key=str.lower) + ['']
     return '\n'.join(lines)
 

@@ -198,7 +198,7 @@ def about(d):
 class Pick:
     """mode: 'folder', 'file', 'files' or 'save'. ask() gives what was chosen, or None. (mode 'look': the Files window, fileswin.py, is built on this.)"""
     wide, high, least = WIDE, HIGH, (640, 400)
-    columns = (('#0', 'Name', 320, 'w'), ('Size', 'Size', 84, 'e'), ('Changed', 'Changed', 104, 'center'))
+    columns = (('#0', 'Name', 320, 'w'), ('Size', 'Size', 84, 'center'), ('Changed', 'Changed', 104, 'center'))
 
     def __init__(self, app, mode, title, start='', types=(), name='', ext='', parent=None, overwrite=True):
         from .gui import Tooltip
@@ -237,7 +237,8 @@ class Pick:
             tv.column(c, width=wide, minwidth=60, anchor=side, stretch=c == '#0')
         tv.tag_configure('other', foreground=T['Muted'])
         self.bar = app.ttk.Scrollbar(w, orient='vertical', command=tv.yview)
-        tv.configure(yscrollcommand=self.bar.set)
+        from .gridlines import Grid
+        self.grid = Grid(app, tv, self.bar.set)
         self.empty = tk.Label(tv, font=app.font, fg=T['Muted'], bg=T['Input'], justify='left', anchor='nw')
         self.note = tk.Label(w, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w')
         self.name = tk.StringVar(w, name)

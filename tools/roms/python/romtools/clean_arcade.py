@@ -1,19 +1,22 @@
-"""clean-arcade: builds the arcade games (MAME and FinalBurn Neo sets) into <target>/Arcade.
+"""clean-arcade: builds the arcade games (MAME, FinalBurn Neo, Atomiswave and Naomi sets) into <target>/Arcade.
 
 Arcade ROMs only run on the emulator version they were made for, so games are rebuilt by checksum
-from whatever MAME sets you have (any version), for two emulators handhelds and RetroArch use:
+from whatever MAME sets you have (any version), for the emulators handhelds and RetroArch use:
 
   FinalBurn Neo     <target>/Arcade/FBNeo
   MAME 2003-Plus    <target>/Arcade/MAME 2003-Plus (sound samples in its samples folder)
+  Flycast           <target>/Arcade/Atomiswave (Sammy's and Sega's Atomiswave, 2003 to 2009: Metal Slug 6...)
+                    <target>/Arcade/Naomi and <target>/Arcade/Naomi 2 (Sega, 1998 to 2009: Marvel vs. Capcom 2, Ikaruga...)
 
 Each game goes to one of them, never both: FinalBurn Neo when it runs the game and every file it
 needs was found, else MAME 2003-Plus (vector games, and FBNeo games marked imperfect or without
-sound, prefer MAME 2003-Plus). One version of each game: the official one in your best region.
-BIOS sets (neogeo.zip, pgm.zip...) are built next to the games that need them. Zips keep MAME's
-short names (sf2.zip): the emulators and front ends need them.
+sound, prefer MAME 2003-Plus). Atomiswave and Naomi games run on neither, only on Flycast. One version of each game: the official one in your best region.
+BIOS sets (neogeo.zip, pgm.zip, awbios.zip, naomi.zip...) are built next to the games that need them. Zips keep MAME's
+short names (sf2.zip): the emulators and front ends need them. A Naomi game that came on a GD-ROM is a small zip and its
+disc, a .chd, in a folder with the zip's name (ikaruga.zip and ikaruga/gdl-0010.chd): the emulator looks for it there.
 
-Left out: games neither emulator runs well, games missing files, BIOS-only and non-game machines
-(utilities, electromechanical, print club), games needing a CHD disk image, and what your rules
+Left out: games none of these emulators runs well, games missing files, BIOS-only and non-game machines
+(utilities, electromechanical, print club), games needing a CHD disk image (but for the Naomi's), and what your rules
 leave out (bootlegs with --drop-unlicensed, --drop-hacks, --drop-prototypes, and the categories:
 casino and mahjong are Board, light gun, whac-a-mole and dance or drum cabinets are Hardware).
 
@@ -40,6 +43,8 @@ import zipfile
 import zlib
 
 from . import common as C
+from . import flycast_sets as FS
+from . import naomi_sets as NS
 from . import slow as SL
 from . import rewind as RW
 from . import rollup as RO
@@ -49,7 +54,7 @@ from .clean_roms import zip_entries
 from .common import I, say, warn
 
 FOLDER = 'Arcade'
-EMULATORS = {'FBNeo': 'FBNeo', 'MAME': 'MAME 2003-Plus'}
+EMULATORS = {'FBNeo': 'FBNeo', 'MAME': 'MAME 2003-Plus', 'AW': 'Atomiswave', 'NAOMI': 'Naomi', 'NAOMI2': 'Naomi 2'}   # (the folder of each in Arcade)
 MAME_REPO = 'libretro/mame2003-plus-libretro'
 MAME_PATH = 'metadata/mame2003-plus.xml'
 MAME_ZIP_PATH = 'metadata/mame2003-plus-roms.zip'
@@ -59,7 +64,7 @@ FBNEO_URL = 'https://raw.githubusercontent.com/libretro/FBNeo/master/dats/FinalB
 
 # catver.ini genres -> the rule categories (by the genre names common.CATEGORIES knows)
 _GENRES = [
-    (r'^(Casino|Tabletop|Slot Machine|Medal Game)\b|^Sports / Cards', 'Board'),
+    (r'^(Casino|Gambling|Tabletop|Slot Machine|Medal Game)\b|^Sports / Cards', 'Board'),
     (r'^Puzzle\b', 'Puzzle'),
     (r'^Quiz\b', 'Quiz'),
     (r'^Driving\b', 'Racing'),
@@ -166,7 +171,7 @@ def mame_xml(folder):
 
 class Game:
     __slots__ = ('emu', 'name', 'desc', 'year', 'maker', 'cloneof', 'romof', 'sampleof', 'bios', 'status', 'comment',
-                 'vector', 'disk', 'roms', 'order')
+                 'vector', 'disk', 'roms', 'order', 'disc', 'extra')
 
     def __init__(self, emu, order):
         self.emu, self.order = emu, order
@@ -174,6 +179,7 @@ class Game:
         self.bios = self.vector = self.disk = False
         self.status = 'good'
         self.roms = []
+        self.disc, self.extra = None, []   # a Naomi game's GD-ROM: (its name, SHA-1); files it starts without
 
 
 def read_games(path, emu):
@@ -207,8 +213,65 @@ def read_games(path, emu):
     return games
 
 
+def atomiswave_games():
+    """The Atomiswave's games and its BIOS set, as read_games gives them."""
+    games = {}
+    for n, (name, parent, desc, year, maker, _, roms) in enumerate([*FS.ATOMISWAVE, (FS.BIOS[0], '', FS.BIOS[1], '', '', '', FS.BIOS[2])]):
+        g = games[name] = Game('AW', n)
+        g.name, g.cloneof, g.desc, g.year, g.maker = name, parent, desc, year, maker
+        g.bios = name == FS.BIOS[0]
+        g.romof = '' if g.bios else parent or FS.BIOS[0]
+        g.comment = 'prototype' if '(prototype)' in desc else ''
+        g.roms = [(f, size, crc, '') for f, size, crc in roms]
+    return games
+
+
+def naomi_games(emu):
+    """The games of the Naomi ('NAOMI') or the Naomi 2 ('NAOMI2') and their BIOS sets, as read_games gives them."""
+    games = {}
+    for n, (name, parent, desc, year, maker, _, bios, disc, roms) in enumerate(NS.NAOMI if emu == 'NAOMI' else NS.NAOMI2):
+        g = games[name] = Game(emu, n)
+        g.name, g.cloneof, g.romof, g.desc, g.year, g.maker, g.disc = name, parent, bios, desc, year, maker, disc
+        g.roms = [(f[0], f[1], f[2], '') for f in roms if len(f) == 3]
+        g.extra = [(f[0], f[1], f[2], '') for f in roms if len(f) > 3]
+    for name in sorted({g.romof for g in games.values()}):
+        g = games[name] = Game(emu, len(games))
+        g.name, g.bios, g.desc, g.roms = name, True, NS.BIOS[name][0], [(*f, '') for f in NS.BIOS[name][1]]
+    return games
+
+
+def flycast_games():
+    """{emulator: its games} for the three machines Flycast runs."""
+    return {'AW': atomiswave_games(), 'NAOMI': naomi_games('NAOMI'), 'NAOMI2': naomi_games('NAOMI2')}
+
+
+DISCS = {x[7][0]: x[7][1] for x in NS.NAOMI + NS.NAOMI2 if x[7]}   # a Naomi GD-ROM's name -> the SHA-1 in MAME's .chd of it
+
+
+def naomi_disc(path):
+    """The name of the Naomi GD-ROM a .chd is by its file name ('gdl-0010'), or ''."""
+    base, ext = os.path.splitext(os.path.basename(path.replace('\\', '/')).lower())
+    return base if ext == '.chd' and base in DISCS else ''
+
+
+def chd_says(path):
+    """The SHA-1 a .chd has in its header; '' for an old kind that has none there. None when it is no .chd, or cut short."""
+    try:
+        with open(path, 'rb') as f:
+            h = f.read(124)
+        if h[:8] != b'MComprHD' or len(h) < 124:
+            return None
+        version = int.from_bytes(h[12:16], 'big')
+        if version == 5 and max(int.from_bytes(h[40:48], 'big'), int.from_bytes(h[48:56], 'big')) >= os.path.getsize(path):
+            return None   # (its map is at the end: that part is missing)
+        at = {3: 80, 4: 48, 5: 84}.get(version)
+        return h[at:at + 20].hex() if at else ''
+    except OSError:
+        return None
+
+
 def read_catver(path):
-    out = {}
+    out = {x[0]: x[5] for x in FS.ATOMISWAVE + NS.NAOMI + NS.NAOMI2}   # (that list knows none of these)
     if path and os.path.exists(path):
         with open(path, encoding='latin-1') as f:
             for line in f:
@@ -246,10 +309,25 @@ class Index:
         self.samples = {}   # sample set name -> zip
         self.files = 0
         self.boxes = {}     # zip or 7z -> [(crc, size)]
+        self.discs = {}     # a Naomi GD-ROM's name -> its .chd here, MAME's own first
+        self.chds = []      # every such .chd
 
     def add(self, crc, size, where):
         self.by_crc.setdefault((crc, size), where)
         self.files += 1
+
+    def add_disc(self, path):
+        name, sha = naomi_disc(path), chd_says(path)
+        if sha is None:
+            warn(f'  {path}: not a complete .chd; skipped')
+            return
+        self.chds.append(path)
+        if name not in self.discs or sha == DISCS[name] and chd_says(self.discs[name]) != sha:
+            self.discs[name] = path
+
+    def has(self, g):
+        """Whether the disc of a game is here (or it needs none)."""
+        return not g.disc or g.disc[0] in self.discs
 
     def find(self, crc, size):
         return self.by_crc.get((crc, size))
@@ -259,6 +337,7 @@ class Index:
         out = Index()
         out.by_crc, out.samples = {**other.by_crc, **self.by_crc}, {**other.samples, **self.samples}
         out.files, out.boxes = self.files + other.files, self.boxes
+        out.discs, out.chds = {**other.discs, **self.discs}, self.chds
         return out
 
 
@@ -328,6 +407,8 @@ def read_sources(roots, needed_sizes, mine=False):
                         items.append(os.path.join(d, f))
         elif low.endswith(('.zip', '.7z')):
             items.append(path)
+        elif naomi_disc(path):
+            idx.add_disc(path)
         elif os.path.getsize(path) in needed_sizes:
             items.append(path)
 
@@ -438,10 +519,10 @@ class Plan:
         self.a = a
         self.rows = []
 
-    def run(self, mame, fbneo, catver, idx):
+    def run(self, mame, fbneo, flycast, catver, idx):
         a = self.a
-        dbs = {'FBNeo': fbneo, 'MAME': mame}
-        # one group per game: a parent and its clones, joined across both lists by shared set names
+        dbs = {'FBNeo': fbneo, 'MAME': mame, **flycast}
+        # one group per game: a parent and its clones, joined across the lists by shared set names
         parent = {}
 
         def find(x):
@@ -466,7 +547,7 @@ class Plan:
                 if not g.bios:
                     groups.setdefault(find(f'{emu}:{g.name}'), []).append(g)
         genres = rule_genres(catver)
-        self.bios_needed = {'FBNeo': {}, 'MAME': {}}
+        self.bios_needed = {emu: {} for emu in EMULATORS}
         self.samples_needed = set()
         for members in sorted(groups.values(), key=lambda m: min(g.name for g in m)):
             self.choose(members, dbs, catver, genres, idx)
@@ -487,7 +568,7 @@ class Plan:
             r['_game'] = None
 
         kept = C.top_pick('ARCADE', [r for r in self.rows if r['Action'] == 'kept' and r.get('_game')], names, drop)
-        self.bios_needed = {'FBNeo': {}, 'MAME': {}}
+        self.bios_needed = {emu: {} for emu in EMULATORS}
         self.samples_needed = set()
         for r in kept:
             g = r['_game']
@@ -529,11 +610,14 @@ class Plan:
                 reasons.append(f'{g.name}: needs a CHD disk image')
                 continue
             own, bios = _needs(dbs[g.emu], g)
-            missing = [r for r in own if not idx.find(r[2], r[1])]
+            missing = [r[0] for r in own if not idx.find(r[2], r[1])]
+            if not idx.has(g):
+                missing.insert(0, f'{g.name}/{g.disc[0]}.chd (its disc)')
             if missing:
-                names = ', '.join(r[0] for r in missing[:3]) + (', ...' if len(missing) > 3 else '')
-                near.append((len(missing), g.order, f'{g.name} ({EMULATORS[g.emu]}) is missing {len(missing)} of {len(own)} files: {names}', [r[0] for r in missing]))
+                names = ', '.join(missing[:3]) + (', ...' if len(missing) > 3 else '')
+                near.append((len(missing), g.order, f'{g.name} ({EMULATORS[g.emu]}) is missing {len(missing)} of {len(own) + bool(g.disc)} files: {names}', missing))
                 continue
+            own = own + [r for r in g.extra if idx.find(r[2], r[1])]
             if not own:
                 continue
             note = g.comment.lower()
@@ -556,7 +640,7 @@ class Plan:
         row.update({'Set': g.name, 'Emulator': EMULATORS[g.emu], 'Action': 'kept', 'Game': _title(g.desc), 'Title': g.desc,
                     'Reason': g.desc + (f' [{g.comment}]' if g.comment else ''),
                     'Output': os.path.join(folder, g.name + '.zip'),
-                    'Sources': '; '.join(sorted({idx.find(r[2], r[1])[0] for r in own}))})
+                    'Sources': '; '.join(sorted({idx.find(r[2], r[1])[0] for r in own} | ({idx.discs[g.disc[0]]} if g.disc else set())))})
         row['_game'], row['_own'], row['_bios'] = g, own, bios
         if bios:
             self.bios_needed[g.emu][bios.name] = bios
@@ -599,6 +683,37 @@ def build_zip(out, files, idx, seven):
                 z.writestr(name, _read_member(where, seven))
     os.replace(part, out)
     return 'rebuilt'
+
+
+def disc_at(r):
+    """Where a kept game's disc goes: in a folder with its zip's name. '' without one."""
+    g = r.get('_game')
+    return os.path.join(r['Output'][:-4], g.disc[0] + '.chd') if g is not None and g.disc else ''
+
+
+def put_disc(src, to):
+    C.mkdir(os.path.dirname(to))
+    SL.copy(src, to + '.part')
+    C.replace(to + '.part', to)
+
+
+def discs_of(zip_path):
+    """The .chd files in the folder with a zip's name: part of that game."""
+    d = zip_path[:-4]
+    return [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.chd')] if os.path.isdir(d) else []
+
+
+def _empty(folder):
+    try:
+        os.rmdir(folder)   # (only when nothing is in it)
+    except OSError:
+        pass
+
+
+def no_bios(name, games):
+    """A BIOS set that is in none of your folders: these games don't start without it."""
+    warn(f"  {name}.zip is not in your folders. {games[0] if len(games) == 1 else f'{len(games):,} games ({games[0]}...)'} can't start without it: put it with the games you got")
+    RO.look(f"{RO.count(len(games), 'arcade game')} can't start without {name}.zip, a BIOS file that is not in your folders")
 
 
 def left_out_now(target, rows):
@@ -654,14 +769,14 @@ def say_keys(rows, where):
 
 
 def known_files(folder=None):
-    """(crc, size) of every file the two emulators' lists name, and the set names; for telling an arcade set by its files."""
+    """(crc, size) of every file the emulators' lists name, and the set names; for telling an arcade set by its files."""
     folder = folder or os.path.join(C.O.dat_dir, 'arcade')
     C.mkdir(folder)
     fb_path = os.path.join(folder, 'fbneo-arcade.dat')
-    lists = [read_games(mame_xml(folder), 'MAME')]
+    lists = [read_games(mame_xml(folder), 'MAME'), *flycast_games().values()]
     if _fetch(FBNEO_URL, fb_path, 'the FinalBurn Neo game list'):
         lists.append(read_games(fb_path, 'FBNeo'))
-    return {(r[2], r[1]) for games in lists for g in games.values() for r in g.roms}, {n.lower() for games in lists for n in games}
+    return {(r[2], r[1]) for games in lists for g in games.values() for r in g.roms + g.extra}, {n.lower() for games in lists for n in games}
 
 
 def is_arcade_set(path, known, names):
@@ -695,16 +810,19 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
                     n[x] = n.get(x, 0) + 1
             i = max(n, key=n.get) if n else None
         box_of[path] = i
-    offered = {i for i in box_of.values() if i is not None}
+    disc_game = {g.disc[0]: i for i, r in enumerate(games) for g in r['_members'] if g.disc}
+    disc_box = {p: disc_game.get(naomi_disc(p)) for p in pack.chds}
+    offered = {i for i in [*box_of.values(), *disc_box.values()] if i is not None}
 
     new, better, had, not_swapped, cannot = [], [], [], [], []
     for i, r in enumerate(games):
         got = [(emu, p) for g in {g.name.lower() for g in r['_members']} for emu, p in have.get(g, [])]
         kept = r['Action'] == 'kept' and r.get('_game') is not None
-        from_pack = kept and any(pack.find(f[2], f[1]) for f in r['_own'])
+        disc = r['_game'].disc if kept else None
+        from_pack = kept and (any(pack.find(f[2], f[1]) for f in r['_own']) or bool(disc) and disc[0] in pack.discs)
         if got:
             newer = from_pack and len(got) == 1 and not any(os.path.normcase(p) == os.path.normcase(r['Output']) for _, p in got) \
-                and not os.path.exists(r['Output']) and not all(mine.find(f[2], f[1]) for f in r['_own'])
+                and not os.path.exists(r['Output']) and not (all(mine.find(f[2], f[1]) for f in r['_own']) and mine.has(r['_game']))
             if newer:
                 (better if a.swap_better else not_swapped).append((r, got[0]))
             elif i in offered:
@@ -723,6 +841,8 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
     def make(r):
         try:
             C.mkdir(os.path.dirname(r['Output']))
+            if disc_at(r):   # (first: a zip that is there is a game that is there)
+                put_disc(idx.discs[r['_game'].disc[0]], disc_at(r))
             build_zip(r['Output'], files_of(r), idx, seven)
             return r, None
         except (OSError, zipfile.BadZipFile) as e:
@@ -742,7 +862,13 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
                 made = os.path.join(made_in, f"{r['Emulator']} {r['Set']}.zip")
                 build_zip(made, files_of(r), idx, seven)
                 C.mkdir(os.path.dirname(r['Output']))
-                to = SW.exchange(target, [os.path.relpath(old, target)], [(made, r['Output'])])
+                fresh = [(made, r['Output'])]
+                if disc_at(r):
+                    fresh.append((made[:-4] + '.chd', disc_at(r)))
+                    put_disc(idx.discs[r['_game'].disc[0]], fresh[-1][0])
+                    C.mkdir(os.path.dirname(disc_at(r)))
+                to = SW.exchange(target, [os.path.relpath(p, target) for p in [old, *discs_of(old)]], fresh)
+                _empty(old[:-4])
             except (OSError, zipfile.BadZipFile) as e:
                 failed += 1
                 warn(f"  {r['Set']}: {e}")
@@ -759,20 +885,25 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
             SW.tidy()
 
     # what the new games need beside them: their BIOS set, and sound samples
-    extra = []
+    extra, need = [], {}   # {(emulator, BIOS set): [BIOS, games that need it]}; the games that were there count too: a BIOS may come later than they did
+    for r in games:
+        if r.get('_bios') and (r in done or any(emu == r['Emulator'] for g in r['_members'] for emu, _ in have.get(g.name.lower(), []))):
+            need.setdefault((r['_game'].emu, r['_bios'].name), [r['_bios'], []])[1].append(r)
+    for (emu, name), (bios, rs) in sorted(need.items()):
+        out = os.path.join(target, EMULATORS[emu], name + '.zip')
+        if os.path.exists(out):
+            continue
+        own = list({f[0].lower(): f for f in reversed(bios.roms)}.values())
+        files = [f for f in own if idx.find(f[2], f[1])]
+        if files:
+            build_zip(out, [(n, s, c) for n, s, c, _ in files], idx, seven)
+            extra.append({'Game': bios.desc, 'Set': name, 'Emulator': EMULATORS[emu], 'Action': 'kept', 'Genre': 'BIOS', 'Output': out,
+                          'Reason': f'BIOS: {len(files)} of {len(own)} files found'})
+            say(f"  Added {name}.zip, the BIOS of {rs[0]['Title'] if len(rs) == 1 else C.many(len(rs), 'game')} ({len(files)} of {len(own)} files)")
+        else:
+            no_bios(name, [r['Title'] for r in rs])
     for r in done:
-        g, bios = r['_game'], r.get('_bios')
-        if bios:
-            out = os.path.join(target, EMULATORS[g.emu], bios.name + '.zip')
-            own = list({f[0].lower(): f for f in reversed(bios.roms)}.values())
-            files = [f for f in own if idx.find(f[2], f[1])]
-            if not os.path.exists(out) and files:
-                build_zip(out, [(n, s, c) for n, s, c, _ in files], idx, seven)
-                extra.append({'Game': bios.desc, 'Set': bios.name, 'Emulator': EMULATORS[g.emu], 'Action': 'kept', 'Genre': 'BIOS', 'Output': out,
-                              'Reason': f'BIOS: {len(files)} of {len(own)} files found'})
-                say(f'  Added {bios.name}.zip, which it needs ({len(files)} of {len(own)} files)')
-            elif not os.path.exists(out):
-                warn(f"  {r['Set']} needs {bios.name}.zip, which is not in your folders")
+        g = r['_game']
         s = g.sampleof.lower() if g.emu == 'MAME' and g.sampleof else ''
         out = os.path.join(target, EMULATORS['MAME'], 'samples', s + '.zip')
         if s and s in idx.samples and not os.path.exists(out):
@@ -783,7 +914,7 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
 
     # the collection's report: only the rows of these games change
     report = os.path.join(target, '_cleanup report.csv')
-    if done:
+    if done or extra:
         mains = {r['_main'] for r in done}
         gone = {os.path.normcase(r['_was']) for r in done if r.get('_was')}
 
@@ -809,6 +940,12 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
         elif name in bios_sets:
             row.update({'Action': 'kept', 'Reason': 'BIOS', 'Output': have[name][0][1]} if name in have else {'Reason': 'BIOS set no added game needs'})
         found.append(row)
+    for path, i in sorted(disc_box.items()):   # (a Naomi game's disc goes where its game goes)
+        r = games[i]
+        here = [p for g in r['_members'] for _, z in have.get(g.name.lower(), []) for p in discs_of(z)]
+        same = [p for p in here if naomi_disc(p) == naomi_disc(path)]
+        found.append({'Source': path, **({'Action': 'kept', 'Reason': '' if same else 'other version of ' + os.path.basename(here[0]), 'Output': (same or here)[0]} if here else
+                                         {'Action': 'left out', 'Reason': r['Reason'] if r['Action'] != 'kept' else 'could not be added', 'Output': ''})})
     C.mkdir(a.report_dir or C.REPORT_DIR)
     list_path = os.path.join(a.report_dir or C.REPORT_DIR, ACQUIRED_REPORT)
     C.write_csv(list_path, found, ['Source', 'Action', 'Reason', 'Output'])
@@ -840,7 +977,7 @@ COLUMNS = ['Game', 'Set', 'Emulator', 'Action', 'Reason', 'Title', 'Genre', 'Yea
 
 
 def add_parser(sub):
-    p = sub.add_parser('clean-arcade', help='Build the arcade games for FinalBurn Neo and MAME 2003-Plus (dry run by default).',
+    p = sub.add_parser('clean-arcade', help='Build the arcade games for FinalBurn Neo, MAME 2003-Plus and Flycast (Atomiswave, Naomi) (dry run by default).',
                        description=__doc__, formatter_class=__import__('argparse').RawDescriptionHelpFormatter)
     p.add_argument('--mode', default='plan', type=str.lower, choices=['plan', 'copy', 'add'])
     p.add_argument('--source', action='append', default=[], help='Another folder or archive of MAME sets to read.')
@@ -882,8 +1019,10 @@ def run(a):
     _fetch(CATVER_URL, cat_path, 'the arcade genres (catver.ini)')
     mame = read_games(mame_path, 'MAME')
     fbneo = read_games(fb_path, 'FBNeo')
+    flycast = flycast_games()
     catver = read_catver(cat_path)
-    say(f'  MAME 2003-Plus lists {len(mame)} sets, FinalBurn Neo {len(fbneo)}')
+    aw, naomi = len(flycast['AW']), len(flycast['NAOMI']) + len(flycast['NAOMI2'])
+    say(f'  MAME 2003-Plus lists {len(mame)} sets, FinalBurn Neo {len(fbneo)}, Flycast {aw} for the Atomiswave and {naomi} for the Naomi')
 
     roots = ([] if quick else C.extra_sources('ARCADE')) + [p for p in C.acquired_folders(FOLDER) if os.path.isdir(p)] + (C.loose_acquired(FOLDER) if quick else []) + list(a.source)
     for s in a.source:
@@ -891,17 +1030,18 @@ def run(a):
             raise SystemExit(f'--source not found: {s}')
     if not roots:
         raise SystemExit('No arcade games to build from: add a line such as "ARCADE E:\\MAME" to your list of folders (sources.txt; Edit list... in the window), or use --source.')
-    sizes = {r[1] for games in (mame, fbneo) for g in games.values() for r in g.roms}
+    lists = (mame, fbneo, *flycast.values())
+    sizes = {r[1] for games in lists for g in games.values() for r in g.roms + g.extra}
     idx = pack = read_sources(roots, sizes)
     target = os.path.join(C.CURATED_ROOT, FOLDER)
     here, here_samples = zips_here(target)
     mine = Index()
     if a.mode != 'copy' and here:   # (what is in the collection counts too, whether or not its set is still there)
-        mine = read_sources([p for ps in here.values() for _, p in ps] + here_samples, sizes, mine=True)
+        mine = read_sources([p for ps in here.values() for _, z in ps for p in [z, *discs_of(z)]] + here_samples, sizes, mine=True)
         idx = pack.plus(mine)
-    plan = Plan(a).run(mame, fbneo, catver, idx)
+    plan = Plan(a).run(mame, fbneo, flycast, catver, idx)
     if quick:
-        failed = add_new(a, plan, pack, mine, idx, target, seven, {n.lower() for games in (mame, fbneo) for n, g in games.items() if g.bios})[1]
+        failed = add_new(a, plan, pack, mine, idx, target, seven, {n.lower() for games in lists for n, g in games.items() if g.bios})[1]
         say(f'  Took {time.time() - start:.0f} s')
         return 1 if failed else 0
 
@@ -925,29 +1065,34 @@ def run(a):
                           'Reason': 'samples' + ('' if src else ' not found: the game plays without some sounds'), 'Genre': 'Samples',
                           'Year': '', 'Maker': '', 'Output': os.path.join(C.CURATED_ROOT, FOLDER, EMULATORS['MAME'], 'samples', s + '.zip') if src else '',
                           'Sources': src or ''})
+    for r in [r for r in plan.rows if r['Genre'] == 'BIOS' and r['Action'] == 'missing']:
+        no_bios(r['Set'], [x['Title'] for x in kept if x.get('_bios') is r['_game']])
     out_dir = a.report_dir or C.REPORT_DIR
     C.mkdir(out_dir)
     report = os.path.join(out_dir, 'ARCADE.csv')
     C.write_csv(report, [{k: r.get(k, '') for k in COLUMNS} for r in plan.rows], COLUMNS)
     left = sum(1 for r in plan.rows if r['Action'] == 'left out')
-    say(f'  Kept {len(kept)} games ({by_emu["FBNeo"]} FBNeo, {by_emu["MAME"]} MAME 2003-Plus), left out {left}; report: {report}')
+    shares = ', '.join(f'{n} {EMULATORS[e]}' for e, n in by_emu.items() if n or e not in flycast)
+    say(f'  Kept {len(kept)} games ({shares}), left out {left}; report: {report}')
     say_keys(only_keys(plan.rows), 'in your folders')
 
     if a.delete_left_out and a.mode in ('plan', 'add') and os.path.exists(os.path.join(target, '_cleanup report.csv')):
         gone = left_out_now(target, plan.rows)
         for path, why in gone:
             if a.mode == 'add':
-                RW.remove(path)
+                for p in [path, *discs_of(path)]:
+                    RW.remove(p)
+                _empty(path[:-4])
                 pic = os.path.join(os.path.dirname(path), 'Cover Art', os.path.splitext(os.path.basename(path))[0] + '.png')
                 if os.path.isfile(pic):
                     RW.remove(pic)
             say(f"  {'Deleted' if a.mode == 'add' else 'Would delete'} {os.path.relpath(path, target)} ({why})")
-        say(f"  --delete-left-out: {C.many(len(gone), 'game', sep='')} {'deleted' if a.mode == 'add' else 'would be deleted' + RW.size_note([p for p, _ in gone])}")
+        say(f"  --delete-left-out: {C.many(len(gone), 'game', sep='')} {'deleted' if a.mode == 'add' else 'would be deleted' + RW.size_note([x for p, _ in gone for x in [p, *discs_of(p)]])}")
     if a.mode in ('copy', 'add'):
         if a.mode == 'copy' and os.path.exists(target):
             raise SystemExit(f'{target} already exists: use --mode add for new games, or wipe it first (romtools wipe --only ARCADE).')
         done = {'copied': 0, 'rebuilt': 0}
-        todo = [r for r in plan.rows if r.get('_game') is not None and r['Action'] == 'kept' and not os.path.exists(r['Output'])]
+        todo = [r for r in plan.rows if r.get('_game') is not None and r['Action'] == 'kept' and not (os.path.exists(r['Output']) and (not disc_at(r) or os.path.exists(disc_at(r))))]
         seen = set()
         todo = [r for r in todo if not (os.path.normcase(r['Output']) in seen or seen.add(os.path.normcase(r['Output'])))]   # each zip made once
 
@@ -955,6 +1100,8 @@ def run(a):
             C.mkdir(os.path.dirname(r['Output']))
             files = [(n, s, c) for n, s, c, _ in r['_own']]
             try:
+                if disc_at(r) and not os.path.exists(disc_at(r)):   # (first: a zip that is there is a game that is there)
+                    put_disc(idx.discs[r['_game'].disc[0]], disc_at(r))
                 return r, build_zip(r['Output'], files, idx, seven), None
             except (OSError, zipfile.BadZipFile) as e:
                 return r, None, e

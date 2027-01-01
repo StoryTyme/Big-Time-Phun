@@ -282,6 +282,10 @@ makes one tidy archive of it, and of any others you want to merge in, such as yo
   the archive are looked into as well. A list in the new archive tells where every file went.
 - **A folder for each system**: a pack or a set that is all of one system stays together, under that system. The rest goes in `Other`.
   An outer folder with several systems in it keeps its name (`Hacks`), unless that says nothing (`stuff`, `New folder`).
+- **What isn't a game goes in `Not games`**: *Emulators and programs*, *Manuals and pictures*, *Lists and notes*. Below that, each file keeps the path it had.
+  This only happens when it is certain. These stay with the games: a program the tools don't know (it may be the game), BIOS files, saves, patches and hacks, sets, and the covers
+  in a disc game's own folder. An emulator moves with all its files, or not at all: one with saves or games in its folder stays.
+- **Leave out junk**, if you tick it: `Thumbs.db` and the like, links to web pages and temporary files. The list names each one. Nothing else is ever left out.
 - **What stays whole**: disc games of several files, programs, arcade zips, and sets (folders named *Complete*, *1G1R*, *[95 ROMs]* and the like).
 - **Checked before anything changes**: the new archive is read back in full before it takes the old one's place. The old one stays beside it, with
   *(before tidying up)* in its name, unless you tick the box to delete it. Press Stop, and your archives are as they were.
@@ -303,6 +307,7 @@ free space as everything in the archive takes unpacked, and room for the new arc
 
 ```sh
 py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --plan
+py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --leave-junk
 py romtools.py cold-storage --tidy --archive "D:\Old mess.7z" --into "D:\Cold-Storage\Cold-Storage-2026\2026-12"
 py romtools.py cold-storage --tidy --archive "D:\Old mess.7z" --into "D:\Cold storage\All.zip"
 py romtools.py cold-storage --wrap-up "D:\Cold-Storage\Cold-Storage-2026"

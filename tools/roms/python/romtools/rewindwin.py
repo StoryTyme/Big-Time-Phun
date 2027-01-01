@@ -52,11 +52,12 @@ class RewindWindow:
         box = tk.Frame(w, bg=T['Input'], highlightthickness=1, highlightbackground=T['Border'])
         box.place(x=16, y=64, width=648, height=250)
         self.tree = ttk.Treeview(box, columns=('when', 'what', 'did', 'kept'), show='headings', style='Rewind.Treeview', selectmode='browse')
-        for c, t, wide, a in (('when', 'When', 116, 'w'), ('what', 'Run', 208, 'w'), ('did', 'What it did', 222, 'w'), ('kept', 'Kept aside', 80, 'e')):
+        for c, t, wide, a in (('when', 'When', 116, 'w'), ('what', 'Run', 208, 'w'), ('did', 'What it did', 222, 'w'), ('kept', 'Kept aside', 80, 'center')):
             self.tree.heading(c, text=t, anchor=a)
             self.tree.column(c, width=wide, minwidth=60, anchor=a)
         bar = ttk.Scrollbar(box, orient='vertical', command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar.set)
+        from .gridlines import Grid
+        self.grid = Grid(app, self.tree, bar.set)
         bar.pack(side='right', fill='y')
         self.tree.pack(side='left', fill='both', expand=True)
         self.tree.tag_configure('off', foreground=T['Muted'])
