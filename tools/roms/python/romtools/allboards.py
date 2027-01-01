@@ -354,7 +354,7 @@ class AllBoards:
     def open_direct(self, key, other, asked=True):
         key, other = self.same(key, other)
         if asked:
-            self.app.direct_new.pop((key, other), None)
+            self.app.direct_read(key, other)
         d = self.direct.get((key, other))
         if d and d.alive():
             d.w.deiconify()

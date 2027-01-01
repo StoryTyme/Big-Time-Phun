@@ -21,6 +21,8 @@ def show(app):
     app.label(w, 'Puts your files back just as they were, and checks every one. The .boffo itself stays as it is.', 12, 10, 576)
     app.label(w, 'The .boffo', 12, 40, 300, bold=True)
     last = app.cold.get('Archive') or ''
+    if os.path.isdir(last):   # (an archive for each system: the one packed last)
+        last = max((p for p in CS.by_system(last).values() if BC.is_boffo(p)), key=os.path.getmtime, default='')
     path = app.entry(w, last if BC.is_boffo(last) and os.path.isfile(last) else '', 12, 62, 470)
     app.label(w, 'Only games with this in their name (empty: all of them)', 12, 96, 470, bold=True)
     find = app.entry(w, '', 12, 118, 470)

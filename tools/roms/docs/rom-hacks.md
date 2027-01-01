@@ -44,7 +44,7 @@ hack whose game wasn't found. **Add ticked** adds them.
   has none) and `<hack>-1.pcm`, `<hack>-2.pcm`... A music pack downloaded
   separately: put its `.pcm` files beside the patch before adding it.
 - **Finding the base**, in your collection first, then your folders with games you got,
-  then your game sets:
+  then the folders you build from:
   - UPS and BPS patches hold the checksum of the game they were made for.
   - APS patches for the GBA hold its size and a checksum of every part they
     change; N64 ones its cartridge id and header checksum; PPF 2.0 and 3.0 a

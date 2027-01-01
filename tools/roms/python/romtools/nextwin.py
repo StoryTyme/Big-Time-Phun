@@ -148,6 +148,8 @@ class Window:
         style.map('Pick.TCombobox', bordercolor=[('focus', T['Gold'])], lightcolor=[('focus', T['Border'])], fieldbackground=[('readonly', T['Input'])], foreground=[('readonly', T['Text'])])
         for k, v in (('background', T['Input']), ('foreground', T['Text']), ('selectBackground', T['Border']), ('selectForeground', T['Text'])):
             w.option_add('*TCombobox*Listbox.' + k, v)
+        self.font = app.look.press if app.look.pixels else app.font   # (all of it in pixels, like the pictures)
+        w.option_add('*TCombobox*Listbox.font', self.font)
         names = [N.ALL] + N.folders(self.target, self.KIND)
         self.only = tk.StringVar(w, app.get('NextFrom', N.ALL) if app.get('NextFrom', N.ALL) in names else N.ALL)
         self.lean = tk.StringVar(w, app.get('NextLean', N.BEST) if app.get('NextLean', N.BEST) in (N.BEST, N.CHANCE) else N.BEST)
@@ -156,7 +158,7 @@ class Window:
         sound = tk.Checkbutton(self.room, text='Sound', variable=app.next_sound, command=self.on_sound)
         moves = tk.Checkbutton(self.room, text='Movement', variable=app.next_moves, command=self.on_moves)
         for b, x, wide in ((sound, 16, 150), (moves, 172, 100)):
-            b.configure(font=app.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
+            b.configure(font=self.font, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
             b.place(x=x, y=430, width=wide, height=20)
         app.hover_tip(sound, 'The sounds of this window. The music has its own button, in the main window.')
         app.hover_tip(moves, 'Untick to see the outcome right away, without the pictures moving.')
@@ -174,8 +176,8 @@ class Window:
     def pick(self, text, x, wide, var, values, box, tip=''):
         """A choice with its name in front; a new choice starts right away."""
         tk, T = self.app.tk, self.T
-        tk.Label(self.room, text=text, font=self.app.font, fg=T['Muted'], bg=T['Surface'], anchor='w').place(x=x, y=400, width=wide, height=22)
-        b = self.app.ttk.Combobox(self.room, textvariable=var, values=values, state='readonly', style='Pick.TCombobox', font=self.app.font, height=20)
+        tk.Label(self.room, text=text, font=self.font, fg=T['Muted'], bg=T['Surface'], anchor='w').place(x=x, y=400, width=wide, height=22)
+        b = self.app.ttk.Combobox(self.room, textvariable=var, values=values, state='readonly', style='Pick.TCombobox', font=self.font, height=20)
         b.place(x=x + wide, y=400, width=box, height=22)
         b.bind('<<ComboboxSelected>>', lambda e: (b.selection_clear(), self.w.focus_set(), self.chosen()))
         if tip:
@@ -304,11 +306,11 @@ class Window:
 
     # -------------------------------------------------------------- words on the canvas
     def text(self, x, y, text, font=None, color=None, anchor='nw', wide=0, justify='left'):
-        return self.c.create_text(x, y, text=text, font=font or self.app.font, fill=color or self.T['Text'], anchor=anchor, tags='now', width=wide, justify=justify)
+        return self.c.create_text(x, y, text=text, font=font or self.font, fill=color or self.T['Text'], anchor=anchor, tags='now', width=wide, justify=justify)
 
     def say(self, x, y, text, color=None, anchor='nw', wide=0, justify='left'):
         """What the window has to say, in its own letters."""
-        return self.text(x, y, text, self.app.look.voice(text, self.app.font), color or self.T['Muted'], anchor, wide, justify)
+        return self.text(x, y, text, self.font, color or self.T['Muted'], anchor, wide, justify)
 
     def measure(self, font, text):
         from tkinter import font as F
@@ -338,7 +340,7 @@ class Play(Window):
     def choices(self, names):
         self.last = UFO_END
         self.pick('From:', 16, 40, self.only, names, 176)
-        self.pick('Lean towards:', 248, 88, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
+        self.pick('Lean towards:', 248, 100, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
 
     def buttons(self):
         self.no = self.app.button(self.room, 'Never this one', 16, 456, 134, 28, command=self.on_never)
@@ -478,7 +480,7 @@ class Get(Window):
 
     def choices(self, names):
         self.pick('From:', 16, 40, self.only, names, 176)
-        self.pick('Lean towards:', 248, 88, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
+        self.pick('Lean towards:', 248, 100, self.lean, [N.BEST, N.CHANCE], 112, 'Best rated: the better a game is rated, the likelier.\nPure chance: every game is as likely as any other.')
         self.pick('How many:', 480, 70, self.count, COUNTS, 60)
 
     def buttons(self):
@@ -526,7 +528,7 @@ class Get(Window):
         """The tick box of a game that was just caught: ticked, it is on your wish list."""
         tk, T, g = self.app.tk, self.T, self.rows[i]
         on = tk.BooleanVar(self.w, False)
-        font = (self.app.look.plain, self.app.look.size(9), 'bold')
+        font = self.font if self.app.look.pixels else (self.app.look.plain, self.app.look.size(9), 'bold')
         b = tk.Checkbutton(self.room, text=self.cut(g['Game'], font, self.WIDE - self.LIST - 44), variable=on, command=lambda: self.on_tick(i), font=font, anchor='w', fg=T['Text'], bg=T['Surface'],
                            activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
         b.on = on
@@ -647,9 +649,9 @@ class Get(Window):
         self.say(x, 38, 'Not in your collection yet:')
         for i in range(self.out):
             g = self.rows[i]
-            wide, sets = self.WIDE - x - 26, ' \u00b7 in your sets' if g['Where'] == C.WHERE_SETS else ''
+            wide, sets = self.WIDE - x - 26, ' \u00b7 in your folders' if g['Where'] == C.WHERE_SETS else ''
             ways = [N.line(y, '', ' \u00b7 ') + sets for y in (g, dict(g, Year=''))]   # (the year goes when it is too much)
-            self.text(x + 18, 81 + i * 44, next((t for t in ways if self.measure(self.app.font, t) <= wide), self.cut(ways[1], self.app.font, wide)), color=T['Muted'])
+            self.text(x + 18, 81 + i * 44, next((t for t in ways if self.measure(self.font, t) <= wide), self.cut(ways[1], self.font, wide)), color=T['Muted'])
         if f < self.last:
             return
         if self.has:

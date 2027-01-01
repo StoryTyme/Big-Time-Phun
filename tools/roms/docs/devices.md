@@ -76,7 +76,7 @@ device stay there, unless you want [an exact copy](#an-exact-copy). On the comma
 **Also send:** on the Devices tab says what goes along besides the games:
 
 - **Hacks I added**: the [ROM hacks you patched yourself](rom-hacks.md#adding-rom-hacks).
-- **The whole Hacks folder**: the fan hacks that came with your sets. There can be thousands.
+- **The whole Hacks folder**: the fan hacks that came in the folders you build from. There can be thousands.
 - **Cover art.**
 
 The same two hack switches are in **Pick games...**, for a system that has hacks, and in **Device rules...**, and

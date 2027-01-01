@@ -64,9 +64,9 @@ unpacked from a multi-game pack, so making it again means sorting (and
 unpacking) everything again: hours, for big packs. On NTFS most of it is hard
 links that take no extra space, but moving it to another drive turns the links
 into copies. Each sort leaves a `_READ ME.txt` in it saying what it is, and a
-`_sources.txt` with a copy of its lines of your list of game sets.
+`_sources.txt` with a copy of its lines of your list of folders to build from.
 
-**Moved it, or set up a fresh copy of the tools?** Your list of game sets still
+**Moved it, or set up a fresh copy of the tools?** Your list of folders to build from still
 points at the old place (or is gone), and the builds would quietly miss those
 games (they warn about each folder not found). Record the workspace again in
 seconds, without sorting anything:
@@ -75,12 +75,12 @@ seconds, without sorting anything:
 py romtools.py sort-sources --path "F:\ROM dump" --reconnect
 ```
 
-or pick the folder in *Your game sets* and press **Reconnect**. It records the
+or pick the folder in *Folders to build from* and press **Reconnect**. It records the
 workspace's system folders, and moves any other entries that pointed to the old
 place of that folder (`C:\Downloads\ROM dump\Nintendo DS` becomes
 `F:\ROM dump\Nintendo DS` when that exists).
 
-**After the first sort, you don't need to keep the folder in *Your game sets*.**
+**After the first sort, you don't need to keep the folder in *Folders to build from*.**
 Each run with it there sorts it again, which for big packs takes hours. Its
 workspace stays recorded, so the builds keep using it; add the folder back only
 when its contents change.
@@ -126,7 +126,7 @@ when its contents change.
    isn't plugged in is skipped with a warning.
 2. Press **Add these games** in the window, or run
    `py romtools.py update --drop-all --add-acquired` (only this, nothing else). Only
-   the folder with games you got is read, not your game sets, so this takes seconds. Each
+   the folder with games you got is read, not the folders you build from, so this takes seconds. Each
    game you have no version of is identified by checksum and named and copied
    with the same rules (`clean-roms` / `clean-discs --mode add
    --quick-add`). Its cover art is fetched and it comes off the list. Your
@@ -151,43 +151,56 @@ when its contents change.
    `_missing games.csv` to say you're after it. **Marked on** records when. A
    marked game that isn't in the folder keeps its X and gets a warning;
    `--search-all-sources` (or the tick box on the Add games tab) also looks for it in
-   your game sets, which is slow.
+   the folders you build from, which is slow.
 
    That search also fills the list's **Where** column (cartridge systems), so
    you know which games you can add right away:
 
-   - **In your sets**: a version of the game is in your game sets but not in the
+   - **In your folders**: a version of the game is in the folders you build from but not in the
      folder (you deleted it, or the build left that version out).
      Mark it X and run the search again to add it.
-   - **Get a copy first**: none of your sets has it. Put a copy in your folder with games you got.
+   - **Get a copy first**: none of your folders has it. Put a copy in your folder with games you got.
 
    The games found go in `_found games.csv` in the system folder. The tags
    stay as they are until the next search. The window's **Where** filter
    shows one kind at a time. Games already in the folder with games you got never need
    a tag, because they are added on every run.
 
+**Only what changed**: a system is skipped when nothing changed since the last time: no new or changed files for it, the same rules, regions and
+databases, and the same games in your collection. The log says so, with the date. Tick **Full scan** (or `--full-scan`) to look at every file again.
+Files that can't be opened, such as unfinished downloads, are looked at and named each time.
+
 ### Archiving to cold storage
 
 Once the games you got are in your collection, you may not need the loose files any more.
-**Cold storage... > Pack games I got...** on the **Add games** tab packs them into one zip, 7z or [.boffo](#the-boffo-file). The same window opens by itself
+**Cold storage... > Pack games I got...** on the **Add games** tab packs them, one zip, 7z or [.boffo](#the-boffo-file) for each system. The same window opens by itself
 after **Add these games**, unless you untick **Ask this every time I add games**.
 
 - **What goes in**: the files whose game is in your collection, other versions and repeats of it included. The rest stay in
   the folder, and the window says why; tick a box to pack those too.
 - **A new archive or one you have**: files are added to it. What is in it is never replaced: a file whose name is taken
   there by a different file stays in your folder.
-- **One archive a month**: your cold storage is one folder, with a folder for each year and an archive for each month:
+- **An archive that holds many games** goes in whole, once some of its games are in your collection and none still has to be added.
+- **What isn't a game stays**: programs, notes, pictures. They are never packed and never deleted, also not with the box ticked.
+- **One archive for each system**: your cold storage is one folder, with a folder for each year, one for each month, and in that an archive for each system:
 
   ```
   Cold-Storage
-      Cold-Storage-2026.7z                  a whole year, when you wrap it up
       Cold-Storage-2026
-          Cold-Storage-2026-12-28.7z        this month's: added to until the month is over
+          2026-11
+              SNES.7z
+          2026-12
+              Nintendo 64.7z
+              SNES.7z                       this month's: added to until the month is over
+          PlayStation.7z                    a whole year, when you wrap it up
   ```
 
-  It offers this month's archive, or a new one with today's date, and makes the folders by itself. **Cold storage... > Choose the folder...** says
-  where it all goes; without that it is beside your last archive, or beside your folder with games you got. Any other name or folder is fine too: type it, or press
-  **Browse...**. An archive without a date in its name is never offered by itself, so a big old one in the folder stays as it is.
+  Adding a few SNES games only touches the SNES archive, and a damaged one costs you one system of one month. The folders are made by themselves.
+  **Cold storage... > Choose the folder...** says where it all goes; without that it is beside your last archive, or beside your folder with games you got.
+  Any other folder is fine too: type it, or press **Browse...**.
+- **Everything in one archive?** That can be done too: press **One archive instead...**, or type a name that ends in *.zip*, *.7z* or *.boffo*.
+- **Your archives from before version 2.26.0**, with all systems together, stay as they are and go on working. [Tidy them up](#tidying-up-a-cold-storage)
+  into this month's folder to sort them by system.
 - **One folder in the archive**: your games go in the `Acquired ROMs` folder that is there, also when you have several such folders,
   or yours is called something else. No `Acquired ROMs (2)` beside it.
 - **Identical files once** (a tick box, on): a ROM that is there under several names is stored once. A list in the archive
@@ -214,11 +227,12 @@ A 7z needs [7-Zip](https://www.7-zip.org), and so does a [.boffo](#the-boffo-fil
 
 ```sh
 py romtools.py cold-storage --plan
+py romtools.py cold-storage --archive "D:\Cold-Storage\Cold-Storage-2026\2026-12" --repeats-once --delete-originals
 py romtools.py cold-storage --archive "D:\Cold storage\N64.zip" --repeats-once --delete-originals
 ```
 
 **Add and archive in one go**: tick **Then pack them into cold storage** on the **Add games** tab, and **Add these games** does both,
-without asking. The question before it starts names the archive. With **and delete the originals that are in it** ticked, they go once every
+without asking. The question before it starts names the folder. With **and delete the originals that are in it** ticked, they go once every
 file has been read back from the archive. Files whose game isn't in your collection stay in the folder. If adding a game fails, nothing is archived.
 
 ```sh
@@ -264,27 +278,30 @@ makes one tidy archive of it, and of any others you want to merge in, such as yo
 - **Checked before anything changes**: the new archive is read back in full before it takes the old one's place. The old one stays beside it, with
   *(before tidying up)* in its name, unless you tick the box to delete it. Press Stop, and your archives are as they were.
 
-**Where the tidy one goes**: this month's archive is filled in; change it as you like. An archive that is there gets only what it doesn't have yet, and
-what is in it stays as it is: files that look the same are taken out and compared byte for byte first. A new name makes a new archive. Leave it empty,
-and the tidy one takes the old one's place. What you tidied up is kept, or deleted once all of it has been read back. Good to know:
+**Where it goes**: this month's folder is filled in, where each system gets an archive of its own; change it as you like. An archive that is there gets only
+what it doesn't have yet, and what is in it stays as it is: files that look the same are taken out and compared byte for byte first. The name of a *.zip*, *.7z* or
+*.boffo* puts everything in that one. Leave it empty, and the tidy one takes the old one's place. What you tidied up is kept, or deleted once all of it has
+been read back. Good to know:
 
 - A **zip** gets the new games at its end, which is quick. A **7z** or **.boffo** is written anew as a whole, so a big one takes long and needs that much free space.
 - It doesn't look inside the zips and 7z files that are in the cold storage. A game that is only there in such a pack can end up in it twice.
   Tidying up the cold storage itself, once or twice a year, puts that right.
 
-**Wrap up a year**: **Cold storage... > Wrap up a year...** fills in all months of a year and makes one archive of them, such as `Cold-Storage-2026.7z`.
-A game that came in twice is stored once. The months stay, unless you tick the box.
+**Wrap up a year**: **Cold storage... > Wrap up a year...** puts the months of a year together: one archive for each system, in the folder of the year.
+A game that came in twice is stored once. Archives of that year with all systems together are sorted first. The months stay, or go once everything has been read back: you choose.
 
 **It can take long, and needs room**: the window says how much before it starts. Count on an hour for every 50 GB on a USB hard disk. It needs as much
 free space as everything in the archive takes unpacked, and room for the new archive beside the old one. Do a big one overnight.
 
 ```sh
 py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --plan
+py romtools.py cold-storage --tidy --archive "D:\Old mess.7z" --into "D:\Cold-Storage\Cold-Storage-2026\2026-12"
 py romtools.py cold-storage --tidy --archive "D:\Old mess.7z" --into "D:\Cold storage\All.zip"
+py romtools.py cold-storage --wrap-up "D:\Cold-Storage\Cold-Storage-2026"
 py romtools.py cold-storage --tidy --archive "D:\Cold storage\All.7z" --merge "D:\Cold storage\Cold storage 2027-01-05.7z"
 ```
 
-**Good habits** (also in the window, under **Good habits...**): an archive a month, wrapped up once a year and then left alone; a second copy on another
+**Good habits** (also in the window, under **Good habits...**): a folder a month with an archive for each system, wrapped up once a year and then left alone; a second copy on another
 drive; and disc games and arcade zips left as they are.
 
 ### Progress
@@ -327,7 +344,7 @@ switches as `clean-roms`.
 
 ## A golden set: unpack the big packs once
 
-Game sets often come as a few huge archives: a whole system in one 4 GB
+Games often come as a few huge archives: a whole system in one 4 GB
 `.7z`, a flash-cart "pack" of thousands of games, a multi-part `.rar`. They
 are packed that way to be as small as possible to share, but they are slow
 to work from. To read one game, the tools have to unpack the whole archive,
@@ -349,7 +366,7 @@ everything else from.
    py romtools.py update --target "F:\Golden set" --scan "F:\ROM dump" --region-order USA,Japan,Europe --delete-left-out
    ```
 
-   (or in the window: add the folder of packs under *Your game sets* on the
+   (or in the window: add the folder of packs under *Folders to build from* on the
    **Collection** tab, choose the folder for the golden set, leave every category on the Rules
    tab unticked, and press **Make it Boffo!**). You still get one version per game, in your
    region order, with clean names, box art and missing-games lists.

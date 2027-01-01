@@ -147,7 +147,7 @@ window and the messages. Commands take the name or the nickname.
 **What a server doesn't have.** **Missing on server...** (your own list is **Missing here...**, beside it) asks the server what it has and
 shows what it lacks, with a search and filters for system, type and where the game
 can come from: **In your collection** (a push sends it), **Sent, waiting there** (a
-ROM tools host has yet to add it), **In your sets** or **Get a copy first**. A server
+ROM tools host has yet to add it), **In your folders** or **Get a copy first**. A server
 that another copy of these tools fills also has missing-games lists of its own, and
 those are included; for any other, you see what your collection has and it lacks.
 
@@ -175,11 +175,16 @@ first, in your order. **Get ticked games** fetches those no matter what your
 rules say, and puts them on your always-keep list (`keep-titles.txt`, as `=Title`: only the game with
 exactly that name), so later runs keep them.
 
-**Which servers are online.** Each saved server on the Servers tab has a gem: green when it
-answers, red and hollow when it doesn't, grey when it hasn't been looked at yet. The window
+**Which servers are online.** Each saved server on the Servers tab has one short line: a gem, its name, and what it is doing
+(*hosting now*, *online*, *connected to you, not hosting*, *no answer*). Press the arrow before its name, or double-click the line, to
+see its address, login and systems; press it again to hide them. A right click copies the address.
+
+The gem is green when the server
+answers, red and hollow when it doesn't, grey when it hasn't been looked at yet. It is amber when the server isn't hosting, but is connected
+to *your* computer or has its ROM Utilities open (only while you are hosting yourself: that is how yours knows). The window
 looks while that tab is open (every half minute for a ROM tools host, every five minutes for
 another server) and only waits for the server's hello; it doesn't log in. A ROM tools host that is
-acting Boffo (hosting) right now gets a pair of shades; *(is Boffo)* stands beside every server that runs these tools. While you are
+acting Boffo (hosting) right now gets a pair of shades. While you are
 connected, the line above the list says so, and how many other clients are there too.
 
 **Connecting.** **Connect** opens a window of its own that stays connected without pushing

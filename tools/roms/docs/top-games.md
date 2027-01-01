@@ -86,7 +86,7 @@ says so and keeps every rated game you have.
     They catch classics with few votes: on the NES, DuckTales and Akumajou
     Densetsu; on the Mega Drive, Bare Knuckle III and King's Bounty; on the
     Saturn, Tactics Ogre and Gensou Suikoden; on the C64, Gauntlet, Pang and
-    Pitfall II. A game picked up this way still has to be in your sets and
+    Pitfall II. A game picked up this way still has to be in your folders and
     score above the quality cut. `_top games.csv` says which voucher picked
     it.
 - **Caching:** every source's ratings are saved in `dat\ratings` and reused
@@ -170,14 +170,14 @@ the last game kept, with each source's rating and number of votes, and what
 became of each game:
 
 - in the collection (the file name);
-- not in your sets;
+- not in your folders;
 - left out by a rule (which one);
 - not ranked (why: a pack, an educational game, too few votes...);
 - vouched for (in the "Vouched by" column): which of RetroAchievements,
   IGDB, speedrun.com and Wikipedia vouched for a game rated by too few
   people, and their numbers;
 - rated in the system's bottom third (the quality cut);
-- in your sets, not kept (another version, or below the cut).
+- in your folders, not kept (another version, or below the cut).
 
 The best-rated games you don't have are a good shopping list.
 

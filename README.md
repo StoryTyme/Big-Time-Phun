@@ -8,7 +8,7 @@
 
 <a href="#-quick-start"><img src="tools/roms/docs/img/btn-start.svg" alt="Quick start"></a> <a href="tools/roms/README.md"><img src="tools/roms/docs/img/btn-guide.svg" alt="Guide"></a> <a href="tools/roms/CHANGELOG.md"><img src="tools/roms/docs/img/btn-new.svg" alt="What's new"></a> <a href="tools/roms/docs/roadmap.md"><img src="tools/roms/docs/img/btn-coming.svg" alt="What's coming"></a>
 
-<img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with your game sets, your collection and the systems">
+<img src="tools/roms/docs/img/window.png" alt="The window: the Kid's poster on the left, and the Collection tab with the folders you build from, your collection and the systems">
 
 <a href="https://buymeacoffee.com/kid.boffo"><img src="tools/roms/docs/img/btn-coffee.svg" alt="Buy me a coffee"></a>
 
@@ -119,7 +119,7 @@ Leave the card where it is. If your handheld has SSH or SFTP, as muOS, Knulli an
 <td colspan="2" valign="top">
 
 ### 🔋 Batteries included
-On **Windows and Linux**, everything is in the download: Python, 7-Zip for your sets, rclone for hosting and sync, and the game databases. Nothing to install and no accounts: unzip it and go. (macOS takes [a few steps](tools/roms/python/README.md#macos).) **[Get started →](tools/roms/docs/getting-started.md#install-it)**
+On **Windows and Linux**, everything is in the download: Python, 7-Zip to unpack your games, rclone for hosting and sync, and the game databases. Nothing to install and no accounts: unzip it and go. (macOS takes [a few steps](tools/roms/python/README.md#macos).) **[Get started →](tools/roms/docs/getting-started.md#install-it)**
 
 </td>
 </tr>

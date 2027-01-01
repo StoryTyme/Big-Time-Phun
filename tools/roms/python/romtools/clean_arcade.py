@@ -42,7 +42,9 @@ import zlib
 from . import common as C
 from . import slow as SL
 from . import rewind as RW
+from . import rollup as RO
 from . import swap as SW
+from . import tally as TL
 from .clean_roms import zip_entries
 from .common import I, say, warn
 
@@ -73,7 +75,7 @@ _REGIONS = {'us': 'USA', 'usa': 'USA', 'america': 'USA', 'world': 'World', 'japa
             'china': 'China', 'hong kong': 'Asia'}
 ARCHIVES = re.compile(r'\.(rar|7z|iso)$', I)
 # Program packages that come with some MAME packs (emulator builds, installers): never unpacked or read.
-# Anti-virus software may flag old builds; the tools never run anything from your sets either way.
+# Anti-virus software may flag old builds; the tools never run anything from your folders either way.
 PROGRAMS = ['*Ejecutables*', '*Executables*', '*Emulator*', '*Binaries*', '*.exe*', '*_bin_*', '*bin_vc*', '*setup*', '*install*', '*.7z.zip']
 
 
@@ -750,6 +752,7 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
                 SW.move_art(os.path.join(target, emu), was, r['Set'])
             done.append(r)
             r['_was'] = old
+            RO.note('swap', System=os.path.basename(target), Old=os.path.basename(old), New=r['Output'])
             say(f"  Better version: {r['Title']} ({r['Set']}.zip) in place of {was}.zip, which is in {to}")
     finally:
         if made_in:
@@ -769,7 +772,7 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
                               'Reason': f'BIOS: {len(files)} of {len(own)} files found'})
                 say(f'  Added {bios.name}.zip, which it needs ({len(files)} of {len(own)} files)')
             elif not os.path.exists(out):
-                warn(f"  {r['Set']} needs {bios.name}.zip, which is not in your sets")
+                warn(f"  {r['Set']} needs {bios.name}.zip, which is not in your folders")
         s = g.sampleof.lower() if g.emu == 'MAME' and g.sampleof else ''
         out = os.path.join(target, EMULATORS['MAME'], 'samples', s + '.zip')
         if s and s in idx.samples and not os.path.exists(out):
@@ -810,9 +813,14 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
     list_path = os.path.join(a.report_dir or C.REPORT_DIR, ACQUIRED_REPORT)
     C.write_csv(list_path, found, ['Source', 'Action', 'Reason', 'Output'])
 
-    swapped = sum(1 for r in done if r.get('_was'))
-    say(f"  {len(done) + failed + len(had) + len(not_swapped) + len(cannot)} arcade games you got: {len(done) - swapped} added, {swapped} better version{'' if swapped == 1 else 's'} swapped in, "
-        f"{len(had) + len(not_swapped)} you have already, {len(cannot)} can't be used")
+    items = [('swapped' if r.get('_was') else 'added', '', '') for r in done] + [('had', '', '')] * (len(had) + len(not_swapped)) + [('cant', 'could not be written', '')] * failed
+    items += [TL.judge(r['Reason']) + ('',) if r['Action'] != 'kept' else ('cant', 'files missing', '') for r in cannot]
+    games_of = [i for i in box_of.values() if i is not None]
+    items += [(TL.COPY, '', '')] * (len(games_of) - len(set(games_of)))
+    items += [(TL.OTHER, '', '') if os.path.splitext(os.path.basename(p))[0].lower() in bios_sets else ('unknown', '', '') for p, i in box_of.items() if i is None]
+    TL.tell('ARCADE', items, [r['Title'] for r in had])
+    if cannot:
+        RO.look(f"{RO.count(len(cannot), 'arcade game')} left out: {cannot[0].get('Title') or cannot[0]['Game']}{' and others' if len(cannot) > 1 else ''} (files missing, or for another emulator)")
     for r, (emu, old) in not_swapped:
         say(f"  {r['Title']} ({r['Set']}.zip) is better than {os.path.basename(old)}, but not swapped in")
     keys = only_keys(cannot)
@@ -847,7 +855,7 @@ def add_parser(sub):
     p.add_argument('--report-dir', help='Where to write the preview report (default romtools/reports).')
     p.add_argument('--delete-left-out', action='store_true', help='With --mode add: also delete games in the folder that the rules now leave out, '
                    'or that moved to the other emulator. With --mode plan: list them.')
-    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folders with games you got, not your game sets. Seconds instead of minutes.')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folders with games you got, not the folders you build from. Seconds instead of minutes.')
     p.add_argument('--swap-better', action='store_true', help='With --quick-add: a better version of a game you have takes its place; the old file is moved to "<collection> replaced".')
     C.add_dat_args(p)
     p.set_defaults(func=run)
@@ -882,7 +890,7 @@ def run(a):
         if not os.path.exists(s):
             raise SystemExit(f'--source not found: {s}')
     if not roots:
-        raise SystemExit('No arcade game sets: add a line such as "ARCADE E:\\MAME" to your list of folders (sources.txt; Edit list... in the window), or use --source.')
+        raise SystemExit('No arcade games to build from: add a line such as "ARCADE E:\\MAME" to your list of folders (sources.txt; Edit list... in the window), or use --source.')
     sizes = {r[1] for games in (mame, fbneo) for g in games.values() for r in g.roms}
     idx = pack = read_sources(roots, sizes)
     target = os.path.join(C.CURATED_ROOT, FOLDER)
@@ -923,7 +931,7 @@ def run(a):
     C.write_csv(report, [{k: r.get(k, '') for k in COLUMNS} for r in plan.rows], COLUMNS)
     left = sum(1 for r in plan.rows if r['Action'] == 'left out')
     say(f'  Kept {len(kept)} games ({by_emu["FBNeo"]} FBNeo, {by_emu["MAME"]} MAME 2003-Plus), left out {left}; report: {report}')
-    say_keys(only_keys(plan.rows), 'in your sets')
+    say_keys(only_keys(plan.rows), 'in your folders')
 
     if a.delete_left_out and a.mode in ('plan', 'add') and os.path.exists(os.path.join(target, '_cleanup report.csv')):
         gone = left_out_now(target, plan.rows)
@@ -934,7 +942,7 @@ def run(a):
                 if os.path.isfile(pic):
                     RW.remove(pic)
             say(f"  {'Deleted' if a.mode == 'add' else 'Would delete'} {os.path.relpath(path, target)} ({why})")
-        say(f"  --delete-left-out: {len(gone)} game(s) {'deleted' if a.mode == 'add' else 'would be deleted' + RW.size_note([p for p, _ in gone])}")
+        say(f"  --delete-left-out: {C.many(len(gone), 'game', sep='')} {'deleted' if a.mode == 'add' else 'would be deleted' + RW.size_note([p for p, _ in gone])}")
     if a.mode in ('copy', 'add'):
         if a.mode == 'copy' and os.path.exists(target):
             raise SystemExit(f'{target} already exists: use --mode add for new games, or wipe it first (romtools wipe --only ARCADE).')

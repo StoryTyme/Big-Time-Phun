@@ -69,6 +69,21 @@ def links(remotes=None):
     return out
 
 
+def device_of(r):
+    """What this computer's own board knows of a saved server that is one of its devices too ({} when it isn't): Now, Open, Version."""
+    name = links().get(r['Name'])
+    b = B.read(os.path.join(B.BOXES, B.HERE, B.BOARD)) if name else {}
+    return next((d for d in b.get('Devices') or [] if d.get('Name') == name), {})
+
+
+def newest_version(r, d):
+    """The version of a server: as it said when this computer last talked to it, or as it said when it was last here (d: device_of)."""
+    from .remote import version_of
+    a, b = version_of(r), str(d.get('Version') or '')
+    num = lambda v: [int(x) for x in re.findall(r'\d+', v)] if re.fullmatch(r'\d+(\.\d+)*', v) else []
+    return b if num(b) > num(a) else a
+
+
 def _between(m, a, b):
     return bool(m.get('To')) and a != b and {m['From'], m['To']} == {a, b}
 

@@ -11,7 +11,7 @@ WIDE, ROW = 640, 48
 def rows(app):
     """[(its name, what it is for, its box, how to pick one)]"""
     return [('Your collection', 'the finished games (Collection tab)', app.target, 'Where the finished collection goes'),
-            ('Game sets', 'where your game sets are', app.sets, 'Folder holding your game sets'),
+            ('Build from', 'big folders of games you keep, only read', app.sets, 'Main folder to build from'),
             ('Games you got', 'new ones to add; several with ;', app.acq, 'Folder with the games you got'),
             ('ROM hacks', 'where Add ROM hacks... starts looking', app.hacks_from, 'Folder with your ROM hacks'),
             ('Cold storage', 'it gets a folder for each year', app.cold_home, 'Your cold storage folder'),
@@ -60,7 +60,7 @@ class Folders:
             self.opens.append(o)
             self.traces.append((var, var.trace_add('write', lambda *_, i=i: self.soon(i))))
             self.show(i)
-        app.label(w, 'The folders to scan for games are a list of their own, on the Collection tab.', 16, high - 38, WIDE - 140)
+        app.label(w, 'More folders to build from? They go in the list on the Collection tab.', 16, high - 38, WIDE - 140)
         self.close = app.button(w, 'Close', WIDE - 90, high - 42, 74, 28, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.bind('<Destroy>', self.gone)

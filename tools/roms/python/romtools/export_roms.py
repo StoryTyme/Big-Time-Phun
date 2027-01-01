@@ -2036,6 +2036,10 @@ def export(a, source, layout, srv, kinds, top, ready=None):
     if srv:
         srv.send(last=True)
     say(f'  Copied {ok}, failed {failed}, already there {len(jobs) - len(todo)}')
+    from .rollup import count, note
+    note('sent', Text=f"Device: {count(ok, 'file')} copied, {len(jobs) - len(todo):,} there already")
+    if failed:
+        note('look', Text=f"{count(failed, 'file')} could not be copied to the device")
     for n in notes:
         say(n)
     if a.device == 'RetroArch':

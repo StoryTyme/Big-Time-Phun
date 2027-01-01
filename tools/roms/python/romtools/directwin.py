@@ -104,7 +104,7 @@ class DirectWindow:
         self.follow = Follow(l, sb)
         l.tag_configure('when', foreground=T['Muted'])
         w.bind('<FocusIn>', lambda e: self.read())
-        w.bind('<Destroy>', lambda e: e.widget is w and app.direct_new.pop((key, other), None))   # (it was in sight)
+        w.bind('<Destroy>', lambda e: e.widget is w and app.direct_read(key, other))   # (it was in sight)
         self.tick()
         if asked:
             self.box.focus_set()
@@ -126,7 +126,7 @@ class DirectWindow:
 
     def read(self):
         self.unread = 0
-        self.app.direct_new.pop((self.key, self.other), None)
+        self.app.direct_read(self.key, self.other)
         self.app.show_direct()
         self.name()
 
@@ -189,7 +189,7 @@ class DirectWindow:
                 self.unread += len(ids - self.known)
             self.known = ids
         if self.reading():
-            self.app.direct_new.pop((self.key, self.other), None)
+            self.app.direct_read(self.key, self.other)
         self.name()
 
     def leave(self, text, to, log=None):

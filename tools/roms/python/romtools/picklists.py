@@ -44,7 +44,7 @@ def title_of(name):
 
 # ------------------------------------------------------------------ missing games
 def load_missing(folder):
-    """The missing list as rows: Key (No-Intro name), Game, Region, Type, Where (in your sets, or get a copy first),
+    """The missing list as rows: Key (No-Intro name), Game, Region, Type, Where (in your folders, or get a copy first),
     Checked (marked X)."""
     rows, _ = C.read_any_csv(os.path.join(folder, MISSING_FILE))
     out = []
@@ -53,7 +53,7 @@ def load_missing(folder):
         if not name:
             continue
         out.append({'Key': name.lower(), 'Game': r.get('Game', ''), 'Region': r.get('Region', ''), 'Type': r.get('Type', ''),
-                    'Where': r.get('Where') or C.WHERE_GET, 'Name': name, 'Info': '', 'Checked': bool(X.match(r.get(C.ACQUIRED_COLUMN) or ''))})
+                    'Where': C.WHERE_SETS if r.get('Where') == C.WHERE_OLD else r.get('Where') or C.WHERE_GET, 'Name': name, 'Info': '', 'Checked': bool(X.match(r.get(C.ACQUIRED_COLUMN) or ''))})
     return out
 
 

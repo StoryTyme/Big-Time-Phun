@@ -15,8 +15,8 @@ MODES = {
         'title': 'Missing here: your own collection',
         'head': 'YOUR missing games, on this computer',   # (its folder follows)
         'help': ("Tick the games you want added. A ticked game is marked X in the system's missing list. When its file is in one of the folders with games you got "
-                 "(or, with the option on the Add games tab, in your game sets), 'Add these games' adds it. Where: 'In your "
-                 "sets' when the last search of your game sets found a version of it; 'Get a copy first' when you need to find one."),
+                 "(or, with the option on the Add games tab, in the folders you build from), 'Add these games' adds it. Where: 'In your "
+                 "folders' when the last search of the folders you build from found a version of it; 'Get a copy first' when you need to find one."),
         'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew'],
         'info': 'No-Intro name',
         'none': "No missing lists in this collection yet: run with List missing games ticked first.",
@@ -26,8 +26,8 @@ MODES = {
         'head': 'Tick the games you want after all',
         'help': ("Games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack). A ticked "
                  "game goes on your always-keep list, which applies to every system, and is kept from the next run: "
-                 "added to the folder if it is in your sets, listed as missing if not."),
-        'filters': ['Everything', 'In your sets', 'Get a copy first'],
+                 "added to the folder if it is in your folders, listed as missing if not."),
+        'filters': ['Everything', 'In your folders', 'Get a copy first'],
         'info': 'Why it was skipped',
         'none': "No collection there yet: press Make it Boffo! first.",
     },
@@ -45,7 +45,7 @@ MODES = {
 MODES['server'] = {   # a server's missing games (remote missing NAME): only to look at
     'title': 'Missing on the server',
     'head': "THE SERVER'S missing games, not yours",   # (its name follows)
-    'help': ("Your own list is behind Missing here... Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your sets' or 'Get a "
+    'help': ("Your own list is behind Missing here... Where: 'In your collection' (Push sends it), 'Sent, waiting there' (that computer has yet to add it), 'In your folders' or 'Get a "
              "copy first' (from the server's own missing-games lists)."),
     'filters': ['All types', 'Licensed', 'Unlicensed', 'Homebrew', 'Hack'],
     'info': 'No-Intro name or file',

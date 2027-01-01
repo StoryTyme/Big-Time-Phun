@@ -84,7 +84,7 @@ def run(a):
     C.apply_keep_options(a)
     C.apply_dat_options(a)
     if not C.SETS_ROOT or not os.path.isdir(C.SETS_ROOT):
-        say('Free homebrew is saved in Homebrew Downloads in your game sets folder, and ' +
+        say('Free homebrew is saved in Homebrew Downloads in your main folder to build from, and ' +
             (f'{C.SETS_ROOT} is not there (is the drive attached?)' if C.SETS_ROOT else 'none is chosen') +
             ': choose one in the window (or set ROM_SETS). Skipped.')
         return 0

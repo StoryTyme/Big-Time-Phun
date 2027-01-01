@@ -75,6 +75,14 @@ _print_lock = __import__('threading').Lock()   # several threads may report at o
 def warn(msg):
     with _print_lock:
         print(f'WARNING: {msg}', file=sys.stderr, flush=True)
+        if os.environ.get('ROM_ROLLUP'):   # (the box at the end of the run doesn't call that all clear)
+            from .rollup import note
+            note('warned')
+
+
+def many(n, one, more='', sep=','):
+    """"1 game", "3 games". sep='': the progress bar reads that number."""
+    return f"{f'{n:,}' if sep else n} {one if n == 1 else more or one + 's'}"
 
 
 def say(msg=''):
@@ -88,12 +96,40 @@ def box(name):
     if os.environ.get('ROM_UNDER') == name:
         return
     side = '=' * 29
-    say(f"\n{side}\n={' '.join(name).center(27)}=\n{side}")
+    for art in PICTURES[picture(name)]:
+        text = f"\n{side}   {art[0]}\n={' '.join(name).center(27)}=   {art[1]}\n{side}   {art[2]}"
+        try:
+            text.encode(getattr(sys.stdout, 'encoding', None) or 'ascii')
+            break
+        except (UnicodeEncodeError, LookupError):
+            pass
+    say(text)
+
+
+# beside a system's heading: closed shapes, each three rows of nine; and in plain letters, for a screen that only knows those
+PICTURES = {
+    'cartridge': (('┌───────┐', '│ ┌───┐ │', '└─┴┴┴┴┴─┘'), ('+-------+', '| [===] |', '+-|||||-+')),
+    'disc': (('╭───────╮', '│  (o)  │', '╰───────╯'), ('+-------+', '|  (o)  |', '+-------+')),
+    'handheld': (('┌───────┐', '│+ ▐█▌ o│', '└───────┘'), ('+-------+', '|+[===]o|', '+-------+')),
+    'arcade': (('┌───────┐', '│ ▐███▌ │', '├─o─┬─o─┤'), ('+-------+', '| [===] |', '+-o-+-o-+')),
+    'computer': (('┌───────┐', '│ ▐███▌ │', '╘═══════╛'), ('+-------+', '| [===] |', '+:::::::+')),
+}
+
+
+def picture(name):
+    """Which picture goes with a system."""
+    for kind, names in (('disc', 'PS1 PS2 SAT DC PCECD SCD 3DO NGCD GC'), ('handheld', 'GB GBC GBA WSC NDS 3DS LYNX GG POKEMINI NGP PSP'), ('computer', 'C64 MSX MSX2 AMIGA'),
+                        ('arcade', 'ARCADE FBNEO MAME')):
+        if name in names.split():
+            return kind
+    return 'cartridge'
 
 
 def boxed(line):
     """The system a line of the log is the heading of ('' for the box's edges), or None for any other line."""
     t = line.strip()
+    if len(t) > 29 and t[29:31] == '  ':   # (a picture stands beside it)
+        t = t[:29]
     if len(t) == 29 and t[0] == t[-1] == '=':
         return '' if not t.strip('=') else t[1:-1].replace(' ', '')
     return None
@@ -286,14 +322,44 @@ def pmap(fn, items, n=None):
 PORTABLE = not os.environ.get('ROM_USER_DIR', '').strip() and os.path.exists(os.path.join(TOOLS_DIR, 'portable.txt'))
 
 
-def _config_file():
-    if PORTABLE:   # (what a copy on a drive remembers goes with it, not into the computer it is used on)
+def _own_dir():
+    """Windows, and ROM_USER_DIR was set just for this session (not for the whole account): what is remembered goes in that folder too, never into the
+    account's settings, which the usual copy of these tools reads."""
+    own = os.environ.get('ROM_USER_DIR', '').strip()
+    if not own or not IS_WINDOWS:
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment') as k:
+            return os.path.normcase(os.path.expandvars(winreg.QueryValueEx(k, 'ROM_USER_DIR')[0]).strip()) != os.path.normcase(own)
+    except OSError:
+        return True
+
+
+OWN_DIR = _own_dir()
+
+
+def _config_file(account=False):
+    if PORTABLE or OWN_DIR and not account:   # (what a copy on a drive remembers goes with it, not into the computer it is used on)
         return os.path.join(USER_DIR, 'settings.json')
     base = os.environ.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
     return os.path.join(base, 'romtools', 'settings.json')
 
 
 def get_saved(name):
+    if OWN_DIR:   # (its own first; not in there: what the account remembers, as from before the folder was chosen)
+        import json
+        try:
+            with open(_config_file(), encoding='utf-8') as f:
+                mine = json.load(f)
+            if name in mine:
+                return mine[name] or None
+        except (OSError, ValueError, TypeError):
+            pass
+    return _account_saved(name)
+
+
+def _account_saved(name):
     if IS_WINDOWS and not PORTABLE:
         try:
             import winreg
@@ -303,14 +369,14 @@ def get_saved(name):
             return None
     import json
     try:
-        with open(_config_file(), encoding='utf-8') as f:
+        with open(_config_file(True), encoding='utf-8') as f:
             return json.load(f).get(name) or None
     except (OSError, ValueError):
         return None
 
 
 def set_saved(name, value):
-    if IS_WINDOWS and not PORTABLE:
+    if IS_WINDOWS and not PORTABLE and not OWN_DIR:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, 'Environment', 0, winreg.KEY_SET_VALUE) as k:
             if value is None:
@@ -329,10 +395,10 @@ def set_saved(name, value):
             data = json.load(f)
     except (OSError, ValueError):
         pass
-    if value is None:
+    if value is None and not OWN_DIR:
         data.pop(name, None)
     else:
-        data[name] = value
+        data[name] = value   # (None in a folder of its own: forgotten there, whatever the account has)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(data, f, indent=2)
@@ -341,6 +407,8 @@ def set_saved(name, value):
 def setting(name, default):
     """The process environment, else the remembered value, else the default."""
     v = os.environ.get(name) or get_saved(name)
+    if OWN_DIR and v and v == _account_saved(name):   # (Windows gives every program the account's: the folder's own comes first)
+        v = get_saved(name) or v
     return v.rstrip('\\/') if v else default
 
 
@@ -487,7 +555,7 @@ def disc_zip_level():
 _keep = os.environ.get('ROM_KEEP_UNPACKED')
 KEEP_UNPACKED = _keep.strip().lower() in ('1', 'true', 'yes') if _keep else _gui_flag('KeepUnpacked')
 SOURCES_FILE = os.environ.get('ROM_SOURCES') or user_file('sources.txt')
-# The folder holding your game sets (ROM_SETS; the window's Game sets folder): the built-in source folders,
+# The main folder to build from (ROM_SETS; the window's Main folder to build from): the built-in source folders,
 # Homebrew Downloads and the default Acquired ROMs are in it. No default: none until you choose one.
 SETS_ROOT = setting('ROM_SETS', gui_saved('SetsFolder') or '')
 if re.match(r'^[A-Za-z]:$', SETS_ROOT):
@@ -495,7 +563,7 @@ if re.match(r'^[A-Za-z]:$', SETS_ROOT):
 
 
 def sets_paths(*names):
-    """Folders in the game sets folder (none when there is no sets folder)."""
+    """Folders in the main folder to build from (none when there is no sets folder)."""
     return [os.path.join(SETS_ROOT, n) for n in names] if SETS_ROOT else []
 
 
@@ -769,7 +837,7 @@ def restore_seed_dats():
     if n:
         when = max(info.values()) if info else None
         when = f' (packed {when.astimezone().strftime("%Y-%m-%d")})' if when else ''
-        say(f'Using {n} database(s) shipped with the tools{when}; newer ones are downloaded when the internet works.')
+        say(f'Using {many(n, "database")} shipped with the tools{when}; newer ones are downloaded when the internet works.')
 
 
 def _host(url):
@@ -1720,7 +1788,7 @@ def source_list():
 
 
 def write_source_list(entries):
-    lines = ['# Folders with your game sets, for the ROM tools, one per line: <system> <folder>',
+    lines = ['# Folders to build from, for the ROM tools, one per line: <system> <folder>',
              '# Systems: NES SNES GB GBC GBA MD N64 PCE WSC NDS 3DS LYNX A2600 A5200 GG SMS SG1000 A7800 COLECO INTV VECTREX CHANF POKEMINI C64 MSX JAGUAR AMIGA VB NGP PS1 PS2 PSP SAT DC PCECD SCD 3DO NGCD GC. sort-sources adds its workspaces here.']
     lines += [f'{s} {w}' for s, w in entries]
     with open(SOURCES_FILE, 'w', encoding='utf-8', newline='\r\n') as f:
@@ -1741,7 +1809,7 @@ def extra_sources(system):
             out.append(w)
         elif (s, w) not in _missing_warned:
             _missing_warned.add((s, w))
-            warn(f'{s} game set not found, skipped: {w} (on a drive that is not plugged in? Moved your sets? '
+            warn(f'{s} folder not found, skipped: {w} (on a drive that is not plugged in? Moved it? '
                  f'romtools sort-sources --path "<their new folder>" --reconnect; else correct or remove it in {SOURCES_FILE})')
     return out
 
@@ -1772,16 +1840,16 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('MD', 'Mega Drive', 'md megadrive genesis megadrivegenesis genesismegadrive 32x sega32x'),
     ('N64', 'Nintendo 64', 'n64 nintendo64'),
     ('PCE', 'TurboGrafx-16', 'pce tg16 turbografx turbografx16 pcengine pcengineturbografx16 turbografx16pcengine supergrafx pcenginesupergrafx sgx'),
-    ('WSC', 'WonderSwan Color', 'ws wsc wonderswan wonderswancolor wonderswancolour'),
+    ('WSC', 'WonderSwan Color', 'ws wsc wswan wonderswan wonderswancolor wonderswancolour'),
     ('NDS', 'Nintendo DS', 'nds ds nintendods'),
-    ('3DS', 'Nintendo 3DS', '3ds nintendo3ds new3ds newnintendo3ds'),
+    ('3DS', 'Nintendo 3DS', '3ds n3ds nintendo3ds new3ds newnintendo3ds'),
     ('LYNX', 'Atari Lynx', 'lynx atarilynx'),
-    ('A2600', 'Atari 2600', 'a2600 atari2600 2600'),
+    ('A2600', 'Atari 2600', 'a2600 atari2600 2600 twentysixhundred'),
     ('A5200', 'Atari 5200', 'a5200 atari5200 5200 fiftytwohundred'),
     ('GG', 'Game Gear', 'gg gamegear'),
     ('SMS', 'Master System', 'sms mastersystem mastersystemmarkiii markiii'),
     ('SG1000', 'SG-1000', 'sg1000 sg1000sc3000'),
-    ('A7800', 'Atari 7800', 'a7800 atari7800 7800'),
+    ('A7800', 'Atari 7800', 'a7800 atari7800 7800 seventyeighthundred'),
     ('COLECO', 'ColecoVision', 'coleco colecovision'),
     ('INTV', 'Intellivision', 'intv intellivision'),
     ('VECTREX', 'Vectrex', 'vectrex gcevectrex'),
@@ -1793,15 +1861,15 @@ ACQUIRED_NAMES = [   # system, its folder, and the other names its folder may ha
     ('AMIGA', 'Amiga', 'amiga commodoreamiga amigawhdload whdload amiga500 amiga1200'),
     ('VB', 'Virtual Boy', 'vb virtualboy'),
     ('NGP', 'Neo Geo Pocket', 'ngp ngpc neogeopocket neogeopocketcolor neogeopocketcolour'),
-    ('PS1', 'PlayStation', 'ps1 psx psone playstation playstation1'),
+    ('PS1', 'PlayStation', 'ps ps1 psx psone playstation playstation1'),
     ('PS2', 'PlayStation 2', 'ps2 playstation2'),
     ('PSP', 'PlayStation Portable', 'psp playstationportable'),
-    ('SAT', 'Saturn', 'sat saturn segasaturn'),
+    ('SAT', 'Saturn', 'sat ss saturn segasaturn'),
     ('DC', 'Dreamcast', 'dc dreamcast'),
     ('PCECD', 'TurboGrafx-CD', 'pcecd tgcd tg16cd turbografxcd turbografx16cd pcenginecd pcenginecdturbografxcd pcenginecdandturbografxcd'),
-    ('SCD', 'Sega CD', 'scd segacd megacd mcd megacdsegacd megacdandsegacd segamegacd segacdmegacd'),
+    ('SCD', 'Sega CD', 'scd segacd megacd mcd mdcd genesiscd gencd megadrivecd mdsegacd megacdsegacd megacdandsegacd segamegacd segacdmegacd'),
     ('3DO', '3DO', '3do 3dointeractivemultiplayer the3docompany3do panasonic panasonic3do'),
-    ('NGCD', 'Neo Geo CD', 'ngcd neogeocd neocd snkneogeocd'),
+    ('NGCD', 'Neo Geo CD', 'ngcd neogeocd neocd neocdz snkneogeocd'),
     ('GC', 'GameCube', 'gc gamecube ngc gcn nintendogc'),
     ('ARCADE', 'Arcade', 'arcade cps cps1 cps2 cps3 capcomcps1 capcomcps2 capcomcps3 capcomplaysystem capcomplaysystem1 capcomplaysystem2 capcomplaysystem3 cpsi cpsii cpsiii '
      'capcomplaysystemi capcomplaysystemii capcomplaysystemiii neogeo neogeomvs neogeoaes mvs aes fbneo finalburnneo fba fbalpha finalburnalpha mame mame2003 mame2003plus '
@@ -1973,6 +2041,54 @@ def can_start(system, folder):
     return not any(os.path.exists(x) for x in listed) and has_acquired_files(folder)
 
 
+_SIGNS = {'.zip': (b'PK',), '.7z': (b"7z\xbc\xaf'\x1c",), '.rar': (b'Rar!\x1a\x07',)}
+_PART = re.compile(r'\.part0*(\d+)\.rar$', I)
+CANT_OPEN = "can't be opened: "
+
+
+def rar_part(path):
+    """Which part of a split .rar a file is, by its name (1 for the one that is opened); 0 for anything else."""
+    m = _PART.search(path)
+    return int(m.group(1)) if m else 0
+
+
+def archive_parts(path):
+    """{number: file} of all the parts of a split .rar that are there, or {1: path} for an archive in one file."""
+    if not rar_part(path):
+        return {1: path}
+    folder, start = os.path.dirname(path) or '.', os.path.basename(_PART.sub('', path)).lower()
+    try:
+        return {rar_part(n): os.path.join(folder, n) for n in os.listdir(folder) if rar_part(n) and _PART.sub('', n).lower() == start} or {1: path}
+    except OSError:
+        return {1: path}
+
+
+def archive_trouble(path):
+    """Why an archive can't be used, when its files show that by themselves: '' or a reason that starts with CANT_OPEN. A download that
+    isn't finished often has its full size already, with nothing but zeros where pieces are still to come."""
+    if os.path.splitext(path)[1].lower() not in _SIGNS:
+        return ''
+    parts, hollow = archive_parts(path), 0
+    for p in parts.values():
+        try:
+            with open(p, 'rb') as f:
+                hollow += not any(f.read(16))   # (an empty file too)
+        except OSError:
+            pass   # (what opens it says why)
+    if hollow:
+        what = 'the file starts empty' if len(parts) == 1 else f'{hollow} of its {len(parts)} parts start empty'
+        return f"{CANT_OPEN}{what}, so the download probably didn't finish"
+    gone = [str(n) for n in range(1, max(parts) + 1) if n not in parts]
+    if gone:
+        return f"{CANT_OPEN}part {', '.join(gone[:5])}{'...' if len(gone) > 5 else ''} of {max(parts)} is not there"
+    return ''
+
+
+def not_opened(path):
+    """Why an archive couldn't be opened, for one that was tried."""
+    return archive_trouble(path) or CANT_OPEN + "it is damaged, it didn't finish downloading, or it has a password"
+
+
 DISK_IMAGE = re.compile(r'\.(dsk|d64|d71|d81|t64|tap|cas|adf|st|fdi|d88|hdm|xdf)$', I)
 
 
@@ -1991,17 +2107,22 @@ def is_disk_image(path):
 def acquired_lines(only=()):
     """What was found in the acquired folders, in words: for the log, and for the window to show before adding."""
     scan, found, out = scan_acquired(), found_acquired(), []
-    other = list(scan['Other'])
+    other, split = list(scan['Other']), []
+
+    def counts(f):   # (a split archive is one file to people)
+        if rar_part(f) == 1:
+            split.append(f)
+        return rar_part(f) < 2
 
     def files(n):
         return f"{n} file{'' if n == 1 else 's'}"
     for system, folder, _ in ACQUIRED_NAMES:
-        more = len(found['Own'].get(folder, []))
+        more = sum(map(counts, found['Own'].get(folder, [])))
         n = more
         for f in (f for d in scan['Folders'].get(folder, []) for f in _walk_files(d)):
             ext = os.path.splitext(f)[1]
             if _GAME_FILES.match(ext):
-                n += 1
+                n += counts(f)
             elif not _NOT_GAME_FILES.match(ext):
                 other.append(f)
         if not n:
@@ -2020,11 +2141,15 @@ def acquired_lines(only=()):
     if disks:
         out.append(f"Floppy disk or tape images: {files(len(disks))} - not supported (computer games are read from cartridge files only)")
         other = [f for f in other if f not in disks]
-    unknown = [f for f in found['Unknown'] if f not in disks]
+    unknown = [f for f in found['Unknown'] if f not in disks and counts(f)]
     if unknown:
         where = list(dict.fromkeys(leaf_of(os.path.dirname(f)) for f in unknown))
         out.append(f"Not recognized: {files(len(unknown))}, in {', '.join(where[:4])}{' and more' if len(where) > 4 else ''} "
                    '(to add them anyway, put them in a folder named after their system)')
+    for f in split:
+        why = archive_trouble(f)
+        if why:
+            out.append(f"{leaf_of(f)}: {why}")
     if other:
         kinds = list(dict.fromkeys(os.path.splitext(f)[1].lower() or 'no file type' for f in other))
         out.append(f"Other kinds of files: {files(len(other))} ({', '.join(kinds[:5])}{'...' if len(kinds) > 5 else ''})")
@@ -2197,7 +2322,8 @@ def write_csv(path, rows, columns, delimiter=',', append=False):
 
 # Where a missing game can come from, shown in the missing list's Where column
 FOUND_FILE = '_found games.csv'
-WHERE_SETS, WHERE_GET = 'In your sets', 'Get a copy first'
+WHERE_SETS, WHERE_GET = 'In your folders', 'Get a copy first'
+WHERE_OLD = 'In your s' + 'ets'   # (what lists from before 2.26.0 say for the first)
 
 
 def write_found(folder, names):

@@ -1,4 +1,4 @@
-"""top-games (EXPERIMENTAL): builds a separate collection of only the best-rated games of each system, from your sets.
+"""top-games (EXPERIMENTAL): builds a separate collection of only the best-rated games of each system, from your folders.
 
 *** Experimental. Needs internet. Use it only on a folder you don't mind having cleared completely and built
 *** again: never your main collection, and not a micro SD card or a collection you have put work into.
@@ -18,8 +18,8 @@ How it works:
      ten people doesn't beat a classic rated 4.7 by a thousand; where several sources rate a game, they are pooled.
   3. The collection is built the usual way (clean-roms, clean-discs, clean-arcade: one version per game by your
      region order, plain names, zipped), keeping only the --top N best-rated games of each system that are in
-     your sets, then cover art is fetched. Each system folder gets "_top games.csv": the ranking down to the last
-     game kept, with each game's ratings and whether it is in the collection, not in your sets, or left out by a rule.
+     your folders, then cover art is fetched. Each system folder gets "_top games.csv": the ranking down to the last
+     game kept, with each game's ratings and whether it is in the collection, not in your folders, or left out by a rule.
 
 The rules: by default the rule switches you give apply (e.g. --drop-all leaves out sports games even when they are
 top-rated). --ignore-rules leaves out the category, multi-pack and exception rules and --leave-out: the ratings
@@ -1177,7 +1177,7 @@ def vouched_by(g):
 
 def write_list(t, sys_, ranking, top, ranks_dir):
     """_top games.csv in a system folder: the ranking down to the last game kept, and what became of each.
-    Returns (games kept, better-rated games not in your sets)."""
+    Returns (games kept, better-rated games not in your folders)."""
     d = os.path.join(t, folder_of(sys_))
     rep = os.path.join(d, '_cleanup report.csv')
     if not os.path.exists(rep):
@@ -1214,9 +1214,9 @@ def write_list(t, sys_, ranking, top, ranks_dir):
         elif found and found[0][0] == 1:
             st = found[0][1]
         elif found:
-            st = 'in your sets, not kept (another version, or below the cut)'
+            st = 'in your folders, not kept (another version, or below the cut)'
         else:
-            st = 'not in your sets'
+            st = 'not in your folders'
         rows.append({'Rank': i, 'Game': g['Title'], 'Score': f"{g['Score']:.2f}",
                      'LaunchBox': f"{g['LaunchBox'][0]:.2f} ({g['LaunchBox'][1]} votes)" if g['LaunchBox'] else '',
                      'IGDB': f"{g['IGDB'][0]:.2f} ({g['IGDB'][1]} votes)" if g['IGDB'] else '',
@@ -1230,7 +1230,7 @@ def write_list(t, sys_, ranking, top, ranks_dir):
         if sys_ != 'ARCADE':
             del r['Progetto-SNAPS']
     C.write_csv(os.path.join(d, '_top games.csv'), rows, cols)
-    return have, sum(1 for r in rows if r['Status'] == 'not in your sets')
+    return have, sum(1 for r in rows if r['Status'] == 'not in your folders')
 
 
 # ------------------------------------------------------------------ the command
@@ -1410,7 +1410,7 @@ def run(a):
     for s in selected:
         have, missing = write_list(t, s, rankings[s], top.of(s), ranks_dir)
         if os.path.isdir(os.path.join(t, folder_of(s))):
-            extra = f'; {missing} better-rated games are not in your sets' if missing else ''
+            extra = f'; {missing} better-rated games are not in your folders' if missing else ''
             say(f'  {s}: {have} of the top {top.of(s)} kept{extra} (see {folder_of(s)}\\_top games.csv)')
     say(f'\nTop games: {t}')
     say(keys_blurb(k))

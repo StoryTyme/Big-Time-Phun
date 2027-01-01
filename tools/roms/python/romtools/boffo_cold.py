@@ -419,7 +419,7 @@ def unpack(archive, to, find=''):
     if there:
         warn(f'{there:,} were there already, so they were left alone')
     if len(at) < len(some):
-        say(f'{len(some) - len(at):,} file(s) did not come out right (see above).')
+        say(f'{C.many(len(some) - len(at), "file")} did not come out right (see above).')
         return 1
     say(f'Done: all {len(some):,} files are out and match.')
     return 0

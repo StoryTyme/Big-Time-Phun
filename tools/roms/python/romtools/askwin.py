@@ -34,9 +34,31 @@ def sign(a, kind):
     return made[kind]
 
 
+PLACE = re.compile(r'(?:\\\\[\w.-]+\\|(?<![\w])[A-Za-z]:\\|(?<![\w/:.])(?:/home|/Users|/media|/mnt|/run|/Volumes)/)')
+PLACE_ENDS = re.compile(r'\.(?=\s+[A-Z])|,(?= (?:and|or|but|which|where)\b)|;(?= )|:(?= )|\?(?=\s|$)| (?=\()|\.$')
+
+
+def apart(line):
+    """A sentence with a folder in it in two or three lines, so that the folder has one of its own: the window talks in pixel letters, and shows
+    folders in the plain ones. Returns [line] when there is nothing to take apart."""
+    m = PLACE.search(line)
+    if not m or len(line[:m.start()].split()) < 3:
+        return [line]
+    rest = line[m.start():]
+    e = PLACE_ENDS.search(rest)
+    place, after = (rest, '') if not e else (rest[:e.start()], rest[e.end():] if e.group() != '?' else '?')
+    before = line[:m.start()].rstrip().rstrip('("\'')
+    after = after.strip()
+    if after == '?':
+        before, after = before + '?', ''
+    elif not before.endswith((':', '?')):
+        before += ':'
+    return [before, place.strip().rstrip('"\'')] + ([after[0].upper() + after[1:]] if re.search(r'\w', after) else [])
+
+
 class Ask:
     """One message or question. buttons: [(text, answer, kind)]; out: the answer when it is closed; first: the answer Enter gives."""
-    def __init__(self, a, title, text, kind, buttons, out, first, parent=None, typed=None, show=''):
+    def __init__(self, a, title, text, kind, buttons, out, first, parent=None, typed=None, show='', tick=''):
         tk, T = a.tk, a.theme
         self.app, self.answer, self.out = a, out, out
         over = (parent or a.root).winfo_toplevel()
@@ -49,7 +71,7 @@ class Ask:
         top = tk.Frame(w, bg=T['Surface'])
         top.pack(fill='both', expand=True, padx=16, pady=(16, 10))
         tk.Label(top, image=sign(a, kind), bg=T['Surface'], bd=0).pack(side='left', anchor='n', padx=(0, 14))
-        lines = str(text).strip('\n').split('\n')
+        lines = [x for l in str(text).strip('\n').split('\n') for x in apart(l)]
         # a little larger than elsewhere. What it asks, or its first line, is in the colour of the sign; what it only shows (files, folders) in another
         plain = (a.look.plain, a.look.size(10))
         facts = [bool(NAMED.search(x) or look.FACTS.search(x)) for x in lines]
@@ -92,6 +114,10 @@ class Ask:
             self.entry = e = tk.Entry(w, textvariable=self.typed, font=a.font, bg=T['Input'], fg=T['Text'], insertbackground=T['Text'], relief='flat', show=show,
                                       highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Gold'])
             e.pack(fill='x', padx=(69, 16), pady=(0, 6), ipady=3)
+        self.ticked = tk.BooleanVar(w, False)
+        if tick:
+            tk.Checkbutton(w, text=tick, variable=self.ticked, font=a.look.press, anchor='w', fg=T['Text'], bg=T['Surface'], activebackground=T['Surface'], activeforeground=T['Text'],
+                           selectcolor=T['Input'], bd=0, highlightthickness=0).pack(fill='x', padx=(66, 16), pady=(0, 6))
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(fill='x', padx=16, pady=(4, 14))
         self.buttons = {}
@@ -196,6 +222,24 @@ def askokcancel(title=None, message=None, **options):
 
 def askyesnocancel(title=None, message=None, **options):
     return _box('askyesnocancel', title, message, 'question', [('Yes', True, 'primary'), ('No', False, ''), ('Cancel', None, '')], None, True, options)
+
+
+def ask_which(title, message, *answers, **options):
+    """The answer pressed, the first one being the likeliest, or None for Cancel."""
+    f = _system('askyesnocancel')
+    if f:
+        return {True: answers[0], False: answers[1]}.get(f(title, message, **options))
+    return Ask(app, title, message, 'question', [(t, t, '' if i else 'primary') for i, t in enumerate(answers)] + [('Cancel', None, '')], None, answers[0], options.get('parent')).ask()
+
+
+def ask_tick(title, message, tick, *answers, **options):
+    """(the answer pressed, or None for Cancel; whether the box below it was ticked)"""
+    f = _system('askyesnocancel')
+    if f:
+        return {True: answers[0], False: answers[1]}.get(f(title, message, **options)), False
+    q = Ask(app, title, message, 'info', [(t, t, '' if i else 'primary') for i, t in enumerate(answers)] + [('Cancel', None, '')], None, answers[0], options.get('parent'), tick=tick)
+    said = q.ask()
+    return said, q.ticked.get()
 
 
 def askstring(title, prompt, **options):

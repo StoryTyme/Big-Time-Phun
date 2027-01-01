@@ -379,10 +379,10 @@ def add_parser(sub):
     p.add_argument('--workspace', help='Where to build the sorted view (default: _rom-workspace in the first folder).')
     p.add_argument('--only', action='append', default=[], help='Sort only these systems: ' + ' '.join(SYS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--plan', action='store_true', help='Show which system each file belongs to; change nothing.')
-    p.add_argument('--forget', action='store_true', help="Remove this folder's folders from your list of game sets (sources.txt).")
+    p.add_argument('--forget', action='store_true', help="Remove this folder's folders from your list of folders to build from (sources.txt).")
     p.add_argument('--reconnect', action='store_true',
                    help='Record a workspace sorted before (after moving it, or with a fresh copy of these tools) without sorting '
-                        'anything: its system folders go in your list of game sets (sources.txt), and entries that point to the old place of this '
+                        'anything: its system folders go in your list of folders to build from (sources.txt), and entries that point to the old place of this '
                         'folder are moved to the new one.')
     C.add_dat_args(p)
     p.set_defaults(func=run)
@@ -488,7 +488,7 @@ def run(a):
 
 def keep_note(workspace, root):
     return (f'\nKeep {workspace}: it is your sorted games, including the ones unpacked from multi-game packs, so making it again '
-            f'means sorting everything again. Your list of game sets ({C.SOURCES_FILE}) tells the builds where it is. '
+            f'means sorting everything again. Your list of folders to build from ({C.SOURCES_FILE}) tells the builds where it is. '
             f'Moved it, or installed a fresh copy of these tools? Run: romtools sort-sources --path "{root}" --reconnect '
             f'(seconds, nothing is sorted again).')
 
@@ -496,7 +496,7 @@ def keep_note(workspace, root):
 def write_notes(workspace, root):
     """_READ ME.txt and _sources.txt in the workspace: what it is, and its lines of the sources file."""
     mine = [(sy, w) for sy, w in C.source_list() if C.under(w, workspace) and not C.same_path(w, workspace)]
-    readme = f"""This folder was made by Kid-Boffo's ROM Utilities (sort-sources, or "Your game sets" in the window).
+    readme = f"""This folder was made by Kid-Boffo's ROM Utilities (sort-sources, or "Folders to build from" in the window).
 
 What it is: your games from {root}, sorted into one folder per system. Most files are hard links to your
 own files (on NTFS they take no extra space); games unpacked from multi-game packs are real files kept here.
@@ -504,13 +504,13 @@ own files (on NTFS they take no extra space); games unpacked from multi-game pac
 Why keep it: the builds read your games from here. Making it again means sorting (and unpacking) everything
 again, which for big packs can take hours. It is safe to back up or move with the folder above it.
 
-How the builds find it: through your list of game sets, {C.SOURCES_FILE}
+How the builds find it: through your list of folders to build from, {C.SOURCES_FILE}
 (_sources.txt here is a copy of this folder's lines in it).
 
 Moved it to another drive or folder, or installed a fresh copy of the tools? Record it again in seconds,
 without sorting anything:
     romtools sort-sources --path "<the folder above this one>" --reconnect
-    (in the window: Reconnect, next to Your game sets)
+    (in the window: Reconnect, next to Folders to build from)
 
 Want the space back? romtools sort-sources --path "<the folder above this one>" --forget, then delete
 this folder. Your own files above it are never touched.
@@ -519,7 +519,7 @@ this folder. Your own files above it are never touched.
         with open(os.path.join(workspace, '_READ ME.txt'), 'w', encoding='utf-8', newline='\r\n') as f:
             f.write(readme)
         with open(os.path.join(workspace, '_sources.txt'), 'w', encoding='utf-8', newline='\r\n') as f:
-            f.write('# This workspace\'s lines of your list of game sets (a copy; the builds read ' + C.SOURCES_FILE + ').\n')
+            f.write('# This workspace\'s lines of your list of folders to build from (a copy; the builds read ' + C.SOURCES_FILE + ').\n')
             f.write('# --reconnect writes them again from the folders here, wherever this folder now is.\n')
             f.write(''.join(f'{sy} {w}\n' for sy, w in mine))
     except OSError as e:
@@ -565,7 +565,7 @@ def reconnect(roots, workspace, only):
     gone = [(sy, w) for sy, w in out if not os.path.exists(w)]
     C.write_source_list(out)
     write_notes(workspace, roots[0])
-    say(f'\nReconnected {workspace}: {added} folder(s) recorded, {moved} moved to their new place, nothing sorted again.')
+    say(f'\nReconnected {workspace}: {C.many(added, "folder", sep="")} recorded, {moved} moved to their new place, nothing sorted again.')
     for sy, w in gone:
         C.warn(f'{sy} game set still not found: {w} (on a drive that is not plugged in? Else correct or remove it in {C.SOURCES_FILE})')
     say(keep_note(workspace, roots[0]))

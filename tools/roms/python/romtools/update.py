@@ -23,6 +23,7 @@ import subprocess
 import sys
 
 from . import common as C, read_version
+from .rollup import look
 from . import together as TG
 from .common import say, warn
 from .export_roms import device_name
@@ -200,7 +201,7 @@ def add_parser(sub):
     p.add_argument('--plan', action='store_true', help='Preview only: write the reports, change nothing.')
     p.add_argument('--target', help='Where the collection is (a folder, not a whole drive). Needed until you choose one in the window or set ROM_TARGET.')
     p.add_argument('--workspace', help='Temporary folder for unpacking archives, this run.')
-    p.add_argument('--scan', action='append', default=[], help='Folders of games to sort into your game sets first.')
+    p.add_argument('--scan', action='append', default=[], help='Folders of games to sort into the folders you build from first.')
     p.add_argument('--check-updates', action='store_true', help='Update these tools first (git pull), without asking.')
     p.add_argument('--no-update-check', action='store_true', help="Don't ask about updating these tools.")
     p.add_argument('--url', action='append', default=[], help='Links to games to download and add (yours to download).')
@@ -232,7 +233,7 @@ def add_parser(sub):
                    'Without a name: the dated archive of the last month beside your last one, or a new one.')
     p.add_argument('--delete-originals', action='store_true', help='With --then-archive: delete the archived originals, once every file has been read back from the archive and matches.')
     p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
-    p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the folder with games you got: search your game sets too.")
+    p.add_argument('--search-all-sources', action='store_true', help="Games marked X that aren't in the folder with games you got: search the folders you build from too.")
     p.add_argument('--from-device', metavar='CARD', help="Add the games on a device's card (with --device: Onion, Pocket...) that your collection doesn't have. server:NAME: a device over Wi-Fi, one of your saved servers. It is only read.")
     p.add_argument('--no-swap', action='store_true', help='Games you got that are better versions of games you have: leave yours as they are. Otherwise the '
                    'better one takes its place and the old file is moved to "<collection> replaced".')
@@ -242,6 +243,7 @@ def add_parser(sub):
         p.add_argument(f'--drop-{flag}', action='store_true', help=f'Leave out {flag}.')
     C.add_keep_args(p)
     p.add_argument('--no-zip', action='store_true', help='Copy ROM files as they are instead of zipping them.')
+    p.add_argument('--full-scan', action='store_true', help='With --add-acquired: look at every file you got again, also where nothing changed since the last time.')
     p.add_argument('--fast-zip', action='store_true', help='Zip disc games faster (level 1 instead of 5): builds about 15%% quicker, zips about 13%% bigger.')
     p.add_argument('--keep-unpacked', action='store_true', help='Keep unpacked sets in the workspace after building, so the next build skips unpacking them (uses disk space).')
     p.add_argument('--systems-at-once', type=systems_arg, default=None, metavar='N|auto', help='How many cartridge systems to build side by side: a number, or auto '
@@ -272,8 +274,8 @@ def run(a):
         raise SystemExit('--then-archive goes with --add-acquired, for the folder with games you got (not for a device)')
     if a.delete_originals and not a.then_archive:
         raise SystemExit('--delete-originals goes with --then-archive')
-    if a.then_archive and a.then_archive != 'auto' and not re.search(r'\.(zip|7z|boffo)$', a.then_archive, re.I):
-        raise SystemExit('--then-archive: the archive has to be a .zip, a .7z or a .boffo')
+    if a.then_archive and a.then_archive != 'auto' and not re.search(r'\.(zip|7z|boffo)$', a.then_archive, re.I) and re.search(r'\.[a-z0-9]{1,5}$', os.path.basename(a.then_archive), re.I):
+        raise SystemExit('--then-archive: the archive has to be a .zip, a .7z or a .boffo, or a folder that gets one for each system')
     if a.from_device:
         from .export_roms import read_from
         a.device, a.add_acquired, a.acquired_path = read_from(a.from_device, a.device, C.split_list(a.only)), True, None
@@ -288,7 +290,7 @@ def run(a):
         no_missing = False
         scan, url, url_file, export_to, device = [], [], None, None, ''
         a.device_profile = None
-        also = ' and, for games marked X, your game sets' if a.search_all_sources else ''
+        also = ' and, for games marked X, the folders you build from' if a.search_all_sources else ''
         say(f'Adding the games you got (from {C.acquired_where()}{also}) and updating the missing lists')
     if a.device_profile:
         from . import export_roms as E
@@ -371,6 +373,7 @@ def run(a):
                 elif os.path.exists(folder(s)):
                     say(f'\n##### Build {s}')
                     warn(f'{folder(s)} exists but has no _cleanup report.csv, so it was not made by these tools. Rename it, then run again to build {s}.')
+                    look(f'{s} not built: its folder was not made by these tools')
                 else:
                     steps.run(f'Build {s}', tool, ['--mode', 'copy', '--only', s])
         if 'ARCADE' in selected:
@@ -381,6 +384,7 @@ def run(a):
             elif os.path.exists(folder('ARCADE')):
                 say('\n##### Build ARCADE')
                 warn(f"{folder('ARCADE')} exists but has no _cleanup report.csv, so it was not made by these tools. Rename it, then run again to build ARCADE.")
+                look('ARCADE not built: its folder was not made by these tools')
             else:
                 steps.run('Build ARCADE', 'clean-arcade', ['--mode', 'copy'])
 
@@ -398,7 +402,7 @@ def run(a):
     listed = [s for s in done if s != 'ARCADE' or a.add_acquired]
     if not a.plan and not no_missing and listed:
         steps.run(f"{'Games you got and missing games' if a.add_acquired else 'Missing games'}: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed)] + (['--search-all-sources'] if a.search_all_sources else [])
-                  + (['--no-art'] if a.no_art else []) + (['--no-swap'] if a.no_swap else []))
+                  + (['--no-art'] if a.no_art else []) + (['--no-swap'] if a.no_swap else []) + (['--full-scan'] if a.full_scan else []))
     # 6. Export
     if export_to:
         ex = []
@@ -450,9 +454,12 @@ def run(a):
     if a.then_archive:
         if steps.failures:
             warn('Nothing was archived to cold storage, because a step before it failed.')
+            from .rollup import note
+            note('cold', Lines=['nothing packed, because a step before it failed'])
         else:
             from .cold_storage import offer
-            steps.run('Cold storage', 'cold-storage', ['--archive', offer() if a.then_archive == 'auto' else a.then_archive, '--repeats-once'] + (['--delete-originals'] if a.delete_originals else []))
+            where, kind = offer()
+            steps.run('Cold storage', 'cold-storage', ['--archive', where if a.then_archive == 'auto' else a.then_archive, '--type', kind, '--repeats-once'] + (['--delete-originals'] if a.delete_originals else []))
 
     say('\n##### Done')
     if steps.failures:

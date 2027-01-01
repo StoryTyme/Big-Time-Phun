@@ -541,5 +541,5 @@ def restore(folder, say=print):
 if __name__ == '__main__':
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     wrong = restore(sys.argv[1] if len(sys.argv) > 1 else here)
-    print('Done.' if not wrong else f'{wrong} file(s) did not come back right.')
+    print('Done.' if not wrong else f"{wrong} file{'' if wrong == 1 else 's'} did not come back right.")
     sys.exit(1 if wrong else 0)

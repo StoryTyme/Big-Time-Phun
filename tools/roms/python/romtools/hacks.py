@@ -2,7 +2,7 @@
 
 Point it at a patch (.ips, .bps, .ups, .xdelta, .aps, .ppf, .rup, .bdf), an archive holding patches (.zip, .7z, .rar) or a folder of
 them. For each patch it finds the game the hack was made for (its base) in your collection, your
-acquired-games folders or your game sets, patches a copy (your files are never changed), checks the
+acquired-games folders or the folders you build from, patches a copy (your files are never changed), checks the
 result when the patch holds checksums, and puts it in that system's folder, named after the hack:
 "<hack title> (v<version>) (Hack)". Each system folder's '_hacks.csv' lists the hacks added to it.
 
@@ -1017,7 +1017,7 @@ def _hashes(text):
 
 
 class Finder:
-    """Where base games are: your collection, then your acquired folders, then your game sets."""
+    """Where base games are: your collection, then your acquired folders, then the folders you build from."""
 
     def __init__(self):
         self.systems = [s for s in CARTS if os.path.isfile(os.path.join(C.CURATED_ROOT, s['Folder'], '_cleanup report.csv'))]
@@ -1112,9 +1112,9 @@ class Finder:
                     for r, _, fs in os.walk(src):
                         for f in fs:
                             if f.lower().endswith('.zip') or R.ZIP_EXT.search(f):
-                                out += self._entries(sysname, os.path.join(r, f), 'your game sets')
+                                out += self._entries(sysname, os.path.join(r, f), 'the folders you build from')
                 elif os.path.isfile(src) and (R.ZIP_EXT.search(src)):
-                    out += self._entries(sysname, src, 'your game sets')
+                    out += self._entries(sysname, src, 'the folders you build from')
             self._sets[sysname] = out
         return self._sets[sysname]
 
@@ -1526,9 +1526,9 @@ def find_base(fmt, info, text, finder):
     if hit:
         return hit + (None, 'the check in the patch', '')
     if named:
-        return None, '', None, named, how, f"needs {named['Name']} (named by {how}; not in your collection, games you got or game sets)"
+        return None, '', None, named, how, f"needs {named['Name']} (named by {how}; not in your collection, games you got or folders you build from)"
     if fmt == 'xdelta':
-        st = (f"needs {info['SrcName']} (the file it was made from; no game of that name in your collection, games you got, game sets or "
+        st = (f"needs {info['SrcName']} (the file it was made from; no game of that name in your collection, games you got, folders you build from or "
               'databases: choose its base)' if info.get('SrcName') else 'choose its base: this xdelta patch names no game this tool knows')
     elif fmt == 'APS':
         st = f"needs the game it was made for: a {info['SrcSize']:,}-byte Game Boy Advance game, which none of your folders has (choose its base)"
@@ -1595,7 +1595,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         how = 'the checksum in the patch'
         if not cand:
             miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
-                    f"needs {dat['Name']} (not in your collection, games you got or game sets)" if dat else
+                    f"needs {dat['Name']} (not in your collection, games you got or folders you build from)" if dat else
                     f"needs the game it was made for: a {info['SrcSize']:,}-byte ROM with CRC32 {info['SrcCrc']:08X}, which none of your "
                     "folders has (choose its base)")
     elif fmt == 'RUP':
@@ -1604,7 +1604,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         if not cand:
             f = info['Files'][0]
             miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
-                    f"needs {dat['Name']} (not in your collection, games you got or game sets)" if dat else
+                    f"needs {dat['Name']} (not in your collection, games you got or folders you build from)" if dat else
                     f"needs the game it was made for: a {f['SrcSize']:,}-byte ROM with MD5 {f['SrcMd5']}, which none of your "
                     "folders has (choose its base)")
     elif fmt not in ('IPS', 'IPS32'):
@@ -1615,7 +1615,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
         cand, form, data, dat, how = finder.find_readme(text)
         if not cand:
             miss = (dat['System'] if dat else '', dat['Name'] if dat else '',
-                    f"needs {dat['Name']} (named by {how}; not in your collection, games you got or game sets)" if dat else
+                    f"needs {dat['Name']} (named by {how}; not in your collection, games you got or folders you build from)" if dat else
                     'choose its base: an IPS patch holds no checksums and its readme names no game this tool knows')
     if miss:
         # not a cartridge game you have: a disc game?

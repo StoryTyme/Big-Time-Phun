@@ -1,11 +1,14 @@
 """Cold storage: packs the games you acquired into a zip or 7z once they are in your collection, checks every file in it, and
 then deletes the unpacked originals.
 
+  cold-storage --archive "D:\\Cold storage\\2026-12" --delete-originals    a folder: one archive for each system in it, SNES.7z and so on
   cold-storage --archive "D:\\Cold storage\\N64.zip" --plan               what would go in, and what would stay (and why)
   cold-storage --archive "D:\\Cold storage\\N64.zip" --delete-originals   pack, read everything back, compare, then delete
   cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --plan          what tidying up an old, messy archive takes (time and room)
   cold-storage --tidy --archive "D:\\Cold storage\\All.7z" --merge "D:\\Cold storage\\Cold storage 2027-01-05.7z"
                                                                        everything once, in a folder for each system, others merged in
+  cold-storage --tidy --archive "D:\\Old mess.7z" --into "D:\\Cold storage\\2026-12"     sorted into one archive for each system
+  cold-storage --wrap-up "D:\\Cold-Storage\\Cold-Storage-2026"          the months of a year together, one archive for each system
   cold-storage --unpack "D:\\Cold storage\\Discs.boffo" --to "D:\\Games" --find "Shenmue"     games out of a .boffo again
   cold-storage --tidy --archive "D:\\Old mess.7z" --into "D:\\Cold storage\\All.zip"   tidied up, and added to one you have
 
@@ -40,7 +43,7 @@ IN_MEMORY = 256 << 20
 
 # our own measurements, shown to help choose (docs/building.md has the same table)
 NOTE = """# In short
-7z is smaller, and fine for an archive a month, which is what we offer. Zip opens anywhere and is quicker to add to: choose it for one big archive that you add to again and again. .boffo is the smallest for disc games; for cartridge games it is the same as 7z.
+7z is smaller, and fine for what we offer: each month a folder with an archive for each system, so none gets very big. Zip opens anywhere and is quicker to add to: choose it for one big archive that you add to again and again. .boffo is the smallest for disc games; for cartridge games it is the same as 7z.
 
 # How small they get, both at their highest setting (our own tests)
 Games\tSize\tZip\t7z
@@ -70,6 +73,49 @@ From a zip, right away. From a 7z or .boffo, up to 4 GB or more may have to be u
 
 
 # ------------------------------------------------------------------ which files
+ADD_FIRST = 'not in the collection (add it first)'
+LOST = 'its game was not found in the collection'
+NOT_GAMES = ("isn't a game", "aren't games")
+NO_GAME = 'not a game: it is left alone'
+MAYBE = re.compile(r'\.(zip|7z|rar|[rs]\d\d|gz|tgz|tar|bz2|xz|lzh|lha|bin|rom|iso|img|sub|mds|mdf|ccd|cue|chd|nrg|pbp|cdi|gdi|raw|wav|ape|flac|ecm|int|itv|dsk|mx1|mx2|cas|tap|ipf|hdf|jag|abs|cof|xex|wbfs|wad|'
+                   r'dax|jso|boffo|001|002|003|\d\d\d)$', I)   # what a game may be in, beside the systems' own kinds of files
+
+
+def may_be_game(name):
+    from .tidy import SYSTEM_OF
+    return bool(MAYBE.search(name)) or os.path.splitext(name)[1].lower() in SYSTEM_OF
+
+
+def _packs():
+    """The archives with many games in them: {archive: ([report row of each game], the report's date)}."""
+    out = {}
+    for system, folder, _ in C.ACQUIRED_NAMES:
+        p, q = (os.path.join(C.REPORT_DIR, system + x) for x in (' packs.csv', '.csv'))
+        if not os.path.isfile(p) or not os.path.isfile(q):
+            continue
+        of = {os.path.normcase(r['File']): r['Pack'] for r in C.read_csv(p)}
+        t, mine = os.path.getmtime(q), {}
+        for r in C.read_csv(q) if of else ():
+            pack = of.get(os.path.normcase(r.get('Source') or ''))
+            if pack:
+                r['Folder'] = folder
+                mine.setdefault(os.path.normcase(pack), []).append(r)
+        for k, rows in mine.items():
+            if t >= out.get(k, ([], 0))[1]:
+                out[k] = rows, t
+    return out
+
+
+def _why_not_pack(rows, names):
+    """As _why_not for an archive with many games: it goes when some of them are in the collection, and none still has to be added. (What
+    your rules leave out is no reason to stay: it is in the archive then.)"""
+    whys = [_why_not(r, names) for r in rows]
+    add = sum(w in (ADD_FIRST, LOST) for w in whys)
+    if add:
+        return f"{add:,} of the {len(rows):,} games in it {'is' if add == 1 else 'are'} not in the collection (add {'it' if add == 1 else 'them'} first)" if len(rows) > 1 else ADD_FIRST
+    return '' if '' in whys else max(set(whys), key=whys.count)
+
+
 def _rows():
     """The newest plan report of each system: {file: row}, {file name or game name: row}, and each report's date by file."""
     rows, names, when = {}, {}, {}
@@ -100,26 +146,28 @@ def _why_not(r, names, depth=0):
     there = lambda f: any(os.path.isfile(os.path.join(out, x)) for x in (f, os.path.join('Hacks', f)))
     action, reason = r.get('Action') or '', r.get('Reason') or ''
     if action.startswith('kept'):
-        return '' if r.get('Output') and os.path.isfile(os.path.join(out, rel_out(r['Output'], out))) else 'not in the collection (add it first)'
+        return '' if r.get('Output') and os.path.isfile(os.path.join(out, rel_out(r['Output'], out))) else ADD_FIRST
     if action == 'not added':
         m = re.match(r'^you have it already: (.+)$', reason) or re.match(r'^better than (.+\.\w+) \([^()]*\), but not swapped in$', reason)
-        return '' if m and there(m.group(1)) else 'not in the collection (add it first)'
+        return '' if m and there(m.group(1)) else ADD_FIRST
     m = re.match(r'^(?:other version of|identical copy of|another copy of) (.+)$', reason)
     if m and depth < 5:
         nxt = names.get((r['Folder'], m.group(1).lower()))
-        return _why_not(nxt, names, depth + 1) if nxt and nxt is not r else 'its game was not found in the collection'
+        return _why_not(nxt, names, depth + 1) if nxt and nxt is not r else LOST
     if reason == 'you have another version of this game':
         return ''
     return reason or 'not in the collection'
 
 
 def _parts(path):
-    """The other files of a disc image (its tracks)."""
+    """The other files of a disc image (its tracks) or of a split archive."""
     from . import disc_images as DI
     from .clean_discs import descriptor_files
     try:
         if re.search(r'\.(cue|gdi)$', path, I):
             return descriptor_files(path)
+        if C.rar_part(path) == 1:   # (the rest of a split archive)
+            return [p for n, p in C.archive_parts(path).items() if n > 1]
         if re.search(r'\.(mds|ccd)$', path, I):
             base = os.path.splitext(path)[0]
             return [base + x for x in ('.mdf', '.img', '.sub')]
@@ -131,6 +179,7 @@ def _parts(path):
 def look(archive=''):
     """Every file in the acquired folders: [{'Path', 'Name' (in the archive), 'Size', 'Mtime', 'Why' ('': its game is in the collection)}]."""
     rows, names, when = _rows()
+    packs = _packs()
     files, seen = [], set()
     not_here = [p for p in (C.CURATED_ROOT, C.WORK_ROOT) if p]
     for root in C.ACQUIRED_ROOTS:
@@ -144,7 +193,7 @@ def look(archive=''):
             for f in sorted(fs):
                 p = os.path.join(d, f)
                 k = os.path.normcase(p)
-                if SKIP.search(f) or k in seen or os.path.islink(p) or archive and any(C.same_path(p, archive + x) for x in ('', '.restore', '.part')):
+                if SKIP.search(f) or k in seen or os.path.islink(p) or archive and (any(C.same_path(p, archive + x) for x in ('', '.restore', '.part')) or not KINDS.search(archive) and C.under(p, archive)):
                     continue
                 seen.add(k)
                 try:
@@ -152,19 +201,37 @@ def look(archive=''):
                 except OSError:
                     continue
                 r = rows.get(k)
-                why = _why_not(r, names) if r else 'not looked at yet, or not a game'
-                if r and st.st_mtime > when[k] + 2:
+                pack, t = packs.get(k, ((), 0)) if not r else ((), 0)
+                why = _why_not(r, names) if r else _why_not_pack(pack, names) if pack else 'not looked at yet, or not a game' if may_be_game(f) else NO_GAME
+                if (r or pack) and st.st_mtime > (when[k] if r else t) + 2:
                     why = 'changed since games were last added'
+                elif r and why and not may_be_game(f):
+                    why = NO_GAME
                 files.append({'Path': p, 'Root': root, 'Top': top, 'Name': top + '/' + os.path.relpath(p, root).replace('\\', '/'), 'Size': st.st_size, 'Mtime': st.st_mtime_ns,
-                              'Why': why, 'Row': bool(r)})
+                              'Why': why, 'Row': bool(r or pack), 'System': r['Folder'] if r else pack[0]['Folder'] if pack else ''})
     by = {os.path.normcase(f['Path']): f for f in files}
     for f in files:
         if f['Row']:
             for p in _parts(f['Path']):   # a disc's tracks go where the disc goes
                 t = by.get(os.path.normcase(os.path.abspath(p)))
                 if t and not t['Row']:
-                    t['Why'] = f['Why']
+                    t['Why'], t['System'] = f['Why'], f['System']
+    for f in files:
+        f['System'] = f['System'] or _system(f)
     return files
+
+
+def _system(f):
+    """The system of a file that no report names: by its kind, or the folder it is in."""
+    from .tidy import SYSTEM_OF
+    s = SYSTEM_OF.get(os.path.splitext(f['Path'])[1].lower())
+    d = os.path.dirname(f['Path'])
+    while not s and C.under(d, f['Root']):
+        s = C.acquired_system(os.path.basename(d))
+        if C.same_path(d, f['Root']) or os.path.dirname(d) == d:
+            break
+        d = os.path.dirname(d)
+    return s or OTHER
 
 
 def tuck_in(files, have):
@@ -193,8 +260,11 @@ def _is_junction(p):
 
 DATED = re.compile(r'^(.*?)[ _-]*(\d{4}-\d\d-\d\d)$')
 YEAR = re.compile(r'^(?:cold[ _-]*storage[ _-]*)?(\d{4})$', I)
+MONTH = re.compile(r'^\d{4}-\d\d( .*)?$')   # a month's folder, with an archive for each system
+OTHER = 'Other'
 NAME = 'Cold-Storage'
 KINDS = re.compile(r'\.(zip|7z|boffo)$', I)
+PLAIN = re.compile(r'^(?!.*\.[a-z0-9]{1,5}$).+$', I | re.S)   # no name of a file: a folder that gets an archive for each system
 SLOW_7Z = 50e9   # adding to a 7z of this size takes an hour or more on a USB hard disk
 
 
@@ -247,31 +317,39 @@ def years(home):
     return out
 
 
-def suggest(last, beside, kind, seven=True, today=None, folder=''):
-    """The archive to offer: this month's, or else a new one with today's date, as in
-    Cold-Storage/Cold-Storage-2026/Cold-Storage-2026-12-28.7z. last: the archive used last; folder: the chosen cold storage folder.
-    An archive without a date is never offered by itself. seven: 7z files can be used here."""
+def suggest(last, beside, today=None, folder=''):
+    """Where the next games go: this month's folder, as in Cold-Storage/Cold-Storage-2026/2026-12, which gets an archive for each system.
+    last: the folder or archive used last; folder: the chosen cold storage folder."""
     today = today or dt.date.today()
     home = home_of(folder, last, beside)
-    year = years(home).get(today.year) or os.path.join(home, f'{NAME}-{today.year}')
-    m = DATED.match(os.path.splitext(os.path.basename(last))[0]) if last else None
-    own = m.group(1).lower() if m else None
-    found = []
-    for d in dict.fromkeys([year, home] + [os.path.dirname(last)] * bool(last and not folder)):
-        for day, base, p in dated(d, seven):
-            if (day.year, day.month) == (today.year, today.month) and (_ours(base) or base.lower() == own and d == os.path.dirname(last)):
-                found.append((day, p.lower().endswith('.' + kind), p))
-    return max(found)[-1] if found else os.path.join(year, f'{NAME}-{today.isoformat()}.{kind}')
+    return os.path.join(years(home).get(today.year) or os.path.join(home, f'{NAME}-{today.year}'), f'{today:%Y-%m}')
+
+
+def by_system(folder):
+    """The archives in a folder that holds one for each system: {system: path}."""
+    out, known = {}, {f.lower(): f for _, f, _ in C.ACQUIRED_NAMES}
+    known[OTHER.lower()] = OTHER
+    try:
+        for f in sorted(os.listdir(folder)):
+            base, ext = os.path.splitext(f)
+            if base.lower() in known and KINDS.search(f) and os.path.isfile(os.path.join(folder, f)):
+                out.setdefault(known[base.lower()], os.path.join(folder, f))
+    except OSError:
+        pass
+    return out
+
+
+def months(year):
+    """The folders of the months in a year's folder that hold archives: [path]."""
+    try:
+        return [os.path.join(year, f) for f in sorted(os.listdir(year)) if MONTH.match(f) and by_system(os.path.join(year, f))]
+    except OSError:
+        return []
 
 
 def goal(archives, month):
-    """Where a tidy one goes: the archives of one year become Cold-Storage-2026.7z beside that year's folder; anything else goes in this
-    month's. '': one of them is that already, so it stays in its own place."""
-    days = [DATED.match(os.path.splitext(os.path.basename(x))[0]) for x in archives]
-    if len(archives) > 1 and all(days) and len({m.group(2)[:4] for m in days}) == 1:
-        d = os.path.dirname(archives[0])
-        month = os.path.join(os.path.dirname(d) if YEAR.match(os.path.basename(d)) else d, f"{NAME}-{days[0].group(2)[:4]}{os.path.splitext(month)[1] or '.7z'}")
-    return '' if not month or any(C.same_path(month, x) for x in archives) else month
+    """Where a tidy one goes: in this month's folder, an archive for each system. '': it is one of those already, so it stays in its own place."""
+    return '' if not month or any(os.path.splitext(os.path.basename(x))[0] in by_system(os.path.dirname(x)) for x in archives) else month
 
 
 def pick_kind(chosen, seven):
@@ -289,8 +367,8 @@ def offer():
     last = last if isinstance(last, dict) else {}
     if not C.ACQUIRED_ROOTS:
         raise SystemExit('No folder for games you got is chosen: --acquired-path, or the Add games tab')
-    first, seven = os.path.abspath(C.ACQUIRED_ROOTS[0]), bool(C.seven_zip())
-    return suggest(last.get('Archive') or '', os.path.dirname(first), pick_kind(last.get('Type'), seven), seven, folder=last.get('Folder') or '')
+    first = os.path.abspath(C.ACQUIRED_ROOTS[0])
+    return suggest(last.get('Archive') or '', os.path.dirname(first), folder=last.get('Folder') or ''), pick_kind(last.get('Type'), bool(C.seven_zip()))
 
 
 # ------------------------------------------------------------------ the archives
@@ -619,7 +697,7 @@ def not_in_file():
 
 def summary(files, everything=False):
     """Numbers for the plan: files and bytes that go in, and what stays, by reason."""
-    go = [f for f in files if everything or not f['Why']]
+    go = [f for f in files if not f['Why'] or everything and f['Why'] != NO_GAME]
     stay = {}
     for f in files:
         if f['Why']:
@@ -628,6 +706,10 @@ def summary(files, everything=False):
 
 
 def run(a):
+    from .rollup import note
+    if a.wrap_up:
+        from . import tidy
+        return tidy.wrap_up(a)
     if a.tidy:
         from . import tidy
         return tidy.run(a)
@@ -642,20 +724,24 @@ def run(a):
     archive = os.path.abspath(a.archive) if a.archive else ''
     if not archive and not a.plan:
         raise SystemExit('Which archive? --archive "D:\\Cold storage\\My games.zip" (or .7z, or .boffo)')
-    if archive and not KINDS.search(archive):
-        raise SystemExit('The archive has to be a .zip, a .7z or a .boffo')
+    if archive and not KINDS.search(archive) and not (PLAIN.match(os.path.basename(archive)) and not os.path.isfile(archive)):
+        raise SystemExit('The archive has to be a .zip, a .7z or a .boffo, or a folder that gets one for each system')
     if archive and any(C.under(archive, r) for r in (C.CURATED_ROOT,)):
         raise SystemExit('Keep the archive outside your collection')
     files = look(archive)
     go, stay = summary(files, a.everything)
-    say(f"In {C.acquired_where()}: {len(files):,} files, {size(sum(f['Size'] for f in files))}")
+    none = stay.pop(NO_GAME, [])
+    say(f"In {C.acquired_where()}: {C.many(len(files), 'file')}, {size(sum(f['Size'] for f in files))}")
     say(f"  {sum(1 for f in files if not f['Why']):,} are for games in your collection ({size(sum(f['Size'] for f in files if not f['Why']))})")
     for why, fs in sorted(stay.items(), key=lambda x: -len(x[1])):
         say(f"  {len(fs):,} {('goes in too' if a.everything else 'stays in the folder') if len(fs) == 1 else 'go in too' if a.everything else 'stay in the folder'}: {why}")
         if len(fs) <= 3:
             for f in fs:   # (a few: named here; the window has a list of them all)
                 say(f"    {os.path.basename(f['Path'])}")
-    if stay:
+    if none:
+        n = len({os.path.dirname(f['Path']) for f in none})
+        say(f"  {len(none):,} {NOT_GAMES[len(none) != 1]} (in {n:,} folder{'' if n == 1 else 's'}): left alone, never packed or deleted")
+    if stay or none:
         C.mkdir(C.REPORT_DIR)
         p = not_in_file()
         C.write_csv(p, [{'File': f['Path'], 'Why': f['Why']} for f in files if f['Why']], ['File', 'Why'])
@@ -664,11 +750,46 @@ def run(a):
         return 0
     if not go:
         say('Nothing to pack.')
+        note('cold', Lines=['nothing to pack'])
         return 0
     seven = C.seven_zip()
-    is7, slim = not archive.lower().endswith('.zip'), BC.is_boffo(archive)
+    each = not KINDS.search(archive)
+    kind = (a.type or pick_kind('', bool(seven))) if each else os.path.splitext(archive)[1][1:].lower()
+    is7, slim = kind != 'zip', kind == 'boffo'
     if is7 and not seven:
         raise SystemExit(f'A {".boffo" if slim else "7z"} needs 7-Zip, and it is not installed. A zip needs nothing: choose a .zip, or install 7-Zip (www.7-zip.org).')
+    if not each:
+        r = pack(a, archive, files, go, seven)
+        done(a, [(archive, r)], os.path.basename(archive))
+        say(f'Done: {archive}')
+        return 0
+    there, groups, went, failed = by_system(archive), {}, [], []
+    for f in go:
+        groups.setdefault(f['System'], []).append(f)
+    say(f"One archive for each system in {archive}: {', '.join(sorted(groups))}")
+    for s, some in sorted(groups.items()):
+        say(f'\n  ---- {s}')
+        target = there.get(s) or os.path.join(archive, f'{s}.{kind}')
+        try:
+            if not target.lower().endswith('.zip') and not seven:
+                raise SystemExit(f'{target} needs 7-Zip, and it is not installed (www.7-zip.org)')
+            went.append((target, pack(a, target, some, some, seven)))
+        except (SystemExit, RuntimeError, OSError) as e:   # (the other systems go on: each has an archive of its own)
+            warn(f'{s}: {e}')
+            failed.append(s)
+    say('')
+    done(a, went, os.path.basename(archive), failed)
+    if failed:
+        raise SystemExit(f"Not packed: {', '.join(failed)}. Their originals are all there.")
+    say(f'Done: {archive}')
+    return 0
+
+
+def pack(a, archive, files, go, seven):
+    """Packs the files of go into one archive, reads them back, and deletes the originals when that was asked. Nothing is deleted unless all
+    of them came back right. Returns what was done, in numbers."""
+    from . import boffo_cold as BC
+    is7, slim = not archive.lower().endswith('.zip'), BC.is_boffo(archive)
     recover(archive)
     C.mkdir(os.path.dirname(archive))
     exists = os.path.exists(archive)
@@ -753,13 +874,13 @@ def run(a):
             else:
                 os.remove(archive)   # (made just now)
         recover(archive)
-        raise SystemExit(f'{len(bad)} file(s) did not come back right, so no original was deleted.')
+        raise SystemExit(f'{C.many(len(bad), "file", sep="")} did not come back right, so no original was deleted.')
     if os.path.exists(archive + '.restore'):
         os.remove(archive + '.restore')   # (all of it was read back: this is the archive from now on)
     recover(archive)
     say(f'  All {len(wanted):,} files are in the archive and match')
+    gone = changed = 0
     if a.delete_originals:
-        gone = changed = 0
         dirs = set()
         for f in go:
             if id(f) not in stored_as:
@@ -785,17 +906,32 @@ def run(a):
             except OSError:
                 pass
         say(f"  Deleted {gone:,} originals from your folder with games you got" + (f'; {changed} stay' if changed else ''))
-    say(f'Done: {archive}')
+    return {'Packed': len(wanted), 'Same': same, 'New': len(new), 'Gone': gone, 'Stay': changed}
+
+
+def done(a, went, where, failed=()):
+    """Tells the box at the end of the run, and the badges, what was packed."""
     from .badges import add, earn
-    earn('cold')
-    add('iceage', len(new), 1000)
-    return 0
+    from .rollup import count, note
+    n = lambda k: sum(r[k] for _, r in went)
+    told = [f"{count(n('Packed'), 'file')} packed" + (f" ({n('Same'):,} {'was' if n('Same') == 1 else 'were'} in it already)" if n('Same') else '')] if went else []
+    if went:
+        told.append(f"{count(n('Gone'), 'original')} deleted" + (f", {n('Stay')} could not be" if n('Stay') else '') if a.delete_originals else 'originals kept')
+        told.append(f'in {where}' + (': ' + ', '.join(os.path.basename(p) for p, _ in went) if not KINDS.search(where) else ''))
+    if failed:
+        told.append('NOT packed: ' + ', '.join(failed))
+    note('cold', Lines=told)
+    if went:
+        earn('cold')
+        add('iceage', n('New'), 1000)
 
 
 def add_parser(sub):
     p = sub.add_parser('cold-storage', help='Pack the games you got into a zip, 7z or .boffo once they are in your collection, then delete the originals.',
                        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--archive', metavar='FILE', help='The .zip, .7z or .boffo: a new one, or one to add to.')
+    p.add_argument('--archive', metavar='FILE', help='The .zip, .7z or .boffo: a new one, or one to add to. Or a folder: it gets an archive for each system (SNES.7z).')
+    p.add_argument('--type', choices=('7z', 'zip', 'boffo'), help='With a folder: the kind of its new archives (otherwise 7z, or zip without 7-Zip).')
+    p.add_argument('--wrap-up', metavar='FOLDER', help="The folder of a year (Cold-Storage-2026): its months are put together in one archive for each system. They are kept, unless --delete-old is given.")
     p.add_argument('--unpack', metavar='FILE', help='Get the files out of a .boffo again, just as they were.')
     p.add_argument('--to', metavar='FOLDER', help='With --unpack: where to (otherwise a folder beside it, with its name). Nothing there is replaced.')
     p.add_argument('--find', metavar='TEXT', help='With --unpack: only the games with this in their name.')
@@ -807,7 +943,7 @@ def add_parser(sub):
     p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '
                    'look with --plan first.')
     p.add_argument('--merge', action='append', metavar='FILE', help='With --tidy: another .zip, .7z or .boffo whose games go in too (repeat it for more).')
-    p.add_argument('--into', metavar='FILE', help="With --tidy: where the result goes. A cold storage that is there gets only what isn't in it yet; another name makes a new archive (otherwise the tidy one takes the old one's place).")
+    p.add_argument('--into', metavar='FILE', help="With --tidy: where the result goes. A cold storage that is there gets only what isn't in it yet; another name makes a new archive; a folder gets an archive for each system (otherwise the tidy one takes the old one's place).")
     p.add_argument('--keep-folders', action='store_true', help='With --tidy: leave the folders as they are.')
     p.add_argument('--work', metavar='FOLDER', help='With --tidy: where to unpack (otherwise a drive with enough room is chosen).')
     p.add_argument('--delete-old', action='store_true', help='With --tidy: delete the old archives once the new one has been read back and nothing is missing (otherwise they are kept).')

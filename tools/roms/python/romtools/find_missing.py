@@ -4,7 +4,7 @@ For every built folder, writes '_missing games.csv': one row per game in the No-
 database that the folder has no version of, best region first. Mark a game you get with an X in its
 'Manually Acquired' column (or put the file in your acquired folder) and run this again: it is added
 to the folder, and the list, '_acquired games.csv' and '_missing games history.csv' keep track of how
-far you've come. The Where column says 'In your sets' when the last search of your full sets
+far you've come. The Where column says 'In your folders' when the last search of your full sets
 (--search-all-sources) found a version of the game (mark it and it comes in), else 'Get a copy first'.
 """
 
@@ -15,13 +15,14 @@ import os
 import re
 
 from . import common as C
+from . import unchanged as UN
 from .common import I, say, warn
 from .clean_roms import sort_key, stem
 
 FAILED = []   # the systems whose games could not be added in this run
 MARKED_COLUMN = 'Marked on'
 STANDARD = ['Game', 'Region', 'Type', 'No-Intro name']
-WHERE = 'Where'   # 'In your sets' (a search of the full sets found it: tick it to add it) or 'Get a copy first'
+WHERE = 'Where'   # 'In your folders' (a search of the full sets found it: tick it to add it) or 'Get a copy first'
 
 SYSTEMS = [
     {'Name': 'NES', 'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Genres': ['Nintendo - Nintendo Entertainment System']},
@@ -123,6 +124,16 @@ def system(sys_, a, add_args, today):
     folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
     C.box(sys_['Name'])
     report = os.path.join(folder, '_cleanup report.csv')
+    added = lambda: any(r.get('Output') for r in C.read_csv(report))
+    marks = os.path.join(folder, '_missing games.csv')
+    plain = not a.no_add and not a.search_all_sources and bool(C.ACQUIRED_ROOTS) and not a.from_device and not os.environ.get('ROM_ACQUIRED_EXACT') and not (os.path.exists(marks) and C.acquired_names(marks))
+    look = UN.Look(sys_['Name'], sys_['Folder'], add_args, sys_['Dats']) if plain else None   # (nothing but the games you got)
+    if look and not look.files:
+        look = None
+    same = look.same() if look and not a.full_scan else ''
+    if same and not os.path.exists(report):
+        say('  ' + same)
+        return
     started = not os.path.exists(report) and not a.no_add and C.can_start(sys_['Name'], sys_['Folder'])
     if started:   # its first games: an empty collection to add them to
         from .clean_roms import COLUMNS as ROMS
@@ -133,7 +144,6 @@ def system(sys_, a, add_args, today):
     elif not os.path.exists(report):
         say(f"  Not built yet: run romtools {sys_.get('Tool', 'clean-roms')} --mode copy --only {sys_['Name']} first")
         return
-    added = lambda: any(r.get('Output') for r in C.read_csv(report))
     list_path = os.path.join(folder, '_missing games.csv')
 
     # What you wrote in the list's own columns, kept by No-Intro name
@@ -151,8 +161,14 @@ def system(sys_, a, add_args, today):
     # a search of the full sets also lists what they hold that the folder doesn't (cartridge systems: a disc
     # system's add takes every new disc, so nothing it finds is left over)
     listing = a.search_all_sources and not sys_.get('Tool')
-    if not a.no_add and (marked or in_folder or listing):
-        if C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []), under=sys_['Name']):
+    bad = 0
+    if same:
+        say('  ' + same)
+    elif not a.no_add and (marked or in_folder or listing):
+        if look:
+            look.forget()
+        bad = C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []) + (['--no-cache'] if a.full_scan and not sys_.get('Tool') else []), under=sys_['Name'])
+        if bad:
             FAILED.append(sys_['Name'])
         if not a.no_art and (not started or added()):
             C.run_tool(['cover-art', '--only', sys_['Name']] + dat_args(), under=sys_['Name'])
@@ -162,7 +178,11 @@ def system(sys_, a, add_args, today):
         if not os.listdir(folder):
             os.rmdir(folder)
         say('  None of them could be added, so it was not started')
+        if look and not bad:
+            look.save()
         return
+    if look and not same and not bad:
+        look.save()
 
     groups, parent_of, by_key = {}, {}, {}
     for d in sys_['Dats']:
@@ -172,6 +192,9 @@ def system(sys_, a, add_args, today):
             groups.setdefault(ident, []).append(g)
             by_key.setdefault(C.to_key(g['Title']), set()).add(ident)
 
+    if not sys_.get('Tool'):
+        from .clean_roms import name_bad_ones
+        name_bad_ones(sys_, folder)
     # Games you have: identified ones by name, the rest (translations etc.) by title
     have = set()
     for r in C.read_csv(report):
@@ -242,7 +265,7 @@ def system(sys_, a, add_args, today):
         if r['Type'] != 'Homebrew':
             count[r['Group']][1] += 1
     missing.sort(key=lambda r: (sort_key(r['Type']), sort_key(r['Game']), sort_key(r['No-Intro name'])))
-    # Where: found in your sets by the last search of them (any version of the game), else you need a copy
+    # Where: found in your folders by the last search of them (any version of the game), else you need a copy
     found = {parent_of[n] for n in C.read_found(folder) if n in parent_of}
     for row in missing:
         row[WHERE] = C.WHERE_SETS if parent_of.get(row['No-Intro name'].lower()) in found else C.WHERE_GET
@@ -284,7 +307,7 @@ def system(sys_, a, add_args, today):
         say(f"  {'Also' if first else 'Games'}: {rest}")
     in_sets = sum(1 for r in missing if r[WHERE] == C.WHERE_SETS)
     if in_sets:
-        say(f"  {in_sets} of them are in your sets: tick them (or mark X) to add them")
+        say(f"  {in_sets} of them are in your folders: tick them (or mark X) to add them")
     if skipped:
         by = {}
         for r in skipped:
@@ -337,10 +360,20 @@ def arcade(a, add_args):
         say('  Not built yet: run romtools clean-arcade --mode copy first')
         return
     takes = accepted_options('clean-arcade')
+    look = None if a.search_all_sources else UN.Look('ARCADE', FOLDER, add_args)
+    same = look.same() if look and not a.full_scan else ''
+    if same:
+        C.box('ARCADE')
+        say('  ' + same)
+        return
     say('')
     before = zips_here(folder)[0]
     if C.run_tool(['clean-arcade', '--mode', 'add', '--quick-add'] + [x for x in add_args if x != '--quick-add' and (not x.startswith('--') or x in takes)]):
         FAILED.append('ARCADE')
+        if look:
+            look.forget()
+    elif look:
+        look.save()
     if not a.no_art and zips_here(folder)[0] != before:
         C.run_tool(['cover-art', '--only', 'FBNEO,MAME'] + dat_args())
 
@@ -361,12 +394,13 @@ def add_parser(sub):
     p.add_argument('--no-swap', action='store_true', help='When a game you got is a better version of one you have (recognised, a region you prefer, a newer revision), leave '
                    'yours as it is. Otherwise the better one takes its place and the old file is moved to "<collection> replaced".')
     p.add_argument('--no-art', action='store_true', help="Don't fetch cover art for the games added (saves space).")
+    p.add_argument('--full-scan', action='store_true', help='Look at every file you got again, also where nothing changed since the last time (such a system is skipped otherwise).')
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
     p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
     p.add_argument('--list-acquired', action='store_true', help='Only show what is in the folder(s) with games you got, by system; nothing is added.')
     p.add_argument('--search-all-sources', action='store_true',
-                   help="Games marked X that aren't in the folder with games you got: look for them in your game sets too (slow), and tag the "
-                        "missing games your sets hold 'In your sets' (the tags stay until the next search).")
+                   help="Games marked X that aren't in the folder with games you got: look for them in the folders you build from too (slow), and tag the "
+                        "missing games your folders hold 'In your folders' (the tags stay until the next search).")
     C.add_dat_args(p)
     p.set_defaults(func=run)
     return p

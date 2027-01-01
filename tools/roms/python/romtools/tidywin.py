@@ -20,12 +20,29 @@ def wrap(app):
     """Wrap up a year: the tidy window with that year's months filled in. The oldest year that still has any."""
     home = CS.home_of(app.cold.get('Folder') or '', app.cold.get('Archive') or '', '')
     for y, d in sorted(CS.years(home).items()):
-        some = [p for _, _, p in CS.dated(d)]
-        if some:
-            return show(app, some, os.path.join(home, f'{CS.NAME}-{y}{os.path.splitext(some[-1])[1].lower()}'))
+        if CS.dated(d) or CS.months(d):
+            return ask_wrap(app, y, d)
     app.message(f'There is no year to wrap up in {home}.\n\nIt holds a folder for each year, such as {CS.NAME}-2026, with the archives of its months. '
                 'Is yours somewhere else? Cold storage... > Choose the folder.' if os.path.isabs(home) else
                 'Choose your cold storage folder first: Cold storage... > Choose the folder.', 'Wrap up a year')
+
+
+def ask_wrap(app, year, d):
+    from . import askwin
+    mixed, folders = [p for _, _, p in CS.dated(d)], CS.months(d)
+    some = mixed + [p for m in folders for p in CS.by_system(m).values()]
+    size = sum(os.path.getsize(p) for p in some)
+    text = [f"{year}: {len(some):,} archive{'' if len(some) == 1 else 's'} of its months, {CS.size(size)}.", f'They are put together in one archive for each system, with everything in it once. These go in:', d]
+    if mixed:
+        text.append(f"{len(mixed):,} of them {'has' if len(mixed) == 1 else 'have'} all systems together. {'It is' if len(mixed) == 1 else 'They are'} sorted first.")
+    if size > 25e9:
+        text.append(f'On a USB hard disk this can take {max(1, round(size / 50e9))} hours or more. Keep the computer awake. If you stop it, nothing is lost.')
+    text.append('What should happen to the archives of the months, once all of it has been read back?')
+    keep, drop = 'Keep them', 'Delete them'
+    said = askwin.ask_which('Wrap up a year', '\n\n'.join(text), keep, drop, parent=app.root)
+    if said:
+        app.start(['cold-storage', '--wrap-up', d] + (['--delete-old'] if said == drop else []), 'Wrap up a year')
+        app.after_run = lambda code: code and threading.Thread(target=tidy.recover, daemon=True).start()
 
 
 def show(app, some=(), to=''):
@@ -35,7 +52,7 @@ def show(app, some=(), to=''):
     from .gui import THEME, Tooltip
     tk = app.tk
     w = tk.Toplevel(app.root, bg=THEME['Surface'])
-    w.title('Wrap up a year' if some else 'Tidy up a cold storage')
+    w.title('Tidy up a cold storage')
     winfit.soon(w)
     w.transient(app.root)
     w.geometry(f'600x594+{app.panel.winfo_rootx() - 13}+{app.panel.winfo_rooty() + 20}')
@@ -45,7 +62,7 @@ def show(app, some=(), to=''):
     path = app.entry(w, some[0] if some else last if os.path.isfile(last) else '', 12, 60, 470)
     app.label(w, 'Merge these in too (if you like; separate with ;)', 12, 92, 400, bold=True)
     more = app.entry(w, '; '.join(some[1:]), 12, 114, 470)
-    app.label(w, "Where the tidy one goes: a new name, or one to add to (empty: in the old one's place)", 12, 146, 576, bold=True)
+    app.label(w, "Goes in: a folder (an archive for each system), or one archive (empty: in the old one's place)", 12, 146, 576, bold=True)
     into = app.entry(w, to, 12, 168, 470)
     app.label(w, 'What it takes', 12, 200, 300, bold=True)
     txt = tk.Text(w, font=app.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=8, pady=6, highlightthickness=1, highlightbackground=THEME['Border'])
@@ -90,8 +107,8 @@ def show(app, some=(), to=''):
             tell(['Choose an archive: this then tells how long it takes and how much room it needs.'])
             return None
         wrong = [x for x in now[0] if not CS.KINDS.search(x) or not os.path.isfile(x)]
-        if goal and not (CS.KINDS.search(goal) and os.path.isabs(goal)):
-            tell([f'It has to go into a .zip, .7z or .boffo, with its folder: {goal}'], True)
+        if goal and not ((CS.KINDS.search(goal) or CS.PLAIN.match(os.path.basename(goal)) and not os.path.isfile(goal)) and os.path.isabs(goal)):
+            tell([f'It has to go into a folder, or into a .zip, .7z or .boffo, with its whole path: {goal}'], True)
             return None
         if wrong:
             tell([f'Not a .zip, .7z or .boffo that is there: {wrong[0]}'], True)
@@ -175,6 +192,9 @@ def show(app, some=(), to=''):
             args += ['--into', os.path.normpath(into.get().strip())]
         if work.get().strip():
             args += ['--work', os.path.normpath(work.get().strip())]
+        if not sort.get() and into.get().strip() and not CS.KINDS.search(into.get().strip()):
+            messagebox.showerror('Tidy up', 'For a folder with an archive for each system, tick "Sort it into a folder for each system" too.', parent=w)
+            return
         args += ([] if sort.get() else ['--keep-folders']) + (['--delete-old'] if drop.get() else [])
         w.destroy()
         app.start(args, 'Tidy up')

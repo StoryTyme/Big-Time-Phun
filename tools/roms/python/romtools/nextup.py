@@ -391,7 +391,7 @@ def run(a):
     say('  What should I ' + ('get' if a.action == 'get' else 'play') + ' next?')
     for r in rows:
         about = line(r, between=' \u00b7 ')
-        say(f"    {r['Game']}   ({about})" + (' - in your sets' if r['Where'] == C.WHERE_SETS else ''))
+        say(f"    {r['Game']}   ({about})" + (' - in your folders' if r['Where'] == C.WHERE_SETS else ''))
         if a.wish and a.action == 'get':
             wish(r)
     if a.wish and a.action == 'get':

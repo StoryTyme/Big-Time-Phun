@@ -614,7 +614,7 @@ def show(root):
             state = '  (running now)' if going_on(p) else '  (stopped partway)'
         say(f"  {p['Id']:<20} {p['Title']}: {summary(p) if p['State'] != OPEN else '...'}{state}")
         if lost(p):
-            say(f"      {len(lost(p)):,} file(s) it deleted did not fit and cannot be put back")
+            say(f"      {C.many(len(lost(p)), 'file')} it deleted did not fit and cannot be put back")
     used = _used(home(root)) if os.path.isdir(home(root)) else 0
     say(f"  Kept for this: {size_text(used)} of {size_text(limit(root, used))} at most ({os.environ.get('ROM_REWIND_SPACE') or read_space()}), in {home(root)}")
 
@@ -643,7 +643,7 @@ def run(a):
         if a.plan or not used:
             say(f'{size_text(used)} would be deleted.' if used else 'There is nothing kept for a rewind.')
             return 0
-        if not _yes(a, f'Delete the {size_text(used)} kept for a rewind? {len(lst)} run(s) can then no longer be taken back.'):
+        if not _yes(a, f'Delete the {size_text(used)} kept for a rewind? {C.many(len(lst), "run", sep="")} can then no longer be taken back.'):
             return 0
         _tidy(root, all_=True)
         say(f'Deleted {size_text(used)}. The collection itself was not touched.')
@@ -665,7 +665,7 @@ def run(a):
         say(f"  {p['Id']}  {p['Title']}: {summary(p)}")
     n = sum(len(lost(p)) for p in todo)
     if n:
-        say(f'  {n:,} file(s) were not kept because there was no room, and cannot be put back.')
+        say(f'  {C.many(n, "file")} were not kept because there was no room, and cannot be put back.')
     if a.plan:
         say('Preview only: nothing was changed.')
         return 0
@@ -684,7 +684,7 @@ def run(a):
 
 def _told(p):
     took, put = len(games(p['Gone'])), len(games(p['New']))
-    say(f"  {p['Title']}: {took:,} file(s) taken away, {put:,} put back")
+    say(f"  {p['Title']}: {C.many(took, 'file')} taken away, {put:,} put back")
     out = [x for x in p['Left'] if not _is_list(x[0]) and '/Cover Art/' not in x[0]] or p['Left']
     for rel, why in out[:50]:
         say(f'    Left alone: {rel} ({why})')

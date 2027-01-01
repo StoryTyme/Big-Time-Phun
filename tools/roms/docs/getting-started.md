@@ -67,7 +67,7 @@ window's **Preview** and **Make it Boffo!** (run) stay greyed out.
   pick is easy to spot: `Collection: E:\Curated ROMs on drive E: 'ROMS' (removable, 73 GB free of 120 GB)`.
   The window shows the same under that box.
 
-Your **game sets folder** and **folder with games you got** (below) are only read: the
+Your **main folder to build from** and **folder with games you got** (below) are only read: the
 tools never create them.
 
 The whole workflow in one command:
@@ -103,11 +103,11 @@ window's **Temporary folder** box on the Settings tab) sets the temporary unpack
 is `romtools\workspace` in your own app data folder (`%LOCALAPPDATA%`; Linux and
 macOS: `~/.cache/romtools`), never another drive.
 
-**Your game sets in another folder?** The built-in source folders
+**Your games in another folder?** The built-in source folders
 (`NES COMPLETE (U) [!] ROMSET`, `PCERen`, `Playstation` and so on), `Homebrew
 Downloads` and the default `Acquired ROMs` are all looked for in one folder,
-your **game sets folder**. There is none until you set one: set the **game sets
-folder** on the window's **Settings** tab, or the `ROM_SETS` environment variable (for example
+your **main folder to build from**. There is none until you set one: set the **main folder to
+build from** on the window's **Settings** tab, or the `ROM_SETS` environment variable (for example
 `setx ROM_SETS "C:\Users\you\Downloads\ROM dump"`). Other folders go in
 `sources.txt` (in [your own files](#your-own-files)), one `<system> <folder>` per line.
 
@@ -190,7 +190,7 @@ On another computer:
 
 - With the `-windows` zip, a Windows computer needs nothing else. Others can use the same folder, with Python and 7-Zip
   ([Install it](#install-it)). The game databases are on the drive too, so it works [without internet](#without-internet).
-- The drive may get another letter or path there. The collection, game sets and other folders on it are found again by themselves.
+- The drive may get another letter or path there. The collection, the folders you build from and others on it are found again by themselves.
   (Also in a normal copy on Windows: when a USB drive with your collection gets another letter, it is found by the drive itself.)
 - The temporary folder for unpacking is on that computer, unless you choose another one (Settings tab).
 - Your servers' keys are files on the computer that made them. Pair each computer on its own, and don't carry a key around: a lost

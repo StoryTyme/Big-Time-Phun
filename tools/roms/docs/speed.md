@@ -22,7 +22,7 @@ What makes builds fast or slow, with measurements.
 - **Keep fingerprints on** ([Fingerprints](#fingerprints-faster-repeat-runs)):
   files already identified aren't read again.
 - **Use an NTFS drive for the sets** rather than exFAT: the sorted view of
-  your sets is then made of hard links, which take no time or space; on
+  your folders is then made of hard links, which take no time or space; on
   exFAT the files are copied.
 - **Get the faster zip add-on** if you build disc games: **Get faster zipping...** on the Settings tab, or `fast-zip get`
   ([python-isal](https://pypi.org/project/isal/), 300 KB, checked against its checksum, kept in your own folder). A disc
@@ -78,7 +78,7 @@ one by one (a fifth). Now:
   Hard drives, big games and a number of your own (`--threads`) stay as they were.
 - **Several systems at once.** When a build makes two or more new cartridge systems, up to 4 are built side by
   side, sharing the number of games above. In our test with made-up games on an SSD, four at once took 10.5 seconds instead of 26 to
-  31. It happens by itself, but only when your sets, your collection and the temporary folder are all on an SSD: on a hard drive it
+  31. It happens by itself, but only when the folders you build from, your collection and the temporary folder are all on an SSD: on a hard drive it
   would be slower, so there it stays one at a time, and also on USB sticks, memory cards and network drives. Nintendo DS, 3DS, disc and
   arcade games, and sets that are one big `.7z`, `.rar` or `.zip`, are still done one at a time. The log shows one system after
   another. `update --systems-at-once 1` turns it off; a higher number does it on any drive (some external SSDs don't say what they are).
@@ -87,7 +87,7 @@ one by one (a fifth). Now:
   window's Settings tab (or `--keep-unpacked` with `clean-roms` and `update`;
   `ROM_KEEP_UNPACKED=1` in the environment) to keep them in the temporary
   folder. Later builds skip unpacking: the rebuild column above. They take as
-  much space as your sets unpacked (55 GB for the sets measured here); delete
+  much space as your games unpacked (55 GB for the sets measured here); delete
   the temporary folder whenever you want the space back. Arcade sets are always
   kept, as before.
 - **Faster disc zips** (the window's Settings tab, `--fast-zip` with

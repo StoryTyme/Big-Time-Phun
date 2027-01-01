@@ -38,6 +38,7 @@ from . import wintips
 from . import badges as BD
 from . import common as C
 from . import gems
+from . import logwin
 from . import look
 from . import news
 from . import overall
@@ -45,9 +46,11 @@ from . import winfit
 from . import picklists as P
 from . import portable as PT
 from . import rewindwin as RWW
+from . import rollup
 from . import selfupdate as SU
 from . import slow
 from . import coffee
+from . import copylist
 from . import trophies
 from .music import Music
 
@@ -168,8 +171,8 @@ class Tooltip:
 
 
 BUILD_TABS = ('Collection', 'Rules', 'Regions')   # those with Preview and Run
-ROW = {'plan': (10, 521, 66, 40), 'run': (82, 521, 114, 40), 'stop': (202, 521, 72, 40), 'mine': (280, 521, 106, 40), 'open': (392, 521, 106, 40),
-       'wipe': (504, 521, 126, 40)}   # their buttons: x, y, width, height
+ROW = {'plan': (10, 521, 70, 40), 'run': (86, 521, 105, 40), 'stop': (197, 521, 51, 40), 'mine': (254, 521, 116, 40),
+       'open': (376, 521, 111, 40), 'wipe': (493, 521, 137, 40)}   # their buttons: x, y, width, height (the same room beside every name)
 PANEL, PAGE = 640, 620   # how wide the part beside the picture is, and a tab in it
 DRAWN = 554   # the tabs are laid out for this width; App.widen spreads what is on them over PAGE
 MINE_TIP = 'The games your own collection (this computer) is missing, by system. Tick the ones to add.'
@@ -356,6 +359,7 @@ class App:
         wintips.watch(root)
         self.logs, self.wrap_log = [], tk.BooleanVar(root, bool(self.settings.get('WrapLog')))
         self.thread_colors = None   # (threads.py)
+        self.seen_ids, self.unread = None, set()   # messages on the own board: seen here; not read yet (watch_unread)
         self.directs, self.direct_seen, self.direct_new = {}, None, {}   # direct messages (directwin.py): their windows; those looked through; those not read yet
         self.watch = gems.Watch()   # which servers answer
         self.folders_win = None
@@ -364,6 +368,7 @@ class App:
         self.bold = (plain, look.size(9), 'bold')
         self.look = look.Look(self.look_name, root, self.font[0])
         self.head = self.look.head
+        copylist.install(self)
         askwin.app = self   # (messages and questions are in its style from here on)
         look.style_bars(ttk, root, THEME)
         self.mono = (same, 9) if C.IS_WINDOWS else (same, -11)   # (theirs are wider)
@@ -501,6 +506,15 @@ class App:
             self.to_end(t)
         t.configure(state='disabled')
 
+    def add_lines(self, lines):
+        """What a run says, on the Log tab. Lines that only count take the place of the one before."""
+        self.log.configure(state='normal')
+        try:
+            logwin.add(self.log, lines)
+        finally:
+            self.to_end(self.log)
+            self.log.configure(state='disabled')
+
     @staticmethod
     def to_end(t):
         """Shows the last line, without moving sideways."""
@@ -544,8 +558,11 @@ class App:
         self.build_missing(self.pages['Add games'])
         self.build_top(self.pages['Top games'])
         self.build_servers(self.pages['Servers'])
-        self.log = self.text(self.pages['Log'], 4, 4, 546, 450, THEME['Log'], THEME['LogText'])
-        self.wrap_check(self.pages['Log'], 4, 457)
+        self.log = self.text(self.pages['Log'], 4, 4, 546, 442, THEME['Log'], THEME['LogText'])
+        logwin.colors(self, self.log)
+        self.wrap_check(self.pages['Log'], 4, 452)
+        Tooltip(self.button(self.pages['Log'], 'Past runs...', 424, 450, 126, 26, command=lambda: logwin.show(self, self.log_path)),
+                'The logs of your last 30 runs: what each did, when, and how it ended. Short, or with everything.')
         self.widen()
         self.btn_plan = self.button(panel, 'Preview', *ROW['plan'], command=self.on_plan)
         Tooltip(self.btn_plan, 'Shows what "Make it Boffo!" would do with these settings. Nothing is changed.')
@@ -559,7 +576,7 @@ class App:
         self.btn_mine = self.button(panel, 'Missing games...', *ROW['mine'], command=lambda: self.open_list('missing'))
         Tooltip(self.btn_mine, MINE_TIP)
         self.btn_wipe = gems.burning(self, self.button(panel, 'Wipe collection...', *ROW['wipe'], 'danger', command=self.on_wipe))
-        Tooltip(self.btn_wipe, 'Deletes your collection, to start over: the systems ticked on the Collection tab. It shows what would go, and asks first.\nYour game sets, and files these tools did not make, are left alone.')
+        Tooltip(self.btn_wipe, 'Deletes your collection, to start over: the systems ticked on the Collection tab. It shows what would go, and asks first.\nThe folders you build from, and files these tools did not make, are left alone.')
         self.btn_open = self.button(panel, 'Open collection', *ROW['open'], command=self.on_open_target)
         Tooltip(self.btn_open, f"Opens your collection's folder in {'File Explorer' if C.IS_WINDOWS else 'your file manager'}, to look at the games. Changes nothing.")
         self.btn_update = self.button(panel, 'Check for updates', PANEL - 136, 10, 126, 28, command=self.on_check_updates)
@@ -806,12 +823,12 @@ class App:
             self.prog.place(x=12, y=565, width=PANEL - 22 - room, height=6)
 
     def build_collection(self, pg):
-        self.label(pg, 'Your game sets', 8, 1, 110, bold=True)
-        self.label(pg, 'The folders games come from, in any layout. Your files stay as they are.', 122, 1, 420)
+        self.label(pg, 'Folders to build from', 8, 1, 130, bold=True)
+        self.label(pg, 'The folders games come from, in any layout. Your files stay as they are.', 142, 1, 400)
         self.lst_src = self.listbox(pg, 8, 22, 420, 88)
         Tooltip(self.lst_src, [('Text', 'Folders you add here. The first one gets a _rom-workspace folder with links to the sorted games.'),
                                ('Muted', 'Folders from your list file (Edit list...), used by every run.'), ('Danger', 'Not there now.'),
-                               'Also read: the known sets in your game sets folder (Settings tab), and the folders with games you got (Add games tab).'])
+                               'Also read: the known folders in your main folder to build from (Settings tab), and the folders with games you got (Add games tab).'])
         self.sources = [s for s in self.get('Sources', []) if s]
         self.button(pg, 'Add folder...', 436, 22, 106, 19, command=self.on_add_source)
         self.button(pg, 'Remove', 436, 45, 106, 19, command=self.on_remove_source)
@@ -910,10 +927,10 @@ class App:
                    'Unticked: games already there stay, and the rules only count for new ones. Rewind keeps what a run deletes, up to the space you give it.')
         y += 42
         self.label(pg, 'Always keep these games, whatever is ticked above (names, with commas):', 8, y)
-        self.keep = self.entry(pg, '', 8, y + 20, 300)
+        self.keep = self.entry(pg, '', 8, y + 20, 274)
         Tooltip(pg.winfo_children()[-1], 'Part of a name is enough: Tetris keeps every Tetris. The next run adds them to your always-keep list.')
-        self.button(pg, 'Left-out games...', 314, y + 18, 116, command=lambda: self.open_list('skipped'))
-        self.button(pg, 'Always-keep list', 436, y + 18, 106, command=self.on_keep_file)
+        self.button(pg, 'Left-out games...', 288, y + 18, 124, command=lambda: self.open_list('skipped'))
+        self.button(pg, 'Always-keep list', 418, y + 18, 124, command=self.on_keep_file)
         self.tips(pg, {'Left-out games...': 'Shows the games these rules left out. Tick the ones you want after all: they go on your always-keep list.',
                        'Always-keep list': 'Opens the list itself (keep-titles.txt), one name per line, to change it by hand.'})
         self.all_var.set(all(v.get() for v in self.cat_vars.values()))
@@ -1034,9 +1051,9 @@ class App:
         hacks = hacks_of(self.settings) if 'Hacks' in self.settings or 'NoHacks' in self.settings else 'added'   # (never thousands nobody asked for)
         self.send_added = self.check(pg, 'Hacks I added', 122, 177, hacks in ('all', 'added'), 118)
         Tooltip(pg.winfo_children()[-1], 'The ROM hacks you patched yourself with Add ROM hacks...')
-        self.send_folder = self.check(pg, 'The whole Hacks folder', 246, 177, hacks in ('all', 'folder'), 180)
-        Tooltip(pg.winfo_children()[-1], "The fan hacks that came with your sets, in each system's Hacks folder. There can be thousands.")
-        self.send_art = self.check(pg, 'Cover art', 442, 177, not self.get('NoDeviceArt', False), 100)
+        self.send_folder = self.check(pg, 'The whole Hacks folder', 264, 177, hacks in ('all', 'folder'), 138)
+        Tooltip(pg.winfo_children()[-1], "The fan hacks that came in the folders you build from, in each system's Hacks folder. There can be thousands.")
+        self.send_art = self.check(pg, 'Cover art', 406, 177, not self.get('NoDeviceArt', False), 136)
         Tooltip(pg.winfo_children()[-1], 'The box pictures, where the device shows them.')
         self.dont_ask = self.check(pg, "Generic: don't show me the folders it found first", 122, 202, self.get('GenericNoPrompt', False), 400)
         Tooltip(pg.winfo_children()[-1], 'Only for the kind of device Generic: these tools look which folders are there and work out where each system goes.\nUnticked, you see that and can stop. Ticked, it copies right away.')
@@ -1054,7 +1071,7 @@ class App:
         self.show_device_choices()
         self.btn_export_plan = self.button(pg, 'Preview export', 122, 312, 136, 34, command=lambda: self.on_export(True))
         self.btn_export = self.button(pg, 'Export now', 264, 312, 136, 34, 'primary', command=lambda: self.on_export(False))
-        Tooltip(self.button(pg, 'Open folder', 406, 312, 136, 34, command=self.on_open_export), 'Opens the card or folder above, to look at what is on it. Changes nothing.')
+        Tooltip(self.button(pg, 'Open device', 406, 312, 136, 34, command=self.on_open_export), 'Opens the card or folder above, to look at what is on it. Changes nothing.')
         Tooltip(self.btn_export_plan, 'Lists what Export now would copy. Nothing is copied.')
         Tooltip(self.btn_export, 'Copies the games the device does not have yet: of the systems in Device rules..., else of those ticked on the Collection tab.')
         self.export = self.check(pg, 'Also copy to this device at the end of every run', 122, 360, self.get('Export', False), 400)
@@ -1079,10 +1096,10 @@ class App:
         # (--keep-unpacked: the next build skips unpacking; the sets take as much space there as unpacked)
         self.keep_unpacked = self.check(pg, 'Keep unpacked sets there (faster rebuilds)', 8, 74, self.get('KeepUnpacked', False), 400)
         Tooltip(pg.winfo_children()[-1], 'Unpacked sets stay in the temporary folder, so the next build skips unpacking them.\n'
-                                         'They take as much disk space as your sets unpacked (--keep-unpacked).')
-        self.label(pg, 'Folder holding your game sets (blank = ' + short_path(C.SETS_ROOT or 'none') + '):', 8, 102, 534)
+                                         'They take as much disk space as your games unpacked (--keep-unpacked).')
+        self.label(pg, 'Main folder to build from (blank = ' + short_path(C.SETS_ROOT or 'none') + '):', 8, 102, 534)
         self.sets = self.entry(pg, self.get('SetsFolder', ''), 8, 121, 420)
-        Tooltip(self.button(pg, 'Browse...', 436, 119, 106, command=lambda: self._browse(self.sets, 'Folder holding your game sets')),
+        Tooltip(self.button(pg, 'Browse...', 436, 119, 106, command=lambda: self._browse(self.sets, 'Main folder to build from')),
                 'Chooses one folder that holds sets these tools know by name: they are found there by themselves.\nOther folders with games go in the list on the Collection tab.')
         self.label(pg, 'Building', 8, 158, bold=True)
         self.no_zip = self.check(pg, "Don't zip cartridge ROMs", 8, 178, 'NoZip' in self.get('Switches', []), 250)
@@ -1109,12 +1126,12 @@ class App:
                               'With it, "Faster disc zips" above makes no difference.')
         self.show_fast_zip()
         self.label(pg, 'Game databases', 8, 242, 300, bold=True)
-        self.label(pg, 'Download them again when older than (days):', 8, 264, 270)
+        self.label(pg, 'Download them again when older than (days):', 8, 264, 256)
         self.max_age = self.tk.Spinbox(pg, from_=1, to=365, font=self.font, bg=THEME['Input'], fg=THEME['Text'], buttonbackground=THEME['Input'],
                                        relief='flat', highlightthickness=1, highlightbackground=THEME['Border'])
         self.max_age.delete(0, 'end')
         self.max_age.insert(0, str(int(self.get('MaxAgeDays', 30))))
-        self.max_age.place(x=282, y=262, width=60, height=23)
+        self.max_age.place(x=270, y=262, width=60, height=23)
         self.refresh = self.check(pg, 'Download them all again on the next run', 8, 286, False, 400)
         Tooltip(pg.winfo_children()[-1], 'For that run only (--refresh-dats).')
         self.label(pg, 'Updates to these tools', 8, 322, bold=True)
@@ -1124,27 +1141,27 @@ class App:
         self.btn_news = self.button(pg, "What's new...", 422, 340, 120, 26, command=self.on_news)
         Tooltip(self.btn_news, 'What the last versions of these tools changed.')
         self.label(pg, 'This window', 8, 378, 170, bold=True)
-        self.say_hello = self.check(pg, 'Tell my hosts when it is open', 192, 378, self.get('SayHello', True), 224)
+        self.say_hello = self.check(pg, 'Tell my hosts when it is open', 8, 400, self.get('SayHello', True), 256)
         Tooltip(pg.winfo_children()[-1], 'The computers this one is paired with then show it half lit instead of off, also when you are not connected.\nA small sign about once a minute; nothing else is sent, and no password is asked.')
-        b = self.button(pg, 'Reset window settings...', 8, 398, 170, 26, command=self.on_reset_settings)
+        b = self.button(pg, 'Reset window settings...', 272, 445, 144, 26, command=self.on_reset_settings)
         if SHORTCUT:
-            Tooltip(self.button(pg, SHORTCUT, 422, 375, 120, 26, command=self.on_shortcut), 'A shortcut to this window, with the Kid on it. When you move the folder of these tools,\nadd it again.')
-        self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 192, 400, PT.is_on(), 350)
+            Tooltip(self.button(pg, SHORTCUT, 422, 445, 120, 26, command=self.on_shortcut), 'A shortcut to this window, with the Kid on it. When you move the folder of these tools,\nadd it again.')
+        self.portable = self.check(pg, 'Keep my settings with these tools (portable)', 8, 422, PT.is_on(), 400)
         Tooltip(pg.winfo_children()[-1], 'For a copy on a USB drive: your settings, saved devices, servers and lists go along in its folder,\n'
                                          'and nothing is left on the computers you use it on. Folders on that drive are found again when it has another letter.')
         self.portable.trace_add('write', lambda *_: self.on_portable())
-        self.label(pg, 'Colours and lettering:', 8, 436, 130)
-        self.direct_open = self.check(pg, 'Open a window for new direct messages', 282, 435, self.get('DirectOpen', True), 264)
+        self.label(pg, 'Colours and lettering:', 8, 448, 130)
+        self.direct_open = self.check(pg, 'Open a window for new direct messages', 270, 400, self.get('DirectOpen', True), 272)
         Tooltip(pg.winfo_children()[-1], 'Between this computer and one other on a message board. Unticked: Direct... on the message board\nshows how many are waiting, and opens them.')
         self.look_choice = choice = self.tk.StringVar(value=self.look_name)
         om = self.tk.OptionMenu(pg, choice, *look.names(), command=lambda _: self.on_look())
         self.look_box = om
         om.configure(font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'], relief='flat', highlightthickness=0, bd=0, anchor='w')
         om['menu'].configure(bg=THEME['Input'], fg=THEME['Text'])
-        om.place(x=142, y=434, width=130, height=24)
+        om.place(x=142, y=446, width=124, height=24)
         Tooltip(om, "Chameleon: Kid's own colours, with 16-bit lettering.\nOriginal: the plain blue look of the versions before 2.0.0. Boring, but it's all yours.")
         Tooltip(b, 'Every choice in this window back to its default (a copy of your current ones is kept).\n'
-                   'Your list of game sets, always-keep list and saved devices stay as they are.')
+                   'Your list of folders to build from, always-keep list and saved devices stay as they are.')
 
     # ------------------------------------------------------------------ your servers (remote)
     def remote_password(self, r):
@@ -1400,16 +1417,23 @@ class App:
 
     def build_servers(self, pg):
         """The Servers tab: your servers at the top, this computer as one below."""
+        from tkinter import font as tkfont
         from . import askwin as messagebox
         from . import remote as RM
-        tk = self.tk
+        from . import twoway
+        tk, letters = self.tk, tkfont.Font(font=self.font)
         w = self.panel   # (what the boxes it opens belong to)
         self.label(pg, 'Your servers', 8, 4, 200, bold=True)
         lst = self.listbox(pg, 8, 26, 534, 76)
         column = gems.GemColumn(self, lst, gems.boffo, wide=36)
-        Tooltip(column.canvas, [(gems.ON, 'It answers.'), (gems.OFF, 'It does not answer.'), (gems.UNKNOWN, 'Not looked at yet.'),
+        Tooltip(column.canvas, [(gems.ON, 'It answers.'), (gems.AWAKE, 'It is not hosting, but it is connected to you, or its ROM Utilities is open.'),
+                                (gems.OFF, 'It does not answer.'), (gems.UNKNOWN, 'Not looked at yet.'),
                                 ('shades', 'It is acting Boffo: it hosts its collection right now.'),
                                 'Looked at while this tab is open; nothing is logged in to for it.'])
+        Tooltip(lst, 'The arrow (or a double click) shows the address, the login and the systems of a server, and hides them again.\nA right click copies its address.')
+        opened = set(x for x in self.get('ServersOpen', []) or [] if isinstance(x, str))   # (the ones folded open)
+        self.servers_open = opened
+        shown = []   # for each line of the list: which server it is about
         said = self.label(pg, '', 212, 4, 330)
         said.configure(anchor='e')
         rclone_lbl = self.label(pg, '', 8, 316, 534)   # (or how a push is safe, when there is nothing to say about rclone)
@@ -1419,16 +1443,123 @@ class App:
         def acting(r):   # (it hosts right now)
             return bool(r.get('ToolsHost')) and (r['Name'] in self.linked_names() or self.watch.state(r) == gems.ON)
 
+        def state_of(r):
+            """(its gem, in a few words): is it there, and does it host?"""
+            if r['Name'] in self.linked_names():
+                return gems.ON, 'connected'
+            s = self.watch.state(r)
+            if s == gems.ON:
+                return s, 'hosting now' if r.get('ToolsHost') else 'online'
+            d = twoway.device_of(r) if r.get('ToolsHost') else {}
+            if d.get('Now') and self.host_on():
+                return gems.AWAKE, 'connected to you, not hosting'
+            if d.get('Open') and self.host_on():
+                return gems.AWAKE, 'open, but not hosting'
+            return s, 'no answer' if s == gems.OFF else 'looking...'
+
+        def filled(text, wide):
+            """Spaces up to a width: the letters of this list are not all as wide."""
+            return text + ' ' * max(2, round((wide - letters.measure(text)) / max(1, letters.measure(' '))))
+
         def lines(rs):
-            return [RM.describe(r) for r in rs]
+            """[(which server, the text)]"""
+            out = []
+            for i, r in enumerate(rs):
+                v = twoway.newest_version(r, twoway.device_of(r)) if r.get('ToolsHost') else ''
+                on = r['Name'] in opened
+                out.append((i, filled(f"{chr(0x25bc if on else 0x25ba)} {RM.title(r)}{RM.shown_version(v)}", 260) + state_of(r)[1]))
+                out += [(i, '      ' + filled(what, 62) + text) for what, text in RM.details(r)] if on else []
+            return out
+
+        def at_server():
+            """Which server is picked (its place among the saved ones), or None."""
+            sel = lst.curselection()
+            return shown[sel[0]] if sel and sel[0] < len(shown) else None
+
+        def pick_server(i):
+            lst.selection_clear(0, 'end')
+            if i in shown:
+                lst.selection_set(shown.index(i))
+
+        def fill(rs):
+            now, top, rows = at_server(), lst.yview()[0], lines(rs)
+            lst.delete(0, 'end')
+            shown[:] = [i for i, _ in rows]
+            for n, (i, text) in enumerate(rows):
+                lst.insert('end', text)
+                if n and shown[n - 1] == i:
+                    lst.itemconfigure(n, foreground=THEME['Muted'])
+            if rs:   # (the one picked stays picked; the first one to begin with)
+                pick_server(min(now or 0, len(rs) - 1))
+            lst.yview_moveto(top)
+
+        def fold(i):
+            rs = RM.read_remotes()
+            if i is not None and i < len(rs):
+                opened.symmetric_difference_update({rs[i]['Name']})
+                fill(rs)
+                pick_server(i)
+                show_gems()
+                if rs[i]['Name'] in opened:   # (its lines in sight)
+                    lst.yview(shown.index(i))
+
+        def line_at(e):
+            n = lst.nearest(e.y)
+            b = lst.bbox(n) if n >= 0 else None
+            return n if b and b[1] <= e.y < b[1] + b[3] and n < len(shown) else None
+
+        def clicked(e):
+            n = line_at(e)
+            if n is not None and shown.index(shown[n]) == n and e.x < letters.measure(chr(0x25ba) + ' ') + 6:
+                fold(shown[n])
+                return 'break'
+
+        def twice(e):
+            n = line_at(e)
+            if n is not None:
+                fold(shown[n])
+            return 'break'
+
+        def menu(e):
+            n, rs = line_at(e), RM.read_remotes()
+            if n is None or shown[n] >= len(rs):
+                return
+            i = shown[n]
+            r = rs[i]
+            pick_server(i)
+            lst.event_generate('<<ListboxSelect>>')
+            m = self.tk.Menu(lst, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'])
+            m.add_command(label='Hide details' if r['Name'] in opened else 'Show details', command=lambda: fold(i))
+            m.add_command(label='Copy address', command=lambda: (self.root.clipboard_clear(), self.root.clipboard_append(RM.address(r))))
+            m.tk_popup(e.x_root, e.y_root)
+
+        def key(e):
+            i, rs = at_server(), RM.read_remotes()
+            if i is not None and i < len(rs) and (rs[i]['Name'] in opened) == (e.keysym == 'Left'):
+                fold(i)
+            return 'break'
+
+        def step(e):
+            """Up and down go from server to server, past the details."""
+            i = at_server()
+            if shown:
+                pick_server(max(0, min(max(shown), (i or 0) + (1 if e.keysym == 'Down' else -1))))
+                lst.see(lst.curselection()[0])
+                lst.event_generate('<<ListboxSelect>>')
+            return 'break'
+
+        def picked_line(_=None):
+            i = at_server()
+            if i is not None:   # (a line of its details: the server itself)
+                pick_server(i)
+            show_gems()
+        for what, do in (('<Button-1>', clicked), ('<Double-Button-1>', twice), ('<Button-3>', menu), ('<Left>', key), ('<Right>', key), ('<Up>', step), ('<Down>', step),
+                         ('<<ListboxSelect>>', picked_line)):
+            lst.bind(what, do)
 
         def refresh():
-            sel, rs = lst.curselection(), RM.read_remotes()
-            lst.delete(0, 'end')
-            for text in lines(rs):
-                lst.insert('end', text)
-            if rs:   # (the one picked stays picked; the first one to begin with)
-                lst.selection_set(min(sel[0] if sel else 0, len(rs) - 1))
+            rs = RM.read_remotes()
+            fill(rs)
             exe = RM.rclone_exe()
             rclone_lbl.configure(text='A push never deletes or overwrites anything there; only Mirror... deletes, with a password.' if exe else 'rclone: not found yet (press Get rclone)')
             rclone_tip.text = '' if not exe else 'The copying is done by rclone, ' + ('which comes with these tools.' if os.path.dirname(exe) == RM.BUNDLED else f'here: {exe}')
@@ -1447,12 +1578,13 @@ class App:
             if self.current == 'Servers' and str(self.root.state()) != 'iconic':
                 self.watch.look(rs)
             linked = self.linked_names()
-            at = lst.curselection()
-            name = RM.title(rs[at[0]]) if at and at[0] < len(rs) else ''
+            at = at_server()
+            name = RM.title(rs[at]) if at is not None and at < len(rs) else ''
             picked_lbl.configure(text=f'Picked: {name}. Test, Connect, Push, Mirror, Pull... below are for this one.' if name else 'No servers yet: press Add...' if not rs else 'Pick a server in the list.')
-            states = [gems.ON if r['Name'] in linked else self.watch.state(r) for r in rs]
-            column.set([(gems.crowned(s, RM.crown_of(r)), acting(r)) for s, r in zip(states, rs)])
-            text = f"{states.count(gems.ON)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
+            states = [state_of(r)[0] for r in rs]
+            first = [n == 0 or shown[n - 1] != i for n, i in enumerate(shown)]
+            column.set([(gems.crowned(states[i], RM.crown_of(rs[i])), acting(rs[i])) if top and i < len(rs) else None for i, top in zip(shown, first)])
+            text = f"{states.count(gems.ON) + states.count(gems.AWAKE)} of {len(rs)} online" if rs and gems.UNKNOWN not in states else 'Looking for your servers...' if rs else ''
             if on:
                 here = self.connection.here()
                 text = f"Connected to {RM.title(on)}" + (f", with {len(here)} other device{'' if len(here) == 1 else 's'}" if here else '')
@@ -1461,19 +1593,19 @@ class App:
             said.configure(text=text, fg=THEME['Good'] if linked else THEME['Muted'])
 
         def gem_tick():
-            if list(lst.get(0, 'end')) != lines(RM.read_remotes()):   # (such as a version that was just learned)
+            rs = RM.read_remotes()
+            if list(lst.get(0, 'end')) != [t for _, t in lines(rs)]:   # (such as a version that was just learned, or one that started hosting)
                 refresh()
             else:
                 show_gems()
             self.root.after(1000, gem_tick)
 
         def picked(text='Pick a server in the list first.'):
-            sel = lst.curselection()
-            rs = RM.read_remotes()
-            if not sel or sel[0] >= len(rs):
+            at, rs = at_server(), RM.read_remotes()
+            if at is None or at >= len(rs):
                 messagebox.showinfo('Your servers', text, parent=w)
                 return None
-            return rs[sel[0]]
+            return rs[at]
 
         def need_rclone():
             if RM.rclone_exe():
@@ -1652,9 +1784,9 @@ class App:
 
         def mirror_pw(w=w):
             from . import askwin as simpledialog
-            sel, rs = lst.curselection(), RM.read_remotes()
-            if sel and sel[0] < len(rs) and rs[sel[0]].get('ToolsHost'):   # (it has a password of its own)
-                messagebox.showinfo('Mirror password', f"{RM.title(rs[sel[0]])} is a ROM tools host: its delete password is set on that computer. There: "
+            at, rs = at_server(), RM.read_remotes()
+            if at is not None and at < len(rs) and rs[at].get('ToolsHost'):   # (it has a password of its own)
+                messagebox.showinfo('Mirror password', f"{RM.title(rs[at])} is a ROM tools host: its delete password is set on that computer. There: "
                                     'How to act Boffo..., then Set password... next to "Delete password".\n\nMirror asks you for that one. '
                                     'The mirror password here is only for other servers (a NAS...).', parent=w)
                 return
@@ -1755,7 +1887,7 @@ class App:
             ('Connect to all', 98, lambda: need_rclone() and self.connect_all(), 'Stay connected to every ROM tools host this computer is paired with, and see their message boards together.\nNothing is pushed or pulled.'),
             ('Push to all...', 98, lambda: all_servers('push'), 'Send every server you tick the games it doesn\'t have yet, one after the other.\nServers that are off, or that refuse pushes from this computer, are skipped. Nothing is deleted.'),
             ('Pull from all...', 98, lambda: all_servers('pull'), 'Fetch the games your collection is missing from every server you tick, one after the other:\nfor the systems ticked on the Collection tab, as your own rules and regions want them.'),
-            ('Vouch...', 98, self.on_vouch, 'Let a new computer of yours in at your hosts from here, with a code: nobody has to be at the hosts.\nThe new computer types its code here too.')], 130)
+            ('Vouch...', 98, self.on_vouch, 'Let a new computer of yours in at your hosts from here, with a code: nobody has to be at the hosts.\nThe new computer types its code here too.')], 132)
         self.auto_push = self.check(pg, '', 8, 256, False, 534)
         self.auto_push_box = pg.winfo_children()[-1]
         self.auto_push_box.configure(command=self.save_auto_push, disabledforeground=THEME['Muted'])
@@ -1785,7 +1917,7 @@ class App:
         self.btn_host = self.button(pg, 'How to act Boffo...', 218, 396, 158, 28, command=self.on_host)
         Tooltip(self.btn_host, 'The settings of the host: port, passwords, the devices that may log in, pairing a new one, what they may send you,\nand who connected.')
         b = self.btn_board = self.button(pg, 'Message board...', 382, 396, 160, 28, command=self.host_board)
-        Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA window of its own; closing it keeps hosting on.')
+        Tooltip(b, 'Your devices that are connected now, and the messages they and this computer leave for each other.\nA number: that many you have not read yet. It is a window of its own; closing it keeps hosting on.')
         self.host_gems = gems.GemStrip(self, pg, 8, 434, 534, 34, self.host_board)
         self.hover_tip(self.host_gems.canvas, ['Your devices:'] + gems.TOLD + [(gems.ON + gems.CROWN, 'A full trophy case.')])
         self.host_spinner = gems.Spinner(self, pg, 212, 343, THEME['Surface'])
@@ -1793,6 +1925,7 @@ class App:
         self.current = ''
         refresh()
         self.root.after(1000, gem_tick)
+        self.root.after(1200, self.unread_tick)
         self.show_connection()
         self.show_host()
 
@@ -2040,7 +2173,7 @@ class App:
         w.transient(parent)
         w.geometry(f'720x560+{parent.winfo_rootx() + 20}+{max(0, parent.winfo_rooty() - 40)}')
         head, body = RM.KEY_NOTE.strip().split('\n\n', 1)
-        tk.Label(w, text=head, font=self.bold, fg=THEME['Gold'], bg=THEME['Surface'], anchor='w').place(x=12, y=10, width=696)
+        tk.Label(w, text=head, font=self.head, fg=THEME['Gold'], bg=THEME['Surface'], anchor='w').place(x=12, y=10, width=696)
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=10, pady=8,
                       highlightthickness=1, highlightbackground=THEME['Border'])
         txt.place(x=12, y=36, width=696, height=466)
@@ -2140,7 +2273,7 @@ class App:
         tk.Label(w, text='Log in with', font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y + 2, width=130)
         for i, (v, t) in enumerate((('key', 'SSH key file'), ('agent', 'SSH agent'), ('password', 'Password (asked, never saved)'))):
             tk.Radiobutton(w, text=t, variable=login, value=v, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], selectcolor=THEME['Input'],
-                           activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 110 if i < 2 else 370, y=y, width=182 if i == 2 else 108)
+                           activebackground=THEME['Surface'], activeforeground=THEME['Text'], anchor='w').place(x=150 + i * 100, y=y, width=194 if i == 2 else 98)
         key = self.entry(w, r.get('Key') or '', 150, y + 28, 300)
         b = self.button(w, 'Key help...', 16, y + 26, 100, 26, command=lambda: self.on_key_help(w, key, login))
         Tooltip(b, 'How to make an SSH key and add it to your server (can make one for you).')
@@ -2308,13 +2441,59 @@ class App:
         if b.cget('text') != text:
             b.configure(text=text, fg=THEME['Direct'] if n else THEME['Text'])
 
+    SEEN = 'board-seen.json'   # the messages on this computer's own board that were seen here, by id
+
+    def watch_unread(self, board):
+        """The messages on this computer's own board nobody has looked at here yet: kept over a restart. In sight is read."""
+        from . import board as B
+        path = os.path.join(B.HOST_DIR, self.SEEN)
+        ids = {m['Id'] for m in board.get('Messages') or []}
+        if self.seen_ids is None:
+            try:
+                with open(path, encoding='utf-8') as f:
+                    self.seen_ids = {str(x) for x in json.load(f)}
+            except (OSError, ValueError, TypeError):
+                self.seen_ids = set(ids)   # (the first time: what is there already is not news)
+        me, was = B.server_name(board.get('Host')), set(self.seen_ids)
+        if any(w and w.alive() and w.w.winfo_viewable() and (w is not self.connection or w.on_all) for w in (self.board_win, self.connection, self.boards_win)):
+            self.seen_ids |= ids
+        self.seen_ids |= {m['Id'] for m in board.get('Messages') or [] if m['From'] == me}
+        self.seen_ids &= ids
+        self.unread = {m['Id'] for m in board.get('Messages') or [] if (m.get('To') or me) == me} - self.seen_ids
+        if self.seen_ids != was or not os.path.exists(path):
+            try:
+                with open(path + '.part', 'w', encoding='utf-8') as f:
+                    json.dump(sorted(self.seen_ids), f)
+                C.replace(path + '.part', path)
+            except OSError:
+                pass   # (only a number on a button)
+
+    def direct_read(self, key, other):
+        """The direct messages with that one were looked at in their own window."""
+        ids = self.direct_new.pop((key, other), set())
+        if self.seen_ids is not None:
+            self.seen_ids |= ids & self.unread
+            self.unread -= ids
+
+    def unread_tick(self):
+        from . import board as B
+        try:
+            path = os.path.join(B.BOXES, B.HERE, B.BOARD)
+            if os.path.exists(path):
+                self.watch_unread(B.read(path))
+            self.show_direct()
+        finally:
+            self.root.after(1500, self.unread_tick)
+
     def show_direct(self):
-        """How many direct messages wait, on the button of the message board."""
+        """How many messages wait, on the button of the message board: in the colour of direct messages when one of them is."""
         from . import directwin
-        n = directwin.waiting(self)
-        text = f'Messages ({n})...' if n else 'Message board...'
-        if self.btn_board.cget('text') != text:
-            self.btn_board.configure(text=text, fg=THEME['Direct'] if n else THEME['Text'])
+        direct, n = directwin.waiting(self), len(self.unread)
+        n += sum(len(ids - self.unread) for ids in self.direct_new.values())   # (also those on the board of another host)
+        text = f'Message board ({n if n < 100 else "99+"})...' if n else 'Message board...'
+        color = THEME['Direct' if direct else 'Gold' if n else 'Text']
+        if self.btn_board.cget('text') != text or str(self.btn_board.cget('fg')) != color:
+            self.btn_board.configure(text=text, fg=color)
 
     def watch_direct(self):
         """While hosting without the message board open: a new direct message is counted, or opens its own window all the same."""
@@ -2948,7 +3127,7 @@ class App:
         bak = os.path.join(os.path.dirname(SETTINGS_PATH), 'gui-settings.bak.json')
         if not messagebox.askyesno('Reset window settings',
                                    'Put every choice in this window back to its default: folders, systems, rules, regions, steps, '
-                                   'settings and the rest?\n\nYour list of game sets, always-keep list and saved devices '
+                                   'settings and the rest?\n\nYour list of folders to build from, always-keep list and saved devices '
                                    f'stay as they are. Your current choices are kept as {bak}: to get them back, close the window and '
                                    'rename it gui-settings.json.\n\nThe window opens again with the defaults.', parent=self.root):
             return
@@ -3246,7 +3425,7 @@ class App:
 
     def build_missing(self, pg):
         self.label(pg, 'Games your collection is missing', 8, 8, bold=True)
-        self.tbl_progress = self.progress_table(pg, 8, 30, 538, 124)
+        self.tbl_progress = self.progress_table(pg, 8, 30, 535, 124)
         self.lbl_progress = self.label(pg, '', 8, 158, 538)
         self.lbl_progress.configure(wraplength=536, justify='left')
         Tooltip(self.button(pg, 'Missing games...', 8, 196, 170, 28, kind='primary', command=lambda: self.open_list('missing')), MINE_TIP)
@@ -3260,11 +3439,14 @@ class App:
         self.label(pg, 'Put new games in this folder (or several: separate with ;), in any subfolders and under any names: each game\'s system '
                        'is worked out from the file. Then press Add these games.', 8, 254, 534).configure(wraplength=530)
         self.acq = self.entry(pg, self.get('Acquired', '; '.join(C.ACQUIRED_ROOTS)), 8, 300, 340)
+        self.acq_usual, self.acq_once = self.acq.get().strip(), ''   # (which_acquired)
         Tooltip(self.button(pg, 'Add folder...', 354, 298, command=self.on_add_acquired_folder), 'Chooses one more folder where you put games you got.')
         Tooltip(self.button(pg, 'Open folder', 450, 298, 92, command=self.on_open_acquired), 'Opens that folder, to drop games in. Changes nothing.')
-        self.search_all = self.check(pg, 'Look for missing games in my game sets too (slow)', 8, 330, self.get('SearchAll', False), 534)
-        Tooltip(pg.winfo_children()[-1], 'Searches all the folders on the Collection tab as well: adds the games you ticked in Missing games...,\nand marks which of the others your sets have.')
-        self.swap_better = self.check(pg, 'Swap in better versions of games I have', 8, 354, self.get('SwapBetter', True), 534)
+        self.search_all = self.check(pg, 'Look for missing games in the folders I build from too (slow)', 8, 330, self.get('SearchAll', False), 400)
+        Tooltip(pg.winfo_children()[-1], 'Searches all the folders on the Collection tab as well: adds the games you ticked in Missing games...,\nand marks which of the others your folders have.')
+        self.full_scan = self.check(pg, 'Full scan', 262, 354, False, 280)   # (for one run: never saved)
+        Tooltip(pg.winfo_children()[-1], 'Looks at every file again. Unticked, a system is skipped when nothing changed since the last time:\nno new or changed files, the same rules and databases, and the same games in your collection.')
+        self.swap_better = self.check(pg, 'Swap in better versions of games I have', 8, 354, self.get('SwapBetter', True), 248)
         Tooltip(pg.winfo_children()[-1], 'When a file here is a better version (a good dump, a later revision, a region you prefer), it takes the place of yours.\nThe old file is not deleted: it moves to a "replaced" folder.')
         self.btn_add_acq = self.button(pg, 'Add these games', 8, 408, 170, 30, command=self.on_add_acquired)
         Tooltip(self.btn_add_acq, 'Looks through the folder above and copies what your collection is missing into it, by your rules and regions.\nYour files stay in the folder.')
@@ -3276,7 +3458,7 @@ class App:
         self.cold_home = self.tk.StringVar(value=str(self.cold.get('Folder') or ''))
         self.cold_home.trace_add('write', lambda *_: self.cold.update(Folder=self.cold_home.get().strip()))
         self.then_archive = self.check(pg, 'Then pack them into cold storage', 8, 378, self.cold.get('Auto', False), 244)
-        Tooltip(pg.winfo_children()[-1], 'Right after adding: the files you got whose game is in your collection now go into one archive, this month\'s or a new one,\n'
+        Tooltip(pg.winfo_children()[-1], 'Right after adding: the files you got whose game is in your collection now are packed, one archive for each system, in this month\'s folder,\n'
                                          'without asking. Unticked, a window asks about it afterwards.')
         self.then_delete = self.check(pg, 'and delete the originals that are in it', 262, 378, self.cold.get('AutoDelete', True), 280)
         chk_delete = pg.winfo_children()[-1]
@@ -3289,7 +3471,7 @@ class App:
             v.trace_add('write', archive_ticks)
         archive_ticks()
         self.btn_cold = self.button(pg, 'Cold storage...', 350, 408, 192, 30, command=self.on_cold_menu)
-        Tooltip(self.btn_cold, 'One archive for the original files, once their games are in your collection: they take less room, and stay safe.\nAlso tidies up an archive you have.')
+        Tooltip(self.btn_cold, 'An archive for each system with the original files, once their games are in your collection: they take less room, and stay safe.\nAlso tidies up an archive you have.')
 
     # ------------------------------------------------------------------ state
     def selected_systems(self):
@@ -3497,7 +3679,7 @@ class App:
         b = self.button(pg, 'Top games for a device...', 386, 4, 156, 24, command=on_device)
         Tooltip(b, 'Puts the best-rated games of your collection on a handheld or card, next to what is there already.\nNo separate folder is built, and nothing is cleared.')
         self.label(pg, "Builds a separate collection of only the best-rated games of each system ticked on the Collection tab, "
-                       "from your sets. Use it ONLY on a folder you don't mind having cleared completely and built again: "
+                       "from your folders. Use it ONLY on a folder you don't mind having cleared completely and built again: "
                        "never your main collection, a micro SD card you use, or a collection you've put work into. "
                        "Every build deletes what the last one wrote.", 8, 30).configure(wraplength=512, justify='left')
         self.label(pg, 'Folder for the top games', 8, 104, bold=True)
@@ -3533,11 +3715,11 @@ class App:
         self.lbl_top_keys = self.label(pg, '', 8, 374, 420)
         self.lbl_top_keys.configure(wraplength=416, justify='left')
         Tooltip(self.button(pg, 'Rating keys...', 436, 372, 106, command=self.on_top_keys), 'Optional: free keys of three more rating sites, for better ratings. LaunchBox works without a key.')
-        self.btn_top_plan = self.button(pg, 'Preview top games', 8, 404, 130, 30, command=lambda: self.on_top(True))
-        self.btn_top_run = self.button(pg, 'Build top games', 144, 404, 140, 30, 'primary', command=lambda: self.on_top(False))
+        self.btn_top_plan = self.button(pg, 'Preview top games', 8, 404, 174, 30, command=lambda: self.on_top(True))
+        self.btn_top_run = self.button(pg, 'Build top games', 188, 404, 174, 30, 'primary', command=lambda: self.on_top(False))
         Tooltip(self.btn_top_plan, 'Lists which games would be chosen. Nothing is built or cleared.')
         Tooltip(self.btn_top_run, 'CLEARS the folder above, then builds the top games in it.')
-        Tooltip(self.button(pg, 'Open folder', 290, 404, 110, 30, command=self.on_top_open), 'Opens the folder with the top games. Changes nothing.')
+        Tooltip(self.button(pg, 'Open folder', 368, 404, 174, 30, command=self.on_top_open), 'Opens the folder with the top games. Changes nothing.')
 
     def top_problem(self, t):
         """Why the folder can't hold the top games, or ''."""
@@ -3739,7 +3921,7 @@ class App:
         y = [12]
 
         def text(s, bold=False, fg=THEME['Text']):
-            lb = tk.Label(w, text=s, font=self.bold if bold else self.font, fg=fg, bg=THEME['Surface'], justify='left', anchor='nw', wraplength=528)
+            lb = tk.Label(w, text=s, font=self.head if bold else self.font, fg=THEME['Gold'] if bold else fg, bg=THEME['Surface'], justify='left', anchor='nw', wraplength=528)
             lb.place(x=16, y=y[0], width=528)
             w.update_idletasks()
             y[0] += lb.winfo_reqheight() + 4
@@ -3784,6 +3966,23 @@ class App:
         w.grab_set()
         return w
 
+    def key_tip(self):
+        """Top games without the optional rating keys: says once what they would add. False: don't build now."""
+        from . import askwin, top_games as T
+        k = T.keys()
+        none = [n for n, there in (('IGDB', k['igdb_id'] and k['igdb_secret']), ('RAWG', k['rawg']), ('RetroAchievements', k['ra'])) if not there]
+        if not none or self.settings.get('KeyTipOff'):
+            return True
+        names = none[0] if len(none) == 1 else ', '.join(none[:-1]) + ' and ' + none[-1]
+        said, off = askwin.ask_tick('Better top games', f"Top games works as it is. With {'a free key' if len(none) == 1 else 'free keys'} from {names} it ranks better, because more people's votes count.\n\n"
+                                    f"It takes a few minutes, and a free account at {'it' if len(none) == 1 else 'each'}.", "Don't show this again", 'Go on without', 'Add keys...', parent=self.root)
+        if off and said:
+            self.settings['KeyTipOff'] = True
+            self.save_settings()
+        if said == 'Add keys...':
+            self.on_top_keys()
+        return said == 'Go on without'
+
     def on_top(self, plan):
         from . import top_games as T
         t = self.top_target.get().strip()
@@ -3803,6 +4002,8 @@ class App:
         top = R.Top(top.base, {s: n for s, n in top.by.items() if s in sys_})
         if not plan:
             from . import askwin as messagebox
+            if not self.key_tip():
+                return
             if not messagebox.askokcancel('Build top games (experimental)',
                                           f'Build a collection of {top.words()} in\n\n{t}\n\n'
                                           'Everything the last top-games build wrote there is deleted first. This is an '
@@ -3859,8 +4060,8 @@ class App:
         w.geometry(f'600x690+{self.panel.winfo_rootx() - 20}+{max(0, self.panel.winfo_rooty() - 90)}')
         y = [12]
 
-        def text(s, bold=False, fg=THEME['Text'], h=None):
-            lb = tk.Label(w, text=s, font=self.bold if bold else self.font, fg=fg, bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568)
+        def text(s, bold=False, fg='', h=None):
+            lb = tk.Label(w, text=s, font=self.head if bold else self.look.voice(s, self.font), fg=fg or THEME['Gold' if bold else 'Text'], bg=THEME['Surface'], justify='left', anchor='nw', wraplength=568)
             lb.place(x=16, y=y[0], width=568)
             w.update_idletasks()
             y[0] += (h or lb.winfo_reqheight()) + 4
@@ -3871,34 +4072,33 @@ class App:
             lb.configure(cursor='hand2')
             lb.bind('<Button-1>', lambda e: webbrowser.open(url))
 
-        text('Without keys, top games uses the LaunchBox Games Database (and for arcade games Progetto-SNAPS), and speedrun.com and '
-             'Wikipedia vouch for games rated by too few people (no key needed). IGDB, RAWG and RetroAchievements make the ranking '
-             'better; each needs a free key. A run never stops without them.', fg=THEME['Muted'])
-        text('IGDB (critic and user ratings, and how many play a game: vouches too; run by Twitch)', bold=True)
-        text('1. Sign in to Twitch (a free account; Twitch asks you to turn on two-factor authentication first).')
+        text('Top games works without these. With them more people\'s votes count, so it ranks better. Each key is free.', fg=THEME['Muted'])
+        text('IGDB: ratings, and how many play a game (run by Twitch)', bold=True)
+        text('1. Sign in to Twitch: a free account. It asks you to turn on two-factor sign-in first.')
         link('Twitch developer sign-in', 'https://dev.twitch.tv/login')
-        text('2. Register an application: any name, OAuth Redirect URL http://localhost, category Application Integration, '
-             'client type Confidential. 3. Open it (Manage): copy the Client ID; press New Secret and copy the secret.')
+        text('2. Register an application: any name, category Application Integration, client type Confidential, and this OAuth Redirect URL:')
+        text('http://localhost').configure(font=self.font)
+        text('3. Open it (Manage). Copy the Client ID, then press New Secret and copy that.')
         link('Twitch developer console: your applications', 'https://dev.twitch.tv/console/apps')
         link('IGDB: getting started', 'https://api-docs.igdb.com/#account-creation')
-        text('RAWG (user ratings)', bold=True)
-        text('1. Make a free account. 2. Press "Get API Key" on the API page (for what it is for, e.g. "personal ROM collection tool").')
+        text('RAWG: ratings by players', bold=True)
+        text('1. Make a free account. 2. Press Get API Key on the API page. What is it for? A personal collection.')
         link('RAWG sign-up', 'https://rawg.io/signup')
         link('RAWG API page', 'https://rawg.io/apidocs')
-        text('RetroAchievements (how many people play a game: vouches for games rated by too few people)', bold=True)
-        text('1. Make a free account (Sign up; confirm your email). 2. In your settings (control panel), copy the Web API Key.')
+        text('RetroAchievements: how many people play a game', bold=True)
+        text('1. Make a free account, and confirm your email. 2. Copy the Web API Key in your settings.')
         link('RetroAchievements', 'https://retroachievements.org')
         link('RetroAchievements settings (Web API Key)', 'https://retroachievements.org/controlpanel.php')
-        text('Paste them here. They are saved as your own settings (user environment variables IGDB_CLIENT_ID, '
-             'IGDB_CLIENT_SECRET, RAWG_API_KEY, RA_API_KEY), never in the tools folder: keep them to yourself.', fg=THEME['Muted'])
+        text('Paste them here. They are kept in your own user settings, never in the tools folder. Keep them to yourself.', fg=THEME['Muted'])
+        text('IGDB_CLIENT_ID, IGDB_CLIENT_SECRET, RAWG_API_KEY, RA_API_KEY', fg=THEME['Muted']).configure(font=self.font)
         k = T.keys()
         boxes = {}
         for name, label, val, secret in (('IGDB_CLIENT_ID', 'IGDB Client ID', k['igdb_id'], False),
                                          ('IGDB_CLIENT_SECRET', 'IGDB Client Secret', k['igdb_secret'], True),
                                          ('RAWG_API_KEY', 'RAWG key', k['rawg'], True),
                                          ('RA_API_KEY', 'RetroAchievements key', k['ra'], True)):
-            tk.Label(w, text=label, font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y[0] + 2, width=150)
-            v = self.entry(w, val, 170, y[0], 414)
+            tk.Label(w, text=label, font=self.look.press, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').place(x=16, y=y[0] + 2, width=176)
+            v = self.entry(w, val, 196, y[0], 388)
             if secret:
                 w.winfo_children()[-1].configure(show='\u2022')
             boxes[name] = v
@@ -3935,9 +4135,9 @@ class App:
              'ExportTo': self.export_to.get().strip(), 'NoHacks': self.hacks_sent() != 'all', 'Hacks': self.hacks_sent(), 'NoDeviceArt': not self.send_art.get(), 'Exact': self.exact.get(),
              'DeviceSystems': self.dev_choice['Systems'], 'DeviceLeaveOut': self.dev_choice['LeaveOut'], 'DeviceTop': self.dev_choice['Top'], 'DeviceTopBy': self.dev_choice['TopBy'],
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
-             'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
+             'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'ServersOpen': sorted(self.servers_open), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'NextSound': self.next_sound.get(), 'NextMoves': self.next_moves.get(),
-             'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')),
+             'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -4108,7 +4308,7 @@ class App:
         self.place_stop()
 
     def sync_env(self):
-        """The tools find the built-in source folders, Homebrew Downloads and Acquired ROMs in the Game sets folder."""
+        """The tools find the built-in source folders, Homebrew Downloads and Acquired ROMs in the main folder to build from."""
         v = self.sets.get().strip()
         if v:
             os.environ['ROM_SETS'] = v
@@ -4186,7 +4386,7 @@ class App:
             unit = lambda u: u.replace('i', '')
             p.update(Total=0, Done=-1, Detail=f'{m.group(1)} {unit(m.group(2))} of {m.group(3)} {unit(m.group(4))}' + (f' at {speed.group(1)} {speed.group(2)}B/s' if speed else ''))
             return
-        m = re.match(r'^(\d+) files$', t)
+        m = re.match(r'^(\d+) files?$', t)
         if m:
             p.update(Total=int(m.group(1)), Done=0, Began=time.time(), Detail=f'identifying {m.group(1)} files')
             return
@@ -4249,7 +4449,7 @@ class App:
             self.progress_step(self.overall.line, l)
             self.password_refused(l)
         if lines:
-            self.set_text(self.log, '\n'.join(lines) + '\n', append=True)
+            self.add_lines(lines)
         if not self.runner.running and self.runner.lines.empty():
             self.set_busy(False)
             self.refresh_devices()   # a Generic export may have saved a profile
@@ -4261,7 +4461,14 @@ class App:
             msg = f'{self.run_what}: finished{took}.' if code == 0 else f'{self.run_what}: finished with problems (exit code {code}){took}; see the log.'
             self.status.configure(text=msg)
             saved = f'\nThe log is saved in {self.log_path} (Report a bug can open its folder).' if self.log_path else ''
-            self.set_text(self.log, f'\n[{msg}]{saved}\n', append=True)
+            box = next((at for at in (self.log.search(t, 'end', '1.0', backwards=True) for t in rollup.TITLES) if at), '')
+            if box:   # (the summary stays the last thing)
+                self.log.configure(state='normal')
+                self.log.insert(f'{box} linestart -2l', f'[{msg}]{saved}\n\n')
+                self.log.configure(state='disabled')
+                self.to_end(self.log)
+            else:
+                self.set_text(self.log, f'\n[{msg}]{saved}\n', append=True)
             self.update_target_status()
             self.update_missing_progress()
             self.case_button.look()
@@ -4753,7 +4960,7 @@ class App:
         f = os.path.normpath(f)
         if not os.path.isdir(os.path.join(f, '_rom-workspace')):
             self.message(f'{f} has no _rom-workspace folder, so there is nothing to reconnect.\n'
-                         'Add it to Your game sets and press Make it Boffo! to sort it.', 'Reconnect')
+                         'Add it to Folders to build from and press Make it Boffo! to sort it.', 'Reconnect')
             return
         self.start(['sort-sources', '--path', f, '--reconnect'], 'Reconnect')
 
@@ -4868,23 +5075,50 @@ class App:
             if self.then_archive.get():
                 archive = self.cold_offer()
                 then = ['--then-archive', archive] + (['--delete-originals'] if self.then_delete.get() else [])
-            if not self.acquired_ask(systems, then=[f'Then those that are in your collection are archived to {archive}' + (', and the originals deleted once every file has been read back.' if self.then_delete.get()
-                                                                                                                      else '. The originals stay.')] if archive else []):
+            if not self.acquired_ask(systems, then=['Then those that are in your collection are archived, one archive for each system' + (', and the originals deleted once every file has been read back.' if self.then_delete.get()
+                                                                                                                                 else '. The originals stay.') + ' They go in:', archive] if archive else []):
                 return
-            self.save_settings()
-            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'] + then, 'Add games I got')
+            env = self.which_acquired()
+            if env is None:
+                return
+            if env and '--acquired-path' in args:   # (that one would be remembered)
+                i = args.index('--acquired-path')
+                del args[i:i + 2]
+            self.start(args + ['--add-acquired', '--no-update-check', '--no-push'] + (['--full-scan'] if self.full_scan.get() else []) + then, 'Add games I got', env)
+            self.full_scan.set(False)
             self.after_run = lambda code: (self.cold_done(archive, code) if archive else None, self.offer_push(code, systems), None if archive else self.offer_cold(code))
         except ValueError as e:
             self.message(str(e), 'Add games I got')
 
+    def which_acquired(self):
+        """Another folder than last time: is it only for this run, or from now on? {}: from now on. {'ROM_ACQUIRED': ...}: only this time, and the
+        box has the usual folder again. None: don't run."""
+        from . import askwin
+        now, usual = self.acq.get().strip(), self.acq_usual
+        a, b = ({os.path.normcase(os.path.normpath(p)) for p in C.split_paths(x)} for x in (now, usual))
+        self.acq_once = ''
+        if b and not b <= a:   # (one more folder beside the usual ones is meant to stay)
+            keep = askwin.ask_which('Add games I got', f'This is another folder than the one you usually use for games you got.\n\nThis time:\n{now}\n\nUsually:\n{usual}\n\n'
+                                    'Use it only this time, or from now on?', 'Only this time', 'From now on', parent=self.root)
+            if keep is None:
+                return None
+            if keep == 'Only this time':
+                self.acq_once = now
+                self.acq.set(usual)
+                return {'ROM_ACQUIRED': now}
+        self.acq_usual = now
+        return {}
+
+    def acq_now(self):
+        """The folder(s) with games you got; right after a run with another one only for once: that one."""
+        return self.acq_once or self.acq.get().strip()
+
     # ------------------------------------------------------------------ cold storage
-    def cold_offer(self, kind=''):
-        """The archive to propose: this month's in the cold storage folder, or a new one."""
+    def cold_offer(self):
+        """Where the next games go: this month's folder in the cold storage, with an archive for each system."""
         from . import cold_storage as CS
-        first = (C.split_paths(self.acq.get()) or [os.path.join(os.path.expanduser('~'), 'Downloads', 'x')])[0]
-        have7 = bool(C.seven_zip())
-        return CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, kind or CS.pick_kind(self.cold.get('Type'), have7), have7,
-                          folder=self.cold.get('Folder') or '')
+        first = (C.split_paths(self.acq_now()) or [os.path.join(os.path.expanduser('~'), 'Downloads', 'x')])[0]
+        return CS.suggest(self.cold.get('Archive') or '', os.path.dirname(first.rstrip('\\/')) or first, folder=self.cold.get('Folder') or '')
 
     def cold_folder(self):
         """Choose the folder: where the years and months go from now on."""
@@ -4945,27 +5179,30 @@ class App:
     def on_cold(self, after=False):
         """Looks at what could go in, then shows the window."""
         try:
-            if not self.acq.get().strip():
+            if not after:
+                self.acq_once = ''
+            if not self.acq_now():
                 raise ValueError('Choose the folder with games you got first (Add games tab).')
             self.save_settings()
             self.sync_env()
             self.open_busy('Looking at the games you got...')
             try:
                 code, out = self.quiet(romtools_cmd() + ['cold-storage', '--plan'], 600,
-                                       env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip()))
+                                       env=dict(tool_env(), ROM_ACQUIRED=self.acq_now(), ROM_TARGET=self.target.get().strip()))
             finally:
                 self.close_busy()
             lines = out.splitlines()
-            at = next((i for i, l in enumerate(lines) if re.match(r'^In .*: [\d,]+ files, ', l)), None)
+            at = next((i for i, l in enumerate(lines) if re.match(r'^In .*: [\d,]+ files?, ', l)), None)
             if code or at is None:
                 raise ValueError(f'Could not look at the games you got:\n\n{out[-1200:]}')
             m = re.match(r'^\s*([\d,]+) are for games in your collection', lines[at + 1])
-            ready, every = int(m.group(1).replace(',', '')) if m else 0, int(re.search(r': ([\d,]+) files, ', lines[at]).group(1).replace(',', ''))
+            ready, every = int(m.group(1).replace(',', '')) if m else 0, int(re.search(r': ([\d,]+) files?, ', lines[at]).group(1).replace(',', ''))
+            every -= sum(int(x.group(1).replace(',', '')) for x in (re.match(r"^\s*([\d,]+) (?:isn't a game|aren't games) \(in", l) for l in lines[at:]) if x)   # (never packed)
             if after and not ready:
                 return
             if not every:
                 raise ValueError('There is nothing in the folder with games you got.')
-            self.cold_box(lines[at:], ready, every, after)
+            self.cold_box([l for l in lines[at:] if not l.startswith('Badge earned')], ready, every, after)
         except ValueError as e:
             self.message(str(e), 'Cold storage')
 
@@ -4991,7 +5228,7 @@ class App:
         for line in text.strip().split('\n'):
             txt.insert('end', line.lstrip('#').strip() + '\n', 'head' if line.startswith('#') else '')
         txt.configure(state='disabled')
-        self.button(w, 'Close', 538, high - 42, 90, 30, 'primary', command=w.destroy)
+        self.button(w, 'Close', 538, high - 42, 90, 30, command=w.destroy)
         w.bind('<Escape>', lambda e: w.destroy())
         w.grab_set()
         parent.wait_window(w)
@@ -5012,11 +5249,11 @@ class App:
         w.transient(parent)
         w.geometry(f'760x440+{max(0, parent.winfo_rootx() - 80)}+{parent.winfo_rooty() + 30}')
         w.minsize(480, 240)
-        tk.Label(w, text=f"{len(rows):,} acquired {'file' if len(rows) == 1 else 'files'} whose games aren't in your collection. They stay in the folder unless you tick the box.",
+        tk.Label(w, text=f"{len(rows):,} acquired {'file' if len(rows) == 1 else 'files'} whose games aren't in your collection. They stay in the folder unless you tick the box; what isn't a game always stays.",
                  font=self.font, fg=THEME['Text'], bg=THEME['Surface'], anchor='w').pack(fill='x', padx=12, pady=(10, 6))
         foot = tk.Frame(w, bg=THEME['Surface'])
         foot.pack(side='bottom', fill='x', padx=12, pady=(6, 10))
-        b = self.button(foot, 'Close', 0, 0, 90, 30, 'primary', command=w.destroy)
+        b = self.button(foot, 'Close', 0, 0, 90, 30, command=w.destroy)
         b.place_forget()
         b.pack(side='right', ipadx=20, ipady=2)
         mid = tk.Frame(w, bg=THEME['Surface'])
@@ -5057,7 +5294,7 @@ class App:
         winfit.soon(w)
         w.transient(self.root)
         w.geometry(f'600x520+{self.panel.winfo_rootx() - 13}+{self.panel.winfo_rooty() + 30}')
-        self.label(w, 'Packs the games you got into one archive, checks every file in it, then deletes the unpacked originals.', 12, 10, 576)
+        self.label(w, 'Packs the games you got, one archive for each system, checks all of it, then deletes the originals.', 12, 10, 576)
         txt = tk.Text(w, font=self.font, bg=THEME['Input'], fg=THEME['Text'], relief='flat', wrap='word', padx=8, pady=6, highlightthickness=1, highlightbackground=THEME['Border'])
         txt.place(x=12, y=34, width=576, height=122)
         txt.insert('1.0', '\n'.join(l.strip() for l in lines))
@@ -5078,9 +5315,8 @@ class App:
                                  'It leaves out what can be worked out again, and puts it back when you get a game out: every file comes back just as it was.\n'
                                  'It takes longer to pack. For cartridge games it is the same as 7z. "Which one?..." tells more.'}[v])
         self.button(w, 'Which one?...', 478, 164, 110, 26, command=lambda: self.cold_note(w))
-        self.label(w, 'Archive (a new one, or one to add to)', 12, 202, 400, bold=True)
-        offer = self.cold_offer(kind.get())
-        kind.set(os.path.splitext(offer)[1][1:].lower())
+        self.label(w, 'Folder (it gets an archive for each system)', 12, 196, 340, bold=True)
+        offer = self.cold_offer()
         path = self.entry(w, offer, 12, 224, 470)
         told = self.label(w, '', 12, 254, 576)
         told.configure(wraplength=572, justify='left', anchor='nw')
@@ -5092,19 +5328,32 @@ class App:
                                              initialfile=os.path.basename(p), defaultextension='.' + kind.get(), filetypes=[('Zip, 7z and .boffo archives', '*.zip *.7z *.boffo')])
             if f:
                 path.set(os.path.normpath(f))
-        self.button(w, 'Browse...', 488, 222, 100, 26, command=browse)
+
+        def browse_folder():
+            p = path.get().strip()
+            d = self.pick_folder('A folder that gets an archive for each system', p if os.path.isdir(p) else os.path.dirname(p))
+            if d:
+                path.set(os.path.normpath(d))
+        self.button(w, 'Browse...', 488, 222, 100, 26, command=browse_folder)
+        Tooltip(self.button(w, 'One archive instead...', 408, 194, 180, 24, command=browse),
+                'Puts all systems together in one archive: a new one, or one you have.\nAdding games to it later takes longer the bigger it gets.')
 
         def big():
             """The size of the 7z or .boffo that would be written anew, or 0."""
             p = path.get().strip()
-            return os.path.getsize(p) if p.lower().endswith(('.7z', '.boffo')) and os.path.isfile(p) else 0
+            some = CS.by_system(p).values() if not CS.KINDS.search(p) else [p]   # (of a folder: its biggest)
+            return max([os.path.getsize(x) for x in some if x.lower().endswith(('.7z', '.boffo')) and os.path.isfile(x)], default=0)
 
         def show(*_):
             p = path.get().strip()
             ext = os.path.splitext(p)[1].lower()
             if CS.KINDS.search(p) and ext[1:] != kind.get() and (have7 or ext == '.zip'):
                 kind.set(ext[1:])
-            if big():
+            if not CS.KINDS.search(p):
+                there = CS.by_system(p)
+                told.configure(fg=THEME['Text'], text=('Packed disc games are opened first where that makes them smaller. ' if kind.get() == 'boffo' else '') + ('Each system goes in an archive of its own, such as ' + os.path.basename(next(iter(there.values()), f'SNES.{kind.get()}')) + '. ' + (
+                    f"There already, and added to: {', '.join(list(there)[:6])}{f' and {len(there) - 6} more' if len(there) > 6 else ''}." if there else 'Adding games later only touches the archives of their systems.')))
+            elif big():
                 n, name = big(), '.boffo' if ext == '.boffo' else '7z'
                 told.configure(fg=THEME['Gold'], text=f'This {name} exists ({CS.size(n)}). Adding writes the whole archive anew: {CS.size(n)} is read and written again, and needs that much '
                                'free space.' + (' A new archive beside it is much quicker.' if n > CS.SLOW_7Z else '') if n > 1e9 else f'This {name} exists: the games are added to it.')
@@ -5115,7 +5364,9 @@ class App:
 
         def switch():
             base, ext = os.path.splitext(path.get().strip())
-            path.set((base if CS.KINDS.search(ext) else base + ext) + '.' + kind.get())
+            if CS.KINDS.search(ext):
+                path.set(base + '.' + kind.get())
+            show()
             if kind.get() != 'zip' and not self.cold.get('NoteRead'):
                 self.cold_note(w)
         for r in radios:
@@ -5132,7 +5383,7 @@ class App:
         once = self.check(w, 'Store identical files once (a list in the archive tells their other names)', 12, 342, self.cold.get('Once', True), 576)
         delete = self.check(w, 'Delete the originals, once every file has been read back from the archive and matches', 12, 368, self.cold.get('Delete', True), 576)
         ask = self.check(w, 'Ask this every time I add games', 12, 394, self.cold.get('Ask', True), 576)
-        self.label(w, 'You can stop at any time: the originals are only deleted at the very end.', 12, 430, 576)
+        self.label(w, 'You can stop at any time: nothing is deleted before its archive has been read back.', 12, 430, 576)
 
         def keep():
             self.cold.update(Type=kind.get(), Once=once.get(), Delete=delete.get(), Ask=ask.get())
@@ -5144,20 +5395,20 @@ class App:
 
         def go():
             p = path.get().strip()
-            if not CS.KINDS.search(p) or not os.path.isabs(p):
-                messagebox.showerror('Cold storage', 'Choose the archive: a .zip, .7z or .boffo file.', parent=w)
+            if not (CS.KINDS.search(p) or CS.PLAIN.match(os.path.basename(p)) and not os.path.isfile(p)) or not os.path.isabs(p):
+                messagebox.showerror('Cold storage', 'Choose a folder, or one archive: a .zip, .7z or .boffo file.', parent=w)
                 return
             if not ready and not others.get():
                 messagebox.showinfo('Cold storage', 'None of these games are in your collection yet. Add them first, or tick the box to archive them anyway.', parent=w)
                 return
-            if big() > CS.SLOW_7Z and not messagebox.askyesno('A big archive', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
+            if CS.KINDS.search(p) and big() > CS.SLOW_7Z and not messagebox.askyesno('A big archive', f'{os.path.basename(p)} is {CS.size(big())}. Adding to it writes the whole archive anew, which can take hours.\n\n'
                                                        'A new archive beside it is much quicker. Add to this one anyway?', default='no', icon='warning', parent=w):
                 return
             self.cold['Archive'] = p   # (also a new one: the next is looked for in its folder)
             keep()
             w.destroy()
-            args = ['cold-storage', '--archive', p] + [f for f, v in (('--everything', others), ('--repeats-once', once), ('--delete-originals', delete)) if v.get()]
-            self.start(args, 'Cold storage', {'ROM_ACQUIRED': self.acq.get().strip(), 'ROM_TARGET': self.target.get().strip()})
+            args = ['cold-storage', '--archive', p] + ([] if CS.KINDS.search(p) else ['--type', kind.get()]) + [f for f, v in (('--everything', others), ('--repeats-once', once), ('--delete-originals', delete)) if v.get()]
+            self.start(args, 'Cold storage', {'ROM_ACQUIRED': self.acq_now(), 'ROM_TARGET': self.target.get().strip()})
             self.after_run = lambda code: self.cold_done(p, code)
         self.button(w, 'Not now' if after else 'Cancel', 498, 476, 90, 32, command=close)
         self.button(w, 'Archive', 382, 476, 110, 32, 'primary', command=go)
@@ -5174,7 +5425,7 @@ class App:
                 CS.recover(path)
             except (OSError, RuntimeError) as e:
                 self.message(str(e), 'Cold storage', 'error')
-        elif os.path.isfile(path):
+        elif os.path.exists(path):
             self.cold['Archive'] = path
             self.save_settings()
 
@@ -5301,7 +5552,7 @@ class App:
         tk.Label(w, text='This is what a wipe deletes', font=self.look.big(12), fg=THEME['Danger'], bg=THEME['Surface']).place(x=16, y=12)
         self.label(w, 'Only files these tools made; anything else stays.', 16, 40, 528)
         box = self.text(w, 16, 64, 528, 250)
-        ws = self.check(w, 'Also remove the _rom-workspace folders in my game sets, and forget those sets', 16, 322, False, 528)
+        ws = self.check(w, 'Also remove the _rom-workspace folders in the folders I build from, and forget those folders', 16, 322, False, 528)
         Tooltip(w.winfo_children()[-1], 'The _rom-workspace folders: links to your files, not the files themselves.')
         ws.trace_add('write', lambda *_: preview())
         keep = self.check(w, 'Keep the games for Rewind, so this can be taken back (frees no space until you clear it)', 16, 344, True, 528)

@@ -279,6 +279,9 @@ RESULTS = {}   # {name: how the last push or pull went}, for the summary of --al
 
 def finished(r, what, text):
     RESULTS[r['Name']] = text
+    if what.startswith('Push'):
+        from .rollup import note
+        note('sent', Text=f'{title(r)}: {text}')
     say(f'{what} {title(r)} done: {text}')
 
 
@@ -294,13 +297,28 @@ def small_there(r, path):
 
 
 def describe(r):
-    """(is Boffo): it runs these tools, and hosts its collection with them."""
+    """All about a saved server in one line, for the log and the command line. (Whether it hosts right now isn't looked at.)"""
     systems = ', '.join(r.get('Systems') or []) or 'all systems'
     called = f"{r['Nickname']} ({r['Name']})" if r.get('Nickname') else r['Name']
     if r.get('ToolsHost'):
-        return (f"{called}{shown_version(version_of(r))} (is Boffo): {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
+        return (f"{called}{shown_version(version_of(r))} (runs these tools): {r['Host']}:{r.get('Port') or 22} ({login_kind(r)}; {systems}" + ('; auto-push' if r.get('AutoPush') else '') + ')')
     return (f"{called}: {r['User']}@{r['Host']}:{r.get('Port') or 22} {r.get('Path') or '.'} ({login_kind(r)}; {systems}"
             + ('; auto-push' if r.get('AutoPush') else '') + ')')
+
+
+def address(r):
+    return f"{r['Host']}:{r.get('Port') or 22}" if r.get('ToolsHost') else f"{r['User']}@{r['Host']}:{r.get('Port') or 22}"
+
+
+def details(r):
+    """[(what, its value)] of a saved server: what the Servers tab shows when it is folded open."""
+    out = [('Address', address(r))]
+    if r.get('Nickname'):
+        out.append(('Saved as', r['Name']))
+    if not r.get('ToolsHost'):
+        out.append(('Folder', r.get('Path') or '.'))
+    out += [('Login', login_kind(r)), ('Systems', ', '.join(r.get('Systems') or []) or 'all systems')]
+    return out + ([('Auto-push', 'on')] if r.get('AutoPush') else [])
 
 
 given = {}          # a remote's name in small letters -> its internet password: the window's own, in memory only
@@ -879,7 +897,7 @@ def kicked(r, rclone, env):
     except (ValueError, AttributeError, TypeError):
         until = 0
     left = until - time.time()
-    return f"{title(r)} disconnected this computer. You can connect again in {max(1, round(left / 60))} minute(s)." if left > 0 else ''
+    return f"{title(r)} disconnected this computer. You can connect again in {C.many(max(1, round(left / 60)), 'minute', sep='')}." if left > 0 else ''
 
 
 def _leave(rclone, env, rid, data, wait=40):
@@ -1244,7 +1262,7 @@ def delete_on_host(rclone, r, env, files):
     pw = os.environ.get('ROM_DELETE_PASSWORD')
     if not pw and can_ask():
         try:
-            pw = getpass.getpass(f'  Delete password of {title(r)}, to delete these {len(files)} file(s) there: ')
+            pw = getpass.getpass(f'  Delete password of {title(r)}, to delete these {C.many(len(files), "file", sep="")} there: ')
         except EOFError:
             pw = ''
     if not pw:
@@ -1281,7 +1299,7 @@ def delete_on_host(rclone, r, env, files):
         return False
     for x in a.get('Failed') or []:
         warn(f"Not deleted there: {x.get('File')} ({x.get('Why')})")
-    say(f"  {a.get('Deleted')} file(s) moved to the host's trash.")
+    say(f"  {C.many(a.get('Deleted'), 'file', sep='')} moved to the host's trash.")
     return not a.get('Failed')
 
 
@@ -1533,7 +1551,7 @@ def push(r, systems=None, plan=False, mirror=False):
         return 1
     refused = False
     if mirror and extra:
-        say(f"  Mirror: {len(extra)} file(s) there that the collection no longer has:")
+        say(f"  Mirror: {C.many(len(extra), 'file', sep='')} there that the collection no longer has:")
         for p in extra:
             say(f'    {"Would delete" if plan else "To delete"}: {p}')
         if not plan:
@@ -1548,7 +1566,7 @@ def push(r, systems=None, plan=False, mirror=False):
                 pw = os.environ.get('ROM_MIRROR_PASSWORD')
                 if not pw and can_ask():
                     try:
-                        pw = getpass.getpass(f"  Mirror password to delete these {len(extra)} file(s) on {title(r)}: ")
+                        pw = getpass.getpass(f"  Mirror password to delete these {C.many(len(extra), 'file', sep='')} on {title(r)}: ")
                     except EOFError:
                         pw = ''
                 ok = check_mirror_pw(pw)
@@ -1566,7 +1584,7 @@ def push(r, systems=None, plan=False, mirror=False):
                 if code:
                     warn(f"Mirror on {title(r)}: deleting failed (rclone exit code {code})." + (f' {hint}' if hint else ''))
                     return 1
-                say(f'  Deleted {len(extra)} file(s) there.')
+                say(f'  Deleted {C.many(len(extra), "file", sep="")} there.')
     elif mirror:
         say('  Mirror: the server has nothing the collection lacks.')
     finished(r, 'Push to', f"{totals[0]} {'would be sent' if plan else 'sent'}, {totals[1]} already on the server" + (f', {waiting} waiting there to be added' if waiting else '')
@@ -1604,7 +1622,7 @@ def test(r, accept=None):
         talk.join()
         if version_of(r):
             say(f'  Its ROM tools: version {version_of(r)}.')
-    say(f"  Logged in; {r.get('Path') or '.'} holds {len(dirs)} folder(s)" + (f": {', '.join(dirs[:12])}" + (' ...' if len(dirs) > 12 else '') if dirs else '') + '.')
+    say(f"  Logged in; {r.get('Path') or '.'} holds {C.many(len(dirs), 'folder', sep='')}" + (f": {', '.join(dirs[:12])}" + (' ...' if len(dirs) > 12 else '') if dirs else '') + '.')
     return 0
 
 

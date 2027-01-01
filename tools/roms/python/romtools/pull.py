@@ -374,7 +374,7 @@ def pull_all(remotes, a):
     here = {n: x[4]['here'] for n, x in looks.items()}
     todo.sort(key=lambda g: g['System'].upper())
     total = _size(sum(g['Size'] for g in todo))
-    say(f"\n  Together: {len(todo)} game(s) to fetch{f' ({total})' if todo else ''}.")
+    say(f"\n  Together: {C.many(len(todo), 'game', sep='')} to fetch{f' ({total})' if todo else ''}.")
     for n, x in looks.items():
         mine = sum(1 for g in todo if g['From'] == n)
         RM.RESULTS[n] = (f"{mine} would be fetched, {here[n]} already in your collection (preview only)." if a.plan else f'nothing new, {here[n]} already in your collection.') + (
@@ -417,7 +417,7 @@ def _choose(r, rows, picks, only):
     if only and not any(g['Type'] == 'Arcade' for g in todo):   # (an arcade game may need them; on their own they are no use)
         todo = [g for g in todo if g['Type'] not in ('BIOS', 'Samples')]
     total = sum(g['Size'] for g in todo)
-    say(f"  {len(todo)} game(s) to fetch{f' ({_size(total)})' if todo else ''}, {counts['here']} already in your collection" + (f", {counts['rule']} left out by your rules" if counts['rule'] else '')
+    say(f"  {C.many(len(todo), 'game', sep='')} to fetch{f' ({_size(total)})' if todo else ''}, {counts['here']} already in your collection" + (f", {counts['rule']} left out by your rules" if counts['rule'] else '')
         + (f", {counts['genre']} of other genres" if counts['genre'] else '')
         + (f", {counts['before']} left out when they were fetched before" if counts['before'] else '') + '.')
     return todo, counts
@@ -451,7 +451,7 @@ def _usual(r, tools, games, stage):
 
 def _art(r, tools, rows, stage):
     """The cover art a server has for these games of it."""
-    say(f'  Cover art: looking at what {RM.title(r)} has for {len(rows)} game(s)...')
+    say(f'  Cover art: looking at what {RM.title(r)} has for {C.many(len(rows), "game", sep="")}...')
     there = RM.art_there(tools[0], r, tools[1], list(dict.fromkeys(g['System'] for g in rows)))
     if there is None:
         return
@@ -466,7 +466,7 @@ def _art(r, tools, rows, stage):
     if not want:
         say('  Cover art: none there for these games.')
         return
-    say(f'  Cover art: fetching {len(want)} picture(s)')
+    say(f'  Cover art: fetching {C.many(len(want), "picture", sep="")}')
     arts = os.path.join(stage, '_romtools-art.txt')
     with open(arts, 'w', encoding='utf-8', newline='\n') as f:
         f.write(''.join(p + '\n' for p in want.values()))
@@ -480,7 +480,7 @@ def _art(r, tools, rows, stage):
     if code:
         warn(f'Only {count.done} of the {len(want)} pictures came from {RM.title(r)}.' + (f' {RM.refused_hint(r, hint)}' if hint else '') + ' The games are added all the same.')
     else:
-        say(f'  Cover art: {count.done} picture(s) fetched')
+        say(f'  Cover art: {C.many(count.done, "picture", sep="")} fetched')
 
 
 def _bring(servers, todo, here, a, picks, members):
@@ -515,14 +515,14 @@ def _bring(servers, todo, here, a, picks, members):
     os.environ['ROM_REWIND_GROUP'] = f'pull {time.time():.3f}'   # (its parts are taken back together)
     for i, b in enumerate(batches, 1):
         if len(batches) > 1:
-            say(f"  Part {i} of {len(batches)}: {len(b)} game(s), {_size(sum(g['Size'] for g in b))}")
+            say(f"  Part {i} of {len(batches)}: {C.many(len(b), 'game', sep='')}, {_size(sum(g['Size'] for g in b))}")
         rest, code = b, 0
         if team:
             try:
                 own = {m.r['Name']: m for m in members}
                 rest = team.fetch([(g, team.owners(g, own.get(g['From']))) for g in b])
                 if rest:
-                    say(f'  {len(rest)} game(s) did not come that way: fetching them the usual way.')
+                    say(f'  {C.many(len(rest), "game", sep="")} did not come that way: fetching them the usual way.')
             except Exception as e:
                 SP.trouble(f'{type(e).__name__}: {e}')
                 SP.sweep(stage)
@@ -536,7 +536,7 @@ def _bring(servers, todo, here, a, picks, members):
             else:
                 taken.update({k: g for k in keys})
         if clash:
-            warn(f"{len(clash)} game(s) have the same file name as another game of this pull ({', '.join(g['Game'] for g in clash[:5])}). Pull again to get them.")
+            warn(f"{C.many(len(clash), 'game', sep='')} have the same file name as another game of this pull ({', '.join(g['Game'] for g in clash[:5])}). Pull again to get them.")
             failed, rest = failed + 1, [g for g in rest if not any(g is x for x in clash)]
         for n in names:
             some = [g for g in rest if g['From'] == n]
@@ -612,7 +612,7 @@ def _bring(servers, todo, here, a, picks, members):
         r = servers[names[0]][0]
         RM.finished(r, 'Pull from', f"{sum(added.values())} added, {here[names[0]]} already in your collection" + (f', {len(not_kept)} not added' if not_kept else '') + (f', {sum(waiting.values())} waiting' if waiting else '') + '.')
     if waiting:   # (said last, where it is seen)
-        warn(f'{sum(waiting.values())} file(s) you fetched are not in your collection yet. They wait in {stage}:')
+        warn(f'Fetched, but not in your collection yet: {C.many(sum(waiting.values()), "file")}, in {stage}:')
         for why, n in waiting.items():
             say(f'  {n}: {why}')
         say('  The next pull adds what is waiting there.')

@@ -68,15 +68,15 @@ remembered. Windows needs nothing extra; macOS uses `afplay`; Linux uses
 | | Windows | Linux / macOS | Change it with |
 |---|---|---|---|
 | The finished collection | none: you choose it | none: you choose it | the window's **Your collection** (remembered), `--target`, or `ROM_TARGET` |
-| Your game sets (built-in source folders) | none | none | `ROM_SETS`, or the window's **Game sets folder** |
-| Games you got | `Acquired ROMs` in your game sets folder, if any | the same | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
-| Homebrew downloads | `Homebrew Downloads` in your game sets folder | the same | `ROM_SETS` |
+| The folders you build from (built-in source folders) | none | none | `ROM_SETS`, or the window's **Main folder to build from** |
+| Games you got | `Acquired ROMs` in your main folder to build from, if any | the same | `--acquired-path` (remembered; several: repeat it, or separate with `;`) |
+| Homebrew downloads | `Homebrew Downloads` in your main folder to build from | the same | `ROM_SETS` |
 | Temporary unpacking | `%LOCALAPPDATA%\romtools\workspace` | `~/.cache/romtools/staging` | `--workspace`, or the window's **Temporary folder** (Settings tab) |
 
 No drive is ever assumed. A command that needs the collection and has none stops
 and says how to choose one, without creating anything; a whole drive (`E:\`, `/`)
 is refused. Every run starts by naming your collection and its drive
-(removable or internal, label, free space). The folders with game sets and games you got
+(removable or internal, label, free space). The folders you build from and those with games you got
 are only read, never created.
 
 Settings are remembered under these names (`ROM_TARGET`,
@@ -85,7 +85,7 @@ On Windows they are user environment variables. Elsewhere
 they are saved in `~/.config/romtools/settings.json`. An environment variable you
 set yourself always wins.
 
-## Telling it where your sets are
+## Telling it where your games are
 
 Start with one of these:
 

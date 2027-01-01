@@ -657,7 +657,7 @@ class Deletes:
                 raise ValueError('the request could not be read')
             files = self.check(who, q, read_settings())
             trash = os.path.join(self.trash, time.strftime('%Y-%m-%d %H%M%S ') + who)
-            say(f'  {now}  {who} asked to delete {len(files)} file(s), with the delete password:')
+            say(f'  {now}  {who} asked to delete {C.many(len(files), "file", sep="")}, with the delete password:')
             for rel in files:
                 why = to_trash(self.root, trash, rel)
                 if why:
@@ -874,7 +874,7 @@ class Arrivals:
         files = TI.files_in(side)
         games = [f for f in files if TI.ART not in f.lower() and not TI.SIDE.search(f)]
         if games:
-            say(f'  {now()}  Adding what {who} sent: {len(games)} game file(s)...')
+            say(f'  {now()}  Adding what {who} sent: {C.many(len(games), "game file", sep="")}...')
         rows, tail = [], []
         if files:
             env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), PYTHONUNBUFFERED='1', PYTHONIOENCODING='utf-8',

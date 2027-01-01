@@ -6,6 +6,38 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.26.0 (2027-01-01)
+
+- **What changed, at a glance.** Every run that adds, replaces, packs or sends games now ends with one box: how many games were added, replaced and put in cold storage, for each system, with their names, and anything that needs a look. It is always the last thing in the log.
+- **Past runs...**, a new button on the **Log** tab, lists your last 30 runs in plain words: what each did, when, how long it took and how it ended. Read each one as its summary with what went wrong, as the Log tab showed it, or with everything. You can search it and copy it.
+- **An easier log to read.** Counts such as "Packing 3 of 100 %" stay on one line instead of filling the screen, and problems, steps and added games have their own colours.
+- **Numbers that add up.** When you add games you got, each system says how many it found and what became of them: added, you have already, left out by your rules, can't be used, each with the reasons. The box at the end adds the systems up. Each system's heading has a small picture beside it.
+- **"You have it already, as..."** A game that isn't in the database is compared with your collection by what is in it, so a copy under another name is recognized.
+- **Cold storage by system.** Games you got are packed into one archive for each system, in a folder for each month: `Cold-Storage-2026\2026-12\SNES.7z`. Adding a few SNES games only touches the SNES archive, so it takes seconds or minutes where one big archive took half an hour, and a damaged archive costs you one system of one month. Your older archives go on working: **Tidy up an archive...** sorts one by system, and **Wrap up a year...** makes one archive for each system of a whole year. Everything in one archive is still possible.
+- **Archives with many games in them are packed away too**, once some of their games are in your collection and none still has to be added. They always stayed behind, with the wrong reason.
+- **What isn't a game is left alone.** Programs, notes and pictures in your folder with games you got are never packed and never deleted. The window and the log say how many there are.
+- **Adding games is faster when little changed.** A system with no new files, and the same rules, databases and collection, is skipped. Zips that were opened once aren't opened again, which saves minutes on a card with thousands of them. Tick **Full scan** to look at everything again.
+- **Games that could never be completed.** Of a few games only a bad dump is known, such as *MACS Basic Rifle Marksmanship*. They were on your missing list for good, also when you had them. That dump counts now, until there is a better one.
+- **Amiga floppy images** are called that, with the reason they aren't added, instead of "not a ROM file".
+- **Copy from any list**: Ctrl+C or the right mouse button copies names or whole rows, and F2 lets you pick letters in a cell.
+- **Top games** tells you once what free rating keys would add, and **Rating keys...** is easier to read. In questions, a folder has a line of its own.
+- **A quieter list of servers.** Each server on the Servers tab is one short line now: its name, and what it is doing. Press the arrow before the name to see the address, login and systems, and again to hide them.
+- **It no longer says "(is Boffo)" for a server that is off.** The line says *hosting now* only when it is. A computer that is connected to you without hosting gets an amber gem and *connected to you, not hosting*, and counts as online.
+- **The right version beside a server's name.** It could show an old one, although that computer had been connected to yours with a newer version since.
+- **Unread messages on the Message board button**: *Message board (3)...*, for messages to everybody too, also after a restart. Opening the board clears it.
+- **Unfinished downloads are named.** A *.zip*, *.7z* or *.rar* that didn't finish downloading is often as large as it should be, but partly empty. The log, the question before adding and the reports now say so, and how many parts of a split archive are empty or missing. Before, it said "not a game". One such file also no longer stops the other games of its system from being added.
+- **Split archives stay together in cold storage.** Only the first part of a split *.rar* was packed and deleted; the others stayed behind. Now they all go, or all stay.
+- **Another folder just once.** When you press **Add these games** with another folder than usual, the window asks: only this time, or from now on?
+- **More folder names are recognized**, as some handhelds use them: `PS`, `MDCD`, `SS`, `N3DS` and a few more.
+- More room in the **Always-keep list** button.
+- **One damaged archive** no longer stops its whole system when it is built: the other
+  games go in, and the box at the end names it.
+- **`ROM_USER_DIR` set for one session** (Windows): what is remembered stays in that
+  folder, and your account's own settings are left alone.
+- **Clearer words.** "Game sets" are now the **folders you build from**, and the lists of missing games say *In your folders*. On the Devices tab, **Open device** opens the card. "3 game(s)" is now "3 games" everywhere.
+- **A pull can be taken back.** Rewind never recorded the games a pull from a server added, although the guide said so. It does now.
+- **Tidier windows.** Boxes and buttons line up on the Devices, Add games, Top games, Servers and Settings tabs. Headings and **Close** buttons look the same in every window. **What should I play?** and **What should I get?** are in pixel letters all over.
+
 ## 2.25.2 (2026-12-30)
 
 - **The window no longer looks stuck when disc games are added or built.** At the first disc game after the files were identified, the progress bar and the log could stop for good, although the run went on and finished. The window then never said that it was done, and **Check for updates** stayed grey. A mistake in the progress bar can't stop the window from following a run any more.

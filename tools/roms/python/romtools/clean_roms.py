@@ -9,7 +9,9 @@ ROMs by CRC against the No-Intro databases; reads GoodTools-style names for the 
         to a folder built before
 """
 
+import functools
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -23,13 +25,16 @@ from . import cia_files as CIA
 from . import common as C
 from . import slow as SL
 from . import rewind as RW
+from . import rollup as RO
+from . import runlog
 from . import swap as SW
+from . import tally as TL
 from . import whdload as W
 from .common import I, say, warn
 
 
 def _win(*paths):
-    """Default source folders, in the game sets folder (common.SETS_ROOT)."""
+    """Default source folders, in the main folder to build from (common.SETS_ROOT)."""
     return C.sets_paths(*paths)
 
 
@@ -160,6 +165,7 @@ def leaf(name):
     return re.split(r'[\\/]', name)[-1]
 
 
+@functools.lru_cache(200000)
 def sort_key(s):
     """Close to how Windows sorts text (PowerShell's Sort-Object): case ignored, hyphens and
     apostrophes ignored, punctuation before digits before letters."""
@@ -461,7 +467,7 @@ _RERELEASE = re.compile(r'\((Virtual Console|Switch Online|Classic Mini|GameCube
 def read_dats(patterns, extra=()):
     """No-Intro first; then your extra databases, which only add games No-Intro lacks."""
     by_crc, by_key, sizes, by_name, files = {}, CIDict(), CIDict(), CIDict(), []
-    srcs = []
+    srcs, bad = [], []
     for pat in patterns:
         f = C.find_dat(pat)
         if not f:
@@ -493,6 +499,8 @@ def read_dats(patterns, extra=()):
             by_name[name] = entry
             for rom in g.findall('rom'):
                 if rom.get('status') == 'baddump' or not rom.get('crc'):
+                    if rom.get('crc') and not is_extra:
+                        bad.append((f"{rom.get('crc').lower()}:{rom.get('size')}", entry))
                     continue
                 ck = f"{rom.get('crc').lower()}:{rom.get('size')}"
                 if is_extra and ck in by_crc:
@@ -502,7 +510,42 @@ def read_dats(patterns, extra=()):
                     files.append((rom.get('name') or '', entry))
                 sizes.setdefault(entry['Parent'], set()).add(int(rom.get('size') or 0))
             by_key.setdefault(C.to_key(entry['Title']), {})[entry['Parent']] = True
-    return {'ByCrc': by_crc, 'ByKey': by_key, 'Sizes': sizes, 'ByName': by_name, 'Files': files}
+    # A game of which only a bad dump is known: that one is the game, until there is a better one (else nobody could ever have it)
+    only = {}
+    for ck, entry in bad:
+        if entry['Parent'] not in sizes and ck not in by_crc:
+            only[ck] = by_crc[ck] = entry
+    return {'ByCrc': by_crc, 'ByKey': by_key, 'Sizes': sizes, 'ByName': by_name, 'Files': files, 'OnlyBad': only}
+
+
+def name_bad_ones(system, out_dir, db=None):
+    """Games in the collection that are the only known dump of a game, a bad one: before 2.26.0 they were not recognised, so they have no
+    name in the report and the game stayed on the missing list. They get it now."""
+    path = os.path.join(out_dir, '_cleanup report.csv')
+    rows = C.read_csv(path) if os.path.isfile(path) else []
+    some = [r for r in rows if r.get('Action') in ('kept', 'kept (translation)') and not r.get('NoIntro') and r.get('Output', '').lower().endswith('.zip')]
+    only = (db or read_dats(system['Dats']))['OnlyBad'] if some else {}
+    if not only:
+        return
+    sizes, found = {int(ck.split(':')[1]) for ck in only}, 0
+    for r in some:
+        try:
+            with zipfile.ZipFile(os.path.join(out_dir, rel_out(r['Output'], out_dir))) as z:
+                for i in z.infolist():
+                    for head in (0, 16, 64, 128, 512):   # (without the header a copier put before it)
+                        if i.file_size - head not in sizes:
+                            continue
+                        crc = i.CRC if not head else zlib.crc32(z.read(i)[head:])
+                        entry = only.get(f'{crc:08x}:{i.file_size - head}')
+                        if entry:
+                            r['NoIntro'], r['Region'] = entry['Name'], ', '.join(entry['Regions'])
+                            found += 1
+                            say(f"  {leaf(r['Output'])} is {entry['Name']}: only a bad dump of it is known")
+                            break
+        except (OSError, zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError):
+            continue
+    if found:
+        C.write_csv(path, rows, list(rows[0]))
 
 
 def find_match(db, crc, size):
@@ -728,6 +771,20 @@ def rom_header(kind, data):
     return ''
 
 
+def known_entries(path, size, ticks):
+    """zip_entries, from the fingerprints when an earlier run saw this zip: thousands of them on a card take minutes to open."""
+    rec = FP.get(path, size, ticks, 'zip') if FP else None
+    if rec:
+        try:
+            return [tuple(e) for e in json.loads(rec[4])]
+        except ValueError:
+            pass
+    out = zip_entries(path)
+    if FP and 0 < len(out) <= 12:   # (of a big one the list isn't kept)
+        FP.put([path, str(size), str(ticks), 'zip', json.dumps(out)] + [''] * (FP_FIELDS - 5))
+    return out
+
+
 def get_candidate(system, db, path):
     name = leaf(path)
     ext = ext_of(name).lower()
@@ -743,7 +800,7 @@ def get_candidate(system, db, path):
     rec = list(fp) if fp else [path, str(size), str(ticks), kind] + [''] * (FP_FIELDS - 4)
     learned = False
     if ext == '.zip':
-        entries = zip_entries(path)
+        entries = known_entries(path, size, ticks)
         best = -1
         for i, (en, es, _) in enumerate(entries):
             if TEXT_EXT.match(ext_of(en).lower()) or en.endswith('/'):
@@ -987,6 +1044,10 @@ def trans_version(text):
 
 
 # ------------------------------------------------------------------ the run
+class CantUnpack(RuntimeError):
+    pass
+
+
 class Run:
     def __init__(self, a):
         self.a = a
@@ -1036,7 +1097,9 @@ class Run:
             if os.path.isdir(dest):
                 shutil.rmtree(dest, ignore_errors=True)
             if not SL.unpack(self.seven, src, dest):
-                raise RuntimeError(f'7-Zip could not unpack {src}')
+                shutil.rmtree(dest, ignore_errors=True)
+                why = C.archive_trouble(src)
+                raise CantUnpack(f'7-Zip could not unpack {src}' + (f' ({why})' if why else ''))
             with open(marker, 'w', encoding='utf-8') as f:
                 f.write(f'{stamp} {self.count_files(dest)}')
         return dest
@@ -1119,15 +1182,15 @@ class Run:
                 say(f'  No games you got to add: none marked, nothing in {acq_folder}')
                 return
             if a.quick_add:
-                say(f'  Looking only in {C.acquired_where()} (not in your game sets)')
+                say(f'  Looking only in {C.acquired_where()} (not in the folders you build from)')
             if wanted:
-                say(f'  {len(wanted)} marked to add; searching your game sets')
+                say(f'  {len(wanted)} marked to add; searching the folders you build from')
             if self.add_roots:
                 say(f"  Adding what is in: {', '.join(a.add_source)}")
         db = read_dats(system['Dats'], C.extra_dat_files(system['Name']))
         # files from the acquired folder: its games are added without an X (loose ones only when identified)
         from_acq, from_loose = set(), set()
-        files = []
+        files, closed = [], []
         for src in system['Sources']:
             loose = src == self.loose_marker
             if loose:
@@ -1143,7 +1206,19 @@ class Run:
                     m = re.search(r'\.part0*(\d+)\.rar$', leaf(f), I)
                     if m and int(m.group(1)) != 1:
                         continue
-                    got = self.walk(self.source_folder(f, per_game=True))
+                    why = C.archive_trouble(f)
+                    try:
+                        got = [] if why else self.walk(self.source_folder(f, per_game=True))
+                    except CantUnpack:   # (the other games go on without it, unless the drive is full: then it isn't the archive)
+                        C.mkdir(self.staging)
+                        if shutil.disk_usage(self.staging).free < 256 << 20:
+                            raise
+                        why = C.CANT_OPEN + 'see what 7-Zip said'
+                    if why:
+                        say(f'  {leaf(f)}: {why}')
+                        RO.look(f'{leaf(f)}: {why}')
+                        closed.append((f, why))
+                        continue
                 else:
                     got = [f]
                 for g in got:
@@ -1152,13 +1227,15 @@ class Run:
                     elif loose:
                         from_loose.add(os.path.normcase(g))
                 files += got
-        say(f'  {len(files)} files')
+        say(f"  {RO.count(len(files), 'file')}".replace(',', ''))
         report, cands = [], []
 
         def row(c, action, reason='', output='', entry='', join=''):
             return {'Join': join, 'Action': action, 'Reason': reason, 'Source': c['Source'] if isinstance(c, dict) else c, 'Output': output,
                     'NoIntro': c['Match']['Name'] if isinstance(c, dict) and c['Match'] else '',
                     'Region': ', '.join(c['Regions']) if isinstance(c, dict) else '', 'Entry': entry}
+
+        report += [row(f, 'dropped', why) for f, why in closed]
 
         def identify(f):
             try:
@@ -1175,10 +1252,19 @@ class Run:
                 say(f'  Identified {n} of {len(files)}')
                 tick = time.monotonic()
             if err:
-                report.append(row(f, 'dropped', f'unreadable: {err}'))
+                why = C.not_opened(f) if isinstance(err, zipfile.BadZipFile) else f'unreadable: {err}'
+                if why.startswith(C.CANT_OPEN):
+                    say(f'  {leaf(f)}: {why}')
+                    RO.look(f'{leaf(f)}: {why}')
+                report.append(row(f, 'dropped', why))
                 continue
             if c:
                 cands.append(c)
+            elif f.lower().endswith('.zip') and not zipfile.is_zipfile(f):
+                why = C.not_opened(f)
+                say(f'  {leaf(f)}: {why}')
+                RO.look(f'{leaf(f)}: {why}')
+                report.append(row(f, 'dropped', why))
         if FP:
             if FP.known or FP.read:
                 say(f'  {FP.known} files known from earlier runs, {FP.read} read')
@@ -1219,6 +1305,9 @@ class Run:
                 if c.get('Unusable'):
                     drop(c, c['Unusable'])
                     continue
+            if system['Kind'] == 'whdload' and not c['Match'] and FLOPPY.search(inner):
+                drop(c, NO_FLOPPIES)
+                continue
             if c.get('NotLha'):
                 drop(c, 'not an .lha archive (damaged, or another kind of file)')
                 continue
@@ -1454,13 +1543,14 @@ class Run:
         csv_path = os.path.join(self.report_dir, f"{system['Name']}.csv")
         report_sorted = sorted(report, key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source'])))
         C.write_csv(csv_path, report_sorted, COLUMNS)
+        self.write_packs(system, report)
         kept = [r for r in report if r['Action'].startswith('kept')]
-        say('  Kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}'.format(
+        (say if not a.quick_add else self.say_quick)('  Kept {0} ({1} hacks, {2} translations), dropped {3}, matched to No-Intro {4} of {5}'.format(
             len(kept), sum(r['Action'] == 'kept (hack)' for r in kept), sum(r['Action'] == 'kept (translation)' for r in kept),
             sum(r['Action'] == 'dropped' for r in report), sum(1 for c in cands if c['Match']), len(cands)))
 
         if self.mode == 'copy' and not kept:
-            say(f'  Nothing to copy: no games found for it in your game sets, so {out_dir} was not created')
+            say(f'  Nothing to copy: no games found for it in the folders you build from, so {out_dir} was not created')
             return
         if self.mode == 'copy':
             # zipped a few at a time (each zip is made on its own, so the files are the same as one at a time)
@@ -1475,12 +1565,46 @@ class Run:
             for old, new_row in gone:
                 say(f"  Would delete {rel_out(old['Output'], out_dir)} ({new_row['Reason']})"
                     + (f"; and add {leaf(swaps[id(old)]['Output'])} in its place" if id(old) in swaps else ''))
-            say(f'  --delete-left-out: {len(gone)} game(s) in {out_dir} would be deleted' + RW.size_note([os.path.join(out_dir, rel_out(o['Output'], out_dir)) for o, _ in gone]))
+            say(f'  --delete-left-out: {C.many(len(gone), "game", sep="")} in {out_dir} would be deleted' + RW.size_note([os.path.join(out_dir, rel_out(o['Output'], out_dir)) for o, _ in gone]))
         if self.mode == 'add':
             self.add(system, db, report, kept, wanted, from_acq, from_loose, acq_folder)
             if (from_acq or from_loose) and not a.only_missing:
                 # (the plan report again, now with what became of each file)
                 C.write_csv(csv_path, sorted(report, key=lambda r: (sort_key(r['Action']), sort_key(r['Output']), sort_key(r['Source']))), COLUMNS)
+
+    def write_packs(self, system, report):
+        """Which archive the files unpacked for this run came out of (the report names them in the work folder). For cold storage."""
+        root, rows = os.path.join(self.staging, 'per-game'), []
+        for r in report:
+            if C.under(r['Source'], root):
+                top = os.path.join(root, os.path.relpath(r['Source'], root).split(os.sep)[0])
+                pack = self.per_game_of.get(os.path.normcase(top))
+                if pack:
+                    rows.append({'File': r['Source'], 'Pack': pack})
+        C.write_csv(os.path.join(self.report_dir, f"{system['Name']} packs.csv"), rows, ['File', 'Pack'])
+
+    @staticmethod
+    def say_quick(line):
+        """Adding games you got: the numbers of the work itself are for the log file; what became of the games is told in tell_tally."""
+        say('  Kept {0} to compare with your collection'.format(re.search(r'\d+', line).group(0)))   # (the progress bar reads "Kept")
+        runlog.only('  Details: ' + line.strip())
+
+    @staticmethod
+    def tell_tally(system, rows, new, swapped):
+        """What became of the games you got for a system."""
+        added, better = {id(r) for r in new}, {id(r) for r, _, _ in swapped}
+        items, had = [], []
+        for r in rows:
+            if id(r) in added:
+                items.append(('swapped' if id(r) in better else 'added', '', ''))
+            elif r['Action'] == 'not added':
+                items.append(('had', '', ''))
+                had.append(stem(leaf(r['Source'])))
+            elif r['Action'].startswith('kept'):
+                items.append(('had' if r['NoIntro'] else 'unknown', '', ''))
+            else:
+                items.append(TL.judge(r['Reason']) + ('',))
+        TL.tell(system['Name'], items, had)
 
     def better_ones(self, out_dir, kept, mine, by_name):
         """Acquired games the collection has in another version: {id(row): (the collection's row, why ours is better or '')}."""
@@ -1562,15 +1686,17 @@ class Run:
                 SW.move_art(out_dir, os.path.splitext(rel)[0], stem(r['Output']))
                 say(f"  Swapped in {leaf(r['Output'])}: {why}" + (f' (was {leaf(rel)})' if leaf(rel).lower() != leaf(r['Output']).lower() else ''))
                 done.append((r, old, why))
+                RO.note('swap', System=os.path.basename(out_dir), Old=rel, New=r['Output'])
         finally:
             SW.tidy()
         if done:
-            say(f'  The {len(done)} old version(s) are in {where}')
+            say(f'  {C.many(len(done), "old version")} moved to {where}')
         return done, failed
 
     def add(self, system, db, report, kept, wanted, from_acq, from_loose, acq_folder):
         a, by_name = self.a, db['ByName']
         out_dir = system['Out']
+        name_bad_ones(system, out_dir, db)
         # The kept games that belong to a marked game (any version of it) and are not in the folder yet
         parents, keys = set(), set()
         for n in wanted:
@@ -1689,7 +1815,7 @@ class Run:
             swapped, _ = self.swap_in(system, out_dir, todo)
             new += [r for r, _, _ in swapped]
         elif not a.swap_better and any(why for _, why in had.values()):
-            say(f"  {sum(1 for _, why in had.values() if why)} game(s) are better versions of games you have; not swapped in (that is turned off)")
+            say(f"  A better version of {C.many(sum(1 for _, why in had.values() if why), 'game')} you have was found, but not swapped in (that is turned off)")
         reasons = {id(r): (old, why) for r, old, why in swapped}
         for r in kept:
             if any(r is x for x in new) or not mine(r) or a.only_missing:
@@ -1698,13 +1824,30 @@ class Run:
             old, why = had.get(id(r), (None, ''))
             r['Action'], r['Reason'] = 'not added', (f"better than {leaf(old['Output'])} ({why}), but not swapped in" if why else
                                                      f"you have it already: {leaf(old['Output'] if old else r['Output'])}")
+        theirs = lambda r: os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose
         unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new)]
+        inside = None
         for r in unknown:
-            say(f"  {leaf(r['Source'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
+            c = self.picks.get(id(r))
+            if not r['Action'].startswith('kept') or not c:
+                if TL.judge(r['Reason'])[0] not in (TL.COPY, TL.OTHER):
+                    say(f"  {leaf(r['Source'])}: not added: {r['Reason']}")
+                continue
+            # (the same game may be there under another name: told by what is in it)
+            inside = inside or TL.Inside(out_dir, zip_entries)
+            twin = inside.find(c['Crc'], c.get('RawSize') or 0) if c.get('Crc') else ''
+            if twin:
+                r['Action'], r['Reason'] = 'not added', f'you have it already: {leaf(twin)}'
+                say(f"  {leaf(r['Source'])}: you have it already, as {leaf(twin)}")
+            else:
+                say(f"  {leaf(r['Source'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
+        told = a.quick_add and any(map(theirs, report))
+        if told:
+            self.tell_tally(system, [r for r in report if theirs(r)], new, swapped)
         already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
                       and not any(r is x for x in new)) - len(unknown)
-        if already:
-            say(f'  {already} file(s) in {C.acquired_where()} are games you already have, left out by your rules, or not this system\'s; left there')
+        if already and not told:
+            say(f'  Left where they are, in {C.acquired_where()}: {C.many(already, "file")} (games you have already, left out by your rules, or for another system)')
         for r in report:
             if is_added(r) and not any(r is x for x in new):
                 f = leaf(r['Source'])
@@ -1714,7 +1857,7 @@ class Run:
                     say(f"  Not added: {f} ({r['Reason']})")
 
         if gone:
-            say(f'  Deleted {len(gone)} game(s) the rules now leave out')
+            say(f'  Deleted {C.many(len(gone), "game", sep="")} the rules now leave out')
         if new or gone:
             sources = {r['Source'] for r in new}
             deleted = {(old['Source'], old['Output']): now for old, now in gone}
@@ -1740,7 +1883,8 @@ class Run:
             p = parent_of(n)
             if not [r for r in found if (p and parent_of(r['NoIntro']) == p) or out_key(r) == k]:
                 not_found.append(n)
-        say(f'  Added {len(new) - len(swapped)}' + (f', swapped {len(swapped)} for a better version' if swapped else ''))
+        if not told:
+            say(f'  Added {len(new) - len(swapped)}' + (f', swapped {len(swapped)} for a better version' if swapped else ''))
         for n in not_found:
             pn = parent_of(n)
             why = next((r for r in report if pn and r['Action'] == 'dropped' and not r['Reason'].startswith('other version')
@@ -1748,9 +1892,13 @@ class Run:
             if why:
                 warn(f"Found but left out by the rules: {n} ({why['Reason']})")
             elif a.quick_add:
-                warn(f'Not in {acq_folder} yet: {n}. Put it there (or loose in {C.acquired_where()}), or search your game sets with find-missing --search-all-sources.')
+                warn(f'Not in {acq_folder} yet: {n}. Put it there (or loose in {C.acquired_where()}), or search the folders you build from with find-missing --search-all-sources.')
             else:
-                warn(f'Not found in your game sets yet: {n}. Put the ROM in {acq_folder}')
+                warn(f'Not found in the folders you build from yet: {n}. Put the ROM in {acq_folder}')
+
+
+FLOPPY = re.compile(r'\.(adf|adz|dms|ipf|fdi|hdf|scp)$', I)
+NO_FLOPPIES = 'Amiga floppy image: not supported yet (WHDLoad games, .lha, are)'
 
 
 def with_twice(gone, out_dir):
@@ -1836,11 +1984,11 @@ def add_parser(sub):
     p.add_argument('--only', action='append', default=[], help='Systems to do, e.g. GB,GBA (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--source', action='append', default=[], help='Another folder or archive to read (with --only and one system).')
     p.add_argument('--add-source', action='append', default=[], help='With --mode add: files or folders whose games are added whether marked or not.')
-    p.add_argument('--acquired-path', action='append', help='Where you put games you got (default: the folder Acquired ROMs in your game sets folder, ROM_SETS, if you have one; only read, never created); several: repeat it, or separate with ;. Remembered.')
-    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folder with games you got, not your game sets.')
+    p.add_argument('--acquired-path', action='append', help='Where you put games you got (default: the folder Acquired ROMs in your main folder to build from, ROM_SETS, if you have one; only read, never created); several: repeat it, or separate with ;. Remembered.')
+    p.add_argument('--quick-add', action='store_true', help='With --mode add: read only the folder with games you got, not the folders you build from.')
     p.add_argument('--swap-better', action='store_true', help='With --mode add: a game you got that is a better version of one in the collection takes its place; the old file is moved to "<collection> replaced".')
-    p.add_argument('--list-found', action='store_true', help="With --mode add (not --quick-add): list the games your sets have that the folder "
-                   "doesn't, in its '_found games.csv', even when nothing is marked (find-missing shows them as 'In your sets').")
+    p.add_argument('--list-found', action='store_true', help="With --mode add (not --quick-add): list the games your folders have that the folder "
+                   "doesn't, in its '_found games.csv', even when nothing is marked (find-missing shows them as 'In your folders').")
     p.add_argument('--delete-left-out', action='store_true', help="With --mode add: also delete games in the collection that the rules now leave out "
                    "(exclusions, categories, a better version found); a game replaced by a better version gets it. With --mode plan: list them.")
     p.add_argument('--drop-hacks', action='store_true', help='Leave out hacks.')
@@ -1899,7 +2047,7 @@ def run(a):
             if not any(C.under(root, s) for s in systems[0]['Sources']):
                 systems[0]['Sources'].append(root)
     if a.delete_left_out and a.quick_add:
-        raise SystemExit('--delete-left-out reads all your game sets, so it cannot go with --quick-add')
+        raise SystemExit('--delete-left-out reads all the folders you build from, so it cannot go with --quick-add')
     if a.quick_add:
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')

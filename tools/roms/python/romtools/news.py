@@ -96,7 +96,7 @@ class NewsWindow:
         self.buttons = {}
         for i, (text, answer) in enumerate(buttons):
             wide = 110 if len(text) < 15 else 170
-            self.buttons[answer] = app.button(w, text, x if answer else 588 - wide, 440, wide, 28, *(['primary'] if not i else []), command=lambda a=answer: self.close(a))
+            self.buttons[answer] = app.button(w, text, x if answer else 588 - wide, 440, wide, 28, *(['primary'] if not i and text != 'Close' else []), command=lambda a=answer: self.close(a))
             x += wide + 6
         winfit.soon(w)
         w.bind('<Escape>', lambda e: self.close(None))
@@ -113,7 +113,7 @@ class NewsWindow:
             for kind, text in paragraphs(lines):
                 if kind in ('item', 'sub'):
                     t.insert('end', '\u2022 ', kind)
-                for n, bit in enumerate(re.split(r'\*\*(.+?)\*\*', text.replace('`', ''))):
+                for n, bit in enumerate(re.split(r'\*\*(.+?)\*\*', re.sub(r'(?<!\*)\*([^*\n]+)\*(?!\*)', r'\1', text.replace('`', '')))):
                     t.insert('end', bit, (kind, 'bold') if n % 2 else kind)
                 t.insert('end', '\n', kind)
 

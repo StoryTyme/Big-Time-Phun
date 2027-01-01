@@ -13,7 +13,7 @@ Master System, SG-1000, Atari 7800, ColecoVision, Intellivision, Vectrex, Channe
 Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD and GameCube. For arcade games, see [Arcade](#arcade-finalburn-neo-and-mame-2003-plus).
 
 - **WonderSwan Color** (`WSC`, folder `WonderSwan Color`): reads
-  `Bandai - WonderSwan Color [95 ROMs]` in your game sets folder. Original (black and white)
+  `Bandai - WonderSwan Color [95 ROMs]` in your main folder to build from. Original (black and white)
   WonderSwan games belong in the same folder, as the Color plays them; they
   count in its missing list too. No-Intro's WonderWitch titles (programs made
   with Bandai's own homebrew kit) count as homebrew, so `--drop-homebrew` leaves
@@ -28,7 +28,7 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3D
   reads zips, and for the Pocket (`Assets\nds\common`) they are unzipped.
 - **Nintendo 3DS** (`3DS`, folder `Nintendo 3DS`): cartridge dumps (`.3ds`,
   also called `.cci`), identified against No-Intro's decrypted 3DS and New 3DS
-  sets. Reads `Nintendo 3DS` in your game sets folder (a `.7z` per game is
+  sets. Reads `Nintendo 3DS` in your main folder to build from (a `.7z` per game is
   fine). Games are kept **unzipped**, as `<name>.3ds`: 3DS emulators (Azahar,
   Citra, RetroArch's Citra core) can't open zips, and a game is up to 4 GB.
   A dump trimmed of its unused end is recognised too. **Encrypted** dumps (as
@@ -71,7 +71,7 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3D
   Batocera (`atari2600`), and the Pocket's `Assets\2600\common` (the
   community 2600 core works out the cartridge type itself).
 - **Game Gear** (`GG`, folder `Game Gear`): identified against No-Intro's Game
-  Gear set; games are `.gg` files. Reads `gg_20240312\GG.zip` in your sets
+  Gear set; games are `.gg` files. Reads `gg_20240312\GG.zip` in your folders
   folder (add others to `sources.txt` as `GG <folder>`). Exports to Onion's
   `Roms\GG`, the Pocket's `Assets\gg\common`, RetroArch, RetroPie and
   Batocera (`gamegear`).
@@ -129,7 +129,7 @@ Pokemon Mini, Commodore 64, MSX, Atari Jaguar, Amiga, TurboGrafx-CD, Sega CD, 3D
   let `sort-sources` find them.
 - **Commodore 64** (`C64`, folder `Commodore 64`): cartridge games (`.crt`),
   identified against No-Intro's Commodore 64 set. Reads
-  `commodore-64-romset-us` in your sets folder. Programs (utilities, freezer
+  `commodore-64-romset-us` in your main folder to build from. Programs (utilities, freezer
   and cheat cartridges) and BIOS files are left out. Exports to Onion's
   `Roms\COMMODORE`, RetroArch, RetroPie and Batocera (`c64`), and the
   Pocket's `Assets\c64\common` (the community C64 core loads cartridges).
@@ -214,7 +214,7 @@ folders. Their curated folders are `<target>\Nintendo 64` and
 `<target>\TurboGrafx-16` (SuperGrafx games go there too, tagged
 "(SuperGrafx)").
 
-1. Tell the tools where your sets are: add the folder under *Your game sets* on the **Collection** tab, or a line such as
+1. Tell the tools where your games are: add the folder under *Folders to build from* on the **Collection** tab, or a line such as
    `N64 E:\N64 set` in `sources.txt` (in [your own files](getting-started.md#your-own-files)). Loose ROMs, zips, or
    one big zip/7z/rar archive all work. N64 ROMs in any byte order (`.z64`,
    `.v64`, `.n64`) and PC Engine ROMs with copier headers are recognised.
@@ -237,7 +237,7 @@ with the same switches (`--mode plan|copy|add`, `--only PS2,DC`, `--source`,
 `--region`, `--region-order`, the `--drop-...` switches, `--keep-title`, the database
 options). Systems: `PS1`, `PS2`, `PSP`, `SAT` (Saturn), `DC`, `PCECD` (TurboGrafx-CD), `SCD` (Sega CD), `3DO`, `NGCD` (Neo Geo CD), `GC` (GameCube).
 
-1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your game sets folder (or `--source`). A game
+1. Put the games in `Playstation`, `PS2 ROMs` and `Dreamcast ROMs` in your main folder to build from (or `--source`). A game
    can be a zip/7z/rar, a `.cue` or `.gdi` with its track files, an `.iso`, a
    `.chd`, (PSP) a `.cso`, (GameCube) a `.gcm`, `.rvz`, `.gcz`, `.ciso` or `.wia`, (Dreamcast) a `.cdi`, or an older image: `.nrg` (Nero), `.mds` + `.mdf`
    (Alcohol 120%) or `.ccd` + `.img` (CloneCD), or (PlayStation) a `.pbp`; loose or in folders. PSP, Saturn, TurboGrafx-CD, Sega CD, 3DO and GameCube

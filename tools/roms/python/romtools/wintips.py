@@ -37,7 +37,7 @@ TIPS = {   # by the text on it; (the start of the window's title, the text) wher
     ('Device rules', 'Every system'): 'Puts that number at every system.',
     ('Device rules', 'Every game'): 'Empties all the numbers: each ticked system gives all of its games.',
     'Hacks I added': 'Ticked: the ROM hacks you patched yourself with Add ROM hacks... go along. The same tick is on the Devices tab.',
-    'The whole Hacks folder': "Ticked: the fan hacks that came with your sets go along. There can be thousands. The same tick is on the Devices tab.",
+    'The whole Hacks folder': "Ticked: the fan hacks that came in the folders you build from go along. There can be thousands. The same tick is on the Devices tab.",
     'Go ahead': 'Saves these choices under the name above, and copies.',
     'Save': 'Keeps your ticks. Nothing is copied, added or deleted by it.',
     ('Edit server', 'Save'): 'Keeps this server in your list.',

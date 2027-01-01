@@ -30,7 +30,7 @@ installed, else it stays quiet.
 
 The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and the window takes its shape) is on the left, with the menu beside it. The tabs:
 
-- **Collection**: *Your game sets* (folders of games of any systems; sorted
+- **Collection**: *Folders to build from* (folders of games of any systems; sorted
   into `<first folder>\_rom-workspace` and remembered), with the folders of your
   `sources.txt` listed below them in grey (red: not there now; **Edit list...** opens it), *Your collection* (it tells you whether it found a collection
   there to add to, or will build a new one), *What a run does* (build, homebrew,
@@ -72,7 +72,7 @@ The Kid Chameleon poster (`assets\kc_1.jpg`; swap in any image of that name and 
 - **Servers**: push to, pull from and connect to SFTP servers, and host your
   collection for clients.
 - **Settings**: **All folders...** (every folder these tools use in one window, with **Browse...** and **Open**; one that isn't there now is red),
-  temporary folder, the folder holding your game sets, **Don't zip
+  temporary folder, the main folder to build from, **Don't zip
   cartridge ROMs** (`--no-zip`), when to download the game databases again, the
   update question, and **Reset window settings...**, **Colours and lettering** (Chameleon, or the Original blue), **What's new...** and **Keep my settings with these tools
   (portable)**, for [a copy on a USB drive](getting-started.md#carrying-it-with-you). The Python window also has
@@ -138,7 +138,7 @@ run with **List missing games** ticked once. Games you have in another version a
 
 ![A claw machine takes three cartridges, and lists the games](img/get-next.gif)
 
-- **Tick** a game to put it on your **wish list**. *In your sets* means one of your own sets has it: tick it in **Missing games...** and the next run adds it.
+- **Tick** a game to put it on your **wish list**. *In your folders* means one of the folders you build from has it: tick it in **Missing games...** and the next run adds it.
 - **Wish list...** shows everything you want, to copy or take games off. A game goes off by itself once it is in your collection.
 - **Ask my servers** asks each of your own [servers](servers.md#sftp-servers) what it has. When one has a game, the button changes to **Pull from** that server. It pulls the games you
   ticked, or all of them when none is ticked.
@@ -181,8 +181,8 @@ list to tick:
 | --- | --- | --- |
 | **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game is always sent to that device from then on. See [What is on a device](devices.md#what-is-on-a-device). |
 | **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). |
-| **Missing games...** (on the Collection, Rules, Regions and Add games tabs; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in a folder with games you got (or, with the tick box on the Add games tab, in your game sets), **Add these games** adds it. The **Where** column says whether your sets have it (*In your sets*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
-| **Left-out games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your sets (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your sets* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: your always-keep list doesn't override them. A game on your always-keep list that you don't have yet stays listed (*on your always-keep list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your always-keep list, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your sets, listed as missing if not. Unticking takes the title back out. |
+| **Missing games...** (on the Collection, Rules, Regions and Add games tabs; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in a folder with games you got (or, with the tick box on the Add games tab, in the folders you build from), **Add these games** adds it. The **Where** column says whether your folders have it (*In your folders*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Left-out games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your folders (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your folders* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: your always-keep list doesn't override them. A game on your always-keep list that you don't have yet stays listed (*on your always-keep list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your always-keep list, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your folders, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
   region, type and reason (`mario japan`), nearest first: `super c` puts
@@ -196,7 +196,7 @@ list to tick:
 - The list of missing games also has the **year** and the **rating**, best first (click a heading to sort by it). Pick games in it and press **Add to wish list** to put them on your wish list (a star marks
   them; press it again to take them off), or **Ask my servers** to see which ones your own servers have. The button then pulls them.
   **Your regions**, at Region, leaves out games from the regions you didn't tick.
-- The filters show one type (licensed, unlicensed, homebrew; or in your sets /
+- The filters show one type (licensed, unlicensed, homebrew; or in your folders /
   missing) and ticked or unticked games. **Tick shown** / **Untick shown** act
   on what the search and filters show. Click a column heading to sort by it.
 - Keys: Ctrl+F goes to the search box, Down or Enter from there into the list,

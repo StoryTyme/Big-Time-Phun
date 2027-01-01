@@ -148,11 +148,15 @@ def error(exc):
     _write('Traceback (in the log only):\n' + ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
 
 
+def where(code):
+    """After a failure: where the log is."""
+    if code and _file is not None and not _shared:
+        print(f'The full log, with the details of what went wrong: {_path}', file=sys.stderr, flush=True)
+
+
 def end(code):
     if _file is None:
         return
     took = int(time.time() - (_started or time.time()))
     now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    if code and not _shared:
-        print(f'The full log, with the details of what went wrong: {_path}', file=sys.stderr, flush=True)
     _write(f'===== {now}  exit code {code} (took {took // 3600}:{took // 60 % 60:02d}:{took % 60:02d})\n')

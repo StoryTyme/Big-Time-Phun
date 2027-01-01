@@ -128,6 +128,7 @@ class RewindWindow:
             text = f'Rewinding takes back {"this run" if n == 1 else f"these {n} runs"}.' + (f" {lost:,} deleted {'file was' if lost == 1 else 'files were'} not kept." if lost else '')
             if lost:
                 self.odd.place(x=16, y=323, width=24, height=20)
+        self.note.place(x=46 if self.odd.place_info() else 16)   # (beside the warning sign, when there is one)
         self.note.configure(text=text)
         self.app.enable(self.go, bool(n))
         self.app.enable(self.files, bool(r) and bool(r['Whole']['New'] or r['Whole']['Gone']))
@@ -214,7 +215,7 @@ def note(app, parent, title, text):
     t.pack(side='left', fill='both', expand=True)
     t.insert('1.0', text)
     t.configure(state='disabled')
-    app.button(w, 'Close', 416, 318, 88, 28, 'primary', command=w.destroy)
+    app.button(w, 'Close', 416, 318, 88, 28, command=w.destroy)
     w.bind('<Escape>', lambda e: w.destroy())
     w.grab_set()
     parent.wait_window(w)

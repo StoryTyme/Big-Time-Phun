@@ -136,7 +136,7 @@ def run(a):
             del src[rel]
             behind += 1
     if behind:
-        say(f'{behind} database(s) in {root} are older than the shipped ones, which stay.')
+        say(f'Older than the shipped ones, which stay: {C.many(behind, "database")} in {root}')
 
     added = changed = removed = 0
     copied = set()

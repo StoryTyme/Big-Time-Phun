@@ -29,14 +29,16 @@ from . import slow as SL
 from . import disc_images as DI
 from . import gc_files as GC
 from . import rewind as RW
+from . import rollup as RO
 from . import swap as SW
+from . import tally as TL
 from .common import I, say, warn
 from .clean_roms import COLUMNS, ext_of, leaf, left_out_now, rel_out, sort_key, stem, zip_entries
 from .slow import file_crc  # noqa: F401
 
 
 def _win(*paths):
-    """Default source folders, in the game sets folder (common.SETS_ROOT)."""
+    """Default source folders, in the main folder to build from (common.SETS_ROOT)."""
     return C.sets_paths(*paths)
 
 
@@ -332,6 +334,10 @@ def region_hint(name):
     return ''
 
 
+class BadArchive(Exception):
+    pass
+
+
 class Run:
     def __init__(self, a):
         self.a = a
@@ -352,7 +358,9 @@ class Run:
         if path.lower().endswith('.zip'):
             return zip_entries(path)
         out, name, size = [], None, 0
-        r = subprocess.run([self.seven(), 'l', '-slt', '-ba', path], capture_output=True, text=True, errors='replace')
+        r = subprocess.run([self.seven(), 'l', '-slt', '-ba', '-p-', path], capture_output=True, text=True, errors='replace')
+        if r.returncode > 1 and 'Path = ' not in r.stdout:
+            raise BadArchive(C.not_opened(path))
         for line in r.stdout.splitlines():
             m = re.match(r'^Path = (.+)$', line)
             if m:
@@ -495,7 +503,7 @@ class Run:
             return
         roots = [s for s in system['Sources'] if os.path.exists(s)]
         units = get_units(roots)
-        say(f'  {len(units)} games found in {len(roots)} source(s)')
+        say(f'  {len(units)} games found in {C.many(len(roots), "source", sep="")}')
         cands, report = [], []
         loose = {os.path.normcase(f) for f in C.loose_acquired(system['Folder'])} if a.quick_add or C.adding_acquired() else set()
         tick = time.monotonic()
@@ -505,12 +513,21 @@ class Run:
                 tick = time.monotonic()
             why, u['Cdi'] = '', u['Kind'] == 'cdi'
             if u['Kind'] == 'archive':
+                why = C.archive_trouble(u['Path'])
                 try:
-                    u['List'] = self.archive_list(u['Path'])
-                    why, cdis = archive_discs(u['List'])
-                    u['Cdi'] = bool(cdis)
+                    if not why:
+                        u['List'] = self.archive_list(u['Path'])
+                        if not u['List']:
+                            raise BadArchive
+                        why, cdis = archive_discs(u['List'])
+                        u['Cdi'] = bool(cdis)
+                except (BadArchive, zipfile.BadZipFile):
+                    why = C.not_opened(u['Path'])
                 except Exception:
                     pass
+                if why.startswith(C.CANT_OPEN):
+                    say(f"  {leaf(u['Path'])}: {why}")
+                    RO.look(f"{leaf(u['Path'])}: {why}")
             pbp = u.get('Number') or any(re.search(r'\.pbp$', n, I) for n, _, _ in u.get('List') or []) and self.only_pbp(u)
             if pbp and not why:
                 why = u.get('Problem') or ('a PlayStation game (.pbp): read for PlayStation only' if system['Name'] != 'PS1' else '')
@@ -694,7 +711,7 @@ class Run:
             say(f'  Preview list: {plan_csv}')
             return
         if self.mode == 'copy' and not kept:
-            say(f'  Nothing to copy: no games found for it in your game sets, so {out} was not created')
+            say(f'  Nothing to copy: no games found for it in the folders you build from, so {out} was not created')
             return
         C.mkdir(out)
         todo = [(grp[0]['Game'], grp) for grp in games.values() if any(not os.path.exists(c['Output']) for c in grp)]
@@ -743,14 +760,19 @@ class Run:
                         if (r['Output'], r['NoIntro']) in outs:
                             r['Action'], r['Reason'] = 'dropped', "its game is in the collection, but the files its other discs came from are gone"
                     warn(f"{grp[0]['Game']}: another disc of it is here ({', '.join(sorted(now - was))}), but not those it was made of. "
-                         'Keep all its discs in your game sets, or in the folder with games you got, and add again.')
+                         'Keep all its discs in the folders you build from, or in the folder with games you got, and add again.')
             if not a.only_missing:
                 C.write_csv(plan_csv, sorted(rows, key=order), COLUMNS)   # (again, now with what became of each game)
             rows = [r for r in rows if not (r['Action'] == 'dropped' and r['Reason'] == 'you have another version of this game')]
+        quick, left = None, [r for r in rows + report if r['Action'] == 'dropped']
+        if self.mode == 'add' and (a.quick_add or C.adding_acquired()):
+            doing = {name for name, _ in todo}
+            own = [grp[0]['Game'] for grp in games.values() if grp[0]['Game'] not in doing]
+            quick = own
         if self.mode == 'add':
-            say(f'  Adding {len(todo) - len(swaps)} not in the folder yet' + (f', and swapping in {len(swaps)} better version(s)' if swaps else ''))
+            say(f'  Adding {len(todo) - len(swaps)} not in the folder yet' + (f', and swapping in {C.many(len(swaps), "better version")}' if swaps else ''))
             if off:
-                say(f'  {off} game(s) are better versions of games you have; not swapped in (that is turned off)')
+                say(f'  A better version of {C.many(off, "game")} you have was found, but not swapped in (that is turned off)')
         # several games at a time, biggest first (each unpacks to its own folder and zips on its own: the zips are the
         # same as one at a time), as many as fit in the space budget (see run_in_space)
         sizes = {name: self.space_of(grp) for name, grp in todo}
@@ -797,6 +819,7 @@ class Run:
                 else:
                     SW.move_art(out, game, name)
                     say(f'  Swapped in {name}: {why}' + (f' (was {game})' if game.lower() != name.lower() else ''))
+                    RO.note('swap', System=os.path.basename(out), Old=rels[0], New=(new + [name])[0])
                     gone.update({(r['Source'], r['Output']): f'replaced by {name}: {why}' for r in old})
             if ex and name in swaps:
                 warn(f'{name}: the better version could not be put in, so the old one stays ({ex})')
@@ -807,6 +830,16 @@ class Run:
                 for r in rows:
                     if r['Output'] in outs:
                         r['Action'], r['Reason'] = 'failed', str(ex)
+        if quick is not None:
+            bad = {os.path.normcase(r['Output']) for r in rows if r['Action'] == 'failed'}
+            broken = {name for name, grp in todo if any(os.path.normcase(c['Output']) in bad for c in grp)}
+            items = [('cant', 'could not be made', '') if name in broken else ('swapped' if name in swaps else 'added', '', '') for name, _ in todo] + [('had', '', '')] * len(quick)
+            seen = set()
+            for r in left:
+                if id(r) not in seen:
+                    seen.add(id(r))
+                    items.append(TL.judge(r['Reason']) + (stem(r['NoIntro'] or leaf(r['Source'])) if TL.DISC.search(r['NoIntro'] or r['Source']) else '',))
+            TL.tell(system['Name'], items, quick)
         if swaps:
             SW.tidy()
             if gone:
@@ -866,7 +899,7 @@ class Run:
                     if os.path.isfile(os.path.join(out, f)):
                         RW.remove(os.path.join(out, f))
             say(f"  {'Deleted' if self.mode == 'add' else 'Would delete'} {rel} ({now['Reason']})")
-        say(f"  --delete-left-out: {len(gone)} disc(s) {'deleted' if self.mode == 'add' else 'would be deleted' + RW.size_note([os.path.join(out, rel_out(o['Output'], out)) for o, _ in gone])}")
+        say(f"  --delete-left-out: {C.many(len(gone), 'disc', sep='')} {'deleted' if self.mode == 'add' else 'would be deleted' + RW.size_note([os.path.join(out, rel_out(o['Output'], out)) for o, _ in gone])}")
         if self.mode == 'add' and gone:
             deleted = {(old['Source'], old['Output']): now for old, now in gone}
             rows = [dict(deleted[(r.get('Source'), r.get('Output'))], Source=r['Source'], Output='') if (r.get('Source'), r.get('Output')) in deleted
@@ -1080,7 +1113,7 @@ def run(a):
                 raise SystemExit(f'--source not found: {src}')
         systems[0]['Sources'] += a.source
     if a.delete_left_out and a.quick_add:
-        raise SystemExit('--delete-left-out reads all your game sets, so it cannot go with --quick-add')
+        raise SystemExit('--delete-left-out reads all the folders you build from, so it cannot go with --quick-add')
     if a.quick_add:
         if r.mode != 'add':
             raise SystemExit('--quick-add needs --mode add')

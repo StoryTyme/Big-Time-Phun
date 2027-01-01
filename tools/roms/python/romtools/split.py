@@ -23,7 +23,7 @@ import zipfile
 from . import gems, remote as RM, runlog
 from . import pieces as PC
 from . import slow as SL
-from .common import I, say, warn
+from .common import I, many, say, warn
 
 PARTS = '.split'          # in the pull's folder: what each server is fetching now
 LEAST = int(float(os.environ.get('ROM_SPLIT_LEAST') or 64) * 1024 ** 2)   # less than this to fetch: not worth asking the others
@@ -305,9 +305,9 @@ class Split:
             self.queue.remove(x)
             self.flying.append(x)
         if self.jobs:
-            say(f"  In pieces from several servers at once: {len(self.jobs)} big game(s).")
+            say(f"  In pieces from several servers at once: {many(len(self.jobs), 'big game', sep='')}.")
         if other:
-            say(f'  Whole from one server: {other} big game(s) that each server packed in another way.')
+            say(f'  Whole from one server: {many(other, "big game", sep="")} that each server packed in another way.')
 
     def _piece(self, m, job, part):
         """Fetches one piece; the last one also puts the game with the others."""
@@ -408,7 +408,7 @@ class Split:
             took = max(time.monotonic() - m.since, 0.01)
             good = [x for x in load if done.get(x)]
             got = sum(x.size for x in good)
-            log(f'{m.title}: {len(good)} of {len(load)} game(s), {got / 1024 ** 2:.1f} MB in {took:.1f} s, exit code {code}')
+            log(f'{m.title}: {len(good)} of {many(len(load), "game", sep="")}, {got / 1024 ** 2:.1f} MB in {took:.1f} s, exit code {code}')
             if code or len(good) < len(load):
                 log(said.strip()[-3000:] or 'rclone said nothing')
             with self.cond:
@@ -464,7 +464,7 @@ class Split:
         if not some:
             return
         for m in some:
-            say(f"  From {m.title}: {' and '.join(t for n, t in ((m.games, f'{m.games} game(s)'), (m.parts, f'pieces of {m.parts}')) if n)}, {m.bytes / 1024 ** 2:,.1f} MB, {m.bytes / 1024 ** 2 / max(m.secs, 0.01):.1f} MB/s")
+            say(f"  From {m.title}: {' and '.join(t for n, t in ((m.games, many(m.games, 'game')), (m.parts, f'pieces of {m.parts}')) if n)}, {m.bytes / 1024 ** 2:,.1f} MB, {m.bytes / 1024 ** 2 / max(m.secs, 0.01):.1f} MB/s")
         if len(some) > 1:
             say(f'  Together: {sum(m.bytes for m in some) / 1024 ** 2 / max(self.secs, 0.01):.1f} MB/s')
 

@@ -46,7 +46,8 @@ GAME = {'NES': 'nes unf unif fds', 'SNES': 'sfc smc swc fig', 'Game Boy': 'gb', 
         'Channel F': 'chf', 'Pokemon Mini': 'min', 'Commodore 64': 'd64 t64 prg crt', 'Atari Jaguar': 'j64', 'Amiga': 'adf', 'Virtual Boy': 'vb', 'Neo Geo Pocket': 'ngp ngc',
         'PlayStation Portable': 'cso', 'Dreamcast': 'gdi cdi', 'GameCube': 'gcm rvz gcz'}
 SYSTEM_OF = {'.' + e: s for s, v in GAME.items() for e in v.split()}
-OTHER = 'Other'
+OTHER = CS.OTHER
+SORTING = '_being sorted'   # in the folder that gets an archive for each system, while it works
 SPARE = 1 << 30   # free space that is left alone
 MARK = 'romtools-tidy.txt'   # in our own work folder: it may be removed
 INTO = '+\\'   # before the names of files that are in the cold storage that gets the result
@@ -135,14 +136,17 @@ def unpack(archive, folder, seven, what=''):
 
 
 # ------------------------------------------------------------------ what it takes
-def outlook(archives, work='', into=''):
+def outlook(archives, work='', into='', kind=''):
     """What tidying these up takes, from their lists only: a dict. Raises RuntimeError or OSError when one can't be read.
     into: the cold storage that gets the result, or the name of a new archive; else it takes the place of the first archive."""
     seven = C.seven_zip()
+    split = into if into and not CS.KINDS.search(into) else ''
+    if split:
+        into = os.path.join(split, SORTING, 'x.' + (kind or os.path.splitext(archives[0])[1][1:].lower()))
     fresh, into = (into, '') if into and not os.path.isfile(into) else ('', into)
     if fresh and not fresh.lower().endswith('.zip') and not seven:
         raise RuntimeError('A 7z needs 7-Zip, and it is not installed (www.7-zip.org). Choose a .zip.')
-    seen, r = set(), {'Files': 0, 'Size': 0, 'Unpacked': 0, 'Same': 0, 'SameSize': 0, 'Lists': []}
+    seen, r = set(), {'Files': 0, 'Size': 0, 'Unpacked': 0, 'Same': 0, 'SameSize': 0, 'Lists': [], 'Split': split}
     for a in archives + [into] * bool(into):
         if not a.lower().endswith('.zip') and not seven:
             raise RuntimeError('A 7z needs 7-Zip, and it is not installed (www.7-zip.org).')
@@ -197,7 +201,10 @@ def words(r):
         out.append(f"Goes into {os.path.basename(r['Into'])} ({len(r['IntoList']):,} files, {CS.size(os.path.getsize(r['Into']))}): only what isn't in it yet. " +
                    ('A 7z is written anew as a whole each time, so a big one takes long.' if r['Again'] else 'What is in it is not touched.'))
     if r['Goal']:
-        out.append(f"Makes a new archive: {r['Goal']}")
+        out.append(f"Makes an archive for each system in {r['Split']}" if r['Split'] else f"Makes a new archive: {r['Goal']}")
+        have = CS.by_system(r['Split']) if r['Split'] else ()
+        if have:
+            out.append(f"There already, and added to: {', '.join(have)}")
     if not r['Room']:
         out.append(f"NOT ENOUGH ROOM: {CS.size(r.get('WorkFree', 0))} is free for unpacking, {CS.size(r['HomeFree'])} beside the archive. Free some, or choose a work folder on another drive.")
     return out
@@ -619,13 +626,17 @@ def run(a):
         if not CS.KINDS.search(x) or not os.path.isfile(x):
             raise SystemExit(f'Not a .zip, .7z or .boffo that is there: {x}')
     into = os.path.abspath(a.into) if a.into else ''
-    if into and not CS.KINDS.search(into):
-        raise SystemExit(f'It has to go into a .zip, a .7z or a .boffo: {into}')
+    if into and not CS.KINDS.search(into) and not getattr(a, 'split', False):
+        if not CS.PLAIN.match(os.path.basename(into)) or os.path.isfile(into):
+            raise SystemExit(f'It has to go into a .zip, a .7z or a .boffo, or a folder that gets one for each system: {into}')
+        if a.keep_folders:
+            raise SystemExit('--keep-folders does not go with a folder that gets an archive for each system')
+        return run_split(a, archives, into)
     if into and any(C.same_path(into, x) for x in archives):
         raise SystemExit('The archive to tidy up and the cold storage it goes into are the same one. Leave out --into to tidy it up in its own place.')
-    CS.recover(into or archives[0])
+    CS.recover(into if into and CS.KINDS.search(into) else archives[0])
     try:
-        r = outlook(archives, a.work or '', into)
+        r = outlook(archives, a.work or '', into, a.type or '')
     except (RuntimeError, OSError) as e:
         raise SystemExit(str(e))
     for x in archives:
@@ -637,7 +648,7 @@ def run(a):
     if not recover():
         raise SystemExit('Another cold storage is being tidied up at the moment. Wait until that is done.')
     if not r['Room']:
-        r = outlook(archives, a.work or '', into)   # (a run that was stopped may have had it)
+        r = outlook(archives, a.work or '', into, a.type or '')   # (a run that was stopped may have had it)
     if not r['Room']:
         raise SystemExit('Not enough free space. Nothing was changed.')
     if r['Hours'] > 1:
@@ -759,6 +770,8 @@ def tidy(a, archives, r, work):
     if not a.keep_folders:
         c = collections.Counter(parts(w)[1] if len(parts(w)) > 2 else '' for w in to.values())
         say('  In folders: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(c.items()) if k))
+    if r['Split']:
+        return write_split(a, archives, r, work, files, to, old, units, look, note, unread)
     stage = os.path.join(work, 'new')
     os.makedirs(stage)
     target = r['Goal'] or archives[0]
@@ -786,7 +799,7 @@ def tidy(a, archives, r, work):
         if bad or lost:
             for b in bad[:10]:
                 warn(f'Not right in the new archive: {b}')
-            raise SystemExit(f'{len(bad) + len(lost)} file(s) did not come back right. Your archives are as they were.')
+            raise SystemExit(f'{C.many(len(bad) + len(lost), "file", sep="")} did not come back right. Your archives are as they were.')
         if r['Goal']:
             os.rename(fresh, target)   # (never over one that came there meanwhile)
         else:
@@ -809,6 +822,131 @@ def tidy(a, archives, r, work):
     say(f"  Where each file went: {os.path.join(C.REPORT_DIR, 'cold storage - where everything went.txt')} (also in the archive)")
     finish(a, olds, unread, look)
     say(f'Done: {target}')
+    return 0
+
+
+def run_split(a, archives, folder):
+    """Sorts archives into a folder with an archive for each system. They are all made first, in a folder of their own beside where they
+    go; then each takes its place, or is merged into the one that is there."""
+    import argparse
+    if any(C.same_path(os.path.dirname(x), folder) and x in CS.by_system(folder).values() for x in archives):
+        raise SystemExit('One of these archives is in that folder already, as the one of its system. Choose another folder.')
+    sorting = os.path.join(folder, SORTING)
+    if os.path.exists(sorting) and not os.path.exists(os.path.join(sorting, MARK)):
+        raise SystemExit(f'{sorting} is there already and is not ours. Move it away first.')
+    one = argparse.Namespace(**{**vars(a), 'archive': archives[0], 'merge': archives[1:], 'into': folder, 'split': True, 'delete_old': False, 'unread': None})
+    try:
+        if run(one) or a.plan:
+            return 0
+        for s, p in sorted(CS.by_system(sorting).items()):
+            there = CS.by_system(folder).get(s)
+            if not there:
+                os.rename(p, os.path.join(folder, os.path.basename(p)))
+                continue
+            say(f'\n  ---- {s}: into the one that is there')
+            run(argparse.Namespace(**{**vars(a), 'archive': p, 'merge': None, 'into': there, 'delete_old': True, 'plan': False}))
+            if os.path.exists(p):
+                raise SystemExit(f'Not everything in {p} could be read, so nothing was deleted.')
+    finally:
+        if os.path.exists(os.path.join(sorting, MARK)):
+            drop(sorting)
+    say('')
+    if a.delete_old and not one.unread:
+        for x in archives:
+            os.remove(x)
+        say(f"  Deleted the old archive{'s' if len(archives) > 1 else ''}, as you asked")
+    else:
+        say('  Kept: ' + '; '.join(archives))
+        if a.delete_old:
+            say('  They stay because not everything could be read out of them.')
+    a.unread = one.unread
+    say(f'Done: {folder}')
+    return 0
+
+
+def write_split(a, archives, r, work, files, to, old, units, look, note, unread):
+    """An archive for each system, in the folder where they are being sorted. Only when all of them have been read back is it done."""
+    seven, sorting, kind = C.seven_zip(), os.path.dirname(r['Goal']), os.path.splitext(r['Goal'])[1]
+    lost = missing_now(files, to, look.inside, units)
+    if lost:
+        raise SystemExit(f'{C.many(len(lost), "file", sep="")} would be missing, such as {lost[0]}. Nothing was changed.')
+    groups = collections.defaultdict(list)
+    for n, w in to.items():
+        groups[parts(w)[1] if len(parts(w)) > 2 else OTHER].append(n)
+    drop(sorting)
+    os.makedirs(sorting)
+    with open(os.path.join(sorting, MARK), 'w', encoding='utf-8') as f:
+        f.write('Cold storage is being sorted here. This folder can be removed when no run is going on.\n')
+    known = {f for _, f, _ in C.ACQUIRED_NAMES}
+    for s in sorted(groups):   # (a name that is no system's: in Other)
+        if s not in known and s != OTHER:
+            groups[OTHER] += groups.pop(s)
+    for i, (s, ns) in enumerate(sorted(groups.items())):
+        fresh, stage, zipped, out = os.path.join(sorting, s + kind) + '.new', os.path.join(work, f'new{i}'), kind.lower() == '.zip', []
+        say(f'\n  ---- {s}: {len(ns):,} files ({CS.size(sum(files[n][2] for n in ns))})')
+        os.makedirs(stage)
+        for n in ns:
+            p, w = files[n][0], to[n]
+            if not zipped:
+                q = lp(os.path.join(stage, w.replace('\\', os.sep)))
+                os.makedirs(os.path.dirname(q), exist_ok=True)
+                os.replace(p, q)
+                p = q
+            out.append({'Path': p, 'Name': w.replace('\\', '/') if zipped else w.replace('\\', os.sep), 'Size': files[n][2], 'Crc': old[n][1]})
+        write(fresh, out, stage, seven, note)
+        say('  Reading everything back from the new archive')
+        bad = check(fresh, [(f['Name'], f['Crc'], f['Size']) for f in out], seven, zipped, work)
+        if bad:
+            for b in bad[:10]:
+                warn(f'Not right in the new archive: {b}')
+            raise SystemExit(f'{C.many(len(bad), "file", sep="")} did not come back right. Your archives are as they were.')
+        os.rename(fresh, fresh[:-4])
+        drop(stage)
+    a.unread = len(unread)
+    say(f'\n  All {len(files):,} files are accounted for, in {len(groups):,} archives')
+    for x in dict.fromkeys(look.odd):
+        warn(x)
+    for x, n in unread[:20]:
+        warn(f'{n} could not be read out of {os.path.basename(x)} (damaged, or stopped by a virus scanner), so it is not in the new one')
+    C.mkdir(C.REPORT_DIR)
+    p = os.path.join(C.REPORT_DIR, 'cold storage - where everything went.txt')
+    with open(p, 'w', encoding='utf-8') as f:
+        f.write(note[1])
+    say(f'  Where each file went: {p} (also in each archive)')
+    return 0
+
+
+def wrap_up(a):
+    """The months of a year together: one archive for each system in the year's folder. Archives with everything mixed, from before 2.26.0, are
+    sorted first."""
+    import argparse
+    year = os.path.abspath(a.wrap_up)
+    mixed, folders = [p for _, _, p in CS.dated(year)], CS.months(year)
+    if not mixed and not folders:
+        raise SystemExit(f'There are no months to wrap up in {year}')
+    options = lambda **k: argparse.Namespace(**{**vars(a), 'wrap_up': None, 'tidy': True, 'archive': '', 'merge': None, 'into': None, 'keep_folders': False, 'unread': None, **k})
+    if mixed:
+        say(f"Sorting {len(mixed):,} archive{'' if len(mixed) == 1 else 's'} with all systems together")
+        run_split(options(archive=mixed[0]), mixed, year)
+    by = collections.defaultdict(list)
+    for d in folders:
+        for s, p in CS.by_system(d).items():
+            by[s].append(p)
+    for s, some in sorted(by.items()):
+        say(f"\n##### {s}: {len(some):,} month{'' if len(some) == 1 else 's'}")
+        there = CS.by_system(year).get(s)
+        if not there and len(some) == 1 and a.delete_old and not a.plan:   # (nothing to put together)
+            os.rename(some[0], os.path.join(year, os.path.basename(some[0])))
+            say(f'  {os.path.basename(some[0])} moved up: only one month has it')
+            continue
+        kind = f".{a.type}" if a.type else os.path.splitext(some[-1])[1]
+        run(options(archive=some[0], merge=some[1:], into=there or os.path.join(year, s + kind)))
+    for d in folders if not a.plan else ():
+        try:
+            os.rmdir(d)   # (only when empty)
+        except OSError:
+            pass
+    say(f'\nDone: {year}')
     return 0
 
 
@@ -863,7 +1001,7 @@ def add_into(a, archives, r, work, files, to, old, units, look, note, unread, be
         say('  In folders: ' + ', '.join(f'{k} {v:,}' for k, v in sorted(c.items()) if k))
     lost = missing_now(files, to, look.inside, units)
     if lost:
-        raise SystemExit(f'{len(lost)} file(s) would be missing, such as {lost[0]}. Nothing was changed.')
+        raise SystemExit(f'{C.many(len(lost), "file", sep="")} would be missing, such as {lost[0]}. Nothing was changed.')
     was, stage, out = os.path.getsize(target), os.path.join(work, 'new'), []
     if shutil.disk_usage(os.path.dirname(target)).free < r['Again'] + size * 0.2 + (SPARE >> 4):
         raise SystemExit(f'Not enough free space for {target}. Nothing was changed.')
@@ -893,7 +1031,7 @@ def add_into(a, archives, r, work, files, to, old, units, look, note, unread, be
         if out and zipped:
             CS._put_back(target)
         CS.recover(target)
-        raise SystemExit(f'{len(bad)} file(s) did not come back right, so nothing was deleted.')
+        raise SystemExit(f'{C.many(len(bad), "file", sep="")} did not come back right, so nothing was deleted.')
     if os.path.exists(target + '.restore'):
         os.remove(target + '.restore')   # (all of it was read back: this is the cold storage from now on)
     CS.recover(target)
@@ -1006,17 +1144,18 @@ def went(archives, files, source, to, units, inside):
 
 
 HABITS = """# How your cold storage is set up
-One folder, with a folder for each year in it and an archive for each month:
-Cold-Storage \\ Cold-Storage-2026 \\ Cold-Storage-2026-12-28.7z
-Choose the folder once: Cold storage... > Choose the folder. What you archive or tidy up goes in this month's archive, and the first time in a new month makes a new one.
-Small archives are quick to add to, and a damaged one costs you a month, not everything.
+One folder, with a folder for each year, one for each month in it, and in that an archive for each system:
+Cold-Storage \\ Cold-Storage-2026 \\ 2026-12 \\ SNES.7z
+Choose the folder once: Cold storage... > Choose the folder. What you archive goes in this month's folder; a new month gets a new one.
+Small archives are quick to add to, a damaged one costs you one system of one month, and you find your SNES games without opening the rest.
+An old archive with all systems together? Tidy up an archive... sorts it into one for each system.
 
 # Once a year
-Cold storage... > Wrap up a year puts the months of a year together in one archive, such as Cold-Storage-2026.7z. What is there twice goes, and the rest gets a folder for each system.
-Do it overnight. It needs about the unpacked size of everything in free space, and room for the new archive.
+Cold storage... > Wrap up a year puts the months of a year together: one archive for each system, in the year's folder. What is there twice is stored once.
+Do it overnight. It works on one system at a time, and needs about its unpacked size in free space, and room for the new archive.
 Keep the computer awake and the drives plugged in. If it is stopped, your archives are as they were.
-Keep the months until you have looked around in the new one.
-Leave the yearly one alone from then on: a 7z is written anew as a whole each time, so adding to a big one takes hours.
+Keep the months until you have looked around in the new ones.
+Leave the yearly ones alone from then on: a 7z is written anew as a whole each time, so adding to a big one takes hours.
 
 # Keep it safe
 Keep a second copy on another drive. One hard disk is not a backup, and once the originals are deleted the archive is your only copy.

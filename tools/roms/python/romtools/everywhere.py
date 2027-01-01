@@ -5,10 +5,11 @@ One server after the other: a game pulled from the first is in your collection b
 fetched twice (with --split they fetch at the same time: split.py). A server that is off, or not set up yet, is skipped, and one that has trouble doesn't stop the others. A push here never
 deletes anything (--mirror works on one server at a time). A host decides itself what it takes, as always."""
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 
-from . import gems, remote as RM
-from .common import say, warn
+from . import gems, remote as RM, rollup
+from .common import many, say, warn
 
 
 def not_ready(r, outside=None):
@@ -77,7 +78,9 @@ def run(action, leave_out, one, together=None):
         result = RM.RESULTS.get(r['Name'])
         told[r['Name']] = ('not everything worked, see above. ' if code and result else '') + (result or ('failed, see above.' if code else 'nothing to do.'))
         bad += bool(code)
-    say(f"\n{what} all: {len(todo) - bad} of {len(remotes)} server(s) done{f', {bad} with problems' if bad else ''}.")
+    say(f"\n{what} all: {len(todo) - bad} of {many(len(remotes), 'server', sep='')} done{f', {bad} with problems' if bad else ''}.")
     for r in remotes:
         say(f"  {RM.title(r)}: {told[r['Name']]}")
+        if action == 'push' and re.match('skipped|pull only', told[r['Name']]):   # (the box at the end must not call that all clear)
+            rollup.look(f"{RM.title(r)}: {told[r['Name']]}")
     return 1 if bad else 0

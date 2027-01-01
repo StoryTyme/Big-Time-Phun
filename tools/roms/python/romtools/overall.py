@@ -20,8 +20,8 @@ VARIES = ('run export ', 'run remote push', 'run cold-storage', 'Export', 'Push'
 STEP = re.compile(r'^#####\s+(.+)$')
 LIST = re.compile(r'^(.+?): ([A-Z0-9]+(?:, [A-Z0-9]+)*)$')
 STATS = re.compile(r'^([\d.]+) ([KMGT]?i?B) / ([\d.]+) ([KMGT]?i?B), (?:\d+%|-),')
-FETCH = re.compile(r'^(?:Together: )?(\d+) game\(s\) to fetch \(([\d.,]+) ([KMGT]?B)\)')
-PART = re.compile(r'^Part (\d+) of (\d+): (\d+) game\(s\), ([\d.,]+) ([KMGT]?B)$')
+FETCH = re.compile(r'^(?:Together: )?(\d+) game(?:s|\(s\))? to fetch \(([\d.,]+) ([KMGT]?B)\)')
+PART = re.compile(r'^Part (\d+) of (\d+): (\d+) game(?:s|\(s\))?, ([\d.,]+) ([KMGT]?B)$')
 SERVER = re.compile(r'^(?:Push to|Pull from|Mirror to|.+?) .+ \((\d+) of (\d+)\)$')
 # a count of the whole part takes this much of what is left of it: after identifying, the games are still to be added
 SHARE = {'identified': 0.6, 'Reading': 0.3, 'Packing': 0.8, 'Checking': 0.9, 'transfer': 1, 'Fetching MB': 1, 'Copying': 1, 'Fetching pictures': 1, 'Downloading': 1}

@@ -399,6 +399,7 @@ class GemColumn:
             self.lb.event_generate('<<ListboxSelect>>')
 
     def set(self, states):
+        """A state for each line; None: nothing there."""
         if list(states) != self.states:
             self.states = list(states)
             self.soon()
@@ -414,7 +415,7 @@ class GemColumn:
             return
         self.canvas.delete('all')
         for i, s in enumerate(self.states):
-            b = self.lb.bbox(i)
+            b = self.lb.bbox(i) if s is not None else None
             if b:
                 self.mark(self.canvas, 4, b[1] + (b[3] - self.high) // 2, s)
 
