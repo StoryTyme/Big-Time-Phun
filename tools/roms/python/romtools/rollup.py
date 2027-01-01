@@ -166,6 +166,10 @@ def gather(notes, root, code=0):
     if art:
         lines.append(f"Cover art: {count(art, 'new picture')}")
     lines += [n['Text'] for n in of('sent')]
+    sent, went = {}, {}
+    for n in of('sent'):
+        sent.update(n.get('Systems') or {})
+        went.update(n.get('Names') or {})
     if not lines and not of('cold') and not of('error') and not code:
         lines = ['Nothing new this time.']
     elif not head and not of('sent') and of('changed') + of('had') + of('tally'):
@@ -190,7 +194,8 @@ def gather(notes, root, code=0):
     warned = len(of('warned'))
     if warned and not looks:
         looks.append(f"{count(warned, 'warning')} on the way: see the messages above")
-    return {'Head': lines, 'Systems': systems, 'Added': added, 'Replaced': {s: [f'{x} -> {y}' if x != y else x for x, y in sorted(v)] for s, v in swaps.items()}, 'Out': out,
+    return {'Head': lines, 'Sent': [(s, [f'{g:,} sent'] * bool(g) + [count(p, 'picture')] * bool(p)) for s, (g, p) in sorted(sent.items(), key=lambda x: x[0].lower())],
+            'Went': {s: sorted({DISC.sub('', x): 1 for x in went[s]}, key=str.lower) for s in sorted(went, key=str.lower) if went[s]}, 'Systems': systems, 'Added': added, 'Replaced': {s: [f'{x} -> {y}' if x != y else x for x, y in sorted(v)] for s, v in swaps.items()}, 'Out': out,
             'Look': list(dict.fromkeys(looks)), 'Cold': cold}
 
 
@@ -243,7 +248,10 @@ def parts(g):
         first += [''] + [f"{s}{' ' * (wide - width(s))}" + ''.join(f'{w:<15}' for w in ws).rstrip() for s, ws in g['Systems']]
     if first:
         blocks.append(first)
-    for name, d in (('Added', g['Added']), ('Replaced', g['Replaced']), ('Taken out', g['Out'])):
+    if g['Sent']:
+        wide = max(16, max(width(s) for s, _ in g['Sent']) + 2)
+        blocks.append(['To the device'] + [f"  {s}{' ' * (wide - width(s))}" + ''.join(f'{w:<15}' for w in ws).rstrip() for s, ws in g['Sent']])
+    for name, d in (('Sent', g['Went']), ('Added', g['Added']), ('Replaced', g['Replaced']), ('Taken out', g['Out'])):
         if d:
             lines, n = _listed(d, sum(map(len, d.values())) <= NAMES)
             blocks.append([name] + lines)

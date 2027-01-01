@@ -82,7 +82,7 @@ py romtools.py update --target "E:\Curated ROMs" --drop-all --export-to F:\ --de
 Once you have chosen it in the window, `--target` can be left out.
 
 Options: `--only` (any systems), `--url`/`--url-file` (import links first),
-`--export-to` with `--device Onion|Pocket|MustardOS|BananaOS|AmberELEC|Knulli|Android|RetroArch|RetroPie|Batocera|Generic` (and `--retroarch-path`; for Generic `--profile-name`,
+`--export-to` with `--device Onion|Pocket|MustardOS|BananaOS|AmberELEC|Knulli|Android|EmuDeck|RetroDECK|RetroArch|RetroPie|Batocera|Generic` (and `--retroarch-path`; for Generic `--profile-name`,
 `--save-profile`, `--no-prompt`), `--no-build`, `--no-homebrew`, `--no-art` (no cover art at all: none fetched or copied),
 `--no-missing`, `--hacks` and `--no-hacks` (export), plus every rule and database switch below.
 A failed step is reported at the end and the others still run.

@@ -124,10 +124,11 @@ def _names(g):
     return [title, re.sub(r'\s*\(.*$', '', g['Name']) if '/' not in g['Name'] else '']
 
 
-def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, known=None):
+def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, known=None, told=None):
     """files: {system of the export's list: (its folder, [files])}. Returns the same with only the files the device takes,
     saying what was left out. always: files that go along whatever the rules say; reasons: a dict that gets why the rules
-    leave out each file (those in always too); known: a dict that keeps what was read of each system, for a second call."""
+    leave out each file (those in always too); known: a dict that keeps what was read of each system, for a second call.
+    told: a dict that gets how many were left out by the rules and by the top N; then nothing is said about it here."""
     top = top if isinstance(top, Top) else Top(top)
     if not kinds and not top:
         return files
@@ -160,7 +161,7 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, know
         if n_top and total:
             from . import top_games as T
             if ranks is None:
-                say('  Ratings, for the best games of each system:')
+                say('  Ratings, for the best games of each system:' if told is None else '  Looking up the ratings, for the best games of a system')
                 ranks, k, lb = tempfile.mkdtemp(prefix='romtools-ranks-'), T.keys(), T.launchbox(RATINGS_DAYS)
                 os.environ['ROM_TOP_RANKS'] = ranks
                 T.WAIT_MOST[0] = 60   # (a site that has had enough of us doesn't hold up an export: it goes on without it)
@@ -180,7 +181,10 @@ def choose(source, files, kinds, top, always=(), reasons=None, quiet=False, know
             del why[f]
         for n in names:
             out[n] = (files[n][0], [g['File'] for g in games[n] if g['File'] not in why])
-        if total and not quiet:
+        if told is not None:
+            told['Rules'], told['Top'] = told.get('Rules', 0) + ruled, told.get('Top', 0) + len(why) - ruled
+            told['Always'] = told.get('Always', 0) + len(ours)
+        elif total and not quiet:
             say(f"  {sys_}: {total - len(why)} of {total} games for this device"
                 + (f" ({ruled} left out by its rules" + (f', {len(why) - ruled} not in its top {n_top}' if rated else '') + ')' if why else '')
                 + (f'; {len(ours)} always kept' if ours else ''))

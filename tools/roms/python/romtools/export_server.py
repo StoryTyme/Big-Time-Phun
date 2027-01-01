@@ -46,7 +46,7 @@ class Count:
         there, n, left = before + done, self.s.sent + self.whole, ''
         if spent >= 5 and 0 < there < all_:
             m = spent / there * (all_ - there) / 60
-            left = f', about {round(m)} min left' if m >= 1.5 else ', about a minute left' if m >= 0.5 else ''
+            left = f', about {round(m)} min left' if 1.5 <= m < 2880 else '' if m >= 2880 else ', about a minute left' if m >= 0.5 else ''
         many = f'{n} of {self.files}' if self.only else str(n)   # (how many files there will be is only known when all go at once)
         return f'  Sending {int(there)} of {max(1, round(all_))} MB ({many} files){left}'
 
@@ -77,11 +77,18 @@ class Server:
         self.have, self.waiting, self.sent = {}, 0, 0   # {path there, lower case: size}; bytes waiting in stage; files sent
         self.total, self.sent_mb, self.spent = 0, 0.0, 0.0   # bytes the whole export has; MB sent, and the seconds that took
 
+    def settle(self, kind):
+        """A Steam Deck: finds the folder that holds its games (deck.py), and uses that from here on."""
+        from . import deck
+        self.path = deck.settle(self.r, kind, self.rclone, self.env, self.path, save=not self.sub)
+        self.label = f"{RM.title(self.r)} ({self.r['Host']}:{self.path})"
+
     def _at(self, sub=''):
         return RM.remote_path(dict(self.r, Path=self.path), sub)
 
-    def look(self, folders=None):
-        """Reads what is there: in these folders (/-separated), or with None everywhere, five folders deep."""
+    def look(self, folders=None, flat=()):
+        """Reads what is there: in these folders (/-separated), or with None everywhere, five folders deep. flat: folders of which only the files in them
+        themselves are read."""
         args = ['lsf', self._at(), '-R', '--files-only', '--format', 'sp', '--separator', '\t']
         filters = None
         if folders is None:
@@ -91,6 +98,8 @@ class Server:
             with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
                 for d in sorted(set(folders)):
                     f.write('+ /' + re.sub(r'([*?\[\]{}\\])', r'\\\1', d.strip('/')) + '/**\n')
+                for d in flat:
+                    f.write('+ /' + re.sub(r'([*?\[\]{}\\])', r'\\\1', d.strip('/')) + '/*\n')
                 f.write('- *\n')
             args += ['--filter-from', filters]
         try:
@@ -111,9 +120,9 @@ class Server:
                 self.have[path.lower()] = int(size) if size.isdigit() else -1
                 yield path
 
-    def skeleton(self):
-        """The folders and (empty) files there, as a local folder, for finding out how they are laid out."""
-        self.paths = list(self.look())   # (first: when that fails, nothing is left behind)
+    def skeleton(self, folders=None):
+        """The folders and (empty) files there (folders: only in these), as a local folder, for finding out how they are laid out."""
+        self.paths = list(self.look(folders))   # (first: when that fails, nothing is left behind)
         d = tempfile.mkdtemp(prefix='romtools-look-')
         for p in self.paths:
             q = os.path.join(d, *(re.sub(r'[<>:"\\|?*\x00-\x1f]', '_', x) for x in p.split('/')))
@@ -157,15 +166,15 @@ class Server:
     def _staged(self):
         return [os.path.join(b, f) for b, _, fs in os.walk(self.stage) for f in fs if not f.endswith('.part')]
 
-    def send(self, last=False):
-        """Sends what is in the stage, once enough waits there (or at the end), and empties it."""
-        if self.waiting < BATCH and not last:   # (what the caller added up: no look at the disk after every file)
+    def send(self, last=False, now=False):
+        """Sends what is in the stage, once enough waits there (or at the end; now: also before that), and empties it."""
+        now = now or last
+        if self.waiting < BATCH and not now:   # (what the caller added up: no look at the disk after every file)
             return
         files = self._staged()
         self.waiting = sum(os.path.getsize(f) for f in files)
-        if not files or (self.waiting < BATCH and not last):
+        if not files or (self.waiting < BATCH and not now):
             return
-        say(f"  To {RM.title(self.r)}: {C.many(len(files), 'file')}, {self.waiting / 2**30:,.2f} GB")
         for attempt in (1, 2):
             count = Count(self, len(files), self.waiting, last)
             code, hint = RM.run_rclone(self.rclone, ['copy', self.stage, self._at(), '--ignore-times', '--exclude', '*.part', '--transfers', '2',

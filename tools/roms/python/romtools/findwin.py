@@ -3,6 +3,7 @@ import queue
 import threading
 
 from . import askwin as messagebox
+from . import deck as DK
 from . import handhelds as H
 from . import remote as RM
 from . import winfit
@@ -18,7 +19,7 @@ def free_name(name):
 def line(x):
     """One that was found, as the list shows it."""
     what = x['Saved'] and f"your server {title(x['Saved'])}" or x['Moved'] and f"your server {title(x['Moved'])}, which has another address now" or x['Device'] \
-        or ('a computer that acts Boffo' if x['Boffo'] else 'your router' if x['Router'] else 'not known: what is it?')
+        or ('a computer that acts Boffo' if x['Boffo'] else 'your router' if x['Router'] else 'a handheld, by the look of it: which kind?' if x.get('Small') else 'not known: what is it?')
     return f"{x['Host']}{'' if x['Port'] == 22 else ':' + str(x['Port'])}  {x['Name'] + ': ' if x['Name'] else ''}{what}"
 
 
@@ -47,7 +48,7 @@ def show(app, parent, done):
     menu = app.option_menu(w, kind, 120, 202, 300)
     menu['menu'].delete(0, 'end')
     for k in [f.device for f in H.ALL] + [OTHER]:
-        menu['menu'].add_command(label=k, command=tk._setit(kind, k))
+        menu['menu'].add_command(label=k, command=lambda k=k: choose(k))
     app.label(w, 'Name', 16, 240, 90, bold=True)
     name = app.entry(w, '', 120, 238, 300)
     app.label(w, 'User there', 16, 272, 90, bold=True)
@@ -55,7 +56,7 @@ def show(app, parent, done):
     hint = app.label(w, '', 16, 304, 528)
     hint.configure(wraplength=524, justify='left', anchor='nw')
     hint.place(height=66)
-    state = {'Found': None, 'Stop': False, 'Turn': 0, 'Name': ''}
+    state = {'Found': None, 'Stop': False, 'Turn': 0, 'Name': '', 'Chosen': {}}
     heard = queue.Queue()
 
     def picked():
@@ -80,20 +81,29 @@ def show(app, parent, done):
             say = 'Not there? Wake it up and keep its screen on, and switch SSH (or its file sharing) on: where that is differs, see "What is it?". It has to be on the same Wi-Fi as this computer, not on a guest network.'
             if f:
                 say = f'On {f.device} it is switched on in: {f.on}. Then press Look again.'
-        elif f and f.user:
+        elif f and f.user and f.passwords:
             say = f"It comes with the user {f.user} and the password {' or '.join(f.passwords)}, unless you chose your own. The password is asked when something is copied, and never saved. Games go in {f.folders[0]}."
+        elif f and f.device in DK.KINDS:
+            say = f'A Steam Deck. The user is deck, the password the one you chose there with passwd; no password yet, or SSH not on? In {f.on}. The {DK.ROOT[f.device]} folder is looked up, also on the card.'
         elif f:
             say = f"The user and the password are the ones you chose in {f.on}. Games go in {f.folders[0]}."
         else:
-            say = 'Pick what it is, if it is a handheld: that fills in the folder for games. For a NAS or a computer, type the user; Edit... on the Servers tab has the rest.'
+            say = 'It does not say what it is. Choose it under "What is it?": that fills in the user and the folder for games. For a NAS or a computer, type the user; Edit... on the Servers tab has the rest.'
         hint.configure(text=say)
         go.configure(text='Use it' if known else 'Add it')
 
     def pick(*_):
         x = picked()
         if x:
-            kind.set(x['Device'] if H.of(x['Device']) else OTHER)
+            told_so = state['Chosen'].get(x['Host']) or ('' if x['Device'] or x['Saved'] or x['Boffo'] or x['Router'] else state['Chosen'].get(''))
+            kind.set(told_so or (x['Device'] if H.of(x['Device']) else OTHER))
         filled()
+
+    def choose(k):
+        """What it is, said by you: that counts from now on, also after Look again. Before anything was found: for what has no name."""
+        x = picked()
+        state['Chosen'][x['Host'] if x else ''] = k
+        kind.set(k)
 
     def look():
         state.update(Found=None, Turn=state['Turn'] + 1)

@@ -61,19 +61,26 @@ def new_files(names, folders, only=None):
 
 def read(dest, device, only=None, plan=False):
     """(where the games are now, the device, {system folder: [folders]}). plan: only says what would be fetched, and gives None first."""
-    from .export_roms import device_folders, looks_like
+    from . import deck
+    from .export_roms import LAYOUT, device_folders, looks_like
     s = Server(dest)
     looked = None
     try:
         say(f'Looking at {s.label} (it is only read)...')
-        looked = s.skeleton()
+        kind = deck.of_server(s.r) or deck.of_server(s.r, device)
+        if kind:   # (its folder holds far more than games: only those are looked at)
+            if device != kind:
+                say(f'It is a Steam Deck with {kind}, so it is read as that')
+            device = kind
+            s.settle(kind)
+        looked = s.skeleton(deck.folders(LAYOUT, kind) if kind else None)
         names = list(s.paths)
-        like = looks_like(looked)
+        like = None if kind else looks_like(looked)
         if like and like != device:
             say(f'It looks like {like}, so it is read as that' + (f' (not {device})' if device else ''))
             device = like
         if not device:
-            raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or Generic')
+            raise SystemExit('Which device is it? --device Onion, Pocket, MustardOS, BananaOS, AmberELEC, Knulli, Android, EmuDeck, RetroDECK, RetroArch, RetroPie, Batocera or Generic')
         folders = {k: [os.path.relpath(p, looked).replace(os.sep, '/') for p in v] for k, v in device_folders(looked, device).items()}
         if not folders:
             raise SystemExit(f'No {device} game folders found at {s.label}. The folder of the server must be the card itself, not a folder on it: '

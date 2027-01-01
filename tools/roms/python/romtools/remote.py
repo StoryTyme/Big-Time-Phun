@@ -1607,6 +1607,14 @@ def test(r, accept=None):
     if not trust(r, accept):
         return 1
     env = rclone_env(r, rclone)
+    from . import deck
+    kind = deck.of_server(r)
+    if kind:   # a Steam Deck: where its games are is looked up, and saved
+        try:
+            r = dict(r, Path=deck.settle(r, kind, rclone, env))
+        except SystemExit as e:
+            warn(str(e))
+            return 1
     res = subprocess.run([rclone, 'lsf', remote_path(r), '--max-depth', '1', '--dirs-only'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if res.returncode:
         text = (res.stderr or '').lower()

@@ -55,7 +55,7 @@ Skip sports, quiz games, bootleg multicarts, prototypes, or nothing at all. What
 <td valign="top">
 
 ### 🕹️ Ready for your device
-Right folders, box art and disc formats for OnionOS, muOS, Knulli, Android, Analogue Pocket, RetroArch and more.
+Right folders, box art and disc formats for OnionOS, muOS, Knulli, Android, Steam Deck, Analogue Pocket, RetroArch and more.
 
 </td>
 <td valign="top">
@@ -200,7 +200,7 @@ Push and pull games between your computers over SFTP. Every computer can be a cl
 </details>
 
 <details>
-<summary><b>🕹️ Devices</b>: OnionOS, MustardOS, BananaOS, AmberELEC, Knulli, Android (Retroid, Konkr, AYN, Anbernic), Analogue Pocket, RetroArch, RetroPie, Batocera</summary>
+<summary><b>🕹️ Devices</b>: OnionOS, MustardOS, BananaOS, AmberELEC, Knulli, Android (Retroid, Konkr, AYN, Anbernic), Steam Deck (EmuDeck, RetroDECK), Analogue Pocket, RetroArch, RetroPie, Batocera</summary>
 <br>
 
 - **One-click export** into the folders each one expects, with box art where it shows it and playlists for RetroArch. Any other card or front end works too: the tools fit whatever folders are already there.

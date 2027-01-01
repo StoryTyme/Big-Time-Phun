@@ -6,6 +6,15 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.28.0 (2027-01-01)
+
+- **Steam Deck.** Two new kinds of device on the Devices tab: **EmuDeck** and **RetroDECK**. Games, box art and disc games go where ES-DE looks for them, over Wi-Fi, with the card in the Deck. Its folder is found for you, on the card or on the Deck itself. The [guide](docs/devices.md#steam-deck-emudeck-and-retrodeck) has the few steps to do on the Deck once. Not tried on a real Deck yet: press **Preview export** first, and tell us how it went.
+- **An export shows what it does.** Its log has the new look too: one table with what the device had of each system, what is new and what stays off, a heading for each system as it is copied, and one line that counts. The box at the end tells what each system got, with the games' names when there are 24 or fewer, and which BIOS files are missing.
+- **Your folders on the Deck are respected.** If your Mega Drive games are in `genesis` and not in `megadrive`, the new ones go to `genesis` too.
+- **Adding games from a device** also looks in the folders of systems that are split there, such as `fds` beside `nes` on Knulli, AmberELEC, BananaOS and Android.
+- **Find handhelds...** knocks twice, so one that was half asleep isn't missed the first time. A device that doesn't say what it is, as with Knulli, is listed as *a handheld, by the look of it*, and the kind you chose under **What is it?** stays chosen. It fills in the user and folder.
+- **Small box art on Knulli**: the guide and the export no longer promise that one setting makes it bigger. It depends on the theme.
+
 ## 2.27.0 (2027-01-01)
 
 - **Find handhelds...** looks on your own network for handhelds that let games in over Wi-Fi, and fills in what each needs: address, port, user and folder. It is in **Over Wi-Fi...** on the Devices tab and in **Add...** on the Servers tab. It also finds a handheld of yours that got another address from your router, by its key. It only looks when you press it, only on your own network, and never logs in.

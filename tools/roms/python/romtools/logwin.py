@@ -23,7 +23,8 @@ TROUBLE = re.compile(r"^\s*(WARNING|ERROR|Traceback)\b|can't be opened:|^\s*\S.*
 def counting(line):
     """What a line counts ('Packing'), or '': of such lines only the latest one matters."""
     m = COUNT.match(line)
-    return m.group(1) if m else 'moved' if MOVED.match(line) else ''
+    what = m.group(1) if m else 'moved' if MOVED.match(line) else ''
+    return 'Sending' if what == 'Preparing' else what   # (an export over Wi-Fi does these in turns: one line for both)
 
 
 def latest(lines):
@@ -63,10 +64,27 @@ def colors(app, text):
     text.tag_raise('sel')
 
 
+def cells(line):
+    """The pieces of a line of a table (export_roms.table) with the colour of each, or None for any other line: the frame is blue, the headings
+    and the total gold, and of a system that gets something new its name and how much are green."""
+    if re.match('[\u250c\u251c\u2514]\u2500.*[\u2510\u2524\u2518]$', line):
+        return [(line, 'system')]
+    if not (line.startswith('\u2502 ') and line.endswith(' \u2502') and line.count('\u2502') == 8):
+        return None
+    parts = line[1:-1].split('\u2502')
+    whole = parts[0].strip() in ('System', 'TOTAL')
+    new, out = any(x.strip() != '-' for x in (parts[2], parts[4])), [('\u2502', 'system')]
+    for i, x in enumerate(parts):
+        out += [(x, 'box' if whole else 'quiet' if x.strip() == '-' else 'good' if new and i in (0, 2, 4) else ''), ('\u2502', 'system')]
+    return out
+
+
 def put(text, lines):
     """Adds lines at the end of a (writable) text, in their colours."""
     for x in lines:
-        text.insert('end', x + '\n', kind(x))
+        for piece, colour in cells(x) or [(x, kind(x))]:
+            text.insert('end', piece, colour)
+        text.insert('end', '\n')
 
 
 def add(text, lines):

@@ -1039,6 +1039,7 @@ class App:
                     'BananaOS: the card itself (BANANA), not its roms folder. AmberELEC: the STORAGE card, which holds the system folders.\n'
                     'Knulli: the SHARE drive (or the second card), not its roms folder.\n'
                     'Android: Retroid, Konkr, AYN, Anbernic... or a phone; pick the SD card itself, not its ROMs folder.\n'
+                    'EmuDeck, RetroDECK: a Steam Deck. Easiest with Over Wi-Fi...: its folder is then found for you, also on the card.\n'
                     'Generic: any other card or front end; it fits the folders already there and shows you first where everything goes.')
         self.refresh_devices()
         self.label(pg, 'Card or folder:', 8, 142, 110)
@@ -3416,7 +3417,8 @@ class App:
                 return False
             RM.remember_keys(r, keys)
         f = handhelds.of(self.device.get())
-        if f and not r.get('Path') and not any(x.strip('\\/ ') for x in folder):
+        from .deck import KINDS as DECKS   # (their folder is looked up by the copy itself)
+        if f and f.device not in DECKS and not r.get('Path') and not any(x.strip('\\/ ') for x in folder):
             if messagebox.askyesno('Over Wi-Fi', f"{RM.title(r)} has no folder yet. On {f.device} the games are in {f.folders[0]}. Use that one?\n\nIt is saved with the server. "
                         'To choose another, press No, then Edit... on the Servers tab.', parent=self.root):
                 RM._write_remotes([dict(x, Path=f.folders[0]) if x['Name'] == r['Name'] else x for x in RM.read_remotes()])
@@ -5068,6 +5070,16 @@ class App:
             self.message("There is no always-keep list yet. The first run makes it.", 'Always-keep list')
 
     def on_export_browse(self):
+        from . import deck
+        if C.IS_WINDOWS and self.device.get() in deck.KINDS:
+            from . import askwin as messagebox
+            said = messagebox.ask_which('A card of a Steam Deck', "Windows can't read a card that was formatted on the Deck. It may even offer to format it: don't, that erases it.\n\n"
+                                        'Leave the card in the Deck and copy over Wi-Fi: the Deck then puts the games on it.', 'Over Wi-Fi...', 'Browse anyway', parent=self.root)
+            if said is None:
+                return
+            if said == 'Over Wi-Fi...':
+                self.on_export_server()
+                return
         f = self.pick_folder('The SD card or drive to copy to', self.export_to.get())
         if f:
             self.export_to.set(os.path.normpath(f))

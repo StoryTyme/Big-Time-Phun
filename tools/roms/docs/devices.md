@@ -4,7 +4,7 @@
 
 Copy your collection to a handheld, an SD card or an emulator, with the games each one should get.
 
-**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Device rules](#device-rules) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
+**On this page:** [Picking the games for a device](#picking-the-games-for-a-device) · [Device rules](#device-rules) · [What is on a device](#what-is-on-a-device) · [An exact copy](#an-exact-copy) · [Exporting over Wi-Fi](#exporting-over-wi-fi) · [Saved devices](#saved-devices) · [Disc games on a device](#disc-games-on-a-device) · [Disc games on the Analogue Pocket](#disc-games-on-the-analogue-pocket) · [MustardOS (muOS)](#mustardos-muos) · [BananaOS](#bananaos) · [AmberELEC](#amberelec) · [Knulli](#knulli) · [Android](#android) · [Steam Deck](#steam-deck-emudeck-and-retrodeck) · [Any other card or front end (Generic)](#any-other-card-or-front-end-generic) · [Every export option](#every-export-option)
 
 | Device | Give it | Box art | Good to know |
 |---|---|---|---|
@@ -15,6 +15,7 @@ Copy your collection to a handheld, an SD card or an emulator, with the games ea
 | **AmberELEC** | the `STORAGE` drive | yes | [details](#amberelec) |
 | **Knulli** | the `SHARE` drive | yes | [details](#knulli) |
 | **Android** (Retroid, Konkr, AYN, Anbernic, phones) | the SD card | yes | [details](#android) |
+| **Steam Deck** (EmuDeck, RetroDECK) | nothing: its folder is found over Wi-Fi | yes | [details](#steam-deck-emudeck-and-retrodeck) |
 | **RetroArch** | RetroArch's own folder | yes | playlists are made for you |
 | **RetroPie** | the folder holding `roms` | use its scraper | |
 | **Batocera** | the `userdata` share | use its scraper | |
@@ -149,7 +150,7 @@ What it does and doesn't touch:
 An export can go straight to a device on your network over SFTP, in the same folders as on its card:
 
 1. Turn on SSH on the device. OnionOS: Apps, Tweaks, Network, SSH (user and password `onion`; the card
-   is usually `/mnt/SDCARD`). For the others, see [MustardOS](#mustardos-muos), [BananaOS](#bananaos), [AmberELEC](#amberelec) and [Knulli](#knulli). ROCKNIX, Batocera and RetroPie have a setting for it as
+   is usually `/mnt/SDCARD`). For the others, see [MustardOS](#mustardos-muos), [BananaOS](#bananaos), [AmberELEC](#amberelec), [Knulli](#knulli) and the [Steam Deck](#steam-deck-emudeck-and-retrodeck). ROCKNIX, Batocera and RetroPie have a setting for it as
    well; on a phone, an SFTP server app does it.
 2. On the **Devices** tab press **Over Wi-Fi...**, then **Find handhelds...** Pick yours in the list and press **Add it**: its
    port, user and folder are filled in. Not in the list? [See below](#find-handhelds).
@@ -214,7 +215,7 @@ py romtools.py update --drop-all --device-profile "Handheld"
 ## Disc games on a device
 
 Emulators don't read zipped discs, so for Onion (PlayStation, TurboGrafx-CD, Sega CD, 3DO, Neo Geo CD), RetroArch,
-RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli and Android each disc game is unpacked:
+RetroPie, Batocera, MustardOS, BananaOS, AmberELEC, Knulli, Android and the Steam Deck each disc game is unpacked:
 
 - With `chdman` (on PATH or in `tools\roms\bin`; it comes with MAME, or
   `mame-tools` on Linux): one `.chd` per disc, smaller than the original and read
@@ -322,9 +323,9 @@ is formatted as exFAT; with ext4, copy over Wi-Fi.
 - **Box art** needs an entry in each system's `gamelist.xml`, so the export adds one for every game with a
   picture. Everything already in that file stays, and a game that has a picture there keeps it. Restart
   Knulli to see the art, or choose **Game settings > Update gamelists**.
-- **Box art looks small?** Knulli's own theme (Art Book Next) keeps the lower half of the screen free for a description. Set **User
-  Interface Settings > Theme Configuration > Game Metadata** to **Off**, and the art gets about two and a half times as big. The pictures
-  themselves are large enough.
+- **Box art looks small?** The theme decides how big it is; the pictures themselves are large enough. Some themes, such as Knulli's own
+  (Art Book Next), keep part of the screen free for a description. Setting **User Interface Settings > Theme Configuration > Game Metadata**
+  to **Off** may make the art bigger, but not in every theme. If it doesn't, try another theme.
 - **Famicom Disk System**, **WonderSwan** and **Neo Geo Pocket** games that aren't Color go to `fds`,
   `wswan` and `ngp`, as Knulli keeps them apart from `nes`, `wswanc` and `ngpc`. The export looks inside
   each zip to find them, which takes a while for thousands of games.
@@ -360,6 +361,43 @@ of the front end [ES-DE](https://es-de.org). Another launcher, such as Daijisho 
 - **Strong or not**: GameCube, PlayStation 2, Nintendo 3DS and Saturn need a strong handheld. Untick what yours can't run under
   **Device rules...** to save space.
 
+## Steam Deck (EmuDeck and RetroDECK)
+
+Copy over Wi-Fi, and leave the card in the Deck. Windows can't read a card that was formatted on the Deck, and may offer to format it:
+don't, that erases it.
+
+This is new, and tried on folders like those of a Deck, not on a real one yet. Press **Preview export** first: it copies nothing.
+
+**Once, on the Deck:**
+
+1. Switch to Desktop Mode: **STEAM** button, **Power**, **Switch to Desktop**.
+2. Open **Konsole** and type `passwd`. Choose a password. Nothing shows while you type. Have you set one before? Then skip this.
+3. Type `sudo systemctl enable --now sshd` and that password. This lets your network in, also after a restart. To switch it off again:
+   `sudo systemctl disable --now sshd`.
+
+**Then, on your computer:**
+
+1. On the **Devices** tab press **Over Wi-Fi...**, then **Find handhelds...** Pick the Deck, choose **EmuDeck** or **RetroDECK** under
+   **What is it?**, and press **Add it**. Not sure which line it is? On the Deck, `ip -4 address` in Konsole shows its address.
+2. Press **Preview export**. It asks for the password of step 2.
+
+- **Keep the Deck awake** while it copies, and plugged in: asleep, it can't be reached. If it did fall asleep, export again, and what arrived
+  is skipped.
+- **Which folder?** EmuDeck keeps its games in `Emulation`, RetroDECK in `retrodeck`, on the card or on the Deck itself. The tools ask the
+  settings of EmuDeck or RetroDECK which one is used, else they look for it, and save it with the server. To use another one, set it as the
+  server's folder (**Servers** tab, **Edit...**).
+- **Games you have there already**: EmuDeck makes two folders for some systems, such as `megadrive` and `genesis`. If your games are in the second, the
+  new ones go there too.
+- **Show the new games**: start ES-DE again. Do you start games from Steam's own library? Then also run **Steam ROM Manager** in EmuDeck.
+- **Box art** goes to `tools/downloaded_media` (EmuDeck) or `ES-DE/downloaded_media` (RetroDECK), where ES-DE looks for it. Art that ES-DE
+  fetched itself stays, unless the game has a picture with the same name in your collection.
+- **Nintendo DS** games are unzipped. **Famicom Disk System**, **WonderSwan** and **Neo Geo Pocket** games that aren't Color go to `fds`, `wonderswan` and `ngp`.
+- **MAME** games are for MAME 2003-Plus: choose it in ES-DE under **Other settings > Alternative emulators**.
+- **BIOS files** go in `bios`, from your own consoles. The export names the ones it misses. MSX and ColecoVision games also need blueMSX's `Databases` and `Machines` folders there.
+- **On the Deck itself**: these tools run there too, in Desktop Mode, with the [Linux download](getting-started.md). Then give the `Emulation` or
+  `retrodeck` folder as the card or folder.
+- **SSH gone after a big SteamOS update?** Do step 3 once more.
+
 ## Any other card or front end (Generic)
 
 For a card or front end that isn't one of the devices above. `--device Generic`
@@ -383,7 +421,7 @@ under a name you can change, in `export-profiles.json` in
 asking, and in the window each profile is in the device list as
 **Generic: <name>**. `--no-prompt` (the window's **Generic: don't ask**) skips
 the question and goes with the best guess. If the preview says the card looks
-like Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, RetroPie, Batocera or a Pocket, that device's own
+like Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, EmuDeck, RetroDECK, RetroArch, RetroPie, Batocera or a Pocket, that device's own
 option fits it exactly and is the better choice.
 
 To save space, or when your front end doesn't show box art, untick **Cover
@@ -405,6 +443,7 @@ add, and none is copied to the device.
 | `--device BananaOS` | [BananaOS](https://github.com/Bananalinux/BananaLinux): `--destination` is the card itself, the `BANANA` drive with `roms` on it. Games go to `roms\nes`, `snes`, `gba`, `megadrive`, `psx` and so on, arcade (FinalBurn Neo) games to `roms\arcade`. ROMs stay zipped; disc games are unpacked. Box art goes to `roms\<system>\media\box`, where BananaOS shows it. See [BananaOS](#bananaos). |
 | `--device AmberELEC` | [AmberELEC](https://amberelec.org): `--destination` is the games card, the `STORAGE` drive that holds the system folders (`nes`, `snes`, `psx`...) itself. ROMs stay zipped; disc games are unpacked. Box art goes to `<system>\images`, and into each folder's `gamelist.xml` so AmberELEC shows it. See [AmberELEC](#amberelec). |
 | `--device Android` | [An Android handheld](#android): `--destination` is the SD card, or what holds `ROMs` over Wi-Fi. Games go to `ROMs\<system>` in ES-DE's folder names, box art to `ES-DE\downloaded_media`. |
+| `--device EmuDeck`, `--device RetroDECK` | [A Steam Deck](#steam-deck-emudeck-and-retrodeck): `--destination` is `server:NAME`, or EmuDeck's `Emulation` or RetroDECK's `retrodeck` folder. Games go to `roms/<system>` in ES-DE's folder names, box art to where ES-DE looks for it. |
 | `--device Knulli` | [Knulli](https://knulli.org): `--destination` is the drive that holds `roms` and `bios`: `SHARE`, or the second card if the handheld keeps its games there. Games go to `roms\nes`, `snes`, `gba`, `megadrive`, `psx`, `fbneo`, `mame` and so on. ROMs stay zipped; disc games are unpacked. Box art goes to `roms\<system>\images`, and into each folder's `gamelist.xml` so Knulli shows it. See [Knulli](#knulli). |
 | `--device Generic` | Any other card, handheld or front end. See [Generic export](#any-other-card-or-front-end-generic). |
 | `--device-profile <name>` | Export to a [saved device](#saved-devices): its kind, destination, hacks and cover art settings, and its own game picks. `--destination` and `--device` are then not needed. |
@@ -420,7 +459,7 @@ add, and none is copied to the device.
 | `--device-only <systems>` | The systems this device gets, as `--only` names them; kept with `--save-device`. `all`: every one. |
 | `--hacks <which>` | The hacks that go along: `added` (the [ROM hacks you added](rom-hacks.md#adding-rom-hacks), listed in each folder's `_hacks.csv`), `folder` (those in the `Hacks` folders), `all` (both, the default) or `none`. Kept with `--save-device`. |
 | `--no-hacks` | The same as `--hacks none`. |
-| `--no-art` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, RetroArch, Generic). |
+| `--no-art` | Don't copy cover art (Onion, MustardOS, BananaOS, AmberELEC, Knulli, Android, EmuDeck, RetroDECK, RetroArch, Generic). |
 | `--all-games` | Copy every game, also where you [picked games for the device](#picking-the-games-for-a-device). |
 | `--games-list` | Copies nothing: lists what is [on the device](#what-is-on-a-device), not copied yet, left out and why, and only there. |
 | `--exact` | Before copying, lists the games that no longer go to the device and asks to remove them there. See [An exact copy](#an-exact-copy). `--yes`: don't ask. `--no-exact`: not this time. |

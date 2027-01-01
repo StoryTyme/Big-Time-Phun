@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 # passwords: what it comes with (several: older installs); folders: the first card, then the second; on: where it is switched on
 Firmware = namedtuple('Firmware', 'device port user passwords folders on')
+DECK_ON = 'Desktop Mode: open Konsole, type passwd to choose a password, then sudo systemctl enable --now sshd'
 ALL = [
     Firmware('Onion', 22, 'onion', ('onion',), ('/mnt/SDCARD',), 'Apps, Tweaks, Network, SSH'),
     Firmware('MustardOS', 2022, 'muos', ('muos',), ('/Primary Storage', '/Secondary Storage'), 'Configuration, Connectivity, Web Services, Secure File Transfer'),
@@ -15,6 +16,9 @@ ALL = [
     Firmware('AmberELEC', 22, 'root', ('amberelec', '351elec'), ('/storage/roms',), 'its network settings (SSH)'),
     Firmware('Knulli', 22, 'root', ('linux',), ('/userdata',), 'System settings, Services, SSH'),
     Firmware('Batocera', 22, 'root', ('linux',), ('/userdata',), 'its network settings (SSH)'),
+    # (a Steam Deck: its folder can be on the card too, so deck.py looks for it)
+    Firmware('EmuDeck', 22, 'deck', (), ('/home/deck/Emulation',), DECK_ON),
+    Firmware('RetroDECK', 22, 'deck', (), ('/home/deck/retrodeck',), DECK_ON),
     Firmware('Android', 1234, '', (), ('/storage/emulated/0',), 'an SFTP server app, such as Primitive FTPd: start it there'),
 ]
 
@@ -47,6 +51,8 @@ def kind_of(r):
     if d:
         return d.get('Device') or ''
     path = '/' + str(r.get('Path') or '').strip('/').lower()
+    if path.endswith(('/emulation', '/retrodeck')):   # (on a Steam Deck's card)
+        return 'EmuDeck' if path.endswith('/emulation') else 'RetroDECK'
     return next((f.device for f in ALL if f.device != 'Batocera' and any(path == x.lower() or path.startswith(x.lower() + '/') for x in f.folders)), '')
 
 
@@ -54,7 +60,7 @@ def kind_of(r):
 PORTS = (22, 2022, 1234)   # where SSH and SFTP are on these
 WAIT = 1.5                 # seconds: one that saves power answers late
 # what a device calls itself, or the program that answers there, and what that says about it
-NAMES = [(r'onion|miyoo', 'Onion'), (r'\bmuos|mustard', 'MustardOS'), (r'banana', 'BananaOS'), (r'amber|351elec', 'AmberELEC'), (r'knulli', 'Knulli'), (r'batocera', 'Batocera'),
+NAMES = [(r'onion|miyoo', 'Onion'), (r'\bmuos|mustard', 'MustardOS'), (r'banana', 'BananaOS'), (r'amber|351elec', 'AmberELEC'), (r'knulli', 'Knulli'), (r'batocera', 'Batocera'), (r'retrodeck', 'RetroDECK'), (r'steam-?deck|emudeck', 'EmuDeck'),   # (which of the two a Deck has, it doesn't say)
          (r'android|primitive|pocket|retroid|odin', 'Android')]
 
 
@@ -109,7 +115,8 @@ def guess(name, says, port):
 
 
 def find(heard=None, stop=None, hosts=None, ports=PORTS):
-    """Everything on your own network that answers as an SSH server: [{'Host', 'Port', 'Says', 'Name', 'Device', 'Router', 'Boffo', 'Saved', 'Moved'}].
+    """Everything on your own network that answers as an SSH server: [{'Host', 'Port', 'Says', 'Name', 'Device', 'Router', 'Boffo', 'Small', 'Saved', 'Moved'}].
+    Small: it runs the little SSH server most handhelds have (so do routers and some other small devices).
     Saved: the name of your server with that address; Moved: of the one that has this key, and had another address before."""
     from . import remote as RM
     router = ''
@@ -126,10 +133,12 @@ def find(heard=None, stop=None, hosts=None, ports=PORTS):
         says = knock(*x)
         left[0] += 1
         if heard and left[0] % 25 == 0:
-            heard(left[0] / len(todo))
+            heard(min(1, left[0] / (2 * len(todo))))
         return None if says is None else (x[0], x[1], says)
     with ThreadPoolExecutor(192) as pool:
         there = [x for x in pool.map(one, todo) if x]
+        hit = {x[:2] for x in there}   # (one that saves power can miss the first knock, and be awake for the second)
+        there += [x for x in pool.map(one, [x for x in todo if x not in hit]) if x]
     if stop and stop():
         return []
     with ThreadPoolExecutor(16) as pool:
@@ -138,7 +147,7 @@ def find(heard=None, stop=None, hosts=None, ports=PORTS):
     for host, port, says in there:
         r = next((r for r in saved if r['Host'].lower() in (host, names[host].lower(), names[host].lower() + '.local') and int(r.get('Port') or 22) == port), None)
         out.append({'Host': host, 'Port': port, 'Says': says, 'Name': names[host], 'Device': kind_of(r) if r else guess(names[host], says, port), 'Router': host == router,
-                    'Boffo': 'rclone' in says.lower(), 'Saved': r['Name'] if r else '', 'Moved': '', 'Keys': []})
+                    'Boffo': 'rclone' in says.lower(), 'Small': 'dropbear' in says.lower(), 'Saved': r['Name'] if r else '', 'Moved': '', 'Keys': []})
     # one you have that answers at another address now: known by its key
     lost = {r['Name']: RM.known_keys(r) for r in saved if r['Name'] not in {x['Saved'] for x in out}}
     lost = {n: k for n, k in lost.items() if k}
@@ -153,7 +162,7 @@ def find(heard=None, stop=None, hosts=None, ports=PORTS):
         x['Keys'] = [k for k in keys if k in lost.get(x['Moved'], [])]
         if x['Moved']:
             x['Device'] = kind_of(RM.get_remote(x['Moved'])) or x['Device']
-    return sorted(out, key=lambda x: (x['Router'], x['Boffo'], not (x['Moved'] or x['Saved'] or x['Device']), [int(n) for n in re.findall(r'\d+', x['Host'])]))
+    return sorted(out, key=lambda x: (x['Router'], x['Boffo'], not (x['Moved'] or x['Saved'] or x['Device']), not x['Small'], [int(n) for n in re.findall(r'\d+', x['Host'])]))
 
 
 def moved(x):
