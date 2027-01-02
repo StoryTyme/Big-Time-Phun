@@ -117,7 +117,9 @@ when its contents change.
 
    `find-missing --list-acquired` shows what
    is there, by system, and adds nothing. **Add these games** in the window
-   shows the same and asks before it adds anything.
+   shows the same as a table and asks before it adds anything. Untick a system there to
+   leave it out this time: nothing of it is added, packed away or deleted. Click its name
+   for a list of its files, with what the last look at them found out.
 
    **More than one such folder** (another drive, a download folder) work too:
    repeat `--acquired-path`, or give one string separated by `;`. On the Add games tab,
@@ -241,6 +243,8 @@ file has been read back from the archive. Files whose game isn't in your collect
 ```sh
 py romtools.py update --add-acquired --then-archive --delete-originals
 ```
+
+With `--only GB,GBA`, only the games of those systems are added, and only those are archived: the files of the others stay where they are.
 
 ### The .boffo file
 

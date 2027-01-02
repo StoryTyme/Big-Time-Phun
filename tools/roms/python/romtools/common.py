@@ -90,19 +90,28 @@ def say(msg=''):
         print(msg, flush=True)
 
 
-def box(name):
+def draws(text):
+    """Can this screen show it? (Some only know plain letters.)"""
+    try:
+        text.encode(getattr(sys.stdout, 'encoding', None) or 'ascii')
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
+
+
+def box(name, freezer=False):
     """A system's heading in the log. Its letters are spaced out: that makes every name an odd length, so each sits exactly in the middle.
-    A step that works under the same heading already (run_tool's under) doesn't write it again."""
+    A step that works under the same heading already (run_tool's under) doesn't write it again.
+    freezer: its games go in cold storage, so a freezer stands beside it."""
     if os.environ.get('ROM_UNDER') == name:
         return
     side = '=' * 29
-    for art in PICTURES[picture(name)]:
+    for art, cold in zip(PICTURES[picture(name)], FREEZER):
+        if freezer:
+            art = [a + b for a, b in zip(art, cold)]
         text = f"\n{side}   {art[0]}\n={' '.join(name).center(27)}=   {art[1]}\n{side}   {art[2]}"
-        try:
-            text.encode(getattr(sys.stdout, 'encoding', None) or 'ascii')
+        if draws(text):
             break
-        except (UnicodeEncodeError, LookupError):
-            pass
     say(text)
 
 
@@ -114,6 +123,35 @@ PICTURES = {
     'arcade': (('┌───────┐', '│ ▐███▌ │', '├─o─┬─o─┤'), ('+-------+', '| [===] |', '+-o-+-o-+')),
     'computer': (('┌───────┐', '│ ▐███▌ │', '╘═══════╛'), ('+-------+', '| [===] |', '+:::::::+')),
 }
+
+
+FREEZER = (('       ╔═══╤═══╗', '  >>>  ║ * │ * ║', '       ╚═══╧═══╝'), ('       +===+===+', '  >>>  | * | * |', '       +===+===+'))
+FRIDGE = (('╔═══════════╗', '║  *  *  *  ║', '╟───────────╢', '║▐ ┌─┐ ┌─┐  ║', '║▐ └┴┘ └┴┘  ║', '╚═══════════╝'),
+          ('+===========+', '|  *  *  *  |', '+-----------+', '|[ +-+ +-+  |', '|[ |_| |_|  |', '+===========+'))
+
+
+def fridge(*lines):
+    """What opens the log of cold storage: a fridge, with up to four lines of text beside it."""
+    for art in FRIDGE:
+        text = '\n'.join(f'  {a}   {t}'.rstrip() for a, t in zip(art, ('',) + lines + ('',) * 5))
+        if draws('\n'.join(art)):
+            break
+    say('\n' + text)
+
+
+def grid(heads, rows, total=None):
+    """A table for the log, as lines: a name, then numbers in the middle of their cells."""
+    show = rows + ([total] if total else [])
+    digits = [max(len(r[i]) for r in show) for i in range(len(heads))]
+    wide = [max(d, len(h)) for d, h in zip(digits, heads)]
+    wide = [wide[0]] + [w + (w - len(h)) % 2 for w, h in zip(wide[1:], heads[1:])]
+    row = lambda r: '│ ' + ' │ '.join([r[0].ljust(wide[0])] + [x.rjust(d).center(w) for x, d, w in zip(r[1:], digits[1:], wide[1:])]) + ' │'
+    edge = lambda x: x[0] + x[1].join('─' * (w + 2) for w in wide) + x[2]
+    out = [edge('┌┬┐'), '│ ' + ' │ '.join([heads[0].ljust(wide[0])] + [h.center(w) for h, w in zip(heads[1:], wide[1:])]) + ' │', edge('├┼┤')] + [row(r) for r in rows]
+    if total:
+        out += [edge('├┼┤'), row(total)]
+    out.append(edge('└┴┘'))
+    return out if draws('\n'.join(out)) else [re.sub('[┌-┼]', '+', x.replace('─', '-').replace('│', '|')) for x in out]
 
 
 # The parts of the Arcade folder: its name in an export and for cover art -> its folder there, one for each emulator
@@ -2180,6 +2218,27 @@ def is_disk_image(path):
         return False
 
 
+def acquired_games(folder):
+    """A system's files with games in the acquired folders, as they are counted: (the files, those outside its folder first; how many
+    are outside it; its split archives; other files in its folder)."""
+    split, other = [], []
+
+    def counts(f):   # (a split archive is one file to people)
+        if rar_part(f) == 1:
+            split.append(f)
+        return rar_part(f) < 2
+    files = [f for f in found_acquired()['Own'].get(folder, []) if counts(f)]
+    more = len(files)
+    for f in (f for d in scan_acquired()['Folders'].get(folder, []) for f in _walk_files(d)):
+        ext = game_ext(f)
+        if _GAME_FILES.match(ext):
+            if counts(f):
+                files.append(f)
+        elif not _NOT_GAME_FILES.match(ext):
+            other.append(f)
+    return files, more, split, other
+
+
 def acquired_lines(only=()):
     """What was found in the acquired folders, in words: for the log, and for the window to show before adding."""
     scan, found, out = scan_acquired(), found_acquired(), []
@@ -2193,14 +2252,10 @@ def acquired_lines(only=()):
     def files(n):
         return f"{n} file{'' if n == 1 else 's'}"
     for system, folder, _ in ACQUIRED_NAMES:
-        more = sum(map(counts, found['Own'].get(folder, [])))
-        n = more
-        for f in (f for d in scan['Folders'].get(folder, []) for f in _walk_files(d)):
-            ext = game_ext(f)
-            if _GAME_FILES.match(ext):
-                n += counts(f)
-            elif not _NOT_GAME_FILES.match(ext):
-                other.append(f)
+        mine, more, parts, rest = acquired_games(folder)
+        n = len(mine)
+        split += parts
+        other += rest
         if not n:
             continue
         why = ''

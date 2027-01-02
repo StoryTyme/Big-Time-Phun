@@ -466,7 +466,8 @@ def run(a):
         else:
             from .cold_storage import offer
             where, kind = offer()
-            steps.run('Cold storage', 'cold-storage', ['--archive', where if a.then_archive == 'auto' else a.then_archive, '--type', kind, '--repeats-once'] + (['--delete-originals'] if a.delete_originals else []))
+            steps.run('Cold storage', 'cold-storage', ['--archive', where if a.then_archive == 'auto' else a.then_archive, '--type', kind, '--repeats-once'] + (['--delete-originals'] if a.delete_originals else [])
+                      + (['--only', ','.join(selected)] if C.split_list(a.only) else []))   # (a system that is left out keeps its files)
 
     say('\n##### Done')
     if steps.failures:

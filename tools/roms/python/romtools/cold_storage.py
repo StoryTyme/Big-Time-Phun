@@ -76,6 +76,7 @@ From a zip, right away. From a 7z or .boffo, up to 4 GB or more may have to be u
 # ------------------------------------------------------------------ which files
 ADD_FIRST = 'not in the collection (add it first)'
 LOST = 'its game was not found in the collection'
+LEFT = 'its system is left out this time'
 NOT_GAMES = ("isn't a game", "aren't games")
 NO_GAME = 'not a game: it is left alone'
 MAYBE = re.compile(r'\.(zip|7z|rar|[rs]\d\d|gz|tgz|tar|bz2|xz|lzh|lha|bin|rom|iso|img|sub|mds|mdf|ccd|cue|chd|nrg|pbp|cdi|gdi|raw|wav|ape|flac|ecm|int|itv|dsk|mx1|mx2|cas|tap|ipf|hdf|jag|abs|cof|xex|wbfs|wad|'
@@ -150,7 +151,7 @@ def _why_not(r, names, depth=0, root=''):
         return '' if r.get('Output') and os.path.isfile(os.path.join(out, rel_out(r['Output'], out))) else ADD_FIRST
     if action == 'not added':
         m = re.match(r'^you have it already: (.+)$', reason) or re.match(r'^better than (.+\.\w+) \([^()]*\), but not swapped in$', reason)
-        return '' if m and there(m.group(1)) else ADD_FIRST
+        return '' if m and there(m.group(1)) else ADD_FIRST if m or not reason else reason
     m = re.match(r'^(?:other version of|identical copy of|another copy of) (.+)$', reason)
     if m and depth < 5:
         nxt = names.get((r['Folder'], m.group(1).lower()))
@@ -209,7 +210,8 @@ def look(archive=''):
                 elif r and why and not may_be_game(f):
                     why = NO_GAME
                 files.append({'Path': p, 'Root': root, 'Top': top, 'Name': top + '/' + os.path.relpath(p, root).replace('\\', '/'), 'Size': st.st_size, 'Mtime': st.st_mtime_ns,
-                              'Why': why, 'Row': bool(r or pack), 'System': r['Folder'] if r else pack[0]['Folder'] if pack else ''})
+                              'Why': why, 'Row': bool(r or pack), 'System': r['Folder'] if r else pack[0]['Folder'] if pack else '',
+                              'Systems': {x['Folder'] for x in pack}})
     by = {os.path.normcase(f['Path']): f for f in files}
     for f in files:
         if f['Row']:
@@ -735,8 +737,17 @@ def run(a):
     if archive and any(C.under(archive, r) for r in (C.CURATED_ROOT,)):
         raise SystemExit('Keep the archive outside your collection')
     files = look(archive)
+    only = {x.upper() for x in C.split_list(a.only)}
+    if only:
+        left = {folder for s, folder, _ in C.ACQUIRED_NAMES if s not in only}
+        for f in files:
+            if f['Why'] != NO_GAME and (f['Systems'] or {f['System']}) & left:
+                f['Why'] = LEFT
     go, stay = summary(files, a.everything)
     none = stay.pop(NO_GAME, [])
+    C.fridge('COLD STORAGE', 'Only a look: nothing is packed.' if a.plan else 'A game goes in once it is in your collection.', *([f'Packed in {archive}'] if archive else []))
+    say('')
+    stay = alike(stay)
     say(f"In {C.acquired_where()}: {C.many(len(files), 'file')}, {size(sum(f['Size'] for f in files))}")
     say(f"  {sum(1 for f in files if not f['Why']):,} are for games in your collection ({size(sum(f['Size'] for f in files if not f['Why']))})")
     for why, fs in sorted(stay.items(), key=lambda x: -len(x[1])):
@@ -766,29 +777,61 @@ def run(a):
         raise SystemExit(f'A {".boffo" if slim else "7z"} needs 7-Zip, and it is not installed. A zip needs nothing: choose a .zip, or install 7-Zip (www.7-zip.org).')
     if not each:
         r = pack(a, archive, files, go, seven)
+        saved([(archive, r)])
         done(a, [(archive, r)], os.path.basename(archive))
         say(f'Done: {archive}')
         return 0
     there, groups, went, failed = by_system(archive), {}, [], []
+    short = {folder: x for x, folder, _ in C.ACQUIRED_NAMES}
     for f in go:
         groups.setdefault(f['System'], []).append(f)
-    say(f"One archive for each system in {archive}: {', '.join(sorted(groups, key=C.system_rank))}")
+    say(f"  One archive for each system: {', '.join(sorted(groups, key=C.system_rank))}")
     for s, some in sorted(groups.items(), key=lambda x: C.system_rank(x[0])):
-        say(f'\n  ---- {s}')
+        C.box(short.get(s, s.upper()), freezer=True)
         target = there.get(s) or os.path.join(archive, f'{s}.{kind}')
         try:
             if not target.lower().endswith('.zip') and not seven:
                 raise SystemExit(f'{target} needs 7-Zip, and it is not installed (www.7-zip.org)')
-            went.append((target, pack(a, target, some, some, seven)))
+            went.append((target, dict(pack(a, target, some, some, seven), Name=s)))
         except (SystemExit, RuntimeError, OSError) as e:   # (the other systems go on: each has an archive of its own)
             warn(f'{s}: {e}')
             failed.append(s)
-    say('')
+    saved(went, failed)
     done(a, went, os.path.basename(archive), failed)
     if failed:
         raise SystemExit(f"Not packed: {', '.join(failed)}. Their originals are all there.")
     say(f'Done: {archive}')
     return 0
+
+
+def alike(stay):
+    """The same reasons, with what differs from game to game left out: 'translation to Por, not English' and so on. (The list names each.)"""
+    out = {}
+    for why, fs in stay.items():
+        for short, like in (('files missing in the arcade set', r'files missing: '), ('translation, not to English', r'translation to .+, not English$'), ('not a game (a demo, video, program or the like)', r'not a game \('),
+                            ('an archive with games that are not in the collection (add them first)', r'[\d,]+ of the [\d,]+ games in it ')):
+            if re.match(like, why):
+                why = short
+        out.setdefault(why, []).extend(fs)
+    return out
+
+
+def saved(went, failed=()):
+    """The table at the end: what went in each archive, and how small it became."""
+    rows, all_ = [], [0, 0, 0]
+    for path, r in went:
+        n = r['New'], r['Size'], r['Grew']
+        all_ = [x + y for x, y in zip(all_, n)]
+        rows.append([r.get('Name') or os.path.basename(path)] + _cells(*n))
+    rows += [[s] + ['not packed', '-', '-', '-'] for s in failed]
+    say('')
+    for line in C.grid(['System' if any('Name' in r for _, r in went) or failed else 'Archive', 'New files', 'Before', 'Packed', 'Smaller'], rows, ['TOTAL'] + _cells(*all_) if len(rows) > 1 else None):
+        say(line)
+    say('')
+
+
+def _cells(n, before, after):
+    return [f'{n:,}', size(before), size(after), f'{100 - 100 * after / before:.0f}%' if before * 0.995 > after > 0 else '-'] if n else ['-'] * 4
 
 
 def pack(a, archive, files, go, seven):
@@ -858,17 +901,18 @@ def pack(a, archive, files, go, seven):
         raise SystemExit(f'Not enough free space for {archive}: {size(where)} free. Nothing was changed.')
     if where < (old_size if is7 else 0) + todo:
         warn(f'{size(where)} is free there: enough only if the games get smaller, as they usually do. If it runs out, nothing is lost.')
+    grew = 0
     if new:
         notes = []
         if repeats:
             notes.append((f"_Stored once {dt.datetime.now():%Y-%m-%d %H%M%S}.txt",
                           'These files are the same as another one, which is in this archive once.\n\n' + ''.join(f"{f['Name']}\n    is {stored_as[id(f)]}\n" for f in repeats)))
-        say(f'  Packing {len(new):,} files ({size(todo)})')
+        say(f'  Packing {C.many(len(new), "file")} ({size(todo)})')
         _mark({'Archive': archive})
         t = time.time()
         BC.write(archive, new, notes, seven) if slim else write_7z(archive, new, notes, seven) if is7 else write_zip(archive, new, notes)
-        now = os.path.getsize(archive)
-        say(f'  Packed: {size(todo)} became {size(now - old_size)}, in {dt.timedelta(seconds=int(time.time() - t))}')
+        grew = os.path.getsize(archive) - old_size
+        say(f'  Packed: {size(todo)} became {size(grew)}, in {dt.timedelta(seconds=int(time.time() - t))}')
     say('  Reading everything back from the archive')
     wanted = {(stored_as[id(f)], f['Crc'], f['Size']) for f in go if id(f) in stored_as}
     bad = check(archive, sorted(wanted), seven)
@@ -885,7 +929,7 @@ def pack(a, archive, files, go, seven):
     if os.path.exists(archive + '.restore'):
         os.remove(archive + '.restore')   # (all of it was read back: this is the archive from now on)
     recover(archive)
-    say(f'  All {len(wanted):,} files are in the archive and match')
+    say(f'  All {len(wanted):,} files are in the archive and match' if len(wanted) != 1 else '  The file is in the archive and matches')
     gone = changed = 0
     if a.delete_originals:
         dirs = set()
@@ -912,8 +956,8 @@ def pack(a, archive, files, go, seven):
                 os.rmdir(d)   # (only when empty)
             except OSError:
                 pass
-        say(f"  Deleted {gone:,} originals from your folder with games you got" + (f'; {changed} stay' if changed else ''))
-    return {'Packed': len(wanted), 'Same': same, 'New': len(new), 'Gone': gone, 'Stay': changed}
+        say(f"  Deleted {C.many(gone, 'original')} from your folder with games you got" + (f'; {changed} stay' if changed else ''))
+    return {'Packed': len(wanted), 'Same': same, 'New': len(new), 'Size': todo, 'Grew': grew, 'Gone': gone, 'Stay': changed}
 
 
 def done(a, went, where, failed=()):
@@ -947,6 +991,7 @@ def add_parser(sub):
     p.add_argument('--everything', action='store_true', help="Also files whose game isn't in your collection (otherwise they stay in the folder).")
     p.add_argument('--repeats-once', action='store_true', help='Store a file that is there under several names once; a list in the archive tells the other names.')
     p.add_argument('--delete-originals', action='store_true', help='Delete the packed files from the folder with games you got, once all of them have been read back and match.')
+    p.add_argument('--only', action='append', default=[], help='Only the games of these systems, e.g. GB,GBA (default all). The files of the others stay where they are.')
     p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
     p.add_argument('--plan', action='store_true', help='Only show what would go in and what would stay.')
     p.add_argument('--tidy', action='store_true', help='Tidy up an archive you have: everything is stored once and sorted into a folder for each system. Big ones take hours and a lot of free space: '

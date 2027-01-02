@@ -16,6 +16,7 @@ END = re.compile(r'^===== [\d-]+ [\d:]+  exit code (-?\d+) \(took (\d+):(\d\d):(
 START = re.compile(r'^===== [\d-]+ [\d:]+  (romtools .*)$')
 COUNT = re.compile(r'^\s*([A-Z][a-z]+(?:ing|ed)) [\d.,]+ of [\d.,]+\b')
 MOVED = re.compile(r'^\s*(?:Transferred:\s*)?[\d.]+ ?[KMGT]?i?B? / [\d.]+ ?[KMGT]?i?B?, \d+%')
+FRIDGE = re.compile('^(  (?:[\u2554\u2551\u255f\u255a][^ ]?.{10,11}?[\u2557\u2551\u2562\u255d]))(.*)$')
 TROUBLE = re.compile(r"^\s*(WARNING|ERROR|Traceback)\b|can't be opened:|^\s*\S.*\bfailed: ")
 
 
@@ -69,6 +70,15 @@ def cells(line):
     and the total gold, and of a system that gets something new its name and how much are green."""
     if re.match('[\u250c\u251c\u2514]\u2500.*[\u2510\u2524\u2518]$', line):
         return [(line, 'system')]
+    m = FRIDGE.match(line)
+    if m:   # (the fridge of cold storage: its snow is white, the first line beside it gold)
+        out = [(x, '' if x == '*' else 'system') for x in re.split(r'(\*)', m.group(1)) if x]
+        return out + [(m.group(2), 'box' if 'COLD STORAGE' in m.group(2) else 'quiet')]
+    if line.startswith('\u2502 ') and line.endswith(' \u2502') and line.count('\u2502') == 6:   # (what cold storage packed)
+        out, parts = [('\u2502', 'system')], line[1:-1].split('\u2502')
+        for i, x in enumerate(parts):
+            out += [(x, 'box' if parts[0].strip() in ('System', 'Archive', 'TOTAL') else 'quiet' if x.strip() == '-' else 'good' if i == 4 else 'bad' if x.strip() == 'not packed' else ''), ('\u2502', 'system')]
+        return out
     if not (line.startswith('\u2502 ') and line.endswith(' \u2502') and line.count('\u2502') == 8):
         return None
     parts = line[1:-1].split('\u2502')

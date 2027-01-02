@@ -6,6 +6,17 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.34.0 (2027-01-02)
+
+- **Add games shows what it found as a table** before it asks: a row for each system, with the number of files and whether the system is new in your collection.
+  Untick a system there to leave it out this time. Click its name or **Show...** for a list of its files: which game each one is, and whether you have it already or why it is left out.
+- **Cold storage has a log worth looking at**: a fridge at the start, each system going into the freezer, and a table at the end with how small everything became. Reasons for staying in the folder
+  that are alike are counted together.
+- **Fixed**: a game you got could be left out because of a copy of it that the databases don't know and that lies outside a system's folder. That copy isn't added by itself, so you got neither. The known one
+  is added now.
+- **Packing away after adding games keeps to the same systems.** A system that wasn't ticked could still have games packed that were added earlier, and their originals deleted if you asked for that. Its
+  files now stay where they are. On the command line: `cold-storage --only GB,GBA`.
+
 ## 2.33.0 (2027-01-01)
 
 - **The cover wall glides.** Shelves and the wall move smoothly instead of jumping, and so does the big picture of a game when you go to the next one. Untick **Movement** at the bottom of the wall to turn

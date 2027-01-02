@@ -417,6 +417,7 @@ def add_parser(sub):
     p.add_argument('--full-scan', action='store_true', help='Look at every file you got again, also where nothing changed since the last time (such a system is skipped otherwise).')
     p.add_argument('--no-zip', action='store_true', help='When adding games, copy unzipped ROMs as they are.')
     p.add_argument('--acquired-path', action='append', help='The folder(s) where you put games you got: repeat it, or separate several with ; (remembered).')
+    p.add_argument('--details', metavar='FILE', help='With --list-acquired: also write what is known of each file (.json).')
     p.add_argument('--list-acquired', action='store_true', help='Only show what is in the folder(s) with games you got, by system; nothing is added.')
     p.add_argument('--search-all-sources', action='store_true',
                    help="Games marked X that aren't in the folder with games you got: look for them in the folders you build from too (slow), and tag the "
@@ -463,6 +464,12 @@ def run(a):
         for line in lines:
             say(f'  {line}')
         if a.list_acquired:
+            if a.details:
+                from . import gotgames
+                try:
+                    gotgames.write(a.details)
+                except Exception as e:   # (the list itself is there: only the window's Show... goes without)
+                    say(f'  (No details: {e})')
             return 0
         # (the steps started for each system read this, so the files are identified once)
         found = os.path.join(C.WORK_ROOT, f'acquired-{os.getpid()}.json')

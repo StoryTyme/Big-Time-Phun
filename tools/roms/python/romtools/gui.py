@@ -4559,7 +4559,7 @@ class App:
 
     def read_progress(self, line):
         t = line.strip()
-        if not t or t.startswith('> '):
+        if not t or t.startswith('> ') or t[0] in '\u2554\u2551\u255f\u255a\u250c\u2502\u251c\u2514':   # (a picture or a table)
             return
         if t.startswith('Log: ') and not self.log_path:
             self.log_path = t[5:].strip()
@@ -5348,22 +5348,38 @@ class App:
                 i = args.index('--acquired-path')
                 del args[i:i + 2]
             args = [x for x in args if x != '--search-all-sources']
-            if self.acquired_ask(systems, where, env):
+            yes = self.acquired_ask(systems, where, env)
+            if yes:
+                if yes is not True:
+                    args, systems = self.for_systems(args, yes), yes
                 self.start(args + where + ['--no-update-check', '--no-push'], 'Add games from the device', env)
                 self.after_run = lambda code: self.offer_push(code, systems)
         except ValueError as e:
             self.message(str(e), 'Add games from this device')
 
     def acquired_ask(self, systems, where=(), extra=None, then=()):
-        """Shows what is in the acquired folders (or on a device's card), by system, and asks before adding it."""
+        """Shows what is in the acquired folders (or on a device's card), by system, and asks before adding it.
+        False: no. True: yes. A list of systems: yes, for these only, this time."""
         from . import askwin as messagebox
         self.sync_env()
+        import tempfile
+        fd, details = tempfile.mkstemp('.json', 'romtools-got-')
+        os.close(fd)
         self.open_busy('Looking at the device over Wi-Fi...' if extra else 'Looking at the card...' if where else 'Looking in the folders with games you got...')
         try:
-            code, out = self.quiet(romtools_cmd() + ['find-missing', '--list-acquired', '--only', ','.join(systems)] + list(where), 600,
+            code, out = self.quiet(romtools_cmd() + ['find-missing', '--list-acquired', '--details', details, '--only', ','.join(systems)] + list(where), 600,
                                    env=dict(tool_env(), ROM_ACQUIRED=self.acq.get().strip(), ROM_TARGET=self.target.get().strip(), **(extra or {})))
+            try:
+                with open(details, encoding='utf-8', errors='surrogatepass') as f:
+                    games = json.load(f)
+            except (OSError, ValueError):   # (a device over Wi-Fi: only its names are known yet)
+                games = {}
         finally:
             self.close_busy()
+            try:
+                os.remove(details)
+            except OSError:
+                pass
         lines = out.splitlines()
         at = next((i for i, l in enumerate(lines) if l.startswith('In ') and l.endswith(':')), None)
         if code or at is None:
@@ -5374,7 +5390,25 @@ class App:
             return False
         if extra:
             found += ['', 'These are fetched first, then checked: games you turn out to have already are not added again.']
-        return messagebox.askyesno('Add games from this device' if where else 'Add games I got', '\n'.join([lines[at], ''] + found + ['', 'Add the games your collection is missing, by your rules, and update the missing lists?'] + ([''] + list(then) if then else [])))
+        from . import addask
+        title, question = 'Add games from this device' if where else 'Add games I got', 'Add the games your collection is missing, by your rules, and update the missing lists?'
+        rows, rest = addask.parts(found)
+        if rows and not addask.plain():
+            answer = addask.ask(self, title, lines[at], rows, rest, question, then, games)
+            if not isinstance(answer, set):
+                return answer
+            off = {x[0] for x in C.ACQUIRED_NAMES if x[1] in answer}
+            return [s for s in systems if s not in off]
+        return messagebox.askyesno(title, '\n'.join([lines[at], ''] + found + ['', question] + ([''] + list(then) if then else [])))
+
+    @staticmethod
+    def for_systems(args, systems):
+        """A run's options, for these systems only. (Only for this run: the ticks on the Collection tab stay as they are.)"""
+        args = list(args)
+        if '--only' in args:
+            i = args.index('--only')
+            del args[i:i + 2]
+        return args[:1] + ['--only', ','.join(systems)] + args[1:]
 
     def on_add_acquired(self):
         try:
@@ -5385,9 +5419,12 @@ class App:
             if self.then_archive.get():
                 archive = self.cold_offer()
                 then = ['--then-archive', archive] + (['--delete-originals'] if self.then_delete.get() else [])
-            if not self.acquired_ask(systems, then=['Then those that are in your collection are archived, one archive for each system' + (', and the originals deleted once every file has been read back.' if self.then_delete.get()
-                                                                                                                                 else '. The originals stay.') + ' They go in:', archive] if archive else []):
+            yes = self.acquired_ask(systems, then=['Then those that are in your collection are archived, one archive for each system' + (', and the originals deleted once every file has been read back.' if self.then_delete.get()
+                                                                                                                                 else '. The originals stay.') + ' They go in:', archive] if archive else [])
+            if not yes:
                 return
+            if yes is not True:
+                args = self.for_systems(args, yes)
             env = self.which_acquired()
             if env is None:
                 return

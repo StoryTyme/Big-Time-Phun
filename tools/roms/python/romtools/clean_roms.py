@@ -1112,6 +1112,9 @@ def trans_version(text):
 
 
 # ------------------------------------------------------------------ the run
+UNKNOWN = 'not in the game database (to add it anyway, put it in a folder named after its system)'
+
+
 class CantUnpack(RuntimeError):
     pass
 
@@ -1470,6 +1473,12 @@ class Run:
             groups.setdefault(str(c['Group']).lower(), []).append(c)
         plan = []
         for members in groups.values():
+            # (a loose file the databases don't know isn't added by itself, so it never takes the place of a version that can be)
+            shy = [c for c in members if os.path.normcase(c['Source']) in from_loose and not c['Match'] and not c.get('Sure')] if from_loose else []
+            if len(shy) < len(members):
+                members = [c for c in members if not any(c is s for s in shy)]
+            else:
+                shy = []
             hacks, trans, retail, protos = [], [], [], []
             for c in members:
                 g = c['Good']
@@ -1530,6 +1539,8 @@ class Run:
                     continue
                 if pick:
                     drop(c, f"other version of {leaf(pick['Source'])}")
+            for c in shy:
+                drop(c, f"other version of {leaf((pick or members[0])['Source'])}")
             if pick:
                 plan.append({'C': pick, 'Hack': False})
             plan += [{'C': h, 'Hack': True} for h in hacks]
@@ -1840,7 +1851,7 @@ class Run:
             return any(C.under(src, root) for root in self.add_roots + add_dirs)
 
         # the acquired folder: games the collection has no version of (any region) yet
-        have_parents, have_keys = set(), set()
+        have_parents, have_keys, have_file = set(), set(), {}
         folder_rows = os.path.join(out_dir, '_cleanup report.csv')
         if os.path.exists(folder_rows):
             for r in C.read_csv(folder_rows):
@@ -1850,6 +1861,8 @@ class Run:
                     p = parent_of(r['NoIntro'])
                     if p:
                         have_parents.add(p)
+                        if r.get('Output') and os.path.exists(os.path.join(out_dir, rel_out(r['Output'], out_dir))):
+                            have_file.setdefault(p, r['Output'])
                 if a.only_missing and r.get('Action', '') in ('kept', 'kept (translation)') and r.get('Output'):
                     have_keys |= {out_key(r), same_title(stem(r['Output']))}
 
@@ -1932,7 +1945,7 @@ class Run:
             # (in this run's report: kept is what is in the collection)
             old, why = had.get(id(r), (None, ''))
             r['Action'], r['Reason'] = 'not added', (f"better than {leaf(old['Output'])} ({why}), but not swapped in" if why else
-                                                     f"you have it already: {leaf(old['Output'] if old else r['Output'])}")
+                                                     f"you have it already: {leaf(old['Output'] if old else r['Output'] if os.path.exists(r['Output']) else have_file.get(parent_of(r['NoIntro'])) or r['Output'])}")
         theirs = lambda r: os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose
         unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new) and not (self.picks.get(id(r)) or {}).get('Sure')]
         inside = None
@@ -1953,6 +1966,9 @@ class Run:
         told = a.quick_add and any(map(theirs, report))
         if told:
             self.tell_tally(system, [r for r in report if theirs(r)], new, swapped)
+        for r in unknown:   # (in this run's report: kept is what is in the collection)
+            if r['Action'].startswith('kept'):
+                r['Action'], r['Reason'] = 'not added', UNKNOWN
         already = sum(1 for r in report if (os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose)
                       and not any(r is x for x in new)) - len(unknown)
         if already and not told:
