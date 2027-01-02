@@ -1,6 +1,5 @@
-"""Patches you download while you look for hacks: seen as they arrive in your Downloads folder, and offered a place in your patches folder,
-with the game they are probably for. It only looks after you opened a hack page or a search here, for half an hour, at files that came after
-that; nothing moves before you say so, and a file that is no patch is left alone."""
+"""Files that arrive in your Downloads folder: when they are whole, whether they are patches, and which game a patch was downloaded for.
+What is done with them is in watcho.py (what it is, where it goes) and watchowin.py (when it looks, and the note that asks)."""
 import json
 import os
 import re
@@ -14,9 +13,7 @@ from . import common as C
 from . import hacks as K
 
 KEPT = os.path.join(C.USER_DIR, 'patch-games.json')   # {a patch or archive: the game it was downloaded for}
-LONG = 30 * 60    # seconds it looks, after the last page you opened or the last patch that came
-EVERY = 2000      # ms
-SHOWN = 4         # names in the note
+LOADING = re.compile(r'\.(crdownload|part|partial|download|opdownload|aria2|tmp)$', re.I)   # a download that is not done
 
 
 def downloads():
@@ -44,8 +41,9 @@ def is_patch(path):
 
 class Watch:
     """What came into a folder since now. look() gives the patches that are whole: the same size twice, and not still being written."""
-    def __init__(self, folder):
-        self.folder, self.last = folder, {}
+    def __init__(self, folder, wanted=None):
+        """wanted: whether a file is looked at, by its name; then look() gives all of those, patch or not."""
+        self.folder, self.last, self.wanted = folder, {}, wanted
         self.known = self.files()
 
     def files(self):
@@ -53,7 +51,7 @@ class Watch:
         try:
             with os.scandir(self.folder) as some:
                 for e in some:
-                    if (K.PATCH_EXT.search(e.name) or K.ARCHIVE_EXT.search(e.name)) and e.is_file():
+                    if (self.wanted(e.name) if self.wanted else K.PATCH_EXT.search(e.name) or K.ARCHIVE_EXT.search(e.name)) and e.is_file():
                         s = e.stat()
                         out[e.name] = s.st_size, s.st_mtime_ns
         except OSError:
@@ -68,10 +66,18 @@ class Watch:
             p = os.path.join(self.folder, name)
             if how[0] and self.last.get(name) == how and not os.path.exists(p + '.part'):   # (Firefox: an empty file beside its .part)
                 self.known[name] = how
-                if is_patch(p):
+                if self.wanted or is_patch(p):
                     out.append(p)
         self.last = now
         return out
+
+    def loading(self):
+        """Is a browser still fetching something here? (Its files of a download that stopped long ago don't count.)"""
+        try:
+            with os.scandir(self.folder) as some:
+                return any(LOADING.search(e.name) and time.time() - e.stat().st_mtime < 180 for e in some)
+        except OSError:
+            return False
 
 
 # ------------------------------------------------------------------ which game a patch came for
@@ -123,163 +129,3 @@ def put_away(path, folder, system, title):
         to = os.path.join(at, f'{stem} ({n}){ext}')
     shutil.move(path, to)
     return to
-
-
-# ------------------------------------------------------------------ beside the window
-class Catcher:
-    def __init__(self, app):
-        self.app, self.watch, self.until, self.game, self.found, self.fresh = app, None, 0, {}, [], []
-        self.job, self.busy, self.w = None, False, None
-
-    @staticmethod
-    def of(app):
-        if not getattr(app, 'catcher', None):
-            app.catcher = Catcher(app)
-        return app.catcher
-
-    def start(self, title='', system='', base=''):
-        """A page with hacks was opened for this game."""
-        if not self.app.settings.get('CatchPatches', True):
-            return
-        self.game = dict(Title=title, System=system, Base=base if base and os.path.isfile(base) else '')
-        self.until = time.time() + LONG
-        if not self.watch:
-            d = downloads()
-            if not d:
-                return
-            self.watch = Watch(d)
-        if not self.job:
-            self.job = self.app.root.after(EVERY, self.tick)
-
-    def stop(self):
-        self.until, self.watch = 0, None
-
-    def tick(self):
-        """The folder is read beside the window: it may be a slow one."""
-        self.job = None
-        if self.fresh:
-            some, self.fresh = self.fresh, []
-            have = {os.path.normcase(p) for p, _ in self.found}
-            self.found += [x for x in some if os.path.normcase(x[0]) not in have]
-            self.until = time.time() + LONG
-            self.show()
-        elif self.w:
-            self.state()
-        if time.time() > self.until and not self.busy:
-            self.watch = None
-        if self.watch and not self.busy:
-            self.busy = True
-            threading.Thread(target=self.look, args=(self.watch, dict(self.game)), daemon=True).start()
-        if self.watch or self.w or self.busy:
-            self.job = self.app.root.after(EVERY, self.tick)
-
-    def look(self, watch, game):
-        try:
-            self.fresh = self.fresh + [(p, game) for p in watch.look()]
-        finally:
-            self.busy = False
-
-    # ---- the note
-    def folder(self):
-        """Your patches folder, or the one it makes: beside the collection."""
-        mine = self.app.hacks_from.get().strip()
-        if mine and os.path.isdir(mine):
-            return mine
-        t = self.app.target.get().strip()
-        return os.path.normpath(t) + ' patches' if t and not C.is_drive_root(t) else os.path.join(C.USER_DIR, 'patches')
-
-    def words(self):
-        n, games = len(self.found), list(dict.fromkeys(g['Title'] for _, g in self.found if g['Title']))
-        who = f", probably for {games[0]}" if len(games) == 1 else f' for {len(games)} games' if games else ''
-        return f"{C.many(n, 'new patch', 'new patches')} in your Downloads folder{who}."
-
-    def show(self):
-        app, tk, T = self.app, self.app.tk, self.app.theme
-        if not (self.w and self.w.winfo_exists()):
-            self.w = w = tk.Toplevel(app.root, bg=T['Surface'], highlightthickness=1, highlightbackground=T['Gold'])
-            w.withdraw()
-            w.title('Patches you downloaded')
-            w.resizable(False, False)
-            w.protocol('WM_DELETE_WINDOW', self.leave)
-            w.bind('<Escape>', lambda e: self.leave())
-            self.head = tk.Label(w, font=app.head, fg=T['Gold'], bg=T['Surface'], anchor='w', justify='left', wraplength=440)
-            self.head.pack(fill='x', padx=14, pady=(12, 4))
-            self.list = tk.Label(w, font=app.font, fg=T['Text'], bg=T['Surface'], anchor='w', justify='left')
-            self.list.pack(fill='x', padx=14)
-            self.where = tk.Label(w, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=440)
-            self.where.pack(fill='x', padx=14, pady=(6, 8))
-            row = tk.Frame(w, bg=T['Surface'])
-            row.pack(fill='x', padx=14, pady=(0, 12))
-            self.now = app.button(row, 'Patch now...', 0, 0, 120, 28, kind='primary', command=self.patch)
-            self.later = app.button(row, 'Keep for later', 0, 0, 120, 28, command=self.keep)
-            self.no = app.button(row, 'Leave them there', 0, 0, 130, 28, command=self.leave)
-            for b, tip in ((self.now, 'Moves them to your patches folder, and shows which of your games they fit. You still choose what is made.'),
-                           (self.later, 'Moves them to your patches folder. Patch my games... > My patches folder takes them all at once, when you are done looking.'),
-                           (self.no, 'They stay where they are, and you are not asked about these again.')):
-                b.pack(side='left', padx=(0, 6), ipady=3, ipadx=6)
-                app.hover_tip(b, tip)
-            w.attributes('-topmost', True)   # (you are in your browser)
-        names = [C.readable(os.path.basename(p)) for p, _ in self.found]
-        cut = lambda x: x if len(x) <= 62 else x[:40] + '...' + x[-19:]
-        self.head.configure(text=self.words())
-        self.list.configure(text='\n'.join([cut(x) for x in names[:SHOWN]] + ([f'and {len(names) - SHOWN:,} more'] if len(names) > SHOWN else [])))
-        self.where.configure(text=f'Your patches folder: {self.folder()}')
-        self.state()
-        w = self.w
-        w.update_idletasks()
-        w.geometry(f'+{max(0, w.winfo_screenwidth() - w.winfo_reqwidth() - 24)}+{max(0, w.winfo_screenheight() - w.winfo_reqheight() - 96)}')
-        if w.state() == 'withdrawn':
-            w.deiconify()
-
-    def running(self):
-        """Is a run going? (The window keeps the last one, also when it is over.)"""
-        return bool(self.app.runner and self.app.runner.running)
-
-    def state(self):
-        """Nothing can be patched while a run is going."""
-        if self.w and self.w.winfo_exists():
-            self.app.enable(self.now, not self.running())
-
-    def shut(self):
-        if self.w and self.w.winfo_exists():
-            self.w.destroy()
-        self.w, self.found = None, []
-
-    def leave(self):
-        self.shut()
-
-    def moved(self):
-        """All of them in the patches folder, each with its game remembered; their new paths."""
-        folder, out, book, bad = self.folder(), [], {}, []
-        for p, g in self.found:
-            if not os.path.isfile(p):
-                continue   # (moved or deleted by hand meanwhile)
-            try:
-                to = put_away(p, folder, g['System'], g['Title'])
-            except OSError as e:
-                bad.append(f'{os.path.basename(p)}: {e.strerror or e}')
-                continue
-            out.append(to)
-            if g['Base']:
-                book[to] = dict(Title=g['Title'], Base=g['Base'])
-        if book:
-            remember(book)
-        if out and not C.same_path(self.app.hacks_from.get().strip() or '.', folder):
-            self.app.hacks_from.set(folder)
-            self.app.save_settings()
-        self.shut()
-        if bad:
-            self.app.message('These could not be moved, and are still in your Downloads folder:\n\n' + '\n'.join(bad[:8]), 'Patches', 'warning')
-        return out
-
-    def keep(self):
-        n = len(self.moved())
-        if n and not self.running():
-            self.app.status.configure(text=f"{C.many(n, 'patch', 'patches')} put in your patches folder. Patch my games... has them when you are ready.")
-
-    def patch(self):
-        if self.running():
-            return
-        some = self.moved()
-        if some:
-            self.app.plan_hacks(some)

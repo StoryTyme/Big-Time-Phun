@@ -146,14 +146,16 @@ def strays(folders):
     return out
 
 
-def identify(files):
-    """{'Own': {system folder: files}, 'Unknown': files} for the given files."""
+def identify(files, sorter=None):
+    """{'Own': {system folder: files}, 'Unknown': files} for the given files. sorter: one that has read its databases."""
     own, unknown = {}, []
     if not files:
         return {'Own': own, 'Unknown': unknown}
     from .sort_sources import SYS, Sorter
-    s = Sorter(None, '', None)
-    s.load()
+    s = sorter
+    if not s:
+        s = Sorter(None, '', None)
+        s.load()
     arcade = []   # what the emulators' lists know, read once, and only when there is an archive nobody else knows
     used = set()   # the tracks and companions of a disc image: part of it
 

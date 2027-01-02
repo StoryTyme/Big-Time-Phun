@@ -34,12 +34,16 @@ On the cover wall, open a game and press **Hacks...** to search for hacks of tha
 ### Patches you download
 
 After you open a hack page or a search from the tools, they look at your Downloads folder for half an hour. When a new patch arrives there,
-or an archive with one in it, a note appears in the corner of the screen with its name and the game you were looking for:
+or an archive with one in it, a note appears in the corner of the screen with its name and the game you were looking for. (Games you
+download in that time are in it too.)
 
 - **Patch now...** moves the patches to your patches folder and shows which of your games they fit. You still choose what is made.
 - **Keep for later** only moves them. Download as many as you like, for any number of games; **Patch my games...** > **My patches
   folder** then takes them all at once.
 - **Leave them there** leaves them in Downloads, and doesn't ask about these again.
+
+Downloading a lot? Tick **Do this for the next 30 minutes** before you press a button, and it goes for what comes after it too, without a
+note each time. You can change the number. Or have it done always: tick [Boffo Will Watcho](building.md#boffo-will-watcho).
 
 Each patch goes in a folder of its game, such as `Mega Drive\Kid Chameleon`. If you have no patches folder yet, one is made beside your
 collection. The tools also remember which game you were looking for. That helps with patches that don't say what they are for (most `.ips` files):
@@ -66,6 +70,7 @@ the result to your collection. Your own files are never changed.
 ```sh
 py romtools.py add-hacks ~/Downloads/"Some Hack.zip" --plan   # what it would do
 py romtools.py add-hacks ~/Downloads/Hacks                  # a folder of them
+py romtools.py add-hacks ~/Downloads/patches --sure          # only patches that prove which game they are for
 py romtools.py add-hacks mystery.ips --base "Super Mario World (USA)" --title "My Hack"
 ```
 

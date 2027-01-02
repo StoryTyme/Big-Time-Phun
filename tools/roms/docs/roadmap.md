@@ -10,7 +10,6 @@ kid-boffo@proton.me. Say what you would like to do, and which device or system i
 
 ## Next
 
-- **Boffo Will Wattcho**: a switch that lets the tools watch your Downloads folder while they are open, and take in the games you download.
 - **Downloading from several servers without the experimental tag**: different games at once, and one big game in pieces. It first needs more use on
   real networks. [Tell us how it goes](servers.md#split-a-pull-between-servers).
 

@@ -842,6 +842,20 @@ def known_entries(path, size, ticks):
     return out
 
 
+GAME_EXT = re.compile(r'\.(nes|fds|unf|unif|sfc|smc|fig|swc|gb|gbc|gba|nds|dsi|3ds|cci|cia|z64|n64|v64|sms|gg|sg|md|gen|smd|32x|pce|sgx|a26|a52|a78|lnx|lyx|j64|ws|wsc|ngp|ngc|vb|vec|int|col|min)$', I)
+
+
+def several_games(db, path):
+    """Whether a .zip holds more than one game: two or more files with a game's extension, or that the databases know. (One game kept as
+    its chips, each a file, is not that; nor is a game with its texts and pictures.)"""
+    try:
+        entries = known_entries(path, os.path.getsize(path), mtime_ticks(path) if FP else 0)
+    except (OSError, zipfile.BadZipFile, ValueError, struct.error):
+        return False   # (said where it is read)
+    some = [e for e in entries if e[1] > 0 and not e[0].endswith('/') and not TEXT_EXT.match(ext_of(e[0]).lower())]
+    return len(some) > 1 and sum(1 for n, size, crc in some if GAME_EXT.search(n) or find_match(db, crc, size)) > 1
+
+
 def cart_candidate(system, db, path):
     """get_candidate for PICO-8 and TIC-80: told by what is in the file, whatever the list knows."""
     name, index, inner = leaf(path), None, None
@@ -1411,7 +1425,8 @@ class Run:
             is_acq = (stray or in_got) and self.mode == 'add'
             for f in lst:
                 # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
-                if re.search(r'\.(7z|rar)$', f, I) or system['Kind'] == 'cart' and f.lower().endswith('.zip') and zipfile.is_zipfile(f) and len(K.inside(f)) > 1:
+                if re.search(r'\.(7z|rar)$', f, I) or system['Kind'] == 'cart' and f.lower().endswith('.zip') and zipfile.is_zipfile(f) and len(K.inside(f)) > 1 \
+                        or (in_got or loose or stray) and system['Kind'] != 'cart' and f.lower().endswith('.zip') and several_games(db, f) and C.seven_zip():
                     m = re.search(r'\.part0*(\d+)\.rar$', leaf(f), I)
                     if m and int(m.group(1)) != 1:
                         continue

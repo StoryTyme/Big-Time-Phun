@@ -17,17 +17,17 @@ MOST = 1500   # rows at once: more than anyone scrolls through
 
 def look_menu(app, w, b, some, game):
     """Under this button: the searches of other hack sites (hackfind.look_on), each opened in the browser. game: (title, system, file) for the patches that come."""
-    from .patchcatch import Catcher
+    from .watchowin import Watcho
 
     def go(page):
-        Catcher.of(app).start(*game)   # (before the browser: what is there now is not new)
+        Watcho.of(app).start(*game)   # (before the browser: what is there now is not new)
         webbrowser.open(page)
 
     def turn():
         app.settings['CatchPatches'] = on.get()
         app.save_settings()
         if not on.get():
-            Catcher.of(app).stop()
+            Watcho.of(app).stop()
 
     T = app.theme
     m = app.tk.Menu(w, tearoff=0, font=app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'])
@@ -232,8 +232,8 @@ class FindHacks:
     def open(self, page):
         if page:
             if page != H.HOME:
-                from .patchcatch import Catcher
-                Catcher.of(self.app).start(*self.game())
+                from .watchowin import Watcho
+                Watcho.of(self.app).start(*self.game())
             webbrowser.open(page)   # (only http and https get this far: hackfind._page)
 
     def game(self):

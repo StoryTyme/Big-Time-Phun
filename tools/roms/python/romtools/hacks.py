@@ -1712,6 +1712,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
                        + ('' if msu['Msu'] else ' (no .msu file: an empty one is made)') + f"; goes in its own folder, SNES\\{R.stem(row['Output'])}")
     row['_data'], row['_ext'], row['_crc'] = out, ext, crc32(out)
     row['_patchcrc'], row['_basecrc'] = crc32(info['Data']), crc32(data)
+    row['Checked'] = bool(checked)
     nocheck = 'IPS patches hold no checksums' if fmt in ('IPS', 'IPS32') else f"this {fmt.replace('-N64', '')} patch holds no checksums"
     row['Status'] = ('ready' + ('' if checked else f' (base from {how}; {nocheck}, so check the game plays)')
                      + (f" ({form} copy of the base)" if form != 'as-is' else ''))
@@ -2107,6 +2108,7 @@ def add_parser(sub):
     p.add_argument('--system', type=str.upper, choices=sorted(SYSTEMS) + sorted(DISCS), help='The base\'s system, when --base is a file outside your collection.')
     p.add_argument('--title', help="The hack's title (default: from its notes, readme or file name). For one patch.")
     p.add_argument('--hack-version', dest='hack_version', help="The hack's version (default: from its readme or file name). For one patch.")
+    p.add_argument('--sure', action='store_true', help='Only patches whose game is certain: checked against it, by a checksum in the patch.')
     p.add_argument('--no-zip', action='store_true', help='Write the patched game as it is instead of zipping it.')
     p.add_argument('--replace', action='store_true', help='Make a hack again when it is already in the collection.')
     p.add_argument('--acquired-path', action='append', help='The folders with games you got (default: as saved).')
@@ -2155,6 +2157,10 @@ def run(a):
         r = plan_one(item, finder, a.base, a.system, a.title, a.hack_version)
         r['Id'] = str(n)
         rows.append(r)
+    for r in rows if a.sure else ():
+        if r['Use'] == '1' and not r.get('Checked'):
+            r['Use'] = '0'
+            r['Status'] += '; left for you to choose: nothing in the patch proves that this is its game'
     dedupe(rows)
     if not a.replace:
         mark_added(rows)

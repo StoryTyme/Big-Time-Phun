@@ -6,6 +6,19 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.37.0 (2027-01-02)
+
+- **Boffo Will Watcho.** Tick him on the Add games tab and he watches your Downloads folder while the tools are open. A game you download goes to your folder for games you got and is added to your collection, by
+  your rules; a patch goes to your patches folder, and is used when it proves which game it was made for. He asks nothing, and a small note says what came of it. Only what is surely a game moves, nothing is
+  overwritten or deleted, and **What he did...** puts a file back. Click his eyes for that. [More about it](docs/building.md#boffo-will-watcho).
+- **He waits for the whole download**, and for every part of an archive in parts. A broken one is told at once.
+- **The note says which games you were missing**, and how many you had already.
+- **Do this for the next 30 minutes**, a tick on the note about downloads for when he is off: your answer counts for everything that comes in that time, so you aren't asked each time. You can change the number.
+- **Don't show this again** on both notes. Click the eyes to have them back.
+- **Fixed: a `.zip` with several games in it gave you only one.** Adding games took the biggest file in it and left the others, and cold storage could then pack the archive as done. Now every game in it is
+  added, as was already so for `.7z` and `.rar`. If you added such zips before, put them in your folder for games you got again.
+- **`add-hacks --sure`** makes only the patches that prove which game they were made for.
+
 ## 2.36.1 (2027-01-02)
 
 - **Fixed: Patch now... stayed grey** in the note about patches you downloaded, once something had run since you opened the tools.

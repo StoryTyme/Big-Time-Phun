@@ -50,7 +50,7 @@ from . import apart as AP
 from . import rollup
 from . import selfupdate as SU
 from . import slow
-from . import coffee
+from . import coffee, eyes, watchowin
 from . import copylist
 from . import trophies
 from .music import Music
@@ -646,6 +646,12 @@ class App:
         self.hello = awake.Hello(self)
         self.door = vouchwin.Door(self)
         self.hover_tip(self.mug.canvas, coffee.TITLE)
+        self.little_eyes = eyes.Eyes(self, self.panel, THEME['Back'], command=self.on_watcho, moves=self.may_move)   # (in the bar at the bottom while he is on, whatever tab is open)
+        self.watcho.pairs = [self.watcho_eyes, self.little_eyes]
+        self.watcho.placed = self.place_eyes
+        self.watcho.eyes()
+        if self.watcho.on:
+            self.watcho.begin()
 
     def widen(self):
         """Spreads what the tabs hold over their real width. What is placed on a tab later on goes through spread()."""
@@ -3655,8 +3661,16 @@ class App:
         self.acq_usual, self.acq_once = self.acq.get().strip(), ''   # (which_acquired)
         Tooltip(self.button(pg, 'Add folder...', 354, 298, command=self.on_add_acquired_folder), 'Chooses one more folder where you put games you got.')
         Tooltip(self.button(pg, 'Open folder', 450, 298, 92, command=self.on_open_acquired), 'Opens that folder, to drop games in. Changes nothing.')
-        self.search_all = self.check(pg, 'Look for missing games in the folders I build from too (slow)', 8, 330, self.get('SearchAll', False), 400)
+        self.search_all = self.check(pg, 'Look in the folders I build from too (slow)', 8, 330, self.get('SearchAll', False), 300)
         Tooltip(pg.winfo_children()[-1], 'Searches all the folders on the Collection tab as well: adds the games you ticked in Missing games...,\nand marks which of the others your folders have.')
+        self.watcho = watchowin.Watcho(self)
+        self.watcho_eyes = eyes.Eyes(self, pg, THEME['Surface'], command=self.on_watcho, moves=self.may_move)
+        self.watcho_eyes.label.place(x=318, y=330, width=50, height=22)
+        self.watcho_on = self.check(pg, 'Boffo Will Watcho', 372, 330, self.get('Watcho', False), 170)
+        Tooltip(pg.winfo_children()[-1], 'Ticked: while the tools are open, he watches your Downloads folder. A game that comes down whole goes to your folder for games you got and is added\n'
+                                         'to your collection, by your rules; a patch goes to your patches folder. Nothing is asked, overwritten or deleted, and all of it can be put back.\n'
+                                         'Anything that is not surely a game stays where it is. Click the eyes for what he did.')
+        self.watcho_on.trace_add('write', lambda *_: self.watcho.turn(self.watcho_on.get()))
         self.full_scan = self.check(pg, 'Full scan', 262, 354, False, 280)   # (for one run: never saved)
         Tooltip(pg.winfo_children()[-1], 'Looks at every file again. Unticked, a system is skipped when nothing changed since the last time:\nno new or changed files, the same rules and databases, and the same games in your collection.')
         self.swap_better = self.check(pg, 'Swap in better versions of games I have', 8, 354, self.get('SwapBetter', True), 248)
@@ -4358,7 +4372,7 @@ class App:
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'ExportWindow': bool(self.settings.get('ExportWindow', True)), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'ServersOpen': sorted(self.servers_open), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'NextSound': self.next_sound.get(), 'NextMoves': self.next_moves.get(),
-             'CatchPatches': self.settings.get('CatchPatches', True), 'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
+             'CatchPatches': self.settings.get('CatchPatches', True), 'Watcho': bool(self.settings.get('Watcho')), 'WatchoMinutes': self.settings.get('WatchoMinutes', 30), 'WatchoFrom': self.settings.get('WatchoFrom', ''), 'WatchoQuiet': bool(self.settings.get('WatchoQuiet')), 'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -5818,6 +5832,41 @@ class App:
         elif os.path.exists(path):
             self.cold['Archive'] = path
             self.save_settings()
+
+    # ------------------------------------------------------------------ Boffo Will Watcho
+    def may_move(self):
+        from .coverwall import wants_moves
+        return bool(self.settings.get('WallMoves', wants_moves()))
+
+    def place_eyes(self):
+        """The pair at the bottom: there while he is on and no run has the bar."""
+        if self.watcho.on and not self.busy:
+            self.little_eyes.label.place(x=PANEL - 92, y=573, width=50, height=22)
+            self.little_eyes.label.lift()
+        else:
+            self.little_eyes.label.place_forget()
+
+    def on_watcho(self):
+        """The eyes: what he did, and looking through what is there already."""
+        if self.watcho.trouble:
+            return self.watcho.history()
+        m = self.watcho.last_menu = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'])
+        m.add_command(label='What he did...', command=self.watcho.history)
+        m.add_command(label='Look through my Downloads folder now', command=self.watcho.look_now)
+        m.add_command(label='Watch another folder...', command=self.on_watch_folder)
+        m.add_separator()
+        m.told, m.asks = self.tk.BooleanVar(m, value=not self.settings.get('WatchoQuiet')), self.tk.BooleanVar(m, value=self.settings.get('CatchPatches', True))
+        m.add_checkbutton(label='Show a note when he is done', variable=m.told, selectcolor=THEME['Text'], command=lambda: self.watcho.keep_setting('WatchoQuiet', not m.told.get()))
+        m.add_checkbutton(label='When he is off: ask about downloads after I open a page with hacks', variable=m.asks, selectcolor=THEME['Text'], command=lambda: self.watcho.ask_again(m.asks.get()))
+        m.tk_popup(*self.root.winfo_pointerxy())
+
+    def on_watch_folder(self):
+        d = self.pick_folder('The folder your browser puts downloads in', self.watcho.downloads())
+        if d:
+            self.settings['WatchoFrom'] = os.path.normpath(d)
+            self.save_settings()
+            self.watcho.watch = None
+            self.watcho.begin() if self.watcho.on else None
 
     # ------------------------------------------------------------------ ROM hacks
     def on_find_hacks(self):

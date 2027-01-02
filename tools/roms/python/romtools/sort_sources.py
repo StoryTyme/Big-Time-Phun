@@ -106,6 +106,23 @@ def packed_pbp_system(path, name):
         return None
 
 
+def sums_of(b):
+    """The checksums a cartridge file may be known by: as it is, without the header some copies have, and in the usual byte order (N64). [checksum:size]"""
+    sums = [f'{crc(b)}:{len(b)}']
+    if len(b) > 16 and b[:4] == b'NES\x1a':
+        sums.append(f'{crc(memoryview(b)[16:])}:{len(b) - 16}')
+    if len(b) % 1024 == 512:
+        sums.append(f'{crc(memoryview(b)[512:])}:{len(b) - 512}')
+    if len(b) > 64 and b[:4] == b'LYNX':
+        sums.append(f'{crc(memoryview(b)[64:])}:{len(b) - 64}')
+    if len(b) > 128 and b[1:10] == b'ATARI7800':
+        sums.append(f'{crc(memoryview(b)[128:])}:{len(b) - 128}')
+    if len(b) >= 4 and b[0] in (0x37, 0x40):
+        z = to_z64(b)
+        sums.append(f'{crc(z)}:{len(z)}')
+    return sums
+
+
 class Sorter:
     def __init__(self, a, workspace, only):
         self.a, self.workspace, self.only = a, workspace, only
@@ -143,18 +160,7 @@ class Sorter:
         if os.path.getsize(path) <= 128 * 2**20:
             with open(path, 'rb') as f:
                 b = f.read()
-            sums = [f'{crc(b)}:{len(b)}']
-            if len(b) > 16 and b[:4] == b'NES\x1a':
-                sums.append(f'{crc(memoryview(b)[16:])}:{len(b) - 16}')
-            if len(b) % 1024 == 512:
-                sums.append(f'{crc(memoryview(b)[512:])}:{len(b) - 512}')
-            if len(b) > 64 and b[:4] == b'LYNX':
-                sums.append(f'{crc(memoryview(b)[64:])}:{len(b) - 64}')
-            if len(b) > 128 and b[1:10] == b'ATARI7800':
-                sums.append(f'{crc(memoryview(b)[128:])}:{len(b) - 128}')
-            if len(b) >= 4 and b[0] in (0x37, 0x40):
-                z = to_z64(b)
-                sums.append(f'{crc(z)}:{len(z)}')
+            sums = sums_of(b)
             for c in sums:
                 if c in self.crc_idx:
                     return self.crc_idx[c], 'checksum'

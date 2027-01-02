@@ -213,6 +213,38 @@ when its contents change.
 databases, and the same games in your collection. The log says so, with the date. Tick **Full scan** (or `--full-scan`) to look at every file again.
 Files that can't be opened, such as unfinished downloads, are looked at and named each time.
 
+### Boffo Will Watcho
+
+Tick **Boffo Will Watcho** on the **Add games** tab, and he watches your Downloads folder while the tools are open. His eyes open beside the
+tick, and at the bottom of the window on every tab. Download a game the way you always do, and it ends up in your collection:
+
+1. He waits until the file is whole. Of an archive in parts he waits for every part, and says so at once when one can't be opened.
+2. A game moves to your folder for games you got, in a folder of its system. A patch moves to your patches folder.
+3. When no download has arrived or is still coming in for about a minute, the games are added, by your rules and regions, as **Add these games**
+   does. A patch is used when it proves which of your games it was made for. Other patches wait in the patches folder for **Patch my games...**, and
+   so do all of them while your rules leave out hacks.
+4. A small note says what came of it, and which games you were missing. It goes away by itself. **Don't show this again** on it
+   ends these notes: a line at the bottom of the window tells it then.
+
+**Only what is surely a game moves:** one the databases know by its contents, or a kind of file only one system has. Your pictures, programs
+and documents stay where they are, and so does an archive with a program in it. So does what was there before you ticked him, until you
+choose **Look through my Downloads folder now**. Nothing is overwritten and nothing is deleted.
+
+Click the eyes for:
+
+- **What he did...**: every file he moved, newest first, and what he waits for or left alone. **Put back** moves a file to Downloads again.
+  A game that was added stays in your collection: [Rewind](rewind.md) takes that back.
+- **Look through my Downloads folder now**: for what is there already. He asks first.
+- **Watch another folder...**: if your browser puts downloads somewhere else.
+- **Two ticks for his notes**: the one when he is done, and the one that asks when he is off. Here you get back what you ended with **Don't show this
+  again**.
+
+Golden eyes need you: a download is broken, or a system has never been built. Click them to read it.
+
+**Not ticked, he only asks.** After you open [a page with hacks](rom-hacks.md#patches-you-download) from the tools, he looks for half an hour and
+shows a note when something comes. Tick **Do this for the next 30 minutes** on that note to have your answer count for everything
+that comes in that time. You can change the number, and it is remembered.
+
 ### Archiving to cold storage
 
 Once the games you got are in your collection, you may not need the loose files any more.
