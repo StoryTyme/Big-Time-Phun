@@ -166,6 +166,8 @@ def system(sys_, a, add_args, today):
     # system's add takes every new disc, so nothing it finds is left over)
     listing = a.search_all_sources and not sys_.get('Tool') and not sys_.get('NoList')
     bad = 0
+    if sys_.get('Tool'):
+        add_args = [x for x in add_args if x != '--drop-hacks']   # (disc hacks aren't told apart)
     if same:
         say('  ' + same)
     elif not a.no_add and (marked or in_folder or listing):
@@ -401,6 +403,8 @@ def add_parser(sub):
     p.add_argument('--only', action='append', default=[], help='Systems to do (default all): ' + ' '.join(s['Name'] for s in SYSTEMS) + ' (MD = Mega Drive / Genesis)')
     p.add_argument('--drop-unlicensed', action='store_true', help='Leave unlicensed games off the lists.')
     p.add_argument('--drop-homebrew', action='store_true', help='Leave homebrew off the lists.')
+    for what in ('hacks', 'translations', 'prototypes'):
+        p.add_argument(f'--drop-{what}', action='store_true', help=f'Leave out fan {what} among the games you got.' if what != 'prototypes' else 'Leave out prototypes among the games you got.')
     C.add_keep_args(p)
     C.add_region_args(p)
     C.add_only_regions_arg(p)
@@ -441,7 +445,7 @@ def run(a):
     order = C.apply_region_options(a)
     # (the acquired folder reaches them through ROM_ACQUIRED; passing it would save it again)
     add_args = keep_args(a) + ['--region-order', ','.join(order)] + dat_args()
-    for flag in ('drop_unlicensed', 'drop_homebrew', 'no_zip'):
+    for flag in ('drop_unlicensed', 'drop_homebrew', 'drop_hacks', 'drop_translations', 'drop_prototypes', 'no_zip'):
         if getattr(a, flag):
             add_args.append('--' + flag.replace('_', '-'))
     if not a.search_all_sources:

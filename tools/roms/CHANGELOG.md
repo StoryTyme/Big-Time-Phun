@@ -6,6 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.32.1 (2027-01-01)
+
+- **"Leave out" now also goes for games you add.** With **Fan hacks**, **Fan translations** or **Prototypes** ticked under what to leave out, a build left them out, but **Add games** still put the ones it
+  found among your games in the collection. Nothing is taken out of a collection that already has them: untick and tick as you like, it only changes what is added from now on.
+- **Homebrew marked `(PD)` counts as homebrew**, as older sets name it (for "public domain"). **Homebrew** under what to leave out now leaves it out too.
+- **The Atomiswave's `awbios.zip` is recognized.** The tools expected the wrong size, so they said the BIOS was missing when it was there, and games were added without it. Run **Add games** again with
+  the file among the games you got, and it is put beside them.
+
 ## 2.32.0 (2027-01-01)
 
 - **Try a game out.** In the big window of a game, **Test this game** starts it in your RetroArch. **Does it start?** runs the first 15 seconds on its own and shows you a picture of the screen: made

@@ -127,5 +127,5 @@ ATOMISWAVE = [
       ('610-0752.u2', 16777216, 'd3a88b31'), ('610-0752.u15', 16777216, '864a6342'), ('610-0752.u17', 16777216, 'a79fb1fa'),
       ('610-0752.u14', 16777216, 'ce83bcc7'), ('610-0752.u16', 16777216, '8ac71c76')]),
 ]
-# its start-up program: Flycast takes this version only
-BIOS = ('awbios', 'Atomiswave BIOS', [('bios0.ic23', 65536, '719b2b0b')])
+# its start-up program: Flycast takes this version only (and reads the first half of it)
+BIOS = ('awbios', 'Atomiswave BIOS', [('bios0.ic23', 131072, '719b2b0b')])

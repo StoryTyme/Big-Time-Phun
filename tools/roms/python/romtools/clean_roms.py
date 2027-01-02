@@ -1014,8 +1014,8 @@ def get_candidate(system, db, path):
 
 # ------------------------------------------------------------------ choosing
 def is_homebrew(c):
-    """An (Aftermarket) or WonderWitch No-Intro entry, or a file from get-free-homebrew."""
-    return bool((c['Match'] and re.search(r'\((Aftermarket|WonderWitch)\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
+    """An (Aftermarket) or WonderWitch No-Intro entry, a file it doesn't know that says (PD), or one from get-free-homebrew."""
+    return bool(not c['Match'] and c['Good']['PD'] or (c['Match'] and re.search(r'\((Aftermarket|WonderWitch)\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
 
 
 # where a game without a language in its No-Intro name is in English
