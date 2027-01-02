@@ -157,7 +157,7 @@ class Box:
     @staticmethod
     def about(wall, r, path, rows):
         """(beside the window) What the wall found, and more: its file, and each device you have."""
-        rows = [(a, t, how) for a, t, how in rows if t and a in ('System', 'Made for', 'Region', 'Genre', 'Rated', 'Cold storage')]
+        rows = [(a, t, how) for a, t, how in rows if t and a in ('System', 'Made for', 'Also called', 'Region', 'Genre', 'Rated', 'Cold storage')]
         if r['Genre'] and r['Year']:   # (the genre and the year on a line of their own)
             at = next((i for i, x in enumerate(rows) if x[0] == 'Genre'), None)
             if at is not None:

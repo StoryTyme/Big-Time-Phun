@@ -6,6 +6,14 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.35.0 (2027-01-02)
+
+- **A game's other names.** Your collection often has the Japanese version of a game, under its Japanese name. Rest the mouse on a game in a list and a note says what else it is called: *Lolo no Daibouken* is
+  also known as *Adventures of Lolo*. A ≈ after the name marks the games that have an English name elsewhere. File names stay as they are, so the databases still know them.
+- **Searches find a game by any of its names**, in the lists of games, in the Files window and on the cover wall. What is known of a game has a line *Also called*. The names come from the game
+  databases you have already: nothing is looked up online. [More about it](docs/window.md#a-games-other-names).
+- **Fixed: the Files window sometimes opened without the game picked** that you came for, in a folder of arcade games.
+
 ## 2.34.1 (2027-01-02)
 
 - **Fixed: Game Boy Color games in a folder called GAMEBOY were added to Game Boy.** Folders like that often hold games of both. Each game now goes to its own system, also when it is zipped, and also the

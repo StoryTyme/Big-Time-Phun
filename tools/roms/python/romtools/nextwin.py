@@ -715,6 +715,9 @@ class WishList:
         w.bind('<Escape>', lambda e: self.close())
         w.protocol('WM_DELETE_WINDOW', self.close)
         self.fill()
+        from . import altnames as AN
+        AN.RowTip(self.list, lambda i: AN.note(self.rows[int(i)]['System'], self.rows[int(i)]['Name'], self.rows[int(i)]['Game'], region=self.rows[int(i)]['Region']) if int(i) < len(self.rows) else '')
+        AN.start()
         w.focus_set()
 
     def fill(self):

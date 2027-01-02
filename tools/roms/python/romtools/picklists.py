@@ -182,6 +182,8 @@ def matches(row, terms):
         row['_name'], row['_title'] = plain(row['Game']), plain(re.sub(r'[(\[].*', '', row['Game']) or row['Game'])
         row['_hay'] = row['_name'] + plain(' '.join((row['Region'], row['Type'], row['Name'], row['Info'])))
         row['_start'] = row['_name'] + plain(row['Region'])
+        row['_also'] = plain(row.get('Also') or '')   # (its names elsewhere: altnames.py)
+        row['_hay'] += row['_also']
     return all(t in row['_hay'] if len(t) > 2 else ' ' + t in row['_start'] for t in terms)
 
 
@@ -190,7 +192,7 @@ def closeness(row, terms):
     said = ' ' + ' '.join(terms)
     title, name = row['_title'], row['_name']
     return (0 if title == said + ' ' else 1 if name.startswith(said + ' ') else 2 if name.startswith(said) else 3 if said + ' ' in name else 4 if said in name else
-            5 if all(t in name for t in terms) else 6)
+            3 if said in row['_also'] else 5 if all(t in name for t in terms) else 6)
 
 
 # ------------------------------------------------------------------ games to export

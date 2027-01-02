@@ -7,6 +7,7 @@ import re
 
 from . import common as C
 from . import coverart_view as CV
+from . import altnames as AN
 from . import genres as G
 from . import genrewin
 from . import picklists as P
@@ -309,6 +310,9 @@ class ListWindow:
         w.bind('<Escape>', lambda e: self.clear_search() if self.search.get() else self.on_close())
         w.protocol('WM_DELETE_WINDOW', self.on_close)
         self.load(self.sys_var.get())
+        AN.RowTip(tv, lambda iid: iid in self.by_iid and AN.told(self.by_iid[iid].get('Also')))
+        if not AN.ready():
+            AN.start(w, self.named)
         if mode == 'missing':
             if system and any(r['Type'] == 'Licensed' for r in self.rows):
                 self.kind.set('Licensed')   # (those are what the number in the table counts)
@@ -320,6 +324,22 @@ class ListWindow:
             tv.bind('<<TreeviewSelect>>', lambda e: self.show_cover())
         self.search_box.focus_set()
         w.grab_set()
+
+    def also(self, r):
+        """Its other names, and the sign when one of them is its English one (worked out once)."""
+        if 'Also' not in r and AN.ready():
+            got = [] if r['Type'] in ('Hack', 'Arcade') else AN.look(r.get('System') or os.path.basename(self.folder), r['Name'], r['Game'], region=r['Region'])
+            r['Also'], r['Sign'] = ', '.join(got[1:]), AN.SIGN if got and got[0] else ''
+        return r.get('Sign', '')
+
+    def named(self):
+        """The names are there now: they were still being read when the list was filled."""
+        for iid, r in self.by_iid.items():
+            r.pop('_hay', None)
+            if self.also(r):
+                self.tree.item(iid, values=self.values(r))
+        if self.search.get():
+            self.refilter()
 
     def show_cover(self):
         """The cover of the game that was picked last."""
@@ -416,6 +436,10 @@ class ListWindow:
         return self.app.region_order() if hasattr(self.app, 'region_order') else []
 
     def values(self, r):
+        v = self.columns_of(r)
+        return (v[0] + self.also(r),) + v[1:]
+
+    def columns_of(self, r):
         if self.view_only:
             return (r['Game'], r['System'], r['Region'], r['Genre'], r['Type'], r['Where'], r['Name'])
         if self.mode == 'games':

@@ -10,6 +10,7 @@ import struct
 import threading
 import time
 
+from . import altnames as AN
 from . import common as C
 from . import coverart_view as CV
 from . import known as K
@@ -250,7 +251,8 @@ class Wall:
         c.bind('<Button-1>', self.on_press)
         c.bind('<Double-1>', lambda e: self.hit(e) and self.on_big())
         c.bind('<Motion>', self.on_move)
-        c.bind('<Leave>', lambda e: self.tell())
+        c.bind('<Leave>', lambda e: (self.tip(), self.tell()))
+        AN.start(w, self.named)
         for x in (c, self.bar):
             x.bind('<MouseWheel>', self.on_wheel)
             x.bind('<Shift-MouseWheel>', lambda e: self.slide_shelf(e, -1 if e.delta > 0 else 1))
@@ -352,6 +354,7 @@ class Wall:
                 self.show_facts(got)
         self.w.after(25, self.tick)
 
+    tipped = tip_job = tip_win = None
     waits, wall, sorted_by, soon, loaded_cover = (), (), RATED, None, None
 
     # -------------------------------------------------------------- what is shown
@@ -364,7 +367,7 @@ class Wall:
         self.sorted_by = self.sort.get()
         only, genre, find, by = self.system.get(), self.genre.get(), self.find.get().strip().lower(), self.layout.get()
         boxed = self.boxed.get()
-        rows = [r for s, rs in self.by.items() if only in (N.ALL, s) for r in rs if (genre == GENRES or genre in self.kinds(r)) and (not find or find in r['Game'].lower()) and (r['Art'] or not boxed)]
+        rows = [r for s, rs in self.by.items() if only in (N.ALL, s) for r in rs if (genre == GENRES or genre in self.kinds(r)) and (not find or find in r['Game'].lower() or find in self.others(r).lower()) and (r['Art'] or not boxed)]
         self.count = len(rows), sum(bool(r['Art']) for r in rows)
         rows = in_order(rows, self.sorted_by)
         groups = {}
@@ -816,15 +819,52 @@ class Wall:
         if s:
             self.choose(s[4])
 
+    @staticmethod
+    def others(r):
+        """Its other names, for a search and the note under the mouse."""
+        if 'Also' not in r:
+            if not AN.ready():
+                return ''
+            r['Also'] = '' if r['Type'] == 'Hack' or N.system_of(r['System']) == 'ARCADE' else ', '.join(AN.others(r['System'], r['Name'], r['Game'], region=r['Region']))
+        return r['Also']
+
+    def tip(self, r=None, e=None):
+        """A note with its other names, once the mouse rests on its box."""
+        if r is self.tipped:
+            return
+        self.tipped = r
+        if self.tip_job:
+            self.w.after_cancel(self.tip_job)
+        if self.tip_win:
+            self.tip_win.destroy()
+        self.tip_job = self.tip_win = None
+        text = AN.told(self.others(r)) if r else ''
+
+        def show():
+            self.tip_job = None
+            self.tip_win = AN.popup(self.c, text, x, y)
+        if text:
+            x, y = e.x_root, e.y_root
+            self.tip_job = self.w.after(500, show)
+
     def on_move(self, e):
         plate, head = self.among(e, self.plates), self.among(e, self.heads)
         s = None if plate or head else self.hit(e)
         self.c.configure(cursor='hand2' if plate or head or s else '')
+        self.tip(s[4] if s else None, e)
         self.tell(f"{s[4]['Game']}, {s[4]['System']}" if s else f'All of {head[4]}, as a wall' if head else '')
 
     def tell(self, text=''):
         n, art = self.count
         self.note.configure(text=C.readable(text) if text else (f"{n:,} game{'s' * (n != 1)}, {art:,} with box art" + ('' if self.done else '. Still looking...')) if n else '')
+
+    def named(self):
+        """The other names of games are there now: for what is looked for, and for the game that was picked before."""
+        if self.find.get():
+            self.refill(True)
+        if self.sel is not None:
+            r, self.sel = self.sel, None
+            self.choose(r)
 
     def choose(self, r, show=False):
         from .gamewin import Box
@@ -854,7 +894,7 @@ class Wall:
                 more = Box.about(self, r, p, rows)
             except (Exception, SystemExit):   # (a device that was just taken out)
                 more = None
-            rows = [(a, t) for a, t, _ in rows if t and a in ('System', 'Made for', 'Region', 'Genre', 'Rated', 'On')]
+            rows = [(a, t) for a, t, _ in rows if t and a in ('System', 'Made for', 'Also called', 'Region', 'Genre', 'Rated', 'On')]
             self.facts_in[n] = rows, self.cover_file(r), more
         # (going along the boxes with an arrow key: only where it stops)
         self.soon = self.w.after(90, lambda: threading.Thread(target=work, daemon=True).start())

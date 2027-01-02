@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 
+from . import altnames as AN
 from . import askwin
 from . import common as C
 
@@ -236,6 +237,8 @@ class Pick:
             tv.heading(c, text=text, anchor=side, command=lambda n=c: self.sort_by('Name' if n == '#0' else n))
             tv.column(c, width=wide, minwidth=60, anchor=side, stretch=c == '#0')
         tv.tag_configure('other', foreground=T['Muted'])
+        AN.RowTip(tv, lambda iid: AN.told(', '.join(self.others(self.shown[int(iid)]))) if iid.isdigit() and int(iid) < len(self.shown) else '')
+        AN.start(w, self.named)
         self.bar = app.ttk.Scrollbar(w, orient='vertical', command=tv.yview)
         from .gridlines import Grid
         self.grid = Grid(app, tv, self.bar.set)
@@ -523,7 +526,7 @@ class Pick:
         if len(at) == 1 and not self.pending and self.here:
             self.pending = os.path.basename(at[0][1])
         find, hidden = self.find.get().strip().lower(), self.hidden.get()
-        rows = [x for x in self.all if (hidden or not x[4]) and (not find or find in x[1].lower() or find in self.titles.get(x[1], '').lower()) and (x[0] or self.mode == 'folder' or self.fits(x[1]))]
+        rows = [x for x in self.all if (hidden or not x[4]) and (not find or find in x[1].lower() or find in ', '.join(self.others(x)).lower() or find in self.titles.get(x[1], '').lower()) and (x[0] or self.mode == 'folder' or self.fits(x[1]))]
         rows.sort(key=lambda x: natural(x[1]))   # (those that are the same stay by name)
         rows.sort(key={'Name': lambda x: natural(self.titles.get(x[1]) or x[1]), 'Size': lambda x: 0 if x[0] else x[2], 'Changed': lambda x: x[3], 'Where': lambda x: self.more.get(x[1], '').lower()}[self.sort], reverse=self.down)
         rows.sort(key=lambda x: not x[0])
@@ -538,10 +541,20 @@ class Pick:
                      if left and self.mode != 'folder' else 'This folder is empty.'))
         else:
             self.say('')
-        if self.pending and not any(x[1] == self.pending for x in rows):
+        if self.pending and self.all and not any(x[1] == self.pending for x in rows):   # (the titles can be there before the files are)
             self.pending = None
         self.some(rows, 0, self.filling)
         self.state()
+
+    def named(self):
+        """The other names of games are there now."""
+        if self.find.get():
+            self.fill()
+
+    def others(self, x):
+        """The other names of a game in a system's folder."""
+        system = os.path.basename((self.here or '').rstrip('\\/'))
+        return [] if x[0] or not AN.knows(system) else AN.others(system, x[1])
 
     def some(self, rows, at, filling):
         if filling != self.filling or not self.w.winfo_exists():

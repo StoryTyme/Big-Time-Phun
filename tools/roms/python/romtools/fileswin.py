@@ -290,6 +290,10 @@ class Files(P.Pick):
             self.w.after_cancel(self.wait)
         self.wait = self.w.after(100, self.tell)
 
+    def named(self):
+        super().named()
+        self.tell()
+
     def tell(self):
         """The part below: of the file that is picked, of the folder, or of the folder you are in."""
         self.wait = None

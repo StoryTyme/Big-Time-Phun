@@ -105,6 +105,9 @@ class FindHacks:
         tv.bind('<Double-1>', lambda e: tv.identify_row(e.y) and self.open(self.now('Page')))
         tv.bind('<Return>', lambda e: self.open(self.now('Page')))
         self.search.trace_add('write', lambda *_: self.soon())
+        from . import altnames as AN
+        AN.RowTip(tv, lambda iid: AN.note(self.shown[iid]['System'], self.shown[iid]['For']))
+        AN.start()
         w.bind('<Escape>', lambda e: self.close())
         w.protocol('WM_DELETE_WINDOW', self.close)
         self.picked()

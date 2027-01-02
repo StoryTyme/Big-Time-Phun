@@ -4,7 +4,7 @@
 
 What each tab does, and how to tick games in a list.
 
-**On this page:** [The tabs](#the-tabs) · [Ticking games in a list](#ticking-games-in-a-list)
+**On this page:** [The tabs](#the-tabs) · [Ticking games in a list](#ticking-games-in-a-list) · [A game's other names](#a-games-other-names)
 
 ## The tabs
 
@@ -209,6 +209,18 @@ list to tick:
   window tells you when a tick does that. A game kept by a wider entry
   you wrote yourself shows ticked and greyed out; change that one in the file
   (**Always-keep list** on the Rules tab).
+
+## A game's other names
+
+Many games have another name in another country: *Lolo no Daibouken* in Japan is *Adventures of Lolo* in the USA.
+
+- **Rest the mouse on a game** in a list, in [the Files window](#the-files-window) or on [the cover wall](#the-cover-wall), and a note says what else it is called, English names first.
+- **A ≈ after a name** marks a game that has an English name elsewhere, but not here. Only the lists of games show it.
+- **Search for any of the names**: *adventures of lolo* finds *Lolo no Daibouken*. That works in the lists of games, the Files window and on the cover wall.
+- **Also called**, in what is known of a game, has the same names.
+
+File names don't change: that is how the databases know your games. The other names come from those databases, which say what versions belong together. A game they have under one
+name only, and most fan hacks and arcade games, have no note.
 
 ---
 

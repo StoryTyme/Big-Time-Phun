@@ -296,6 +296,12 @@ class Known:
         add('System', system + (f", {r['Emulator']}" if r.get('Emulator') else ''))
         if hack:
             add('Made for', self.hacks(system).get(name.lower(), ''))
+        if not arcade and not hack:
+            try:
+                from . import altnames as AN   # (still being read: the windows ask again once they are there)
+                add('Also called', ', '.join(AN.others(system, r.get('NoIntro') or '', name, region=r.get('Region') or '')))
+            except Exception:   # (no databases to look in)
+                pass
         add('Region', r.get('Region') or regions(name))
         add('Genre', ', '.join(x for x in (row['Genre'], row['Year']) if x))
         add('Rated', f"{row['Rating']} of 5" if row.get('Rating') else '')

@@ -4,6 +4,7 @@ import json
 import os
 import re
 
+from . import altnames as AN
 from . import common as C
 
 NEW, HAVE, CHANGED = 'Not looked at yet', 'In your collection', 'Changed since the last look'
@@ -63,6 +64,7 @@ class GamesWindow:
         from . import gridlines, winfit
         tk, ttk, T = app.tk, app.ttk, app.theme
         self.rows, self.parent, self.size, self.by, self.down = rows, parent, CS.size, 2, False
+        self.system, self.also = system, {}
         self.w = w = tk.Toplevel(parent, bg=T['Surface'])
         w.title(f'{system}: what was found')
         winfit.soon(w)
@@ -110,6 +112,9 @@ class GamesWindow:
         bar.pack(side='right', fill='y')
         tv.pack(side='left', fill='both', expand=True)
         self.find.trace_add('write', lambda *_: self.fill())
+        AN.RowTip(tv, lambda iid: AN.told(', '.join(self.names(self.some[tv.index(iid)])[1:])))
+        if not AN.ready():
+            AN.start(w, self.fill)
         w.bind('<Escape>', lambda e: self.close())
         w.protocol('WM_DELETE_WINDOW', self.close)
         self.fill()
@@ -120,14 +125,22 @@ class GamesWindow:
         self.by, self.down = by, by == self.by and not self.down
         self.fill()
 
+    def names(self, r):
+        """[whether it gets the sign, its other names...]"""
+        k = r[1] or r[0]
+        if k not in self.also and AN.ready():
+            self.also[k] = AN.look(self.system, k)
+        return self.also.get(k) or []
+
     def fill(self):
         words = self.find.get().lower().split()
         key = (lambda r: r[3]) if self.by == 3 else lambda r: str(r[self.by]).lower()
-        some = sorted((r for r in self.rows if all(x in ' '.join(map(str, r)).lower() for x in words)), key=lambda r: str(r[1] or r[0]).lower())
+        some = sorted((r for r in self.rows if all(x in ' '.join(map(str, [*r, *(self.names(r)[1:] if words else ())])).lower() for x in words)), key=lambda r: str(r[1] or r[0]).lower())
         some.sort(key=key, reverse=self.down)
+        self.some = some
         self.tree.delete(*self.tree.get_children())
         for r in some:
-            self.tree.insert('', 'end', values=(r[0], r[1], r[2], self.size(r[3]) if r[3] >= 1e6 else f'{max(1, r[3] >> 10)} KB', r[4]), tags=('have' if r[2] == HAVE else 'out' if r[2].startswith('Left out') else 'new',))
+            self.tree.insert('', 'end', values=(r[0], r[1] + (AN.SIGN if r[1] and (self.names(r) or [0])[0] else ''), r[2], self.size(r[3]) if r[3] >= 1e6 else f'{max(1, r[3] >> 10)} KB', r[4]), tags=('have' if r[2] == HAVE else 'out' if r[2].startswith('Left out') else 'new',))
         self.shown.configure(text=f'{len(some):,} shown' if words else '')
         self.tree.yview_moveto(0)
         self.tree.grid_lines.soon()
