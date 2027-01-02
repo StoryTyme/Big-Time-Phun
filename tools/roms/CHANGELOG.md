@@ -6,6 +6,11 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.38.0 (2027-01-02)
+
+- **Seven badges for Boffo Will Watcho**, on a side of their own of the bottom shelf in the trophy case: from *Behold!*, for the first game he takes in by himself, to *Clean Plate*, for the last one a
+  system was missing. They are a bonus: nobody has to let him look to fill the case or wear the crown.
+
 ## 2.37.0 (2027-01-02)
 
 - **Boffo Will Watcho.** Tick him on the Add games tab and he watches your Downloads folder while the tools are open. A game you download goes to your folder for games you got and is added to your collection, by

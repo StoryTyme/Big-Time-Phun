@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 
+from . import badges as BD
 from . import common as C
 from . import eyes as E
 from . import patchcatch as P
@@ -146,6 +147,7 @@ class Watcho:
     # ---- what came
     def arrived(self, rows, game):
         for r in rows:
+            r['Waited'] = bool(r['With']) and any(p in self.waiting for p in [r['Path']] + r['With'])   # (its parts came one by one)
             self.waiting.pop(r['Path'], None)
             for p in r['With']:
                 self.waiting.pop(p, None)
@@ -244,6 +246,8 @@ class Watcho:
         if mine and not C.same_path(self.app.hacks_from.get().strip() or '.', patches):
             self.app.hacks_from.set(patches)
             self.app.save_settings()
+        if self.on:
+            self.badges([r for r in there if r['What'] == W.GAME])
         self.taken += there
         self.last = time.time()
         if what == KEEP:
@@ -258,6 +262,13 @@ class Watcho:
             self.last = 0   # (you pressed the button: no waiting)
             if self.may_add():
                 self.add()
+
+    @staticmethod
+    def badges(games):
+        """For what he took in by himself."""
+        if games:
+            BD.earn('behold', *(['night'] if time.localtime().tm_hour < 5 else []), *(['parts'] if any(r.get('Waited') for r in games) else []))
+            BD.add('alleyes', sum(len(r['Games']) or 1 for r in games), 100)
 
     # ---- adding them
     def running(self):
@@ -286,10 +297,11 @@ class Watcho:
                 return
             tab = a.current
             before = {f: W.Judge(self.app_target).there(f)[1] for f in folders}
+            whole = {f: BD.complete(self.app_target, f) for f in folders}
             a.start(args, TITLE)
             if self.on and tab != 'Log':
                 a.show(tab)   # (you are doing something else)
-            a.after_run = lambda code: self.added(code, before)
+            a.after_run = lambda code: self.added(code, before, whole)
         elif self.to_patch:
             some, self.to_patch = [p for p in self.to_patch if os.path.isfile(p)], []
             if not some:
@@ -306,7 +318,7 @@ class Watcho:
                 a.show(tab)
             a.after_run = lambda code: self.done()
 
-    def added(self, code, before):
+    def added(self, code, before, whole):
         if code:
             self.trouble.append('Adding the games did not go well: the log says why.')
         J = W.Judge(self.app_target)
@@ -317,6 +329,10 @@ class Watcho:
             if r['What'] == W.GAME and r['System'] in before:
                 now = J.there(r['System'])[1]
                 r['Added'] = [g for g in r['Games'] if g in now and g not in before[r['System']]]
+        if self.on:
+            mine = [r for r in self.taken if r.get('Added')]
+            BD.earn(*(['packrat'] if any(len(r['Added']) >= 10 for r in mine) else []),
+                    *(['cleanplate'] if any(whole.get(r['System']) is False and BD.complete(self.app_target, r['System']) for r in mine) else []))
         if not self.to_patch:
             self.done()
 

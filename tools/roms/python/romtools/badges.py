@@ -177,10 +177,27 @@ GUESTS = [
     ('distance', 'Long Distance Relationship', 'Let one in at a host outside your own network',
      '........... .bbbbbbbbb. bbbbbbbbbbb bb..b.b..bb ...bbbbb... ..bwwwwwb.. .bbwrwrwbb. .bbwrrrwbb. bbbwwrwwbbb bbbbbbbbbbb ...........'),
 ]
-AT_THE_DOOR = 'At the door'
-ABOUT = {b[0]: b for b in BADGES + GUESTS + MORE}
+WATCHED = [   # Boffo Will Watcho: a bonus, as nobody has to let him look to be Boffo
+    ('behold', 'Behold!', 'Let Boffo Will Watcho take in a game by himself',
+     '........... ........... .ggg...ggg. gdddg.gdddg gdkdg.gdkdg gdwdg.gdwdg gdddg.gdddg .ggg...ggg. ........... ........... ...........'),
+    ('alleyes', "Somebody's Watching Me", 'Let Watcho take in 100 games',
+     'ggg.ggg.ggg gkg.gkg.gkg gwg.gwg.gwg ggg.ggg.ggg ........... ..yyy.yyy.. ..yky.yky.. ..ywy.ywy.. ..yyy.yyy.. ........... ...........'),
+    ('packrat', 'Pack Rat', 'Let Watcho add 10 games out of one archive',
+     '........... .mm......mm mppm....mpp mppmmmmmmpp .mmmmmmmmm. .mmkmmmkmm. .mmmmmmmmm. ..mmmmmmm.. s..mmpmm..s .ssmmwmmss. ....mwm....'),
+    ('thoughts', 'Second Thoughts', 'Put back something Watcho took (What he did...)',
+     '........... ...o....... ..oo....... .oooooooo.. ooooooooooo .oooooooooo ..oo....ooo ...o....ooo ....ooooooo ....oooooo. ...........'),
+    ('cleanplate', 'Clean Plate', 'Let Watcho bring the last game a system was missing',
+     '........... s.s.....ss. s.s.sss.ss. sss.www.ss. .s.wwwww.s. .s.wwsww.s. .s.wwwww.s. .s..www..s. .s..sss..s. .s.......s. ...........'),
+    ('parts', 'The Waiting Game', 'Let Watcho wait for every part of a download',
+     'nnnnnnnnnnn .s.......s. .syyyyyyys. ..syyyyys.. ...syyys... ....sys.... ...s.y.s... ..s..y..s.. .s..yyy..s. .syyyyyyys. nnnnnnnnnnn'),
+    ('night', 'Night Watch', 'Let Watcho take in a game between midnight and five',
+     '..yyy....w. .yyy....... yyy...w.... yyy.......w yyy........ yyy..ggg... yyyygdddg.. .yyygdkdg.. ..yygdddgy. ....ggg.... ........w..'),
+]
+AT_THE_DOOR, HE_WATCHES = 'At the door', 'Boffo Will Watcho'
+ABOUT = {b[0]: b for b in BADGES + GUESTS + WATCHED + MORE}
 NAMES = {n: b[1] for n, b in ABOUT.items()}
-ORDER, ORDER_2, DOOR = [b[0] for b in BADGES], [b[0] for b in MORE], [b[0] for b in GUESTS]
+ORDER, ORDER_2, DOOR, WATCH = [b[0] for b in BADGES], [b[0] for b in MORE], [b[0] for b in GUESTS], [b[0] for b in WATCHED]
+SIDES = ((SHELVES[-1], ORDER[CORE:]), (AT_THE_DOOR, DOOR), (HE_WATCHES, WATCH))   # the bottom shelf of the first page, which turns
 NINTENDO = {'NES', 'SNES', 'Nintendo 64', 'GameCube', 'Game Boy', 'Game Boy Color', 'Game Boy Advance', 'Nintendo DS', 'Nintendo 3DS', 'Virtual Boy', 'Pokemon Mini'}
 SEGA = {'Mega Drive', 'Master System', 'Game Gear', 'SG-1000', 'Saturn', 'Dreamcast', 'Sega CD'}
 NOT_GAMES = ('Cover Art', 'samples')
@@ -264,7 +281,7 @@ def earned():
     except OSError:
         return {}
     out = {}
-    for n in ORDER + DOOR + (ORDER_2 if all(x + '.txt' in there for x in ORDER[:CORE]) else []):
+    for n in ORDER + DOOR + WATCH + (ORDER_2 if all(x + '.txt' in there for x in ORDER[:CORE]) else []):
         if n + '.txt' in there:
             try:
                 with open(_path(n), encoding='utf-8') as f:
@@ -356,6 +373,16 @@ def _says(path, text):
         return False
 
 
+def complete(target, folder):
+    """Whether this system misses nothing, by its own history; None when that was never counted."""
+    from .find_missing import progress
+    try:
+        p = progress(C.read_csv(os.path.join(target, folder, '_missing games history.csv')))
+    except (OSError, ValueError, KeyError, csv.Error):
+        return None
+    return p[0] >= p[1] if p and p[1] else None
+
+
 def _collection(target, need):
     out, systems, games, art, discs, whole, found, sides, regions = set(), 0, 0, 0, 0, 0, 0, [0, 0], [0, 0, 0]
     for name in _names(target)[1]:
@@ -396,13 +423,7 @@ def _collection(target, need):
         except (OSError, ValueError):
             pass
         if need & {'perfect', 'hattrick'} and whole < 3:
-            from .find_missing import progress
-            try:
-                p = progress(C.read_csv(os.path.join(d, '_missing games history.csv')))
-                if p and p[1] and p[0] >= p[1]:
-                    whole += 1
-            except (OSError, ValueError, KeyError):
-                pass
+            whole += bool(complete(target, name))
     out |= {n for n, ok in (('first', systems), ('ten', systems >= 10), ('thousand', games >= 1000), ('tenthousand', games >= 10000), ('art', art >= 500),
                              ('found', found), ('perfect', whole), ('quarter', systems >= 25), ('hattrick', whole >= 3), ('spin', discs >= 100), ('museum', art >= 5000),
                              ('tour', min(regions) >= 100), ('war', min(sides) >= 500), ('gap', found >= 100)) if ok}
@@ -496,7 +517,7 @@ def run(a):
     say(f'How Boffo are you? {rank(n)}: {n} of {CORE} badges.' + (' You wear the crown on every message board.' if n == CORE else ''))
     if n == CORE:
         say(f'The second page: {rank(count_2(have), 2)}, {count_2(have)} of {len(MORE)}.' + (' Your crown has jewels.' if level(have) == 2 else ''))
-    shelves = [(s + (' (bonus)' if i * 7 >= CORE else ''), BADGES[i * 7:i * 7 + 7]) for i, s in enumerate(SHELVES)] + [(AT_THE_DOOR + ' (bonus)', GUESTS)]
+    shelves = [(s + (' (bonus)' if i * 7 >= CORE else ''), BADGES[i * 7:i * 7 + 7]) for i, s in enumerate(SHELVES)] + [(AT_THE_DOOR + ' (bonus)', GUESTS), (HE_WATCHES + ' (bonus)', WATCHED)]
     for shelf, badges in shelves + ([(s, MORE[i * 7:i * 7 + 7]) for i, s in enumerate(SHELVES_2)] if n == CORE else []):
         say(f'\n{shelf}')
         for name, title, how, _ in badges:

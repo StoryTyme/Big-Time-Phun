@@ -16,6 +16,7 @@ import re
 import shutil
 import zipfile
 
+from . import badges as BD
 from . import common as C
 from .common import I, say
 
@@ -305,6 +306,7 @@ def put_back(some):
         except OSError:
             pass
         n += 1
+        BD.earn('thoughts')
         book = [y for y in book if y != x]
         write(book)
     return n, bad

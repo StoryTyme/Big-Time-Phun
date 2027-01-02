@@ -220,8 +220,8 @@ class Case:
 
     def __init__(self, app, fresh=()):
         self.app, self.T, self.fresh, self.list, self.keys, self.at = app, app.theme, set(fresh), False, [], None
-        self.page = 2 if BD.full() and not self.fresh & set(BD.ORDER + BD.DOOR) else 1
-        self.side = int(bool(self.fresh & set(BD.DOOR)))   # which of the two bonus shelves of the first page is in front
+        self.page = 2 if BD.full() and not self.fresh & set(BD.ORDER + BD.DOOR + BD.WATCH) else 1
+        self.side = next((i for i, (_, some) in enumerate(BD.SIDES) if i and self.fresh & set(some)), 0)   # which of the bonus shelves of the first page is in front
         tk, T = app.tk, self.T
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.withdraw()
@@ -258,7 +258,7 @@ class Case:
         self.level = BD.level(self.have)
         self.page = self.page if self.level else 1
         two = self.page == 2
-        self.order = BD.ORDER_2 if two else BD.ORDER[:BD.CORE] + (BD.DOOR if self.side else BD.ORDER[BD.CORE:])
+        self.order = BD.ORDER_2 if two else BD.ORDER[:BD.CORE] + BD.SIDES[self.side][1]
         self.tabs = []
         n = BD.count_2(self.have) if two else BD.count(self.have)
         c.delete('all')
@@ -312,16 +312,16 @@ class Case:
                 f = 1 - k / 26
                 c.create_line(X - 3, y + k + 14, X + W + 3, y + k + 14, fill='#%02x%02x%02x' % tuple(int(a + (b - a) * f) for a, b in zip((26, 13, 43), (110, 78, 24) if done and two and r == 4 else (64, 38, 104))))
             c.create_rectangle(X - 3, y - 1, X + W + 3, y + 14, fill='#3a2212', width=0)
-            if r == 4 and not two:   # (two shelves in one place: a click turns it)
+            if r == 4 and not two:   # (several shelves in one place: a click turns it)
                 at = X
-                for side, text in enumerate((shelf, BD.AT_THE_DOOR)):
+                for side, (text, some) in enumerate(BD.SIDES):
                     t = c.create_text(at + 9, y + 6, text=text, font=app.head, fill='#ffd9a8' if side == self.side else '#c79a72', anchor='w')
                     x1 = c.bbox(t)[2] + 8
                     if side == self.side:
                         c.tag_lower(c.create_rectangle(at, y - 1, x1, y + 14, fill='#6b3f20', outline='#a8683a'), t)
                     else:
                         c.tag_lower(c.create_rectangle(at, y - 1, x1, y + 14, fill='#3a2212', outline='#6b3f20'), t)
-                        if any(n in self.fresh for n in (BD.DOOR if side else BD.ORDER[BD.CORE:])):
+                        if any(n in self.fresh for n in some):
                             c.itemconfigure(t, fill='#ffd23f')
                     self.tabs.append((at, y - 1, x1, y + 14, side))
                     at = x1 + 4
@@ -368,7 +368,7 @@ class Case:
         for x0, y0, x1, y1, side in self.tabs:
             if x0 <= e.x < x1 and y0 <= e.y < y1 and side != self.side:
                 self.side = side
-                self.at = (BD.DOOR if side else BD.ORDER[BD.CORE:])[0]
+                self.at = BD.SIDES[side][1][0]
                 return self.show()
         from .look import PRIZE
         if self.level == 2 and self.page == 2 and not self.list and self.wear[0] <= e.x < self.wear[2] and self.wear[1] <= e.y < self.wear[3] and self.app.look_name != PRIZE:
@@ -389,7 +389,7 @@ class Case:
             x, y = 26 + (k // 18) * 314, Y - 1 + (k % 18) * high
             title, how = self.words(n)
             c.create_image(x, y + high // 2, image=picture(app, n, BD.ABOUT[n][3], 2, HOLLOW if n in BD.SECRET else None), anchor='w')
-            c.create_text(x + 32, y + 7, text=title + (' (bonus)' if n in BD.ORDER[BD.CORE:] + BD.DOOR else ''), font=app.head, fill=T['Gold'], anchor='w')
+            c.create_text(x + 32, y + 7, text=title + (' (bonus)' if n in BD.ORDER[BD.CORE:] + BD.DOOR + BD.WATCH else ''), font=app.head, fill=T['Gold'], anchor='w')
             c.create_text(x + 32, y + 20, text=how, font=(app.font[0], app.look.size(8)), fill=LIT, anchor='w', tags='how')
             self.spots.append((x, y, x + 310, y + high, n))
 
@@ -428,8 +428,8 @@ class Case:
 
     def refresh(self, new):
         self.fresh, self.at = set(new), new[-1]
-        self.page = 1 if self.at in BD.ORDER + BD.DOOR else 2
-        self.side = int(self.at in BD.DOOR) if self.at not in BD.ORDER[:BD.CORE] else self.side
+        self.page = 1 if self.at in BD.ORDER + BD.DOOR + BD.WATCH else 2
+        self.side = next((i for i, (_, some) in enumerate(BD.SIDES) if self.at in some), self.side)
         self.show()
         self.flash(8)
 
