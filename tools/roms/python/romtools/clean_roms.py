@@ -1249,6 +1249,12 @@ class Run:
                 f.write(f'{stamp} {self.count_files(dest)}')
         return dest
 
+    def taken_apart(self, path, pack):
+        """The files of an archive that was in another one: for cold storage they come from that one."""
+        folder = self.source_folder(path, per_game=True)
+        self.per_game_of[os.path.normcase(folder)] = pack
+        return self.walk(folder)
+
     @staticmethod
     def count_files(folder):
         """Files under an unpacked folder, not counting its .done marker."""
@@ -1406,6 +1412,8 @@ class Run:
         files, closed = [], []
         # (Game Boy Color games in a Game Boy folder, and the other way round)
         not_mine, elsewhere = C.acquired_strays(system['Folder'])
+        packs = {os.path.normcase(p) for p in C.opened_packs()}   # (archives with archives in them: packs.py)
+        just = C.just_these() is not None and self.mode == 'add'
         mixed = {os.path.normcase(p) for p in C.acquired_strays().get('+', ())} if system['Name'] in ('GB', 'GBC') else ()
         got_folder = any(C.same_path(s, f) for s in system['Sources'] if s != self.loose_marker for f in acq_folders)
         for src in list(system['Sources']) + ([self.stray_marker] if elsewhere and got_folder else []):
@@ -1423,6 +1431,8 @@ class Run:
             if in_got and not_mine:
                 lst = [f for f in lst if os.path.normcase(f) not in not_mine]
             is_acq = (stray or in_got) and self.mode == 'add'
+            if packs:
+                lst = [f for f in lst if os.path.normcase(f) not in packs]
             for f in lst:
                 # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
                 if re.search(r'\.(7z|rar)$', f, I) or system['Kind'] == 'cart' and f.lower().endswith('.zip') and zipfile.is_zipfile(f) and len(K.inside(f)) > 1 \
@@ -1433,6 +1443,8 @@ class Run:
                     why = C.archive_trouble(f)
                     try:
                         got = [] if why else self.walk(self.source_folder(f, per_game=True))
+                        if in_got or loose or stray:   # (a .zip in it with more than one game is taken apart too)
+                            got = [y for x in got for y in (self.taken_apart(x, f) if x.lower().endswith('.zip') and system['Kind'] != 'cart' and several_games(db, x) else [x])]
                     except CantUnpack:   # (the other games go on without it, unless the drive is full: then it isn't the archive)
                         C.mkdir(self.staging)
                         if shutil.disk_usage(self.staging).free < 256 << 20:
@@ -1449,7 +1461,7 @@ class Run:
                 else:
                     got = [f]
                 for g in got:
-                    if is_acq:
+                    if is_acq or loose and just:   # (moved there by Watcho, who looked at them: as in the system's folder)
                         from_acq.add(os.path.normcase(g))
                     elif loose:
                         from_loose.add(os.path.normcase(g))
@@ -1498,6 +1510,7 @@ class Run:
             FP.known = FP.read = 0
             FP.save()
 
+        self.more = {}   # (a better version's id -> the other copies of that game that go too)
         dropped, self.picks = set(), {}   # (picks: a kept row's id -> what it was made from, for --swap-better)
 
         def drop(c, why):
@@ -1891,7 +1904,10 @@ class Run:
                     out[id(r)] = (twin, '')
                 continue
             whys = [SW.why_better(c, o, by_name) for o in same]
-            out[id(r)] = (same[0], whys[0] if all(whys) else '')   # (better than every copy there)
+            # (better than every copy there: it takes the place of the one with its name, and the others go with that one)
+            n = next((i for i, o in enumerate(same) if leaf(rel_out(o['Output'], out_dir)).lower() == leaf(r['Output']).lower()), 0)
+            out[id(r)] = (same[n], whys[n] if all(whys) else '')
+            self.more[id(r)] = [o for o in same if o is not same[n] and not o.get('NoIntro')] if all(whys) else []   # (a version the database knows may be there on purpose)
         return out
 
     def tell_twins(self, out_dir, new):
@@ -1932,9 +1948,10 @@ class Run:
         try:
             for (r, old, why), made, ex in SL.each(C.pmap(make, todo, C.workers(system['Kind'] == 'nds')), len(todo), 'Swapping', 'games'):
                 rel = rel_out(old['Output'], out_dir)
+                more = [x for x in (rel_out(o['Output'], out_dir) for o in self.more.get(id(r), ())) if os.path.isfile(os.path.join(out_dir, x))]
                 if not ex:
                     try:
-                        where = SW.exchange(out_dir, [rel], [(made, r['Output'])])
+                        where = SW.exchange(out_dir, [rel, *more], [(made, r['Output'])])
                     except OSError as e:
                         ex = e
                 if ex:
@@ -1943,6 +1960,8 @@ class Run:
                     continue
                 SW.move_art(out_dir, os.path.splitext(rel)[0], stem(r['Output']))
                 say(f"  Swapped in {leaf(r['Output'])}: {why}" + (f' (was {leaf(rel)})' if leaf(rel).lower() != leaf(r['Output']).lower() else ''))
+                for x in more:
+                    say(f'    and {leaf(x)}, another copy of it, went too')
                 done.append((r, old, why))
                 RO.note('swap', System=os.path.basename(out_dir), Old=rel, New=r['Output'])
         finally:
@@ -2127,7 +2146,7 @@ class Run:
         if new or gone:
             sources = {r['Source'] for r in new}
             deleted = {(old['Source'], old['Output']): now for old, now in gone}
-            deleted.update({(old['Source'], old['Output']): dict(old, Action='dropped', Reason=f"replaced by {leaf(r['Output'])}: {why}") for r, old, why in swapped})
+            deleted.update({(old['Source'], old['Output']): dict(old, Action='dropped', Reason=f"replaced by {leaf(r['Output'])}: {why}") for r, first, why in swapped for old in [first, *self.more.get(id(r), ())]})
             rows = []
             for r in C.read_csv(folder_rows):
                 k = (r.get('Source'), r.get('Output'))

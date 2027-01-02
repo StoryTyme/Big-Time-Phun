@@ -149,6 +149,10 @@ when its contents change.
      listed, build it with a normal run first.
    - **Arcade games** (`Arcade`, `CPS1`, `CPS2`, `NeoGeo`, `FBNeo`, `MAME`... or loose zips) are told by the files in them, and the ones an
      emulator can use are added. See [Adding arcade sets](systems.md#adding-arcade-sets).
+   - <a id="packs"></a>**Packs** are opened by themselves: an archive with archives in it, with games of several systems, or with several disc games. It is
+     unpacked in the work folder, and what is in it is looked at like any other game; that can take minutes for a big one. Out of a pack only games the
+     databases know are added (disc games also by their name, when the pack is in their system's folder), so hacks and bad copies in it stay out.
+     The pack itself stays as it is, and is opened again only when there may be something to add. For cold storage it is done when every game of it is.
    - Floppy disk and tape images of computers (`.dsk`, `.d64`...) are not supported. They are counted and left where they are.
    - Choosing a system's own folder works as well.
    - Of a whole drive only the top is searched: choose a folder on it.
@@ -181,6 +185,8 @@ when its contents change.
    - a region higher in your region order
    - a newer revision
    - an English translation, over a game that is only in another language
+
+   When you have several copies of it that no database knows, all of them make room.
 
    The old file isn't deleted: it moves to a folder next to your collection
    (`Curated ROMs replaced`), and is deleted there after 30 days; tick **Keep replaced versions for good** on the Settings tab to keep them all. The new file
@@ -221,7 +227,7 @@ tick, and at the bottom of the window on every tab. Download a game the way you 
 1. He waits until the file is whole. Of an archive in parts he waits for every part, and says so at once when one can't be opened.
 2. A game moves to your folder for games you got, in a folder of its system. A patch moves to your patches folder.
 3. When no download has arrived or is still coming in for about a minute, the games are added, by your rules and regions, as **Add these games**
-   does. A patch is used when it proves which of your games it was made for. Other patches wait in the patches folder for **Patch my games...**, and
+   does, but only what he moved: whatever else waits in that folder is for **Add these games**. A patch is used when it proves which of your games it was made for. Other patches wait in the patches folder for **Patch my games...**, and
    so do all of them while your rules leave out hacks.
 4. A small note says what came of it, and which games you were missing. It goes away by itself. **Don't show this again** on it
    ends these notes: a line at the bottom of the window tells it then.

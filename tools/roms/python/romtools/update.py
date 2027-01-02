@@ -403,9 +403,12 @@ def run(a):
         steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(art)])
     # 5. Missing lists (and games marked X). Arcade has none; its acquired games are added in this step too
     listed = [s for s in done if s != 'ARCADE' or a.add_acquired]
-    if not a.plan and not no_missing and listed:
-        steps.run(f"{'Games you got and missing games' if a.add_acquired else 'Missing games'}: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed)] + (['--search-all-sources'] if a.search_all_sources else [])
+    if a.add_acquired:
+        os.environ['ROM_MAY_START'] = ','.join(s for s in selected if s not in done)   # (a pack may have games for them: seen once it is open)
+    if not a.plan and not no_missing and (listed or a.add_acquired and C.found_acquired()['Unknown']):
+        steps.run(f"{'Games you got and missing games' if a.add_acquired else 'Missing games'}: {', '.join(listed)}", 'find-missing', ['--only', ','.join(listed or ['NONE'])] + (['--search-all-sources'] if a.search_all_sources else [])
                   + (['--no-art'] if a.no_art else []) + (['--no-swap'] if a.no_swap else []) + (['--full-scan'] if a.full_scan else []))
+        done = [s for s in selected if s in done or built(s)]
     # 6. Export
     if export_to:
         ex = []

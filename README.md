@@ -131,20 +131,20 @@ On **Windows and Linux**, everything is in the download: Python, 7-Zip to unpack
 </td>
 </tr>
 <tr>
-<td valign="top">
+<td width="50%" valign="top">
 
 ### 🛸 What should I play next?
-Too many games, too little evening? A flying saucer beams one up from your own shelf. **[Take me to your games →](tools/roms/docs/window.md#what-should-i-play-next)**
-
 <img src="tools/roms/docs/img/play-next.gif" alt="A flying saucer beams up a cartridge">
 
+Too many games, too little evening? A flying saucer beams one up from your own shelf. **[Take me to your games →](tools/roms/docs/window.md#what-should-i-play-next)**
+
 </td>
-<td valign="top">
+<td width="50%" valign="top">
 
 ### 🕹️ What should I get next?
-A claw machine full of the games you are missing. Keep the good ones on your wish list. **[Insert coin →](tools/roms/docs/window.md#what-should-i-get-next)**
-
 <img src="tools/roms/docs/img/get-next.gif" alt="A claw machine takes three cartridges">
+
+A claw machine full of the games you are missing. Keep the good ones on your wish list. **[Insert coin →](tools/roms/docs/window.md#what-should-i-get-next)**
 
 </td>
 </tr>

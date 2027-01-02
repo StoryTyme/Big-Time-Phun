@@ -2032,6 +2032,19 @@ def _has_discs(path):
 _acquired_scan = {}
 
 
+def just_these():
+    """{system folder: files}: the games a run is for, when it is not for all you got (Boffo Will Watcho adds what he moved); else None."""
+    path = os.environ.get('ROM_ACQUIRED_JUST')
+    if not path:
+        return None
+    import json
+    try:
+        with open(path, encoding='utf-8', errors='surrogatepass') as f:
+            return {k: [p for p in v if os.path.isfile(p)] for k, v in json.load(f).items()}
+    except (OSError, ValueError, AttributeError):
+        return {}   # (rather nothing than everything)
+
+
 def scan_acquired():
     """What is in the acquired folders, looked through once a run: Folders (a system's folders, at any depth; inside one,
     everything is that system's), Files (possible games outside them), and Other (files of other kinds).
@@ -2039,6 +2052,8 @@ def scan_acquired():
     key = tuple(ACQUIRED_ROOTS)
     if key in _acquired_scan:
         return _acquired_scan[key]
+    if just_these() is not None:
+        return {'Folders': {}, 'Files': [], 'Other': []}
     if os.environ.get('ROM_ACQUIRED_FOLDERS'):   # a device's card: its own system folders (see export_roms.read_from)
         import json
         folders = json.loads(os.environ['ROM_ACQUIRED_FOLDERS'])
@@ -2129,7 +2144,7 @@ def acquired_strays(folder_name=None):
 
 def acquired_folders(folder_name):
     """One system's folders in the acquired folders; where they would be when there are none."""
-    return list(scan_acquired()['Folders'].get(folder_name) or [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS])
+    return list(scan_acquired()['Folders'].get(folder_name) or ([] if just_these() is not None else [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS]))
 
 
 def acquired_where():
@@ -2154,7 +2169,8 @@ def found_acquired():
                 pass
         if not got or got.get('Roots') != list(key):
             from .acquired import identify
-            got = dict(identify(scan_acquired()['Files']), Roots=list(key))
+            just = just_these()
+            got = dict(identify(scan_acquired()['Files']) if just is None else {'Own': just, 'Unknown': []}, Roots=list(key))
         _acquired_found[key] = got
     return _acquired_found[key]
 
@@ -2162,6 +2178,11 @@ def found_acquired():
 def adding_acquired():
     """True in a step find-missing started to add acquired games."""
     return bool(os.environ.get('ROM_ACQUIRED_FOUND'))
+
+
+def opened_packs():
+    """The packs of this run (packs.py): their games are there one by one, so the packs themselves are left alone."""
+    return found_acquired().get('Packs') or [] if adding_acquired() else []
 
 
 def loose_acquired(folder_name):
@@ -2310,6 +2331,11 @@ def acquired_lines(only=()):
         out.append(f"Floppy disk or tape images: {files(len(disks))} - not supported (computer games are read from cartridge files only)")
         other = [f for f in other if f not in disks]
     unknown = [f for f in found['Unknown'] if f not in disks and counts(f)]
+    from .packs import waiting
+    packs = waiting(unknown)
+    if packs:
+        out.append(f"Packs, archives with archives or many games in them: {files(len(packs))} - opened when the games are added")
+        unknown = [f for f in unknown if f not in packs]
     if unknown:
         where = list(dict.fromkeys(leaf_of(os.path.dirname(f)) for f in unknown))
         out.append(f"Not recognized: {files(len(unknown))}, in {', '.join(where[:4])}{' and more' if len(where) > 4 else ''} "

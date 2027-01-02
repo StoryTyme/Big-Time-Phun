@@ -19,6 +19,8 @@ def listed():
     from .clean_roms import leaf
     rows, names, when = CS._rows()
     packs, out = CS._packs(), {}
+    for k in CS._opened():
+        rows.pop(k, None)
     both = set().union(*AP.read()[1].values())
 
     def known(r):

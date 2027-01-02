@@ -89,23 +89,57 @@ def may_be_game(name):
 
 
 def _packs():
-    """The archives with many games in them: {archive: ([report row of each game], the report's date)}."""
-    out = {}
+    """The archives with many games in them: {archive: ([report row of each game], the report's date)}. One with games of several systems
+    is in the report of each."""
+    from . import packs as PK
+    from .clean_arcade import ACQUIRED_REPORT
+    some, seen = {}, {}
     for system, folder, _ in C.ACQUIRED_NAMES:
-        p, q = (os.path.join(C.REPORT_DIR, system + x) for x in (' packs.csv', '.csv'))
-        if not os.path.isfile(p) or not os.path.isfile(q):
+        p, q = os.path.join(C.REPORT_DIR, system + ' packs.csv'), os.path.join(C.REPORT_DIR, ACQUIRED_REPORT if system == 'ARCADE' else system + '.csv')
+        if not os.path.isfile(q) or not os.path.isfile(p) and not PK.notes():
             continue
-        of = {os.path.normcase(r['File']): r['Pack'] for r in C.read_csv(p)}
-        t, mine = os.path.getmtime(q), {}
-        for r in C.read_csv(q) if of else ():
-            pack = of.get(os.path.normcase(r.get('Source') or ''))
-            if pack:
-                r['Folder'] = folder
-                mine.setdefault(os.path.normcase(pack), []).append(r)
-        for k, rows in mine.items():
-            if t >= out.get(k, ([], 0))[1]:
-                out[k] = rows, t
+        of = {os.path.normcase(r['File']): r['Pack'] for r in C.read_csv(p)} if os.path.isfile(p) else {}
+        t = os.path.getmtime(q)
+        for r in C.read_csv(q):
+            src = r.get('Source') or ''
+            at = of.get(os.path.normcase(src)) or src
+            out_of = PK.origin(at)
+            if out_of:
+                seen.setdefault(os.path.normcase(out_of[0]), set()).add(os.path.normcase(out_of[1]))
+            elif at is src:
+                continue
+            r['Folder'] = folder
+            some.setdefault(os.path.normcase(out_of[0] if out_of else at), {}).setdefault(system, ([], t))[0].append(r)
+    for d in PK.notes().values():   # (what was found in a pack and no step has looked at: still to be added)
+        k = os.path.normcase(d['Pack'])
+        for folder, files in d['Own'].items():
+            left = [f for f in files if os.path.normcase(f.replace('/', os.sep)) not in seen.get(k, ())]
+            if left:
+                some.setdefault(k, {})['not yet ' + folder] = [{'Action': 'not added', 'Reason': '', 'Source': f, 'Folder': folder} for f in left], _noted(d)
+    out = {}
+    for k, by in some.items():
+        try:
+            at = os.path.getmtime(k)
+        except OSError:
+            at = 0
+        # (a report from before the archive was changed tells nothing of it, when a later one does)
+        fit = [x for x in by.values() if x[1] + 2 >= at] or [max(by.values(), key=lambda x: x[1])]
+        out[k] = [r for rows, _ in fit for r in rows], min(t for _, t in fit)
     return out
+
+
+def _opened():
+    from . import packs as PK
+    return {os.path.normcase(d['Pack']) for d in PK.notes().values() if not d.get('Why') and _noted(d)}
+
+
+def _noted(d):
+    """When a pack was last looked into: what is noted holds as long as the archive is still the same."""
+    from . import packs as PK
+    try:
+        return time.time() if PK._stamp(d['Pack']) == d['Stamp'] else 0
+    except (OSError, KeyError):
+        return 0
 
 
 def _why_not_pack(rows, names):
@@ -182,6 +216,8 @@ def look(archive=''):
     """Every file in the acquired folders: [{'Path', 'Name' (in the archive), 'Size', 'Mtime', 'Why' ('': its game is in the collection)}]."""
     rows, names, when = _rows()
     packs = _packs()
+    for k in _opened():   # (an older report may still have the pack as a file nothing was found in)
+        rows.pop(k, None)
     files, seen = [], set()
     not_here = [p for p in (C.CURATED_ROOT, C.WORK_ROOT) if p]
     for root in C.ACQUIRED_ROOTS:

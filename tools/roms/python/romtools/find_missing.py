@@ -124,13 +124,42 @@ def dat_args():
     return ['--dat-path', C.O.dat_dir, '--max-age-days', str(C.O.max_age_days), '--extra-dat-file', C.O.extra_dat_file]
 
 
+class Merged:
+    """A run for some of the games you got writes its reports about those only: what was known of the others is put back in after it."""
+
+    def __init__(self, *names):
+        self.was = {}
+        for n in names if C.just_these() is not None else ():
+            p = os.path.join(C.REPORT_DIR, n)
+            try:
+                self.was[p] = os.path.getmtime(p), C.read_csv(p)
+            except OSError:
+                pass
+
+    def done(self):
+        for p, (t, old) in self.was.items():
+            if not old or not os.path.isfile(p):
+                continue
+            col = 'File' if p.endswith(' packs.csv') else 'Source'
+            now = C.read_csv(p)
+            mine = {os.path.normcase(r.get(col) or '') for r in now}
+
+            def still(f):   # (a file changed since is not known any more)
+                try:
+                    return os.path.getmtime(f) <= t + 2
+                except OSError:
+                    return True
+            rest = [r for r in old if os.path.normcase(r.get(col) or '') not in mine and still(r.get(col) or '')]
+            C.write_csv(p, now + rest, list(old[0]))
+
+
 def system(sys_, a, add_args, today):
     folder = os.path.join(C.CURATED_ROOT, sys_['Folder'])
     C.box(sys_['Name'])
     report = os.path.join(folder, '_cleanup report.csv')
     added = lambda: any(r.get('Output') for r in C.read_csv(report))
     marks = os.path.join(folder, '_missing games.csv')
-    plain = not a.no_add and not a.search_all_sources and bool(C.ACQUIRED_ROOTS) and not a.from_device and not os.environ.get('ROM_ACQUIRED_EXACT') and not (os.path.exists(marks) and C.acquired_names(marks))
+    plain = not a.no_add and not a.search_all_sources and bool(C.ACQUIRED_ROOTS) and not a.from_device and not os.environ.get('ROM_ACQUIRED_EXACT') and C.just_these() is None and not (os.path.exists(marks) and C.acquired_names(marks))
     look = UN.Look(sys_['Name'], sys_['Folder'], add_args, sys_['Dats']) if plain else None   # (nothing but the games you got)
     if look and not look.files:
         look = None
@@ -173,7 +202,11 @@ def system(sys_, a, add_args, today):
     elif not a.no_add and (marked or in_folder or listing):
         if look:
             look.forget()
+        from .packs import ready
+        ready(sys_['Folder'])
+        reports = Merged(f"{sys_['Name']}.csv", f"{sys_['Name']} packs.csv")
         bad = C.run_tool([sys_.get('Tool', 'clean-roms'), '--mode', 'add', '--only', sys_['Name']] + add_args + (['--list-found'] if listing else []) + (['--no-cache'] if a.full_scan and not sys_.get('Tool') else []), under=sys_['Name'])
+        reports.done()
         if bad:
             FAILED.append(sys_['Name'])
         if not a.no_art and (not started or added()):
@@ -378,15 +411,21 @@ def arcade(a, add_args):
         say('  Not built yet: run romtools clean-arcade --mode copy first')
         return
     takes = accepted_options('clean-arcade')
-    look = None if a.search_all_sources else UN.Look('ARCADE', FOLDER, add_args)
+    look = None if a.search_all_sources or C.just_these() is not None else UN.Look('ARCADE', FOLDER, add_args)
     same = look.same() if look and not a.full_scan else ''
     if same:
         C.box('ARCADE')
         say('  ' + same)
         return
     say('')
+    from .packs import ready
+    ready(FOLDER)
     before = zips_here(folder)[0]
-    if C.run_tool(['clean-arcade', '--mode', 'add', '--quick-add'] + [x for x in add_args if x != '--quick-add' and (not x.startswith('--') or x in takes)]):
+    from .clean_arcade import ACQUIRED_REPORT
+    reports = Merged(ACQUIRED_REPORT, 'ARCADE packs.csv')
+    bad = C.run_tool(['clean-arcade', '--mode', 'add', '--quick-add'] + [x for x in add_args if x != '--quick-add' and (not x.startswith('--') or x in takes)])
+    reports.done()
+    if bad:
         FAILED.append('ARCADE')
         if look:
             look.forget()
@@ -471,6 +510,19 @@ def run(a):
                 except Exception as e:   # (the list itself is there: only the window's Show... goes without)
                     say(f'  (No details: {e})')
             return 0
+        from . import packs as PK
+        got = C.found_acquired()
+        fresh = {os.path.normcase(os.path.abspath(p)) for p in PK.add_to(got, a.full_scan)}
+        may = os.environ.get('ROM_MAY_START', '').split(',')   # (ticked, but nothing was seen for them before the packs were opened)
+        for name, folder, _ in C.ACQUIRED_NAMES if only and got.get('Packs') else ():
+            n = [PK.origin(p)[0] for p in got['Own'].get(folder, ()) if PK.origin(p)]
+            if not n or name in only:
+                continue
+            if name in may and C.can_start(name, folder):
+                only.append(name)
+                systems = [s for s in SYSTEMS if s['Name'] in only]
+            elif any(os.path.normcase(p) in fresh for p in n):
+                say(f'  Not added now: {C.many(sum(os.path.normcase(p) in fresh for p in n), "game file")} for {folder} in packs. Tick {folder}, or build it first, to add them')
         # (the steps started for each system read this, so the files are identified once)
         found = os.path.join(C.WORK_ROOT, f'acquired-{os.getpid()}.json')
         C.mkdir(C.WORK_ROOT)

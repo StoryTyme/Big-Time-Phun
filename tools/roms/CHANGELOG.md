@@ -6,6 +6,17 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.39.0 (2027-01-02)
+
+- **Packs are opened by themselves.** An archive with archives in it, with games of several systems, or with several disc games was left alone, or taken for one game. Adding games now unpacks it in the work
+  folder and adds the games in it that the databases know. The pack stays as it is, and goes to cold storage once all its games are in your collection.
+  [More about it](docs/building.md#packs).
+- **No arcade game twice.** FinalBurn Neo and MAME 2003-Plus often have other names for the same game, so some were built for both (*Dynasty Wars*, *Street Fighter*...). Now one is kept. The same game on other
+  hardware still stays.
+- **Boffo Will Watcho adds only what he moved**, so it is quick. **Add these games** is for everything else in that folder.
+- **Fixed: a better version was refused when you had two old copies of the game** ("another game has its name"). Now it takes the place of both. They go to the folder with replaced versions.
+- **Fixed: an archive with many disc games ended up as one big "game"** in the collection. If you have one, it has the archive's name.
+
 ## 2.38.0 (2027-01-02)
 
 - **Seven badges for Boffo Will Watcho**, on a side of their own of the bottom shelf in the trophy case: from *Behold!*, for the first game he takes in by himself, to *Clean Plate*, for the last one a

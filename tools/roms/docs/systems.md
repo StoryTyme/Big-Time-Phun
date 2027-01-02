@@ -341,6 +341,8 @@ py romtools.py clean-arcade --drop-all --mode add     # add games from sets you 
 - **One emulator per game, never two.** FinalBurn Neo when it runs the game
   and every file it needs was found; else MAME 2003-Plus. Vector games, and
   games FinalBurn Neo marks imperfect or without sound, prefer MAME 2003-Plus.
+  The two often have other names for the same game (`dynwar` and `dw`: *Dynasty Wars*): it is told by its title and its files, or its
+  title, maker and year. The same game on other hardware, such as Sega's Mega-Tech, or with other controls is a game of its own, and stays.
 - **One version per game**: the official release in your best region.
   Bootlegs are skipped when the real game is there (`--drop-unlicensed` leaves
   them all out).

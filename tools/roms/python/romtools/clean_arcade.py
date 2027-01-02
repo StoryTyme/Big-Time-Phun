@@ -355,13 +355,22 @@ def _seven_list(seven, path):
     return out
 
 
+OPENED = {}   # {a folder a set was unpacked to: the archive it came out of}
+
+
+def came_from(path):
+    """The archive a file was unpacked from in this run (the outermost one), else the file itself."""
+    return next((src for d, src in OPENED.items() if C.under(path, d)), path)
+
+
 def _unpack(seven, src):
-    """A .rar/.iso of zips, unpacked to the workspace once (zips and 7z files only); kept for the next run."""
+    """A .rar/.iso of zips (or a .zip/.7z of them), unpacked to the workspace once (zips and 7z files only); kept for the next run."""
     name = re.sub(r'\.part\d+$', '', os.path.splitext(os.path.basename(src))[0], flags=I)
     ident = __import__('hashlib').md5(src.lower().encode('utf-8')).hexdigest()[:6]
     dest = os.path.join(C.WORK_ROOT, 'arcade', f'{name}-{ident}')   # told apart by path: two sets may share a name
     marker = os.path.join(dest, '.done')
     stamp = f'{os.path.getsize(src)} {int(os.path.getmtime(src))}'
+    OPENED[dest] = came_from(src)
     try:
         with open(marker, encoding='utf-8') as f:
             if f.read().strip() == stamp:
@@ -422,14 +431,27 @@ def read_sources(roots, needed_sizes, mine=False):
         with open(path, 'rb') as f:
             return path, None, format(zlib.crc32(f.read()) & 0xFFFFFFFF, '08x')
 
-    zips = 0
-    for path, entries, got in SL.each(C.pmap(look, items, C.readers(items)), len(items), 'Reading', 'files'):
-        if entries is not None:
-            zips += _add_container(idx, path, entries)
-        elif isinstance(got, OSError):
-            warn(f'  {path}: {got}')
-        else:
-            idx.add(got, os.path.getsize(path), (path, None))
+    zips, deep = 0, 0
+    while items:
+        packs = []
+        for path, entries, got in SL.each(C.pmap(look, items, C.readers(items)), len(items), 'Reading', 'files'):
+            if entries is not None:
+                if deep < 3 and seven and any(re.search(r'\.(zip|7z)$', n, I) and s for n, s, _ in entries):   # (sets packed together)
+                    packs.append(path)
+                else:
+                    zips += _add_container(idx, path, entries)
+            elif isinstance(got, OSError):
+                warn(f'  {path}: {got}')
+            else:
+                idx.add(got, os.path.getsize(path), (path, None))
+        items, deep = [], deep + 1
+        for path in packs:
+            try:
+                sub = _unpack(seven, path)
+            except RuntimeError as e:
+                warn(f'  {e}')
+                continue
+            items += [os.path.join(d, f) for d, _, files in os.walk(sub) for f in sorted(files) if f.lower().endswith(('.zip', '.7z'))]
     say(f'  In your collection: {zips} zips' if mine else f'  {zips} zips read, {idx.files} files indexed')
     return idx
 
@@ -514,6 +536,53 @@ def _title(desc):
     return re.sub(r'\s*\([^)]*\)', '', desc).strip() or desc
 
 
+# (what a name says of another board, other controls or another edition: the same game on those is a game of its own)
+_BOARD = re.compile(r'mega-?tech|mega-?play|playchoice|jamma pcb|bubble system|deco cassette|trackball|mega drive version|vs\. version|ladies|\w+ hardware', I)
+_NO_MAKER = {'inc', 'ltd', 'corp', 'corporation', 'company', 'license', 'licensed', 'bootleg', 'hack', 'from', 'the', 'games', 'game', 'unknown'}
+
+
+def same_games(groups):
+    """Games the lists have under names that share nothing (dynwar for FinalBurn Neo, dw for MAME: Dynasty Wars): [(group, group)]. The same
+    title, and then most of the same files or the same maker and year. Never when the names speak of other boards or controls, and a game
+    one emulator lists twice is two games, unless all of one is in the other (MAME's alienaru: FinalBurn Neo's alienar, file for file)."""
+    titled, out = {}, []
+    for k, games in groups.items():
+        for g in games:
+            titled.setdefault(C.to_key(_title(g.desc)), {}).setdefault(k, []).append(g)
+    boards = lambda games: {' '.join(sorted({x.lower() for x in _BOARD.findall(g.desc)})) for g in games}
+    makers = lambda g: {w for w in re.findall(r'[a-z0-9]{3,}', g.maker.lower())} - _NO_MAKER
+
+    files = lambda g: {(r[2], r[1]) for r in g.roms}
+    bare = lambda g: C.to_key(re.sub(r'\bv[\d.]+\w*', '', _title(g.desc), flags=I))
+
+    def year(a, b):
+        return a.year.isdigit() and b.year.isdigit() and abs(int(a.year) - int(b.year)) <= 1
+
+    def share(g, h):
+        p, q = files(g), files(h)
+        return len(p & q) / min(len(p), len(q)) if p and q else 0
+
+    def all_in(x, y):
+        """Every version in x is for one emulator, and is there for another one in y, under a game of that name."""
+        emu = {g.emu for g in x}
+        return len(emu) == 1 and any(not h.cloneof and bare(h) == bare(x[0]) for h in y) and all(any(h.emu not in emu and share(g, h) >= .9 for h in y) for g in x)
+
+    for title, there in titled.items():
+        ks = sorted(there, key=lambda k: min(g.name for g in there[k]))
+        for i, x in enumerate(ks if title else ()):
+            for y in ks[i + 1:]:
+                a, b = there[x], there[y]
+                if boards(a) != boards(b) or len(boards(a)) > 1:
+                    continue
+                if {g.emu for g in groups[x]} & {g.emu for g in groups[y]}:
+                    same = all_in(groups[x], groups[y]) or all_in(groups[y], groups[x])
+                else:
+                    same = any(share(g, h) >= .5 or year(g, h) and makers(g) & makers(h) for g in a for h in b)
+                if same:
+                    out.append((x, y))
+    return out
+
+
 class Plan:
     def __init__(self, a):
         self.a = a
@@ -546,6 +615,11 @@ class Plan:
             for g in games.values():
                 if not g.bios:
                     groups.setdefault(find(f'{emu}:{g.name}'), []).append(g)
+        for x, y in same_games(groups):   # (in the two lists under other names: one game all the same)
+            x, y = find(x), find(y)
+            if x != y:
+                parent[x] = y
+                groups[y] += groups.pop(x)
         genres = rule_genres(catver)
         self.bios_needed = {emu: {} for emu in EMULATORS}
         self.samples_needed = set()
@@ -719,10 +793,12 @@ def no_bios(name, games):
 def left_out_now(target, rows):
     """Games in the Arcade folder this run no longer keeps there: [(file, why)]. A game counts when this run left it out
     by the rules, or keeps it as another set or with the other emulator; a game whose files are now missing is left alone."""
-    now = {}
+    now, by_set = {}, {}
     for r in rows:
         if r['Genre'] not in ('BIOS', 'Samples'):
             now.setdefault((r['Game'], str(r['Year']), r['Maker']), []).append(r)
+            for g in r.get('_members') or ():
+                by_set[EMULATORS[g.emu], g.name.lower()] = r
     gone = []
     for old in C.read_csv(os.path.join(target, '_cleanup report.csv')):
         if old.get('Action') != 'kept' or old.get('Genre') in ('BIOS', 'Samples') or not old.get('Output'):
@@ -730,7 +806,7 @@ def left_out_now(target, rows):
         path = os.path.join(target, *re.split(r'[\\/]', old['Output'])[-2:])
         if not os.path.isfile(path):
             continue
-        new = now.get((old['Game'], str(old.get('Year', '')), old.get('Maker', '')), [])
+        new = now.get((old['Game'], str(old.get('Year', '')), old.get('Maker', '')), []) or [r for r in [by_set.get((old.get('Emulator'), (old.get('Set') or '').lower()))] if r]
         if not new:
             continue
         r = new[0]
@@ -947,6 +1023,7 @@ def add_new(a, plan, pack, mine, idx, target, seven, bios_sets):
         found.append({'Source': path, **({'Action': 'kept', 'Reason': '' if same else 'other version of ' + os.path.basename(here[0]), 'Output': (same or here)[0]} if here else
                                          {'Action': 'left out', 'Reason': r['Reason'] if r['Action'] != 'kept' else 'could not be added', 'Output': ''})})
     C.mkdir(a.report_dir or C.REPORT_DIR)
+    C.write_csv(os.path.join(a.report_dir or C.REPORT_DIR, 'ARCADE packs.csv'), [{'File': r['Source'], 'Pack': came_from(r['Source'])} for r in found if came_from(r['Source']) != r['Source']], ['File', 'Pack'])
     list_path = os.path.join(a.report_dir or C.REPORT_DIR, ACQUIRED_REPORT)
     C.write_csv(list_path, found, ['Source', 'Action', 'Reason', 'Output'])
 

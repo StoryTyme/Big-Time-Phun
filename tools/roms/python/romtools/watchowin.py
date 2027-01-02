@@ -34,7 +34,8 @@ class Watcho:
         self.out, self.busy, self.moving = queue.Queue(), False, 0
         self.job, self.w, self.box = None, None, None
         self.auto = ('', 0)                        # (an answer that counts for a while, until when)
-        self.to_add, self.to_patch, self.taken, self.last = set(), [], [], 0
+        self.to_add, self.to_patch, self.taken, self.last = {}, [], [], 0   # (to_add: {system folder: the files moved there})
+        self.just = ''
         self.trouble, self.left, self.came, self.loading = [], [], 0, False
         self.pairs = []
 
@@ -256,9 +257,11 @@ class Watcho:
                                           + ('Patch my games... has them' if len(mine) == len(there) else 'Add these games and Patch my games... have them') + ' when you are ready.')
             self.taken = []
             return
-        self.to_add |= {r['System'] for r in there if r['What'] == W.GAME}
+        for r in there:
+            if r['What'] == W.GAME:
+                self.to_add.setdefault(r['System'], []).append(r['To'])
         self.to_patch += [r['To'] for r in mine]
-        if not self.on and self.to_add | set(self.to_patch) and not self.auto[0]:
+        if not self.on and (self.to_add or self.to_patch) and not self.auto[0]:
             self.last = 0   # (you pressed the button: no waiting)
             if self.may_add():
                 self.add()
@@ -285,10 +288,10 @@ class Watcho:
             return False
 
     def add(self):
-        """The games first, in a run like Add these games; then the patches."""
+        """The games first, in a run like Add these games, but for what he moved only; then the patches."""
         a = self.app
         if self.to_add:
-            folders, self.to_add = self.to_add, set()
+            folders, self.to_add = self.to_add, {}
             names = [n for n, folder, _ in C.ACQUIRED_NAMES if folder in folders]
             try:
                 args = a.for_systems(a.run_args(ask=False), names) + ['--add-acquired', '--no-update-check', '--no-push']
@@ -298,7 +301,10 @@ class Watcho:
             tab = a.current
             before = {f: W.Judge(self.app_target).there(f)[1] for f in folders}
             whole = {f: BD.complete(self.app_target, f) for f in folders}
-            a.start(args, TITLE)
+            fd, self.just = tempfile.mkstemp('.json', 'romtools-watcho-')
+            with open(fd, 'w', encoding='utf-8', errors='surrogatepass') as f:
+                json.dump(folders, f)
+            a.start(args, TITLE, {'ROM_ACQUIRED_JUST': self.just})
             if self.on and tab != 'Log':
                 a.show(tab)   # (you are doing something else)
             a.after_run = lambda code: self.added(code, before, whole)
@@ -319,6 +325,10 @@ class Watcho:
             a.after_run = lambda code: self.done()
 
     def added(self, code, before, whole):
+        try:
+            os.remove(self.just)
+        except OSError:
+            pass
         if code:
             self.trouble.append('Adding the games did not go well: the log says why.')
         J = W.Judge(self.app_target)

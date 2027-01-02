@@ -504,6 +504,10 @@ class Run:
             return
         roots = [s for s in system['Sources'] if os.path.exists(s)]
         units = get_units(roots)
+        packs = {os.path.normcase(p) for p in C.opened_packs()}   # (archives with archives in them: packs.py)
+        units = [u for u in units if os.path.normcase(u['Path']) not in packs]
+        from .packs import origin   # (out of a pack in the system's folder: as if it lay there)
+        at_home = lambda p: any(C.under(origin(p)[0], f) for f in C.acquired_folders(system['Folder'])) if origin(p) else C.just_these() is not None
         say(f'  {len(units)} games found in {C.many(len(roots), "source", sep="")}')
         cands, report = [], []
         loose = {os.path.normcase(f) for f in C.loose_acquired(system['Folder'])} if a.quick_add or C.adding_acquired() else set()
@@ -554,7 +558,7 @@ class Run:
                 continue
             # (a like name alone could be another version. A .chd has no checksum to compare: its disc says the system, so its exact name will do)
             named = u['Kind'] == 'chd' and e and stem(u['Path']).lower() == e['Name'].lower()
-            if how not in ('checksum', 'disc ID') and not named and os.path.normcase(u['Path']) in loose:
+            if how not in ('checksum', 'disc ID') and not named and os.path.normcase(u['Path']) in loose and not at_home(u['Path']):
                 say(f"  {leaf(u['Path'])}: not in the game database; to add it anyway, put it in a folder named {system['Folder']}")
                 report.append({'Join': '', 'Action': 'dropped', 'Reason': "not in Redump, and not in the system's folder", 'Source': u['Path'],
                                'Output': '', 'NoIntro': '', 'Region': '', 'Entry': ''})
