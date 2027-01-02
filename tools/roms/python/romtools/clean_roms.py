@@ -1129,6 +1129,7 @@ class Run:
             self.staging = os.path.join(C.WORK_ROOT, f'quick-add-{os.getpid()}')
         self.report_dir = a.report_dir or C.REPORT_DIR
         self.loose_marker = os.path.join(C.ACQUIRED_ROOT, '*')
+        self.stray_marker = os.path.join(C.ACQUIRED_ROOT, '**')
         self.add_roots = []
         self.seven = None
         self.unpacked = set()   # the folders this run unpacked to (removed after a copy or add)
@@ -1287,15 +1288,24 @@ class Run:
         # files from the acquired folder: its games are added without an X (loose ones only when identified)
         from_acq, from_loose = set(), set()
         files, closed = [], []
-        for src in system['Sources']:
-            loose = src == self.loose_marker
+        # (Game Boy Color games in a Game Boy folder, and the other way round)
+        not_mine, elsewhere = C.acquired_strays(system['Folder'])
+        got_folder = any(C.same_path(s, f) for s in system['Sources'] if s != self.loose_marker for f in acq_folders)
+        for src in list(system['Sources']) + ([self.stray_marker] if elsewhere and got_folder else []):
+            loose, stray = src == self.loose_marker, src == self.stray_marker
             if loose:
                 lst = C.loose_acquired(system['Folder'])
+            elif stray:
+                lst = elsewhere
+                say(f"  {C.many(len(lst), 'game')} for it in the folders of {'Game Boy' if system['Folder'] == 'Game Boy Color' else 'Game Boy Color'}")
             elif os.path.exists(src):
                 lst = self.walk(self.source_folder(src)) if (os.path.isdir(src) or re.search(r'\.(7z|rar|zip)$', src, I)) else [src]
             else:
                 continue
-            is_acq = not loose and self.mode == 'add' and any(C.same_path(src, f) for f in acq_folders)
+            in_got = not loose and not stray and any(C.same_path(src, f) for f in acq_folders)
+            if in_got and not_mine:
+                lst = [f for f in lst if os.path.normcase(f) not in not_mine]
+            is_acq = (stray or in_got) and self.mode == 'add'
             for f in lst:
                 # one archive per game (common for N64 sets): unpack each once; skip later parts of split RARs
                 if re.search(r'\.(7z|rar)$', f, I) or system['Kind'] == 'cart' and f.lower().endswith('.zip') and zipfile.is_zipfile(f) and len(K.inside(f)) > 1:
@@ -1740,7 +1750,7 @@ class Run:
                 by_group.setdefault((f"own|{m['Name']}" if own else m['Parent']).lower(), []).append(r)
             elif not r.get('NoIntro'):
                 by_title.setdefault(title(stem(r['Output'])), []).append(r)
-        out = {}
+        out, inside = {}, None
         for r in kept:
             c = self.picks.get(id(r))
             if not c or r['Action'] == 'kept (hack)' or not mine(r):
@@ -1749,6 +1759,10 @@ class Run:
             if not same:
                 # (a dump No-Intro doesn't know, told by its title only: 'Casino Kid 2' is the Casino Kid II you have)
                 twin = by_same.get(same_title(stem(r['Output']))) if not c['Match'] and not c['Unl'] and not c['Good']['PD'] else None
+                if not twin and not c['Match'] and c.get('Crc'):   # (the very same game under quite another name: told by what is in it)
+                    inside = inside or TL.Inside(out_dir, zip_entries)
+                    path = inside.find(c['Crc'], c.get('RawSize') or 0)
+                    twin = path and next((o for o in olds if leaf(rel_out(o['Output'], out_dir)).lower() == leaf(path).lower()), {'Output': path})
                 if twin:
                     out[id(r)] = (twin, '')
                 continue

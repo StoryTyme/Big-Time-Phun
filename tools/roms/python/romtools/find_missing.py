@@ -475,7 +475,7 @@ def run(a):
         found = os.path.join(C.WORK_ROOT, f'acquired-{os.getpid()}.json')
         C.mkdir(C.WORK_ROOT)
         with open(found, 'w', encoding='utf-8') as f:
-            json.dump(C.found_acquired(), f)
+            json.dump(dict(C.found_acquired(), Strays=C.acquired_strays()), f)
         os.environ['ROM_ACQUIRED_FOUND'] = found
         atexit.register(lambda: os.path.exists(found) and os.remove(found))
     C.update_dats()

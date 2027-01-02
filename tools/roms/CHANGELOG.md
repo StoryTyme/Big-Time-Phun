@@ -6,6 +6,13 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.34.1 (2027-01-02)
+
+- **Fixed: Game Boy Color games in a folder called GAMEBOY were added to Game Boy.** Folders like that often hold games of both. Each game now goes to its own system, also when it is zipped, and also the
+  other way round: Game Boy games in a Game Boy Color folder. The table before Add games counts them that way too.
+- **Fixed: the same game could be added twice under another name** when the databases don't know it, such as *0644 - Army Men - Turf Wars* beside *Army Men - Turf Wars*. Such a game is now compared with
+  your collection by what is in it, not only by its name.
+
 ## 2.34.0 (2027-01-02)
 
 - **Add games shows what it found as a table** before it asks: a row for each system, with the number of files and whether the system is new in your collection.

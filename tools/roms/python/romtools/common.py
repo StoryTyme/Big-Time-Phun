@@ -2096,6 +2096,33 @@ def scan_acquired():
     return out
 
 
+_strays = {}
+
+
+def acquired_strays(folder_name=None):
+    """Game Boy Color games in a Game Boy folder, and the other way round: (files in this system's folders that are the other one's, files
+    of this system in the other one's folders). Without a system: {system folder: its games in the other's folders}."""
+    import json
+    key = tuple(ACQUIRED_ROOTS)
+    if key not in _strays:
+        got = None
+        if os.environ.get('ROM_ACQUIRED_FOUND'):
+            try:
+                with open(os.environ['ROM_ACQUIRED_FOUND'], encoding='utf-8') as f:
+                    got = json.load(f)
+            except (OSError, ValueError):
+                pass
+        if not got or 'Strays' not in got or got.get('Roots') != list(key):
+            from .acquired import strays
+            got = {'Strays': strays(scan_acquired()['Folders'])}
+        _strays[key] = got['Strays']
+    all_ = _strays[key]
+    if folder_name is None:
+        return all_
+    other = {'Game Boy': 'Game Boy Color', 'Game Boy Color': 'Game Boy'}.get(folder_name)
+    return {os.path.normcase(p) for p in all_.get(other, [])}, list(all_.get(folder_name, []))
+
+
 def acquired_folders(folder_name):
     """One system's folders in the acquired folders; where they would be when there are none."""
     return list(scan_acquired()['Folders'].get(folder_name) or [os.path.join(r, folder_name) for r in ACQUIRED_ROOTS])
@@ -2139,8 +2166,11 @@ def loose_acquired(folder_name):
 
 
 def has_acquired_files(folder_name, loose=True):
+    not_mine, elsewhere = acquired_strays(folder_name)
+    if elsewhere:
+        return True
     for own in acquired_folders(folder_name):
-        if os.path.isdir(own) and next(_walk_files(own), None):
+        if os.path.isdir(own) and any(os.path.normcase(f) not in not_mine for f in _walk_files(own)):
             return True
     return loose and bool(loose_acquired(folder_name))
 
@@ -2227,10 +2257,13 @@ def acquired_games(folder):
         if rar_part(f) == 1:
             split.append(f)
         return rar_part(f) < 2
-    files = [f for f in found_acquired()['Own'].get(folder, []) if counts(f)]
+    not_mine, elsewhere = acquired_strays(folder)
+    files = [f for f in found_acquired()['Own'].get(folder, []) if counts(f)] + elsewhere
     more = len(files)
     for f in (f for d in scan_acquired()['Folders'].get(folder, []) for f in _walk_files(d)):
         ext = game_ext(f)
+        if os.path.normcase(f) in not_mine:
+            continue
         if _GAME_FILES.match(ext):
             if counts(f):
                 files.append(f)

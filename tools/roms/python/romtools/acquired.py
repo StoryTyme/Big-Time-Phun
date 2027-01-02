@@ -59,6 +59,64 @@ def is_ps1_pbp(path):
         return False
 
 
+def strays(folders):
+    """{system folder: its games that lie in the other one's folder}, for the Game Boy and the Game Boy Color: a folder called GAMEBOY often
+    holds games of both. A file's type makes it one to look at, and the databases tell; a .gbc they don't know by its header. Archives count
+    when all in them is the other one's (.zip only: the others are not opened for this)."""
+    import zipfile
+    import zlib
+    from .clean_roms import ext_of, zip_entries
+    from .sort_sources import SYS, TEXT_EXT
+    out, index = {}, {}
+
+    def known(key):
+        if not index:
+            index[''] = None
+            for name in ('GB', 'GBC'):
+                for f in [x for x in map(C.find_dat, SYS[name]['Dats']) if x] + list(C.extra_dat_files(name)):
+                    try:
+                        for rom in C.parse_dat(f).iter('rom'):
+                            if rom.get('crc'):
+                                index[f"{rom.get('crc').lower()}:{rom.get('size')}"] = name
+                    except Exception:   # (a list that can't be read: the step that adds the games says so)
+                        continue
+        return index.get(key)
+
+    def color(head):
+        return len(head) > 0x143 and head[0x143] & 0x80
+
+    for here, there, system, ext in (('Game Boy', 'Game Boy Color', 'GBC', '.gbc'), ('Game Boy Color', 'Game Boy', 'GB', '.gb')):
+        def other(path):
+            """Whether this file is a game of the other system."""
+            try:
+                kind = ext_of(path).lower()
+                if kind == ext:
+                    with open(path, 'rb') as f:
+                        b = f.read()
+                    s = known(f'{zlib.crc32(b):08x}:{len(b)}')
+                    return s == system or not s and system == 'GBC' and bool(color(b))
+                if kind != '.zip':
+                    return False
+                games = [e for e in zip_entries(path) if e[1] > 0 and not TEXT_EXT.match(ext_of(e[0]).lower())]
+                if not games or any(ext_of(e[0]).lower() != ext for e in games):
+                    return False
+                for name, size, crc in games:
+                    s = known(f'{crc.lower()}:{size}')
+                    if not s and system == 'GBC':
+                        with zipfile.ZipFile(path) as z, z.open(name) as f:
+                            s = 'GBC' if color(f.read(0x150)) else None
+                    if s != system:
+                        return False
+                return True
+            except (OSError, ValueError, KeyError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error):
+                return False   # (unreadable: the folder's own system says what is wrong)
+        files = [f for d in folders.get(here, []) for f in C._walk_files(d) if f.lower().endswith((ext, '.zip'))]
+        mine = [f for f, yes in zip(files, C.pmap(other, files, C.readers(files))) if yes]
+        if mine:
+            out[there] = mine
+    return out
+
+
 def identify(files):
     """{'Own': {system folder: files}, 'Unknown': files} for the given files."""
     own, unknown = {}, []

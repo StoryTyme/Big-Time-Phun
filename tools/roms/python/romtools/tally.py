@@ -136,15 +136,16 @@ class Inside:
                         pass
         except OSError:
             pass
-        self.read = {}
+        self.read, self.exact = {}, {}
+        for path, _, s, c in self.files:
+            self.exact.setdefault((s, c.upper()), path)
 
     def find(self, crc, size):
         """The file that has it, or ''. crc and size: of the game without the header some copies have."""
         import zipfile
         import zlib
-        for path, _, s, c in self.files:
-            if s == size and c.upper() == crc.upper():
-                return path
+        if (size, crc.upper()) in self.exact:
+            return self.exact[size, crc.upper()]
         for path, name, s, _ in self.files:
             if s - size in (16, 64, 128, 512):   # (a copy with a header in front)
                 if (path, name) not in self.read:

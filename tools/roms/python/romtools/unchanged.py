@@ -58,7 +58,7 @@ class Look:
         self.files = {}
         for d in C.acquired_folders(folder):
             self.files.update(_under(d))
-        for p in C.loose_acquired(folder):
+        for p in C.loose_acquired(folder) + C.acquired_strays(folder)[1]:
             self.files[p] = _stat(p)
         self.files = {os.path.normcase(os.path.abspath(p)): s for p, s in self.files.items()}
 
