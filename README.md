@@ -29,6 +29,13 @@
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="25%" align="center"><img src="tools/roms/docs/img/watcho.gif" alt="Two green eyes that blink and look around"></td>
+<td><b>New: <a href="tools/roms/docs/building.md#boffo-will-watcho">Boffo Will Watcho</a></b><br><i>Ever get the feeling somebody's watching your downloads?</i><br>Download a game the way you always do. He spots it, puts it in its place and adds it to your collection, by your rules. Only what is surely a game moves, and you can put anything back. He is off until you tick him.</td>
+</tr>
+</table>
+
 You have GoodTools sets, No-Intro sets, a decade of downloads in random folders. You get **one copy of each game**: the best version, a clean name, sorted by system, with box art and a list of what you're still missing.
 
 > [!IMPORTANT]
