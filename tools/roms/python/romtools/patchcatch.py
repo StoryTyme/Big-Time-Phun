@@ -231,10 +231,14 @@ class Catcher:
         if w.state() == 'withdrawn':
             w.deiconify()
 
+    def running(self):
+        """Is a run going? (The window keeps the last one, also when it is over.)"""
+        return bool(self.app.runner and self.app.runner.running)
+
     def state(self):
         """Nothing can be patched while a run is going."""
         if self.w and self.w.winfo_exists():
-            self.app.enable(self.now, not self.app.runner)
+            self.app.enable(self.now, not self.running())
 
     def shut(self):
         if self.w and self.w.winfo_exists():
@@ -270,11 +274,11 @@ class Catcher:
 
     def keep(self):
         n = len(self.moved())
-        if n and not self.app.runner:
+        if n and not self.running():
             self.app.status.configure(text=f"{C.many(n, 'patch', 'patches')} put in your patches folder. Patch my games... has them when you are ready.")
 
     def patch(self):
-        if self.app.runner:
+        if self.running():
             return
         some = self.moved()
         if some:

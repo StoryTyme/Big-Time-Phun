@@ -6,6 +6,10 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.36.1 (2027-01-02)
+
+- **Fixed: Patch now... stayed grey** in the note about patches you downloaded, once something had run since you opened the tools.
+
 ## 2.36.0 (2027-01-02)
 
 - **Keep both.** You get one version of each game, and the game databases say which ones belong together. Sometimes those are different games: *Osu! Tatakae! Ouendan* was left out for *Elite Beat Agents*,
