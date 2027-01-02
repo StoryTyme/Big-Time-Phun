@@ -25,6 +25,10 @@ CHUNK = 256 * 1024
 FLAGS = ['--retries', '1', '--low-level-retries', '1', '--contimeout', '20s', '--timeout', '1m', '--log-level', 'ERROR']
 
 
+def _there(row):
+    return (row.get('Real') or [f"{row['System']}/{row['Paths'][0]}"])[0]
+
+
 def _cat(m, path, at, count):
     return [m.rclone, 'cat', RM.remote_path(m.r, path), '--offset', str(at), '--count', str(count)] + FLAGS + RM.NO_CONFIG
 
@@ -94,7 +98,7 @@ def alike(x, who):
     got = {}
 
     def ask(m):
-        got[m] = shape(m, f"{x.rows[m]['System']}/{x.rows[m]['Paths'][0]}", x.size)
+        got[m] = shape(m, _there(x.rows[m]), x.size)
     ts = [threading.Thread(target=ask, args=(m,), daemon=True) for m in who]
     for t in ts:
         t.start()
@@ -177,7 +181,7 @@ def fetch(job, p, lock, stall):
     """Fetches one part into the file. Returns (bytes, what rclone said, why it was given up or '')."""
     m, x = p.m, job.x
     row, waits, ended, why = x.rows[m], [time.monotonic()], threading.Event(), []
-    r = subprocess.Popen(_cat(m, f"{row['System']}/{row['Paths'][0]}", p.at, p.end - p.at), env=m.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    r = subprocess.Popen(_cat(m, _there(row), p.at, p.end - p.at), env=m.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     said = []
 
     def watch():

@@ -22,8 +22,10 @@ import zipfile
 import zlib
 
 from . import cia_files as CIA
+from . import apart as AP
 from . import common as C
 from . import slow as SL
+from . import strays as ST
 from . import rewind as RW
 from . import rollup as RO
 from . import runlog
@@ -529,10 +531,12 @@ def name_bad_ones(system, out_dir, db=None):
     path = os.path.join(out_dir, '_cleanup report.csv')
     rows = C.read_csv(path) if os.path.isfile(path) else []
     some = [r for r in rows if r.get('Action') in ('kept', 'kept (translation)') and not r.get('NoIntro') and r.get('Output', '').lower().endswith('.zip')]
-    only = (db or read_dats(system['Dats']))['OnlyBad'] if some else {}
-    if not only:
+    db = db or (read_dats(system['Dats']) if some else None)
+    only = db['OnlyBad'] if some else {}
+    found = name_long_ones(system, out_dir, db, some) if some and system['Name'] == 'GBA' else 0
+    if not only and not found:
         return
-    sizes, found = {int(ck.split(':')[1]) for ck in only}, 0
+    sizes = {int(ck.split(':')[1]) for ck in only}
     for r in some:
         try:
             with zipfile.ZipFile(os.path.join(out_dir, rel_out(r['Output'], out_dir))) as z:
@@ -551,6 +555,28 @@ def name_bad_ones(system, out_dir, db=None):
             continue
     if found:
         C.write_csv(path, rows, list(rows[0]))
+
+
+def name_long_ones(system, out_dir, db, rows):
+    """The same for Game Boy Advance games with leftovers behind their end (gba_starts): recognised since 2.36.0."""
+    global FP
+    FP = FP or Fingerprints(os.path.join(C.REPORT_DIR, 'fingerprints.tsv'))   # (find-missing has none: each file is read once, ever)
+    system = next(s for s in SYSTEMS if s['Name'] == system['Name'])
+    def one(r):
+        try:
+            c = get_candidate(system, db, os.path.join(out_dir, rel_out(r['Output'], out_dir)))
+        except (OSError, zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+            return None
+        return c['Match'] if c and c.get('Long') else None
+    found = 0
+    for r, m in zip(rows, C.pmap(one, rows)):
+        if m:
+            r['NoIntro'], r['Region'] = m['Name'], ', '.join(m['Regions'])
+            found += 1
+    if found:
+        say(f"  {C.many(found, 'game')} the database did not know by {'its' if found == 1 else 'their'} whole file {'has' if found == 1 else 'have'} leftovers of another behind the end: known now")
+    FP.save()
+    return found
 
 
 def find_match(db, crc, size):
@@ -648,6 +674,21 @@ class Fingerprints:
 
 
 FP = None   # the run's Fingerprints, set by run()
+
+
+def gba_starts(data):
+    """Checksums of how a GBA file starts, at every size a cartridge has: many old dumps have leftovers of another game behind the
+    end of theirs, and are only known by what comes before it. 'P:<size>=<crc>,...' ('P:' when there is nothing to try)."""
+    out, crc, at, n = [], 0, 0, len(data)
+    size = 1 << 20
+    while size < n:
+        crc = zlib.crc32(memoryview(data)[at:size], crc)
+        at = size
+        # (another game starts further on: a cartridge with several)
+        if not any(data[i + 4:i + 0xA0] == data[4:0xA0] and data[i:i + 0xC0] != data[:0xC0] for i in range(size, n, 1 << 20)):
+            out.append(f'{size}={crc & 0xFFFFFFFF:08x}')
+        size *= 2
+    return 'P:' + ','.join(out)
 
 
 def fingerprint(kind, data, inner):
@@ -811,13 +852,22 @@ def cart_candidate(system, db, path):
         have = [x for x in K.inside(path) if K.kind_of(x[1]) == system['Name']]
         if not have:
             return None
-        index, inner, size, _ = have[0]
+        ticks = mtime_ticks(path) if FP else 0
+        rec = FP.get(path, c['Size'], ticks, 'carts') if FP else None
+        try:
+            several = json.loads(rec[4]) if rec else K.in_zip(path)
+        except (ValueError, OSError, RuntimeError, zipfile.BadZipFile):
+            several = None
+        if FP and not rec:
+            FP.put([path, str(c['Size']), str(ticks), 'carts', json.dumps(several)] + [''] * (FP_FIELDS - 5))
+        index, inner, size, _ = next(x for x in have if not several or x[0] == several[0])
+        c['Several'] = bool(several)
         c.update(Inner=inner, Entry=index, EntryCount=len(have))
     elif K.kind_of(name) != system['Name']:
         return None   # (pictures and notes beside the games)
     cart = inner or name
     ticks = mtime_ticks(path) if FP else 0
-    rec = FP.get(path, c['Size'], ticks, 'cart') if FP else None
+    rec = FP.get(path, c['Size'], ticks, 'cart 2') if FP else None
     try:
         crc, seen = rec[4], json.loads(rec[5])
     except (TypeError, IndexError, ValueError):
@@ -828,7 +878,7 @@ def cart_candidate(system, db, path):
         except (K.NotACart, IndexError, ValueError, zlib.error) as e:
             seen = {'Why': str(e) if isinstance(e, K.NotACart) else 'damaged'}
         if FP:
-            FP.put([path, str(c['Size']), str(ticks), 'cart', crc, json.dumps(seen)] + [''] * (FP_FIELDS - 6))
+            FP.put([path, str(c['Size']), str(ticks), 'cart 2', crc, json.dumps(seen)] + [''] * (FP_FIELDS - 6))
             FP.count('read')
     else:
         FP.count('known')
@@ -836,7 +886,9 @@ def cart_candidate(system, db, path):
     if m and system['Name'] == 'TIC80':
         seen.pop('Why', '')   # (the console takes more than the checks here do)
     title = m['Title'] if m else K.title_of(cart, seen) if 'Title' in seen else K.stem(cart)
-    c.update(Crc=crc, RawSize=size, Why=seen.get('Why', ''), Needs=[leaf(n).lower() for n in seen.get('Needs', [])], Sure=not seen.get('Why'), Title=title,
+    if c.get('Several') and not m:   # (the cart to start is often called start, or has a number: the name of the .zip says more)
+        title = K.title_of(stem(path), seen)
+    c.update(Crc=crc, RawSize=size, Why=seen.get('Why', ''), Needs=seen.get('Needs', []), Asks=seen.get('Needs', []) + seen.get('May', []) + seen.get('Includes', []), Includes=seen.get('Includes', []), Sure=not seen.get('Why'), Title=title,
              Good=dict(read_good_name('x', ''), Title=title), Revision=m['Revision'] if m else revision(name) or float((re.search(r'-(\d{1,2})$', K.stem(cart)) or [0, 0])[1]))
     if m:
         c.update(Group=m['Parent'], Proto=m['Proto'])
@@ -919,7 +971,7 @@ def get_candidate(system, db, path):
             learned = True
             if FP:
                 FP.count('read')
-        elif not rec[4]:
+        elif not rec[4] or system['Name'] == 'GBA' and not rec[11] and not find_match(db, rec[4], int(rec[5])):
             if order is not None:
                 data = joined if joined is not None else join_entries(path, order)
             elif index >= 0:
@@ -928,7 +980,7 @@ def get_candidate(system, db, path):
                 with open(path, 'rb') as f:
                     data = f.read()
             rec[4:9] = fingerprint(kind, data, c.get('Inner', name))
-            rec[11] = rom_header(kind, data)
+            rec[11] = gba_starts(data) if system['Name'] == 'GBA' else rom_header(kind, data)
             learned = True
             if FP:
                 FP.count('read')
@@ -941,6 +993,9 @@ def get_candidate(system, db, path):
         if not c['Match']:
             if pcrc:
                 c['Match'] = find_match(db, pcrc, int(plen))
+            if rec[11].startswith('P:') and not c['Match']:
+                c['Match'] = next((m for m in (find_match(db, x.partition('=')[2], int(x.partition('=')[0])) for x in rec[11][2:].split(',') if x) if m), None)
+                c['Long'] = bool(c['Match'])
             rom_size = int(rsize)
     if learned and FP:
         FP.put(rec)
@@ -990,6 +1045,9 @@ def get_candidate(system, db, path):
         label = re.sub(r'\((Usa|Jpn|Eur)\)', lambda m: '(' + m.group(1)[0].upper() + ')', label, flags=I)
     if c['Installable'] and '|' in rec[11] and CIA.needs_title(stem(c.get('Inner', name))) and (label == stem(name) and CIA.needs_title(label) or 'Inner' in c and CIA.needs_title(stem(name))):
         label = rec[11].split('|', 1)[1] or label   # (a file named after a number: by the title in the game itself)
+    if not c['Match']:
+        label = ST.no_number(label, db['ByKey'])
+        c['Homebrew'] = ST.homebrew(stem(name), system['Name'])
     good = read_good_name(label, os.path.dirname(path))
     c['Good'] = good
     m = c['Match']
@@ -1025,8 +1083,8 @@ def get_candidate(system, db, path):
 
 # ------------------------------------------------------------------ choosing
 def is_homebrew(c):
-    """An (Aftermarket) or WonderWitch No-Intro entry, a file it doesn't know that says (PD), or one from get-free-homebrew."""
-    return bool(not c['Match'] and c['Good']['PD'] or (c['Match'] and re.search(r'\((Aftermarket|WonderWitch)\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
+    """An (Aftermarket) or WonderWitch No-Intro entry, a file it doesn't know whose name says so (strays.homebrew), or one from get-free-homebrew."""
+    return bool(not c['Match'] and (c['Good']['PD'] or c.get('Homebrew')) or (c['Match'] and re.search(r'\((Aftermarket|WonderWitch)\)', c['Match']['Name'], I)) or C.under(c['Source'], C.HOMEBREW_ROOT) and not C.same_path(c['Source'], C.HOMEBREW_ROOT))
 
 
 # where a game without a language in its No-Intro name is in English
@@ -1057,6 +1115,7 @@ def score(c):
     if (c['Rank'] >= len(C.O.region_order) or C.O.region_order[int(c['Rank'])] == 'Europe') and not in_english(c): s += 200
     if not c['Match']: s += 50
     if g['Alt']: s += 20
+    if c.get('Long'): s += 15   # (the same game without leftovers behind its end is the better file)
     if not g['Verified'] and not c['Match']: s += 10
     s -= min(c['Revision'], 9)
     if c['Ext'] != '.zip': s += 1   # same ROM in both NES folders
@@ -1243,6 +1302,43 @@ class Run:
                 raise FileExistsError(r['Output'])
             SL.copy(r['Source'], r['Output'], True)
 
+    def carts_together(self, cands):
+        """Which PICO-8 carts are parts of a game: {a part's file: the one to start}. The one to start gets Several, and Lacks: what isn't there."""
+        folders, out = {}, {}
+        for c in cands:
+            if 'Entry' not in c and not c['Why']:
+                folders.setdefault(c['Folder'], {})[leaf(c['Source'])] = c
+        for folder, some in folders.items():
+            if not any(c['Asks'] for c in some.values()):
+                continue
+            b = K.Beside(next(iter(some.values()))['Source'])
+            asks = {n: [x for need in c['Asks'] for x in b.find(need.partition(':')[0])] for n, c in some.items()}
+            parts = K.parts_in(asks)
+            out.update({some[n]['Source']: some[m]['Source'] for n, m in parts.items()})
+        for c in cands:
+            if c['Source'] in out or c['Why'] or not c['Asks'] and not c.get('Several'):
+                continue
+            try:
+                files, c['Lacks'] = K.whole(c['Source'], c.get('Entry'))
+            except (OSError, ValueError, IndexError, zlib.error, zipfile.BadZipFile) as e:
+                c['Why'] = f'damaged ({e})'
+                continue
+            several, c['Several'] = c.get('Several'), len(files) > 1
+            if not c['Several'] or several or c['Match']:
+                continue
+            pack = next((p for d, p in self.per_game_of.items() if C.under(c['Source'], d)), None)
+            if pack and all(x['Source'] == c['Source'] or out.get(x['Source']) == c['Source'] for x in cands if self.per_game_of and any(p == pack and C.under(x['Source'], d) for d, p in self.per_game_of.items())):
+                name = re.sub(r'[ _-]+v?\d+(\.\d+)+$|[ _-]+v\d+$', '', stem(pack), flags=I)   # (all there is in an archive: its name says more, without the version)
+            elif re.fullmatch(r'(start|main|title|menu|intro|boot|game|index|cart|\D*[_\- ]?0*[01])', K.stem(c['Source']), I):
+                name = os.path.basename(c['Folder'])   # (in a folder of its own: that has the name of the game, unless it is the system's)
+            else:
+                continue
+            if C.to_key(name) not in ('pico8', 'pico', 'carts', 'games', 'roms'):
+                c['Title'] = K.title_of(name, {'Title': ''})
+                c['Good'] = dict(c['Good'], Title=c['Title'])
+                c['Group'] = f"title|{C.to_key(c['Title'])}|"
+        return out
+
     @staticmethod
     def copy_cart(r):
         """A PICO-8 or TIC-80 game: a cart that is a picture becomes a plain .p8, and the picture its cover art."""
@@ -1250,9 +1346,15 @@ class Run:
             raise FileExistsError(r['Output'])
         index = int(r['Entry']) if str(r['Entry']) != '' else None
         data, name = K.read(r['Source'], index), entry_name(r['Source'], index) if index is not None else leaf(r['Source'])
-        p8 = data if K.kind_of(name) == 'TIC80' else K.look(data, name)['P8']
-        with open(r['Output'] + '.part', 'wb') as f:
-            f.write(p8)
+        if K.kind_of(name) == 'TIC80':
+            files = [(name, data)]
+        else:
+            files = K.whole(r['Source'], index)[0]
+        if r['Output'].lower().endswith('.zip'):
+            K.write_whole(r['Output'] + '.part', files)
+        else:
+            with open(r['Output'] + '.part', 'wb') as f:
+                f.write(files[0][1])
         os.replace(r['Output'] + '.part', r['Output'])
         art = os.path.join(os.path.dirname(r['Output']), 'Cover Art', stem(r['Output']) + '.png')
         try:
@@ -1290,6 +1392,7 @@ class Run:
         files, closed = [], []
         # (Game Boy Color games in a Game Boy folder, and the other way round)
         not_mine, elsewhere = C.acquired_strays(system['Folder'])
+        mixed = {os.path.normcase(p) for p in C.acquired_strays().get('+', ())} if system['Name'] in ('GB', 'GBC') else ()
         got_folder = any(C.same_path(s, f) for s in system['Sources'] if s != self.loose_marker for f in acq_folders)
         for src in list(system['Sources']) + ([self.stray_marker] if elsewhere and got_folder else []):
             loose, stray = src == self.loose_marker, src == self.stray_marker
@@ -1325,6 +1428,9 @@ class Run:
                         RO.look(f'{leaf(f)}: {why}')
                         closed.append((f, why))
                         continue
+                    if os.path.normcase(f) in mixed:
+                        from .acquired import gb_side
+                        got = [g for g in got if gb_side(g) in (None, system['Name'])]
                 else:
                     got = [f]
                 for g in got:
@@ -1397,17 +1503,17 @@ class Run:
                     programs.add(alias_key(c))
         enc_db = read_dats(system['Encrypted']) if system.get('Encrypted') else None
         kept_cands = []
-        # (games made of several carts: each of them, and what it starts)
-        together = {(c['Folder'].lower(), n) for c in cands if c.get('Needs') for n in c['Needs'] + [leaf(c['Source']).lower()]}
+        parts = self.carts_together(cands) if system['Kind'] == 'cart' else {}
         for c in cands:
             inner = c.get('Inner', c['Source'])
             g = c['Good']
             if system['Kind'] == 'cart':
-                mine = (c['Folder'].lower(), leaf(c['Source']).lower())
                 if c['Why']:
                     drop(c, c['Why'])
-                elif mine in together or (mine[0], mine[1] + '.png') in together or (mine[0], re.sub(r'\.png$', '', mine[1])) in together:
-                    drop(c, K.MULTI)
+                elif c['Source'] in parts:
+                    drop(c, f"part of a game of several carts: {leaf(parts[c['Source']])}")
+                elif c.get('Lacks'):
+                    drop(c, f"it needs {', '.join(c['Lacks'][:3])}{' and more' if len(c['Lacks']) > 3 else ''}, which {'is' if len(c['Lacks']) == 1 else 'are'} not beside it: get all files of this game together")
                 else:
                     kept_cands.append(c)
                 continue
@@ -1452,6 +1558,9 @@ class Run:
                 continue
             if not c['Match'] and system.get('DropDemos') and re.search(r'\bdemo\b', re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', stem(inner)), I):
                 drop(c, 'not a game (a demo)')
+                continue
+            if not c['Match'] and ST.no_game(stem(c['Source'])) and C.to_key(g['Title']) not in db['ByKey'] and not C.keep_title(stem(c['Source'])):
+                drop(c, 'not a game (a demo, picture or test)')
                 continue
             if not c['Match'] and g['PD']:
                 # the title, and the whole name without its (tags) and [flags]: "Airman (Megaman2) Sound Demo" is a demo, "Pong (MML Hack)" a game
@@ -1663,7 +1772,7 @@ class Run:
                 entry = str(c['Entry'])
             if system.get('NoZip'):
                 # kept unzipped (out of its zip when it came in one): .lha, or always .3ds (a .cci is the same thing)
-                out_ext = sys_ext
+                out_ext = '.zip' if c.get('Several') else sys_ext
                 entry = str(c['Entry']) if 'Entry' in c else ''
             action = 'kept (hack)' if item['Hack'] else 'kept (translation)' if c.get('Translated') else 'kept'
             report.append(row(c, action, output=os.path.join(d, nm + out_ext), entry=entry, join=c.get('Join', '')))
@@ -1741,7 +1850,7 @@ class Run:
         olds = [r for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')) if r.get('Output') and r.get('Action') in ('kept', 'kept (translation)')
                 and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir)))]
         by_group, by_title, by_same = {}, {}, {}
-        title = lambda name: ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', name))
+        title = lambda name: ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', ST.no_number(name)))
         for r in olds:
             by_same.setdefault(same_title(stem(r['Output'])), r)
             m = by_name.get(r.get('NoIntro') or '')
@@ -1958,7 +2067,9 @@ class Run:
                 continue
             # (in this run's report: kept is what is in the collection)
             old, why = had.get(id(r), (None, ''))
-            r['Action'], r['Reason'] = 'not added', (f"better than {leaf(old['Output'])} ({why}), but not swapped in" if why else
+            # (by quite another name: said, as it may be a game of its own)
+            other = old and r['NoIntro'] and not set(AP.titles(r['NoIntro'])) & set(AP.titles(old.get('NoIntro') or stem(old['Output'])))
+            r['Action'], r['Reason'] = 'not added', (f"better than {leaf(old['Output'])} ({why}), but not swapped in" if why else f"you have another version of it: {leaf(old['Output'])}" if other else
                                                      f"you have it already: {leaf(old['Output'] if old else r['Output'] if os.path.exists(r['Output']) else have_file.get(parent_of(r['NoIntro'])) or r['Output'])}")
         theirs = lambda r: os.path.normcase(r['Source']) in from_acq or os.path.normcase(r['Source']) in from_loose
         unknown = [r for r in report if os.path.normcase(r['Source']) in from_loose and not r['NoIntro'] and not any(r is x for x in new) and not (self.picks.get(id(r)) or {}).get('Sure')]
@@ -1980,6 +2091,7 @@ class Run:
         told = a.quick_add and any(map(theirs, report))
         if told:
             self.tell_tally(system, [r for r in report if theirs(r)], new, swapped)
+            AP.tell([r for r in report if theirs(r) or r['Action'].startswith('kept')])
         for r in unknown:   # (in this run's report: kept is what is in the collection)
             if r['Action'].startswith('kept'):
                 r['Action'], r['Reason'] = 'not added', UNKNOWN

@@ -150,7 +150,7 @@ def _why_not(r, names, depth=0, root=''):
     if action.startswith('kept'):
         return '' if r.get('Output') and os.path.isfile(os.path.join(out, rel_out(r['Output'], out))) else ADD_FIRST
     if action == 'not added':
-        m = re.match(r'^you have it already: (.+)$', reason) or re.match(r'^better than (.+\.\w+) \([^()]*\), but not swapped in$', reason)
+        m = re.match(r'^you have (?:it already|another version of it): (.+)$', reason) or re.match(r'^better than (.+\.\w+) \([^()]*\), but not swapped in$', reason)
         return '' if m and there(m.group(1)) else ADD_FIRST if m or not reason else reason
     m = re.match(r'^(?:other version of|identical copy of|another copy of) (.+)$', reason)
     if m and depth < 5:

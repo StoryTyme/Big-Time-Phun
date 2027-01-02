@@ -40,6 +40,44 @@ The genres come from the [libretro database](https://github.com/libretro/libretr
 [LaunchBox Games Database](https://gamesdb.launchbox-app.com) ([how](systems.md)).
 To keep a game the rules would drop, use `--keep-title` (above).
 
+### Keep both
+
+You get one version of each game. Which ones are versions of each other is what the game databases say, and they go by where a game came from. So now and then two are filed as one game while there is more
+to it:
+
+- **Different games.** *Osu! Tatakae! Ouendan* and *Elite Beat Agents* share their rules, not their songs or stories. The tools know eight like that, and always keep both.
+- **The same game with another look**, such as *Panel de Pon* and *Tetris Attack*. The tools know about 75. You get one of them, unless you tick **Also keep games that got a different look elsewhere** on
+  the Rules tab (`keep-both --looks on`).
+- **Only another name**, such as *Super Probotector* and *Contra III*. You get one of them.
+
+To keep a particular game beside the other one, press **Other versions...** on the Rules tab. It lists the games in your folders that were left out for one you have by another name, the different looks
+first. Tick the ones you want, press **Save**, and add games again. In the list of files that **Add games** found, pick such a game and press **Keep both**. Unticking a game later doesn't delete it from your
+collection. On the command line: `keep-both --add "Panel de Pon (Japan)"`, with the name the game has in the database, and `--remove` to undo it. Your choices are in `keep-both.txt` in
+[your own files](getting-started.md#your-own-files).
+
+This is for cartridge systems and handhelds. Disc games are only versions of each other when they have the same title, so those with another name are kept anyway.
+
+### Strays
+
+No game database knows every file. What they don't know is judged by its name, and now and then something slips in that doesn't belong in a curated collection. **Find strays...** on the Rules tab looks
+through the whole collection for such files and shows them in a list:
+
+| What it is | What that means | Ticked? |
+|---|---|---|
+| Same game twice | The databases don't know this file, and a good copy of the same game is there. | Yes |
+| Maybe the same game | The same, but look first: the other copy is from a region you like less, is a prototype, or has another name. | No |
+| Homebrew | Made by fans, often long after the console was sold. | Only when your rules leave out homebrew |
+| Not a game | Pictures, sound tests, diagnostic cartridges. | Yes |
+| Changed by somebody | It has an intro or cheats added, and it is the only copy you have. | No |
+
+**Move ticked out** moves the ticked ones to a folder next to your collection (`Curated ROMs to review`), sorted by kind and system, with a list of where everything was. Nothing is deleted: look through it,
+and throw it away yourself when you are sure. [Rewind](rewind.md) puts all of it back. Files that only *you* have, and that nothing is odd about, are not on the list.
+
+Names on your always-keep list are left alone. On the command line: `strays` only looks, `strays --move-all` also moves what is ticked, and `--type "Homebrew"` picks one kind.
+
+Adding games goes by the same signs, so strays stay out from now on: a second copy of a game you have, pictures and tests, and homebrew when you leave that out. A Game Boy Advance game with leftovers of
+another behind its end is recognised by the part that counts, and a release number in front of a name (*0031 - Konami Krazy Racers*) goes off it.
+
 ## Sorting any folder of games
 
 ```sh

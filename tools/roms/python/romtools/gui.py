@@ -46,6 +46,7 @@ from . import winfit
 from . import picklists as P
 from . import portable as PT
 from . import rewindwin as RWW
+from . import apart as AP
 from . import rollup
 from . import selfupdate as SU
 from . import slow
@@ -951,28 +952,37 @@ class App:
         self.cat_vars, self.other_vars = {}, {}
         self.all_var = self.check(pg, 'All categories', 8, 30, False, 300)
         Tooltip(pg.winfo_children()[-1], 'Ticks or unticks the eight kinds below at once.\nOn the command line: --drop-all')
-        y = 56
+        y = 52
         for k, text in CATEGORY_SWITCHES.items():
             self.cat_vars[k] = self.check(pg, text, 24, y, k in saved)
             Tooltip(pg.winfo_children()[-1], f'{RULE_TIPS[k]}\nOn the command line: {flag(k)}')
             self.cat_vars[k].trace_add('write', lambda *_: self._sync_all(False))
             y += 20
-        self.label(pg, 'Also leave out', 8, y + 4, bold=True)
-        y += 24
+        self.label(pg, 'Also leave out', 8, y + 2, bold=True)
+        y += 22
         for k, text in OTHER_SWITCHES.items():
-            self.other_vars[k] = self.check(pg, text, 24, y, k in saved)
+            self.other_vars[k] = self.check(pg, text, 24, y, k in saved, 390)   # (not under the buttons on the right)
             Tooltip(pg.winfo_children()[-1], f'{RULE_TIPS[k]}\nOn the command line: {flag(k)}')
             y += 20
+        self.looks = self.check(pg, 'Also keep games that got a different look elsewhere', 8, y + 2, AP.read()[0], 360)
+        Tooltip(pg.winfo_children()[-1], 'The same game with other characters, such as Panel de Pon beside Tetris Attack, or Dragon Ball beside Dragon Power.\n'
+                'Unticked: one of them is enough.\nOn the command line: keep-both --looks on')
+        self.looks.trace_add('write', lambda *_: AP.set_looks(self.looks.get()))
+        self.button(pg, 'Other versions...', 418, y, 124, command=lambda: self.open_list('versions'))
+        self.tips(pg, {'Other versions...': 'Games in your folders that were left out because you have another version of them, by another name.\nTick the ones you want as well: Keep both.'})
+        y += 20
+        self.button(pg, 'Find strays...', 418, y + 10, 124, command=self.on_strays)
+        self.tips(pg, {'Find strays...': "Looks through your collection for files that don't belong there: a game you have twice, homebrew, test pictures.\nShows a list first. Nothing is deleted: what you tick moves to a folder next to the collection."})
         # off unless ticked: deletes files from the collection
-        self.delete_left_out = self.check(pg, 'Also delete them if they are in my collection already', 8, y + 8, 'DeleteLeftOut' in saved, 360)
+        self.delete_left_out = self.check(pg, 'Also delete them if they are in my collection already', 8, y + 12, 'DeleteLeftOut' in saved, 360)
         c = pg.winfo_children()[-1]
-        self.odd_boxes.append((RWW.odd_box(self, pg, 372, y + 9, lambda: RWW.explain(self)), 372, y + 9))
+        self.odd_boxes.append((RWW.odd_box(self, pg, 372, y + 13, lambda: RWW.explain(self)), 372, y + 13))
         self.delete_left_out.trace_add('write', lambda *_: self.show_odd())
         c.configure(fg=THEME['Danger'], activeforeground=THEME['Danger'])
         gems.burning(self, c, self.delete_left_out)
         Tooltip(c, 'Ticked: a run deletes games from your collection that these rules leave out now (--delete-left-out).\n'
                    'Unticked: games already there stay, and the rules only count for new ones. Rewind keeps what a run deletes, up to the space you give it.')
-        y += 42
+        y += 38
         self.label(pg, 'Always keep these games, whatever is ticked above (names, with commas):', 8, y)
         self.keep = self.entry(pg, '', 8, y + 20, 274)
         Tooltip(pg.winfo_children()[-1], 'Part of a name is enough: Tetris keeps every Tetris. The next run adds them to your always-keep list.')
@@ -4348,7 +4358,7 @@ class App:
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'ExportWindow': bool(self.settings.get('ExportWindow', True)), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'ServersOpen': sorted(self.servers_open), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'NextSound': self.next_sound.get(), 'NextMoves': self.next_moves.get(),
-             'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
+             'CatchPatches': self.settings.get('CatchPatches', True), 'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -5126,6 +5136,37 @@ class App:
         else:
             self.remove_and_copy([], True)
 
+    def on_strays(self):
+        """Find strays...: looks through the collection, and shows what may not belong there."""
+        from .listwin import ListWindow
+        title = 'Find strays'
+        if self.busy:
+            self.message('Something is running; wait for it to finish.', title)
+            return
+        if not os.path.isdir(self.target.get().strip()):
+            self.message('No collection there yet: press Make it Boffo! first.', title)
+            return
+        self.sync_env()
+        self.open_busy('Looking through your collection...', cancel=True)
+        try:
+            code, text = self.quiet(romtools_cmd() + ['strays', '--steps'] + (['--drop-homebrew'] if self.other_vars['DropHomebrew'].get() else []), env=dict(tool_env(), PYTHONIOENCODING='utf-8'),
+                                    encoding='utf-8', timeout=7200, step=lambda t: self.busy and self.busy[1].configure(text=f'Looking through {t}...'))
+        finally:
+            self.close_busy()
+        if code is None:
+            return
+        if code:
+            self.message(f'That did not work:\n\n{text.strip()[-600:]}', title, 'error')
+            return
+        self.list_window = ListWindow(self, 'strays')
+
+    def move_strays(self, files):
+        path = C.user_file('strays to move.json')
+        C.mkdir(os.path.dirname(path))
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(files, f, ensure_ascii=False)
+        self.start(['strays', '--move', path] + (['--drop-homebrew'] if self.other_vars['DropHomebrew'].get() else []), 'Moving strays')
+
     def on_remove_games(self, look=False):
         """Remove games... of On this device...: takes games off it, without copying."""
         from .listwin import ListWindow
@@ -5820,6 +5861,10 @@ class App:
         p = os.path.normpath(p)
         if folder or not last:   # (one patch from somewhere else doesn't change which folder is yours)
             self.hacks_from.set(p if folder else os.path.dirname(p))
+        self.plan_hacks([p])
+
+    def plan_hacks(self, paths):
+        """What these patches, archives and folders fit, and then the table to choose from."""
         plan = os.path.join(C.REPORT_DIR, 'hacks-plan.csv')
         if os.path.exists(plan):
             os.remove(plan)   # (a scan that finds nothing leaves none)
@@ -5830,7 +5875,7 @@ class App:
                 HackWindow(self, plan)
             elif code == 0:
                 self.message('No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .ppf, .aps, .rup or .bdf files, often inside a .zip or .7z.', 'ROM hacks')
-        self.start_hacks([p, '--plan', '--plan-file', plan], 'Scan ROM hacks', done)
+        self.start_hacks([*paths, '--plan', '--plan-file', plan], 'Scan ROM hacks', done)
 
     def start_hacks(self, args, what, after=None):
         t = self.target.get().strip()

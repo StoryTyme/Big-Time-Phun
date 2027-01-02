@@ -6,6 +6,32 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.36.0 (2027-01-02)
+
+- **Keep both.** You get one version of each game, and the game databases say which ones belong together. Sometimes those are different games: *Osu! Tatakae! Ouendan* was left out for *Elite Beat Agents*,
+  which has other songs and stories. Eight games like that now stay beside the other one by themselves. For the rest there is **Other versions...** on the Rules tab: games in your folders that were left
+  out for one you have by another name. Tick the ones you want as well. In the list of files Add games found, the button **Keep both** does the same. [More about it](docs/building.md#keep-both).
+- **Also keep games that got a different look elsewhere**, a new switch on the Rules tab, off at first: *Panel de Pon* beside *Tetris Attack*, *Dragon Ball* beside *Dragon Power*. About 75 games that are
+  the same underneath, with other characters.
+- **Find strays...**, a new button on the Rules tab, looks through your collection for files that don't belong there: a game you have twice, homebrew, test pictures. It shows a list first. What you tick moves
+  to a folder next to the collection, and Rewind puts it back. Nothing is deleted. [More about it](docs/building.md#strays).
+- **Strays stay out when you add games.** Homebrew that the databases don't know is told by its name (a date long after the console was sold, *Indie*, *Homebrew*) and left out if you leave out homebrew.
+  Pictures and test cartridges are never added. *0031 - Konami Krazy Racers* is *Konami Krazy Racers*, so it isn't added beside the one you have.
+- **More Game Boy Advance games are recognised**: many old dumps have leftovers of another game behind their end, and no database knew them.
+- **Look on...**, in the window that finds hacks, searches romhacking.net in your browser for the game you picked, or for any game whose name you type.
+  On the cover wall, a game you opened has **Hacks...**, which does that for games of every system. For Mario games it offers SMW Central too.
+  [More about it](docs/rom-hacks.md#looking-on-other-sites).
+- **Patches you download are caught.** After you open a hack page from the tools, a note appears when a patch arrives in your Downloads folder: patch now, or keep it for later and patch them all at once.
+  The tools remember which game you were looking for, so a patch that doesn't say what it is for has its game filled in. Nothing moves before you say so, and you can turn it off.
+  [More about it](docs/rom-hacks.md#patches-you-download).
+- **PICO-8 games of several carts** are taken in now: as one game, with all its carts. An export puts them in a folder of their own, and **Test this game** starts the right one. If a part is missing, the
+  report says which. [More about it](docs/systems.md).
+- **Game Boy Color games in a `.7z` or `.rar` in a Game Boy folder** go to Game Boy Color, and the other way round. An archive with games of both is sorted game by game.
+- **Add games says which game was left out for another one**, by both names. Its report called such a game one you have already.
+- **Get it**: when your RetroArch has no core for a system, **Test this game** now offers to get the one that plays it, from RetroArch's own server.
+- **Pulls understand the usual folder names.** A server or handheld doesn't need folders named like your collection any more: `gb` is the Game Boy, `sfc` the Super Nintendo, `megadrive` and `sega32x` are
+  both Mega Drive, also inside a `roms` folder. Arcade games still need a folder laid out like your collection. [More about it](docs/servers.md#other-folder-names).
+
 ## 2.35.0 (2027-01-02)
 
 - **A game's other names.** Your collection often has the Japanese version of a game, under its Japanese name. Rest the mouse on a game in a list and a note says what else it is called: *Lolo no Daibouken* is

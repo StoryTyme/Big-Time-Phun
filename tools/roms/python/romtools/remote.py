@@ -1339,10 +1339,10 @@ def art_there(rclone, r, env, names):
 
 
 def _listing(rclone, r, env, names):
-    """{folder: {path inside it: size}} of these folders on the server, reports included, in one go; None when it can't be listed."""
+    """{folder: {path inside it: size}} of these folders on the server (or folder/folder), reports included, in one go; None when it can't be listed."""
     args = ['lsf', remote_path(r), '-R', '--files-only', '--format', 'sp', '--separator', '\t', '--filter', '- /*/Cover Art/**']
     for n in names:
-        args += ['--filter', f'+ /{n}/**']
+        args += ['--filter', '+ /' + re.sub(r'([\\\[\]*?{}])', r'\\\1', n) + '/**']
     res = subprocess.run([rclone] + args + ['--filter', '- **'] + NO_CONFIG, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if res.returncode:
         text = (res.stderr or '').lower()
@@ -1359,7 +1359,10 @@ def _listing(rclone, r, env, names):
     for line in res.stdout.splitlines():
         size, _, path = line.partition('\t')
         d, _, rel = path.partition('/')
-        if rel:
+        if d not in names:   # (a folder in a folder)
+            d = f"{d}/{rel.partition('/')[0]}"
+            rel = rel.partition('/')[2]
+        if rel and d in names:
             out.setdefault(d, {})[rel] = int(size) if size.isdigit() else -1
     return out
 

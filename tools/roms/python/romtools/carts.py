@@ -7,8 +7,12 @@ it, and named by its file, or by the title its maker wrote in it.
 
 A .p8.png is a picture of a cartridge with the game hidden in it. Nearly every tool and emulator menu takes it for a picture, so the
 collection keeps the game as a .p8, and the picture as its cover art. (Packs of these games often shorten the name to .p8, which makes a
-file that says .p8 and is a picture: told by what is in it.)"""
+file that says .p8 and is a picture: told by what is in it.)
 
+A game of several carts (one starts or reads the others, by their file names) is kept as one .zip with all of them, the one to start
+first, and its name in the zip's comment: so it is one game everywhere. An export unpacks it into a folder of its own."""
+
+import fnmatch
 import os
 import re
 import struct
@@ -21,7 +25,7 @@ DATS = {'PICO8': 'PICO-8 (libretro)', 'TIC80': 'TIC-80 (libretro)'}
 URL = 'https://raw.githubusercontent.com/libretro/libretro-database/master/dat/{}.dat'
 FILE = re.compile(r'\.(p8|p8\.png|tic)$', I)
 BIG = 4 << 20   # no cart comes near this size
-MULTI = 'one of several carts that need each other, which is not supported yet: copy that game to your device yourself, all its files together'
+MOST = 64   # carts of one game: nobody has made one of more, and a .zip with more is a pack of games
 _GAME = re.compile(r'^game \((.*?)^\)', re.M | re.S)
 _ROM = re.compile(r'rom \( name (?:"([^"]*)"|(\S+)) size "?(\d+)"?(?: md5 "?\w+"?)? crc "?(\w+)')
 # what follows a name and only says which version of the game it is
@@ -259,7 +263,9 @@ def _tic_code(data):
 
 
 _FIELD = re.compile(r'^\s*(?:--|//|#|;+|%)\s*(title|author)\s*:\s*(.+?)\s*$', I | re.M)
-_LOADS = re.compile(r'\b(?:load|reload|cstore)\s*(?:\([^()"\']*)?\s*["\']([^"\'#\n]+?\.p8(?:\.png)?)["\']', I)
+_LOADS = re.compile(r'\b(?:load|reload)\s*(?:\([^()"\']*)?\s*["\']([^"\'#\n]+?\.p8(?:\.png)?)["\']', I)
+_BUILT = re.compile(r'\b(?:load|reload)\s*\([^()"\']*["\']([\w\- ]+)["\']\s*\.\.[^"\']{1,60}\.\.\s*["\']([\w\- ]*\.p8(?:\.png)?)["\']', I)   # ("part"..n..".p8")
+_SAVES = re.compile(r'\bcstore\s*\([^()"\']*["\']([^"\'#\n]+?\.p8(?:\.png)?)["\']', I)   # (one it writes itself: need not be there)
 _INCLUDES = re.compile(r'^[ \t]*#include[ \t]+(\S+)', I | re.M)
 NAMELESS = re.compile(r'^(\d+|cart(ridge)?\d*|[0-9a-f]{32})$', I)   # (as the sites give them)
 
@@ -271,7 +277,7 @@ def look(data, name):
         for k, v in _FIELD.findall(code[:4000]):
             found.setdefault(k.lower(), v)
         title = found.get('title', '')
-        return {'Title': '' if title.lower() in ('game title', 'title') else title[:60], 'Author': found.get('author', '')[:60], 'Needs': [], 'P8': data}
+        return {'Title': '' if title.lower() in ('game title', 'title') else title[:60], 'Author': found.get('author', '')[:60], 'Needs': [], 'May': [], 'Includes': [], 'P8': data}
     p8 = to_p8(data) if data[:4] == b'\x89PNG' else data[3:] if data[:3] == b'\xef\xbb\xbf' else data   # (emulators want nothing before its first word)
     text = p8.decode('utf-8', 'replace')
     if not re.match(r'pico-8 cartridge\b', text, I):
@@ -284,7 +290,8 @@ def look(data, name):
             break
         told.append(m[1])
     return {'Title': told[0] if told and len(told[0]) <= 40 else '', 'Author': re.sub(r'^by\s*:?\s+', '', told[1], flags=I)[:60] if len(told) > 1 else '',
-            'Needs': list(dict.fromkeys(_LOADS.findall(code) + _INCLUDES.findall(code))), 'P8': p8}
+            'Needs': list(dict.fromkeys(_LOADS.findall(code))), 'May': list(dict.fromkeys([f'{a}*{b}' for a, b in _BUILT.findall(code)] + _SAVES.findall(code))),
+            'Includes': list(dict.fromkeys(_INCLUDES.findall(code))), 'P8': p8}
 
 
 def title_of(name, seen):
@@ -314,6 +321,174 @@ def read(path, index=None):
             return f.read(BIG + 1)
     with zipfile.ZipFile(path) as z:
         return z.read(z.infolist()[index])
+
+
+# ------------------------------------------------------------------ games of several carts
+class Beside:
+    """The files a cart can load: those in its own folder, or beside it in its .zip."""
+
+    def __init__(self, path, index=None):
+        self.path, self.z = path, None
+        if index is None:
+            self.dir, self.name = os.path.dirname(path), os.path.basename(path)
+            self.files = {n.lower(): n for n in os.listdir(self.dir)}
+        else:
+            with zipfile.ZipFile(path) as z:
+                all_ = [(n, i.filename.replace('\\', '/')) for n, i in enumerate(z.infolist()) if not i.is_dir()]
+            d, _, self.name = dict(all_)[index].rpartition('/')
+            d = d + '/' if d else ''
+            self.at = {n[len(d):]: i for i, n in all_ if n.startswith(d)}
+            self.files = {n.lower(): n for n in self.at}
+        self.zipped = index is not None
+
+    def find(self, need):
+        """The names there of a file a cart asks for ("part*.p8": all that fit)."""
+        need = need.replace('\\', '/').removeprefix('./').lower()
+        if need.startswith('/') or ':' in need or '..' in need.split('/'):
+            return []
+        if '*' in need:
+            return [n for k, n in sorted(self.files.items()) if '/' not in k and (fnmatch.fnmatchcase(k, need) or fnmatch.fnmatchcase(k, need + '.png'))]
+        for k in (need, need + '.png', re.sub(r'\.png$', '', need)):
+            if k in self.files:
+                return [self.files[k]] if self.zipped or os.path.isfile(os.path.join(self.dir, self.files[k])) else []
+            if not self.zipped and '/' in k and os.path.isfile(os.path.join(self.dir, *k.split('/'))):
+                return [k]
+        return []
+
+    def read(self, name):
+        return read(self.path, self.at[name]) if self.zipped else read(os.path.join(self.dir, *name.split('/')))
+
+
+def parts_in(carts):
+    """Which carts are parts of another: {name: the one to start}. carts: {name: the names of the others it asks for}"""
+    near = {n: set() for n in carts}
+    for n, others in carts.items():
+        for o in others:
+            if o in near and o != n:
+                near[n].add(o)
+                near[o].add(n)
+    out, seen = {}, set()
+    for n in carts:
+        if n in seen or not near[n]:
+            continue
+        group, todo = set(), [n]
+        while todo:
+            x = todo.pop()
+            if x not in group:
+                group.add(x)
+                todo += near[x]
+        seen |= group
+
+        def reach(x):
+            got, todo = set(), [x]
+            while todo:
+                y = todo.pop()
+                if y not in got:
+                    got.add(y)
+                    todo += [o for o in carts[y] if o in group]
+            return got
+        asked = {o for x in group for o in carts[x] if o != x}
+        # (from the one to start all others are reached; most let you go back to it, so it may be asked for as well)
+        first = min(group, key=lambda x: (-len(reach(x)), x in asked, not re.search(r'start|main|title|menu|intro|boot', x, I), not re.search(r'(^|\D)0*[01](\D|$)', stem(x)),
+                                          -len(carts[x]), len(x), x.lower()))
+        out.update({x: first for x in group if x != first})
+    return out
+
+
+def _code_of(p8, tab=None):
+    code = re.split(r'^__(?:gfx|gff|map|sfx|music|label|meta:\w+)__\s*$', p8.decode('utf-8', 'replace').split('__lua__', 1)[-1], maxsplit=1, flags=re.M)[0].strip('\n')
+    tabs = re.split(r'^-->8\s*$', code, flags=re.M)
+    return code if tab is None else tabs[tab].strip('\n') if tab < len(tabs) else ''
+
+
+def whole(path, index=None):
+    """A cart with everything it needs: (its files [(name, contents)], the one to start first; the names of those that aren't there).
+    What a cart includes from other files is put in the cart itself."""
+    b = Beside(path, index)
+    lacks, files, done = [], {}, set()
+
+    def included(data):
+        def put(m):
+            name, _, tab = m[1].partition(':')
+            got = b.find(name)
+            if not got:
+                lacks.append(name)
+                return m[0]
+            t = b.read(got[0])
+            return (_code_of(look(t, got[0])['P8'], int(tab) if tab.isdigit() else None) if FILE.search(got[0]) else t.decode('utf-8-sig', 'replace')).replace('\r\n', '\n').rstrip('\n')
+        return _INCLUDES.sub(put, data.decode('utf-8', 'replace')).encode('utf-8') if _INCLUDES.search(data.decode('utf-8', 'replace')) else data
+    todo, first = [(b.name, None)], None
+    while todo:
+        name, asked = todo.pop(0)
+        if name.lower() in done or len(done) >= MOST:
+            continue
+        done.add(name.lower())
+        data = b.read(name)
+        try:
+            seen = look(data, name)
+        except (NotACart, IndexError, ValueError, zlib.error):
+            lacks.append(name)
+            continue
+        for n in seen['Needs'] + seen['May']:
+            got = b.find(n)
+            todo += [(x, n if '*' not in n else x) for x in got]
+            if not got and n in seen['Needs']:
+                lacks.append(n)
+            if got and got[0].lower() == b.name.lower():
+                first = n.replace('\\', '/').removeprefix('./')   # (the name the others know it by)
+        # (a picture that is asked for by that name stays one; one with an include becomes a .p8, as only text can hold it)
+        files[name] = (asked, data if (asked or '').lower().endswith('.png') else included(seen['P8']))
+    out = []
+    for name, (asked, data) in files.items():
+        own = first or stem(name) + '.p8' if name == b.name else asked
+        if name == b.name and own.lower().endswith('.png') and data[:4] != b'\x89PNG':
+            data = b.read(name) if b.read(name)[:4] == b'\x89PNG' else data
+        out.append((own, data))
+    return out, list(dict.fromkeys(lacks))
+
+
+def in_zip(path):
+    """What a .zip with several carts is: (the number of the one to start, whether it needs others), or None when they are separate games."""
+    have = inside(path)
+    if not 1 < len(have) <= MOST:
+        return None
+    with zipfile.ZipFile(path) as z:
+        told = re.match(r'start: (.+)$', z.comment.decode('utf-8', 'replace'))
+    for n, name, _, _ in have:
+        if told and name == told[1]:
+            return n, True
+    asks, number = {}, {}
+    for n, name, _, _ in have:
+        name = name.replace('\\', '/')
+        number[name] = n
+        d = name.rpartition('/')[0]
+        try:
+            seen = look(read(path, n), name)
+        except (NotACart, IndexError, ValueError, zlib.error):
+            continue
+        b = Beside(path, n)
+        asks[name] = [(d + '/' if d else '') + x for need in seen['Needs'] + seen['May'] + seen['Includes'] for x in b.find(need.partition(':')[0])]
+    parts = parts_in(asks)
+    if not parts:
+        return None
+    first = max(set(parts.values()), key=lambda m: (sum(p == m for p in parts.values()), m))
+    return number[first], True
+
+
+def first_of(path):
+    """The name of the cart to start in a .zip of the collection."""
+    with zipfile.ZipFile(path) as z:
+        told = re.match(r'start: (.+)$', z.comment.decode('utf-8', 'replace'))
+        names = [i.filename for i in z.infolist() if FILE.search(i.filename)]
+    return told[1] if told and told[1] in names else names[0] if names else ''
+
+
+def write_whole(path, files):
+    """The .zip of a game of several carts. Always the same for the same carts."""
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.comment = f'start: {files[0][0]}'.encode('utf-8')
+        for name, data in files:
+            z.writestr(zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
 
 
 def picture_for(path, data):

@@ -292,6 +292,28 @@ def about(r):
     return out
 
 
+# ------------------------------------------------------------------ other sites, in your browser
+def look_for(text):
+    """What to search a hack site for: the game's name without its subtitle, article and region. 'The Legend of Zelda - A Link to the Past' -> 'Legend of Zelda'."""
+    t = re.split(r' - |: |\(|\[', _name(text, 120).strip())[0].strip() or _words(text, 120)
+    return re.sub(r'^(The|A|An)\s+(?=\S)', '', t, flags=I)
+
+
+def look_on(*names):
+    """[(what the menu says, address)] of the searches for hacks of this game, by each of these names of it. These sites turn programs away: an address is only ever
+    opened in your browser, never read from here. Mario games have SMW Central first."""
+    text = ' / '.join(x for x in names if x)
+    wanted = {n.lower(): n for n in map(look_for, reversed([x for x in names if x])) if re.search(r'[^\W_]', n)}
+    if not wanted:
+        return []
+    out = [(f'{n} on romhacking.net', f'https://www.romhacking.net/?page=hacks&title={urllib.parse.quote_plus(n)}&hacksearch=Go') for n in reversed(wanted.values())]
+    if re.search(r"\bmario\b|\byoshi'?s island\b", text, I):
+        what, part = (('Super Mario 64', 'sm64hacks') if re.search(r'\bmario 64\b', text, I) else ("Yoshi's Island", 'yihacks') if re.search(r"\byoshi'?s island\b", text, I)
+                      else ('Super Mario World', 'smwhacks'))
+        out.insert(0, (f'{what} hacks on SMW Central', 'https://www.smwcentral.net/?p=section&s=' + part))
+    return out
+
+
 # ------------------------------------------------------------------ the command
 def add_parser(sub):
     p = sub.add_parser('find-hacks', help='List ROM hacks that fit the games you have (SNES, N64, GBA), with their pages.', description=__doc__,

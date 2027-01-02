@@ -15,6 +15,7 @@ from . import known as K
 from . import look as L
 from . import nextup as N
 from . import pickwin as PW
+from . import getcore as GC
 from . import testgame as TG
 
 WIDE, HIGH, LEAST = 940, 670, (800, 624)
@@ -83,6 +84,8 @@ class Box:
         self.where = tk.Label(w, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w')
         self.file = b(w, 'Show the file', 0, 0, 10, 28, command=wall.on_file)
         app.hover_tip(self.file, 'Opens its folder in the Files window, with this game picked.')
+        self.hacks = b(w, 'Hacks...', 0, 0, 10, 28, command=self.on_hacks)
+        app.hover_tip(self.hacks, 'Are there ROM hacks of this game? Searches for its name on a hack site, in your browser.')
         self.shut = b(w, 'Put it back', 0, 0, 10, 28, command=self.close)
         for e, k in (('<Left>', (-1, 0)), ('<Right>', (1, 0)), ('<Up>', (0, -1)), ('<Down>', (0, 1))):
             w.bind(e, lambda e, k=k: (wall.walk(*k), 'break')[1])
@@ -288,7 +291,8 @@ class Box:
         self.next.place(x=118, y=foot, width=100, height=28)
         self.shut.place(x=W_ - 12 - 120, y=foot, width=120, height=28)
         self.file.place(x=W_ - 12 - 246, y=foot, width=120, height=28)
-        self.where.place(x=230, y=foot, width=max(10, W_ - 12 - 246 - 8 - 230), height=28)
+        self.hacks.place(x=W_ - 12 - 342, y=foot, width=90, height=28)
+        self.where.place(x=230, y=foot, width=max(10, W_ - 12 - 342 - 8 - 230), height=28)
         size = left + 12, foot - 10
         if size != self.size:
             self.size = size
@@ -417,6 +421,16 @@ class Box:
     def say_try(self, text, how='Muted'):
         self.try_note.configure(text=text, fg=self.T[how])
 
+    def on_hacks(self):
+        """Its hacks on other sites: by its English name too, when it has another one here."""
+        from . import altnames as AN
+        from . import hackfind as H
+        from .findhackwin import look_menu
+        r = self.r
+        got = AN.look(r['System'], r['Name'], r['Game'], region=r['Region'])
+        self.last_menu = look_menu(self.app, self.w, self.hacks, H.look_on(*([got[1]] if got and got[0] and len(got) > 1 else []), r['Game']),
+                                   (r['Game'], r['System'], '' if r['Type'] == 'Hack' else self.wall.path(r)))
+
     def on_with(self):
         """What it is played with."""
         s, T, system, ra = self.app.settings, self.T, self.system(), self.retro()
@@ -475,11 +489,49 @@ class Box:
                 self.pick_retroarch()
             elif got:
                 webbrowser.open(TG.HELP)
+        elif e.what == 'core' and GC.can(self.retro(), self.system()):
+            ra, core = self.retro(), GC.can(self.retro(), self.system())
+            name = TG.name_of(ra, core)
+            got = askwin.ask_which('Try it out', f"Your RetroArch has no core for this system yet. {name} plays it.\n\nGet it now? It comes from RetroArch's own server (buildbot.libretro.com) "
+                                   f"and goes in its folder for cores, as when you get it in RetroArch. It is their newest test build{', free for your own use only' if core in GC.NOT_SOLD else ''}.",
+                                   'Get it', 'Another program...', parent=self.w)
+            if got == 'Get it':
+                self.get_core(ra, core, name)
+            elif got:
+                self.pick_program(self.system())
         elif e.what == 'core':
             if askwin.askyesno('Try it out', f'{e}\n\nDo you have another program for it? Press Yes to choose it.', parent=self.w):
                 self.pick_program(self.system())
         elif str(e):
             self.app.message(str(e), 'Try it out', 'warning')
+
+    def get_core(self, ra, core, name):
+        """Fetches a core for RetroArch, beside the window."""
+        out, at, self.busy = [], [0, 0], True
+        self.show_try()
+
+        def work():
+            try:
+                out.append(GC.get(ra, core, lambda done, size: at.__setitem__(slice(None), (done, size)), lambda: self.closed))
+            except TG.NotNow as e:
+                out.append(e)
+            except Exception as e:
+                out.append(TG.NotNow(f'{name} could not be fetched: {e}'))
+
+        def look():
+            if self.closed:
+                return
+            if not out:
+                self.say_try(f'Getting {name}...' + (f' {100 * at[0] // at[1]}%' if at[1] else ''), 'Info')
+                self.w.after(100, look)
+                return
+            self.ready()
+            if isinstance(out[0], TG.NotNow):
+                self.say_try(str(out[0]), 'Danger')
+            else:
+                self.say_try(f'{name} is there. Press Test this game.', 'Good')
+        threading.Thread(target=work, daemon=True).start()
+        look()
 
     def on_play(self):
         self.begin(False)

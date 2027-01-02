@@ -29,7 +29,7 @@ class HackWindow:
             app.message('No patches found there: ROM hacks come as .ips, .bps, .ups, .xdelta, .ppf, .aps, .rup or .bdf files, often inside a .zip or .7z.', 'ROM hacks')
             return
         # (what can be added comes first: a whole folder of patches is long)
-        self.rows.sort(key=lambda r: 0 if r.get('Use') == '1' else 1 if r.get('Status', '').startswith('choose its base') else 2 if r.get('Status', '').startswith('needs ') else
+        self.rows.sort(key=lambda r: 0 if r.get('Use') == '1' else 1 if r.get('Status', '').startswith(('ready', 'choose its base')) else 2 if r.get('Status', '').startswith('needs ') else
                        3 if r.get('Status', '').startswith('already') else 4)
         self.added = False
         self.w = w = tk.Toplevel(app.root, bg=T['Back'])

@@ -204,7 +204,9 @@ The tools list your systems in this order too. For arcade games, see [Arcade](#a
   make new ones every day: it is named after its file, or after the title in it when the file has only a number.
   - **A `.p8.png` is a game hidden in a picture.** Most tools and menus take it for a picture, so your collection keeps the game as a `.p8`, which every emulator and PICO-8 itself read, and
     the picture as its cover art. A picture with the same name beside a `.p8`, or in a folder `Imgs` there, is taken as cover art too. TIC-80 art is downloaded.
-  - **Games made of several carts** that start each other are left out for now, and the report says which. Copy those to your device yourself.
+  - **Games made of several carts** that start or read each other are kept as one `.zip` with all of them, so each is one game in every list. An export unpacks it into a folder of its own on the device:
+    start the cart named in the log, or the game itself where the device shows our list (Onion). When a part is missing, the game is left out and the report says which file it needs. The Analogue Pocket's
+    core can't play these. Code a cart includes from other files (`#include`) is put in the cart itself.
   - **No missing list and no top 50**: there is no list of every game, and nobody rates them. "Only the top 50" leaves these two systems whole.
   - **Where they go**: `Roms\PICO` and `Roms\TIC` on OnionOS (with a game list, as Onion can't show the pictures without one), `PICO8` and `TIC80` on MustardOS, `pico-8` and `tic-80` on
     BananaOS and AmberELEC, `pico8` and `tic80` on Knulli, Batocera, RetroPie, Android and a Steam Deck. ES-DE starts Lexaloffle's own PICO-8, a program you buy; without it, choose

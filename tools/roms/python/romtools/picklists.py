@@ -9,6 +9,7 @@ import os
 import re
 import unicodedata
 
+from . import apart as AP
 from . import common as C
 from .common import I
 
@@ -29,6 +30,8 @@ def systems(target, kind):
     for name in sorted(os.listdir(target), key=C.system_rank):
         d = os.path.join(target, name)
         if not os.path.exists(os.path.join(d, REPORT_FILE)):
+            continue
+        if kind == 'versions' and name not in AP.folders():
             continue
         if kind == 'missing' and not os.path.exists(os.path.join(d, MISSING_FILE)):
             continue

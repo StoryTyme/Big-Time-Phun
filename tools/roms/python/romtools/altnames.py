@@ -47,7 +47,7 @@ def _build(dats):
     names, titles, clash = {}, {}, set()
     for path in dats:
         family = {}
-        for g in C.parse_dat(path).iter('game'):
+        for g in C.parse_dat(path, apart=False).iter('game'):
             n = g.get('name') or ''
             family.setdefault(g.get('cloneof') or n, []).append(n)
         for some in family.values():

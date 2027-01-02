@@ -146,10 +146,11 @@ In it:
   `gui-settings.bak.json` (rename it back to undo).
 - `sources.txt`: the folders the builds read besides the built-in ones,
   including your [sorted folders](building.md#sorting-any-folder-of-games).
+- `keep-both.txt` (the games you [keep beside another version](building.md#keep-both)).
 - `keep-titles.txt` (your always-keep list) and `extra-dats.txt` (extra databases).
 - `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
 - `custom-picture.png` (the window's picture, if you picked one).
-- `pull-art.txt` and `export-art.txt` (your own drawings [at the end of a pull or an export](window.md), if you made them) and `run-times.json` (how long each step took).
+- `pull-art.txt` and `export-art.txt` (your own drawings [at the end of a pull or an export](window.md), if you made them) `run-times.json` (how long each step took) and `patch-games.json` (which game you downloaded a patch for).
 - `badges`: your [trophy case](window.md#how-boffo-are-you), a small file for each badge you earned.
 - `host` (the settings and key of [your hosted collection](servers.md#hosting-your-collection))
 - `remotes.json` (your [servers](servers.md#sftp-servers)), `known_hosts`

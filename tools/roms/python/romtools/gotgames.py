@@ -5,10 +5,12 @@ import os
 import re
 
 from . import altnames as AN
+from . import apart as AP
 from . import common as C
 
 NEW, HAVE, CHANGED = 'Not looked at yet', 'In your collection', 'Changed since the last look'
 ADD = 'Not in your collection yet'
+OTHER, BOTH = 'You have another version: ', 'Kept beside the one you have'
 
 
 def listed():
@@ -17,8 +19,12 @@ def listed():
     from .clean_roms import leaf
     rows, names, when = CS._rows()
     packs, out = CS._packs(), {}
+    both = set().union(*AP.read()[1].values())
 
     def known(r):
+        m = AP.OTHER.match(r.get('Reason') or '')
+        if m and r.get('NoIntro') and not set(AP.titles(r['NoIntro'])) & set(AP.titles(os.path.splitext(m[1])[0])):
+            return BOTH if r['NoIntro'] in both else OTHER + os.path.splitext(m[1])[0]
         why = CS._why_not(r, names)
         return HAVE if not why else ADD if why in (CS.ADD_FIRST, CS.LOST) else 'Left out: ' + re.sub(r' \(--[\w-]+\)$', '', why)
     for _, folder, _ in C.ACQUIRED_NAMES:
@@ -50,7 +56,8 @@ def write(path):
 
 def sums(rows):
     """"1,390 in your collection, 12 not looked at yet" """
-    n = [(sum(r[2] == what for r in rows), what[0].lower() + what[1:]) for what in (HAVE, ADD, NEW, CHANGED)]
+    n = [(sum(r[2] == what for r in rows), what[0].lower() + what[1:]) for what in (HAVE, ADD, BOTH, NEW, CHANGED)]
+    n.append((sum(r[2].startswith(OTHER) for r in rows), 'left out for another version you have'))
     n.append((sum(r[2].startswith('Left out') for r in rows), 'left out by your rules, or no good'))
     return ', '.join(f'{x:,} {what}' for x, what in n if x)
 
@@ -63,7 +70,7 @@ class GamesWindow:
         from . import cold_storage as CS
         from . import gridlines, winfit
         tk, ttk, T = app.tk, app.ttk, app.theme
-        self.rows, self.parent, self.size, self.by, self.down = rows, parent, CS.size, 2, False
+        self.app, self.rows, self.parent, self.size, self.by, self.down = app, rows, parent, CS.size, 2, False
         self.system, self.also = system, {}
         self.w = w = tk.Toplevel(parent, bg=T['Surface'])
         w.title(f'{system}: what was found')
@@ -89,6 +96,9 @@ class GamesWindow:
         e.pack(side='left', padx=8, ipady=3)
         self.shown = tk.Label(foot, font=app.font, fg=T['Muted'], bg=T['Surface'])
         self.shown.pack(side='left')
+        self.both = app.button(foot, 'Keep both', 0, 0, 100, 30, command=self.on_both)
+        self.both.pack(side='right', padx=(0, 8), ipadx=10, ipady=3)
+        app.hover_tip(self.both, 'You have another version of this game, by another name. Press this to keep this one as well:\nit is added with the rest when you press Yes.')
         mid = tk.Frame(w, bg=T['Surface'])
         mid.pack(fill='both', expand=True, padx=14, pady=(10, 0))
         style = ttk.Style(w)
@@ -112,6 +122,8 @@ class GamesWindow:
         bar.pack(side='right', fill='y')
         tv.pack(side='left', fill='both', expand=True)
         self.find.trace_add('write', lambda *_: self.fill())
+        tv.bind('<<TreeviewSelect>>', lambda e: app.enable(self.both, bool(self.other())))
+        app.enable(self.both, False)
         AN.RowTip(tv, lambda iid: AN.told(', '.join(self.names(self.some[tv.index(iid)])[1:])))
         if not AN.ready():
             AN.start(w, self.fill)
@@ -125,6 +137,23 @@ class GamesWindow:
         self.by, self.down = by, by == self.by and not self.down
         self.fill()
 
+    def other(self):
+        """The picked game and its system in the database, when it is left out for one you have by another name."""
+        at = self.tree.selection()
+        r = self.some[self.tree.index(at[0])] if at else None
+        if not r or not r[1] or not r[2].startswith(OTHER):
+            return None
+        system = AP.system_with(self.system, r[1])
+        return (r, system) if system else None
+
+    def on_both(self):
+        got = self.other()
+        if got:
+            AP.change(got[1], add=[got[0][1]])
+            got[0][2] = BOTH
+            self.fill()
+            self.app.enable(self.both, False)
+
     def names(self, r):
         """[whether it gets the sign, its other names...]"""
         k = r[1] or r[0]
@@ -137,12 +166,19 @@ class GamesWindow:
         key = (lambda r: r[3]) if self.by == 3 else lambda r: str(r[self.by]).lower()
         some = sorted((r for r in self.rows if all(x in ' '.join(map(str, [*r, *(self.names(r)[1:] if words else ())])).lower() for x in words)), key=lambda r: str(r[1] or r[0]).lower())
         some.sort(key=key, reverse=self.down)
+        at, top = self.tree.selection(), self.tree.yview()[0]
+        kept = self.some[self.tree.index(at[0])] if at else None   # (the row picked stays picked)
         self.some = some
         self.tree.delete(*self.tree.get_children())
         for r in some:
-            self.tree.insert('', 'end', values=(r[0], r[1] + (AN.SIGN if r[1] and (self.names(r) or [0])[0] else ''), r[2], self.size(r[3]) if r[3] >= 1e6 else f'{max(1, r[3] >> 10)} KB', r[4]), tags=('have' if r[2] == HAVE else 'out' if r[2].startswith('Left out') else 'new',))
+            self.tree.insert('', 'end', values=(r[0], r[1] + (AN.SIGN if r[1] and (self.names(r) or [0])[0] else ''), r[2], self.size(r[3]) if r[3] >= 1e6 else f'{max(1, r[3] >> 10)} KB', r[4]), tags=('have' if r[2] == HAVE else 'out' if r[2].startswith(('Left out', OTHER)) else 'new',))
         self.shown.configure(text=f'{len(some):,} shown' if words else '')
         self.tree.yview_moveto(0)
+        i = next((i for i, r in enumerate(some) if r is kept), None) if kept else None
+        if i is not None:
+            self.tree.yview_moveto(top)
+            self.tree.selection_set(self.tree.get_children()[i])
+            self.tree.see(self.tree.get_children()[i])
         self.tree.grid_lines.soon()
 
     def close(self):

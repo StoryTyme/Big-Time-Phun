@@ -55,6 +55,11 @@ def _known(g):
     return bool(g['Name']) and g['Name'] != g['Paths'][0]
 
 
+def there_of(g):
+    """Where a game's files are on its server."""
+    return g.get('Real') or [f"{g['System']}/{p}" for p in g['Paths']]
+
+
 def _by_path(g):
     return g['System'].lower(), tuple(p.lower() for p in g['Paths'])
 
@@ -223,7 +228,7 @@ class Split:
         os.makedirs(home, exist_ok=True)
         want = os.path.join(self.stage, PARTS, _safe(m.r['Name']) + '.txt')
         with open(want, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(''.join(f"{x.g['System']}/{p}\n" for x in load for p in x.rows[m]['Paths']))
+            f.write(''.join(f'{p}\n' for x in load for p in there_of(x.rows[m])))
         many = bool(m.r.get('ToolsHost')) and all(s <= SMALL for x in load for s in x.rows[m]['Sizes'])
         p = subprocess.Popen([m.rclone, 'copy', RM.remote_path(m.r), home, '--files-from-raw', want, '--no-traverse', '--transfers', str(RM.MANY) if many else '4', '--retries', '1',
                               '--low-level-retries', '3', '--contimeout', '20s', '--timeout', '1m', '--stats', '1s', '--stats-one-line', '--stats-log-level', 'NOTICE',
@@ -258,8 +263,8 @@ class Split:
         done = {}
         for x in load:
             row, done[x] = x.rows[m], True
-            for rel, size in zip(row['Paths'], row['Sizes']):
-                f = os.path.join(home, x.g['System'], *rel.split('/'))
+            for rel, size in zip(there_of(row), row['Sizes']):
+                f = os.path.join(home, *rel.split('/'))
                 if not os.path.isfile(f) or os.path.getsize(f) != size or row is not x.g and not whole(f):
                     done[x] = False
         return done, p.returncode, ''.join(said), f'nothing came from it for {STALL:.0f} seconds.' if stalled else ''
@@ -280,10 +285,10 @@ class Split:
             if any(k in self.staged for k in keys):
                 return False
             self.staged.update({k: (x.g, m) for k in keys})
-        for rel, name in zip(row['Paths'], names):
+        for rel, name in zip(there_of(row), names):
             to = os.path.join(self.stage, x.g['System'], *name.split('/'))
             os.makedirs(os.path.dirname(to), exist_ok=True)
-            os.replace(os.path.join(home, x.g['System'], *rel.split('/')), to)
+            os.replace(os.path.join(home, *rel.split('/')), to)
         return True
 
     def _in_pieces(self):

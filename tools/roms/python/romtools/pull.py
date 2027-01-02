@@ -18,6 +18,7 @@ import tempfile
 import time
 
 from . import common as C
+from . import foldernames as FN
 from . import genres as G
 from . import remote as RM
 from . import slow as SL
@@ -28,6 +29,7 @@ REPORT = '_cleanup report.csv'
 GAMES_DIR = os.path.join(C.USER_DIR, 'server-games')
 GAMES_COLS = ['System', 'Game', 'Region', 'Type', 'Genre', 'Here', 'Rule', 'Size', 'Name', 'Files']
 HERE, NOT_HERE = 'In your collection', 'Not in your collection'
+UNSURE = 'not in the game databases by its name'   # (only in folders that aren't a collection's)
 SMALL = RM.SMALL
 BATCH = 20 * 1024 ** 3   # fetched and added at a time, so a big pull needs little spare room and can be picked up where it stopped
 
@@ -173,7 +175,7 @@ def games_there(r, systems, a):
     here = {}
     for g in rows or []:
         h = here.get(g['Sys']) or here.setdefault(g['Sys'], Here(g['Sys'], a))
-        g['Here'], g['Genre'], g['Rule'], g['Keys'] = HERE if h.has(g) else NOT_HERE, h.genre(g), h.rule(g), h.keys_of(g)
+        g['Here'], g['Genre'], g['Rule'], g['Keys'] = HERE if h.has(g) else NOT_HERE, h.genre(g), h.rule(g) or (UNSURE if g.get('Unsure') else ''), h.keys_of(g)
     return rows, tools
 
 
@@ -191,9 +193,13 @@ def listed(r, systems, quiet=False):
     env = RM.rclone_env(r, rclone)
     if not quiet:
         RM.greet(r, rclone, env)
-    there = RM._listing(rclone, r, env, names)
+    found, arcade = ({}, []) if r.get('ToolsHost') else FN.find(rclone, r, env, names)
+    there = RM._listing(rclone, r, env, [*names, *found])
     if there is None:
         return None, None
+    if not quiet:
+        FN.tell({p: f for p, f in found.items() if p in there}, arcade)
+    theirs = {p: there.pop(p) for p in found if p in there}
     out = []
     with tempfile.TemporaryDirectory() as tmp:
         _reports(rclone, r, env, [n for n in names if REPORT in there.get(n, {})], tmp, quiet)
@@ -240,7 +246,41 @@ def listed(r, systems, quiet=False):
                     m = re.search(r'\(((?:USA|Japan|Europe|World)[^)]*)\)', g['Game'])
                     g['Region'] = m.group(1) if m else ''
                 out.append(g)
-    return out, (rclone, env)
+    return out + _by_folder_name(theirs, found, names), (rclone, env)
+
+
+def _by_folder_name(theirs, found, names):
+    """The games in folders that go by another name than the collection's (foldernames.py). Real: where their files are on the server."""
+    games, known = {}, {}
+    for path in sorted(theirs, key=lambda p: (C.system_rank(found[p]), p)):
+        folder = found[path]
+        if folder not in known:
+            known[folder] = FN.titles(folder)
+        mine = {}   # (one game's files are all of one folder)
+        for rel, size in sorted(theirs[path].items(), key=lambda x: x[0].upper()):
+            if not FN.is_game(rel):
+                continue
+            parts = rel.split('/')
+            game = re.sub(r'\s*\(Disc \d+[^)]*\)', '', os.path.splitext(parts[-1])[0], flags=I)
+            system, sure = FN.sort_out(folder, _title(game), known[folder], rel)
+            if system not in names:
+                continue
+            g = mine.setdefault((system + '/' + '/'.join(parts[:-1] + [game])).lower(), {
+                'System': system, 'Sys': names[system], 'Game': game, 'Region': '', 'Type': RM._kind(game), 'Name': '', 'Size': 0, 'Paths': [], 'Sizes': [], 'Genre': '', 'Real': [], 'Unsure': not sure})
+            g['Paths'].append(rel)
+            g['Real'].append(f'{path}/{rel}')
+            g['Sizes'].append(max(size, 0))
+            g['Size'] += max(size, 0)
+        for k, g in mine.items():
+            m = re.search(r'\(((?:USA|Japan|Europe|World)[^)]*)\)', g['Game'])
+            g['Region'], g['Name'] = m.group(1) if m else '', g['Paths'][0]
+            games.setdefault(k, g)
+    return sorted(games.values(), key=lambda g: (C.system_rank(g['System']), g['Game'].upper()))
+
+
+def there_of(g):
+    from .split import there_of as of
+    return of(g)
 
 
 def games(r, systems, a):
@@ -395,7 +435,7 @@ def pull_all(remotes, a):
 def _choose(r, rows, picks, only):
     """The games of these to fetch, and how many are not, by why."""
     left = _refused(r)
-    todo, counts = [], {'here': 0, 'rule': 0, 'genre': 0, 'before': 0}
+    todo, counts = [], {'here': 0, 'rule': 0, 'unsure': 0, 'genre': 0, 'before': 0}
     for g in rows:
         if picks is not None:
             if not any(f"{g['System']}/{p}".lower() in picks for p in g['Paths']):
@@ -407,7 +447,7 @@ def _choose(r, rows, picks, only):
             counts['here'] += 1
             continue
         elif g['Rule']:
-            counts['rule'] += 1
+            counts['unsure' if g['Rule'] == UNSURE else 'rule'] += 1
             continue
         elif only and g['Type'] not in ('BIOS', 'Samples') and not set(G.split(g['Genre'])) & set(only):
             counts['genre'] += 1
@@ -422,6 +462,8 @@ def _choose(r, rows, picks, only):
     say(f"  {C.many(len(todo), 'game', sep='')} to fetch{f' ({_size(total)})' if todo else ''}, {counts['here']} already in your collection" + (f", {counts['rule']} left out by your rules" if counts['rule'] else '')
         + (f", {counts['genre']} of other genres" if counts['genre'] else '')
         + (f", {counts['before']} left out when they were fetched before" if counts['before'] else '') + '.')
+    if counts['unsure']:
+        say(f"  {C.many(counts['unsure'], 'game', sep='')} there the databases don't know by name: hacks, homebrew or files with odd names. Pick them in the list of its games to get them.")
     return todo, counts
 
 
@@ -435,7 +477,10 @@ def _usual(r, tools, games, stage):
     """Fetches games from one server; returns rclone's exit code and a hint."""
     rclone, env = tools
     listfile = os.path.join(stage, '_romtools-list.txt')
-    files = [(f"{g['System']}/{p}\n", s <= SMALL and bool(r.get('ToolsHost'))) for g in games for p, s in zip(g['Paths'], g['Sizes'])]
+    moves = [(x, f"{g['System']}/{p}", s) for g in games if g.get('Real') for x, p, s in zip(g['Real'], g['Paths'], g['Sizes'])]
+    at = lambda p: os.path.join(stage, *p.split('/'))
+    here = {x for x, p, s in moves if os.path.isfile(at(p)) and os.path.getsize(at(p)) == s}   # (came the last time)
+    files = [(f'{x}\n', s <= SMALL and bool(r.get('ToolsHost'))) for g in games for x, s in zip(there_of(g), g['Sizes']) if x not in here]
     code, hint = 0, ''
     for small in (True, False):
         some = [p for p, x in files if x == small]
@@ -445,6 +490,10 @@ def _usual(r, tools, games, stage):
             f.write(''.join(some))
         code, hint = RM.run_rclone(rclone, ['copy', RM.remote_path(r), stage, '--files-from-raw', listfile, '--no-traverse', '--transfers', str(RM.MANY) if small else '4', '--stats', '30s',
                                             '--stats-one-line', '--stats-log-level', 'NOTICE', '--log-level', 'INFO'], env)
+    for x, p, _ in moves:   # (from the folder it is in there to our own)
+        if x not in here and os.path.isfile(at(x)):
+            C.mkdir(os.path.dirname(at(p)))
+            os.replace(at(x), at(p))
     hint = RM.refused_hint(r, hint)
     if code:
         warn(f"Fetching from {RM.title(r)} failed (rclone exit code {code})." + (f' {hint}' if hint else '') + ' Run it again: what came through is kept.')
@@ -453,6 +502,9 @@ def _usual(r, tools, games, stage):
 
 def _art(r, tools, rows, stage):
     """The cover art a server has for these games of it."""
+    rows = [g for g in rows if not g.get('Real')]   # (only a collection has it in folders of ours; the rest is looked for online, as always)
+    if not rows:
+        return
     say(f'  Cover art: looking at what {RM.title(r)} has for {C.many(len(rows), "game", sep="")}...')
     there = RM.art_there(tools[0], r, tools[1], list(dict.fromkeys(g['System'] for g in rows)))
     if there is None:

@@ -182,6 +182,8 @@ list to tick:
 | **On this device...** (Devices tab) | Every game for the device, on it or not, and those only there. | A left-out game is always sent to that device from then on. See [What is on a device](devices.md#what-is-on-a-device). |
 | **Pick games...** (Devices tab) | The games in a system folder of your collection, the ones an export copies. | The game goes to the device when you export. See [Picking the games for a device](devices.md#picking-the-games-for-a-device). Click a game to see its box art. |
 | **Missing games...** (on the Collection, Rules, Regions and Add games tabs; **Missing here...** on Servers) | The system's missing games (`_missing games.csv`). | The game is marked `X` in its **Manually Acquired** column, with today's date in **Marked on**. When its file is in a folder with games you got (or, with the tick box on the Add games tab, in the folders you build from), **Add these games** adds it. The **Where** column says whether your folders have it (*In your folders*) or you must find one (*Get a copy first*). After saving new ticks the window offers to run that straight away. |
+| **Other versions...** (Rules tab) | Games in your folders that were left out for one you have by another name. | The game is kept beside the other one, and added the next time you add games. See [Keep both](building.md#keep-both). |
+| **Find strays...** (Rules tab) | Files in your collection that may not belong there: a game you have twice, homebrew, test pictures. | **Move ticked out** moves it to a folder next to the collection. See [Strays](building.md#strays). |
 | **Left-out games...** (Rules tab) | The games left out for their kind (board, puzzle, quiz, racing, learning, sports, multi-pack): the ones in your folders (from `_cleanup report.csv`) and the ones you don't have (`_missing games (skipped).csv`): the **You have it?** column says *In your folders* or *Get a copy first*. Other reasons (bad dumps, other versions, the `--drop-...` switches for hacks, unlicensed games and so on) are not listed: your always-keep list doesn't override them. A game on your always-keep list that you don't have yet stays listed (*on your always-keep list: get a copy to add it*), so you can untick it. Games no rule skips are in the Missing games list, not here. | The title goes into your always-keep list, the same as `--keep-title`, so it applies to every system. From the next run the game is kept: added to the folder if it is in your folders, listed as missing if not. Unticking takes the title back out. |
 
 - **Search** narrows the list as you type, word by word, across the name,
@@ -276,7 +278,7 @@ The first time takes a little longer, as the size of every picture is looked up.
 
 ### Trying a game out
 
-The big window of a game (press its box twice) has three buttons for this. They use the emulator you already have: these tools have none with them, and download none.
+The big window of a game (press its box twice) has three buttons for this. They use the emulator you already have: these tools have none with them.
 
 - **Test this game** starts it right away, in a window of its own. Close that window when you have seen enough.
 - **Does it start?** runs the first 15 seconds as fast as it goes, which often takes only a few seconds, and shows a picture of the screen in place of the box. It is made for hacks: you see right
@@ -285,7 +287,9 @@ The big window of a game (press its box twice) has three buttons for this. They 
   instead, for that system only. Such a program can be used to play, not for the check.
 
 [RetroArch](https://www.retroarch.com/) is found by itself in the usual places, and from Steam, EmuDeck or Flatpak. Is yours elsewhere? Then press **Test this game** and show where it is. Has it nothing
-for a system yet? The same button tells you which core to get, and where in RetroArch.
+for a system yet? The same button offers to get the core that suits it best: **Get it**. It comes from RetroArch's own server (buildbot.libretro.com) and goes in its folder for cores, just as when you get it
+in RetroArch itself. It is their newest test build, and a few cores are free for your own use only, which the question says. The one from Steam gets its cores in Steam, and on Linux some come with your
+system's packages: then it tells you where to look.
 
 **Your own saves and settings are not touched.** The game is unpacked into the temporary folder, and RetroArch gets a copy of its settings there, so your keys and your controller work, while
 everything it saves goes into that folder too. It is removed when the game is closed, so a save you make in a test is gone as well. Another program than RetroArch uses its own settings and saves, as it

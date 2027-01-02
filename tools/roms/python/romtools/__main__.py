@@ -6,15 +6,15 @@ import sys
 import traceback
 
 from . import common as C
-from . import (__version__, badges, chdman, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, filework, find_missing, free_homebrew, gui, hackfind, manuals,
-               hacks, host, import_links, nextup, remote, remove_collection, rewind, rollup, runlog, sort_sources, takein, top_games, update, vouch)
+from . import (__version__, apart, badges, chdman, clean_arcade, clean_discs, clean_roms, cold_storage, cover_art, dat_seed, export_roms, fastzip, filework, find_missing, free_homebrew, gui, hackfind, manuals,
+               hacks, host, import_links, nextup, remote, remove_collection, rewind, rollup, runlog, sort_sources, strays, takein, top_games, update, vouch)
 
 # in the order they are usually wanted
-COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, cover_art, free_homebrew, sort_sources, import_links, hacks, hackfind,
+COMMANDS = [update, clean_roms, clean_discs, clean_arcade, find_missing, apart, strays, cover_art, free_homebrew, sort_sources, import_links, hacks, hackfind,
             cold_storage, export_roms, remote, host, vouch, takein, top_games, nextup, rewind, remove_collection, chdman, manuals, fastzip, dat_seed, badges, filework, gui]
 # those that write to the collection's folders and reports
 CHANGES = {'update', 'clean-roms', 'clean-discs', 'clean-arcade', 'find-missing', 'free-homebrew', 'import-links', 'add-hacks', 'top-games',
-           'remove-collection', 'wipe', 'take-in', 'cold-storage', 'cover-art'}
+           'remove-collection', 'wipe', 'take-in', 'cold-storage', 'cover-art', 'strays'}
 # those of them that can be taken back (rewind.py); top-games writes a folder of its own, cold-storage only your acquired folder
 RECORDED = CHANGES - {'top-games', 'cold-storage'}
 
@@ -69,7 +69,7 @@ def main(argv=None):
     if a.command != 'gui':
         os.environ[badges.TOLD] = '1'   # (the steps a run starts leave the telling to it)
     try:
-        if a.command in CHANGES and not getattr(a, 'plan', False) and getattr(a, 'mode', 'add') != 'plan':
+        if a.command in CHANGES and not getattr(a, 'plan', False) and getattr(a, 'mode', 'add') != 'plan' and not (a.command == 'strays' and not (a.move or a.move_all)):
             # (one at a time: a host adds what devices send while the window works, so that waits its turn)
             # (the steps a run starts are part of it; a pull holds the collection but is not recorded itself: its take-in is)
             first = not os.environ.get('ROM_HOLDS_COLLECTION') or a.command == 'take-in' and not os.environ.get('ROM_REWIND')

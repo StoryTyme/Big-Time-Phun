@@ -23,6 +23,34 @@ py romtools.py find-hacks zelda --only SNES  # with a word in the name, game, ma
 py romtools.py find-hacks --all --most 0     # every hack, also for games you don't have
 ```
 
+### Looking on other sites
+
+The list covers three systems and doesn't know every hack. **Look on...** searches a hack site in your browser: for the
+game of the hack you picked, or for what you typed in **Search**, so it works for games of every system.
+On the cover wall, open a game and press **Hacks...** to search for hacks of that one, by its English name too when it has a Japanese one here. Both offer
+[romhacking.net](https://www.romhacking.net), and for Mario games also the hacks of *Super Mario World*, *Super Mario 64* or *Yoshi's Island* on
+[SMW Central](https://www.smwcentral.net). The tools only open the page, they read nothing from these sites.
+
+### Patches you download
+
+After you open a hack page or a search from the tools, they look at your Downloads folder for half an hour. When a new patch arrives there,
+or an archive with one in it, a note appears in the corner of the screen with its name and the game you were looking for:
+
+- **Patch now...** moves the patches to your patches folder and shows which of your games they fit. You still choose what is made.
+- **Keep for later** only moves them. Download as many as you like, for any number of games; **Patch my games...** > **My patches
+  folder** then takes them all at once.
+- **Leave them there** leaves them in Downloads, and doesn't ask about these again.
+
+Each patch goes in a folder of its game, such as `Mega Drive\Kid Chameleon`. If you have no patches folder yet, one is made beside your
+collection. The tools also remember which game you were looking for. That helps with patches that don't say what they are for (most `.ips` files):
+your game is filled in as the base. It is ticked only if the patch, its archive or its readme names that game, so look at the others before
+you tick them.
+
+Only files that arrive after you opened the page are looked at, only in the Downloads folder itself, and nothing moves before you press a
+button. To turn it off, untick **Offer to take in the patches I download** in the menu of **Look on...** or **Hacks...**.
+
+### Where the list comes from
+
 The list is the work of others: the open
 [romhack-catalogue](https://github.com/adamPlusPlus/romhack-catalogue) (CC BY-SA 4.0), put together from SMW Central,
 Romhacking.com, RetroAchievements and the libretro database. The tools look for a newer one when you open the window, at

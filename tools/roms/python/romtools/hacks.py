@@ -1546,6 +1546,17 @@ def out_name(title, version):
     return R.safe_name(f"{title}{f' (v{version})' if version else ''} (Hack)")
 
 
+def probable(item, finder):
+    """(the game this patch was downloaded for, its title) when it came from a search for that game's hacks; else None."""
+    from . import patchcatch as CA
+    got = CA.came_for(item['Show'])
+    try:
+        cand = base_candidate(got['Base'], None, finder) if got else None
+    except (PatchError, OSError):
+        cand = None
+    return (cand, got['Title']) if cand else None
+
+
 def plan_one(item, finder, base=None, system=None, title=None, version=None, form_wanted=''):
     """What to do with one patch: a plan row (see PLAN_COLUMNS) plus '_data' (the patched game) when it can be made."""
     row = {'Use': '0', 'Patch': item['Show'], 'PatchFile': item['File'], 'Format': '', 'Status': '', 'System': system or '', 'Base': '', 'BaseName': '',
@@ -1575,7 +1586,7 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
 
     # the base
     cand, form, data, dat, how = None, '', None, None, ''
-    miss = None   # (system, base name, status) when no cartridge game is it
+    miss, unsure = None, ''   # (system, base name, status) when no cartridge game is it
     if base:
         try:
             cand = base_candidate(base, system, finder)
@@ -1624,8 +1635,20 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
             return plan_disc(row, dc, de, dhow, info)
         if de and not miss[1]:
             miss = (de['System'], de['Game'], dst)
-        row['System'], row['BaseName'], row['Status'] = miss
-        return row
+        likely = probable(item, finder) if fmt not in ('UPS', 'BPS', 'RUP') and not miss[1] else None   # (those three know their game)
+        if not likely:
+            row['System'], row['BaseName'], row['Status'] = miss
+            return row
+        cand, how = likely[0], 'the game you looked for hacks of'
+        from .patchcatch import names_it
+        unsure = '' if names_it(likely[1], row['Title'], R.stem(R.leaf(item['File'])), item.get('Container', ''), text) else f'; not ticked, because nothing in it says {likely[1]}'
+        if cand.get('Disc'):
+            row = plan_disc(row, cand, None, how, info)
+            if unsure and row['Use'] == '1':
+                row['Use'] = '0'
+                row['Status'] += unsure
+            return row
+        data = finder.read(cand)
     sysname = cand['System']
     row['System'] = sysname
     row['Base'] = cand['Path'] + (f"|{cand['Entry']}" if cand['Entry'] is not None else '')
@@ -1697,6 +1720,9 @@ def plan_one(item, finder, base=None, system=None, title=None, version=None, for
     if row.get('MsuNote'):
         row['Status'] += f"; {row.pop('MsuNote')}"
     row['Use'] = '1'
+    if unsure:
+        row['Use'] = '0'
+        row['Status'] += unsure
     return row
 
 

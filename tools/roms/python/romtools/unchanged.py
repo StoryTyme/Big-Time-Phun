@@ -69,7 +69,8 @@ class Look:
         dats = [C.find_dat(d) for d in self.dats]
         lists = {**_under(os.path.join(C.O.dat_dir, 'genre')), **(_under(os.path.join(C.O.dat_dir, 'arcade')) if self.name == 'ARCADE' else {})}
         mine = [x for x in self.args if os.path.isabs(x) and os.path.isfile(x)]
-        what = [__version__, self.args, C.CURATED_ROOT, [(x, _text(x)) for x in mine], [(d, _stat(d) if d else None) for d in dats], sorted(lists.items()), sorted(have.items()),
+        from . import apart
+        what = [__version__, self.args, _text(apart.path()), C.CURATED_ROOT, [(x, _text(x)) for x in mine], [(d, _stat(d) if d else None) for d in dats], sorted(lists.items()), sorted(have.items()),
                 _stat(os.path.join(out, '_cleanup report.csv')), _stat(self._report())]
         return hashlib.sha256(json.dumps(what, default=str).encode('utf-8')).hexdigest()
 

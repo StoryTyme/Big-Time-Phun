@@ -1113,9 +1113,9 @@ def find_dat(name_start):
     return None
 
 
-def parse_dat(path):
+def parse_dat(path, apart=True):
     """The <game> elements of a Logiqx XML database. The MSX2's games get "(MSX2)" in their names: a dozen, such as Dragon Quest, have the very
-    same name in the MSX database, and are other versions."""
+    same name in the MSX database, and are other versions. apart: games filed together that you get both of are no versions of each other (apart.py)."""
     with open(path, 'rb') as f:
         data = f.read()
     data = re.sub(rb'<!DOCTYPE[^>]*>', b'', data, count=1)
@@ -1125,6 +1125,9 @@ def parse_dat(path):
             for k in ('name', 'cloneof'):
                 if g.get(k):
                     g.set(k, g.get(k) + ' (MSX2)')
+    if apart:
+        from . import apart as AP
+        AP.split(root, path)
     return root
 
 
@@ -2120,7 +2123,8 @@ def acquired_strays(folder_name=None):
     if folder_name is None:
         return all_
     other = {'Game Boy': 'Game Boy Color', 'Game Boy Color': 'Game Boy'}.get(folder_name)
-    return {os.path.normcase(p) for p in all_.get(other, [])}, list(all_.get(folder_name, []))
+    mixed = set(all_.get('+', ()))   # (archives with games of both are read for both: clean_roms takes its own out of them)
+    return {os.path.normcase(p) for p in all_.get(other, []) if p not in mixed}, list(all_.get(folder_name, []))
 
 
 def acquired_folders(folder_name):

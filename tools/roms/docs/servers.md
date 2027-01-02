@@ -163,6 +163,16 @@ those, the server's own, if you saved it for some systems only), and asks first,
 regions and rules it goes by; **Only show what would be fetched** just lists it (`--plan`). On the command
 line: `--only NES,SNES`. From a ROM tools host, small games come 16 at a time and big ones 4; a push goes the same way.
 
+<a id="other-folder-names"></a>
+**Other folder names.** A server or handheld that isn't laid out like your collection works too. A system's own folder name is looked for first (`Game Boy`), then the usual ones: `gb`, `sfc`, `genesis`,
+`psx` and all the names that the handhelds, front ends and game sets these tools know have for it. They can be in the folder you saved for that server, or in a `roms` folder there. The log says which folder was
+taken for which system. In such folders:
+
+- Only files that can be games count, not saves, pictures or BIOS files.
+- Arcade games stay there: nothing in such a folder tells a good set from a bad one. They need a folder laid out like your collection.
+- A game the databases don't know by its name is not fetched by itself: pick it with **Choose games...** below.
+- Folder names that say too little (`atari`, `nintendo`) aren't used.
+
 **Pulling by genre.** Press **Choose...** beside **Genres** in that window (or in **Pull from all...**), and tick the genres you like: a
 pull then only fetches games of those. Your rules, regions and systems still count, so a kind of game your Rules tab leaves out
 isn't fetched either. A game can have several genres, and one of them ticked is enough. **Unknown** is for games whose

@@ -59,28 +59,47 @@ def is_ps1_pbp(path):
         return False
 
 
+_GB = {}   # {checksum:size of a Game Boy or Game Boy Color game: GB or GBC}
+MIXED = '+'   # in what strays gives back: archives with games of both
+
+
+def _gb_known(key):
+    from .sort_sources import SYS
+    if not _GB:
+        _GB[''] = None
+        for name in ('GB', 'GBC'):
+            for f in [x for x in map(C.find_dat, SYS[name]['Dats']) if x] + list(C.extra_dat_files(name)):
+                try:
+                    for rom in C.parse_dat(f).iter('rom'):
+                        if rom.get('crc'):
+                            _GB[f"{rom.get('crc').lower()}:{rom.get('size')}"] = name
+                except Exception:   # (a list that can't be read: the step that adds the games says so)
+                    continue
+    return _GB.get(key)
+
+
+def gb_side(path):
+    """Whether a file out of an archive with games of both is for the Game Boy (GB) or the Color (GBC); None for anything else."""
+    import zlib
+    from .clean_roms import ext_of
+    ext = ext_of(path).lower()
+    if ext not in ('.gb', '.gbc'):
+        return None
+    with open(path, 'rb') as f:
+        b = f.read()
+    return _gb_known(f'{zlib.crc32(b):08x}:{len(b)}') or ('GBC' if ext == '.gbc' and len(b) > 0x143 and b[0x143] & 0x80 else 'GB')
+
+
 def strays(folders):
     """{system folder: its games that lie in the other one's folder}, for the Game Boy and the Game Boy Color: a folder called GAMEBOY often
-    holds games of both. A file's type makes it one to look at, and the databases tell; a .gbc they don't know by its header. Archives count
-    when all in them is the other one's (.zip only: the others are not opened for this)."""
+    holds games of both. A file's type makes it one to look at, and the databases tell; a .gbc they don't know by its header (in a .7z or .rar: by its type).
+    Archives count when all in them is the other one's; those with games of both are in MIXED as well, and are sorted once unpacked."""
     import zipfile
     import zlib
     from .clean_roms import ext_of, zip_entries
-    from .sort_sources import SYS, TEXT_EXT
-    out, index = {}, {}
-
-    def known(key):
-        if not index:
-            index[''] = None
-            for name in ('GB', 'GBC'):
-                for f in [x for x in map(C.find_dat, SYS[name]['Dats']) if x] + list(C.extra_dat_files(name)):
-                    try:
-                        for rom in C.parse_dat(f).iter('rom'):
-                            if rom.get('crc'):
-                                index[f"{rom.get('crc').lower()}:{rom.get('size')}"] = name
-                    except Exception:   # (a list that can't be read: the step that adds the games says so)
-                        continue
-        return index.get(key)
+    from .cold_storage import list_real
+    from .sort_sources import TEXT_EXT
+    out, known, mixed, seven = {}, _gb_known, [], C.seven_zip()
 
     def color(head):
         return len(head) > 0x143 and head[0x143] & 0x80
@@ -95,6 +114,14 @@ def strays(folders):
                         b = f.read()
                     s = known(f'{zlib.crc32(b):08x}:{len(b)}')
                     return s == system or not s and system == 'GBC' and bool(color(b))
+                if kind in ('.7z', '.rar'):
+                    if not seven or C.rar_part(path) > 1:
+                        return False
+                    sides = {known(f'{crc:08x}:{size}') or {'.gb': 'GB', '.gbc': 'GBC'}[ext_of(name).lower()] for name, crc, size in list_real(path, seven).values()
+                             if ext_of(name).lower() in ('.gb', '.gbc')}
+                    if len(sides) > 1:
+                        mixed.append(path)
+                    return system in sides
                 if kind != '.zip':
                     return False
                 games = [e for e in zip_entries(path) if e[1] > 0 and not TEXT_EXT.match(ext_of(e[0]).lower())]
@@ -110,10 +137,12 @@ def strays(folders):
                 return True
             except (OSError, ValueError, KeyError, RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error):
                 return False   # (unreadable: the folder's own system says what is wrong)
-        files = [f for d in folders.get(here, []) for f in C._walk_files(d) if f.lower().endswith((ext, '.zip'))]
+        files = [f for d in folders.get(here, []) for f in C._walk_files(d) if f.lower().endswith((ext, '.zip', '.7z', '.rar'))]
         mine = [f for f, yes in zip(files, C.pmap(other, files, C.readers(files))) if yes]
         if mine:
             out[there] = mine
+    if mixed:
+        out[MIXED] = mixed
     return out
 
 

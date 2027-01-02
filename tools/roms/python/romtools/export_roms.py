@@ -102,6 +102,7 @@ from . import picklists as P
 from . import remote as RM
 from . import together as TG
 from .common import say, warn
+from .carts import first_of as first_cart
 from .hacks import hack_files
 from .clean_roms import ext_of, leaf, to_z64
 
@@ -932,8 +933,11 @@ def unpack_disc(j, chdman):
         else:
             game_dir = os.path.dirname(j['To'])
             C.mkdir(game_dir)
-            for p in files:
-                SL.copy(p, os.path.join(game_dir, leaf(p)))
+            own = j['System'] == 'PICO8'   # (its carts may ask for one in a folder; the one to start comes last: when it is there, all of them are)
+            for p in sorted(files, key=lambda p: own and os.path.relpath(p, tmp) == os.path.relpath(j['To'], game_dir)):
+                to = os.path.join(game_dir, os.path.relpath(p, tmp) if own else leaf(p))
+                C.mkdir(os.path.dirname(to))
+                SL.copy(p, to)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1631,10 +1635,11 @@ def write_onion_gamelist(folder, jobs, titles, there=os.path.exists, gone=(), ot
     path = os.path.join(folder, 'miyoogamelist.xml')
     ours = {}
     for j in jobs:
-        base = os.path.splitext(leaf(j['To']))[0]
+        several = j['Kind'] == 'disc'   # (a PICO-8 game of several carts, in a folder with its name)
+        base = os.path.basename(os.path.dirname(j['To'])) if several else os.path.splitext(leaf(j['To']))[0]
         title, genre = titles.get(base.lower(), (base, ''))
         if genre != 'BIOS':
-            ours['./' + leaf(j['To'])] = (title if j['System'] == 'PICO8' else re.sub(r'\s*\([^)]*\)\s*$', '', title) or title, base)
+            ours['./' + (f'{base}/' if several else '') + leaf(j['To'])] = (title if j['System'] == 'PICO8' else re.sub(r'\s*\([^)]*\)\s*$', '', title) or title, base)
     keep = []
     if os.path.exists(path):
         with open(path, encoding='utf-8', errors='replace') as f:
@@ -2064,6 +2069,17 @@ def export(a, source, layout, srv, kinds, top, ready=None):
                     continue
                 jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': to, 'Out': os.path.join(out_dir, os.path.dirname(rel)),
                              'Mode': mode, 'Size': room, 'Other': other})
+            elif s['Name'] == 'PICO8' and f.lower().endswith('.zip'):   # (a game of several carts: in a folder of its own)
+                if a.device == 'Pocket':
+                    why = "a game of several carts, which the Pocket's core for PICO-8 can't play"
+                    if a.games_list:
+                        info[f]['Cant'] = why[:1].upper() + why[1:]
+                    else:
+                        warn(f'{leaf(f)}: {why}')
+                    continue
+                out = os.path.join(out_dir, os.path.dirname(rel))
+                jobs.append({'System': s['Name'], 'Kind': 'disc', 'From': f, 'To': os.path.join(out, os.path.splitext(leaf(f))[0], first_cart(f)), 'Out': out, 'Mode': 'folder',
+                             'Size': size * 2, 'Other': None})
             elif not s.get('Arcade') and f.lower().endswith('.zip') and (a.device == 'Pocket' or s['Name'] in UNZIPS.get(a.device, ()) or (prof and prof['Unzip'])):
                 # name decided when unzipping; estimate size as twice the zip
                 jobs.append({'System': s['Name'], 'Kind': 'unzip', 'From': f, 'To': os.path.join(out_dir, os.path.splitext(rel)[0]), 'Size': size * 2})
@@ -2272,7 +2288,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             say(line)
         if themes.go and themes.at.same and free is not None and need <= free < need + themes.need:
             say('  Themes: the games fit, but not the themes as well')
-    if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' for j in jobs) and not chdman:
+    if any(j['Kind'] == 'disc' and j['Mode'] == 'folder' and j['System'] != 'PICO8' for j in jobs) and not chdman:
         say('  Disc games: chdman not found, so they are unpacked as a folder per game. For .chd, get chdman (romtools get-chdman, or the window that opens before an export).')
     if a.device == 'RetroArch':
         say(f"  Playlists: {'playlists' if srv else os.path.join(dest, 'playlists')}, games listed as {ra_path(ra_root, 'roms/...')}")
@@ -2286,6 +2302,9 @@ def export(a, source, layout, srv, kinds, top, ready=None):
              games_card_notes(a.device, layout, jobs, card_bios, split, dest, srv) if a.device in CARD_BIOS else
              DK.notes(a.device, layout, jobs, deck_bios, split, DECK_BIOS) if a.device in DK.KINDS else
              android_notes(jobs) if a.device == 'Android' else [])
+    for j in [j for j in jobs if j['System'] == 'PICO8' and j['Kind'] == 'disc'][:8]:
+        d = os.path.dirname(j['To'])
+        notes.append(f'  PICO-8: {os.path.basename(d)} is made of several carts, in a folder of its own. The one to start is {os.path.relpath(j["To"], d)}.')
     if any(j['System'] == 'PICO8' for j in jobs):
         if a.device in ('Android', *DK.KINDS):
             notes.append(f"  PICO-8: ES-DE starts Lexaloffle's own PICO-8 for these, a program you buy. Without it, choose {'Fake-08' if a.device == 'Android' else 'Retro8'} for this system under "
@@ -2474,8 +2493,8 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         for s in layout:
             t = target_of(s, a.device, prof)
             if (s.get('Arcade') or s['Name'] == 'PICO8') and t:   # (Onion has no Atomiswave)
-                g = [j for j in jobs if j['System'] == s['Name'] and j['Kind'] == 'copy' and there(j['To'])]
-                left = {'./' + leaf(p) for p in gone if p.startswith(t.lower() + '/')}
+                g = [j for j in jobs if j['System'] == s['Name'] and (j['Kind'] == 'copy' or s['Name'] == 'PICO8' and j['Kind'] == 'disc') and there(j['To'])]
+                left = {'./' + p[len(t) + 1:] for p in gone if p.startswith(t.lower() + '/')}
                 if g or left:
                     d = os.path.join(dest, *t.split('/'))
                     if srv:

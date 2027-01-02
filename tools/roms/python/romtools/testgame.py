@@ -1,6 +1,6 @@
 """Trying a game out: starts it in the emulator you have (RetroArch, or another program you chose for a system). Nothing of yours is changed
 by it: the game is unpacked into a folder for trying out, and RetroArch gets a copy of its own settings there, with every save, screenshot and
-setting going into that folder. These tools have no emulators with them and download none.
+setting going into that folder. These tools have no emulators with them. A missing core is only fetched when you press Get it (getcore.py).
 """
 import collections
 import os
@@ -237,6 +237,11 @@ def unpack(path, system, folder, stop=lambda: False):
                     if stop():
                         raise NotNow('')
                     b.write(block)
+    if system == 'PICO8':   # (a game of several carts)
+        from .carts import first_of
+        first = first_of(path)
+        if first:
+            return os.path.join(folder, 'game', *first.split('/'))
     files = [os.path.join(b, f) for b, _, fs in os.walk(os.path.join(folder, 'game')) for f in sorted(fs)]
     got = start_file(files)
     if not got:

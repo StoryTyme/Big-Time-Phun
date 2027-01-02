@@ -24,6 +24,8 @@ REASONS = [(re.compile(p, re.I), g, w) for p, g, w in (
     (r'not a (game|ROM)|no disc image inside', OTHER, ''),
     (r'(not in Redump, and|not in No-Intro|not in the arcade lists)', 'unknown', ''),
     (re.escape(C.CANT_OPEN) + r'|unreadable|not an \.lha', 'cant', 'damaged'),
+    (r'part of a game of several carts', COPY, ''),
+    (r'it needs .* not beside it', 'cant', 'files missing'),
     (r'bad dump|overdump', 'cant', 'bad dumps'),
     (r'unverified', 'cant', 'not verified'),
     (r'encrypted', 'cant', 'encrypted'),

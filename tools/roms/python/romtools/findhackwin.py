@@ -15,6 +15,34 @@ HELP = ("ROM hacks, translations and improvements made for the exact version you
 MOST = 1500   # rows at once: more than anyone scrolls through
 
 
+def look_menu(app, w, b, some, game):
+    """Under this button: the searches of other hack sites (hackfind.look_on), each opened in the browser. game: (title, system, file) for the patches that come."""
+    from .patchcatch import Catcher
+
+    def go(page):
+        Catcher.of(app).start(*game)   # (before the browser: what is there now is not new)
+        webbrowser.open(page)
+
+    def turn():
+        app.settings['CatchPatches'] = on.get()
+        app.save_settings()
+        if not on.get():
+            Catcher.of(app).stop()
+
+    T = app.theme
+    m = app.tk.Menu(w, tearoff=0, font=app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'])
+    for text, page in some:
+        m.add_command(label=text, command=lambda page=page: go(page))
+    on = m.catch = app.tk.BooleanVar(value=bool(app.settings.get('CatchPatches', True)))   # (kept with the menu)
+    m.add_separator()
+    m.add_checkbutton(label='Offer to take in the patches I download', variable=on, command=turn, selectcolor=T['Gold'])
+    try:
+        m.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+    finally:
+        m.grab_release()
+    return m
+
+
 class FindHacks:
     TITLE = 'Find hacks for your games'
 
@@ -25,9 +53,9 @@ class FindHacks:
         w.title(self.TITLE)
         w.transient(app.root)
         f = app.font
-        wide = min(1100, w.winfo_screenwidth() - 20)
+        wide = min(1120, w.winfo_screenwidth() - 20)
         w.geometry(f"{wide}x{680 if w.winfo_screenheight() >= 760 else 600}")
-        w.minsize(760, 420)
+        w.minsize(860, 420)
         tk.Label(w, text='ROM hacks that fit your games', font=app.look.big(11), fg=T['Gold'], bg=T['Back'], anchor='w').pack(fill='x', padx=12, pady=(10, 0))
         t = tk.Label(w, text=HELP, font=f, fg=T['Muted'], bg=T['Back'], anchor='w', justify='left', wraplength=wide - 30)
         t.pack(fill='x', padx=12)
@@ -86,7 +114,7 @@ class FindHacks:
         tv.tag_configure('not', foreground=T['Muted'])
 
         self.status = tk.Label(foot, text='Getting the list of hacks...', font=f, fg=T['Muted'], bg=T['Back'], anchor='w')
-        for text, cmd, width, kind in (('Close', self.close, 90, ''), ('Patch my games...', self.on_add, 140, ''), ('Open patch page', lambda: self.open(self.now('Patch')), 140, ''),
+        for text, cmd, width, kind in (('Close', self.close, 90, ''), ('Patch my games...', self.on_add, 140, ''), ('Look on...', self.on_look, 90, ''), ('Open patch page', lambda: self.open(self.now('Patch')), 140, ''),
                                        ('Open page', lambda: self.open(self.now('Page')), 110, 'primary')):
             b = app.button(foot, text, 0, 0, width, 28, command=cmd, **({'kind': kind} if kind else {}))
             b.pack(side='right', padx=(6, 0), ipady=3, ipadx=6)
@@ -96,6 +124,10 @@ class FindHacks:
             elif text == 'Open patch page':
                 self.btn_patch = b
                 app.hover_tip(b, 'Where RetroAchievements keeps the patch of this hack, in your browser.\nNot every hack is there: then its own page has it.')
+            elif text == 'Look on...':
+                self.btn_look = b
+                app.hover_tip(b, 'Searches other hack sites for the game you picked, in your browser: romhacking.net, and SMW Central for Mario games.\n'
+                                 'For any other game, of any system, type its name in Search first.')
             elif text == 'Patch my games...':
                 self.btn_add = b
                 app.hover_tip(b, 'When you have a patch: makes the patched game from your own copy, and adds it to your collection.')
@@ -187,6 +219,7 @@ class FindHacks:
         r = self.now()
         self.app.enable(self.btn_page, bool(r and r['Page']))
         self.app.enable(self.btn_patch, bool(r and r['Patch']))
+        self.app.enable(self.btn_look, bool(self.look()))
         if not r:
             self.detail.configure(text='')
             return self.cover.clear('Click a hack to see the game it is for.')
@@ -198,7 +231,24 @@ class FindHacks:
 
     def open(self, page):
         if page:
+            if page != H.HOME:
+                from .patchcatch import Catcher
+                Catcher.of(self.app).start(*self.game())
             webbrowser.open(page)   # (only http and https get this far: hackfind._page)
+
+    def game(self):
+        """(title, system, its file) of the game of the hack that is picked, for the patches you download."""
+        r = self.now()
+        if not r:
+            return H.look_for(self.search.get()), '', ''
+        return r['For'] or r['Title'], r['System'], os.path.join(self.target, r['System'], *r['Base'].split('/')) if r['Base'] else ''
+
+    def look(self):
+        """The searches for the game of the hack that is picked, or else for what was typed in Search."""
+        return H.look_on(self.now('For') or self.now('Title') or self.search.get())
+
+    def on_look(self):
+        self.last_menu = look_menu(self.app, self.w, self.btn_look, self.look(), self.game())
 
     def on_add(self):
         self.app.on_add_hacks(self.btn_add)

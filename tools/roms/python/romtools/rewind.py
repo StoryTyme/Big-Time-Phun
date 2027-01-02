@@ -590,7 +590,7 @@ def title_of(a, argv=()):
     if c == 'update':
         return ('Games added from a device' if getattr(a, 'from_device', None) else 'Games you got added' if a.add_acquired else 'Run') + what
     return {'clean-roms': 'Build', 'clean-discs': 'Build', 'clean-arcade': 'Build: ARCADE', 'find-missing': 'Missing games', 'free-homebrew': 'Free homebrew',
-            'import-links': 'Imported links', 'add-hacks': 'Hacks added', 'take-in': 'Games added', 'wipe': 'Wipe', 'cover-art': 'Cover art'}.get(c, c) + ('' if c == 'clean-arcade' else what)
+            'import-links': 'Imported links', 'add-hacks': 'Hacks added', 'take-in': 'Games added', 'strays': 'Strays moved out', 'wipe': 'Wipe', 'cover-art': 'Cover art'}.get(c, c) + ('' if c == 'clean-arcade' else what)
 
 
 # ------------------------------------------------------------------ the command
