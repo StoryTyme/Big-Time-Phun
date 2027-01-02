@@ -27,7 +27,7 @@ SYSTEMS = [
     {'Name': 'GB', 'Folder': 'Game Boy', 'Platforms': ['GB', 'GBC'], 'Dats': ['Game Boy (Parent', 'Game Boy Color (Parent']},
     {'Name': 'GBC', 'Folder': 'Game Boy Color', 'Platforms': ['GBC', 'GB'], 'Dats': ['Game Boy Color (Parent', 'Game Boy (Parent']},
     {'Name': 'GBA', 'Folder': 'Game Boy Advance', 'Platforms': ['GBA'], 'Dats': ['Game Boy Advance (Parent']},
-    {'Name': 'NES', 'Folder': 'NES', 'Platforms': ['NES'], 'Dats': ['Nintendo Entertainment System (Headerless)']},
+    {'Name': 'NES', 'Folder': 'NES', 'Platforms': ['NES'], 'Dats': ['Nintendo Entertainment System (Headerless)', 'Nintendo - Family Computer Disk System (libretro)']},
 ]
 
 

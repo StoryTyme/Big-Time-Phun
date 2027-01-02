@@ -20,7 +20,7 @@ class Did:
         w.geometry(f'{wide}x{high}+{max(0, app.root.winfo_rootx() + 30)}+{max(0, app.root.winfo_rooty() + 40)}')
         w.minsize(640, 300)
         tk.Label(w, text='What he put in its place', font=app.look.big(12), fg=T['Gold'], bg=T['Surface'], anchor='w').pack(fill='x', padx=14, pady=(10, 0))
-        tk.Label(w, text='Put back moves a file to where it was downloaded. A game that was added stays in your collection: Rewind takes that back.', font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w',
+        tk.Label(w, text='Put back moves a file to where it was downloaded (or takes the copy away, when it was copied). A game that was added stays in your collection: Rewind takes that back.', font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w',
                  justify='left', wraplength=wide - 30).pack(fill='x', padx=14, pady=(2, 0))
         foot = tk.Frame(w, bg=T['Surface'])
         foot.pack(side='bottom', fill='x', padx=14, pady=(8, 12))
@@ -84,6 +84,6 @@ class Did:
         watch = self.watcho.watch
         n, bad = W.put_back(some)
         if watch:   # (what comes back is not new: he would take it straight away again)
-            watch.known = watch.files()
+            watch.not_new([f for x in some for f, _ in x['Files']])
         self.fill()
         self.say.configure(text=f"{C.many(n, 'download')} put back." + (f' Not: {bad[0]}' + (f' (and {len(bad) - 1} more)' if len(bad) > 1 else '') if bad else ''))

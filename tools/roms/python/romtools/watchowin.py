@@ -1,4 +1,5 @@
-"""Boffo Will Watcho, in the window: when he looks at your Downloads folder, what he does with what comes, and the note that asks.
+"""Boffo Will Watcho, in the window: when he looks at your Downloads folder and the others you gave him, what he does with what comes, and the
+note that asks.
 
 Switched on, he asks nothing: games and patches go to their places (watcho.py), and once your downloads have been quiet for a moment the games are
 added to your collection, by your rules. At the end one small note says what came of it, and goes away by itself.
@@ -22,9 +23,29 @@ TITLE = 'Boffo Will Watcho'
 LONG = 30 * 60    # seconds he looks when he is off, after the last page with hacks you opened, or what came last
 EVERY = 2000      # ms
 QUIET = 45        # seconds without anything new before the games are added
+SEEN = os.path.join(C.USER_DIR, 'watcho-seen.json')   # {folder: {'Names': what he has seen there, 'Found': when he last took something}}
 STAYS = 20        # seconds the note with what he did stays
 SHOWN = 4         # names in a note
 TAKE, KEEP, LEAVE = 'take', 'keep', 'leave'
+
+
+class Several:
+    """All the folders he watches, as one."""
+    def __init__(self, each):
+        self.each = each
+        self.folder = each[0].folder
+
+    def look(self):
+        return [p for w in self.each for p in w.look()]
+
+    def loading(self):
+        return any([w.loading() for w in self.each])
+
+    def not_new(self, paths):
+        for p in paths:
+            for w in self.each:
+                if C.under(p, w.folder):
+                    w.not_new([p])
 
 
 class Watcho:
@@ -38,6 +59,10 @@ class Watcho:
         self.just = ''
         self.trouble, self.left, self.came, self.loading = [], [], 0, False
         self.pairs = []
+        self.away, self.asked_away = False, False   # (the note asks about what came while the tools were closed)
+        self.hurry = False
+        self.seen = self.read_seen()
+        self.mine, self.lacked = [], set()
 
     @staticmethod
     def of(app):
@@ -50,9 +75,57 @@ class Watcho:
     def on(self):
         return bool(self.app.settings.get('Watcho'))
 
+    def places(self):
+        """The folders he watches: [{'Path', 'Copy'}]. Your Downloads folder until you choose others."""
+        mine = [dict(Path=x['Path'], Copy=bool(x.get('Copy'))) for x in self.app.settings.get('WatchoFolders') or [] if isinstance(x, dict) and x.get('Path')]
+        if mine:
+            return mine
+        one = self.app.settings.get('WatchoFrom') or ''   # (before 2.40.0 it was one)
+        d = one if one and os.path.isdir(one) else P.downloads()
+        return [dict(Path=d, Copy=False)] if d else []
+
     def downloads(self):
-        mine = self.app.settings.get('WatchoFrom') or ''
-        return mine if mine and os.path.isdir(mine) else P.downloads()
+        return next((x['Path'] for x in self.places()), '')
+
+    def place_of(self, path):
+        """The folder he watches that this is in: the innermost one."""
+        return max((x for x in self.places() if C.under(path, x['Path'])), key=lambda x: len(x['Path']), default={})
+
+    def place_words(self):
+        some = self.places()
+        return 'in your Downloads folder' if len(some) < 2 else 'in the folders he watches'
+
+    def not_his(self):
+        """Folders that are yours already, or that the tools made: a new folder with one of these in it is no download."""
+        a = self.app
+        some = [a.target.get(), a.host_target.get(), a.work.get(), a.sets.get(), a.export_to.get(), a.top_target.get(), a.hacks_from.get(), a.cold_home.get(), self.folder(), C.USER_DIR, C.TOOLS_DIR,
+                *C.split_paths(a.acq.get()), *a.sources]
+        t = a.target.get().strip()
+        return [os.path.abspath(x.strip()) for x in some + ([os.path.normpath(t) + ' replaced'] if t else []) if x and x.strip() and not x.strip().startswith('server:')]
+
+    # ---- what he saw there
+    @staticmethod
+    def read_seen():
+        try:
+            with open(SEEN, encoding='utf-8', errors='surrogatepass') as f:
+                d = json.load(f)
+            return {k: v for k, v in d.items() if isinstance(v, dict)} if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def write_seen(self, folder, **what):
+        k = os.path.normcase(folder)
+        was = self.seen.get(k, {})
+        if all(was.get(x) == y for x, y in what.items()):
+            return
+        self.seen[k] = dict(was, **what)
+        try:
+            C.mkdir(os.path.dirname(SEEN))
+            with open(SEEN + '.part', 'w', encoding='utf-8', errors='surrogatepass') as f:
+                json.dump(self.seen, f, ensure_ascii=False)
+            os.replace(SEEN + '.part', SEEN)
+        except OSError:
+            pass   # (then he can't say what came while the tools were closed)
 
     def turn(self, on):
         """The switch. What is in the folder already is not new: it can be looked through by hand."""
@@ -72,12 +145,23 @@ class Watcho:
         self.until = time.time() + LONG
         self.begin()
 
-    def begin(self):
-        d = self.downloads()
-        if d and not self.watch:
-            self.watch = P.Watch(d, W.worth_a_look)
+    def begin(self, opened=False):
+        """opened: the tools were just started: what came since he last looked is told."""
+        some = self.places()
+        if some and not self.watch:
+            self.mine = self.not_his()
+            apart = lambda p: any(C.under(x, p) for x in self.mine)
+            self.watch = Several([P.Watch(x['Path'], W.worth_a_look, inside=self.on, apart=apart, program=W.PROGRAM.search) for x in some])
+            self.copying = [x['Path'] for x in some if x['Copy']]
+            self.asked_away = not (opened and self.on and self.app.settings.get('WatchoAway', True))
         if self.watch and not self.job:
             self.job = self.app.root.after(EVERY, self.tick)
+
+    def again(self):
+        """His folders were changed: what is in them now is not new."""
+        if self.watch:
+            self.watch = None
+            self.begin()
 
     def stop(self):
         """No more asking about patches; switched on he goes on looking."""
@@ -100,6 +184,7 @@ class Watcho:
             f(*args)
         if self.w:
             self.state()
+        self.mine = self.not_his()
         if not self.on and time.time() > self.until and not self.busy:
             self.watch = None
         if self.watch and not self.busy:
@@ -112,15 +197,44 @@ class Watcho:
     def look(self, watch, game):
         """Beside the window: what came, and what it is."""
         try:
-            new = watch.look()
+            if not self.asked_away:
+                self.asked_away = True
+                done = W.copied()
+                some = [p for w in watch.each for p in w.since(self.seen.get(os.path.normcase(w.folder), {}).get('Names', [])) if os.path.normcase(w.folder) in self.seen and os.path.normcase(p) not in done]
+                if some:
+                    self.out.put((self.while_away, self.judge(self.all_there(watch, some))))
+            new = self.all_there(watch, watch.look())
             self.loading = watch.loading()
             if new:
-                rows = self.judge(new + [p for p in list(self.waiting) if os.path.isfile(p)])
+                rows = self.judge(new + [p for p in list(self.waiting) if os.path.isfile(p) and p not in new])
                 self.out.put((self.arrived, rows, game))
+            if self.on:
+                for w in watch.each:
+                    if w.there:
+                        self.write_seen(w.folder, Names=w.settled())
+                    for n in w.left:
+                        self.left.append((n, 'a folder with a program in it'))
+                    w.left = []
         except Exception as e:   # (one odd file must not stop him)
             self.out.put((self.trouble.append, f'He could not look at what came: {e}'))
         finally:
             self.busy = False
+
+    def all_there(self, watch, files):
+        """Of a folder another program fills: only what is whole. The rest is looked at again later."""
+        out = []
+        for p in files:
+            if any(C.under(p, x) for x in self.copying) and not P.LOADING.search(p) and not W.whole(p):
+                self.waiting[p] = 'it is not whole yet'
+                for w in watch.each:
+                    if C.under(p, w.folder):
+                        w.again(p)
+                        break
+                continue
+            out.append(p)
+        return out
+
+    copying = ()
 
     def judge(self, files):
         """What these are. Patches are known at a glance; for the rest the databases are read, by a program of its own."""
@@ -146,6 +260,17 @@ class Watcho:
         return rows
 
     # ---- what came
+    def while_away(self, rows):
+        """The tools were closed when these came: he asks, once."""
+        new = [(r['Path'], {}, r) for r in rows if r['What'] in (W.GAME, W.PATCH)]
+        for r in rows:
+            if r['What'] == W.PARTS:
+                self.waiting[r['Path']] = r['Why']
+        if new and not (self.w and self.w.winfo_exists()):
+            self.away = True
+            self.found += new
+            self.show()
+
     def arrived(self, rows, game):
         for r in rows:
             r['Waited'] = bool(r['With']) and any(p in self.waiting for p in [r['Path']] + r['With'])   # (its parts came one by one)
@@ -211,7 +336,9 @@ class Watcho:
             return
         patches, games = self.folder(), self.got_folder()
         rows = []
-        for _, g, r in some:
+        for p, g, r in some:
+            at = self.place_of(p)
+            r['Copy'], r['Root'] = bool(at.get('Copy')), at.get('Path', '')
             if r['What'] == W.PATCH:
                 r['For'] = (g.get('System', ''), g.get('Title', ''))
                 r['Base'] = g.get('Base', '')
@@ -247,6 +374,8 @@ class Watcho:
         if mine and not C.same_path(self.app.hacks_from.get().strip() or '.', patches):
             self.app.hacks_from.set(patches)
             self.app.save_settings()
+        for root in {r['Root'] for r in there if r.get('Root')}:
+            self.write_seen(root, Found=time.strftime('%Y-%m-%d %H:%M'))
         if self.on:
             self.badges([r for r in there if r['What'] == W.GAME])
         self.taken += there
@@ -261,7 +390,8 @@ class Watcho:
             if r['What'] == W.GAME:
                 self.to_add.setdefault(r['System'], []).append(r['To'])
         self.to_patch += [r['To'] for r in mine]
-        if not self.on and (self.to_add or self.to_patch) and not self.auto[0]:
+        hurry, self.hurry = self.hurry, False
+        if (hurry or not self.on) and (self.to_add or self.to_patch) and not self.auto[0]:
             self.last = 0   # (you pressed the button: no waiting)
             if self.may_add():
                 self.add()
@@ -294,13 +424,16 @@ class Watcho:
             folders, self.to_add = self.to_add, {}
             names = [n for n, folder, _ in C.ACQUIRED_NAMES if folder in folders]
             try:
-                args = a.for_systems(a.run_args(ask=False), names) + ['--add-acquired', '--no-update-check', '--no-push']
+                args = a.run_args(ask=False)
+                args = (args if '' in folders else a.for_systems(args, names)) + ['--add-acquired', '--no-update-check', '--no-push']
             except ValueError as e:
                 self.trouble.append(f'The games are in their folder, but could not be added: {e}')
                 return
             tab = a.current
-            before = {f: W.Judge(self.app_target).there(f)[1] for f in folders}
-            whole = {f: BD.complete(self.app_target, f) for f in folders}
+            mine = [f for f in folders if f] + ([f for _, f, _ in C.ACQUIRED_NAMES if f not in folders] if '' in folders else [])
+            before = {f: W.Judge(self.app_target).there(f)[1] for f in mine}
+            whole = {f: BD.complete(self.app_target, f) for f in mine}
+            self.lacked = {g for f in mine for g in W.Judge(self.app_target).there(f)[0]} if '' in folders else set()
             fd, self.just = tempfile.mkstemp('.json', 'romtools-watcho-')
             with open(fd, 'w', encoding='utf-8', errors='surrogatepass') as f:
                 json.dump(folders, f)
@@ -333,16 +466,23 @@ class Watcho:
             self.trouble.append('Adding the games did not go well: the log says why.')
         J = W.Judge(self.app_target)
         for f in sorted(before):
-            if not os.path.isfile(os.path.join(self.app_target, f, '_cleanup report.csv')):
+            if f in {r['System'] for r in self.taken} and not os.path.isfile(os.path.join(self.app_target, f, '_cleanup report.csv')):
                 self.trouble.append(f'{f} is not built yet: its games wait in your folder for games you got. Build it once (Collection tab).')
         for r in self.taken:
             if r['What'] == W.GAME and r['System'] in before:
                 now = J.there(r['System'])[1]
                 r['Added'] = [g for g in r['Games'] if g in now and g not in before[r['System']]]
+        packs = [r for r in self.taken if r.get('Pack') and 'Added' not in r]
+        if packs:
+            told = {g for r in self.taken for g in r.get('Added', [])}
+            packs[0]['Added'] = sorted(g for f in before for g in J.there(f)[1] - before[f] if g not in told)
+            packs[0]['Missing'] = [g for g in packs[0]['Added'] if g in self.lacked]
+            for r in packs[1:]:
+                r['Added'] = []
         if self.on:
             mine = [r for r in self.taken if r.get('Added')]
             BD.earn(*(['packrat'] if any(len(r['Added']) >= 10 for r in mine) else []),
-                    *(['cleanplate'] if any(whole.get(r['System']) is False and BD.complete(self.app_target, r['System']) for r in mine) else []))
+                    *(['cleanplate'] if any(whole.get(f) is False and BD.complete(self.app_target, f) for r in mine for f in ([r['System']] if r['System'] else before)) else []))
         if not self.to_patch:
             self.done()
 
@@ -456,7 +596,8 @@ class Watcho:
         n, titles = len(self.found) - games, list(dict.fromkeys(g['Title'] for _, g, _ in self.found if g.get('Title')))
         who = f', probably for {titles[0]}' if len(titles) == 1 else f' for {len(titles)} games' if titles else ''
         what = [C.many(games, 'new game')] if games else []
-        return f"{' and '.join(what + ([C.many(n, 'new patch', 'new patches')] if n else []))} in your Downloads folder{who}."
+        what = ' and '.join(what + ([C.many(n, 'new patch', 'new patches')] if n else []))
+        return f'{what} came while the tools were closed.' if self.away else f'{what} {self.place_words()}{who}.'
 
     def minutes(self):
         try:
@@ -472,7 +613,8 @@ class Watcho:
             self.where = tk.Label(w, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w', justify='left', wraplength=440)
             self.where.pack(fill='x', padx=14, pady=(6, 6))
             tick = tk.Frame(w, bg=T['Surface'])
-            tick.pack(fill='x', padx=12)
+            if not self.away:
+                tick.pack(fill='x', padx=12)
             self.same, self.for_long = tk.BooleanVar(w, value=False), tk.StringVar(w, value=str(app.settings.get('WatchoMinutes', 30)))
             tk.Checkbutton(tick, text='Do this for the next', variable=self.same, font=app.font, fg=T['Text'], bg=T['Surface'], selectcolor=T['Input'], activebackground=T['Surface'], activeforeground=T['Text'],
                            bd=0, highlightthickness=0).pack(side='left')
@@ -510,7 +652,7 @@ class Watcho:
         some, self.found = self.found, []
         if self.w and self.w.winfo_exists():
             if self.no_more.get():
-                self.ask_again(False)
+                self.keep_setting('WatchoAway', False) if self.away else self.ask_again(False)
             if self.same.get():
                 n = self.minutes()
                 self.app.settings['WatchoMinutes'] = n
@@ -521,7 +663,8 @@ class Watcho:
             else:
                 self.auto = '', 0
             self.w.destroy()
-        self.w = None
+        self.w, self.away = None, False
+        self.hurry = what == TAKE
         self.answer(what, [x for x in some if os.path.isfile(x[0])])
 
     def take(self):
@@ -536,17 +679,21 @@ class Watcho:
 
     # ---- by hand
     def look_now(self):
-        """What is in Downloads already: looked through once, and asked about."""
-        d = self.downloads()
-        if not d or self.busy:
+        """What is in Downloads (and his other folders) already: looked through once, and asked about."""
+        folders = [x['Path'] for x in self.places() if os.path.isdir(x['Path'])]
+        if not folders or self.busy:
             return
         self.busy = True
-        self.app.status.configure(text=f'Looking through {d}...')
+        self.app.status.configure(text=f"Looking through {', '.join(folders)}...")
+        self.copying = [x['Path'] for x in self.places() if x['Copy']]
 
         def go():
             try:
-                with os.scandir(d) as some:
-                    files = sorted(e.path for e in some if e.is_file() and W.worth_a_look(e.name))
+                files, done = [], W.copied()
+                for d in folders:
+                    with os.scandir(d) as some:
+                        files += sorted(e.path for e in some if e.is_file() and W.worth_a_look(e.name) and os.path.normcase(e.path) not in done)
+                files = [p for p in files if not any(C.under(p, x) for x in self.copying) or W.whole(p)]
                 self.out.put((self.looked, self.judge(files) if files else []))
             except OSError as e:
                 self.out.put((self.trouble.append, str(e)))
@@ -559,7 +706,7 @@ class Watcho:
     def looked(self, rows):
         have = {os.path.normcase(p) for p, _, _ in self.found}
         new = [(r['Path'], {}, r) for r in rows if r['What'] in (W.GAME, W.PATCH) and os.path.normcase(r['Path']) not in have]
-        self.app.status.configure(text=f"{C.many(len(new), 'game or patch', 'games and patches')} in your Downloads folder." if new else 'No games or patches in your Downloads folder.')
+        self.app.status.configure(text=f"{C.many(len(new), 'game or patch', 'games and patches')} {self.place_words()}." if new else f'No games or patches {self.place_words()}.')
         if new:
             self.found += new
             self.show()

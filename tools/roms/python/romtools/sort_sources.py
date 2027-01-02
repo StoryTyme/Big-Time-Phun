@@ -32,7 +32,7 @@ from .clean_discs import descriptor_files
 from .slow import file_crc  # noqa: F401
 
 SYS = {
-    'NES': {'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Ext': r'^\.(nes|fds|unf|unif)$'},
+    'NES': {'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)', 'Nintendo - Family Computer Disk System (libretro)'], 'Ext': r'^\.(nes|fds|unf|unif)$'},
     'SNES': {'Folder': 'SNES', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Ext': r'^\.(sfc|smc|fig|swc)$'},
     'GB': {'Folder': 'Game Boy', 'Dats': ['Game Boy (Parent'], 'Ext': r'^\.gb$'},
     'GBC': {'Folder': 'Game Boy Color', 'Dats': ['Game Boy Color (Parent'], 'Ext': r'^\.gbc$'},
@@ -109,7 +109,7 @@ def packed_pbp_system(path, name):
 def sums_of(b):
     """The checksums a cartridge file may be known by: as it is, without the header some copies have, and in the usual byte order (N64). [checksum:size]"""
     sums = [f'{crc(b)}:{len(b)}']
-    if len(b) > 16 and b[:4] == b'NES\x1a':
+    if len(b) > 16 and b[:4] in (b'NES\x1a', b'FDS\x1a'):
         sums.append(f'{crc(memoryview(b)[16:])}:{len(b) - 16}')
     if len(b) % 1024 == 512:
         sums.append(f'{crc(memoryview(b)[512:])}:{len(b) - 512}')

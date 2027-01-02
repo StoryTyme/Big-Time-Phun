@@ -225,7 +225,8 @@ Tick **Boffo Will Watcho** on the **Add games** tab, and he watches your Downloa
 tick, and at the bottom of the window on every tab. Download a game the way you always do, and it ends up in your collection:
 
 1. He waits until the file is whole. Of an archive in parts he waits for every part, and says so at once when one can't be opened.
-2. A game moves to your folder for games you got, in a folder of its system. A patch moves to your patches folder.
+2. A game moves to your folder for games you got, in a folder of its system. A [pack](#packs) goes in a folder `Packs` there, and is opened when its games are added. A patch moves to your
+   patches folder.
 3. When no download has arrived or is still coming in for about a minute, the games are added, by your rules and regions, as **Add these games**
    does, but only what he moved: whatever else waits in that folder is for **Add these games**. A patch is used when it proves which of your games it was made for. Other patches wait in the patches folder for **Patch my games...**, and
    so do all of them while your rules leave out hacks.
@@ -241,8 +242,8 @@ Click the eyes for:
 - **What he did...**: every file he moved, newest first, and what he waits for or left alone. **Put back** moves a file to Downloads again.
   A game that was added stays in your collection: [Rewind](rewind.md) takes that back.
 - **Look through my Downloads folder now**: for what is there already. He asks first.
-- **Watch another folder...**: if your browser puts downloads somewhere else.
-- **Two ticks for his notes**: the one when he is done, and the one that asks when he is off. Here you get back what you ended with **Don't show this
+- **Folders he watches...**: if your downloads arrive somewhere else, or in several places. See below.
+- **Three ticks for his notes**: the one when he is done, the one about what came while the tools were closed, and the one that asks when he is off. Here you get back what you ended with **Don't show this
   again**.
 
 Golden eyes need you: a download is broken, or a system has never been built. Click them to read it.
@@ -250,6 +251,19 @@ Golden eyes need you: a download is broken, or a system has never been built. Cl
 **Not ticked, he only asks.** After you open [a page with hacks](rom-hacks.md#patches-you-download) from the tools, he looks for half an hour and
 shows a note when something comes. Tick **Do this for the next 30 minutes** on that note to have your answer count for everything
 that comes in that time. You can change the number, and it is remembered.
+
+#### Folders he watches
+
+He starts with your Downloads folder. Add others with **Folders he watches...**, and choose for each what he does there:
+
+- **Moves the games out**: the usual choice, and the folder stays tidy.
+- **Copies them, leaves the originals**: for a folder where another program still needs the files. He reads an archive there from end to end before he takes it, so
+  one that isn't whole yet waits. **Put back** takes the copy away again.
+
+**New folders in them** count too, and everything inside. He waits until nothing in a new folder has changed for a minute. Folders that were there before you added the folder stay as they are, and so does
+a folder with a program in it, or one with your collection in it.
+
+**While the tools are closed** he sees nothing. When you open them he says what came since, and you choose: add it, keep it for later, or leave it there.
 
 ### Archiving to cold storage
 

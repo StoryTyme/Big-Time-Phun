@@ -15,6 +15,7 @@
 2026-12-27T14:00:20Z	genre\Microsoft - MSX2.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine - TurboGrafx 16.dat
 2026-12-19T17:28:07Z	genre\NEC - PC Engine SuperGrafx.dat
+2027-01-02T17:30:00Z	genre\Nintendo - Family Computer Disk System.dat
 2026-12-19T14:11:56Z	genre\Nintendo - Game Boy Advance.dat
 2026-12-19T14:11:56Z	genre\Nintendo - Game Boy Color.dat
 2026-12-19T14:11:56Z	genre\Nintendo - Game Boy.dat
@@ -55,6 +56,7 @@
 2026-12-27T15:40:19Z	pc - NEC - PC Engine - TurboGrafx-16 (Parent-Clone) (20261121-040955).dat
 2026-12-20T11:08:34Z	pc - NEC - PC Engine CD & TurboGrafx CD (Redump).dat
 2026-12-27T15:40:19Z	pc - NEC - PC Engine SuperGrafx (Parent-Clone) (20250913-112105).dat
+2027-01-02T17:30:00Z	pc - Nintendo - Family Computer Disk System (libretro).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Game Boy (Parent-Clone) (20261225-012559).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Game Boy Advance (Parent-Clone) (20261221-110137).dat
 2026-12-27T15:40:19Z	pc - Nintendo - Game Boy Color (Parent-Clone) (20261225-012926).dat

@@ -1,0 +1,1180 @@
+<?xml version="1.0"?>
+<datafile>
+	<header>
+		<name>Nintendo - Family Computer Disk System (libretro)</name>
+		<homepage>https://github.com/libretro/libretro-database</homepage>
+	</header>
+	<game name="Adian no Tsue (Japan) (FDS)">
+		<rom name="Adian no Tsue (Japan).fds" size="131000" crc="dcc7a8d6"/>
+	</game>
+	<game name="Ai Senshi Nicol (Japan) (FDS)">
+		<rom name="Ai Senshi Nicol (Japan).fds" size="131000" crc="3fbdbe79"/>
+	</game>
+	<game name="Air Fortress (Japan) (Proto) (FDS)">
+		<rom name="Air Fortress (Japan) (Proto) (1986-10-20).fds" size="131000" crc="4928d322"/>
+	</game>
+	<game name="Aki to Tsukasa no Fushigi no Kabe (Japan) (FDS)">
+		<rom name="Aki to Tsukasa no Fushigi no Kabe (Japan) (Unl).fds" size="131000" crc="672b7f6c"/>
+	</game>
+	<game name="Akumajou Dracula (Japan) (FDS)">
+		<rom name="Akumajou Dracula (Japan).fds" size="131000" crc="90e99457"/>
+	</game>
+	<game name="Akumajou Dracula (Japan) (Rev 1) (FDS)" cloneof="Akumajou Dracula (Japan) (FDS)">
+		<rom name="Akumajou Dracula (Japan) (Rev 1).fds" size="131000" crc="9661e6a4"/>
+	</game>
+	<game name="Akumajou Dracula (Japan) (Rev 2) (Disk Writer) (FDS)">
+		<rom name="Akumajou Dracula (Japan) (Rev 2) (Disk Writer).fds" size="131000" crc="7448fb40"/>
+	</game>
+	<game name="Akumajou Dracula (Japan) (Rev 2) (Wii and Wii U Virtual Console) (FDS)" cloneof="Akumajou Dracula (Japan) (FDS)">
+		<rom name="Akumajou Dracula (Japan) (Rev 2) (Wii and Wii U Virtual Console).fds" size="131000" crc="fc72b953"/>
+	</game>
+	<game name="Akuu Senki Raijin (Japan) (Disk Writer) (FDS)">
+		<rom name="Akuu Senki Raijin (Japan) (Disk Writer).fds" size="131000" crc="e188393f"/>
+	</game>
+	<game name="Aliens - Alien 2 (Japan) (Proto) (FDS)">
+		<rom name="Aliens - Alien 2 (Japan) (Proto) (1986-12-15).fds" size="131000" crc="2b779ee3"/>
+	</game>
+	<game name="All Night Nippon Super Mario Bros. (Japan) (En) (Promo) (FDS)">
+		<rom name="All Night Nippon Super Mario Bros. (Japan) (En) (Promo).fds" size="65500" crc="43e7fe95"/>
+	</game>
+	<game name="Apple Town Monogatari - Little Computer People (Japan) (FDS)">
+		<rom name="Apple Town Monogatari - Little Computer People (Japan).fds" size="131000" crc="1967673e"/>
+	</game>
+	<game name="Armana no Kiseki (Japan) (FDS)">
+		<rom name="Armana no Kiseki (Japan).fds" size="131000" crc="ec6d5de3"/>
+	</game>
+	<game name="Aspic - Majaou no Noroi (Japan) (FDS)">
+		<rom name="Aspic - Majaou no Noroi (Japan).fds" size="131000" crc="1999addb"/>
+	</game>
+	<game name="Backgammon (Japan) (FDS)">
+		<rom name="Backgammon (Japan).fds" size="65500" crc="4d62de66"/>
+	</game>
+	<game name="Bakutoushi Patton-kun (Japan) (FDS)">
+		<rom name="Bakutoushi Patton-kun (Japan).fds" size="131000" crc="617942a4"/>
+	</game>
+	<game name="Balloon Fight (Japan) (En) (Proto) (FDS)">
+		<rom name="Balloon Fight (Japan) (En) (Proto).fds" size="65500" crc="2724ba9a"/>
+	</game>
+	<game name="Baseball (Japan) (FDS)">
+		<rom name="Baseball (Japan).fds" size="65500" crc="23bd2653"/>
+	</game>
+	<game name="Battle Battle League (Japan) (Proto) (Disk 1) (FDS)">
+		<rom name="Battle Battle League (Japan) (Proto) (Disk 1).fds" size="131000" crc="d578702f"/>
+	</game>
+	<game name="Battle Battle League (Japan) (Proto) (Disk 1) (Alt 1) (FDS)" cloneof="Battle Battle League (Japan) (Proto) (Disk 1) (FDS)">
+		<rom name="Battle Battle League (Japan) (Proto) (Disk 1).fds" size="131000" crc="d578702f"/>
+	</game>
+	<game name="Battle Battle League (Japan) (Proto) (Disk 2) (FDS)">
+		<rom name="Battle Battle League (Japan) (Proto) (Disk 2).fds" size="131000" crc="47531c2d"/>
+	</game>
+	<game name="Battle Battle League (Japan) (Proto) (Disk 2) (Alt 1) (FDS)" cloneof="Battle Battle League (Japan) (Proto) (Disk 2) (FDS)">
+		<rom name="Battle Battle League (Japan) (Proto) (Disk 2).fds" size="131000" crc="47531c2d"/>
+	</game>
+	<game name="Big Challenge! Dogfight Spirit (Japan) (FDS)">
+		<rom name="Big Challenge! Dogfight Spirit (Japan).fds" size="131000" crc="4e92b68e"/>
+	</game>
+	<game name="Big Challenge! Go! Go! Bowling (Japan) (FDS)">
+		<rom name="Big Challenge! Go! Go! Bowling (Japan).fds" size="131000" crc="a1ce4038"/>
+	</game>
+	<game name="Big Challenge! Gun Fighter (Japan) (FDS)">
+		<rom name="Big Challenge! Gun Fighter (Japan).fds" size="131000" crc="d9836fb3"/>
+	</game>
+	<game name="Big Challenge! Juudou Senshuken (Japan) (FDS)">
+		<rom name="Big Challenge! Juudou Senshuken (Japan).fds" size="131000" crc="16c8cdd5"/>
+	</game>
+	<game name="Bio Miracle Bokutte Upa (Japan) (FDS)">
+		<rom name="Bio Miracle Bokutte Upa (Japan).fds" size="131000" crc="c57b947f"/>
+	</game>
+	<game name="Bio Miracle Bokutte Upa (Japan) (3DS Virtual Console) (FDS)" cloneof="Bio Miracle Bokutte Upa (Japan) (FDS)">
+		<rom name="Bio Miracle Bokutte Upa (Japan) (3DS Virtual Console).fds" size="131000" crc="e6801342"/>
+	</game>
+	<game name="Bio Miracle Bokutte Upa (Japan) (Wii and Wii U Virtual Console) (FDS)" cloneof="Bio Miracle Bokutte Upa (Japan) (FDS)">
+		<rom name="Bio Miracle Bokutte Upa (Japan) (Wii and Wii U Virtual Console).fds" size="131000" crc="494cc75e"/>
+	</game>
+	<game name="Bishoujo Alien Battle (Japan) (FDS)">
+		<rom name="Bishoujo Alien Battle (Japan) (Unl).fds" size="131000" crc="e89fed10"/>
+	</game>
+	<game name="Bishoujo Control (Japan) (FDS)">
+		<rom name="Bishoujo Control (Japan) (Unl).fds" size="131000" crc="058330fe"/>
+	</game>
+	<game name="Bishoujo Hanafuda Club Vol.1 - Oichokabu Hen (Japan) (FDS)">
+		<rom name="Bishoujo Hanafuda Club Vol.1 - Oichokabu Hen (Japan) (Unl).fds" size="131000" crc="798bea42"/>
+	</game>
+	<game name="Bishoujo Hanafuda Club Vol.2 - Koikoi Bakappana Hen (Japan) (FDS)">
+		<rom name="Bishoujo Hanafuda Club Vol.2 - Koikoi Bakappana Hen (Japan) (Unl).fds" size="131000" crc="478f36d6"/>
+	</game>
+	<game name="Bishoujo Kachinuki Renju - Gomoku Narabe (Japan) (FDS)">
+		<rom name="Bishoujo Kachinuki Renju - Gomoku Narabe (Japan) (Unl).fds" size="131000" crc="ff06eb11"/>
+	</game>
+	<game name="Bishoujo Mahjong Club (Japan) (FDS)">
+		<rom name="Bishoujo Mahjong Club (Japan) (Unl).fds" size="131000" crc="deaef7e0"/>
+	</game>
+	<game name="Bishoujo Sexy Derby (Japan) (FDS)">
+		<rom name="Bishoujo Sexy Derby (Japan) (Unl).fds" size="131000" crc="beb6dd2a"/>
+	</game>
+	<game name="Bishoujo Sexy Puzzle (Japan) (FDS)">
+		<rom name="Bishoujo Sexy Puzzle (Japan) (Unl).fds" size="131000" crc="6b0f343e"/>
+	</game>
+	<game name="Bishoujo Sexy Slot (Japan) (FDS)">
+		<rom name="Bishoujo Sexy Slot (Japan) (Unl).fds" size="131000" crc="bc15b7f1"/>
+	</game>
+	<game name="Bishoujo Shashinkan - Moving School (Japan) (FDS)">
+		<rom name="Bishoujo Shashinkan - Moving School (Japan) (Unl).fds" size="131000" crc="8e0bba37"/>
+	</game>
+	<game name="Bishoujo Shashinkan - Studio Cut (Japan) (FDS)">
+		<rom name="Bishoujo Shashinkan - Studio Cut (Japan) (Unl).fds" size="131000" crc="d761a49c"/>
+	</game>
+	<game name="Bodyconquest I - Abakareshi Musumetachi (Japan) (Disk 1) (FDS)">
+		<rom name="Bodyconquest I - Abakareshi Musumetachi (Japan) (Disk 1) (Unl).fds" size="131000" crc="6e59ec4f"/>
+	</game>
+	<game name="Bodyconquest I - Abakareshi Musumetachi (Japan) (Disk 2) (FDS)">
+		<rom name="Bodyconquest I - Abakareshi Musumetachi (Japan) (Disk 2) (Unl).fds" size="131000" crc="dd80ea36"/>
+	</game>
+	<game name="Bomberman (Japan) (Disk Writer) (FDS)">
+		<rom name="Bomberman (Japan) (Disk Writer).fds" size="65500" crc="b84c2259"/>
+	</game>
+	<game name="Breeder (Japan) (FDS)">
+		<rom name="Breeder (Japan).fds" size="131000" crc="f8fc6d6e"/>
+	</game>
+	<game name="Bubble Bobble (Japan) (FDS)">
+		<rom name="Bubble Bobble (Japan).fds" size="131000" crc="8c8d153e"/>
+	</game>
+	<game name="Bubble Bobble (Japan) (3DS Virtual Console) (FDS)" cloneof="Bubble Bobble (Japan) (FDS)">
+		<rom name="Bubble Bobble (Japan) (3DS Virtual Console).fds" size="131000" crc="e48f3ea6"/>
+	</game>
+	<game name="Bubble Bobble (Japan) (Wii and Wii U Virtual Console) (FDS)" cloneof="Bubble Bobble (Japan) (FDS)">
+		<rom name="Bubble Bobble (Japan) (Wii and Wii U Virtual Console).fds" size="131000" crc="1cfc87ec"/>
+	</game>
+	<game name="BurgerTime (Japan) (Disk Writer) (FDS)">
+		<rom name="BurgerTime (Japan) (Disk Writer).fds" size="65500" crc="b3d3d6e5"/>
+	</game>
+	<game name="Chitei Tairiku Ordola (Japan) (FDS)">
+		<rom name="Chitei Tairiku Ordola (Japan).fds" size="131000" crc="9671ce0c"/>
+	</game>
+	<game name="Cleopatra no Mahou (Japan) (FDS)">
+		<rom name="Cleopatra no Mahou (Japan).fds" size="131000" crc="fdeaa3d8"/>
+	</game>
+	<game name="Clu Clu Land (Japan) (En) (Disk Writer) (FDS)">
+		<rom name="Clu Clu Land (Japan) (En) (Disk Writer).fds" size="65500" crc="85e771b9"/>
+	</game>
+	<game name="Clu Clu Land (Japan) (En) (GameCube, Virtual Console) (FDS)">
+		<rom name="Clu Clu Land (Japan) (En) (GameCube, Virtual Console).fds" size="65500" crc="406edd8d"/>
+	</game>
+	<game name="Cocona World (Japan) (FDS)">
+		<rom name="Cocona World (Japan).fds" size="131000" crc="c198ab00"/>
+	</game>
+	<game name="Comic Sakka Series Touma Senki #1 - Mashoujo Gakuen Evil (Japan) (FDS)">
+		<rom name="Comic Sakka Series Touma Senki #1 - Mashoujo Gakuen Evil (Japan) (Unl).fds" size="131000" crc="6f298c83"/>
+	</game>
+	<game name="Comic Sakka Series Touma Senki #2 - Mermaid no Gyakushuu (Japan) (FDS)">
+		<rom name="Comic Sakka Series Touma Senki #2 - Mermaid no Gyakushuu (Japan) (Unl).fds" size="131000" crc="6532906e"/>
+	</game>
+	<game name="Comic Sakka Series Touma Senki #3 - Ryuujin Sensei Kikiippatsu (Japan) (FDS)">
+		<rom name="Comic Sakka Series Touma Senki #3 - Ryuujin Sensei Kikiippatsu (Japan) (Unl).fds" size="131000" crc="6880b1f3"/>
+	</game>
+	<game name="Comic Sakka Series Touma Senki #4 - Tenkuu Ryuumaou Fukkatsu (Japan) (FDS)">
+		<rom name="Comic Sakka Series Touma Senki #4 - Tenkuu Ryuumaou Fukkatsu (Japan) (Unl).fds" size="131000" crc="eddb3816"/>
+	</game>
+	<game name="Comic Sakka Series Touma Senki #5 - Youjuu Rudo no Chousen (Japan) (FDS)">
+		<rom name="Comic Sakka Series Touma Senki #5 - Youjuu Rudo no Chousen (Japan) (Unl).fds" size="131000" crc="a3bd4e0b"/>
+	</game>
+	<game name="Dandy - Zeuon no Fukkatsu (Japan) (FDS)">
+		<rom name="Dandy - Zeuon no Fukkatsu (Japan).fds" size="131000" crc="f027228e"/>
+	</game>
+	<game name="Date de Blackjack (Japan) (FDS)">
+		<rom name="Date de Blackjack (Japan) (Unl).fds" size="131000" crc="ad361f32"/>
+	</game>
+	<game name="Dead Zone (Japan) (FDS)">
+		<rom name="Dead Zone (Japan).fds" size="131000" crc="de673254"/>
+	</game>
+	<game name="Dig Dug (Japan) (Disk Writer) (FDS)">
+		<rom name="Dig Dug (Japan) (Disk Writer).fds" size="65500" crc="45d45f7f"/>
+	</game>
+	<game name="Dig Dug II (Japan) (Disk Writer) (FDS)">
+		<rom name="Dig Dug II (Japan) (Disk Writer).fds" size="65500" crc="283d67ab"/>
+	</game>
+	<game name="Dirty Pair - Project Eden (Japan) (FDS)">
+		<rom name="Dirty Pair - Project Eden (Japan).fds" size="131000" crc="5f0a149b"/>
+	</game>
+	<game name="Dirty Pair - Project Eden (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Dirty Pair - Project Eden (Japan) (Rev 1) (Disk Writer).fds" size="131000" crc="700627b9"/>
+	</game>
+	<game name="Disk Hacker - Version 1.0 (Japan) (FDS)">
+		<rom name="Disk Hacker - Version 1.0 (Japan) (Unl).fds" size="65500" crc="853a611f"/>
+	</game>
+	<game name="Disk Hacker - Version 1.2 (Japan) (FDS)">
+		<rom name="Disk Hacker - Version 1.2 (Japan) (Unl).fds" size="65500" crc="35039547"/>
+	</game>
+	<game name="Disk Hacker - Version 1.3 (Japan) (FDS)">
+		<rom name="Disk Hacker - Version 1.3 (Japan) (Unl).fds" size="65500" crc="9c3790d3"/>
+	</game>
+	<game name="Disk Hacker II - Copy Plus 3 (Japan) (FDS)">
+		<rom name="Disk Hacker II - Copy Plus 3 (Japan) (Unl).fds" size="65500" crc="0dd82733"/>
+	</game>
+	<game name="Disk Keeper (Japan) (FDS)">
+		<rom name="Disk Keeper (Japan) (Unl).fds" size="65500" crc="9f87b85b"/>
+	</game>
+	<game name="Donkey Kong (Japan) (Disk Writer) (FDS)">
+		<rom name="Donkey Kong (Japan) (Disk Writer).fds" size="65500" crc="1ddb8ef7"/>
+	</game>
+	<game name="Donkey Kong Jr. (Japan) (Disk Writer) (FDS)">
+		<rom name="Donkey Kong Jr. (Japan) (Disk Writer).fds" size="65500" crc="90e16269"/>
+	</game>
+	<game name="Doremikko (Japan) (FDS)">
+		<rom name="Doremikko (Japan).fds" size="131000" crc="bee7a47b"/>
+	</game>
+	<game name="Dot E Creator Contest (Japan) (FDS)">
+		<rom name="Dot E Creator Contest (Japan).fds" size="131000" crc="46b16b01"/>
+	</game>
+	<game name="Dr. Chaos - Jigoku no Tobira (Japan) (FDS)">
+		<rom name="Dr. Chaos - Jigoku no Tobira (Japan).fds" size="131000" crc="7954bd8f"/>
+	</game>
+	<game name="Dracula II - Noroi no Fuuin (Japan) (FDS)">
+		<rom name="Dracula II - Noroi no Fuuin (Japan).fds" size="131000" crc="3a0bb17b"/>
+	</game>
+	<game name="Dracula II - Noroi no Fuuin (Japan) (Virtual Console) (FDS)" cloneof="Dracula II - Noroi no Fuuin (Japan) (FDS)">
+		<rom name="Dracula II - Noroi no Fuuin (Japan) (Virtual Console).fds" size="131000" crc="f451269f"/>
+	</game>
+	<game name="Druid - Kyoufu no Tobira (Japan) (FDS)">
+		<rom name="Druid - Kyoufu no Tobira (Japan).fds" size="131000" crc="69139e45"/>
+	</game>
+	<game name="Egger Land (Japan) (FDS)">
+		<rom name="Egger Land (Japan).fds" size="131000" crc="34688660"/>
+	</game>
+	<game name="Egger Land (Japan) (Rev 1) (Possible Proto) (FDS)" cloneof="Egger Land (Japan) (FDS)">
+		<rom name="Egger Land (Japan) (Rev 1) (Possible Proto).fds" size="131000" crc="cf2a8bf8"/>
+	</game>
+	<game name="Egger Land - Souzou e no Tabidachi (Japan) (Disk Writer) (FDS)">
+		<rom name="Egger Land - Souzou e no Tabidachi (Japan) (Disk Writer).fds" size="131000" crc="94de6ccb"/>
+	</game>
+	<game name="Electrician (Japan) (FDS)">
+		<rom name="Electrician (Japan).fds" size="131000" crc="2ca83dfb"/>
+	</game>
+	<game name="Emi-chan no Moero Yakyuuken! (Japan) (FDS)">
+		<rom name="Emi-chan no Moero Yakyuuken! (Japan) (Unl).fds" size="131000" crc="13b688b4"/>
+	</game>
+	<game name="Esper Dream (Japan) (FDS)">
+		<rom name="Esper Dream (Japan).fds" size="131000" crc="e33c8305"/>
+	</game>
+	<game name="Esper Dream (Japan) (Rev 1) (3DS Virtual Console) (FDS)" cloneof="Esper Dream (Japan) (FDS)">
+		<rom name="Esper Dream (Japan) (Rev 1) (3DS Virtual Console).fds" size="131000" crc="edaf1a42"/>
+	</game>
+	<game name="Esper Dream (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Esper Dream (Japan) (Rev 1) (Disk Writer).fds" size="131000" crc="7aecf9d8"/>
+	</game>
+	<game name="Esper Dream (Japan) (Rev 1) (Wii and Wii U Virtual Console) (FDS)" cloneof="Esper Dream (Japan) (FDS)">
+		<rom name="Esper Dream (Japan) (Rev 1) (Wii and Wii U Virtual Console).fds" size="131000" crc="b954c11a"/>
+	</game>
+	<game name="Exciting Baseball (Japan) (FDS)">
+		<rom name="Exciting Baseball (Japan).fds" size="131000" crc="f63c93bd"/>
+	</game>
+	<game name="Exciting Basket (Japan) (FDS)">
+		<rom name="Exciting Basket (Japan).fds" size="131000" crc="96b5dcae"/>
+	</game>
+	<game name="Exciting Billiard (Japan) (FDS)">
+		<rom name="Exciting Billiard (Japan).fds" size="131000" crc="d6e57884"/>
+	</game>
+	<game name="Exciting Soccer - Konami Cup (Japan) (FDS)">
+		<rom name="Exciting Soccer - Konami Cup (Japan).fds" size="131000" crc="d6c838fe"/>
+	</game>
+	<game name="FMC Disk Card Checker Ver 1.3 (Japan) (Rev 2) (Developer Card) (FDS)">
+		<rom name="FMC Disk Card Checker Ver 1.3 (Japan) (Rev 2) (Developer Card).fds" size="131000" crc="57cb559e"/>
+	</game>
+	<game name="Fairy Pinball - Yousei Tachi no Pinball (Japan) (FDS)">
+		<rom name="Fairy Pinball - Yousei Tachi no Pinball (Japan) (Unl).fds" size="131000" crc="ac7ed005"/>
+	</game>
+	<game name="Fairytale (Japan) (FDS)">
+		<rom name="Fairytale (Japan).fds" size="131000" crc="a92bc067"/>
+	</game>
+	<game name="Falsion (Japan) (FDS)">
+		<rom name="Falsion (Japan).fds" size="131000" crc="5442c889"/>
+	</game>
+	<game name="Famicom Grand Prix - F1 Race (Japan) (FDS)">
+		<rom name="Famicom Grand Prix - F1 Race (Japan).fds" size="131000" crc="0ce9573b"/>
+	</game>
+	<game name="Famicom Grand Prix - F1 Race (Japan) (DV 1) (Disk Writer) (FDS)">
+		<rom name="Famicom Grand Prix - F1 Race (Japan) (DV 1) (Disk Writer).fds" size="131000" crc="81fada11"/>
+	</game>
+	<game name="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 5) (Famicom 3D System) (FDS)">
+		<rom name="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 5) (Famicom 3D System).fds" size="131000" crc="a0f93b27"/>
+	</game>
+	<game name="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 7) (Famicom 3D System) (FDS)" cloneof="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 5) (Famicom 3D System) (FDS)">
+		<rom name="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 7) (Famicom 3D System).fds" size="131000" crc="a6a25143"/>
+	</game>
+	<game name="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 8) (Disk Writer) (Famicom 3D System) (FDS)">
+		<rom name="Famicom Grand Prix II - 3D Hot Rally (Japan) (DV 8) (Disk Writer) (Famicom 3D System).fds" size="131000" crc="0b2c84e9"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Shin Onigashima - Kouhen (Japan) (FDS)">
+		<rom name="Famicom Mukashibanashi - Shin Onigashima - Kouhen (Japan).fds" size="131000" crc="29de8c55"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Shin Onigashima - Kouhen (Japan) (Virtual Console) (FDS)" cloneof="Famicom Mukashibanashi - Shin Onigashima - Kouhen (Japan) (FDS)">
+		<rom name="Famicom Mukashibanashi - Shin Onigashima - Kouhen (Japan) (Virtual Console).fds" size="131000" crc="7af926ab"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 1) (FDS)">
+		<rom name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 1).fds" size="131000" crc="72ad3e23"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 2, 3) (Disk Writer) (FDS)">
+		<rom name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 2, 3) (Disk Writer).fds" size="131000" crc="5bd86b7b"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 3) (3DS Virtual Console) (FDS)" cloneof="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 1) (FDS)">
+		<rom name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 3) (3DS Virtual Console).fds" size="131000" crc="4233bdf3"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 3) (Wii and Wii U Virtual Console) (FDS)" cloneof="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 1) (FDS)">
+		<rom name="Famicom Mukashibanashi - Shin Onigashima - Zenpen (Japan) (DV 3) (Wii and Wii U Virtual Console).fds" size="131000" crc="5742bd49"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Yuuyuuki - Kouhen (Japan) (FDS)">
+		<rom name="Famicom Mukashibanashi - Yuuyuuki - Kouhen (Japan).fds" size="131000" crc="9cfd349b"/>
+	</game>
+	<game name="Famicom Mukashibanashi - Yuuyuuki - Zenpen (Japan) (FDS)">
+		<rom name="Famicom Mukashibanashi - Yuuyuuki - Zenpen (Japan).fds" size="131000" crc="cb8cf11c"/>
+	</game>
+	<game name="Famicom Tantei Club - Kieta Koukeisha - Kouhen (Japan) (FDS)">
+		<rom name="Famicom Tantei Club - Kieta Koukeisha - Kouhen (Japan).fds" size="131000" crc="37de7bd4"/>
+	</game>
+	<game name="Famicom Tantei Club - Kieta Koukeisha - Kouhen (Japan) (3DS Virtual Console) (FDS)" cloneof="Famicom Tantei Club - Kieta Koukeisha - Kouhen (Japan) (FDS)">
+		<rom name="Famicom Tantei Club - Kieta Koukeisha - Kouhen (Japan) (3DS Virtual Console).fds" size="131000" crc="61360da0"/>
+	</game>
+	<game name="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 1, 3) (FDS)">
+		<rom name="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 1, 3).fds" size="131000" crc="1bf5f454"/>
+	</game>
+	<game name="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 3) (3DS Virtual Console) (FDS)" cloneof="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 1, 3) (FDS)">
+		<rom name="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 3) (3DS Virtual Console).fds" size="131000" crc="4d092907"/>
+	</game>
+	<game name="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 3) (Wii and Wii U Virtual Console) (FDS)" cloneof="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 1, 3) (FDS)">
+		<rom name="Famicom Tantei Club - Kieta Koukeisha - Zenpen (Japan) (DV 3) (Wii and Wii U Virtual Console).fds" size="131000" crc="6dbf2ffc"/>
+	</game>
+	<game name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Kouhen (Japan) (DV 3, 4) (FDS)">
+		<rom name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Kouhen (Japan) (DV 3, 4).fds" size="131000" crc="ef5fc6b8"/>
+	</game>
+	<game name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Kouhen (Japan) (DV 4) (3DS Virtual Console) (FDS)" cloneof="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Kouhen (Japan) (DV 3, 4) (FDS)">
+		<rom name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Kouhen (Japan) (DV 4) (3DS Virtual Console).fds" size="131000" crc="91bc6638"/>
+	</game>
+	<game name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (FDS)">
+		<rom name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan).fds" size="131000" crc="fe908a02"/>
+	</game>
+	<game name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (3DS Virtual Console) (FDS)" cloneof="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (FDS)">
+		<rom name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (3DS Virtual Console).fds" size="131000" crc="26e56b6b"/>
+	</game>
+	<game name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (Wii Virtual Console) (FDS)" cloneof="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (FDS)">
+		<rom name="Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo - Zenpen (Japan) (Wii Virtual Console).fds" size="131000" crc="0c697954"/>
+	</game>
+	<game name="Family Composer (Japan) (Disk Writer) (FDS)">
+		<rom name="Family Composer (Japan) (Disk Writer).fds" size="131000" crc="01e451b9"/>
+	</game>
+	<game name="Family Composer (Japan) (Rev 1) (Possible Proto) (FDS)">
+		<rom name="Family Composer (Japan) (Rev 1) (Possible Proto).fds" size="131000" crc="fddbc00d"/>
+	</game>
+	<game name="Famimaga Disk Vol. 1 - Hong Kong (Japan) (FDS)">
+		<rom name="Famimaga Disk Vol. 1 - Hong Kong (Japan).fds" size="65500" crc="31c155d8"/>
+	</game>
+	<game name="Famimaga Disk Vol. 2 - Panic Space (Japan) (Disk Writer) (FDS)">
+		<rom name="Famimaga Disk Vol. 2 - Panic Space (Japan) (Disk Writer).fds" size="131000" crc="a2ebbb2f"/>
+	</game>
+	<game name="Famimaga Disk Vol. 3 - All 1 (Japan) (Disk Writer) (FDS)">
+		<rom name="Famimaga Disk Vol. 3 - All 1 (Japan) (Disk Writer).fds" size="65500" crc="645b4c48"/>
+	</game>
+	<game name="Famimaga Disk Vol. 4 - Clocks (Japan) (Disk Writer) (FDS)">
+		<rom name="Famimaga Disk Vol. 4 - Clocks (Japan) (Disk Writer).fds" size="65500" crc="135831c4"/>
+	</game>
+	<game name="Famimaga Disk Vol. 5 - Puyo Puyo (Japan) (Disk Writer) (FDS)">
+		<rom name="Famimaga Disk Vol. 5 - Puyo Puyo (Japan) (Disk Writer).fds" size="131000" crc="58d3a655"/>
+	</game>
+	<game name="Famimaga Disk Vol. 6 - Janken Disk Jou (Japan) (Disk Writer) (FDS)">
+		<rom name="Famimaga Disk Vol. 6 - Janken Disk Jou (Japan) (Disk Writer).fds" size="131000" crc="958201d8"/>
+	</game>
+	<game name="Final Command - Akai Yousai (Japan) (FDS)">
+		<rom name="Final Command - Akai Yousai (Japan).fds" size="131000" crc="08028e43"/>
+	</game>
+	<game name="Fire Bam (Japan) (FDS)">
+		<rom name="Fire Bam (Japan).fds" size="131000" crc="744cd2f8"/>
+	</game>
+	<game name="Fire Rock (Japan) (FDS)">
+		<rom name="Fire Rock (Japan).fds" size="131000" crc="33b5b551"/>
+	</game>
+	<game name="Fruits Mahjong 1 - Disk 1 - Mahjong Game Hontai (Japan) (FDS)">
+		<rom name="Fruits Mahjong 1 - Disk 1 - Mahjong Game Hontai (Japan) (Unl).fds" size="131000" crc="722eca6d"/>
+	</game>
+	<game name="Fruits Mahjong 1 - Disk 2 - Dai H Taikai (Japan) (FDS)">
+		<rom name="Fruits Mahjong 1 - Disk 2 - Dai H Taikai (Japan) (Unl).fds" size="131000" crc="f4300462"/>
+	</game>
+	<game name="Fruits Mahjong 2 - Disk 1 - Tokimeki Gals (Japan) (FDS)">
+		<rom name="Fruits Mahjong 2 - Disk 1 - Tokimeki Gals (Japan) (Unl).fds" size="131000" crc="d065dfcf"/>
+	</game>
+	<game name="Fruits Mahjong 2 - Disk 2 - Yonin to Dai H Taikai (Japan) (FDS)">
+		<rom name="Fruits Mahjong 2 - Disk 2 - Yonin to Dai H Taikai (Japan) (Unl).fds" size="131000" crc="eff1b027"/>
+	</game>
+	<game name="Fruits Mahjong 3 - Disk 1 - Yonin no Tenshi Tachi (Japan) (FDS)">
+		<rom name="Fruits Mahjong 3 - Disk 1 - Yonin no Tenshi Tachi (Japan) (Unl).fds" size="131000" crc="1f0e3cbc"/>
+	</game>
+	<game name="Fruits Mahjong 3 - Disk 2 - Tottemo H na Gogo (Japan) (FDS)">
+		<rom name="Fruits Mahjong 3 - Disk 2 - Tottemo H na Gogo (Japan) (Unl).fds" size="131000" crc="7d853eec"/>
+	</game>
+	<game name="Fruits Mahjong 4 - Disk 1 - Bishoujo Connection (Japan) (FDS)">
+		<rom name="Fruits Mahjong 4 - Disk 1 - Bishoujo Connection (Japan) (Unl).fds" size="131000" crc="f5de88b1"/>
+	</game>
+	<game name="Fruits Mahjong 4 - Disk 2 - Daitan H na Hirusagari (Japan) (FDS)">
+		<rom name="Fruits Mahjong 4 - Disk 2 - Daitan H na Hirusagari (Japan) (Unl).fds" size="131000" crc="4a42467d"/>
+	</game>
+	<game name="Fuuun Shourin Ken (Japan) (FDS)">
+		<rom name="Fuuun Shourin Ken (Japan).fds" size="131000" crc="620e0d98"/>
+	</game>
+	<game name="Fuuun Shourin Ken - Ankoku no Maou (Japan) (Famicom 3D System) (FDS)">
+		<rom name="Fuuun Shourin Ken - Ankoku no Maou (Japan) (Famicom 3D System).fds" size="131000" crc="3c5f6468"/>
+	</game>
+	<game name="Galaga (Japan) (Disk Writer) (FDS)">
+		<rom name="Galaga (Japan) (Disk Writer).fds" size="65500" crc="ab413401"/>
+	</game>
+	<game name="Galaxian (Japan) (Disk Writer) (FDS)">
+		<rom name="Galaxian (Japan) (Disk Writer).fds" size="65500" crc="ba4b6fa8"/>
+	</game>
+	<game name="Gall Force - Eternal Story (Japan) (FDS)">
+		<rom name="Gall Force - Eternal Story (Japan).fds" size="131000" crc="2cf62aa9"/>
+	</game>
+	<game name="Game no Tatsujin - Money Wars (Japan) (FDS)">
+		<rom name="Game no Tatsujin - Money Wars (Japan) (Unl).fds" size="131000" crc="da1e66c9"/>
+	</game>
+	<game name="German Tanteidan MarinGumi - Maruhi Jigomar Sousa File (Japan) (FDS)">
+		<rom name="German Tanteidan MarinGumi - Maruhi Jigomar Sousa File (Japan).fds" size="131000" crc="b1fda4ec"/>
+	</game>
+	<game name="Ginga Denshou - Galaxy Odyssey (Japan) (FDS)">
+		<rom name="Ginga Denshou - Galaxy Odyssey (Japan).fds" size="131000" crc="631d9fa8"/>
+	</game>
+	<game name="Ginga Denshou - Galaxy Odyssey (Japan) (Rev 1) (Possible Proto) (FDS)" cloneof="Ginga Denshou - Galaxy Odyssey (Japan) (FDS)">
+		<rom name="Ginga Denshou - Galaxy Odyssey (Japan) (Rev 1) (Possible Proto).fds" size="131000" crc="960d68b0"/>
+	</game>
+	<game name="Gokuraku Yuugi - Game Tengoku (Japan) (FDS)">
+		<rom name="Gokuraku Yuugi - Game Tengoku (Japan).fds" size="131000" crc="42fc78ae"/>
+	</game>
+	<game name="Golf (Japan) (FDS)">
+		<rom name="Golf (Japan).fds" size="65500" crc="9ab768f5"/>
+	</game>
+	<game name="Golf (Japan) (Rev 1) (FDS)" cloneof="Golf (Japan) (FDS)">
+		<rom name="Golf (Japan) (Rev 1).fds" size="65500" crc="a9451981"/>
+	</game>
+	<game name="Golf (Japan) (Rev 2) (Possible Proto) (FDS)" cloneof="Golf (Japan) (FDS)">
+		<rom name="Golf (Japan) (Rev 2) (Possible Proto).fds" size="65500" crc="04bbd0fc"/>
+	</game>
+	<game name="Golf - Japan Course (Japan) (FDS)">
+		<rom name="Golf - Japan Course (Japan).fds" size="131000" crc="f49129f6"/>
+	</game>
+	<game name="Golf - Japan Course (Japan) (DV 2) (FDS)" cloneof="Golf - Japan Course (Japan) (FDS)">
+		<rom name="Golf - Japan Course (Japan) (DV 2).fds" size="131000" crc="fd5b83a1"/>
+	</game>
+	<game name="Golf - Japan Course (Japan) (Prize Card) (FDS)" cloneof="Golf - Japan Course (Japan) (FDS)">
+		<rom name="Golf - Japan Course (Japan) (Prize Card).fds" size="131000" crc="c1bd72f2"/>
+	</game>
+	<game name="Golf - Special Course (Japan) (Prize Card) (FDS)">
+		<rom name="Golf - Special Course (Japan) (Prize Card).fds" size="131000" crc="528da81f"/>
+	</game>
+	<game name="Golf - US Course (Japan) (FDS)">
+		<rom name="Golf - US Course (Japan).fds" size="131000" crc="bdeac502"/>
+	</game>
+	<game name="Golf - US Course (Japan) (DV 1) (FDS)" cloneof="Golf - US Course (Japan) (FDS)">
+		<rom name="Golf - US Course (Japan) (DV 1).fds" size="131000" crc="b1879efd"/>
+	</game>
+	<game name="Golf - US Course (Japan) (DV 2) (Disk Writer) (FDS)">
+		<rom name="Golf - US Course (Japan) (DV 2) (Disk Writer).fds" size="131000" crc="be6a0596"/>
+	</game>
+	<game name="Golf, The - Bishoujo Classic (Japan) (FDS)">
+		<rom name="Golf, The - Bishoujo Classic (Japan) (Unl).fds" size="131000" crc="6781c413"/>
+	</game>
+	<game name="Gomoku Narabe (Japan) (Proto) (FDS)">
+		<rom name="Gomoku Narabe (Japan) (Proto).fds" size="65500" crc="d080f23a"/>
+	</game>
+	<game name="Goonies (Japan) (Disk Writer) (FDS)">
+		<rom name="Goonies (Japan) (Disk Writer).fds" size="65500" crc="5ba05c82"/>
+	</game>
+	<game name="Graphic Editor Hokusai - Ver 1.2 (Japan) (FDS)">
+		<rom name="Graphic Editor Hokusai - Ver 1.2 (Japan) (Unl).fds" size="65500" crc="1d234703"/>
+	</game>
+	<game name="Green Beret (Japan) (FDS)">
+		<rom name="Green Beret (Japan).fds" size="131000" crc="d0916bb6"/>
+	</game>
+	<game name="Gun.Smoke (Japan) (FDS)">
+		<rom name="Gun.Smoke (Japan).fds" size="131000" crc="c6d3968a"/>
+	</game>
+	<game name="Gyruss (Japan) (FDS)">
+		<rom name="Gyruss (Japan).fds" size="131000" crc="bfc78f7d"/>
+	</game>
+	<game name="Halley Wars (Japan) (FDS)">
+		<rom name="Halley Wars (Japan).fds" size="131000" crc="4de34546"/>
+	</game>
+	<game name="Hao-kun no Fushigi na Tabi (Japan) (FDS)">
+		<rom name="Hao-kun no Fushigi na Tabi (Japan).fds" size="131000" crc="fd6bf87c"/>
+	</game>
+	<game name="Hayama Reiko no Date de Blackjack (Japan) (FDS)">
+		<rom name="Hayama Reiko no Date de Blackjack (Japan) (Unl).fds" size="131000" crc="e918a01a"/>
+	</game>
+	<game name="Hikari Shinwa - Palthena no Kagami (Japan) (FDS)">
+		<rom name="Hikari Shinwa - Palthena no Kagami (Japan).fds" size="131000" crc="76217563"/>
+	</game>
+	<game name="Hikari Shinwa - Palthena no Kagami (Japan) (Rev 1) (FDS)" cloneof="Hikari Shinwa - Palthena no Kagami (Japan) (FDS)">
+		<rom name="Hikari Shinwa - Palthena no Kagami (Japan) (Rev 1).fds" size="131000" crc="e7e6e77a"/>
+	</game>
+	<game name="Hikari Shinwa - Palthena no Kagami (Japan) (Rev 1) (Virtual Console) (FDS)" cloneof="Hikari Shinwa - Palthena no Kagami (Japan) (FDS)">
+		<rom name="Hikari Shinwa - Palthena no Kagami (Japan) (Rev 1) (Virtual Console).fds" size="131000" crc="b88d9bc2"/>
+	</game>
+	<game name="Hikaru Genji - Roller Panic (Japan) (FDS)">
+		<rom name="Hikaru Genji - Roller Panic (Japan).fds" size="131000" crc="58cf45f3"/>
+	</game>
+	<game name="I Am a Teacher - Super Mario no Sweater (Japan) (FDS)">
+		<rom name="I Am a Teacher - Super Mario no Sweater (Japan).fds" size="131000" crc="bb51c5d0"/>
+	</game>
+	<game name="I Am a Teacher - Teami no Kiso (Japan) (FDS)">
+		<rom name="I Am a Teacher - Teami no Kiso (Japan).fds" size="131000" crc="c54d80bf"/>
+	</game>
+	<game name="Ice Climber (Japan) (En) (Disk Writer) (FDS)">
+		<rom name="Ice Climber (Japan) (En) (Disk Writer).fds" size="65500" crc="036a80dd"/>
+	</game>
+	<game name="Ice Hockey (Japan) (FDS)">
+		<rom name="Ice Hockey (Japan).fds" size="65500" crc="189fa707"/>
+	</game>
+	<game name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 10) (FDS)" cloneof="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 4) (FDS)">
+		<rom name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 10).fds" size="131000" crc="9c9616b8"/>
+	</game>
+	<game name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 11) (Disk Writer) (FDS)">
+		<rom name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 11) (Disk Writer).fds" size="131000" crc="525c5bb1"/>
+	</game>
+	<game name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 13) (Disk Writer) (FDS)" cloneof="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 11) (Disk Writer) (FDS)">
+		<rom name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 13) (Disk Writer).fds" size="131000" crc="ed26ab9f"/>
+	</game>
+	<game name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 4) (FDS)">
+		<rom name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 4).fds" size="131000" crc="10266cdd"/>
+	</game>
+	<game name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 6) (FDS)" cloneof="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 4) (FDS)">
+		<rom name="Idol Hotline - Nakayama Miho no Tokimeki High School (Japan) (DV 6).fds" size="131000" crc="abddec53"/>
+	</game>
+	<game name="Igo - Kyuu Roban Taikyoku (Japan) (FDS)">
+		<rom name="Igo - Kyuu Roban Taikyoku (Japan).fds" size="131000" crc="2e1e75ae"/>
+	</game>
+	<game name="Ishidou (Japan) (Disk Writer) (FDS)">
+		<rom name="Ishidou (Japan) (Disk Writer).fds" size="131000" crc="0c54a19e"/>
+	</game>
+	<game name="Jikai Shounen Met Mag (Japan) (FDS)">
+		<rom name="Jikai Shounen Met Mag (Japan).fds" size="131000" crc="a25a1001"/>
+	</game>
+	<game name="Jingorou (Japan) (FDS)">
+		<rom name="Jingorou (Japan) (Unl).fds" size="65500" crc="72a0bd81"/>
+	</game>
+	<game name="Kaettekita Mario Bros. (Japan) (Disk Writer) (FDS)">
+		<rom name="Kaettekita Mario Bros. (Japan) (Disk Writer).fds" size="131000" crc="4d5bfd77"/>
+	</game>
+	<game name="Kalin no Tsurugi (Japan) (FDS)">
+		<rom name="Kalin no Tsurugi (Japan).fds" size="131000" crc="30a753be"/>
+	</game>
+	<game name="Kamen Rider Black - Taiketsu Shadow Moon (Japan) (FDS)">
+		<rom name="Kamen Rider Black - Taiketsu Shadow Moon (Japan).fds" size="131000" crc="566c6ddf"/>
+	</game>
+	<game name="Karate Champ (Japan) (FDS)">
+		<rom name="Karate Champ (Japan).fds" size="131000" crc="dfd06601"/>
+	</game>
+	<game name="Kattobi! Douji (Japan) (FDS)">
+		<rom name="Kattobi! Douji (Japan).fds" size="131000" crc="8a54ce0b"/>
+	</game>
+	<game name="Kick Challenger - Air Foot - Yasai no Kuni no Ashi Senshi (Japan) (FDS)">
+		<rom name="Kick Challenger - Air Foot - Yasai no Kuni no Ashi Senshi (Japan).fds" size="131000" crc="78a12d0a"/>
+	</game>
+	<game name="Kick and Run (Japan) (FDS)">
+		<rom name="Kick and Run (Japan).fds" size="131000" crc="e3d0dcfc"/>
+	</game>
+	<game name="Kieta Princess (Japan) (FDS)">
+		<rom name="Kieta Princess (Japan).fds" size="131000" crc="60d55cea"/>
+	</game>
+	<game name="Kiki Kaikai - Dotou Hen (Japan) (FDS)">
+		<rom name="Kiki Kaikai - Dotou Hen (Japan).fds" size="131000" crc="35838a29"/>
+	</game>
+	<game name="Kiki Kaikai - Dotou Hen (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Kiki Kaikai - Dotou Hen (Japan) (Rev 1) (Disk Writer).fds" size="131000" crc="007aa4fd"/>
+	</game>
+	<game name="Kind Gal's (Japan) (Disk 1) (FDS)">
+		<rom name="Kind Gal's (Japan) (Disk 1) (Unl).fds" size="131000" crc="66686b06"/>
+	</game>
+	<game name="Kind Gal's (Japan) (Disk 1) (Alt 1) (FDS)" cloneof="Kind Gal's (Japan) (Disk 1) (FDS)">
+		<rom name="Kind Gal's (Japan) (Disk 1) (Unl).fds" size="131000" crc="66686b06"/>
+	</game>
+	<game name="Kind Gal's (Japan) (Disk 2) (FDS)">
+		<rom name="Kind Gal's (Japan) (Disk 2) (Unl).fds" size="131000" crc="65c5aaec"/>
+	</game>
+	<game name="Kind Gal's (Japan) (Disk 2) (Alt 1) (FDS)" cloneof="Kind Gal's (Japan) (Disk 2) (FDS)">
+		<rom name="Kind Gal's (Japan) (Disk 2) (Unl).fds" size="131000" crc="65c5aaec"/>
+	</game>
+	<game name="Kinnikuman - Kinnikusei Oui Soudatsusen (Japan) (FDS)">
+		<rom name="Kinnikuman - Kinnikusei Oui Soudatsusen (Japan).fds" size="131000" crc="03d8cdb1"/>
+	</game>
+	<game name="Kinnikuman - Kinnikusei Oui Soudatsusen (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Kinnikuman - Kinnikusei Oui Soudatsusen (Japan) (Rev 1) (Disk Writer).fds" size="131000" crc="39e05966"/>
+	</game>
+	<game name="Knight Lore - Majou no Ookami Otoko (Japan) (FDS)">
+		<rom name="Knight Lore - Majou no Ookami Otoko (Japan).fds" size="131000" crc="70e55476"/>
+	</game>
+	<game name="Knight Move (Japan) (FDS)">
+		<rom name="Knight Move (Japan).fds" size="65500" crc="fd6ef8d7"/>
+	</game>
+	<game name="Knight Move (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Knight Move (Japan) (Rev 1) (Disk Writer).fds" size="65500" crc="6d365e2f"/>
+	</game>
+	<game name="Kobayashi Hitomi Shocking Tennis (Japan) (FDS)">
+		<rom name="Kobayashi Hitomi Shocking Tennis (Japan) (Unl).fds" size="131000" crc="187ec24c"/>
+	</game>
+	<game name="Kobayashi Hitomi no Hold Up (Japan) (FDS)">
+		<rom name="Kobayashi Hitomi no Hold Up (Japan) (Unl).fds" size="131000" crc="8a286b73"/>
+	</game>
+	<game name="Konamic Ice Hockey (Japan) (FDS)">
+		<rom name="Konamic Ice Hockey (Japan).fds" size="131000" crc="fef5125f"/>
+	</game>
+	<game name="Konamic Tennis (Japan) (FDS)">
+		<rom name="Konamic Tennis (Japan).fds" size="131000" crc="edbaee55"/>
+	</game>
+	<game name="Koneko Monogatari - The Adventures of Chatran (Japan) (FDS)">
+		<rom name="Koneko Monogatari - The Adventures of Chatran (Japan).fds" size="131000" crc="53a7a482"/>
+	</game>
+	<game name="Koneko Monogatari - The Adventures of Chatran (Japan) (Sample) (FDS)" cloneof="Koneko Monogatari - The Adventures of Chatran (Japan) (FDS)">
+		<rom name="Koneko Monogatari - The Adventures of Chatran (Japan) (Sample) (1986-07-03).fds" size="131000" crc="3438794b"/>
+	</game>
+	<game name="Kosodate Gokko (Japan) (FDS)">
+		<rom name="Kosodate Gokko (Japan) (Unl).fds" size="65500" crc="2aef8cc2"/>
+	</game>
+	<game name="Link no Bouken - The Legend of Zelda 2 (Japan) (FDS)">
+		<rom name="Link no Bouken - The Legend of Zelda 2 (Japan).fds" size="131000" crc="0c3ebc28"/>
+	</game>
+	<game name="Link no Bouken - The Legend of Zelda 2 (Japan) (Rev 1) (FDS)" cloneof="Link no Bouken - The Legend of Zelda 2 (Japan) (FDS)">
+		<rom name="Link no Bouken - The Legend of Zelda 2 (Japan) (Rev 1).fds" size="131000" crc="3024cad5"/>
+	</game>
+	<game name="Link no Bouken - The Legend of Zelda 2 (Japan) (Rev 1) (Collector's Edition) (FDS)" cloneof="Link no Bouken - The Legend of Zelda 2 (Japan) (FDS)">
+		<rom name="Link no Bouken - The Legend of Zelda 2 (Japan) (Rev 1) (Collector's Edition).fds" size="131000" crc="d9d60599"/>
+	</game>
+	<game name="Link no Bouken - The Legend of Zelda 2 (Japan) (Rev 1) (Wii and Wii U Virtual Console) (FDS)" cloneof="Link no Bouken - The Legend of Zelda 2 (Japan) (FDS)">
+		<rom name="Link no Bouken - The Legend of Zelda 2 (Japan) (Rev 1) (Wii and Wii U Virtual Console).fds" size="131000" crc="5f1d39cb"/>
+	</game>
+	<game name="Lipstick #1 - Lolita Hen (Japan) (FDS)">
+		<rom name="Lipstick #1 - Lolita Hen (Japan) (Unl).fds" size="131000" crc="25f0a30f"/>
+	</game>
+	<game name="Lipstick #2 - Joshi Gakusei Hen (Japan) (FDS)">
+		<rom name="Lipstick #2 - Joshi Gakusei Hen (Japan) (Unl).fds" size="131000" crc="784ee9c5"/>
+	</game>
+	<game name="Lipstick #3 - OL Hen (Japan) (FDS)">
+		<rom name="Lipstick #3 - OL Hen (Japan) (Unl).fds" size="131000" crc="416315ec"/>
+	</game>
+	<game name="Lipstick #4 - Hakui no Tenshi Hen (Japan) (FDS)">
+		<rom name="Lipstick #4 - Hakui no Tenshi Hen (Japan) (Unl).fds" size="131000" crc="3c636ce0"/>
+	</game>
+	<game name="Lipstick #5 - Stewardess Hen (Japan) (FDS)">
+		<rom name="Lipstick #5 - Stewardess Hen (Japan) (Unl).fds" size="131000" crc="30472b1e"/>
+	</game>
+	<game name="Lutter (Japan) (Disk Writer) (FDS)">
+		<rom name="Lutter (Japan) (Disk Writer).fds" size="131000" crc="89ef45dd"/>
+	</game>
+	<game name="Madou Senki - Deep Dungeon (Japan) (FDS)">
+		<rom name="Madou Senki - Deep Dungeon (Japan).fds" size="131000" crc="56f522d8"/>
+	</game>
+	<game name="Madou Senki - Deep Dungeon (Japan) (Rev 1) (FDS)" cloneof="Madou Senki - Deep Dungeon (Japan) (FDS)">
+		<rom name="Madou Senki - Deep Dungeon (Japan) (Rev 1).fds" size="131000" crc="f70173fb"/>
+	</game>
+	<game name="Maerchen Veil (Japan) (FDS)">
+		<rom name="Maerchen Veil (Japan).fds" size="131000" crc="973cf165"/>
+	</game>
+	<game name="Magma Project - Hacker (Japan) (FDS)">
+		<rom name="Magma Project - Hacker (Japan).fds" size="131000" crc="1cee986e"/>
+	</game>
+	<game name="Mahjong (Japan) (FDS)">
+		<rom name="Mahjong (Japan).fds" size="65500" crc="9a8a4dbf"/>
+	</game>
+	<game name="Mahjong Goraku - Bishoujo Meijinsen (Japan) (FDS)">
+		<rom name="Mahjong Goraku - Bishoujo Meijinsen (Japan) (Unl).fds" size="131000" crc="19ae50dd"/>
+	</game>
+	<game name="Mahjong Kazoku (Japan) (FDS)">
+		<rom name="Mahjong Kazoku (Japan).fds" size="131000" crc="0160bb59"/>
+	</game>
+	<game name="Matou no Houkai - The Hero of Babel (Japan) (FDS)">
+		<rom name="Matou no Houkai - The Hero of Babel (Japan).fds" size="131000" crc="ac0615f9"/>
+	</game>
+	<game name="Meikyuu Jiin Dababa (Japan) (FDS)">
+		<rom name="Meikyuu Jiin Dababa (Japan).fds" size="131000" crc="8b54d368"/>
+	</game>
+	<game name="Metroid (Japan) (Rev 1) (FDS)">
+		<rom name="Metroid (Japan) (Rev 1).fds" size="131000" crc="9c8045df"/>
+	</game>
+	<game name="Metroid (Japan) (Rev 2) (FDS)" cloneof="Metroid (Japan) (Rev 1) (FDS)">
+		<rom name="Metroid (Japan) (Rev 2).fds" size="131000" crc="1ad64b0f"/>
+	</game>
+	<game name="Metroid (Japan) (Rev 3) (FDS)" cloneof="Metroid (Japan) (Rev 1) (FDS)">
+		<rom name="Metroid (Japan) (Rev 3).fds" size="131000" crc="5e4f013d"/>
+	</game>
+	<game name="Metroid (Japan) (Rev 3) (3DS Virtual Console) (FDS)" cloneof="Metroid (Japan) (Rev 1) (FDS)">
+		<rom name="Metroid (Japan) (Rev 3) (3DS Virtual Console).fds" size="131000" crc="f45a0636"/>
+	</game>
+	<game name="Metroid (Japan) (Rev 3) (Wii and Wii U Virtual Console) (FDS)" cloneof="Metroid (Japan) (Rev 1) (FDS)">
+		<rom name="Metroid (Japan) (Rev 3) (Wii and Wii U Virtual Console).fds" size="131000" crc="6aa1e4a2"/>
+	</game>
+	<game name="Michael English Daibouken (Japan) (FDS)">
+		<rom name="Michael English Daibouken (Japan).fds" size="131000" crc="d446fd96"/>
+	</game>
+	<game name="Michael English Daibouken (Japan) (Sample) (FDS)" cloneof="Michael English Daibouken (Japan) (FDS)">
+		<rom name="Michael English Daibouken (Japan) (Sample) (1987-03-25).fds" size="131000" crc="e1bf6b02"/>
+	</game>
+	<game name="Moero TwinBee - Cinnamon Hakase wo Sukue! (Japan) (FDS)">
+		<rom name="Moero TwinBee - Cinnamon Hakase wo Sukue! (Japan).fds" size="131000" crc="05afbd03"/>
+	</game>
+	<game name="Moero TwinBee - Cinnamon Hakase wo Sukue! (Japan) (Rev 1) (FDS)" cloneof="Moero TwinBee - Cinnamon Hakase wo Sukue! (Japan) (FDS)">
+		<rom name="Moero TwinBee - Cinnamon Hakase wo Sukue! (Japan) (Rev 1).fds" size="131000" crc="bdf795d5"/>
+	</game>
+	<game name="Money Game, The (Japan) (Proto) (FDS)">
+		<rom name="Money Game, The (Japan) (Proto).fds" size="131000" crc="6f81a8da"/>
+	</game>
+	<game name="Monitor Puzzle Kineko, The - Kinetic Connection (Japan) (FDS)">
+		<rom name="Monitor Puzzle Kineko, The - Kinetic Connection (Japan).fds" size="131000" crc="a8516d48"/>
+	</game>
+	<game name="Monitor Puzzle Kineko, The - Kinetic Connection (Japan) (Rev 1) (Possible Proto) (FDS)" cloneof="Monitor Puzzle Kineko, The - Kinetic Connection (Japan) (FDS)">
+		<rom name="Monitor Puzzle Kineko, The - Kinetic Connection (Japan) (Rev 1) (Possible Proto).fds" size="131000" crc="c51fafb7"/>
+	</game>
+	<game name="Monitor Puzzle Kineko, The - Kinetic Connection II (Japan) (Disk Writer) (FDS)">
+		<rom name="Monitor Puzzle Kineko, The - Kinetic Connection II (Japan) (Disk Writer).fds" size="131000" crc="dced2708"/>
+	</game>
+	<game name="Monty on the Run - Monty no Doki Doki Dai Dassou (Japan) (FDS)">
+		<rom name="Monty on the Run - Monty no Doki Doki Dai Dassou (Japan).fds" size="131000" crc="211cc78c"/>
+	</game>
+	<game name="Moonball Magic (Japan) (Disk Writer) (FDS)">
+		<rom name="Moonball Magic (Japan) (Disk Writer).fds" size="131000" crc="aad5bee4"/>
+	</game>
+	<game name="NESert Golfing (World) (FDS)">
+		<rom name="NESert Golfing (World) (Aftermarket) (Unl).fds" size="65500" crc="912cd8f8"/>
+	</game>
+	<game name="NESert Golfing (World) (v1.1) (FDS)" cloneof="NESert Golfing (World) (FDS)">
+		<rom name="NESert Golfing (World) (v1.1) (Aftermarket) (Unl).fds" size="65500" crc="e9e99977"/>
+	</game>
+	<game name="Namida no Soukoban Special (Japan) (FDS)">
+		<rom name="Namida no Soukoban Special (Japan).fds" size="131000" crc="0c5b12d6"/>
+	</game>
+	<game name="Nankin no Adventure (Japan) (Disk Writer) (FDS)">
+		<rom name="Nankin no Adventure (Japan) (Disk Writer).fds" size="131000" crc="12892375"/>
+	</game>
+	<game name="Nazo no Kabe - Block Kuzushi (Japan) (FDS)">
+		<rom name="Nazo no Kabe - Block Kuzushi (Japan).fds" size="131000" crc="09292f11"/>
+	</game>
+	<game name="Nazo no Murasamejou (Japan) (FDS)">
+		<rom name="Nazo no Murasamejou (Japan).fds" size="131000" crc="9a523757"/>
+	</game>
+	<game name="Nazo no Murasamejou (Japan) (GameCube) (FDS)" cloneof="Nazo no Murasamejou (Japan) (FDS)">
+		<rom name="Nazo no Murasamejou (Japan) (GameCube).fds" size="131000" crc="de74418b"/>
+	</game>
+	<game name="Nazo no Murasamejou (Japan) (Wii and Wii U Virtual Console) (FDS)" cloneof="Nazo no Murasamejou (Japan) (FDS)">
+		<rom name="Nazo no Murasamejou (Japan) (Wii and Wii U Virtual Console).fds" size="131000" crc="6d054479"/>
+	</game>
+	<game name="Nazo no Murasamejou (World) (Ja) (3DS Virtual Console) (FDS)" cloneof="Nazo no Murasamejou (Japan) (FDS)">
+		<rom name="Nazo no Murasamejou (World) (Ja) (3DS Virtual Console).fds" size="131000" crc="1df004f6"/>
+	</game>
+	<game name="Nazoler Land - Dainigou (Japan) (FDS)">
+		<rom name="Nazoler Land - Dainigou (Japan).fds" size="131000" crc="19deace2"/>
+	</game>
+	<game name="Nazoler Land - Daisangou (Japan) (FDS)">
+		<rom name="Nazoler Land - Daisangou (Japan).fds" size="131000" crc="872cd3cf"/>
+	</game>
+	<game name="Nazoler Land - Soukangou (Japan) (FDS)">
+		<rom name="Nazoler Land - Soukangou (Japan).fds" size="131000" crc="b42fd111"/>
+	</game>
+	<game name="Nazoler Land Special!! - Quiz Ou wo Sagase (Japan) (FDS)">
+		<rom name="Nazoler Land Special!! - Quiz Ou wo Sagase (Japan).fds" size="131000" crc="f449fc6c"/>
+	</game>
+	<game name="Neunzehn - 19 (Japan) (FDS)">
+		<rom name="Neunzehn - 19 (Japan).fds" size="131000" crc="47b3babd"/>
+	</game>
+	<game name="Nomura no Famicom Trade (Japan) (Proto) (FTAJ) (FDS)">
+		<rom name="Nomura no Famicom Trade (Japan) (Proto) (FTAJ).fds" size="65500" crc="9e8ce7a8"/>
+	</game>
+	<game name="Nomura no Famicom Trade (Japan) (Proto) (FTBJ) (FDS)" cloneof="Nomura no Famicom Trade (Japan) (Proto) (FTAJ) (FDS)">
+		<rom name="Nomura no Famicom Trade (Japan) (Proto) (FTBJ).fds" size="65500" crc="a8033d2f"/>
+	</game>
+	<game name="Nomura no Famicom Trade (Japan) (Proto) (FTEJ) (FDS)" cloneof="Nomura no Famicom Trade (Japan) (Proto) (FTAJ) (FDS)">
+		<rom name="Nomura no Famicom Trade (Japan) (Proto) (FTEJ).fds" size="65500" crc="4d10b4f8"/>
+	</game>
+	<game name="Omoikkiri Tanteidan HaadoGumi - Matenrou no Chousenjou (Japan) (FDS)">
+		<rom name="Omoikkiri Tanteidan HaadoGumi - Matenrou no Chousenjou (Japan).fds" size="131000" crc="cbca97f5"/>
+	</game>
+	<game name="Othello (Japan) (DV 2) (FDS)">
+		<rom name="Othello (Japan) (DV 2).fds" size="65500" crc="39709bf6"/>
+	</game>
+	<game name="Othello (Japan) (DV 3, 5) (Disk Writer) (FDS)">
+		<rom name="Othello (Japan) (DV 3, 5) (Disk Writer).fds" size="65500" crc="7e901e0b"/>
+	</game>
+	<game name="Otocky (Japan) (FDS)">
+		<rom name="Otocky (Japan).fds" size="131000" crc="673b4713"/>
+	</game>
+	<game name="Pac-Man (Japan) (Disk Writer) (FDS)">
+		<rom name="Pac-Man (Japan) (Disk Writer).fds" size="65500" crc="cdf3ca4b"/>
+	</game>
+	<game name="Pachicom (Japan) (Disk Writer) (FDS)">
+		<rom name="Pachicom (Japan) (Disk Writer).fds" size="65500" crc="b1686472"/>
+	</game>
+	<game name="Pachinko Grand Prix (Japan) (FDS)">
+		<rom name="Pachinko Grand Prix (Japan).fds" size="131000" crc="1c185588"/>
+	</game>
+	<game name="Patlabor - The Mobile Police - Daini Shoutai Shutsudou seyo! (Japan) (Disk Writer) (FDS)">
+		<rom name="Patlabor - The Mobile Police - Daini Shoutai Shutsudou seyo! (Japan) (Disk Writer).fds" size="131000" crc="ef1b1895"/>
+	</game>
+	<game name="Pinball (Japan) (Disk Writer) (FDS)">
+		<rom name="Pinball (Japan) (Disk Writer).fds" size="65500" crc="18e50ad4"/>
+	</game>
+	<game name="Pro Golfer Saru - Kage no Tournament (Japan) (FDS)">
+		<rom name="Pro Golfer Saru - Kage no Tournament (Japan).fds" size="131000" crc="76966a72"/>
+	</game>
+	<game name="Pro Wres (Japan) (En) (FDS)">
+		<rom name="Pro Wres (Japan) (En).fds" size="65500" crc="d6ce8ac6"/>
+	</game>
+	<game name="Professional Mahjong Gokuu (Japan) (FDS)">
+		<rom name="Professional Mahjong Gokuu (Japan).fds" size="131000" crc="38a67d37"/>
+	</game>
+	<game name="Pulsar no Hikari - Space Wars Simulation (Japan) (FDS)">
+		<rom name="Pulsar no Hikari - Space Wars Simulation (Japan).fds" size="131000" crc="08344d4b"/>
+	</game>
+	<game name="Putt Putt Golf (Japan) (FDS)">
+		<rom name="Putt Putt Golf (Japan).fds" size="131000" crc="98195a6a"/>
+	</game>
+	<game name="Puzzle Boys (Japan) (Disk Writer) (FDS)">
+		<rom name="Puzzle Boys (Japan) (Disk Writer).fds" size="131000" crc="78f31548"/>
+	</game>
+	<game name="Quick Hunter (Japan) (FDS)">
+		<rom name="Quick Hunter (Japan) (Unl).fds" size="65500" crc="3056129d"/>
+	</game>
+	<game name="Quick Hunter - Parameter Disk Vol.1 (Japan) (FDS)">
+		<rom name="Quick Hunter - Parameter Disk Vol.1 (Japan) (Unl).fds" size="65500" crc="20cc5678"/>
+	</game>
+	<game name="Radical Bomber!! Jirai-kun (Japan) (Disk Writer) (FDS)">
+		<rom name="Radical Bomber!! Jirai-kun (Japan) (Disk Writer).fds" size="131000" crc="9bdeda19"/>
+	</game>
+	<game name="Reflect World (Japan) (FDS)">
+		<rom name="Reflect World (Japan).fds" size="131000" crc="816e45d0"/>
+	</game>
+	<game name="Relics - Ankoku Yousai (Japan) (FDS)">
+		<rom name="Relics - Ankoku Yousai (Japan).fds" size="131000" crc="5de87797"/>
+	</game>
+	<game name="Relics - Ankoku Yousai (Japan) (Project EGG) (FDS)" cloneof="Relics - Ankoku Yousai (Japan) (FDS)">
+		<rom name="Relics - Ankoku Yousai (Japan) (Project EGG).fds" size="131000" crc="30b4fa8b"/>
+	</game>
+	<game name="Replicart (Japan) (FDS)">
+		<rom name="Replicart (Japan).fds" size="131000" crc="c374c9ed"/>
+	</game>
+	<game name="Risa no Yousei Densetsu (Japan) (FDS)">
+		<rom name="Risa no Yousei Densetsu (Japan).fds" size="131000" crc="d7943621"/>
+	</game>
+	<game name="Roger Rabbit (Japan) (FDS)">
+		<rom name="Roger Rabbit (Japan).fds" size="131000" crc="a7783dc0"/>
+	</game>
+	<game name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (FDS)">
+		<rom name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan).fds" size="131000" crc="d5f14605"/>
+	</game>
+	<game name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Disk Writer) (FDS)">
+		<rom name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Disk Writer).fds" size="131000" crc="189f7a6b"/>
+	</game>
+	<game name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Rev 1) (FDS)" cloneof="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (FDS)">
+		<rom name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Rev 1).fds" size="131000" crc="43f70704"/>
+	</game>
+	<game name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Rev 1) (3DS Virtual Console) (FDS)" cloneof="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (FDS)">
+		<rom name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Rev 1) (3DS Virtual Console).fds" size="131000" crc="f24355af"/>
+	</game>
+	<game name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Rev 1) (Wii Virtual Console) (FDS)" cloneof="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (FDS)">
+		<rom name="SD Gundam World - Gachapon Senshi - Scramble Wars (Japan) (Rev 1) (Wii Virtual Console).fds" size="131000" crc="286fbaeb"/>
+	</game>
+	<game name="SD Gundam World - Gachapon Senshi - Scramble Wars - Map Collection (Japan) (Disk Writer) (FDS)">
+		<rom name="SD Gundam World - Gachapon Senshi - Scramble Wars - Map Collection (Japan) (Disk Writer).fds" size="131000" crc="98f12376"/>
+	</game>
+	<game name="Sailor Fuku Bishoujo Zukan Vol. 1 (Japan) (FDS)">
+		<rom name="Sailor Fuku Bishoujo Zukan Vol. 1 (Japan) (Unl).fds" size="131000" crc="a6b85a58"/>
+	</game>
+	<game name="Sailor Fuku Bishoujo Zukan Vol. 2 (Japan) (FDS)">
+		<rom name="Sailor Fuku Bishoujo Zukan Vol. 2 (Japan) (Unl).fds" size="131000" crc="5ff683af"/>
+	</game>
+	<game name="Sailor Fuku Bishoujo Zukan Vol. 3 (Japan) (FDS)">
+		<rom name="Sailor Fuku Bishoujo Zukan Vol. 3 (Japan) (Unl).fds" size="131000" crc="da347669"/>
+	</game>
+	<game name="Sailor Fuku Bishoujo Zukan Vol. 4 (Japan) (FDS)">
+		<rom name="Sailor Fuku Bishoujo Zukan Vol. 4 (Japan) (Unl).fds" size="131000" crc="a887bc15"/>
+	</game>
+	<game name="Sailor Fuku Bishoujo Zukan Vol. 5 (Japan) (FDS)">
+		<rom name="Sailor Fuku Bishoujo Zukan Vol. 5 (Japan) (Unl).fds" size="131000" crc="c09721a9"/>
+	</game>
+	<game name="Sailor Fuku Bishoujo Zukan Vol. 6 (Japan) (FDS)">
+		<rom name="Sailor Fuku Bishoujo Zukan Vol. 6 (Japan) (Unl).fds" size="131000" crc="69b6afed"/>
+	</game>
+	<game name="Samurai Sword (Japan) (FDS)">
+		<rom name="Samurai Sword (Japan).fds" size="131000" crc="da2d8561"/>
+	</game>
+	<game name="Santa Claus no Takarabako (Japan) (FDS)">
+		<rom name="Santa Claus no Takarabako (Japan).fds" size="131000" crc="645b2ec7"/>
+	</game>
+	<game name="Section-Z (Japan) (FDS)">
+		<rom name="Section-Z (Japan).fds" size="131000" crc="0bcb926f"/>
+	</game>
+	<game name="Seiken Psychocalibur - Majuu no Mori Densetsu (Japan) (FDS)">
+		<rom name="Seiken Psychocalibur - Majuu no Mori Densetsu (Japan).fds" size="131000" crc="5cac8ba1"/>
+	</game>
+	<game name="Sexy Invaders (Japan) (FDS)">
+		<rom name="Sexy Invaders (Japan) (Unl).fds" size="131000" crc="413e49da"/>
+	</game>
+	<game name="Sexy Yakyuuken Adventure II - Gal's Dungeon Part II (Japan) (FDS)">
+		<rom name="Sexy Yakyuuken Adventure II - Gal's Dungeon Part II (Japan) (Unl).fds" size="131000" crc="faa53b67"/>
+	</game>
+	<game name="Shanghai (Japan) (Proto) (FDS)">
+		<rom name="Shanghai (Japan) (Proto) (1986-10-16).fds" size="65500" crc="b1ed9311"/>
+	</game>
+	<game name="Shanghai II (Japan) (Proto) (Dragon Layout) (FDS)">
+		<rom name="Shanghai II (Japan) (Proto) (Dragon Layout).fds" size="65500" crc="4eaaea69"/>
+	</game>
+	<game name="Shanghai II (Japan) (Proto) (Scorpion Layout) (FDS)" cloneof="Shanghai II (Japan) (Proto) (Dragon Layout) (FDS)">
+		<rom name="Shanghai II (Japan) (Proto) (Scorpion Layout).fds" size="65500" crc="4e10423e"/>
+	</game>
+	<game name="Silviana - Ai Ippai no Little Angel (Japan) (FDS)">
+		<rom name="Silviana - Ai Ippai no Little Angel (Japan).fds" size="131000" crc="09f95cb9"/>
+	</game>
+	<game name="Smash Ping Pong (Japan) (FDS)">
+		<rom name="Smash Ping Pong (Japan).fds" size="65500" crc="b235b657"/>
+	</game>
+	<game name="Soccer (Japan) (En) (FDS)">
+		<rom name="Soccer (Japan) (En).fds" size="65500" crc="638b6903"/>
+	</game>
+	<game name="Solomon no Kagi (Japan) (Disk Writer) (FDS)">
+		<rom name="Solomon no Kagi (Japan) (Disk Writer).fds" size="65500" crc="9c2e3999"/>
+	</game>
+	<game name="Souseiki Fammy - ROM-QD for 256K+64K (Japan) (FDS)">
+		<rom name="Souseiki Fammy - ROM-QD for 256K+64K (Japan) (Unl).fds" size="131000" crc="837a5d11"/>
+	</game>
+	<game name="Suishou no Dragon (Japan) (FDS)">
+		<rom name="Suishou no Dragon (Japan).fds" size="131000" crc="6b56808b"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'D167B23' no. 1 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'D167B23' no. 1 (Japan).fds" size="131000" crc="8ad85107"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'D167B23' no. 2 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'D167B23' no. 2 (Japan).fds" size="131000" crc="2815d134"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'D167B23' no. 3 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'D167B23' no. 3 (Japan).fds" size="131000" crc="7054af28"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'D167B23' no. 4 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'D167B23' no. 4 (Japan).fds" size="131000" crc="4a650886"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'D167B23' no. 5 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'D167B23' no. 5 (Japan).fds" size="131000" crc="7590f76c"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'D167B23' no. 6 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'D167B23' no. 6 (Japan).fds" size="131000" crc="547de15e"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'E180L05' no. 1 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'E180L05' no. 1 (Japan).fds" size="131000" crc="9810a7d0"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'E180L05' no. 2 and no. 3 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'E180L05' no. 2 and no. 3 (Japan).fds" size="131000" crc="238d88e4"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'E180L05' no. 4 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'E180L05' no. 4 (Japan).fds" size="131000" crc="7828517a"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'F087D22' (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'F087D22' (Japan).fds" size="131000" crc="a4fe33bf"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'F266F13' (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'F266F13' (Japan).fds" size="131000" crc="91bff1e3"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'G188D21N' no. 1 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'G188D21N' no. 1 (Japan).fds" size="131000" crc="2f0d5d42"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'G188D21N' no. 2 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'G188D21N' no. 2 (Japan).fds" size="131000" crc="4ff0793d"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'G188D21N' no. 3 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'G188D21N' no. 3 (Japan).fds" size="131000" crc="3fea310e"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'J226I22' no. 1 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'J226I22' no. 1 (Japan).fds" size="131000" crc="45d4a8a7"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'J226I22' no. 3 (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'J226I22' no. 3 (Japan).fds" size="131000" crc="2dffcf5e"/>
+	</game>
+	<game name="Sunsoft Dev Disk Lot - 'K057G06' (Japan) (FDS)">
+		<rom name="Sunsoft Dev Disk Lot - 'K057G06' (Japan).fds" size="131000" crc="0858aa6b"/>
+	</game>
+	<game name="Super Boy Allan (Japan) (FDS)">
+		<rom name="Super Boy Allan (Japan).fds" size="131000" crc="72f6194b"/>
+	</game>
+	<game name="Super Lode Runner (Japan) (FDS)">
+		<rom name="Super Lode Runner (Japan).fds" size="131000" crc="c5a7e32c"/>
+	</game>
+	<game name="Super Lode Runner II (Japan) (Disk Writer) (FDS)">
+		<rom name="Super Lode Runner II (Japan) (Disk Writer).fds" size="131000" crc="042c902b"/>
+	</game>
+	<game name="Super Mario Bros. (Japan) (En) (FDS)">
+		<rom name="Super Mario Bros. (Japan) (En).fds" size="65500" crc="e0890cf2"/>
+	</game>
+	<game name="Super Mario Bros. 2 (Japan) (En) (FDS)">
+		<rom name="Super Mario Bros. 2 (Japan) (En).fds" size="65500" crc="f04cd4cd"/>
+	</game>
+	<game name="Super Mario Bros. 2 (Japan) (En) (DV 2) (FDS)" cloneof="Super Mario Bros. 2 (Japan) (En) (FDS)">
+		<rom name="Super Mario Bros. 2 (Japan) (En) (DV 2).fds" size="65500" crc="5c419ee8"/>
+	</game>
+	<game name="Super Mario Bros. 2 (Japan) (En) (Game &amp; Watch - Super Mario Bros.) (FDS)" cloneof="Super Mario Bros. 2 (Japan) (En) (FDS)">
+		<rom name="Super Mario Bros. 2 (Japan) (En) (Game &amp; Watch - Super Mario Bros.).fds" size="65500" crc="42b63ca5"/>
+	</game>
+	<game name="Super Mario Bros. 2 (World) (GameCube, Wii and Wii U Virtual Console) (FDS)" cloneof="Super Mario Bros. 2 (Japan) (En) (FDS)">
+		<rom name="Super Mario Bros. 2 (World) (GameCube, Wii and Wii U Virtual Console).fds" size="65500" crc="5d08dd11"/>
+	</game>
+	<game name="Super Yume Kojo (Japan) (Pirate) (FDS)">
+		<rom name="Super Yume Kojo (Japan) (Pirate).fds" size="131000" crc="d899dc5e"/>
+	</game>
+	<game name="Tama &amp; Friends - Sanchoume Daibouken (Japan) (FDS)">
+		<rom name="Tama &amp; Friends - Sanchoume Daibouken (Japan).fds" size="131000" crc="37ce763b"/>
+	</game>
+	<game name="Tanigawa Kouji no Shougi Shinan II - Meijin e no Michi (Japan) (FDS)">
+		<rom name="Tanigawa Kouji no Shougi Shinan II - Meijin e no Michi (Japan).fds" size="131000" crc="6cad684c"/>
+	</game>
+	<game name="Tanigawa Kouji no Shougi Shinan II - Meijin e no Michi - Shinban Tsumeshougi - Tsugi no Itte (Japan) (Disk Writer) (FDS)">
+		<rom name="Tanigawa Kouji no Shougi Shinan II - Meijin e no Michi - Shinban Tsumeshougi - Tsugi no Itte (Japan) (Disk Writer).fds" size="65500" crc="94ed2d89"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Kiken na Futari - Kouhen (Japan) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Kiken na Futari - Kouhen (Japan).fds" size="131000" crc="fb9e5e31"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Kiken na Futari - Kouhen (Japan) (Virtual Console) (FDS)" cloneof="Tantei Jinguuji Saburou - Kiken na Futari - Kouhen (Japan) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Kiken na Futari - Kouhen (Japan) (Virtual Console).fds" size="131000" crc="c139f698"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Kiken na Futari - Zenpen (Japan) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Kiken na Futari - Zenpen (Japan).fds" size="131000" crc="05376233"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Kiken na Futari - Zenpen (Japan) (Virtual Console) (FDS)" cloneof="Tantei Jinguuji Saburou - Kiken na Futari - Zenpen (Japan) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Kiken na Futari - Zenpen (Japan) (Virtual Console).fds" size="131000" crc="9ac78f51"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan).fds" size="131000" crc="5855ae09"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan) (Rev 1) (Disk Writer).fds" size="131000" crc="6ea9af07"/>
+	</game>
+	<game name="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan) (Rev 1) (Virtual Console) (FDS)" cloneof="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan) (FDS)">
+		<rom name="Tantei Jinguuji Saburou - Shinjuku Chuuou Kouen Satsujin Jiken (Japan) (Rev 1) (Virtual Console).fds" size="131000" crc="c4be81e1"/>
+	</game>
+	<game name="Tarot Uranai (Japan) (FDS)">
+		<rom name="Tarot Uranai (Japan).fds" size="131000" crc="8db1881a"/>
+	</game>
+	<game name="Tennis (Japan) (FDS)">
+		<rom name="Tennis (Japan).fds" size="65500" crc="e45ba8b2"/>
+	</game>
+	<game name="Tenshitachi no Houkago (Japan) (Disk 1) (FDS)">
+		<rom name="Tenshitachi no Houkago (Japan) (Disk 1) (Unl).fds" size="131000" crc="0082d965"/>
+	</game>
+	<game name="Tenshitachi no Houkago (Japan) (Disk 2) (FDS)">
+		<rom name="Tenshitachi no Houkago (Japan) (Disk 2) (Unl).fds" size="131000" crc="1d47c48f"/>
+	</game>
+	<game name="Time Twist - Rekishi no Katasumi de... - Kouhen (Japan) (FDS)">
+		<rom name="Time Twist - Rekishi no Katasumi de... - Kouhen (Japan).fds" size="131000" crc="a7d51bfa"/>
+	</game>
+	<game name="Time Twist - Rekishi no Katasumi de... - Zenpen (Japan) (FDS)">
+		<rom name="Time Twist - Rekishi no Katasumi de... - Zenpen (Japan).fds" size="131000" crc="63f06a01"/>
+	</game>
+	<game name="Titanic Mystery - Ao no Senritsu (Japan) (FDS)">
+		<rom name="Titanic Mystery - Ao no Senritsu (Japan).fds" size="131000" crc="fb36075c"/>
+	</game>
+	<game name="Tobidase Daisakusen (Japan) (Famicom 3D System) (FDS)">
+		<rom name="Tobidase Daisakusen (Japan) (Famicom 3D System).fds" size="131000" crc="caa25a7f"/>
+	</game>
+	<game name="Tonkachi Editor (Japan) (FDS)">
+		<rom name="Tonkachi Editor (Japan) (Unl).fds" size="65500" crc="bea8b9a2"/>
+	</game>
+	<game name="Tooyama no Kinsan Space Chou - Mr. Gold (Japan) (FDS)">
+		<rom name="Tooyama no Kinsan Space Chou - Mr. Gold (Japan).fds" size="131000" crc="8ee50dae"/>
+	</game>
+	<game name="Topple Zip (Japan) (FDS)">
+		<rom name="Topple Zip (Japan).fds" size="131000" crc="84591d73"/>
+	</game>
+	<game name="Topple Zip (Japan) (Project EGG) (FDS)" cloneof="Topple Zip (Japan) (FDS)">
+		<rom name="Topple Zip (Japan) (Project EGG).fds" size="131000" crc="a461bf9b"/>
+	</game>
+	<game name="Transformers - The Headmasters (Japan) (FDS)">
+		<rom name="Transformers - The Headmasters (Japan).fds" size="131000" crc="a6d5e984"/>
+	</game>
+	<game name="TwinBee (Japan) (En) (Disk Writer) (FDS)">
+		<rom name="TwinBee (Japan) (En) (Disk Writer).fds" size="65500" crc="4a5480e1"/>
+	</game>
+	<game name="Ultraman - Kaijuu Teikoku no Gyakushuu (Japan) (FDS)">
+		<rom name="Ultraman - Kaijuu Teikoku no Gyakushuu (Japan).fds" size="131000" crc="cc64ba9b"/>
+	</game>
+	<game name="Ultraman - Kaijuu Teikoku no Gyakushuu (Japan) (Disk Writer) (FDS)">
+		<rom name="Ultraman - Kaijuu Teikoku no Gyakushuu (Japan) (Disk Writer).fds" size="131000" crc="9a2f16cf"/>
+	</game>
+	<game name="Ultraman 2 - Shutsugeki Katokutai (Japan) (FDS)">
+		<rom name="Ultraman 2 - Shutsugeki Katokutai (Japan).fds" size="131000" crc="8f7f0352"/>
+	</game>
+	<game name="Ultraman Club - Chikyuu Dakkan Sakusen (Japan) (FDS)">
+		<rom name="Ultraman Club - Chikyuu Dakkan Sakusen (Japan).fds" size="131000" crc="ad5183db"/>
+	</game>
+	<game name="Ultraman Club - Chikyuu Dakkan Sakusen (Japan) (Rev 1) (FDS)" cloneof="Ultraman Club - Chikyuu Dakkan Sakusen (Japan) (FDS)">
+		<rom name="Ultraman Club - Chikyuu Dakkan Sakusen (Japan) (Rev 1).fds" size="131000" crc="74c0cd54"/>
+	</game>
+	<game name="Volleyball (Japan) (FDS)">
+		<rom name="Volleyball (Japan).fds" size="65500" crc="f2040d16"/>
+	</game>
+	<game name="Vs. Excitebike (Japan) (En) (FDS)">
+		<rom name="Vs. Excitebike (Japan) (En).fds" size="131000" crc="febe1841"/>
+	</game>
+	<game name="Vs. Excitebike (Japan, USA) (En) (Virtual Console) (FDS)" cloneof="Vs. Excitebike (Japan) (En) (FDS)">
+		<rom name="Vs. Excitebike (Japan, USA) (En) (Virtual Console).fds" size="131000" crc="a1a824bf"/>
+	</game>
+	<game name="Wakusei Aton Gaiden (Japan) (National Tax Agency Demo) (FDS)">
+		<rom name="Wakusei Aton Gaiden (Japan) (National Tax Agency Demo).fds" size="131000" crc="74f0c830"/>
+	</game>
+	<game name="Wardner no Mori (Japan) (FDS)">
+		<rom name="Wardner no Mori (Japan).fds" size="131000" crc="26c78381"/>
+	</game>
+	<game name="Winter Games (Japan) (FDS)">
+		<rom name="Winter Games (Japan).fds" size="131000" crc="4bf6e7bc"/>
+	</game>
+	<game name="Wrecking Crew (Japan) (Disk Writer) (FDS)">
+		<rom name="Wrecking Crew (Japan) (Disk Writer).fds" size="65500" crc="68b88428"/>
+	</game>
+	<game name="Xevious (Japan) (Disk Writer) (FDS)">
+		<rom name="Xevious (Japan) (Disk Writer).fds" size="65500" crc="50b8e0a1"/>
+	</game>
+	<game name="Yakyuuken Part II - Gal's Dungeon (Japan) (FDS)">
+		<rom name="Yakyuuken Part II - Gal's Dungeon (Japan) (Unl).fds" size="131000" crc="616b9385"/>
+	</game>
+	<game name="Youkai Yashiki (Japan) (FDS)">
+		<rom name="Youkai Yashiki (Japan).fds" size="131000" crc="335efcc9"/>
+	</game>
+	<game name="Yume Koujou - Doki Doki Panic (Japan) (DV 1) (FDS)">
+		<rom name="Yume Koujou - Doki Doki Panic (Japan) (DV 1).fds" size="131000" crc="4d44fc43"/>
+	</game>
+	<game name="Yume Koujou - Doki Doki Panic (Japan) (DV 2) (FDS)" cloneof="Yume Koujou - Doki Doki Panic (Japan) (DV 1) (FDS)">
+		<rom name="Yume Koujou - Doki Doki Panic (Japan) (DV 2).fds" size="131000" crc="4096f677"/>
+	</game>
+	<game name="Yuu Maze (Japan) (FDS)">
+		<rom name="Yuu Maze (Japan).fds" size="131000" crc="7db80e2b"/>
+	</game>
+	<game name="Yuushi no Monshou - Deep Dungeon (Japan) (FDS)">
+		<rom name="Yuushi no Monshou - Deep Dungeon (Japan).fds" size="131000" crc="bfcc8051"/>
+	</game>
+	<game name="Yuushi no Monshou - Deep Dungeon (Japan) (Rev 1) (Disk Writer) (FDS)">
+		<rom name="Yuushi no Monshou - Deep Dungeon (Japan) (Rev 1) (Disk Writer).fds" size="131000" crc="4c5e542b"/>
+	</game>
+	<game name="Zanac (AI) (Japan) (FDS)">
+		<rom name="Zanac (AI) (Japan).fds" size="65500" crc="2d90879b"/>
+	</game>
+	<game name="Zanac (AI) (Japan) (Project EGG) (FDS)" cloneof="Zanac (AI) (Japan) (FDS)">
+		<rom name="Zanac (AI) (Japan) (Project EGG).fds" size="65516" crc="349b244b"/>
+	</game>
+	<game name="Zatsugaku Olympic Quiz - Watanabe Wataru Hen (Japan) (FDS)">
+		<rom name="Zatsugaku Olympic Quiz - Watanabe Wataru Hen (Japan) (Unl).fds" size="131000" crc="a646f79e"/>
+	</game>
+	<game name="Zatsugaku Olympic Quiz Part II (Japan) (FDS)">
+		<rom name="Zatsugaku Olympic Quiz Part II (Japan) (Unl).fds" size="131000" crc="d69a4d87"/>
+	</game>
+	<game name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (FDS)">
+		<rom name="Zelda no Densetsu - The Hyrule Fantasy (Japan).fds" size="131000" crc="1f22ccb1"/>
+	</game>
+	<game name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (Collector's Edition) (FDS)" cloneof="Zelda no Densetsu - The Hyrule Fantasy (Japan) (FDS)">
+		<rom name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (Collector's Edition).fds" size="131000" crc="b64b1456"/>
+	</game>
+	<game name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (GameCube) (FDS)" cloneof="Zelda no Densetsu - The Hyrule Fantasy (Japan) (FDS)">
+		<rom name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (GameCube).fds" size="131000" crc="3f9e421c"/>
+	</game>
+	<game name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (Rev 1) (FDS)" cloneof="Zelda no Densetsu - The Hyrule Fantasy (Japan) (FDS)">
+		<rom name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (Rev 1).fds" size="131000" crc="8f2202bf"/>
+	</game>
+	<game name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (Virtual Console) (FDS)" cloneof="Zelda no Densetsu - The Hyrule Fantasy (Japan) (FDS)">
+		<rom name="Zelda no Densetsu - The Hyrule Fantasy (Japan) (Virtual Console).fds" size="131000" crc="0fb00a60"/>
+	</game>
+</datafile>

@@ -399,7 +399,7 @@ def run(a):
     done = [s for s in selected if built(s) or (a.add_acquired and C.can_start(s, os.path.basename(folder(s))))]
     # 4. Art
     art = [x for s in done for x in (C.ARCADE_PARTS if s == 'ARCADE' else [s])]
-    if not a.plan and not no_art and art:
+    if not a.plan and not no_art and art and not (C.just_these() or {}).get(''):   # (for a pack: the systems it has games for get theirs when they are added)
         steps.run(f"Cover art: {', '.join(done)}", 'cover-art', ['--only', ','.join(art)])
     # 5. Missing lists (and games marked X). Arcade has none; its acquired games are added in this step too
     listed = [s for s in done if s != 'ARCADE' or a.add_acquired]

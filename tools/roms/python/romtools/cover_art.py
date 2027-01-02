@@ -23,7 +23,7 @@ from .common import say, warn
 from .clean_roms import sort_key, stem
 
 SYSTEMS = [
-    {'Name': 'NES', 'Folder': 'NES', 'Repos': ['Nintendo_-_Nintendo_Entertainment_System'], 'Dats': ['Nintendo Entertainment System (Headerless)']},
+    {'Name': 'NES', 'Folder': 'NES', 'Repos': ['Nintendo_-_Nintendo_Entertainment_System', 'Nintendo_-_Family_Computer_Disk_System'], 'Dats': ['Nintendo Entertainment System (Headerless)', 'Nintendo - Family Computer Disk System (libretro)']},
     {'Name': 'SNES', 'Folder': 'SNES', 'Repos': ['Nintendo_-_Super_Nintendo_Entertainment_System'], 'Dats': ['Super Nintendo Entertainment System (Parent']},
     {'Name': 'GB', 'Folder': 'Game Boy', 'Repos': ['Nintendo_-_Game_Boy', 'Nintendo_-_Game_Boy_Color'], 'Dats': ['Game Boy (Parent', 'Game Boy Color (Parent']},
     {'Name': 'GBC', 'Folder': 'Game Boy Color', 'Repos': ['Nintendo_-_Game_Boy_Color', 'Nintendo_-_Game_Boy'], 'Dats': ['Game Boy Color (Parent', 'Game Boy (Parent']},
@@ -164,11 +164,13 @@ def art_index(repos):
     """What libretro-thumbnails has for a system: names by exact name and by title."""
     exact, by_key = {}, {}
     for repo in repos:
-        tag = ' (msx2)' if repo.endswith('_MSX2') else ''   # (as its games are called in the database: common.parse_dat)
+        tag = ' (msx2)' if repo.endswith('_MSX2') else ' (fds)' if repo.endswith('_Disk_System') else ''   # (as its games are called in the database: common.parse_dat)
         for name in _pictures(repo):
             ref = {'Repo': repo, 'Name': name}
             exact.setdefault(ref['Name'].lower() + tag, ref)
             by_key.setdefault(C.to_key(re.sub(r'\s*\(.*$', '', ref['Name'])), []).append(ref)
+            if tag == ' (fds)':
+                by_key.setdefault('fds|' + C.to_key(re.sub(r'\s*\(.*$', '', ref['Name'])), []).append(ref)
     return {'Exact': exact, 'ByKey': by_key}
 
 
@@ -180,8 +182,8 @@ def find_art(index, names, titles):
     for n in [n[:-7] for n in names if n.endswith(' (MSX2)')]:   # the MSX version's
         if art_name(n).lower() in index['Exact']:
             return index['Exact'][art_name(n).lower()], 'other version'
-    for t in titles:
-        key = C.to_key(t)
+    for t in [t for t in titles for t in (['fds|' + C.to_key(t)] if any('(FDS)' in n for n in names) else []) + [C.to_key(t)]]:   # (a disk's own box first)
+        key = t
         if key and key in index['ByKey']:
             best = sorted(index['ByKey'][key], key=lambda r: (region_order(r['Name']), len(r['Name'])))[0]
             return best, 'same title'

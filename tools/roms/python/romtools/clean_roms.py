@@ -33,6 +33,7 @@ from . import swap as SW
 from . import tally as TL
 from . import whdload as W
 from . import carts as K
+from . import famidisk as FD
 from .common import I, say, warn
 
 
@@ -51,7 +52,7 @@ SYSTEMS = [
      'Sources': _win(r'GAMEBOY COLOR COMPLETE (U) [!] ROMSET', r'Homebrew Downloads\GBC')},
     {'Name': 'GB', 'Kind': 'plain', 'Dats': ['Game Boy (Parent', 'Game Boy Color (Parent'], 'Folder': 'Game Boy', 'Genres': ['Nintendo - Game Boy', 'Nintendo - Game Boy Color'],
      'Sources': _win(r'GAMEBOY COMPLETE (U) [!] ROMSET', r'Homebrew Downloads\GB')},
-    {'Name': 'NES', 'Kind': 'nes', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Folder': 'NES', 'Genres': ['Nintendo - Nintendo Entertainment System'],
+    {'Name': 'NES', 'Kind': 'nes', 'Dats': ['Nintendo Entertainment System (Headerless)', 'Nintendo - Family Computer Disk System (libretro)'], 'Folder': 'NES', 'Genres': ['Nintendo - Nintendo Entertainment System', 'Nintendo - Family Computer Disk System'],
      'Sources': _win(r'NES COMPLETE (U) [!] ROMSET', r'NES ROMs', r'Homebrew Downloads\NES')},
     {'Name': 'SNES', 'Kind': 'snes', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Folder': 'SNES', 'Genres': ['Nintendo - Super Nintendo Entertainment System'],
      'Sources': _win(r'snes9x_SNes_Complete.zip')},
@@ -241,7 +242,7 @@ def title_words(name):
 
 def same_title(name):
     """title_words as one key; 32X and MSX2 games are games of their own."""
-    return ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + 'same|' + ''.join(title_words(name))
+    return ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else FD.key(name)) + 'same|' + ''.join(title_words(name))
 
 
 def maybe_same(new, old):
@@ -533,7 +534,7 @@ def name_bad_ones(system, out_dir, db=None):
     some = [r for r in rows if r.get('Action') in ('kept', 'kept (translation)') and not r.get('NoIntro') and r.get('Output', '').lower().endswith('.zip')]
     db = db or (read_dats(system['Dats']) if some else None)
     only = db['OnlyBad'] if some else {}
-    found = name_long_ones(system, out_dir, db, some) if some and system['Name'] == 'GBA' else 0
+    found = name_long_ones(system, out_dir, db, some) if some and system['Name'] == 'GBA' else name_disks(system, out_dir, db, some) if some and system['Name'] == 'NES' else 0
     if not only and not found:
         return
     sizes = {int(ck.split(':')[1]) for ck in only}
@@ -575,6 +576,31 @@ def name_long_ones(system, out_dir, db, rows):
             found += 1
     if found:
         say(f"  {C.many(found, 'game')} the database did not know by {'its' if found == 1 else 'their'} whole file {'has' if found == 1 else 'have'} leftovers of another behind the end: known now")
+    FP.save()
+    return found
+
+
+def name_disks(system, out_dir, db, rows):
+    """The same for disks of the Famicom: there is a database for them since 2.40.0."""
+    global FP
+    FP = FP or Fingerprints(os.path.join(C.REPORT_DIR, 'fingerprints.tsv'))
+    system = next(s for s in SYSTEMS if s['Name'] == system['Name'])
+    at = lambda r: os.path.join(out_dir, rel_out(r['Output'], out_dir))
+    rows = [r for r, yes in zip(rows, C.pmap(lambda r: FD.is_disk(at(r)), rows)) if yes]
+
+    def one(r):
+        try:
+            c = get_candidate(system, db, at(r))
+        except (OSError, zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+            return None
+        return c['Match'] if c else None
+    found = 0
+    for r, m in zip(rows, C.pmap(one, rows)):
+        if m:
+            r['NoIntro'], r['Region'] = m['Name'], ', '.join(m['Regions'])
+            found += 1
+    if found:
+        say(f"  {C.many(found, 'disk')} of the Famicom Disk System {'has' if found == 1 else 'have'} a name in the game database now")
     FP.save()
     return found
 
@@ -695,7 +721,7 @@ def fingerprint(kind, data, inner):
     """[crc, length, probe crc, probe length, rom size] of a file's contents."""
     n = len(data)
     probe, rom = None, n
-    if kind == 'nes' and n > 16 and data[:4] == b'NES\x1a':
+    if kind == 'nes' and n > 16 and data[:4] in (b'NES\x1a', b'FDS\x1a'):
         rom = n - 16
         probe = memoryview(data)[16:]
     elif kind == 'lynx' and n > 64 and data[:4] == b'LYNX':
@@ -985,7 +1011,7 @@ def get_candidate(system, db, path):
             learned = True
             if FP:
                 FP.count('read')
-        elif not rec[4] or system['Name'] == 'GBA' and not rec[11] and not find_match(db, rec[4], int(rec[5])):
+        elif not rec[4] or kind == 'nes' and not rec[6] and int(rec[5]) % FD.SIDE == 16 or system['Name'] == 'GBA' and not rec[11] and not find_match(db, rec[4], int(rec[5])):
             if order is not None:
                 data = joined if joined is not None else join_entries(path, order)
             elif index >= 0:
@@ -1023,6 +1049,7 @@ def get_candidate(system, db, path):
         if whole and lha:   # (another version of the installer than the list has)
             c['Match'], kin = W.by_file(db, c.get('Inner', name))
             c['Match'] = c['Match'] or db['ByName'].get(stem(c.get('Inner', name)))
+    c['Disk'] = kind == 'nes' and bool(FD.FILE.search(c.get('Inner', name)))
     c['RawSize'] = entry_size if raw_crc else int(rec[5] or size)
     c['Probe'] = (rec[6], int(rec[7])) if rec[6] else None
     c['Encrypted'] = kind == '3ds' and rec[11].endswith('(encrypted)')
@@ -1075,7 +1102,7 @@ def get_candidate(system, db, path):
         c.update(Title=good['Title'], Regions=good['Regions'], Proto=good['Proto'], Pirate=good['Pirate'], Unl=good['Unl'],
                  Revision=revision(name), Rerelease=False)
         key = C.to_key(good['Title'])
-        parents = list(db['ByKey'].get(key, {}).keys())
+        parents = FD.ours(db['ByKey'].get(key, {}), c['Disk'])   # (a disk is no version of the cartridge)
         if len(parents) > 1:
             # Several games share this title: prefer licensed (or unlicensed, to match the file), then USA/World
             narrow = [p for p in parents if p in db['Sizes'] and rom_size in db['Sizes'][p]]
@@ -1087,7 +1114,7 @@ def get_candidate(system, db, path):
             usa = [p for p in parents if re.search(r'\((USA|World)[,)]', p, I)]
             if usa:
                 parents = [usa[0]]
-        c['Group'] = parents[0] if len(parents) == 1 else f'title|{key}'
+        c['Group'] = parents[0] if len(parents) == 1 else f"title|{'fds|' if c['Disk'] else ''}{key}"
     if sibling:
         c['Group'] = sibling['Parent']   # another version of the game the zip's other file is
     c['Rank'] = C.region_index(c['Regions'])
@@ -1760,6 +1787,9 @@ class Run:
                 if c['Proto']:
                     m = re.search(r'\((Beta|Demo|Sample)', c['Match']['Name'], I) if c['Match'] else None
                     tags.append(m.group(1) if m else 'Prototype')
+            if c.get('Disk'):
+                tags += [t for t in re.findall(r'\((Disk \w+)\)', c['Match']['Name'])] if c['Match'] else []
+                tags.append('FDS')
             d = os.path.join(out_dir, 'Hacks') if item['Hack'] else out_dir
             base = safe_name(title + (' (' + ') ('.join(tags) + ')' if tags else ''))
             nm = base
@@ -1878,15 +1908,16 @@ class Run:
         olds = [r for r in C.read_csv(os.path.join(out_dir, '_cleanup report.csv')) if r.get('Output') and r.get('Action') in ('kept', 'kept (translation)')
                 and os.path.isfile(os.path.join(out_dir, rel_out(r['Output'], out_dir)))]
         by_group, by_title, by_same = {}, {}, {}
-        title = lambda name: ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else '') + C.to_key(re.sub(r'\s*\(.*$', '', ST.no_number(name)))
+        title = lambda name: ('32x|' if '(32X)' in name else 'msx2|' if '(MSX2)' in name else FD.key(name)) + C.to_key(re.sub(r'\s*\(.*$', '', ST.no_number(name)))
+        called = lambda r: FD.named_by(out_dir, r, rel_out) if out_dir == self.nes_dir else stem(r['Output'])   # (one from before 2.40.0 does not say that it is a disk)
         for r in olds:
-            by_same.setdefault(same_title(stem(r['Output'])), r)
+            by_same.setdefault(same_title(called(r)), r)
             m = by_name.get(r.get('NoIntro') or '')
             if m:
                 own = (m['Unl'] or m['Pirate']) and C.to_key(m['Title']) != m['ParentKey']
                 by_group.setdefault((f"own|{m['Name']}" if own else m['Parent']).lower(), []).append(r)
             elif not r.get('NoIntro'):
-                by_title.setdefault(title(stem(r['Output'])), []).append(r)
+                by_title.setdefault(title(called(r)), []).append(r)
         out, inside = {}, None
         for r in kept:
             c = self.picks.get(id(r))
@@ -1976,16 +2007,17 @@ class Run:
         name_bad_ones(system, out_dir, db)
         # The kept games that belong to a marked game (any version of it) and are not in the folder yet
         parents, keys = set(), set()
+        self.nes_dir = out_dir if system['Name'] == 'NES' else None
         for n in wanted:
             if n in by_name:
                 parents.add(by_name[n]['Parent'].lower())
-            keys.add(C.to_key(re.sub(r'\s*\(.*$', '', n)))
+            keys.add(FD.key(n) + C.to_key(re.sub(r'\s*\(.*$', '', n)))
 
         def parent_of(no_intro):
             return by_name[no_intro]['Parent'].lower() if no_intro and no_intro in by_name else None
 
         def out_key(r):
-            return C.to_key(re.sub(r'\s*\(.*$', '', stem(r['Output'])))
+            return FD.key(r['Output']) + C.to_key(re.sub(r'\s*\(.*$', '', stem(r['Output'])))
 
         def is_wanted(r):
             p = parent_of(r['NoIntro'])
@@ -2021,7 +2053,8 @@ class Run:
                         if r.get('Output') and os.path.exists(os.path.join(out_dir, rel_out(r['Output'], out_dir))):
                             have_file.setdefault(p, r['Output'])
                 if a.only_missing and r.get('Action', '') in ('kept', 'kept (translation)') and r.get('Output'):
-                    have_keys |= {out_key(r), same_title(stem(r['Output']))}
+                    own = FD.named_by(out_dir, r, rel_out) if self.nes_dir else stem(r['Output'])
+                    have_keys |= {FD.key(own) + C.to_key(re.sub(r'\s*\(.*$', '', own)), same_title(own)}
 
         def mine(r):
             src = os.path.normcase(r['Source'])

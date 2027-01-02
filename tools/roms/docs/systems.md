@@ -185,6 +185,8 @@ The tools list your systems in this order too. For arcade games, see [Arcade](#a
   `Roms\COMMODORE`, RetroArch, RetroPie and Batocera (`c64`), and the
   Pocket's `Assets\c64\common` (the community C64 core loads cartridges).
   Disk and tape images (`.d64`, `.t64`, `.tap`) are not read yet.
+- **Famicom Disk System** (part of `NES`, folder `NES`): games on a disk (`.fds`), loose or in a `.zip`, with or without the 16-byte header. They are told by their contents and tagged `(FDS)`. A disk is no
+  version of the cartridge with the same name, so you get both; a later revision of a disk does take the place of an earlier one. Emulators need the BIOS file `disksys.rom`.
 - **MSX and MSX2** (`MSX`, folder `MSX`): cartridge games (`.rom`), identified against No-Intro's MSX and MSX2 sets. MSX2
   games share the folder and are tagged `(MSX2)`. A dozen games, such as Dragon Quest, came out on both machines in
   different versions: you get both. No set is listed yet: add a line such as `MSX E:\MSX` to `sources.txt`, use `--source`

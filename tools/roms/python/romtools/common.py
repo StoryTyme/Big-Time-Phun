@@ -1078,10 +1078,11 @@ def update_whdload_dat():
 
 
 def update_cart_dats():
-    """The games for PICO-8 and TIC-80 (carts.py)."""
+    """The games for PICO-8 and TIC-80 (carts.py), and those on disks for the Famicom (famidisk.py)."""
     from . import carts as K
-    for system, name in K.DATS.items():
-        path, url = os.path.join(O.dat_dir, f'pc - {name}.dat'), K.URL.format('PICO-8' if system == 'PICO8' else 'TIC-80')
+    from . import famidisk as FD
+    for system, name, url, least, convert in [(s, n, K.URL.format('PICO-8' if s == 'PICO8' else 'TIC-80'), 1000, lambda t, s=s: K.convert(t, s)) for s, n in K.DATS.items()] + [('FDS', FD.DAT, FD.URL, 300, FD.convert)]:
+        path = os.path.join(O.dat_dir, f'pc - {name}.dat')
         if not stale(path, O.max_age_days) or host_down(url) and os.path.exists(path):
             continue
         say(f"Downloading the database for {name.split(' (')[0]}...")
@@ -1089,8 +1090,8 @@ def update_cart_dats():
         try:
             download(url, tmp)
             with open(tmp, encoding='utf-8', errors='replace') as f:
-                n, text = K.convert(f.read(), system)
-            if n < 1000:
+                n, text = convert(f.read())
+            if n < least:
                 raise ValueError('it is not the list it was')
             with open(path, 'w', encoding='utf-8', newline='') as f:
                 f.write(text)
@@ -2033,7 +2034,8 @@ _acquired_scan = {}
 
 
 def just_these():
-    """{system folder: files}: the games a run is for, when it is not for all you got (Boffo Will Watcho adds what he moved); else None."""
+    """{system folder: files}: the games a run is for, when it is not for all you got (Boffo Will Watcho adds what he moved); else None.
+    Packs with games of any system are under ''."""
     path = os.environ.get('ROM_ACQUIRED_JUST')
     if not path:
         return None
@@ -2170,7 +2172,7 @@ def found_acquired():
         if not got or got.get('Roots') != list(key):
             from .acquired import identify
             just = just_these()
-            got = dict(identify(scan_acquired()['Files']) if just is None else {'Own': just, 'Unknown': []}, Roots=list(key))
+            got = dict(identify(scan_acquired()['Files']) if just is None else {'Own': {k: v for k, v in just.items() if k}, 'Unknown': just.get('', [])}, Roots=list(key))
         _acquired_found[key] = got
     return _acquired_found[key]
 

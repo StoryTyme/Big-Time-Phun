@@ -151,7 +151,7 @@ In it:
 - `devices.json` (saved devices) and `export-profiles.json` (Generic profiles).
 - `custom-picture.png` (the window's picture, if you picked one).
 - `pull-art.txt` and `export-art.txt` (your own drawings [at the end of a pull or an export](window.md), if you made them) `run-times.json` (how long each step took) and `patch-games.json` (which game you downloaded a patch for).
-- `watcho.json`: what [Boffo Will Watcho](building.md#boffo-will-watcho) moved, so that it can be put back.
+- `watcho.json`: what [Boffo Will Watcho](building.md#boffo-will-watcho) moved, so that it can be put back. `watcho-seen.json`: what he has seen in his folders, to tell what came while the tools were closed.
 - `badges`: your [trophy case](window.md#how-boffo-are-you), a small file for each badge you earned.
 - `host` (the settings and key of [your hosted collection](servers.md#hosting-your-collection))
 - `remotes.json` (your [servers](servers.md#sftp-servers)), `known_hosts`

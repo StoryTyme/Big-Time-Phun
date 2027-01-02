@@ -17,7 +17,8 @@ import re
 from . import common as C
 from . import unchanged as UN
 from .common import I, say, warn
-from .clean_roms import sort_key, stem
+from . import famidisk as FD
+from .clean_roms import rel_out, sort_key, stem
 
 FAILED = []   # the systems whose games could not be added in this run
 MARKED_COLUMN = 'Marked on'
@@ -25,7 +26,7 @@ STANDARD = ['Game', 'Region', 'Type', 'No-Intro name']
 WHERE = 'Where'   # 'In your folders' (a search of the full sets found it: tick it to add it) or 'Get a copy first'
 
 SYSTEMS = [
-    {'Name': 'NES', 'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)'], 'Genres': ['Nintendo - Nintendo Entertainment System']},
+    {'Name': 'NES', 'Folder': 'NES', 'Dats': ['Nintendo Entertainment System (Headerless)', 'Nintendo - Family Computer Disk System (libretro)'], 'Genres': ['Nintendo - Nintendo Entertainment System', 'Nintendo - Family Computer Disk System']},
     {'Name': 'SNES', 'Folder': 'SNES', 'Dats': ['Super Nintendo Entertainment System (Parent'], 'Genres': ['Nintendo - Super Nintendo Entertainment System']},
     {'Name': 'GB', 'Folder': 'Game Boy', 'Dats': ['Game Boy (Parent'], 'Genres': ['Nintendo - Game Boy']},
     {'Name': 'GBC', 'Folder': 'Game Boy Color', 'Dats': ['Game Boy Color (Parent'], 'Genres': ['Nintendo - Game Boy Color']},
@@ -91,13 +92,15 @@ def tally(rows):
 
 def progress(history):
     """(licensed games of your regions: have, of, gained since the first list) from a history file's rows, or None before the first run that counts
-    them. Older lines only say how many were missing then, so what was there follows from that."""
+    them. Older lines only say how many were missing then, so what was there follows from that and the oldest count of all games: the list can have
+    grown since (the Famicom Disk System came later)."""
     last = history[-1] if history else {}
     if not (last.get('Licensed of') or '').isdigit():
         return None
     have, of = int(last['Licensed have']), int(last['Licensed of'])
     first = next((h for h in history if (h.get('Licensed have') or '').isdigit() or (h.get('Licensed') or '').isdigit()), last)
-    then = int(first['Licensed have']) if (first.get('Licensed have') or '').isdigit() else min(have, max(0, of - int(first['Licensed'])))
+    of_then = next(int(h['Licensed of']) for h in history if (h.get('Licensed of') or '').isdigit())
+    then = int(first['Licensed have']) if (first.get('Licensed have') or '').isdigit() else min(have, max(0, of_then - int(first['Licensed'])))
     return have, of, have - then
 
 
@@ -249,7 +252,11 @@ def system(sys_, a, add_args, today):
             have.add(parent_of[n])
             continue
         key = C.to_key(re.sub(r'\s*\(.*$', '', stem(r.get('Output') or '')))
-        have |= by_key.get(key, set())
+        some = by_key.get(key, set())
+        if sys_['Name'] == 'NES' and some:   # (a disk is no version of the cartridge)
+            disk = FD.is_disk(os.path.join(folder, rel_out(r.get('Output') or '', folder)))
+            some = {i for i in some if i.startswith(FD.DAT.lower() + '|') == disk}
+        have |= some
 
     genres = C.disc_genres(sys_['Name']) if sys_['Name'] in C.DISC_PLATFORMS else C.read_genres(sys_['Genres'])
 
@@ -523,6 +530,8 @@ def run(a):
                 systems = [s for s in SYSTEMS if s['Name'] in only]
             elif any(os.path.normcase(p) in fresh for p in n):
                 say(f'  Not added now: {C.many(sum(os.path.normcase(p) in fresh for p in n), "game file")} for {folder} in packs. Tick {folder}, or build it first, to add them')
+        if got.get('Packs') and C.just_these() is not None:   # (only the systems the packs have games for)
+            systems = [s for s in systems if got['Own'].get(s['Folder'])]
         # (the steps started for each system read this, so the files are identified once)
         found = os.path.join(C.WORK_ROOT, f'acquired-{os.getpid()}.json')
         C.mkdir(C.WORK_ROOT)

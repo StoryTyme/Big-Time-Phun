@@ -651,7 +651,7 @@ class App:
         self.watcho.placed = self.place_eyes
         self.watcho.eyes()
         if self.watcho.on:
-            self.watcho.begin()
+            self.watcho.begin(opened=True)
 
     def widen(self):
         """Spreads what the tabs hold over their real width. What is placed on a tab later on goes through spread()."""
@@ -3667,7 +3667,7 @@ class App:
         self.watcho_eyes = eyes.Eyes(self, pg, THEME['Surface'], command=self.on_watcho, moves=self.may_move)
         self.watcho_eyes.label.place(x=318, y=330, width=50, height=22)
         self.watcho_on = self.check(pg, 'Boffo Will Watcho', 372, 330, self.get('Watcho', False), 170)
-        Tooltip(pg.winfo_children()[-1], 'Ticked: while the tools are open, he watches your Downloads folder. A game that comes down whole goes to your folder for games you got and is added\n'
+        Tooltip(pg.winfo_children()[-1], 'Ticked: while the tools are open, he watches your Downloads folder, and others if you like. A game that comes down whole goes to your folder for games you got and is added\n'
                                          'to your collection, by your rules; a patch goes to your patches folder. Nothing is asked, overwritten or deleted, and all of it can be put back.\n'
                                          'Anything that is not surely a game stays where it is. Click the eyes for what he did.')
         self.watcho_on.trace_add('write', lambda *_: self.watcho.turn(self.watcho_on.get()))
@@ -4372,7 +4372,7 @@ class App:
              'DeviceProfile': self.device_profile() or '', 'GenericNoPrompt': self.dont_ask.get(), 'ExportWindow': bool(self.settings.get('ExportWindow', True)), 'MaxAgeDays': max_age, 'Workspace': self.work.get().strip(), 'KeepUnpacked': self.keep_unpacked.get(), 'FastDiscZip': self.fast_zip.get(), 'Threads': self.threads.get(), 'SetsFolder': self.sets.get().strip(),
              'Look': self.look_choice.get(), 'AskUpdates': self.ask_updates.get(), 'ServersOpen': sorted(self.servers_open), 'UpdateAsked': self.update_asked, 'Acquired': self.acq.get().strip(), 'SearchAll': self.search_all.get(), 'SwapBetter': self.swap_better.get(), 'SplitPulls': self.split_pulls.get(), 'Cold': self.cold,
              'WrapLog': self.wrap_log.get(), 'DirectOpen': self.direct_open.get(), 'SayHello': self.say_hello.get(), 'MusicMuted': self.muted, 'BadgeSound': self.badge_sound.get(), 'NextSound': self.next_sound.get(), 'NextMoves': self.next_moves.get(),
-             'CatchPatches': self.settings.get('CatchPatches', True), 'Watcho': bool(self.settings.get('Watcho')), 'WatchoMinutes': self.settings.get('WatchoMinutes', 30), 'WatchoFrom': self.settings.get('WatchoFrom', ''), 'WatchoQuiet': bool(self.settings.get('WatchoQuiet')), 'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
+             'CatchPatches': self.settings.get('CatchPatches', True), 'Watcho': bool(self.settings.get('Watcho')), 'WatchoMinutes': self.settings.get('WatchoMinutes', 30), 'WatchoFrom': self.settings.get('WatchoFrom', ''), 'WatchoFolders': self.settings.get('WatchoFolders') or [], 'WatchoAway': self.settings.get('WatchoAway', True), 'WatchoQuiet': bool(self.settings.get('WatchoQuiet')), 'NextFrom': self.settings.get('NextFrom', 'All systems'), 'NextLean': self.settings.get('NextLean', 'Best rated'), 'NextCount': self.settings.get('NextCount', 3), 'CustomPicture': self.custom_picture, 'ListSystem': self.settings.get('ListSystem', ''), 'HacksFrom': self.hacks_from.get().strip(), 'KeyNoteRead': bool(self.settings.get('KeyNoteRead')), 'KeyTipOff': bool(self.settings.get('KeyTipOff')),
              'TopTarget': self.top_target.get().strip(), 'TopSize': self.top_numbers().base, 'TopSizeBy': self.top_by, 'TopRules': self.top_rules.get(),
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
@@ -5852,21 +5852,19 @@ class App:
             return self.watcho.history()
         m = self.watcho.last_menu = self.tk.Menu(self.root, tearoff=0, font=self.font, bg=THEME['Input'], fg=THEME['Text'], activebackground=THEME['Border'], activeforeground=THEME['Text'])
         m.add_command(label='What he did...', command=self.watcho.history)
-        m.add_command(label='Look through my Downloads folder now', command=self.watcho.look_now)
-        m.add_command(label='Watch another folder...', command=self.on_watch_folder)
+        m.add_command(label='Look through my Downloads folder now' if len(self.watcho.places()) < 2 else 'Look through his folders now', command=self.watcho.look_now)
+        m.add_command(label='Folders he watches...', command=self.on_watch_folders)
         m.add_separator()
+        m.away = self.tk.BooleanVar(m, value=self.settings.get('WatchoAway', True))
         m.told, m.asks = self.tk.BooleanVar(m, value=not self.settings.get('WatchoQuiet')), self.tk.BooleanVar(m, value=self.settings.get('CatchPatches', True))
         m.add_checkbutton(label='Show a note when he is done', variable=m.told, selectcolor=THEME['Text'], command=lambda: self.watcho.keep_setting('WatchoQuiet', not m.told.get()))
+        m.add_checkbutton(label='When the tools open: tell me what came while they were closed', variable=m.away, selectcolor=THEME['Text'], command=lambda: self.watcho.keep_setting('WatchoAway', m.away.get()))
         m.add_checkbutton(label='When he is off: ask about downloads after I open a page with hacks', variable=m.asks, selectcolor=THEME['Text'], command=lambda: self.watcho.ask_again(m.asks.get()))
         m.tk_popup(*self.root.winfo_pointerxy())
 
-    def on_watch_folder(self):
-        d = self.pick_folder('The folder your browser puts downloads in', self.watcho.downloads())
-        if d:
-            self.settings['WatchoFrom'] = os.path.normpath(d)
-            self.save_settings()
-            self.watcho.watch = None
-            self.watcho.begin() if self.watcho.on else None
+    def on_watch_folders(self):
+        from .watchplaces import Places
+        return Places(self.watcho)
 
     # ------------------------------------------------------------------ ROM hacks
     def on_find_hacks(self):

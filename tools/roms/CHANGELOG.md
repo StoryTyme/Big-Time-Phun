@@ -6,6 +6,16 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.40.0 (2027-01-02)
+
+- **Boffo Will Watcho watches more than one folder.** Click his eyes, **Folders he watches...**: add the folders where your downloads arrive, and choose for each whether he moves the games out or copies them
+  and leaves the originals. [More about it](docs/building.md#folders-he-watches).
+- **He looks inside new folders too**, once nothing in them has changed for a minute. Folders that were there already stay as they are, and so does one with a program in it.
+- **What came while the tools were closed:** he tells you when you open them, and takes it in when you say so.
+- **Packs with games of several systems, or with archives in them, are taken in as well**, and opened when their games are added.
+- **Famicom Disk System games have a database.** Disks were files without a name before. Now they are told by their contents, get `(FDS)` in their name, and the ones you don't have are on your missing list.
+  A game on a disk and the one on a cartridge are two games: you get both. Your NES list will show more missing games than before. [More about it](docs/systems.md#cartridge-systems-and-computers).
+
 ## 2.39.0 (2027-01-02)
 
 - **Packs are opened by themselves.** An archive with archives in it, with games of several systems, or with several disc games was left alone, or taken for one game. Adding games now unpacks it in the work
