@@ -4,6 +4,7 @@ them. It only reads. Pictures are loaded as they come into view, and their sizes
 import collections
 import concurrent.futures
 import json
+import math
 import os
 import struct
 import threading
@@ -26,6 +27,7 @@ CART = .8                                  # the shape of the cartridge for a ga
 SHADES = ('############', '#o###..#o###', '#####..#####', '.###....###.')     # the sunglasses on it (o: where they shine)
 STRIPES = {'Chameleon': ('#ffd23f', '#ff9a2e', '#e8452c')}   # the stripes on its label; another look has them in its own gold
 SEEN = 'cover-sizes.json'                  # {picture: [changed, bytes, wide, high]}
+SNAPSHOT = 'ROMGUI_SNAPSHOT'               # (set while pictures of the windows are taken: nothing moves then)
 KEEP = 400                                 # pictures kept in memory
 SIDE = 200                                 # how wide the choices for a game are, under the shelves
 PANEL, BESIDE = 132, 262                   # the part with what is known of a game: how high below the shelves, how wide beside the wall
@@ -150,6 +152,19 @@ def whole_steps(w, h, most):
 
 
 # ------------------------------------------------------------------ the window
+def wants_moves():
+    """Does this computer want windows to move? (Windows: Settings > Accessibility > Visual effects > Animation effects)"""
+    if C.IS_WINDOWS:
+        try:
+            import ctypes
+            on = ctypes.c_int(1)
+            if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0):
+                return bool(on.value)
+        except (OSError, AttributeError):
+            pass
+    return True
+
+
 class Wall:
     WIDE, HIGH, LEAST = 1060, 760, (980, 560)
 
@@ -167,6 +182,7 @@ class Wall:
         s = app.settings
         self.high, self.count = 400, (0, 0)
         self.step = s.get('WallSize') if s.get('WallSize') in range(len(SIZES)) else 2
+        self.off, self.slides, self.last, self.view, self.gliding, self.then, self.frames, self.mark, self.way = 0.0, {}, None, 0, False, 0, [], '', (0, 0)   # (gliding: see draw)
         self.w = w = tk.Toplevel(app.root, bg=T['Surface'])
         w.withdraw()
         w.title(TITLE)
@@ -194,7 +210,7 @@ class Wall:
                                highlightbackground=T['Border'], highlightcolor=T['Gold'])
         self.hint = tk.Label(w, text='Find a game...', font=app.font, fg=T['Muted'], bg=T['Input'], cursor='xterm')
         self.hint.bind('<Button-1>', lambda e: self.finder.focus_set())
-        self.c = c = tk.Canvas(w, bg=T['Back'], highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Border'], takefocus=1)
+        self.c = c = tk.Canvas(w, bg=T['Back'], highlightthickness=1, highlightbackground=T['Border'], highlightcolor=T['Border'], takefocus=1, yscrollincrement=1)
         self.bar = app.ttk.Scrollbar(w, orient='vertical', command=self.on_bar)
         self.low = low = tk.Frame(w, bg=T['Input'], highlightthickness=1, highlightbackground=T['Border'])
         self.pic = tk.Label(low, bg=T['Input'], bd=0, fg=T['Muted'], font=app.font)
@@ -219,6 +235,10 @@ class Wall:
         self.boxed_box = w.winfo_children()[-1]
         self.boxed.trace_add('write', lambda *_: self.refill())
         app.hover_tip(self.boxed_box, 'Leaves out the games that are shown as a cartridge, because there is no box art for them.')
+        self.moves = app.check(w, 'Movement', 0, 0, s.get('WallMoves', wants_moves()), 90)
+        self.moves_box = w.winfo_children()[-1]
+        self.moves.trace_add('write', lambda *_: self.remember())
+        app.hover_tip(self.moves_box, 'The boxes glide along instead of jumping. Untick it if that is slow on this computer, or if you would rather have it still.')
         self.file = b(w, 'Show the file', 0, 0, 10, 28, command=self.on_file)
         app.hover_tip(self.file, 'Opens its folder in the Files window, with this game picked.')
         self.shut = b(w, 'Close', 0, 0, 10, 28, command=self.close)
@@ -364,6 +384,7 @@ class Wall:
 
     def again(self):
         """The wall is laid out anew."""
+        self.last = None   # (nothing to glide from)
         self.rows, self.laid, self.job = [], 0, self.job + 1
         arts = [r['Art'] for r in self.wall if r['Art'] and self.sizes.get(r['Art']) is None]
         if arts:
@@ -427,7 +448,8 @@ class Wall:
             b.place(x=at - bw, y=foot, width=bw, height=28)
             at -= bw + 6
         self.boxed_box.place(x=at - 136, y=foot + 3, width=132, height=22)
-        self.ends = at - 140
+        self.moves_box.place(x=at - 236, y=foot + 3, width=92, height=22)
+        self.ends = at - 240
         self.place_back()
         self.again()
         self.show_cover(self.loaded_cover)
@@ -463,7 +485,7 @@ class Wall:
 
     def on_bar(self, what, n, *unit):
         if what == 'moveto':
-            self.y = float(n) * self.total()
+            self.y, self.last = float(n) * self.total(), None   # (it follows the mouse itself)
         else:
             self.y += int(n) * (self.high * .9 if unit and unit[0].startswith('page') else 60)
         self.draw()
@@ -479,25 +501,90 @@ class Wall:
         self.dirty, self.spots, self.plates, self.heads, self.waits = False, [], [], [], []
         whole, high = self.total(), self.high
         self.y = max(0, min(self.y, whole - high))
-        self.bar.set(self.y / whole if whole > high else 0, (self.y + high) / whole if whole > high else 1)
+        self.glide_from()
+        low, end = min(self.y, self.y + self.off), max(self.y, self.y + self.off) + high   # (where it comes from is drawn too)
         c.delete('all')
         if self.layout.get() == WALL:
-            for y, h, row in self.in_view(high):
+            self.mark = ''
+            for y, h, row in self.in_view(low, end):
                 for r, x, w in row:
                     self.box(r, x, y - self.y, w, h)
         else:
-            for n in range(max(0, int(self.y // self.block)), min(len(self.groups), int((self.y + high) // self.block) + 1)):
+            for n in range(max(0, int(low // self.block)), min(len(self.groups), int(end // self.block) + 1)):
                 self.shelf(n, 6 + n * self.block - self.y)
         c.tag_raise('top')
         if not self.spots:
             text = (f'Your collection could not be read: {self.why}' if self.why else 'Looking at your collection...' if not self.done or self.wall else
                     'Nothing here fits what you chose above.' if any(self.by.values()) else 'No games here yet. Choose your collection on the Collection tab, or build it first.')
             c.create_text(self.wide // 2, 60, text=text, font=self.app.look.voice(text, self.app.font, self.wide - 40), fill=T['Muted'], width=self.wide - 40, justify='center')
+        self.show_at()
+        self.then = time.perf_counter()
+        if (self.off or self.slides) and not self.gliding:
+            self.gliding, self.frames = True, []
+            self.w.after(5, self.glide)
 
-    def in_view(self, high):
+    # Gliding. What is drawn is always where it should be in the end (self.y, self.at): what a click hits and the arrow keys use. Until it is there, the
+    # window only looks at it from aside: self.off is how far down, self.slides how far the boxes of a shelf are to the right of their places.
+    def moving(self):
+        return bool(self.moves.get()) and not getattr(self.app, 'slow_moves', False) and not os.environ.get(SNAPSHOT)
+
+    def glide_from(self):
+        """How far everything is from where it is seen now."""
+        was, self.last = self.last, (self.y, dict(self.at))
+        if not was or not self.moving():
+            self.off, self.slides = 0.0, {}
+            return
+        self.off = max(-self.high, min(self.high, self.off + was[0] - self.y))   # (a long way: the last part of it)
+        if self.layout.get() == WALL:
+            self.slides = {}
+            return
+        H = SIZES[self.step]
+        for name, rows in self.groups:
+            a, b = was[1].get(name, 0), max(0, min(self.at.get(name, 0), len(rows) - 1))
+            if a != b:
+                far, part = 0, rows[min(a, b):max(a, b)]
+                for r in part if b > a else reversed(part):
+                    far += size_of(self.ratio(r) or .72, H)[0] + 10
+                    if far > self.wide:
+                        break
+                self.slides[name] = max(-self.wide, min(self.wide, self.slides.get(name, 0) + (far if b > a else -far)))
+
+    def show_at(self):
+        """Looks at the drawing from where the gliding is now."""
+        want, whole, y = round(self.off), self.total(), self.y + self.off
+        if want != self.view:
+            self.c.yview_scroll(want - self.view, 'units')
+            self.view = want
+        self.bar.set(y / whole if whole > self.high else 0, (y + self.high) / whole if whole > self.high else 1)
+
+    def glide(self):
+        """The next picture of it: the further it still has to go, the bigger the step."""
+        if self.stop:
+            return
+        now = time.perf_counter()
+        part = math.exp((self.then - now) / .07)
+        self.frames.append(now - self.then)
+        self.then = now
+        self.off = self.off * part if abs(self.off * part) >= 1 else 0.0
+        self.show_at()
+        for n, (name, _) in enumerate(self.groups):
+            if name in self.slides:
+                old = self.slides[name]
+                new = self.slides[name] = old * part if abs(old * part) >= 1 else 0
+                self.c.move(f's{n}', round(new) - round(old), 0)
+        self.slides = {k: v for k, v in self.slides.items() if v}
+        if self.off or self.slides:
+            self.w.after(5, self.glide)
+            return
+        self.gliding = False
+        self.dirty = True   # (what was only drawn to come from goes)
+        if len(self.frames) >= 5 and sorted(self.frames)[len(self.frames) // 2] > .07:   # (a slow computer: better no movement than a jerky one)
+            self.app.slow_moves = True
+
+    def in_view(self, low, end):
         import bisect
-        i = max(0, bisect.bisect_right(self.rows, self.y, key=lambda r: r[0]) - 1) if self.rows else 0
-        while i < len(self.rows) and self.rows[i][0] < self.y + high:
+        i = max(0, bisect.bisect_right(self.rows, low, key=lambda r: r[0]) - 1) if self.rows else 0
+        while i < len(self.rows) and self.rows[i][0] < end:
             yield self.rows[i]
             i += 1
 
@@ -515,8 +602,12 @@ class Wall:
         t = c.create_text(X - 10, y + 11, text=f"{len(rows):,} game{'s' * (len(rows) != 1)}  \u203a", font=self.app.font, fill='#c9975f', anchor='e', tags='top')
         self.heads.append((8, y, X, y + 20, name, t))
         at = self.at[name] = max(0, min(self.at.get(name, 0), len(rows) - 1))
+        self.mark, slide = f's{n}', round(self.slides.get(name, 0))
         x, i = 16, at
-        while i < len(rows) and x < X:
+        while i > 0 and x + slide > 0:   # (those it glides away from)
+            i -= 1
+            x -= size_of(self.ratio(rows[i]) or .72, H)[0] + 10
+        while i < len(rows) and x + min(0, slide) < X:
             r, k = rows[i], self.ratio(rows[i])
             if k is None:
                 self.waits.append(r['Art'])
@@ -524,16 +615,21 @@ class Wall:
                 k = .72
             w, h = size_of(k, H)
             lift = 8 if r is self.sel else 0
-            c.create_rectangle(x + 3, base - h + 4 - lift, x + w + 3, base, fill='#08030f', width=0)
+            c.create_rectangle(x + 3, base - h + 4 - lift, x + w + 3, base, fill='#08030f', width=0, tags=self.mark)
             self.box(r, x, base - h - lift, w, h, n, i)
             x += w + 10
             i += 1
+        full = x
+        if slide:
+            c.move(self.mark, slide, 0)
+        c.create_rectangle(0, y - 2, 4, base + 12, fill=T['Back'], width=0, tags='top')
+        c.create_line(6, y - 1, 6, base + 11, fill=WOOD, width=3, tags='top')
         c.create_rectangle(8, base, X - 1, base + 5, fill=LIGHT, width=0, tags='top')
         c.create_rectangle(8, base + 5, X - 1, base + 10, fill=WOOD, width=0, tags='top')
         c.create_rectangle(X + 2, y - 2, X + 40, base + 12, fill=T['Back'], width=0, tags='top')
         c.create_line(X, y - 1, X, base + 11, fill=WOOD, width=3, tags='top')
         my = y + 20 + 14 + H // 2
-        for on, px, sign, step in ((at > 0, 11, '\u2039', -1), (i < len(rows) or x > X, X - 27, '\u203a', 1)):
+        for on, px, sign, step in ((at > 0, 11, '\u2039', -1), (i < len(rows) or full > X, X - 27, '\u203a', 1)):
             if on:
                 c.create_rectangle(px, my - 22, px + 22, my + 22, fill=T['Input'], outline=T['Gold'], tags='top')
                 c.create_text(px + 11, my - 2, text=sign, font=self.app.look.big(14), fill=T['Gold'], tags='top')
@@ -550,14 +646,14 @@ class Wall:
             got = self.photos.get(k)
             if got:
                 self.photos.move_to_end(k)
-                c.create_image(x + w // 2, y + h // 2, image=got)
+                c.create_image(x + w // 2, y + h // 2, image=got, tags=self.mark)
             else:
-                c.create_rectangle(x, y, x + w - 1, y + h - 1, fill=T['Input'], outline=T['Border'], tags=('wait', f'w{len(self.spots)}'))
+                c.create_rectangle(x, y, x + w - 1, y + h - 1, fill=T['Input'], outline=T['Border'], tags=('wait', f'w{len(self.spots)}', self.mark))
                 if k not in self.asked:
                     self.asked.add(k)
                     self.pool.submit(self.fetch, k)
         if r is self.sel:
-            c.create_rectangle(x - 2, y - 2, x + w + 1, y + h + 1, outline=T['Gold'], width=3, tags='top' if n < 0 else '')
+            c.create_rectangle(x - 2, y - 2, x + w + 1, y + h + 1, outline=T['Gold'], width=3, tags='top' if n < 0 else self.mark)
 
     def cartridge(self, title, x, y, w, h):
         """For a game without box art: a cartridge with its name on it."""
@@ -565,14 +661,14 @@ class Wall:
         if (w, h) not in self.shells:
             self.shells[w, h] = self.shell(w, h)
         shell, (x0, y0, x1, y1) = self.shells[w, h]
-        c.create_image(x, y, image=shell, anchor='nw')
+        c.create_image(x, y, image=shell, anchor='nw', tags=self.mark)
         key = (title, w, h)
         if key not in self.words:
             fonts = [(self.app.font[0], self.app.look.size(n), 'bold') for n in (22, 20, 18, 16, 14, 13, 12, 11, 10, 9) if n <= h / 9] + [(self.app.font[0], self.app.look.size(n)) for n in (8, 7)]
             self.words[key] = None, self.biggest(C.readable(title), x1 - x0 - 4, y1 - y0, fonts)
         text, font = self.words[key]
         fits, font = bool(font), font or (self.app.font[0], self.app.look.size(8 if w < 110 else 9))
-        t = c.create_text(x + (x0 + x1) / 2, y + (y0 + y1) / 2, text=text or C.readable(title), font=font, fill=self.T['Text'], width=max(20, x1 - x0 - 4), justify='center')
+        t = c.create_text(x + (x0 + x1) / 2, y + (y0 + y1) / 2, text=text or C.readable(title), font=font, fill=self.T['Text'], width=max(20, x1 - x0 - 4), justify='center', tags=self.mark)
         if text is None and not fits:   # (too long even in the smallest letters)
             text = C.readable(title)
             while len(text) > 4:
@@ -691,7 +787,7 @@ class Wall:
         for m, (x0, y0, x1, y1, r, n, i) in enumerate(self.spots, 1):
             if r['Art'] and r['Art'][0] == k[0] and (x1 - x0, y1 - y0) == k[1:]:
                 self.c.delete(f'w{m}')
-                self.c.create_image(x0 + k[1] // 2, y0 + k[2] // 2, image=p)
+                self.c.create_image(x0 + k[1] // 2 + (round(self.slides.get(self.groups[n][0], 0)) if 0 <= n < len(self.groups) else 0), y0 + k[2] // 2, image=p, tags=f's{n}' if n >= 0 else '')
                 if r is self.sel:
                     self.dirty = True   # (its border goes on top)
         self.c.tag_raise('top')
@@ -699,11 +795,15 @@ class Wall:
     # -------------------------------------------------------------- one game
     def hit(self, e):
         """What is under the mouse: a game's spot, or None."""
-        return next((s for s in self.spots if s[0] <= e.x <= s[2] and s[1] <= e.y <= s[3]), None)
+        y = e.y + self.view
+        for s in self.spots:
+            x = e.x - (round(self.slides.get(self.groups[s[5]][0], 0)) if self.slides and 0 <= s[5] < len(self.groups) else 0)
+            if s[0] <= x <= s[2] and s[1] <= y <= s[3]:
+                return s
+        return None
 
-    @staticmethod
-    def among(e, them):
-        return next((s for s in them if s[0] <= e.x <= s[2] and s[1] <= e.y <= s[3]), None)
+    def among(self, e, them):
+        return next((s for s in them if s[0] <= e.x <= s[2] and s[1] <= e.y + self.view <= s[3]), None)
 
     def on_press(self, e):
         self.c.focus_set()
@@ -1030,9 +1130,10 @@ class Wall:
 
     def walk(self, across, down):
         """The arrow keys."""
+        self.way = across, down
         where = self.find_row(self.sel) if self.sel is not None else None
         if not where:
-            first = next((s for s in sorted(self.spots, key=lambda s: (s[5], s[6], s[1], s[0])) if s[1] >= -4), None)
+            first = next((s for s in sorted(self.spots, key=lambda s: (s[5], s[6], s[1], s[0])) if s[1] >= -4 and s[0] >= 0), None)
             return self.choose(first[4], True) if first else None
         n, i = where
         lines = [[x[0] for x in row[2]] for row in self.rows[max(0, n - 1):n + 2]] if self.layout.get() == WALL else [g[1] for g in self.groups[max(0, n - 1):n + 2]]
@@ -1079,7 +1180,7 @@ class Wall:
 
     def slide_shelf(self, e, step):
         if self.layout.get() != WALL:
-            n = int((self.y + e.y - 6) // self.block)
+            n = int((self.y + self.view + e.y - 6) // self.block)
             if 0 <= n < len(self.groups):
                 name, rows = self.groups[n]
                 self.at[name] = max(0, min(self.at.get(name, 0) + step, len(rows) - 1))
@@ -1104,7 +1205,7 @@ class Wall:
         self.system.set(system)
         self.genre.set(genre)
         self.changed()
-        self.y, self.at = y, at
+        self.y, self.at, self.last = y, at, None
         self.dirty = True
 
     def changed(self, stay=False):
@@ -1177,7 +1278,7 @@ class Wall:
         return 'break'
 
     def remember(self):
-        self.app.settings.update(WallLayout=self.layout.get(), WallSort=self.sort.get(), WallSize=self.step)
+        self.app.settings.update(WallLayout=self.layout.get(), WallSort=self.sort.get(), WallSize=self.step, WallMoves=bool(self.moves.get()))
         self.app.save_settings()
 
     # -------------------------------------------------------------- the buttons

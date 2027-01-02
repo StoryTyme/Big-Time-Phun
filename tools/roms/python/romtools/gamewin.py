@@ -2,8 +2,10 @@
 the two choices of the wall (Always keep, Always send to...). You can try it out from here too (testgame.py). It always shows the game that is picked on the wall: Next picks the next one there.
 """
 import io
+import math
 import os
 import threading
+import time
 import webbrowser
 import zipfile
 
@@ -52,7 +54,8 @@ class Box:
         w.geometry(f'{W_}x{H_}+{x}+{max(0, min(over.winfo_rooty() + 20, w.winfo_screenheight() - H_ - 80))}')
         w.minsize(min(LEAST[0], W_), min(LEAST[1], H_))
         w.transient(over)
-        self.c = tk.Canvas(w, bg=T['Surface'], highlightthickness=0, bd=0)
+        self.c = tk.Canvas(w, bg=T['Surface'], highlightthickness=0, bd=0, xscrollincrement=1, yscrollincrement=1)
+        self.aside, self.seen, self.come = None, (0, 0), None   # (gliding in: how far it is from its place; what the canvas shows; the way the next one comes from)
         self.c.bind('<Button-1>', lambda e: self.shot is not None and self.picture(None))
         self.name = tk.Label(w, font=app.look.big(18), fg=T['Gold'], bg=T['Surface'], anchor='w', justify='left', bd=0, padx=0)
         self.facts = f = tk.Text(w, font=app.font, bg=T['Surface'], fg=T['Text'], relief='flat', bd=0, highlightthickness=0, wrap='word', padx=0, pady=0, spacing3=6, cursor='arrow',
@@ -107,6 +110,7 @@ class Box:
         if r is None or r is self.r:
             return
         self.r = r
+        self.come, self.wall.way = self.wall.way if self.wall.moving() else None, (0, 0)
         self.asking += 1
         n, name = self.asking, C.readable(r['Game'])
         self.w.title(name)
@@ -319,6 +323,9 @@ class Box:
         u = max(2, round(wide / 32))   # (one of the big pixels of the cartridge: its end is narrower)
         parts = [(x, y, x + wide, y + high)] if not label else [(x, y, x + wide, y + high - 4 * u), (x + 3 * u, y, x + wide - 3 * u, y + high)]
         self.keeps = [p]
+        if self.come and any(self.come):
+            self.glide_in(*self.come)
+        self.come = None
         if Image:
             from PIL import ImageFilter
             dark = Image.new('L', (W_, H_), 0)
@@ -340,6 +347,34 @@ class Box:
             fonts = [(look.big(12)[0], -n) for n in (55, 44, 33, 22)] if look.pixels else [look.big(n) for n in (40, 34, 28, 24, 20, 17)]   # (pixel letters: in whole steps)
             f = self.wall.biggest(text, *room, fonts) or look.big(10)
             c.create_text(x + (x0 + x1) / 2, y + (y0 + y1) / 2, text=text, font=f, fill=T['Text'], width=room[0], justify='center')
+
+    def glide_in(self, across, down):
+        """The next one on the shelf comes from that side."""
+        new, self.aside = self.aside is None, [-90.0 * across, -60.0 * down, time.perf_counter()]
+        self.look_at(*self.aside[:2])
+        if new:
+            self.w.after(5, self.glide)
+
+    def look_at(self, x, y):
+        x, y = round(x), round(y)
+        self.c.xview_scroll(x - self.seen[0], 'units')
+        self.c.yview_scroll(y - self.seen[1], 'units')
+        self.seen = x, y
+
+    def glide(self):
+        if self.closed:
+            return
+        x, y, then = self.aside
+        now = time.perf_counter()
+        part = math.exp((then - now) / .06)
+        x, y = x * part, y * part
+        if max(abs(x), abs(y)) < 1:
+            self.aside = None
+            self.look_at(0, 0)
+            return
+        self.aside = [x, y, now]
+        self.look_at(x, y)
+        self.w.after(5, self.glide)
 
     # ---- trying it out
     def picture(self, got):

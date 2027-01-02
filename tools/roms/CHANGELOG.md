@@ -6,6 +6,17 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.33.0 (2027-01-01)
+
+- **The cover wall glides.** Shelves and the wall move smoothly instead of jumping, and so does the big picture of a game when you go to the next one. Untick **Movement** at the bottom of the wall to turn
+  it off. It starts off when Windows is set to show no animations, and turns itself off on a computer that is too slow for it. [More about it](docs/window.md#the-cover-wall).
+- **The cover wall remembers** how you had it: shelves or a wall, its order and the size of the boxes.
+- **What a wish list is, where you meet it**: a list of games you want to remember. Nothing is downloaded, and a game goes off by itself once you have it.
+- **Music that poses as a game stays out.** Some sets for the NES and the TurboGrafx-16 hold the music of a game under the name of a game (*After Burner II Sounds.pce*). The tools now look inside and leave
+  it out.
+- **Exports from an SSD to an SSD are 4 to 8 times faster** for cartridge games and pictures: many small files go at the same time. Measured on Windows: 2,000 files in 1.3 seconds instead of 11. Big disc
+  games, hard disks, memory cards and Wi-Fi go as before. Packing for cold storage and adding arcade games read many files at once from an SSD, too.
+
 ## 2.32.1 (2027-01-01)
 
 - **"Leave out" now also goes for games you add.** With **Fan hacks**, **Fan translations** or **Prototypes** ticked under what to leave out, a build left them out, but **Add games** still put the ones it

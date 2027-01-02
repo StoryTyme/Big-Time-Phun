@@ -816,7 +816,8 @@ def pack(a, archive, files, go, seven):
     def read(f):
         f['Crc'] = _crc(f['Path'])
         prog.add(f['Size'])
-    for _ in C.pmap(read, go, min(4, C.workers())):
+    n = C.readers([f['Path'] for f in go])   # (more than usual: small files, on an SSD)
+    for _ in C.pmap(read, go, n if n > C.workers() else min(4, C.workers())):
         pass
     by_content = {}
     for name, crc, n in have.values():

@@ -749,6 +749,17 @@ def header_text(b):
     return re.sub(r'\s+', ' ', ''.join(chr(x) if 32 <= x < 127 else ' ' for x in b)).strip()
 
 
+def music_file(c):
+    """True for the music of a NES or TurboGrafx-16 game on its own (an NSF or HES file), which some sets name like a game."""
+    if c['Match'] or not re.search(r'\.(nes|pce|sgx)$', c.get('Inner', c['Source']), I):
+        return False
+    try:
+        with (_ZipEntry(c['Source'], c['Entry']) if 'Entry' in c else open(c['Source'], 'rb')) as f:
+            return f.read(4) in (b'HESM', b'NESM')
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False
+
+
 def rom_header(kind, data):
     """'V:<internal title>' when the data carries the header of a real ROM of this kind, else ''.
     Tells a usable dump stored under a chip name (.u1, 'binary') from junk. (Game Boy, GBA: not checked.)"""
@@ -1414,6 +1425,9 @@ class Run:
             if (c['Match'] and c['Match']['Name'].startswith('[BIOS]')) or (not c['Match'] and re.match(
                     r'^(\[BIOS\]|(Super )?CD-ROM2? System|Games Express CD Card|Arcade Card|syscard ?\d)', g['Title'], I)):
                 drop(c, 'BIOS, not a game')
+                continue
+            if music_file(c):
+                drop(c, 'not a game (only the music of one)')
                 continue
             # (an unmatched dump with the title of a matched program, e.g. an older Game Genie, is one too)
             if (re.search(r'\(Program\)', c['Match']['Name'], I) if c['Match'] else bool(c.get('Good')) and alias_key(c) in programs) \

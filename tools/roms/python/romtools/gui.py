@@ -911,7 +911,7 @@ class App:
         self.step_build, self.step_homebrew, self.step_art, self.step_missing = ticks
         self.label(pg, 'Systems', 8, 252, 52, bold=True)
         for text, kind, x, wide, tip in (('What should I play?', 'play', 66, 134, 'A game from your own collection, brought to you by a friendly flying saucer.'),
-                                   ('What should I get?', 'get', 206, 128, 'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.'),
+                                   ('What should I get?', 'get', 206, 128, 'A claw machine full of games your collection is missing.\nTick the ones you want: they go on your wish list, which remembers them for you. Nothing is downloaded.'),
                                    ('Cover wall...', 'wall', 340, 98, 'Your collection by its box art: shelves as in a video shop, and a wall of boxes for each system.')):
             b = self.button(pg, text, x, 252, wide, 20, command=lambda kind=kind: self.on_cover_wall() if kind == 'wall' else self.on_next(kind))
             b.configure(fg=THEME['Blue'])
@@ -3635,7 +3635,7 @@ class App:
         Tooltip(self.button(pg, 'Open as a spreadsheet...', 184, 196, 160, 28, command=self.on_open_list),
                 "Opens a system's missing list (a .csv file) in the program you have for spreadsheets: to print, sort or share it.")
         Tooltip(self.button(pg, 'What should I get?', 350, 196, 192, 28, command=lambda: self.on_next('get')),
-                'A claw machine full of games your collection is missing. Keep the ones you want on your wish list.')
+                'A claw machine full of games your collection is missing.\nTick the ones you want: they go on your wish list, which remembers them for you. Nothing is downloaded.')
         self.label(pg, 'Add games you got', 8, 234, bold=True)
         self.lbl_adds_to = self.label(pg, '', 8, 444, 534)
         self.lbl_adds_to.configure(wraplength=530)
@@ -4354,6 +4354,7 @@ class App:
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
              'TopFill': self.top_left['Fill'], 'TopMinVotes': self.top_left['MinVotes']}
         o.update({k: self.settings[k] for k in ('RetroArch', 'TryCore', 'TryOther') if self.settings.get(k)})   # (trying a game out: testgame.py)
+        o.update({k: self.settings[k] for k in ('WallLayout', 'WallSort', 'WallSize', 'WallMoves') if k in self.settings})   # (the cover wall)
         o.update(ToolsAt=C.TOOLS_DIR, Drives=C.drives_used([p for k in C.PATH_SETTINGS if isinstance(o.get(k), str) for p in o[k].split(';')] + self.sources + [w for _, w in C.source_list()], self.settings.get('Drives')))
         try:
             with open(SETTINGS_PATH + '.part', 'w', encoding='utf-8') as f:

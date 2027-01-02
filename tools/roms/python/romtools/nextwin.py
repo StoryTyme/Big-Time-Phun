@@ -494,7 +494,7 @@ class Get(Window):
 
     def buttons(self):
         self.wishes = self.app.button(self.room, 'Wish list...', 16, 456, 140, 28, command=self.on_wishes)
-        self.app.hover_tip(self.wishes, 'The games you want. One you have by now goes off the list by itself.')
+        self.app.hover_tip(self.wishes, WISH_TIP)
         self.server = self.app.button(self.room, 'Ask my servers', 162, 456, 172, 28, command=self.on_server)
         self.app.hover_tip(self.server, 'Whether one of your own servers has these games, so you can pull them from there.')
         self.split = genrewin.split_icon(self.app, self.room)
@@ -542,7 +542,7 @@ class Get(Window):
                            activebackground=T['Surface'], activeforeground=T['Text'], selectcolor=T['Input'], bd=0, highlightthickness=0)
         b.on = on
         b.place(x=self.LIST - 4, y=60 + i * 44, width=self.WIDE - self.LIST - 12, height=22)
-        self.app.hover_tip(b, f"{g['Game']}\nTick it to put it on your wish list.")
+        self.app.hover_tip(b, f"{g['Game']}\nTick it to put it on your wish list, to remember it. Nothing is downloaded.")
         self.boxes.append(b)
 
     def on_tick(self, i):
@@ -672,8 +672,14 @@ class Get(Window):
 
 
 # ------------------------------------------------------------------ the wish list
+WISH_TIP = ("Your wish list: games you'd like to have, so you don't forget them. It is only a list: nothing is downloaded.\n"
+            "In it, Ask my servers shows which of your own servers has them, so you can pull them from there.\n"
+            'A game goes off the list by itself once it is in your collection.')
+
+
 class WishList:
     TITLE = 'Your wish list'
+    HEAD = 'Games you want to remember. Nothing is downloaded. One you have by now goes off by itself.'
 
     def __init__(self, app, parent=None):
         self.app, self.parent, tk, T = app, parent, app.tk, app.theme
@@ -688,7 +694,7 @@ class WishList:
         winfit.soon(w)
         w.transient(over)
         w.geometry(f'600x400+{over.winfo_rootx() + 20}+{max(0, over.winfo_rooty() + 30)}')
-        text = 'Games you want. One that is in your collection goes off the list by itself.'
+        text = self.HEAD
         if true:
             text = ('A wish came true: ' if len(true) == 1 else f'{len(true)} wishes came true: ') + ', '.join(x['Game'] for x in true[:3]) + (' and more' if len(true) > 3 else '') + '!'
         self.head = tk.Label(w, text=text, font=app.font, fg=T['Good' if true else 'Muted'], bg=T['Surface'], anchor='w')

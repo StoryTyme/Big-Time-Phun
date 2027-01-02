@@ -100,6 +100,7 @@ from . import export_rules as R
 from . import export_server as S
 from . import picklists as P
 from . import remote as RM
+from . import together as TG
 from .common import say, warn
 from .hacks import hack_files
 from .clean_roms import ext_of, leaf, to_z64
@@ -2326,8 +2327,57 @@ def export(a, source, layout, srv, kinds, top, ready=None):
         if words:
             say('  Added ' + ', '.join(words))
 
+    def carry(j, into):
+        C.mkdir(os.path.dirname(j['To']))
+        if j['Kind'] in ('copy', 'art', 'manual', 'extra'):
+            SL.copy(j['From'], j['To'], into=into, size=j['Size'])
+        elif j['Kind'] == 'unzip':
+            part = j['To'] + '.part'   # a temporary name first, so an interrupted run leaves no half file
+            if not j['From'].lower().endswith('.zip'):
+                with open(j['From'], 'rb') as f:
+                    data, ext = pocket_rom(j['System'], f.read(), ext_of(j['From']).lower())
+                with open(part, 'wb') as f:
+                    f.write(data)
+            else:
+                with zipfile.ZipFile(j['From']) as z, open(part, 'wb') as f, SL.watch(part, j['Size'], into=into):
+                    roms = sorted([e for e in z.infolist() if ROM_EXT.search(leaf(e.filename))], key=lambda e: -e.file_size)
+                    if not roms:
+                        raise RuntimeError('no ROM inside')
+                    ext = ext_of(roms[0].filename).lower()
+                    if a.device == 'Pocket' and j['System'] in POCKET_CONVERTS:
+                        data, ext = pocket_rom(j['System'], z.read(roms[0]), ext)
+                        f.write(data)
+                    else:   # as it is, bit by bit (DS games are up to 512 MB)
+                        with z.open(roms[0]) as i:
+                            shutil.copyfileobj(i, f, 1 << 20)
+            os.replace(part, j['To'] + ext)
+        elif j['Kind'] == 'disc' and j['Mode'] == 'discs':
+            unpack_pocket_discs(j)
+        elif j['Kind'] == 'disc':
+            unpack_disc(j, chdman)
+
+    def tried(j):
+        try:
+            carry(j, None)
+        except Exception as e:
+            return e
+
+    def raised(e):
+        if e:
+            raise e
+
+    def carried():
+        """The files in their order, each with what does the work. From an SSD to an SSD the small ones go many at a time, so they are there already:
+        a virus scanner looks at each new file, and waiting for that takes ten times as long as the copying."""
+        quick = [j for j in todo if j['Kind'] in ('copy', 'art', 'manual', 'extra', 'unzip') and j['Size'] < SL.BIG]
+        n = 0 if srv or len(quick) < 16 or not (TG.is_ssd(dest) and TG.is_ssd(source)) else C.readers([j['From'] for j in quick])
+        done = C.pmap(tried, quick, n) if n > 1 else None
+        those = {id(j) for j in quick} if done else ()
+        for j in todo:
+            yield j, (lambda: raised(next(done))) if id(j) in those else (lambda j=j: carry(j, whole))
+
     at, sent_now = None, [0, 0]
-    for j in todo:
+    for j, go in carried():
         if j['System'] != at:
             if at:
                 finished(at)
@@ -2337,33 +2387,7 @@ def export(a, source, layout, srv, kinds, top, ready=None):
             say(f"  {C.many(len(mine), 'file')}, {in_words(sum(x['Size'] for x in mine))}")
         upto = whole.done + j['Size']
         try:
-            C.mkdir(os.path.dirname(j['To']))
-            if j['Kind'] in ('copy', 'art', 'manual', 'extra'):
-                SL.copy(j['From'], j['To'], into=whole, size=j['Size'])
-            elif j['Kind'] == 'unzip':
-                part = j['To'] + '.part'   # a temporary name first, so an interrupted run leaves no half file
-                if not j['From'].lower().endswith('.zip'):
-                    with open(j['From'], 'rb') as f:
-                        data, ext = pocket_rom(j['System'], f.read(), ext_of(j['From']).lower())
-                    with open(part, 'wb') as f:
-                        f.write(data)
-                else:
-                    with zipfile.ZipFile(j['From']) as z, open(part, 'wb') as f, SL.watch(part, j['Size'], into=whole):
-                        roms = sorted([e for e in z.infolist() if ROM_EXT.search(leaf(e.filename))], key=lambda e: -e.file_size)
-                        if not roms:
-                            raise RuntimeError('no ROM inside')
-                        ext = ext_of(roms[0].filename).lower()
-                        if a.device == 'Pocket' and j['System'] in POCKET_CONVERTS:
-                            data, ext = pocket_rom(j['System'], z.read(roms[0]), ext)
-                            f.write(data)
-                        else:   # as it is, bit by bit (DS games are up to 512 MB)
-                            with z.open(roms[0]) as i:
-                                shutil.copyfileobj(i, f, 1 << 20)
-                os.replace(part, j['To'] + ext)
-            elif j['Kind'] == 'disc' and j['Mode'] == 'discs':
-                unpack_pocket_discs(j)
-            elif j['Kind'] == 'disc':
-                unpack_disc(j, chdman)
+            go()
             ok += 1
             if j['Kind'] == 'art':
                 pics[at] = pics.get(at, 0) + 1

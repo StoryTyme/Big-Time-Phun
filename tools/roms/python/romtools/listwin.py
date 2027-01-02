@@ -248,7 +248,7 @@ class ListWindow:
             app.hover_tip(self.server_button, 'Whether one of your own servers has these games, so you can pull them from there.\nPick some in the list to ask for only those.')
             b = app.button(row, 'Add to wish list', 0, 0, 130, 24, command=self.on_wish)
             b.pack(side='right', fill='y', padx=6, ipadx=8)
-            app.hover_tip(b, 'Puts the games you picked in the list on your wish list, or takes them off again.\nHold Ctrl or Shift to pick more than one. A star marks the games on it.')
+            app.hover_tip(b, 'Puts the games you picked on your wish list, or takes them off again: a list of games you want to remember.\nNothing is downloaded, and a game goes off by itself once you have it.\nHold Ctrl or Shift to pick more than one. A star marks the games on it.')
         if self.view_only:
             spec = [('game', 'Game', 260, True), ('system', 'System', 110, False), ('region', 'Region', 80, False), ('genre', 'Genre', 110, False), ('type', 'Type', 75, False),
                     ('where', 'Where', 120, False), ('info', self.m['info'], 130, True)]

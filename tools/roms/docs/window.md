@@ -139,7 +139,7 @@ run with **List missing games** ticked once. Games you have in another version a
 ![A claw machine takes three cartridges, and lists the games](img/get-next.gif)
 
 - **Tick** a game to put it on your **wish list**. *In your folders* means one of the folders you build from has it: tick it in **Missing games...** and the next run adds it.
-- **Wish list...** shows everything you want, to copy or take games off. A game goes off by itself once it is in your collection.
+- **Wish list...** shows everything you want, to copy or take games off. It is only a list, so that you don't forget them: nothing is downloaded. **Ask my servers** shows which of your own servers has them, to pull them from there. A game goes off by itself once it is in your collection.
 - **Ask my servers** asks each of your own [servers](servers.md#sftp-servers) what it has. When one has a game, the button changes to **Pull from** that server. It pulls the games you
   ticked, or all of them when none is ticked.
 - Nothing is downloaded from the internet, and no game is looked for there.
@@ -248,6 +248,7 @@ list to tick:
 - **Press the label above a shelf** to see all of it as a wall of boxes. **Back to the shelves** or Esc takes you back.
 - **Choose what you see** at the top: one system, one genre, the best rated first, the oldest first, or by name. **Find a game...** looks in the titles. **Size** makes the boxes bigger or
   smaller, and so does the mouse wheel with Ctrl held down.
+- **Movement** makes the shelves and the wall glide instead of jump. It follows what Windows is set to (its animation effects), and turns itself off on a computer that is too slow for it. Tick or untick it as you like: the wall remembers that, its order and the size of the boxes.
 - **Press a box** to read about the game: its region, genre, year, rating, and which of your devices that are plugged in have it. The arrow keys walk along the boxes.
 - **Always keep**, beside what you read about a game, puts that title on your [always-keep list](building.md), so your rules never leave it out, whatever kind of game it is. Untick it to take it
   off again. It is grey when a wider name on your list keeps the game already (*Tetris* keeps every Tetris), and for hacks. **Wipe collection** still removes the game with the rest.

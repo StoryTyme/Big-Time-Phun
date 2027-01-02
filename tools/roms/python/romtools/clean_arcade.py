@@ -423,7 +423,7 @@ def read_sources(roots, needed_sizes, mine=False):
             return path, None, format(zlib.crc32(f.read()) & 0xFFFFFFFF, '08x')
 
     zips = 0
-    for path, entries, got in SL.each(C.pmap(look, items), len(items), 'Reading', 'files'):
+    for path, entries, got in SL.each(C.pmap(look, items, C.readers(items)), len(items), 'Reading', 'files'):
         if entries is not None:
             zips += _add_container(idx, path, entries)
         elif isinstance(got, OSError):
