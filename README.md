@@ -193,6 +193,7 @@ Push and pull games between your computers over SFTP. Every computer can be a cl
 - **Rules by kind**: leave out sports, board, quiz, racing, educational or light-gun games, unlicensed carts, bootleg multicarts, prototypes, or keep them all. An always-keep list keeps your favourites whatever the rules say.
 - **Missing-games lists** for every system, and **box art** for everything you have.
 - **ROM hacks made easy**: drop in `.ips`, `.ups`, `.bps`, `.xdelta`, `.aps`, `.ppf`, `.rup` or `.bdf` patches. It finds the right base game, patches a copy and files it under the hack's own name. Disc games and MSU-1 hacks too.
+- **A cover wall**: your collection by its box art, on shelves as in a video shop. Press a box twice for all about the game, and to **try it out** in your own RetroArch: a quick check shows whether that new hack starts.
 - **Discs**: Dreamcast `.cdi` images as well as official discs, and English fan translations of disc games.
 
 [More about building](tools/roms/docs/building.md) · [ROM hacks](tools/roms/docs/rom-hacks.md)

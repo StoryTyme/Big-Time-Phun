@@ -4353,6 +4353,7 @@ class App:
              'TopHacks': self.top_hacks.get(), 'TopUnlicensed': self.top_left['Unlicensed'], 'TopHomebrew': self.top_left['Homebrew'],
              'TopLeaveOut': ','.join(kk for kk in ('education', 'casino', 'quiz', 'board') if kk in self.top_left['Kinds']),
              'TopFill': self.top_left['Fill'], 'TopMinVotes': self.top_left['MinVotes']}
+        o.update({k: self.settings[k] for k in ('RetroArch', 'TryCore', 'TryOther') if self.settings.get(k)})   # (trying a game out: testgame.py)
         o.update(ToolsAt=C.TOOLS_DIR, Drives=C.drives_used([p for k in C.PATH_SETTINGS if isinstance(o.get(k), str) for p in o[k].split(';')] + self.sources + [w for _, w in C.source_list()], self.settings.get('Drives')))
         try:
             with open(SETTINGS_PATH + '.part', 'w', encoding='utf-8') as f:

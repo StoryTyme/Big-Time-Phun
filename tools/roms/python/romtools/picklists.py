@@ -88,7 +88,7 @@ def read_exceptions(path):
 def covered_by(title, exceptions):
     """The exception that already keeps a title (whole words, case ignored), or None."""
     for e in exceptions:
-        if re.search(r'(?<![^\W_])' + re.escape(e) + r'(?![^\W_])', title, I):
+        if re.search(C._exception(e), title, I):
             return e
     return None
 
@@ -122,7 +122,7 @@ def load_skipped(folder, exceptions):
             why = r.get('Reason') or ''
             if KIND.match(why):
                 add(title_of(r.get('No-Intro name') or r.get('Game') or ''), r.get('Region'), False, why)
-    lower = {e.lower() for e in exceptions}
+    lower = {e.lstrip('=').strip().lower() for e in exceptions}
     out = []
     missing = os.path.join(folder, MISSING_FILE)
     if os.path.exists(missing):
@@ -146,14 +146,14 @@ def load_skipped(folder, exceptions):
 
 
 def save_exceptions(path, add, remove):
-    """Adds titles to your exceptions file and takes others (exact lines, case ignored) out of it."""
+    """Adds titles to your exceptions file and takes others (the whole line, case ignored, with or without its =) out of it."""
     if not os.path.exists(path):
         C.mkdir(os.path.dirname(path))
         with open(path, 'w', encoding='utf-8', newline='\r\n') as f:
             f.write(C.KEEP_TITLE_HEADER)
     with open(path, encoding='utf-8-sig') as f:
         lines = f.read().splitlines()
-    gone = {t.lower() for t in remove}
+    gone = {x for t in remove for x in (t.lower(), '=' + t.lower())}
     lines = [line for line in lines if line.strip().lower() not in gone or line.strip().startswith('#')]
     have = {line.strip().lower() for line in lines}
     lines += [t for t in add if t.lower() not in have]

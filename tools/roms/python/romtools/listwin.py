@@ -372,7 +372,7 @@ class ListWindow:
         G.add_to(self.rows, name)
         if self.mode == 'missing':
             self.rate(name)
-        lower = {e.lower() for e in self.exceptions}
+        lower = {e.lstrip('=').strip().lower() for e in self.exceptions}
         self.locked = {r['Key'] for r in self.rows if self.mode == 'skipped' and r['Checked'] and r['Key'] not in lower}
         self.fill()
 

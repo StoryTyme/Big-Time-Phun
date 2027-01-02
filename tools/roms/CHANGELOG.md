@@ -6,6 +6,18 @@ reports show it. Each release has a git tag named `roms-v<version>`.
 Numbering: the last number goes up for fixes, the middle one for new features, the first one for
 changes that need you to redo something (renamed options, files in a new format).
 
+## 2.32.0 (2027-01-01)
+
+- **Try a game out.** In the big window of a game, **Test this game** starts it in your RetroArch. **Does it start?** runs the first 15 seconds on its own and shows you a picture of the screen: made
+  for a hack you just patched. Your own saves and settings are not touched. You can choose another core, or another program for a system. No emulators come with these tools, so you need RetroArch or
+  another one of your own. [More about it](docs/window.md#trying-a-game-out).
+- **Take a box off the shelf.** Press a box on the cover wall twice to see the game big, in a window of its own: its box art, all that is known of it, and which of your devices have it. Go along the
+  shelf with the arrow keys. (Pressing twice used to open its folder: **Show the file** does that.)
+- **Two choices for a game, right on the cover wall.** Press a box, and tick **Always keep** to put the game on your always-keep list, or press **Always send to...** to choose which of your saved
+  devices always get it. [More about it](docs/window.md#the-cover-wall).
+- **Names on the cartridges are as big as fits**, and a word is no longer cut in two.
+- **Left-out games... shows every title on your always-keep list as ticked.** Those written with a `=` in front, as a pull does, looked unticked, and could not be taken off there.
+
 ## 2.31.0 (2027-01-01)
 
 - **A cover wall.** **Cover wall...** on the Collection tab shows your collection by its box art: wooden shelves as in a video shop, one for each system or genre. Press a shelf's

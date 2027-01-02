@@ -14,6 +14,7 @@ from . import coverart_view as CV
 from . import known as K
 from . import look as L
 from . import nextup as N
+from . import picklists as P
 
 TITLE = 'Cover wall'
 BY_SYSTEM, BY_GENRE, WALL = 'Shelves by system', 'Shelves by genre', 'Wall of boxes'
@@ -26,6 +27,7 @@ SHADES = ('############', '#o###..#o###', '#####..#####', '.###....###.')     # 
 STRIPES = {'Chameleon': ('#ffd23f', '#ff9a2e', '#e8452c')}   # the stripes on its label; another look has them in its own gold
 SEEN = 'cover-sizes.json'                  # {picture: [changed, bytes, wide, high]}
 KEEP = 400                                 # pictures kept in memory
+SIDE = 200                                 # how wide the choices for a game are, under the shelves
 PANEL, BESIDE = 132, 262                   # the part with what is known of a game: how high below the shelves, how wide beside the wall
 LIGHT, WOOD, LABEL, LETTERS = '#a8683a', '#6b3f20', '#3a2212', '#ffd9a8'
 
@@ -157,9 +159,11 @@ class Wall:
         self.by, self.sizes, self.stop, self.done, self.why = {}, Sizes(), False, False, ''
         self.pool = concurrent.futures.ThreadPoolExecutor(8)
         self.photos, self.asked, self.loaded, self.bad, self.words, self.shells = collections.OrderedDict(), set(), collections.deque(), set(), {}, {}
+        self.fonts = {}   # {font: (it, how high a line is, how wide a space is)}
         self.y, self.at, self.sel, self.back, self.spots, self.plates, self.heads = 0, {}, None, None, [], [], []
         self.groups, self.rows, self.laid, self.job, self.news, self.dirty = [], [], 0, 0, collections.deque(), False
         self.asking, self.facts_in, self.size, self.later, self.cover = 0, {}, None, None, None
+        self.box_, self.kept_by, self.more = None, '', None   # the window with one game, big; the wider name on the always-keep list that keeps the game picked
         s = app.settings
         self.high, self.count = 400, (0, 0)
         self.step = s.get('WallSize') if s.get('WallSize') in range(len(SIZES)) else 2
@@ -200,6 +204,13 @@ class Wall:
         f.bind('<Key>', lambda e: None if e.state & 4 and e.keysym.lower() in ('c', 'a') else self.escape() if e.keysym == 'Escape' else 'break')
         self.note = tk.Label(w, font=app.font, fg=T['Muted'], bg=T['Surface'], anchor='w')
         b = app.button
+        self.keep = app.check(low, 'Always keep', 0, 0, False, SIDE)
+        self.keep_box = low.winfo_children()[-1]
+        self.keep_box.configure(bg=T['Input'], activebackground=T['Input'], selectcolor=T['Surface'], disabledforeground=T['Muted'], command=self.on_keep)
+        app.hover_tip(self.keep_box, 'Puts this title on your always-keep list (Rules tab): your rules never leave it out, whatever kind of game it is.\n'
+                                     'Untick it to take it off again. Wipe collection still removes it with the rest.')
+        self.send = b(low, 'Always send to...', 0, 0, 10, 26, command=self.on_send)
+        app.hover_tip(self.send, 'Choose the saved devices that always get this game with an export, whatever their rules leave out.')
         self.return_ = b(w, 'Back to the shelves', 0, 0, 10, 28, command=self.to_shelves)
         self.return_.configure(fg=T['Blue'])
         self.lucky = b(w, 'Pick one for me', 0, 0, 10, 28, command=self.on_lucky)
@@ -209,15 +220,15 @@ class Wall:
         self.boxed.trace_add('write', lambda *_: self.refill())
         app.hover_tip(self.boxed_box, 'Leaves out the games that are shown as a cartridge, because there is no box art for them.')
         self.file = b(w, 'Show the file', 0, 0, 10, 28, command=self.on_file)
-        app.hover_tip(self.file, 'Opens its folder in the Files window, with this game picked. Pressing a box twice does the same.')
+        app.hover_tip(self.file, 'Opens its folder in the Files window, with this game picked.')
         self.shut = b(w, 'Close', 0, 0, 10, 28, command=self.close)
         app.enable(self.file, False)
         for e, f in (('<Left>', lambda: self.walk(-1, 0)), ('<Right>', lambda: self.walk(1, 0)), ('<Up>', lambda: self.walk(0, -1)), ('<Down>', lambda: self.walk(0, 1)),
                      ('<Prior>', lambda: self.scroll(-self.high * .9)), ('<Next>', lambda: self.scroll(self.high * .9)), ('<Home>', lambda: self.scroll(-10 ** 9)),
-                     ('<End>', lambda: self.scroll(10 ** 9)), ('<Return>', self.on_file), ('<BackSpace>', self.to_shelves)):
+                     ('<End>', lambda: self.scroll(10 ** 9)), ('<Return>', self.on_big), ('<BackSpace>', self.to_shelves)):
             c.bind(e, lambda e, f=f: (f(), 'break')[1])
         c.bind('<Button-1>', self.on_press)
-        c.bind('<Double-1>', lambda e: self.hit(e) and self.on_file())
+        c.bind('<Double-1>', lambda e: self.hit(e) and self.on_big())
         c.bind('<Motion>', self.on_move)
         c.bind('<Leave>', lambda e: self.tell())
         for x in (c, self.bar):
@@ -407,7 +418,7 @@ class Wall:
         self.wide, self.high = wide - 14 - 2, end - 50 - 2
         if wall:
             self.low.place(x=right - BESIDE, y=50, width=BESIDE, height=end - 50)
-            self.fit_cover = BESIDE - 30, min(250, (end - 50) // 2)
+            self.fit_cover = BESIDE - 30, min(250, (end - 50) // 2 - 40)
         else:
             self.low.place(x=12, y=end + 10, width=right - 12, height=PANEL)
             self.fit_cover = 170, PANEL - 20
@@ -555,10 +566,14 @@ class Wall:
             self.shells[w, h] = self.shell(w, h)
         shell, (x0, y0, x1, y1) = self.shells[w, h]
         c.create_image(x, y, image=shell, anchor='nw')
-        key, font = (title, w, h), (self.app.font[0], self.app.look.size(8 if w < 110 else 9))
-        text = self.words.get(key)
+        key = (title, w, h)
+        if key not in self.words:
+            fonts = [(self.app.font[0], self.app.look.size(n), 'bold') for n in (22, 20, 18, 16, 14, 13, 12, 11, 10, 9) if n <= h / 9] + [(self.app.font[0], self.app.look.size(n)) for n in (8, 7)]
+            self.words[key] = None, self.biggest(C.readable(title), x1 - x0 - 4, y1 - y0, fonts)
+        text, font = self.words[key]
+        fits, font = bool(font), font or (self.app.font[0], self.app.look.size(8 if w < 110 else 9))
         t = c.create_text(x + (x0 + x1) / 2, y + (y0 + y1) / 2, text=text or C.readable(title), font=font, fill=self.T['Text'], width=max(20, x1 - x0 - 4), justify='center')
-        if text is None:
+        if text is None and not fits:   # (too long even in the smallest letters)
             text = C.readable(title)
             while len(text) > 4:
                 b = c.bbox(t)
@@ -566,7 +581,32 @@ class Wall:
                     break
                 text = text.rstrip('.')[:-3].rstrip() + '...'
                 c.itemconfigure(t, text=text)
-            self.words[key] = text
+            self.words[key] = text, font
+
+    def line(self, f):
+        """How high a line of a font is."""
+        from tkinter import font
+        if f not in self.fonts:
+            new = font.Font(self.w, font=f)
+            self.fonts[f] = new, new.metrics('linespace'), new.measure(' ')
+        return self.fonts[f][1]
+
+    def biggest(self, text, wide, high, fonts):
+        """The first of these fonts in which a text fits, without a word cut in two; None when it fits in none."""
+        for f in fonts:
+            self.line(f)
+            F, line, gap = self.fonts[f]
+            sizes, lines, at = [F.measure(x) for x in text.split()], 1, 0
+            if max(sizes, default=0) > wide:
+                continue
+            for s in sizes:
+                if at and at + gap + s + gap > wide:   # (a window ends a line when the space after a word has no room any more)
+                    lines, at = lines + 1, s
+                else:
+                    at += s + (gap if at else 0)
+            if lines * line <= high:
+                return f
+        return None
 
     def shell(self, w, h):
         """The picture of an empty cartridge in the colours of the window, and where its label is. Drawn once for each size."""
@@ -687,6 +727,7 @@ class Wall:
         self.note.configure(text=C.readable(text) if text else (f"{n:,} game{'s' * (n != 1)}, {art:,} with box art" + ('' if self.done else '. Still looking...')) if n else '')
 
     def choose(self, r, show=False):
+        from .gamewin import Box
         if r is self.sel and not show:
             return
         self.sel = r
@@ -697,6 +738,9 @@ class Wall:
         n, size = self.asking, self.fit_cover
         self.name.configure(text=C.readable(r['Game']))
         self.draw()
+        self.show_choices()
+        if self.big():
+            self.big().show(r)
         if self.soon:
             self.w.after_cancel(self.soon)
 
@@ -706,10 +750,174 @@ class Wall:
                 rows = self.known.about(p)['Rows']
             except (Exception, SystemExit):   # (a report that can't be read)
                 rows = [('System', r['System'], ''), ('Genre', ', '.join(x for x in (r['Genre'], r['Year']) if x), '')]
+            try:
+                more = Box.about(self, r, p, rows)
+            except (Exception, SystemExit):   # (a device that was just taken out)
+                more = None
             rows = [(a, t) for a, t, _ in rows if t and a in ('System', 'Made for', 'Region', 'Genre', 'Rated', 'On')]
-            self.facts_in[n] = rows, self.cover_file(r)
+            self.facts_in[n] = rows, self.cover_file(r), more
         # (going along the boxes with an arrow key: only where it stops)
         self.soon = self.w.after(90, lambda: threading.Thread(target=work, daemon=True).start())
+
+    # -------------------------------------------------------------- what you can choose for it
+    @staticmethod
+    def title(r):
+        """Its title as your rules know it ('Legend of Zelda, The'; an arcade game's own)."""
+        return P.title_of(r['Name'] + '.x') if r['Name'] and N.system_of(r['System']) != 'ARCADE' else r['Game']
+
+    def show_choices(self):
+        """The tick and the button beside what is known of a game, as its lists say now."""
+        r, wall = self.sel, self.layout.get() == WALL
+        if r is None or not self.size:
+            self.keep_box.place_forget()
+            self.send.place_forget()
+            return
+        by = None
+        try:
+            mine = P.read_exceptions(C.O.keep_title_file)
+            title = self.title(r)
+            own = '=' + title.lower() in {e.lower() for e in mine}
+            by = P.covered_by(title, [e for e in mine if e.lower() != '=' + title.lower()])
+        except (OSError, ValueError):   # (the list can't be read)
+            own = False
+        self.kept_by, hack = (by or '').lstrip('='), r['Type'] == 'Hack'
+        self.keep.set(bool(own or by) and not hack)
+        text = 'Always keep' + (' (not for hacks)' if hack else f" (by '{by.lstrip('=')}')" if by else '')
+        self.keep_box.configure(text=text if len(text) < 32 else text[:28] + "...')", state='disabled' if hack or by else 'normal')
+        n = sum(self.goes(d) for d in self.saved())
+        self.send.configure(text='Always send to...' + (f' ({n})' if n else ''))
+        if self.big() and self.big().r is r:
+            self.big().sync()
+        if wall:
+            high = self.size[1] - 98
+            self.keep_box.place(x=12, y=high - 70, width=BESIDE - 26, height=22)
+            self.send.place(x=14, y=high - 42, width=BESIDE - 30, height=28)
+        else:
+            x = self.size[0] - 24 - SIDE - 12
+            self.keep_box.place(x=x - 2, y=12, width=SIDE, height=22)
+            self.send.place(x=x, y=44, width=SIDE - 2, height=28)
+
+    def on_keep(self):
+        r = self.sel
+        if r is None:
+            return
+        line = '=' + self.title(r)
+        try:
+            P.save_exceptions(C.O.keep_title_file, [line] if self.keep.get() else [], [] if self.keep.get() else [line])
+            self.report(f"{r['Game']} is {'on' if self.keep.get() else 'no longer on'} your always-keep list.")
+        except OSError as e:
+            self.app.message(f'Your always-keep list could not be saved: {e}', TITLE, 'error')
+        self.show_choices()
+
+    def report(self, text):
+        """Says what was done, here and beside the big box."""
+        self.tell(text)
+        if self.big():
+            self.big().say(C.readable(text))
+
+    @staticmethod
+    def saved():
+        from .export_roms import read_devices
+        try:
+            return sorted(read_devices(), key=lambda d: d['Name'].lower())
+        except (OSError, ValueError):
+            return []
+
+    def files_of(self, r):
+        """Its files in the system's folder (a hack in a folder of its own: all of that folder)."""
+        parts = r['Path'].split('/')
+        if r['Type'] != 'Hack' or len(parts) < 3:
+            return [r['Path']]
+        start = '/'.join(parts[:2]) + '/'
+        return [start + f for f in P.export_files(os.path.join(self.target, r['System'], *parts[:2]))]
+
+    def goes(self, d):
+        """Does this device always get the game?"""
+        try:
+            return self.sel['Path'].lower() in P.read_always(os.path.join(self.target, self.sel['System']), d['Name'])
+        except (OSError, ValueError):
+            return False
+
+    def places(self, r):
+        """The export's systems its file belongs to (a folder can hold two: Mega Drive and 32X)."""
+        from . import export_roms as E
+        leaf = r['Path'].split('/')[-1]
+        out = []
+        for s in E.LAYOUT:
+            folder, prefix = P.device_folder('', s['Source'])
+            if folder.lower() == r['System'].lower() and r['Path'].lower().startswith(prefix.lower()) and (not s.get('Filter') or s['Filter'](leaf)):
+                out.append(s)
+        return out
+
+    def on_send(self, at=None):
+        """The saved devices, with a tick for those that always get it."""
+        from . import export_roms as E
+        r, T = self.sel, self.T
+        if r is None:
+            return
+        m = self.app.tk.Menu(self.w, tearoff=0, font=self.app.font, bg=T['Input'], fg=T['Text'], activebackground=T['Border'], activeforeground=T['Text'], disabledforeground=T['Muted'],
+                             selectcolor=T['Gold'])
+        places, self.ticks = self.places(r), []
+        for d in self.saved():
+            kind = d.get('Device') or 'Generic'
+            can = not places or kind not in E.DEVICES or kind == 'Generic' or any(E.target_of(s, kind, None) for s in places)
+            v = self.app.tk.BooleanVar(value=self.goes(d))
+            self.ticks.append(v)
+            m.add_checkbutton(label=d['Name'] + ('' if can else f" (has no place for {r['System']})"), variable=v, command=lambda d=d, v=v: self.always(d, v.get()), state='normal' if can else 'disabled')
+        if not self.ticks:
+            m.add_command(label='No saved devices yet: save one on the Devices tab', state='disabled')
+        self.last_menu = m
+        try:
+            at = at or self.send
+            m.tk_popup(at.winfo_rootx(), at.winfo_rooty() + at.winfo_height())
+        finally:
+            m.grab_release()
+
+    def always(self, d, on):
+        """This device always gets the game from now on, or no longer."""
+        r, who = self.sel, d['Name']
+        try:
+            P.save_device_choices(self.target, who, [(r['System'], f, on, True) for f in self.files_of(r)])
+        except OSError as e:
+            self.app.message(f'This could not be saved: {e}\n\nIs the list open in another program?', TITLE, 'error')
+            return
+        self.show_choices()
+        off = on and self.turned_off(d, r)
+        self.report(f"{r['Game']} {'stays home: ' + r['System'] + ' is turned off for ' + who if off else 'always goes to ' + who if on else 'goes to ' + who + ' only if its rules say so'}.")
+
+    def turned_off(self, d, r):
+        """Its system is off for this device, so it would not go: turn it on? True when it stays off."""
+        from . import askwin
+        from . import export_roms as E
+        from .gui import DEVICE_NAMES
+        on, names = d.get('Systems') or [], [s['Name'] for s in self.places(r)]
+        if not on or not names or any(x in on for x in names):   # (none chosen: it gets the systems ticked for runs)
+            return False
+        if not askwin.askyesno(TITLE, f"{r['System']} is turned off for {d['Name']}, so this game does not go there.\n\n"
+                               f"Turn {r['System']} on for {d['Name']}? (You find this under Device rules..., on the Devices tab.)", parent=self.big().w if self.big() else self.w):
+            return True
+        add = {x for x in next((g for g in DEVICE_NAMES.values() if names[0] in g), names)}
+        new = [s['Name'] for s in E.LAYOUT if s['Name'] in on or s['Name'] in add]
+        if (self.app.device_profile() or '').lower() == d['Name'].lower():
+            self.app.turn_on_systems(new)
+        else:
+            E.save_device(dict(d, Systems=new))
+        return False
+
+    def big(self):
+        """The window with this game, big, when it is open."""
+        return self.box_ if self.box_ and self.box_.w.winfo_exists() else None
+
+    def on_big(self):
+        """Takes the box off the shelf: the game in a window of its own."""
+        from .gamewin import Box
+        if self.sel is None:
+            return
+        if not self.big():
+            self.box_ = Box(self)
+            self.box_.known(self.sel, self.more)
+        self.box_.w.lift()
+        self.box_.w.focus_set()
 
     def cover_file(self, r):
         if not r['Art'] or r['Art'][0] in self.bad:
@@ -726,7 +934,9 @@ class Wall:
         return os.path.join(self.target, r['System'], *r['Path'].split('/'))
 
     def show_facts(self, got):
-        rows, self.loaded_cover = got
+        rows, self.loaded_cover, self.more = got
+        if self.big():
+            self.big().known(self.sel, self.more)
         wall, f = self.layout.get() == WALL, self.facts
         f.configure(tabs=(64,) if wall else (64, 300, 364))
         f.tag_configure('row', lmargin2=64)
@@ -765,7 +975,7 @@ class Wall:
             self.name.configure(wraplength=BESIDE - 30)
             self.name.place(x=14, y=y, width=BESIDE - 28)
             self.name.update_idletasks()
-            self.facts.place(x=14, y=y + self.name.winfo_reqheight() + 8, width=BESIDE - 28, height=230)
+            self.facts.place(x=14, y=y + self.name.winfo_reqheight() + 8, width=BESIDE - 28, height=max(20, min(230, (self.size[1] if self.size else 760) - 98 - 78 - y - self.name.winfo_reqheight() - 8)))
         else:
             if self.cover:
                 self.pic.place(x=12, y=(PANEL - 2 - H_) // 2, width=W_, height=H_)
@@ -773,8 +983,10 @@ class Wall:
                 self.pic.place_forget()
             x = W_ + 28 if W_ else 14
             self.name.configure(wraplength=0)
-            self.name.place(x=x, y=12, width=self.size[0] - 24 - x - 14 if self.size else 500)
-            self.facts.place(x=x, y=40, width=self.size[0] - 24 - x - 14 if self.size else 500, height=PANEL - 50)
+            wide = self.size[0] - 24 - x - 14 - (SIDE + 14 if self.sel else 0) if self.size else 500
+            self.name.place(x=x, y=12, width=wide)
+            self.facts.place(x=x, y=40, width=wide, height=PANEL - 50)
+        self.show_choices()
 
     def clear(self):
         self.sel, self.loaded_cover = None, None
@@ -782,7 +994,7 @@ class Wall:
         self.app.enable(self.file, False)
         self.name.configure(text='Press a box to see more about the game')
         self.facts.delete('1.0', 'end')
-        self.facts.insert('end', 'The arrow keys walk along the boxes.\nPress a box twice to see its file.', 'what')
+        self.facts.insert('end', 'The arrow keys walk along the boxes.\nPress a box twice, or press Enter, to take it off the shelf and see it big.', 'what')
         self.show_cover(None)
 
     def find_row(self, r):

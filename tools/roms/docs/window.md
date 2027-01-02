@@ -242,18 +242,44 @@ list to tick:
 
 ## The cover wall
 
-**Cover wall...** on the Collection tab shows your games by their box art. It only looks: nothing is downloaded or changed.
+**Cover wall...** on the Collection tab shows your games by their box art. Nothing is downloaded, and no game is moved or deleted.
 
 - **Shelves by system** and **Shelves by genre** are rows of boxes, as in a video shop. The arrow at the end of a shelf shows more of it, and so does the mouse wheel with Shift held down.
 - **Press the label above a shelf** to see all of it as a wall of boxes. **Back to the shelves** or Esc takes you back.
 - **Choose what you see** at the top: one system, one genre, the best rated first, the oldest first, or by name. **Find a game...** looks in the titles. **Size** makes the boxes bigger or
   smaller, and so does the mouse wheel with Ctrl held down.
 - **Press a box** to read about the game: its region, genre, year, rating, and which of your devices that are plugged in have it. The arrow keys walk along the boxes.
-- **Press a box twice**, or **Show the file**, to open its folder in [the Files window](#the-files-window).
+- **Always keep**, beside what you read about a game, puts that title on your [always-keep list](building.md), so your rules never leave it out, whatever kind of game it is. Untick it to take it
+  off again. It is grey when a wider name on your list keeps the game already (*Tetris* keeps every Tetris), and for hacks. **Wipe collection** still removes the game with the rest.
+- **Always send to...** lists your saved devices. Tick one, and every export to it takes this game along, whatever its rules leave out. Is the system turned off for that device? Then you are
+  asked whether to turn it on.
+- **Press a box twice**, or press Enter, to take it off the shelf: a window with its box art, big, all that is known of the game, and a line for each of your devices that says whether it is on
+  there. The two choices above are here too. **Next** and **Previous**, or the arrow keys, go along the shelf. **Put it back** or Esc closes it. You can [try the game out](#trying-a-game-out) from here too.
+- **Show the file** opens its folder in [the Files window](#the-files-window).
 - **Pick one for me** takes one of the boxes you see, most likely one that is rated well.
 - **A cartridge with a name on it** is a game without box art. **Only with box art** leaves those out. **Get cover art** on the Collection tab fetches what can be found.
 
 The first time takes a little longer, as the size of every picture is looked up. That is remembered.
+
+### Trying a game out
+
+The big window of a game (press its box twice) has three buttons for this. They use the emulator you already have: these tools have none with them, and download none.
+
+- **Test this game** starts it right away, in a window of its own. Close that window when you have seen enough.
+- **Does it start?** runs the first 15 seconds as fast as it goes, which often takes only a few seconds, and shows a picture of the screen in place of the box. It is made for hacks: you see right
+  away whether your new patch gives a game that runs. It can't tell you whether the whole game works. An empty screen is said too; some games are just slow to begin, so look for yourself then.
+- **With...** is what the game is played with. It lists the cores your RetroArch has for the system; a core is the part that plays one kind of system. **Another program...** takes any other emulator
+  instead, for that system only. Such a program can be used to play, not for the check.
+
+[RetroArch](https://www.retroarch.com/) is found by itself in the usual places, and from Steam, EmuDeck or Flatpak. Is yours elsewhere? Then press **Test this game** and show where it is. Has it nothing
+for a system yet? The same button tells you which core to get, and where in RetroArch.
+
+**Your own saves and settings are not touched.** The game is unpacked into the temporary folder, and RetroArch gets a copy of its settings there, so your keys and your controller work, while
+everything it saves goes into that folder too. It is removed when the game is closed, so a save you make in a test is gone as well. Another program than RetroArch uses its own settings and saves, as it
+always does.
+
+Some systems need BIOS files, such as the PlayStation. Those come from the system folder of your RetroArch; these tools can't give you them. Arcade games are started from your collection as they are, so
+the BIOS files they need must be in RetroArch's system folder, or beside the game.
 
 ## Choosing a folder or a file
 
